@@ -268,6 +268,16 @@ beta, sent a fix or reported a problem:
 - [@schmitt330](https://github.com/schmitt330): device tools on RouterOS 6.
 - [@orshih6](https://github.com/orshih6): a security report on the release workflow.
 
+## 1.1.0-rc.16
+
+Two fixes:
+
+- **Sessions names a server on your LAN.** The Client column names a client from the Clients
+  list, but the Server column only used DNS answers, so a LAN host acting as the server (a NAS,
+  a printer) showed only its address. A server that is a known client in the same site now shows
+  its hostname, linked to the client, as the Client column does.
+- The fix in 1.0.43 below: a Redis outage no longer floods the backend log.
+
 ## 1.1.0-rc.15
 
 The fix in 1.0.42 below: adopting a device reports its result instead of a false failure.
@@ -1539,6 +1549,16 @@ tested on real fleets.
 1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
+
+## 1.0.43
+
+Released on Sunday 29 November 2026. One fix.
+
+- **A Redis outage no longer floods the backend log.** While Redis was down, the job queues
+  printed every failed reconnect in full, dozens a second, repeating the one-line "Redis error"
+  the backend already logs. When the backend shut down after Redis, which can happen during a
+  host reboot, ioredis also printed "Unhandled error event" for each retry. Both are gone, and
+  any other queue error is still logged.
 
 ## 1.0.42
 
