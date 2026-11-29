@@ -410,6 +410,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#110-rc17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.0-rc.17
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#110-rc16" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2630,6 +2641,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#110-rc17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.0-rc.17
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#110-rc16" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3901,6 +3923,21 @@ beta, sent a fix or reported a problem:</p>
 <li><a href="https://github.com/schmitt330">@schmitt330</a>: device tools on RouterOS 6.</li>
 <li><a href="https://github.com/orshih6">@orshih6</a>: a security report on the release workflow.</li>
 </ul>
+<h2 id="110-rc17">1.1.0-rc.17<a class="headerlink" href="#110-rc17" title="Permanent link">&para;</a></h2>
+<p>Three fixes:</p>
+<ul>
+<li><strong>The topology map no longer shows a managed device's port as a client.</strong> With Show clients
+  on, a router cabled to an access point appeared as a client of that AP, because the AP learns
+  the router's port MAC on its uplink. The map now leaves out managed devices' own MACs, as the
+  Clients page already did, and a client placed on an AP takes its name and address from another
+  device in the same site that knows them (#514).</li>
+<li><strong>New credential presets are admin-only until shared.</strong> "Allow operator accounts to select
+  this preset" now starts unticked, and a preset created through the API without
+  <code>allow_operator_use</code> is admin-only. Existing presets keep their setting (#516).</li>
+<li>The fixes in 1.0.44 below: a repeater no longer lists its upstream access point as a client,
+  clients show their name and address when an access point places them, and no rate limiter
+  warning after a restart.</li>
+</ul>
 <h2 id="110-rc16">1.1.0-rc.16<a class="headerlink" href="#110-rc16" title="Permanent link">&para;</a></h2>
 <p>Two fixes:</p>
 <ul>
@@ -5115,6 +5152,23 @@ tested on real fleets.</p>
 <p>1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.</p>
+<h2 id="1044">1.0.44<a class="headerlink" href="#1044" title="Permanent link">&para;</a></h2>
+<p>Released on Sunday 29 November 2026. Three fixes.</p>
+<ul>
+<li><strong>A repeater no longer lists its upstream access point as a client.</strong> A legacy wireless device
+  running as a station (a repeater with no cable) lists the access point it's connected to in its
+  registration table, and MTM took that for a wireless client, so the router showed up as a
+  client of the repeater (#514). That entry is left out now.</li>
+<li><strong>Clients show their name and address when an access point places them.</strong> Each device that
+  sees a client keeps its own record of it, and the Clients page shows the one that says where
+  the client is, often an access point or switch. Only the DHCP server, or a device with the
+  client in ARP, knows its name and address, so those clients were listed without either. A
+  blank is now filled from another device in the same site that knows it (#514).</li>
+<li><strong>No rate limiter warning after a restart.</strong> The rate limiter connected to Redis on the first
+  request, which then found it still connecting and logged "Redis unavailable, using in-memory
+  fallback". It connects at startup now, and during a real Redis outage the warning is logged
+  once a minute rather than for every request.</li>
+</ul>
 <h2 id="1043">1.0.43<a class="headerlink" href="#1043" title="Permanent link">&para;</a></h2>
 <p>Released on Sunday 29 November 2026. One fix.</p>
 <ul>
