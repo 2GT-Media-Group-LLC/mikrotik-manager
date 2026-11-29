@@ -532,6 +532,22 @@ describe('legacy CAPsMAN (#250)', () => {
     expect(fireTv[11]).toBe(1_000_000);                   // rx rate "1Mbps"
   });
 
+  it("a station's upstream access point isn't one of its clients (#514)", async () => {
+    const router = '48:a9:8a:00:00:aa';
+    const { collector } = on({
+      '/interface/wifi/print': noMenu, '/interface/wireless/print': [{ name: 'wlan1' }, { name: 'wlan2' }],
+      '/interface/wireless/registration-table/print': [
+        { 'mac-address': router.toUpperCase(), interface: 'wlan1', ap: 'true', 'signal-strength': '-60dBm', 'last-ip': '10.99.0.1' },
+        { 'mac-address': 'AA:BB:CC:00:00:01', interface: 'wlan2', ap: 'false', 'signal-strength': '-50dBm' },
+      ],
+      '/interface/bridge/host/print': [{ 'mac-address': router.toUpperCase(), 'on-interface': 'wlan1', dynamic: 'true' }],
+      '/ip/arp/print': [{ 'mac-address': router.toUpperCase(), address: '192.168.88.1', interface: 'bridge', status: 'reachable', dynamic: 'true' }],
+    });
+    await collector.updateClients();
+    const macs = clientInserts().map(([, params]) => params[1]);
+    expect(macs).toEqual(['aa:bb:cc:00:00:01']);
+  });
+
   it('when the batch fails, stores the rows one by one and keeps the rest online (P2-20)', async () => {
     const { collector } = on({
       '/interface/wifi/print': [], '/caps-man/registration-table/print': legacyFixture.registrationsStats,
