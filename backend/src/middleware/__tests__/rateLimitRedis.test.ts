@@ -3,7 +3,7 @@ jest.mock('../../config/redis', () => ({ limiterRedis: () => ({ eval: mockEval }
 jest.mock('../../config/database', () => ({ query: jest.fn().mockResolvedValue([]) }));
 
 import type { Request, Response } from 'express';
-import { rateLimitRedis, memoryLimitExceeded } from '../rateLimitRedis';
+import { rateLimitRedis, memoryLimitExceeded, sayFallback } from '../rateLimitRedis';
 
 // Outside review S5.
 describe('rateLimitRedis', () => {
@@ -41,8 +41,14 @@ describe('rateLimitRedis', () => {
     mockEval.mockRejectedValue(new Error("Stream isn't writeable"));
     const fallbackReq = { method: 'POST', ip: '10.0.0.77' } as Request;
     const next = jest.fn();
-    for (let i = 0; i < 3; i++) await limiter(fallbackReq, res(), next);
-    expect(next).toHaveBeenCalledTimes(2); // the third is refused
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (let i = 0; i < 3; i++) await limiter(fallbackReq, res(), next);
+      expect(next).toHaveBeenCalledTimes(2); // the third is refused
+      expect(warn.mock.calls.length).toBeLessThanOrEqual(1); // said once, not per request (D507)
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -56,5 +62,20 @@ describe('memoryLimitExceeded', () => {
     memoryLimitExceeded('other', 60, 5, t0 + 120_000);
     // The login hits are still inside their 15 minutes, so a third goes over.
     expect(memoryLimitExceeded('login', 900, 2, t0 + 121_000)).toBe(true);
+  });
+});
+
+describe('sayFallback (D507)', () => {
+  it('says so at most once a minute', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const t0 = 9_000_000_000_000;
+      expect(sayFallback('t', 'down', t0)).toBe(true);
+      expect(sayFallback('t', 'down', t0 + 30_000)).toBe(false);
+      expect(sayFallback('t', 'down', t0 + 61_000)).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

@@ -111,3 +111,18 @@ export function limiterRedis(): Redis {
   }
   return limiterConnection;
 }
+
+/**
+ * Open the rate limiter's connection at startup (D507). Made on first use, the
+ * first request after a start found it still connecting, with no offline
+ * queue to wait in, and fell back to the in-memory limiter with a warning.
+ */
+export async function readyLimiterRedis(timeoutMs = 5000): Promise<void> {
+  const conn = limiterRedis();
+  if (conn.status === 'ready') return;
+  await new Promise<void>((resolve) => {
+    const done = () => { clearTimeout(timer); conn.off('ready', done); resolve(); };
+    const timer = setTimeout(done, timeoutMs);
+    conn.once('ready', done);
+  });
+}

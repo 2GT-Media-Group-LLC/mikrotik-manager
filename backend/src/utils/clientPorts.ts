@@ -142,11 +142,41 @@ export const CLIENT_SIGHTING_ORDER =
 export const CLIENT_MAC_COLUMNS =
   `bool_or(COALESCE(c.active, FALSE)) OVER mac AS mac_active, MAX(c.last_seen) OVER mac AS mac_last_seen`;
 
+/**
+ * `client_names(mac, site_id, hostname, ip_address)`: a client's name and
+ * address from any of its sightings in a site, for use in a WITH clause (#514).
+ * Only the DHCP server, or a device that has the client in ARP, knows them,
+ * and the sighting that places a client is often an access point or a switch
+ * that does neither, so the client was listed with no name or address. The
+ * latest live sighting that has one wins. Kept per site, so a site's users
+ * don't see a name another site's devices learned.
+ */
+export const CLIENT_NAMES_CTE = `client_names AS (
+  SELECT LOWER(h.mac_address) AS mac, COALESCE(hd.site_id, 0) AS site_id,
+         (array_agg(h.hostname ORDER BY h.active DESC, h.last_seen DESC NULLS LAST)
+            FILTER (WHERE COALESCE(h.hostname, '') <> ''))[1] AS hostname,
+         (array_agg(h.ip_address ORDER BY h.active DESC, h.last_seen DESC NULLS LAST)
+            FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_address
+    FROM clients h JOIN devices hd ON hd.id = h.device_id
+   GROUP BY 1, 2
+)`;
+
+/**
+ * Columns from client_names for a row aliased `alias` whose device is `dev`:
+ * join with `LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN(...)}`.
+ */
+export const CLIENT_NAMES_JOIN = (alias: string, dev: string) =>
+  `cn.mac = LOWER(${alias}.mac_address) AND cn.site_id = COALESCE(${dev}.site_id, 0)`;
+export const CLIENT_NAMES_COLUMNS = `cn.hostname AS mac_hostname, cn.ip_address AS mac_ip_address`;
+
 /** Put the per-client values over the chosen sighting's, for the response. */
 export function withMacColumns<T extends Record<string, unknown>>(row: T): T {
   const out: Record<string, unknown> = { ...row };
   if ('mac_active' in out) { out.active = out.mac_active; delete out.mac_active; }
   if ('mac_last_seen' in out) { if (out.mac_last_seen != null) out.last_seen = out.mac_last_seen; delete out.mac_last_seen; }
+  // The chosen sighting's own name and address win; another's fill a blank (#514).
+  if ('mac_hostname' in out) { if (!out.hostname && out.mac_hostname) out.hostname = out.mac_hostname; delete out.mac_hostname; }
+  if ('mac_ip_address' in out) { if (!out.ip_address && out.mac_ip_address) out.ip_address = out.mac_ip_address; delete out.mac_ip_address; }
   return out as T;
 }
 
