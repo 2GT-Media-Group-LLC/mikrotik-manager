@@ -59,12 +59,37 @@ export async function waitForRedis(
 
 // Separate connection for BullMQ (requires maxRetriesPerRequest: null)
 export function createRedisConnection(): Redis {
-  return new Redis(redisUrl, {
+  const conn = new Redis(redisUrl, {
     ...auth,
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
     lazyConnect: true,
   });
+  // BullMQ removes its own error listener when a queue or worker closes, and
+  // the connection then keeps retrying with none: ioredis printed "Unhandled
+  // error event" for each retry while the backend shut down after Redis (D507).
+  conn.on('error', () => { /* reported by the main connection */ });
+  return conn;
+}
+
+/** Redis unreachable or gone, which the main connection already logs. */
+export function isRedisConnectionError(err: unknown): boolean {
+  const e = (err ?? {}) as { code?: unknown; syscall?: unknown; message?: unknown };
+  if (e.syscall === 'connect' || e.syscall === 'getaddrinfo' || e.syscall === 'read') return true;
+  if (typeof e.code === 'string' && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(e.code)) return true;
+  return typeof e.message === 'string' && /^Connection is closed/.test(e.message);
+}
+
+/**
+ * Error listener for a BullMQ queue or worker. Without one BullMQ printed every
+ * error in full, dozens a second while Redis was down (D507), repeating what the
+ * main connection already says. Anything else is still logged.
+ */
+export function onQueueError<T extends { on(event: 'error', listener: (err: Error) => void): unknown }>(emitter: T, name: string): T {
+  emitter.on('error', (err) => {
+    if (!isRedisConnectionError(err)) console.error(`[${name}] error:`, err);
+  });
+  return emitter;
 }
 
 /**

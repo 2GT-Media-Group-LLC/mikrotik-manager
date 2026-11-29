@@ -4,7 +4,7 @@ import { hasRadios } from './mikrotik/capsman';
 import { checkApi, promoteToApi, recordApiCheck, refreshOverSsh, type SshOnlyDevice } from './sshOnly';
 import { apiCheckIntervalMs } from '../utils/sshOnly';
 import { cleanOverrides, effectiveValues } from '../utils/pollOverrides';
-import { createRedisConnection, redis } from '../config/redis';
+import { createRedisConnection, onQueueError, redis } from '../config/redis';
 import { query, queryOne } from '../config/database';
 import { pooledSessionCount } from './mikrotik/sessionPool';
 import { DeviceCollector, DeviceRow } from './mikrotik/DeviceCollector';
@@ -150,9 +150,9 @@ export class PollerService {
       removeOnFail:     { age: JOB_RETENTION_SEC, count: JOB_RETENTION_COUNT },
     };
 
-    this.fastQueue = new Queue('poll-fast', { connection: conn1, defaultJobOptions });
-    this.slowQueue = new Queue('poll-slow', { connection: conn2, defaultJobOptions });
-    this.logsQueue = new Queue('poll-logs', { connection: conn3, defaultJobOptions });
+    this.fastQueue = onQueueError(new Queue('poll-fast', { connection: conn1, defaultJobOptions }), 'poll-fast');
+    this.slowQueue = onQueueError(new Queue('poll-slow', { connection: conn2, defaultJobOptions }), 'poll-slow');
+    this.logsQueue = onQueueError(new Queue('poll-logs', { connection: conn3, defaultJobOptions }), 'poll-logs');
   }
 
   /** Queues in one place, so health reporting and cleanup cannot drift apart. */
@@ -1318,19 +1318,19 @@ export class PollerService {
         }
       };
 
-    this.fastWorker = new Worker('poll-fast', run('fast', (d) => this.processPollJob(d)), workerOptions);
+    this.fastWorker = onQueueError(new Worker('poll-fast', run('fast', (d) => this.processPollJob(d)), workerOptions), 'poll-fast');
 
-    this.slowWorker = new Worker(
+    this.slowWorker = onQueueError(new Worker(
       'poll-slow',
       run('slow', (d) => this.processSlowJob(d)),
       { ...workerOptions, connection: createRedisConnection() }
-    );
+    ), 'poll-slow');
 
-    this.logsWorker = new Worker(
+    this.logsWorker = onQueueError(new Worker(
       'poll-logs',
       run('logs', (d) => this.processLogsJob(d)),
       { ...workerOptions, connection: createRedisConnection() }
-    );
+    ), 'poll-logs');
 
     // The one place a failed fast poll is handled (the job itself only throws).
     // Caught: this is an event listener, and a rejection here (the database

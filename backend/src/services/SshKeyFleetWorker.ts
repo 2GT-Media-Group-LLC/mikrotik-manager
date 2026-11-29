@@ -1,5 +1,5 @@
 import { Queue, Worker, Job } from 'bullmq';
-import { createRedisConnection, redis } from '../config/redis';
+import { createRedisConnection, redis, onQueueError } from '../config/redis';
 import { query, queryOne } from '../config/database';
 import { classifyKeyTarget } from '../utils/sshKeyCredentials';
 import { sshKeyService, SSH_TARGET_COLS, type SshTarget } from './SshKeyService';
@@ -147,7 +147,7 @@ async function processJob(job: Job<Payload>): Promise<void> {
 }
 
 export async function enqueueFleetKeyJob(payload: Payload): Promise<void> {
-  if (!queue) queue = new Queue(QUEUE_NAME, { connection: createRedisConnection() });
+  if (!queue) queue = onQueueError(new Queue(QUEUE_NAME, { connection: createRedisConnection() }), QUEUE_NAME);
   await queue.add('run', payload, { attempts: 1, removeOnComplete: { age: 3600, count: 50 }, removeOnFail: { age: 86400 } });
 }
 
@@ -172,6 +172,7 @@ export async function startSshKeyFleetWorker(): Promise<void> {
       throw err;
     }
   }, { connection: createRedisConnection(), concurrency: 1 });
+  onQueueError(worker, QUEUE_NAME);
 }
 
 export async function stopSshKeyFleetWorker(): Promise<void> {
