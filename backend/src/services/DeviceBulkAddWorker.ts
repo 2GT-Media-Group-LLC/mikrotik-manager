@@ -1,5 +1,5 @@
 import { Queue, Worker, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis';
+import { createRedisConnection, onQueueError } from '../config/redis';
 import { redis } from '../config/redis';
 import { createDeviceFromBody, type CreateDeviceInput } from './deviceCreation';
 import type { PollerService } from './PollerService';
@@ -154,7 +154,7 @@ export async function enqueueBulkAddJob(
   presetCaller?: PresetCaller,
 ): Promise<void> {
   if (!queue) {
-    queue = new Queue(QUEUE_NAME, { connection: createRedisConnection() });
+    queue = onQueueError(new Queue(QUEUE_NAME, { connection: createRedisConnection() }), QUEUE_NAME);
   }
   // Passwords are encrypted before they reach Redis, and a finished job is
   // removed at once: progress and results live in their own keys.
@@ -198,6 +198,7 @@ export async function startBulkAddWorker(): Promise<void> {
     },
     { connection: createRedisConnection(), concurrency: 1 }
   );
+  onQueueError(worker, QUEUE_NAME);
   worker.on('failed', (job, err) => {
     console.error('[BulkAddWorker] job failed:', job?.id, err);
   });
