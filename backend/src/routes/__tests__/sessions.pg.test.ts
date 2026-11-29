@@ -144,6 +144,21 @@ suite('session log (#415)', () => {
     }
   });
 
+  it('names a server that is a known client, from its own site only', async () => {
+    // The same address in both sites: each session gets its own site's name.
+    await db.query(
+      `INSERT INTO clients (device_id, mac_address, hostname, ip_address, last_seen)
+       VALUES ($1, 'aa:bb:cc:00:00:0a', 'nas-a', '1.1.1.1', NOW()), ($2, 'aa:bb:cc:00:00:0b', 'nas-b', '1.1.1.1', NOW())`,
+      [id.devA, id.devB]);
+    const res = await request(app).get('/api/sessions');
+    const byId = new Map(res.body.sessions.map((s: { id: number }) => [s.id, s]));
+    expect(byId.get(id.sA)).toMatchObject({ server_addr: '1.1.1.1', server_client_name: 'nas-a', server_client_mac: 'aa:bb:cc:00:00:0a' });
+    expect(byId.get(id.sB)).toMatchObject({ server_addr: '8.8.8.8', server_client_name: null });
+    // No router identified: no site to take a name from.
+    const unknown = res.body.sessions.find((s: { device_id: number | null }) => s.device_id === null);
+    expect(unknown).toMatchObject({ server_addr: '1.1.1.1', server_client_name: null });
+  });
+
   it("shows a site-scoped account only its sites' sessions", async () => {
     currentUser = { userId: 1, username: 'op', role: 'operator', siteRoles: { [id.A]: 'operator' } };
     const res = await request(app).get('/api/sessions');

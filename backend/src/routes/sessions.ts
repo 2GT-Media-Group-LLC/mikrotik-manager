@@ -143,6 +143,7 @@ router.get('/', async (req, res) => {
   // (AdGuard Home, or a resolving router's DNS cache, #366). No reverse DNS
   // here: it would hold the list up.
   const serverNames = new Map<string, string>();
+  const serverClients = new Map<string, { name: string; mac: string }>();
   const siteOf = new Map<number, number>();
   if (rows.length) {
     const ids = [...new Set(rows.map((r) => r.device_id).filter((d): d is number => d != null))];
@@ -161,11 +162,27 @@ router.get('/', async (req, res) => {
       const names = await namesForAddresses(ips, { sites: [site], since, perAddress: 1 });
       for (const [ip, list] of names) if (list[0]) serverNames.set(`${site}|${ip}`, list[0]);
     }
+    // A server on the LAN (a NAS, a printer) is a client MikroTik knows by
+    // name, as the Client column shows it, but only DNS answers were looked at
+    // here, so it showed as a bare address. Same site only: another site can
+    // use the same private range.
+    const found = await query<{ site_id: number; ip_address: string; hostname: string; mac_address: string }>(
+      `SELECT DISTINCT ON (COALESCE(d.site_id, 0), c.ip_address) COALESCE(d.site_id, 0) AS site_id,
+              c.ip_address, c.hostname, c.mac_address
+         FROM clients c JOIN devices d ON d.id = c.device_id
+        WHERE c.ip_address = ANY($1::text[]) AND COALESCE(c.hostname, '') <> ''
+          AND COALESCE(d.site_id, 0) = ANY($2::int[])
+        ORDER BY COALESCE(d.site_id, 0), c.ip_address, c.last_seen DESC NULLS LAST`,
+      [[...new Set(rows.map((r) => r.server_addr))], [...bySite.keys()]]);
+    for (const f of found) serverClients.set(`${f.site_id}|${f.ip_address}`, { name: f.hostname, mac: f.mac_address });
   }
+  const serverKey = (r: SessionRow) => `${r.device_id != null ? siteOf.get(r.device_id) ?? 0 : 0}|${r.server_addr}`;
   res.json({
     sessions: rows.map((r) => ({
       ...r,
-      server_name: serverNames.get(`${r.device_id != null ? siteOf.get(r.device_id) ?? 0 : 0}|${r.server_addr}`) ?? null,
+      server_name: serverNames.get(serverKey(r)) ?? null,
+      server_client_name: serverClients.get(serverKey(r))?.name ?? null,
+      server_client_mac: serverClients.get(serverKey(r))?.mac ?? null,
       // bigint columns come back as strings
       id: Number(r.id),
       bytes_out: Number(r.bytes_out), bytes_in: Number(r.bytes_in),

@@ -2776,6 +2776,9 @@ export interface NetflowSession {
   client_name: string | null;
   /** The name a DNS lookup answered with for the server (AdGuard Home or a router's DNS cache, #366). */
   server_name?: string | null;
+  /** The server as a known client on the LAN, by its address in the same site. */
+  server_client_name?: string | null;
+  server_client_mac?: string | null;
   app: string | null;
   started_at: string;
   ended_at: string;
