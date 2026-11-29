@@ -7,6 +7,16 @@ tested on real fleets.
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
 
+## 1.0.43
+
+Released on Sunday 29 November 2026. One fix.
+
+- **A Redis outage no longer floods the backend log.** While Redis was down, the job queues
+  printed every failed reconnect in full, dozens a second, repeating the one-line "Redis error"
+  the backend already logs. When the backend shut down after Redis, which can happen during a
+  host reboot, ioredis also printed "Unhandled error event" for each retry. Both are gone, and
+  any other queue error is still logged.
+
 ## 1.0.42
 
 Released on Saturday 28 November 2026. One fix.
