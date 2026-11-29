@@ -29,6 +29,8 @@ export interface ClientSighting {
   vendor: string | null;
   /** "VLAN 1212 · guest", or a VLAN interface's name, for grouping on the map (#296). */
   vlan?: string | null;
+  /** The site of the device that saw it, so a name is only borrowed within one (#514). */
+  site_id?: number | null;
 }
 
 export interface TopoClient {
@@ -101,10 +103,17 @@ export function clientAttachments(
     const best = [...list].sort((a, b) =>
       rank(a) - rank(b) || (Date.parse(b.last_seen ?? '') || 0) - (Date.parse(a.last_seen ?? '') || 0))[0];
     const r = rank(best);
+    // The AP that places a client rarely knows its name or address; the DHCP
+    // server's sighting in the same site does (#514).
+    const site = best.site_id ?? 0;
+    const others = list.filter((s) => (s.site_id ?? 0) === site)
+      .sort((a, b) => (Date.parse(b.last_seen ?? '') || 0) - (Date.parse(a.last_seen ?? '') || 0));
+    const hostname = best.hostname || others.find((s) => s.hostname)?.hostname || null;
+    const ip = best.ip_address || others.find((s) => s.ip_address)?.ip_address || null;
     out.push({
       mac,
-      name: (best.custom_name || best.hostname || best.vendor || mac).trim(),
-      ip: best.ip_address,
+      name: (best.custom_name || hostname || best.vendor || mac).trim(),
+      ip,
       deviceId: best.device_id,
       interface: best.interface_name,
       wireless: best.client_type === 'wireless',

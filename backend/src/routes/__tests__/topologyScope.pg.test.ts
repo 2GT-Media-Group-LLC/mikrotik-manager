@@ -136,6 +136,19 @@ suite('the map and discovered neighbours stay in their sites', () => {
     expect(JSON.stringify(res.body)).not.toContain('secret-switch-in-B link');
   });
 
+  it("topology clients: a managed device's own port isn't a client of the switch it's cabled to (#514)", async () => {
+    await db.query(`INSERT INTO interfaces (device_id, name, type, mac_address) VALUES ($1, 'ether1', 'ether', 'AA:00:00:00:00:A2')`, [id.devA2]);
+    const sight = (dev: number, mac: string, port: string, host: string | null) => db.query(
+      `INSERT INTO clients (device_id, mac_address, hostname, interface_name, client_type, active, last_seen)
+       VALUES ($1, $2, $3, $4, 'wired', TRUE, NOW())`, [dev, mac, host, port]);
+    await sight(id.devA, 'aa:00:00:00:00:a2', 'ether1', null);
+    await sight(id.devA, 'aa:00:00:00:00:01', 'ether3', 'laptop-in-A');
+    await sight(id.devB, 'aa:00:00:00:00:02', 'ether3', 'laptop-in-B');
+    const res = await request(app).get('/api/topology?clients=1');
+    expect(res.status).toBe(200);
+    expect(res.body.clients.map((c: { name: string }) => c.name)).toEqual(['laptop-in-A']);
+  });
+
   it('topology: a fleet account sees all of it', async () => {
     currentUser = fleetAdmin();
     const res = await request(app).get('/api/topology');

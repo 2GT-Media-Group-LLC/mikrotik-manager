@@ -1,7 +1,7 @@
 import { loadBondMembers } from '../services/topology/bondMembers';
 import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
-import { CLIENT_SIGHTINGS } from '../utils/clientPorts';
+import { CLIENT_SIGHTINGS, INFRA_MAC } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, type SiteScope } from '../utils/siteScope';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
@@ -277,9 +277,12 @@ async function topologyClients(siteId: ReturnType<typeof activeSite>) {
   const scope = siteScopeByDevice(siteId, 'c.device_id');
   const [sightings, uplinkRows, ports] = await Promise.all([
     query<ClientSighting>(
+      // Not a managed device's own port, which the AP it's cabled to learns
+      // on its uplink, as the Clients page leaves them out too (#514).
       `SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
-              c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id
-         FROM ${CLIENT_SIGHTINGS} c WHERE c.active ${scope ? `AND ${scope}` : ''}`
+              c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id
+         FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
+        WHERE c.active AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
     ),
     // Ports with a neighbour: facing another managed device (the client is
     // further along) or an unmanaged one (the client is behind it).

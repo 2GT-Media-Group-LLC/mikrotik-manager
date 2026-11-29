@@ -34,6 +34,17 @@ describe('clientAttachments', () => {
     expect(r[0]).toMatchObject({ portKnown: false });
   });
 
+  it("takes the name and address from the router's sighting when the AP knows neither (#514)", () => {
+    const r = clientAttachments([
+      s({ device_id: 1, interface_name: 'bridge', hostname: 'pixel', ip_address: '10.0.0.50', site_id: 7 }),
+      s({ device_id: 3, interface_name: 'wifi1', client_type: 'wireless', ip_address: null, site_id: 7 }),
+      // Another site's name for the same MAC isn't borrowed.
+      s({ device_id: 9, interface_name: 'bridge', hostname: 'elsewhere', ip_address: '10.9.0.9', site_id: 8,
+        last_seen: '2026-10-10T13:00:00Z' }),
+    ], uplinks, types);
+    expect(r[0]).toMatchObject({ deviceId: 3, wireless: true, name: 'pixel', ip: '10.0.0.50' });
+  });
+
   it('falls back to the router when nothing better saw it, marked as a guess', () => {
     const r = clientAttachments([s({ device_id: 1, interface_name: 'bridge', vendor: 'Apple' })], uplinks, types);
     expect(r[0]).toMatchObject({ deviceId: 1, portKnown: false, name: 'Apple' });
