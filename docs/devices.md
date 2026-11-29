@@ -231,7 +231,8 @@ A preset is either **fleet-wide** or belongs to **one site**:
   Device, CSV import and Try All dialogs list fleet-wide presets and those of the site the
   new device joins (the selected site, or the default site when none is).
 - **Operator access** off makes a preset usable by admins only: fleet admins for fleet-wide
-  presets, and that site's admins for a site's preset.
+  presets, and that site's admins for a site's preset. A new preset starts with it off, so
+  operators can use one only once an admin turns it on.
 - Names are unique within a site, so CSV import matches a preset name against that site's
   presets and the fleet-wide ones.
 - With a site or group chosen in the site selector, the list shows its presets and the

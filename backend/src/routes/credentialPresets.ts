@@ -151,7 +151,9 @@ router.post('/', presetMutationLimiter, async (req, res) => {
   const encApi = encrypt(api_password);
   const encSsh = ssh_password ? encrypt(ssh_password) : null;
 
-  const allowOp = allow_operator_use !== false;
+  // Admin-only unless the admin chooses to share it (#516): a preset lets an
+  // operator add a device with its passwords. Existing presets keep theirs.
+  const allowOp = allow_operator_use === true;
 
   const rows = await query<CredentialPresetRow>(
     `INSERT INTO credential_presets

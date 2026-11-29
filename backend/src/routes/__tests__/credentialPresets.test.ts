@@ -127,6 +127,25 @@ describe('credentialPresets routes', () => {
     expect(res.body).toMatchObject({ id: 2, name: 'Lab', has_api_password: true });
   });
 
+  it('POST / makes a new preset admin-only unless operator use is asked for (#516)', async () => {
+    const row = { id: 3, name: 'p', api_username: 'admin', api_password_encrypted: 'enc:p', api_port: 8728,
+      ssh_username: null, ssh_password_encrypted: null, ssh_port: null, notes: null, created_at: 't', updated_at: 't' };
+    const app = makeApp('admin');
+    const allowParam = () => {
+      const call = mockedQuery.mock.calls.find((c) => /INSERT INTO credential_presets/.test(String(c[0])))!;
+      return (call[1] as unknown[])[8];
+    };
+    for (const [sent, stored] of [[undefined, false], [false, false], [true, true]] as const) {
+      jest.clearAllMocks();
+      mockedQueryOne.mockResolvedValueOnce(null);
+      mockedQuery.mockResolvedValueOnce([{ ...row, allow_operator_use: stored }]);
+      const res = await request(app).post('/').send({ name: 'p', api_username: 'admin', api_password: 'x',
+        ...(sent === undefined ? {} : { allow_operator_use: sent }) });
+      expect(res.status).toBe(201);
+      expect(allowParam()).toBe(stored);
+    }
+  });
+
   describe('DELETE /:id', () => {
     const preset = { id: 4, name: 'branch', site_id: null, allow_operator_use: true };
 

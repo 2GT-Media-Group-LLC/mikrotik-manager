@@ -41,7 +41,8 @@ const EMPTY_FORM: FormState = {
   ssh_port: '22',
   notes: '',
   clear_ssh_password: false,
-  allow_operator_use: true,
+  // Admin-only until an admin chooses to share it (#516).
+  allow_operator_use: false,
   site_id: '',
 };
 
