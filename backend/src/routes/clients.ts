@@ -15,7 +15,7 @@ import { fingerprintClient, DEVICE_CATEGORIES, DeviceCategory } from '../utils/c
 import { parseRoamLine, buildSessions, flappingSessions } from '../utils/roaming';
 import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
-import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
+import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
 import { clientPath, deviceOwningMac, type PathHop } from '../services/topology/clientPath';
 
 // Effective category: the user's override wins; otherwise the fingerprint.
@@ -113,7 +113,7 @@ router.get('/', async (req, res) => {
   // result. Sorting must run server-side across the whole dataset, not just the
   // current page, or column sorts appear to do nothing when a page is uniform.
   const SORT_EXPR: Record<string, string> = {
-    hostname: `LOWER(COALESCE(NULLIF(deduped.custom_name, ''), deduped.hostname, ''))`,
+    hostname: `LOWER(COALESCE(NULLIF(deduped.custom_name, ''), NULLIF(deduped.hostname, ''), deduped.mac_hostname, ''))`,
     vendor: `LOWER(COALESCE(deduped.vendor, ''))`,
     // Regex-guard the inet cast so non-IP/empty values can't error; sorts numerically.
     ip_address: `CASE WHEN deduped.ip_address ~ '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' THEN deduped.ip_address::inet END`,
@@ -226,7 +226,7 @@ router.get('/', async (req, res) => {
   // of its sightings (CLIENT_MAC_COLUMNS).
   // The inner DISTINCT ON picks the best row per MAC; the outer query applies final sort + pagination.
   const sql = `
-    WITH ${INFRA_PORTS_CTE}
+    WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
     SELECT deduped.*,
            -- float8 so node-pg returns a number (bigint would arrive as a string)
            COALESCE(ctd.bytes, 0)::float8 AS traffic_today_bytes
@@ -234,11 +234,12 @@ router.get('/', async (req, res) => {
       SELECT DISTINCT ON (c.mac_address)
         c.*, d.name as device_name,
         COALESCE(c.capsman_ssid, wi.ssid) as ssid,
-        ${CLIENT_MAC_COLUMNS}
+        ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS}
       FROM ${CLIENT_SIGHTINGS} c
       JOIN devices d ON d.id = c.device_id
       LEFT JOIN wireless_interfaces wi
         ON wi.device_id = c.device_id AND wi.name = c.interface_name
+      LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}
       ${where}
       WINDOW mac AS (PARTITION BY c.mac_address)
       ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
@@ -313,15 +314,16 @@ router.get('/:mac', async (req, res) => {
   // online and last seen come from all its sightings. Its way up is worked out
   // after (clientPath).
   const rows = await query<Record<string, unknown>>(
-    `WITH ${INFRA_PORTS_CTE}
+    `WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
      SELECT c.*, d.name as device_name, d.device_type,
-            ${CLIENT_MAC_COLUMNS},
+            ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS},
             COALESCE(c.capsman_ssid, wi.ssid) as ssid,
             v.name as vlan_name
      FROM ${CLIENT_SIGHTINGS} c
      JOIN devices d ON d.id = c.device_id
      LEFT JOIN wireless_interfaces wi
        ON wi.device_id = c.device_id AND wi.name = c.interface_name
+     LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}
      -- The VLAN's name where the client is, or else on the device that
      -- reported it (a CAPsMAN controller, #365).
      LEFT JOIN LATERAL (

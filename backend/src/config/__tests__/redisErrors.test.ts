@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { createRedisConnection, isRedisConnectionError, onQueueError } from '../redis';
+import { createRedisConnection, isRedisConnectionError, limiterRedis, onQueueError, readyLimiterRedis } from '../redis';
 
 // D507: noise in the log while Redis was down or stopped before the backend.
 describe('Redis connection errors', () => {
@@ -39,5 +39,14 @@ describe('Redis connection errors', () => {
     } finally {
       conn.disconnect();
     }
+  });
+
+  it('the rate limiter connection is opened before requests arrive, and startup never hangs on it', async () => {
+    // Nothing listens here, so it never becomes ready: the wait gives up.
+    const started = Date.now();
+    await readyLimiterRedis(50);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(limiterRedis().listenerCount('ready')).toBe(0);
+    limiterRedis().disconnect();
   });
 });

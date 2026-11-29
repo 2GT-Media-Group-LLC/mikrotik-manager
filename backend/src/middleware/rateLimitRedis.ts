@@ -12,6 +12,16 @@ import { query } from '../config/database';
 const memBuckets = new Map<string, { windowMs: number; hits: number[] }>();
 let lastSweep = Date.now();
 
+// Said once a minute at most: during a Redis outage every request falls back.
+const FALLBACK_SAY_EVERY_MS = 60_000;
+let fallbackSaidAt = 0;
+export function sayFallback(tag: string, message: string, now = Date.now()): boolean {
+  if (now - fallbackSaidAt < FALLBACK_SAY_EVERY_MS) return false;
+  fallbackSaidAt = now;
+  console.warn(`[${tag}] Redis unavailable, using in-memory fallback:`, message);
+  return true;
+}
+
 // Even with no offline queue, a stalled connection shouldn't hold a request.
 const REDIS_OP_TIMEOUT_MS = 800;
 function withTimeout<T>(p: Promise<T>): Promise<T> {
@@ -67,7 +77,7 @@ async function limited(res: Response, key: string, windowSec: number, max: numbe
       return true;
     }
   } catch (e) {
-    console.warn(`[${tag}] Redis unavailable, using in-memory fallback:`, (e as Error).message);
+    sayFallback(tag, (e as Error).message);
     if (memoryLimitExceeded(key, windowSec, max)) {
       res.setHeader('Retry-After', String(windowSec));
       res.status(429).json({ error: message });

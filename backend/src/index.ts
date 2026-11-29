@@ -17,7 +17,7 @@ dotenv.config();
 import { pool, queryOne, query } from './config/database';
 import { initOuiDatabase } from './utils/oui';
 import { startAsnDatabase } from './utils/asnDatabase';
-import { redis, waitForRedis } from './config/redis';
+import { readyLimiterRedis, redis, waitForRedis } from './config/redis';
 import { runMigrations } from './db/migrate';
 import { buildEventIndexes } from './db/eventIndexes';
 import { startProxyBackfillsInBackground } from './services/ProxyBackfillService';
@@ -632,6 +632,7 @@ async function start(): Promise<void> {
 
   // Wait for Redis: queues made before it answers never recover (D507)
   await waitForRedis();
+  await readyLimiterRedis();
 
   // Start poller
   const pollerService = new PollerService();
