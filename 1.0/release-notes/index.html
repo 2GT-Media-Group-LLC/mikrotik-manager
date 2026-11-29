@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1044" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.44
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1043" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1951,6 +1962,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1044" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.44
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1043" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2521,6 +2543,23 @@ tested on real fleets.</p>
 <p>1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.</p>
+<h2 id="1044">1.0.44<a class="headerlink" href="#1044" title="Permanent link">&para;</a></h2>
+<p>Released on Sunday 29 November 2026. Three fixes.</p>
+<ul>
+<li><strong>A repeater no longer lists its upstream access point as a client.</strong> A legacy wireless device
+  running as a station (a repeater with no cable) lists the access point it's connected to in its
+  registration table, and MTM took that for a wireless client, so the router showed up as a
+  client of the repeater (#514). That entry is left out now.</li>
+<li><strong>Clients show their name and address when an access point places them.</strong> Each device that
+  sees a client keeps its own record of it, and the Clients page shows the one that says where
+  the client is, often an access point or switch. Only the DHCP server, or a device with the
+  client in ARP, knows its name and address, so those clients were listed without either. A
+  blank is now filled from another device in the same site that knows it (#514).</li>
+<li><strong>No rate limiter warning after a restart.</strong> The rate limiter connected to Redis on the first
+  request, which then found it still connecting and logged "Redis unavailable, using in-memory
+  fallback". It connects at startup now, and during a real Redis outage the warning is logged
+  once a minute rather than for every request.</li>
+</ul>
 <h2 id="1043">1.0.43<a class="headerlink" href="#1043" title="Permanent link">&para;</a></h2>
 <p>Released on Sunday 29 November 2026. One fix.</p>
 <ul>
