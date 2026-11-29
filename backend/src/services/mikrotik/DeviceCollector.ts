@@ -1717,9 +1717,15 @@ export class DeviceCollector {
       const wifiTxRate: Record<string, number | null> = {};
       const wifiRxRate: Record<string, number | null> = {};
       const wifiRx: Record<string, number> = {};
+      // On a station (a repeater with no cable, #514) the legacy table lists the
+      // access point it's connected to, flagged `ap`: that's the upstream radio,
+      // not a client. Left out entirely, so its bridge and ARP entries on the
+      // station don't make it one either.
+      const apPeers = new Set<string>();
       for (const wc of wirelessClients) {
         const mac = (wc['mac-address'] || '').toLowerCase();
         if (!mac) continue;
+        if (wc['ap'] === 'true') { apPeers.add(mac); continue; }
         // Signal strength — strip any trailing unit suffix (e.g. "dBm")
         // Legacy CAPsMAN calls it rx-signal.
         const rawSignal = wc['signal-strength'] || wc['signal'] || wc['rx-signal'] || '0';
@@ -1810,6 +1816,7 @@ export class DeviceCollector {
         ...arpLive,
         ...Object.keys(bridgeHostMap),
       ]);
+      for (const mac of apPeers) allMacs.delete(mac);
 
       const rows: ClientRow[] = [];
       for (const mac of allMacs) {
