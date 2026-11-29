@@ -7,6 +7,24 @@ tested on real fleets.
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
 
+## 1.0.44
+
+Released on Sunday 29 November 2026. Three fixes.
+
+- **A repeater no longer lists its upstream access point as a client.** A legacy wireless device
+  running as a station (a repeater with no cable) lists the access point it's connected to in its
+  registration table, and MTM took that for a wireless client, so the router showed up as a
+  client of the repeater (#514). That entry is left out now.
+- **Clients show their name and address when an access point places them.** Each device that
+  sees a client keeps its own record of it, and the Clients page shows the one that says where
+  the client is, often an access point or switch. Only the DHCP server, or a device with the
+  client in ARP, knows its name and address, so those clients were listed without either. A
+  blank is now filled from another device in the same site that knows it (#514).
+- **No rate limiter warning after a restart.** The rate limiter connected to Redis on the first
+  request, which then found it still connecting and logged "Redis unavailable, using in-memory
+  fallback". It connects at startup now, and during a real Redis outage the warning is logged
+  once a minute rather than for every request.
+
 ## 1.0.43
 
 Released on Sunday 29 November 2026. One fix.
