@@ -268,6 +268,22 @@ beta, sent a fix or reported a problem:
 - [@schmitt330](https://github.com/schmitt330): device tools on RouterOS 6.
 - [@orshih6](https://github.com/orshih6): a security report on the release workflow.
 
+## 1.1.0-rc.17
+
+Three fixes:
+
+- **The topology map no longer shows a managed device's port as a client.** With Show clients
+  on, a router cabled to an access point appeared as a client of that AP, because the AP learns
+  the router's port MAC on its uplink. The map now leaves out managed devices' own MACs, as the
+  Clients page already did, and a client placed on an AP takes its name and address from another
+  device in the same site that knows them (#514).
+- **New credential presets are admin-only until shared.** "Allow operator accounts to select
+  this preset" now starts unticked, and a preset created through the API without
+  `allow_operator_use` is admin-only. Existing presets keep their setting (#516).
+- The fixes in 1.0.44 below: a repeater no longer lists its upstream access point as a client,
+  clients show their name and address when an access point places them, and no rate limiter
+  warning after a restart.
+
 ## 1.1.0-rc.16
 
 Two fixes:
@@ -1549,6 +1565,24 @@ tested on real fleets.
 1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
+
+## 1.0.44
+
+Released on Sunday 29 November 2026. Three fixes.
+
+- **A repeater no longer lists its upstream access point as a client.** A legacy wireless device
+  running as a station (a repeater with no cable) lists the access point it's connected to in its
+  registration table, and MTM took that for a wireless client, so the router showed up as a
+  client of the repeater (#514). That entry is left out now.
+- **Clients show their name and address when an access point places them.** Each device that
+  sees a client keeps its own record of it, and the Clients page shows the one that says where
+  the client is, often an access point or switch. Only the DHCP server, or a device with the
+  client in ARP, knows its name and address, so those clients were listed without either. A
+  blank is now filled from another device in the same site that knows it (#514).
+- **No rate limiter warning after a restart.** The rate limiter connected to Redis on the first
+  request, which then found it still connecting and logged "Redis unavailable, using in-memory
+  fallback". It connects at startup now, and during a real Redis outage the warning is logged
+  once a minute rather than for every request.
 
 ## 1.0.43
 
