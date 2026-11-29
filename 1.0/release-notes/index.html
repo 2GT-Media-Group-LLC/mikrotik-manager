@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1043" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.43
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1042" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1940,6 +1951,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1043" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.43
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1042" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2499,6 +2521,15 @@ tested on real fleets.</p>
 <p>1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.</p>
+<h2 id="1043">1.0.43<a class="headerlink" href="#1043" title="Permanent link">&para;</a></h2>
+<p>Released on Sunday 29 November 2026. One fix.</p>
+<ul>
+<li><strong>A Redis outage no longer floods the backend log.</strong> While Redis was down, the job queues
+  printed every failed reconnect in full, dozens a second, repeating the one-line "Redis error"
+  the backend already logs. When the backend shut down after Redis, which can happen during a
+  host reboot, ioredis also printed "Unhandled error event" for each retry. Both are gone, and
+  any other queue error is still logged.</li>
+</ul>
 <h2 id="1042">1.0.42<a class="headerlink" href="#1042" title="Permanent link">&para;</a></h2>
 <p>Released on Saturday 28 November 2026. One fix.</p>
 <ul>
