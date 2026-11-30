@@ -88,6 +88,11 @@ restarted from one that restarted unchanged.
 Downloading first makes success verifiable *before* anything reboots, so a device is
 never restarted for an image it does not have.
 
+While a device downloads from MikroTik, its row in the rollout shows a progress bar with the
+percentage and the MiB downloaded so far, as RouterOS reports them ("Downloaded 86% (11.6MiB)"),
+and the total worked out from those once it's past 5% (#503). It refreshes every few seconds. A
+download from the [local package mirror](#local-package-mirror) shows the Upgrading badge only.
+
 !!! note "Downloads are slow, and that is normal"
     `/system/package/update/download` blocks until the image has landed — a minute or
     more on an ordinary link. It is given a ten-minute budget. If the command does not

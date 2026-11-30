@@ -470,8 +470,20 @@ export class FirmwareOrchestrator {
 
       let outcome: UpdateStatus | null = null;
       let reachedPercent: number | null = null;
+      // Progress for the rollout panel (#503), written at most every two seconds
+      // and only when it moved, so seventy rows don't become seventy writes.
+      let shownPercent = -1;
+      let shownAt = 0;
+      const showProgress = (percent: number, mib: number | null, force = false) => {
+        const now = Date.now();
+        if (!force && (Math.floor(percent) === shownPercent || now - shownAt < 2_000)) return;
+        shownPercent = Math.floor(percent);
+        shownAt = now;
+        query(`UPDATE firmware_rollout_devices SET download_percent = $2, download_mib = $3 WHERE id = $1`,
+          [item.id, percent, mib]).catch(() => {});
+      };
       try {
-        const result = await collector.downloadUpdate(this.downloadMs);
+        const result = await collector.downloadUpdate(this.downloadMs, (p) => showProgress(p.percent, p.mib));
         outcome = result.status;
         reachedPercent = result.peakPercent;
         step(`download command finished after ${result.rows} progress update(s): ${describeUpdateStatus(outcome)}`);
@@ -575,7 +587,7 @@ export class FirmwareOrchestrator {
 
         const described = describeUpdateStatus(s);
         if (described !== lastSeen) { step(described); lastSeen = described; }
-        if (s.percent != null) reachedPercent = s.percent;
+        if (s.percent != null) { reachedPercent = s.percent; showProgress(s.percent, s.mib, true); }
 
         if (s.state === 'downloaded') { downloaded = true; break; }
         if (s.state === 'error') {

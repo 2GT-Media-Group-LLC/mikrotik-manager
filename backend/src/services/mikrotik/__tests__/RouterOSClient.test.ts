@@ -207,6 +207,23 @@ describe('!trap draining', () => {
     return { client, internals };
   };
 
+  it('hands each row to onRow as it arrives, and still returns them all (#503)', async () => {
+    const { client, internals } = makeExecClient();
+    internals.buffer = Buffer.concat([
+      sentence('status=Downloaded 12% (1.6MiB)'),
+      sentence('status=Downloaded 86% (11.6MiB)'),
+      sentence('status=Downloaded, please reboot router to upgrade it'),
+      done(),
+    ]);
+    internals.processBuffer();
+    const seen: string[] = [];
+    const rows = await client.execute('/system/package/update/download', {}, [], {
+      onRow: (r) => { seen.push(r.status); if (seen.length === 2) throw new Error('a broken hook'); },
+    });
+    expect(seen).toEqual(['Downloaded 12% (1.6MiB)', 'Downloaded 86% (11.6MiB)', 'Downloaded, please reboot router to upgrade it']);
+    expect(rows).toHaveLength(3);
+  });
+
   it('rejects with the first trap\'s message on a single !trap', async () => {
     const { client, internals } = makeExecClient();
     internals.buffer = Buffer.concat([trap('no such command'), done()]);

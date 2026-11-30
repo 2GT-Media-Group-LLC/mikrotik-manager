@@ -6595,12 +6595,21 @@ export class DeviceCollector {
    * show; the caller then had to infer completion by polling, which is where the
    * substring bug lived (#141).
    */
-  async downloadUpdate(timeoutMs = UPDATE_DOWNLOAD_TIMEOUT_MS): Promise<DownloadResult> {
+  async downloadUpdate(
+    timeoutMs = UPDATE_DOWNLOAD_TIMEOUT_MS,
+    onProgress?: (p: { percent: number; mib: number | null }) => void,
+  ): Promise<DownloadResult> {
     // Blocks until the image has landed -- a minute or more is normal, and the
     // 30-second default read timeout was cutting it off and corrupting the
-    // connection (#136).
+    // connection (#136). Each progress row is handed on as it arrives (#503).
     const rows = await this.client.execute(
-      '/system/package/update/download', {}, [], { timeoutMs }
+      '/system/package/update/download', {}, [], {
+        timeoutMs,
+        onRow: onProgress ? (row) => {
+          const s = parseUpdateStatus(row['status']);
+          if (s.state === 'downloading' && s.percent != null) onProgress({ percent: s.percent, mib: s.mib });
+        } : undefined,
+      }
     );
     return { status: latestFromStream(rows), peakPercent: peakPercent(rows), rows: rows.length };
   }

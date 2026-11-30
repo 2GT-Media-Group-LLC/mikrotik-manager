@@ -359,7 +359,8 @@ export class RouterOSClient extends EventEmitter {
     command: string,
     params: Record<string, string> = {},
     queries: string[] = [],
-    opts: { timeoutMs?: number } = {}
+    /** onRow: each reply row as it arrives, for a command that streams progress (#503). */
+    opts: { timeoutMs?: number; onRow?: (row: Record<string, string>) => void } = {}
   ): Promise<Record<string, string>[]> {
     // "Review changes" (#255): while a preview runs, a write is recorded with
     // the item it would change, and nothing is sent. Reads still go to the
@@ -385,7 +386,7 @@ export class RouterOSClient extends EventEmitter {
       this.operationChain = this.operationChain.then(async () => {
         try {
           const t = Date.now();
-          try { result = await this._executeRaw(command, params, queries, opts.timeoutMs); } finally { this.waitedMs += Date.now() - t; }
+          try { result = await this._executeRaw(command, params, queries, opts.timeoutMs, undefined, opts.onRow); } finally { this.waitedMs += Date.now() - t; }
         } catch (err) {
           error = err as Error;
         }
@@ -592,6 +593,7 @@ export class RouterOSClient extends EventEmitter {
     queries: string[],
     timeoutMs?: number,
     onDone?: (words: Record<string, string>) => void,
+    onRow?: (words: Record<string, string>) => void,
   ): Promise<Record<string, string>[]> {
     if (!this.socket || !this.connected) {
       throw new RouterOSError('Not connected');
@@ -613,6 +615,8 @@ export class RouterOSClient extends EventEmitter {
       if (sentence.type === '!done') { onDone?.(sentence.words); break; }
       if (sentence.type === '!re') {
         results.push(sentence.words);
+        // A caller's progress hook must never break the read.
+        if (onRow) { try { onRow(sentence.words); } catch { /* ignored */ } }
       } else if (sentence.type === '!trap') {
         // A !trap's reply always ends with a trailing !done — drain up to it to
         // keep the stream in sync. See drainUntilDone() for why this has to

@@ -1821,6 +1821,10 @@ ALTER TABLE firmware_rollouts ADD COLUMN IF NOT EXISTS created_by_user_id INTEGE
 ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS post_status VARCHAR(12);
 ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS post_output TEXT;
 ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS post_error TEXT;
+-- How far the image download has got (#503): what RouterOS reports as it goes,
+-- "Downloaded 86% (11.6MiB)". Null until a download reports progress.
+ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS download_percent REAL;
+ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS download_mib REAL;
 
 CREATE TABLE IF NOT EXISTS dhcp_pool_usage (
   device_id  INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,

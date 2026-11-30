@@ -116,6 +116,7 @@ export default function RolloutPanel({ rolloutId, canWrite }: { rolloutId: numbe
                   {d.from_version || '—'}
                   {(d.to_version || d.status === 'success') && <><ChevronRight className="w-3 h-3" />{d.to_version || '?'}</>}
                 </span>
+                {d.status === 'upgrading' && d.download_percent != null && <DownloadProgress percent={d.download_percent} mib={d.download_mib ?? null} />}
                 {d.error && <span className="text-xs text-red-500 truncate" title={d.error}>{d.error}</span>}
                 {d.post_status && (
                   <span title={(d.post_status === 'ok' ? d.post_output : d.post_error) || undefined}
@@ -132,5 +133,27 @@ export default function RolloutPanel({ rolloutId, canWrite }: { rolloutId: numbe
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * The image download as RouterOS reports it (#503): a bar, the percentage and
+ * the MiB so far. The total is worked out from those two once there's enough
+ * of it to be close.
+ */
+function DownloadProgress({ percent, mib }: { percent: number; mib: number | null }) {
+  const pct = Math.max(0, Math.min(100, percent));
+  const total = mib != null && pct >= 5 ? mib / (pct / 100) : null;
+  const size = mib == null ? '' : total != null ? `${mib.toFixed(1)} of ~${total.toFixed(1)} MiB` : `${mib.toFixed(1)} MiB`;
+  return (
+    <span className="flex items-center gap-2 flex-shrink-0" title="Downloading the new RouterOS image">
+      <span className="w-28 h-1.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden"
+        role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Download">
+        <span className="block h-full rounded-full bg-violet-500 transition-[width] duration-500" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="font-mono text-[11px] text-gray-500 dark:text-slate-400">
+        {Math.round(pct)}%{size ? ` · ${size}` : ''}
+      </span>
+    </span>
   );
 }

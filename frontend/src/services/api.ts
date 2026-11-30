@@ -1758,6 +1758,8 @@ export interface FirmwareRolloutDevice {
   from_version: string | null; to_version: string | null; error: string | null;
   /** Post-upgrade commands (#163): 'ok' or 'failed', with what they printed. */
   post_status?: 'ok' | 'failed' | null; post_output?: string | null; post_error?: string | null;
+  /** How far the image download has got (#503): percent, and MiB so far. */
+  download_percent?: number | null; download_mib?: number | null;
   started_at: string | null; finished_at: string | null;
   device_name: string; device_type: string; model: string | null;
 }
