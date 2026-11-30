@@ -96,8 +96,10 @@ tried the v6 form. The old `/api/config-templates` endpoints now answer `410 Gon
 ## Choosing devices
 
 Pick them individually, or use **All** / **None**. Devices are grouped by site, with a
-checkbox per site that selects all of it, and a search box once the list is long. The same
-picker is used for [maintenance windows](alerting.md#maintenance-windows).
+checkbox per site that selects all of it, and a search box once the list is long. With a search
+typed, **All**, the site checkboxes and the tag chips select only the devices the search shows.
+Devices you selected before searching stay selected, and the picker says how many the search is
+hiding. The same picker is used for [maintenance windows](alerting.md#maintenance-windows).
 
 Where devices carry tags, each tag in use appears as a chip beside those buttons and selects
 every device carrying it. Tags are assigned on the device page, or to many devices at once

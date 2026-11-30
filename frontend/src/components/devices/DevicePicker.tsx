@@ -5,29 +5,34 @@ import { sitesApi } from '../../services/api';
 import type { Device } from '../../types';
 import DeviceTypePill from './DeviceTypePill';
 import TagChips from './TagChips';
+import { checklistMatches, hiddenSelectedCount } from '../../utils/deviceChecklist';
 
 /**
  * Choosing devices (#218): grouped by site, each with its type badge and tags,
  * a select-all per site, and a search once the list is long. Used for
  * maintenance windows and bulk commands, which were plain checkbox lists.
  * Site headers scroll with the list: sticky ones overlapped rows (#218).
+ * A page with its own select buttons passes `search`/`onSearchChange` so
+ * those buttons can act on only the devices the search shows.
  */
 export default function DevicePicker({
-  devices, selected, onChange, maxHeight = 'max-h-72',
+  devices, selected, onChange, maxHeight = 'max-h-72', search: searchProp, onSearchChange,
 }: {
   devices: Device[];
   selected: number[];
   onChange: (ids: number[]) => void;
   maxHeight?: string;
+  search?: string;
+  onSearchChange?: (search: string) => void;
 }) {
-  const [search, setSearch] = useState('');
+  const [ownSearch, setOwnSearch] = useState('');
+  const search = searchProp ?? ownSearch;
+  const setSearch = onSearchChange ?? setOwnSearch;
   const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.list().then((r) => r.data), staleTime: 300_000 });
   const siteName = useMemo(() => new Map(sites.map((s) => [s.id, s.name])), [sites]);
 
   const groups = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const shown = devices.filter((d) => !q || [d.name, d.ip_address, d.model, ...(d.tags ?? []).map((t) => t.name)]
-      .some((v) => v && String(v).toLowerCase().includes(q)));
+    const shown = devices.filter((d) => checklistMatches(d, search));
     const bySite = new Map<number | null, Device[]>();
     for (const d of shown) {
       const key = d.site_id ?? null;
@@ -46,6 +51,8 @@ export default function DevicePicker({
     onChange(on ? [...new Set([...selected, ...ids])] : selected.filter((x) => !ids.has(x)));
   };
   const showHeaders = groups.length > 1;
+  // Selected devices the search hides still count, so say so.
+  const hidden = hiddenSelectedCount(devices, selected, search);
 
   return (
     <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
@@ -54,6 +61,11 @@ export default function DevicePicker({
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input className="w-full bg-transparent pl-8 pr-3 py-1.5 text-xs outline-none" placeholder="Search devices or tags"
             value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search devices" />
+        </div>
+      )}
+      {hidden > 0 && (
+        <div className="px-3 py-1.5 border-b border-gray-200 dark:border-slate-700 text-[11px] text-amber-700 dark:text-amber-400">
+          {hidden} selected device{hidden === 1 ? ' is' : 's are'} hidden by the search and still selected.
         </div>
       )}
       <div className={`${maxHeight} overflow-y-auto`}>

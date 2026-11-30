@@ -9,6 +9,7 @@ import ScheduleForm from '../components/commands/ScheduleForm';
 import SchedulesCard from '../components/commands/SchedulesCard';
 import CommandTemplateBar from '../components/commands/CommandTemplateBar';
 import DevicePicker from '../components/devices/DevicePicker';
+import { checklistShown } from '../utils/deviceChecklist';
 
 /**
  * Bulk command execution.
@@ -44,6 +45,8 @@ export default function CommandsPage() {
   const [searchParams] = useSearchParams();
   const initialTemplateId = Number(searchParams.get('template')) || null;
   const [selected, setSelected] = useState<number[]>([]);
+  // The picker's search, so All and the tag buttons select only what it shows.
+  const [pickerSearch, setPickerSearch] = useState('');
 
   const { data: tags = [] } = useQuery({
     queryKey: ['tags'],
@@ -166,7 +169,8 @@ export default function CommandsPage() {
             </span>
             <div className="flex gap-2 text-xs items-center flex-wrap">
               <button className="underline text-blue-600 dark:text-blue-400"
-                      onClick={() => setSelected(devices.map(d => d.id))}>All</button>
+                      title={pickerSearch.trim() ? 'Select the devices the search shows' : 'Select every device'}
+                      onClick={() => setSelected(checklistShown(devices, pickerSearch).map(d => d.id))}>All</button>
               <button className="underline text-blue-600 dark:text-blue-400"
                       onClick={() => setSelected([])}>None</button>
               {/* Selecting by tag is what makes a tag worth having: it is the one
@@ -175,10 +179,10 @@ export default function CommandsPage() {
               {tags.filter(t => devices.some(d => d.tags?.some(dt => dt.id === t.id))).map(t => (
                 <button
                   key={t.id}
-                  onClick={() => setSelected(devices.filter(d => d.tags?.some(dt => dt.id === t.id)).map(d => d.id))}
+                  onClick={() => setSelected(checklistShown(devices, pickerSearch).filter(d => d.tags?.some(dt => dt.id === t.id)).map(d => d.id))}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
                   style={{ background: `${t.color}22`, color: t.color }}
-                  title={`Select every device tagged ${t.name}`}
+                  title={pickerSearch.trim() ? `Select the devices tagged ${t.name} that the search shows` : `Select every device tagged ${t.name}`}
                 >
                   <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
                   {t.name}
@@ -186,7 +190,8 @@ export default function CommandsPage() {
               ))}
             </div>
           </div>
-          <DevicePicker devices={devices} selected={selected} onChange={setSelected} />
+          <DevicePicker devices={devices} selected={selected} onChange={setSelected}
+                        search={pickerSearch} onSearchChange={setPickerSearch} />
         </div>
 
         {/* The controls that make this different from a shell loop */}
