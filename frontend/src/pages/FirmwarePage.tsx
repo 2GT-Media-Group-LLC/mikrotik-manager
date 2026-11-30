@@ -14,6 +14,8 @@ import DeviceTypePill from '../components/devices/DeviceTypePill';
 import TagChips from '../components/devices/TagChips';
 import RolloutPanel from '../components/firmware/RolloutPanel';
 import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
+import { FilterBar, FilterSearch } from '../components/common/FilterBar';
+import { matchesDeviceQuery } from '../utils/devicePicker';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -49,6 +51,7 @@ export default function FirmwarePage() {
   const [viewRolloutId, setViewRolloutId] = useState<number | null>(null);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const [changelogVersion, setChangelogVersion] = useState<string | null>(null);
+  const [deviceFilter, setDeviceFilter] = useState('');
 
   const { data: overview, isLoading } = useQuery({
     queryKey: ['fw-overview'],
@@ -80,7 +83,17 @@ export default function FirmwarePage() {
     try { localStorage.setItem('firmware.showUpToDate', v ? '1' : '0'); } catch { /* private mode */ }
   };
   const currentCount = devices.filter(isCurrent).length;
-  const tableDevices = showCurrent ? devices : devices.filter(d => !isCurrent(d));
+  const filterQuery = deviceFilter.trim().toLowerCase();
+  const tableDevices = (showCurrent ? devices : devices.filter(d => !isCurrent(d)))
+    .filter(d => matchesDeviceQuery({
+      id: d.id,
+      name: d.name,
+      model: d.model,
+      search_terms: [
+        d.ros_version, d.latest_ros_version, d.mirror_version, d.firmware_version,
+        d.upgrade_firmware_version, ...(d.tags ?? []).map(t => t.name),
+      ],
+    }, deviceFilter));
   const activeRolloutId = viewRolloutId ?? overview?.runningRolloutId ?? overview?.latestRolloutId ?? null;
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['fw-overview'] });
@@ -272,6 +285,11 @@ export default function FirmwarePage() {
             </div>
           )}
         </div>
+        <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700">
+          <FilterBar>
+            <FilterSearch value={deviceFilter} onChange={setDeviceFilter} placeholder="Filter by device, model, version or tag…" />
+          </FilterBar>
+        </div>
         {isLoading ? (
           <div className="p-8 text-center text-sm text-gray-400"><RefreshCw className="w-4 h-4 animate-spin inline mr-2" />Loading…</div>
         ) : (
@@ -293,7 +311,9 @@ export default function FirmwarePage() {
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700/50">
                 {tableDevices.length === 0 && (
                   <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-gray-400 dark:text-slate-500">
-                    All {currentCount} device{currentCount === 1 ? ' is' : 's are'} up to date.
+                    {filterQuery
+                      ? 'No devices match this filter.'
+                      : `All ${currentCount} device${currentCount === 1 ? ' is' : 's are'} up to date.`}
                   </td></tr>
                 )}
                 {tableDevices.map((d) => {

@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { sitesApi } from '../../services/api';
 import type { Device } from '../../types';
 import DeviceTypePill from './DeviceTypePill';
 import TagChips from './TagChips';
-import { checklistMatches, hiddenSelectedCount } from '../../utils/deviceChecklist';
+import { matchesDeviceQuery } from '../../utils/devicePicker';
 
 /**
  * Choosing devices (#218): grouped by site, each with its type badge and tags,
@@ -30,9 +30,14 @@ export default function DevicePicker({
   const setSearch = onSearchChange ?? setOwnSearch;
   const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.list().then((r) => r.data), staleTime: 300_000 });
   const siteName = useMemo(() => new Map(sites.map((s) => [s.id, s.name])), [sites]);
+  const matches = useCallback((d: Device) => matchesDeviceQuery({
+    ...d,
+    site_name: d.site_id == null ? null : siteName.get(d.site_id),
+    search_terms: d.tags?.map((t) => t.name),
+  }, search), [search, siteName]);
 
   const groups = useMemo(() => {
-    const shown = devices.filter((d) => checklistMatches(d, search));
+    const shown = devices.filter(matches);
     const bySite = new Map<number | null, Device[]>();
     for (const d of shown) {
       const key = d.site_id ?? null;
@@ -42,7 +47,7 @@ export default function DevicePicker({
     return [...bySite.entries()]
       .map(([id, list]) => ({ id, name: id == null ? 'No site' : siteName.get(id) ?? `Site ${id}`, list: list.sort((a, b) => a.name.localeCompare(b.name)) }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [devices, search, siteName]);
+  }, [devices, matches, siteName]);
 
   const chosen = new Set(selected);
   const toggle = (id: number) => onChange(chosen.has(id) ? selected.filter((x) => x !== id) : [...selected, id]);
@@ -52,7 +57,7 @@ export default function DevicePicker({
   };
   const showHeaders = groups.length > 1;
   // Selected devices the search hides still count, so say so.
-  const hidden = hiddenSelectedCount(devices, selected, search);
+  const hidden = devices.filter((d) => chosen.has(d.id) && !matches(d)).length;
 
   return (
     <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
