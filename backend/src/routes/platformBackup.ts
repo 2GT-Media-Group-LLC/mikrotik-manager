@@ -59,11 +59,10 @@ router.get('/download/:token', async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${path.basename(b.file_name)}"`);
   res.setHeader('Content-Length', String(size));
   pipeline(fh.createReadStream(), res, (err) => {
-    // Once bytes are out, pipeline has already destroyed the response. Before that, send a clean error.
-    if (err && !res.headersSent) {
-      res.removeHeader('Content-Disposition');
-      res.removeHeader('Content-Length');
-      fail(res, 500, 'The backup file could not be read.');
+    // On a read error pipeline has already closed the connection, so the
+    // browser shows the download as failed. A cancelled download lands here too.
+    if (err && (err as NodeJS.ErrnoException).code !== 'ERR_STREAM_PREMATURE_CLOSE') {
+      console.warn(`[platform-backup] download of ${logSafe(path.basename(b.file_name))} failed: ${logSafe(err.message)}`);
     }
   });
 });
