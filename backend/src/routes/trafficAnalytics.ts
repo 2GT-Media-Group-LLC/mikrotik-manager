@@ -14,6 +14,7 @@ import net from 'net';
 import { timeWindow, pointSeconds, BAD_WINDOW, type TimeWindow } from '../utils/trafficWindow';
 import { queryLimit } from '../utils/queryLimit';
 import { roleOnDevice } from '../utils/siteAccess';
+import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER } from '../utils/clientPorts';
 
 const router = Router();
 router.use(requireAuth);
@@ -213,8 +214,17 @@ router.get('/device/:id', async (req, res) => {
     filter = `|> filter(fn: (r) => r.site_id == "${siteId == null ? '' : String(siteId)}")`;
   } else {
     scope = 'clients';
+    // The clients plugged in here: those whose best sighting is on this device
+    // (#363's ranking), not every MAC it learned, which on a switch includes
+    // everything behind its uplink.
     const rows = await query<{ mac: string }>(
-      `SELECT DISTINCT LOWER(mac_address) AS mac FROM clients WHERE device_id = $1 AND active LIMIT ${DEVICE_CLIENTS_MAX}`, [id]);
+      `WITH ${INFRA_PORTS_CTE}, best AS (
+         SELECT DISTINCT ON (c.mac_address) LOWER(c.mac_address) AS mac, c.device_id
+           FROM ${CLIENT_SIGHTINGS} c
+          WHERE c.mac_address IN (SELECT mac_address FROM clients WHERE device_id = $1 AND active)
+          ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
+       )
+       SELECT mac FROM best WHERE device_id = $1 LIMIT ${DEVICE_CLIENTS_MAX}`, [id]);
     const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && m !== 'unknown' && m !== 'other');
     clientCount = macs.length;
     if (macs.length === 0) return res.json({ scope, clientCount, totalBytes: 0, clients: [], apps: [] });

@@ -15,11 +15,11 @@ function clientName(c: TrafficTopClient): string {
 
 /** One ranked row: name, a bar for its share of the top entry, and its bytes. */
 function Row({ name, bytes, max, title, to }: { name: string; bytes: number; max: number; title?: string; to?: string }) {
-  const label = <span className="truncate text-xs text-gray-800 dark:text-slate-200" title={title ?? name}>{name}</span>;
+  const label = <span className="block truncate text-xs leading-4 text-gray-800 dark:text-slate-200" title={title ?? name}>{name}</span>;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-center">
-      {to ? <Link to={to} className="min-w-0 truncate hover:underline">{label}</Link> : label}
-      <span className="font-mono text-[11px] text-gray-500 dark:text-slate-400">{formatBytes(bytes)}</span>
+      {to ? <Link to={to} className="block min-w-0 hover:underline">{label}</Link> : label}
+      <span className="font-mono text-[11px] leading-4 text-gray-500 dark:text-slate-400">{formatBytes(bytes)}</span>
       <span className="col-span-2 h-1 mt-0.5 rounded-full bg-gray-100 dark:bg-slate-700 overflow-hidden">
         <span className="block h-full rounded-full bg-blue-500" style={{ width: `${max > 0 ? Math.max(2, (bytes / max) * 100) : 0}%` }} />
       </span>

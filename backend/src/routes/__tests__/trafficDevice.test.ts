@@ -31,7 +31,7 @@ app.use('/api/traffic', trafficRoutes);
 function db(device: { device_type: string; site_id: number | null } | null, macs: string[] = []) {
   jest.mocked(query).mockImplementation((async (sql: string) => {
     if (sql.includes('FROM devices WHERE id')) return device ? [device] : [];
-    if (sql.includes('FROM clients WHERE device_id')) return macs.map((mac) => ({ mac }));
+    if (sql.includes('SELECT mac FROM best')) return macs.map((mac) => ({ mac }));
     if (sql.includes('FROM clients c')) return [{ mac_address: 'aa:bb:cc:00:00:01', hostname: 'laptop', custom_name: null, vendor: null, ip_address: '10.0.0.5' }];
     return [];
   }) as never);
@@ -58,6 +58,9 @@ describe('GET /api/traffic/device/:id (#524)', () => {
   it('shows a switch or AP the traffic of its own clients', async () => {
     db({ device_type: 'wireless_ap', site_id: 3 }, ['aa:bb:cc:00:00:01', 'aa:bb:cc:00:00:02']);
     await request(app).get('/api/traffic/device/2');
+    // Only clients whose best sighting is this device, not every MAC behind its uplink.
+    const sql = jest.mocked(query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('SELECT mac FROM best'));
+    expect(sql).toMatch(/DISTINCT ON \(c\.mac_address\)[\s\S]*WHERE device_id = \$1/);
     expect(flux[0]).toContain('r.mac == "aa:bb:cc:00:00:01" or r.mac == "aa:bb:cc:00:00:02"');
     expect(flux[0]).not.toContain('site_id');
   });
