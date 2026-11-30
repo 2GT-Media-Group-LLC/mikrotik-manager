@@ -425,6 +425,28 @@ describe('legacy CAPsMAN (#250)', () => {
     expect((collector as unknown as { legacyCapIfaces: string[] }).legacyCapIfaces).toEqual(['wlan1']);
   });
 
+  it('counts the radios a legacy CAP hands to its controller as the controller\'s (#517)', async () => {
+    const { collector } = on({
+      '/interface/wifi/print': noMenu,
+      '/interface/wireless/print': [{ name: 'wlan1' }, { name: 'wlan2' }, { name: 'wlan3', 'master-interface': 'wlan1' }],
+      '/caps-man/manager/print': [{ enabled: 'false' }], '/interface/wireless/cap/print': [{ enabled: 'true', interfaces: 'wlan1' }],
+    });
+    const { local, capsmanOwned } = await collector.partitionRadios();
+    expect(capsmanOwned).toEqual(['wlan1']);
+    expect(local.map((r) => r.name)).toEqual(['wlan2']);
+  });
+
+  it('makes no guest SSID on a legacy CAP whose radios all belong to the controller (#517)', async () => {
+    const { collector, calls } = on({
+      '/interface/wifi/print': noMenu, '/interface/wireless/print': [{ name: 'wlan1' }, { name: 'wlan2' }],
+      '/caps-man/manager/print': [{ enabled: 'false' }], '/interface/wireless/cap/print': [{ enabled: 'true', interfaces: 'wlan1,wlan2' }],
+    });
+    await expect(collector.setupGuestNetwork({
+      name: 'guest', gatewayCidr: '10.5.50.1/24', poolRange: '10.5.50.10-10.5.50.254', ssid: { ssid: 'Guest' },
+    })).rejects.toThrow(/provisioned by CAPsMAN/);
+    expect(calls.some((c) => c.cmd.endsWith('/add') || c.cmd.endsWith('/set'))).toBe(false);
+  });
+
   it('still calls a plain legacy-wireless AP standalone', async () => {
     const { collector } = on({
       '/interface/wifi/print': noMenu, '/interface/wireless/print': [{ name: 'wlan1' }],
