@@ -269,6 +269,14 @@ beta, sent a fix or reported a problem:
 - [@orshih6](https://github.com/orshih6): a security report on the release workflow.
 - [@ofri-peretz](https://github.com/ofri-peretz): a fix for failed backup downloads.
 
+## 1.1.0-rc.19
+
+One fix, and two dependency updates:
+
+- The fix in 1.0.46 below: the topology map no longer takes another switch for a managed
+  device with the same name.
+- @tanstack/react-query 5.108.4 and openid-client 6.9.1.
+
 ## 1.1.0-rc.18
 
 Two fixes:
@@ -1579,6 +1587,17 @@ tested on real fleets.
 1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
+
+## 1.0.46
+
+Released on Sunday 29 November 2026. One fix.
+
+- **The topology map no longer takes another switch for a managed device with the same name.**
+  A neighbour with no address and a MAC the manager doesn't know was matched to a managed
+  device by name alone. Replacing a UniFi switch with a MikroTik that took its name, while the
+  UniFi was still connected, drew the UniFi's links on the MikroTik, on ports like "Port 13" it
+  doesn't have. A name now only matches a neighbour that reports itself as MikroTik, or reports
+  no platform. The map corrects itself on the next poll.
 
 ## 1.0.45
 
