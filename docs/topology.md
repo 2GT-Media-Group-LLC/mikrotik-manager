@@ -289,6 +289,12 @@ ignored. One heard by more than one device keeps its own card. So does one
 you've named, typed or linked by hand: name a host to keep it on the map. Clients learned behind
 a grouped host hang from its switch.
 
+Opening a hosts or clients chip makes room for what it shows (#522): cards already on the map
+that the opened cards would land on move sideways, those on the right further right and those
+on the left further left, together with the rest of their row so it keeps its spacing. The
+device and chip they hang from stay put. Folding the chip back leaves the moved cards where they
+are; **Arrange** tidies the map again.
+
 Click a neighbour to give it a better name or set its type by hand; **Back to what discovery
 says** undoes that. Discovery keeps finding it as before; only how it's shown changes.
 

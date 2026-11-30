@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { placeNew } from './topologyPlace';
+import { placeNew, makeRoom } from './topologyPlace';
 import type { GraphNode } from './topologyGraph';
 
 const node = (id: string, x: number, y: number, parent?: string): GraphNode =>
@@ -29,5 +29,32 @@ describe('placeNew (#367)', () => {
     const nodes = [node('sw', 0, 0), node('chip', 300, 200, 'sw'), node('vlan', 300, 360, 'chip'), node('c', 300, 500, 'vlan')];
     expect(placeNew(nodes, new Map([['sw', { x: 100, y: 0 }]]))('c')).toEqual({ x: 400, y: 500 });
     expect(placeNew(nodes, new Map())('c')).toEqual({ x: 300, y: 500 });
+  });
+});
+
+describe('makeRoom (#522)', () => {
+  const r = (x: number, y: number, w = 100, h = 40) => ({ x, y, w, h });
+
+  it('moves nothing when the new cards land in free space', () => {
+    expect(makeRoom([r(0, 200)], new Map([['a', r(500, 200)], ['b', r(0, 0)]]), new Set()).size).toBe(0);
+  });
+
+  it('moves the cards in the way sideways, and the rest of their row with them', () => {
+    // New block spans x 0..300 at y 200; a overlaps it on the right, b is further right in the same row.
+    const moves = makeRoom([r(0, 200), r(200, 200)], new Map([['a', r(250, 210)], ['b', r(600, 200)], ['up', r(250, 0)]]), new Set());
+    expect(moves.get('a')).toEqual({ x: 324 - 250, y: 0 });
+    expect(moves.get('b')).toEqual({ x: 324 - 250, y: 0 });
+    expect(moves.has('up')).toBe(false);
+  });
+
+  it('moves cards on the left further left', () => {
+    const moves = makeRoom([r(300, 200), r(500, 200)], new Map([['l', r(250, 200)]]), new Set());
+    expect(moves.get('l')).toEqual({ x: -(350 - 276), y: 0 });
+  });
+
+  it('never moves what the new cards hang from', () => {
+    const moves = makeRoom([r(0, 200)], new Map([['chip', r(0, 200)], ['a', r(50, 200)]]), new Set(['chip']));
+    expect(moves.has('chip')).toBe(false);
+    expect(moves.has('a')).toBe(true);
   });
 });

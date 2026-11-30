@@ -29,7 +29,7 @@ import type { BridgeInfo } from '../utils/stpRoot';
 import { spreadCurveEnds, type Rect, type Side } from '../utils/topologyGeometry';
 import { downloadTopology, exportFileName, type ExportFormat } from '../utils/topologyExport';
 import { portLabel, PORT_LABELS, type PortLabels } from '../utils/portLabel';
-import { placeNew } from '../utils/topologyPlace';
+import { placeNew, makeRoom, estimatedSize } from '../utils/topologyPlace';
 import { nodeTypes, statusColor } from '../components/topology/nodes';
 import TopoEdge, { CurveEndsContext, type TopoEdgeData } from '../components/topology/TopoEdge';
 import EdgeMenu from '../components/topology/EdgeMenu';
@@ -277,11 +277,32 @@ export default function TopologyPage() {
     setNodes((prev) => {
       const here = fresh ? new Map<string, { x: number; y: number }>() : new Map(prev.map((n) => [n.id, n.position]));
       const position = placeNew(view.nodes, here);
-      return view.nodes.map((n) => ({
-        id: n.id, type: n.kind,
-        position: position(n.id),
-        data: { ...n.data, compact, connectMode: connectMode && (n.kind === 'device' || n.kind === 'manual' || n.kind === 'external') },
-      }));
+      // Cards that just appeared (an opened hosts or clients chip) get room:
+      // cards already on screen in their way move aside (#522).
+      const moves = (() => {
+        if (fresh || prev.length === 0) return new Map<string, { x: number; y: number }>();
+        const added = view.nodes.filter((n) => !here.has(n.id));
+        if (added.length === 0) return new Map<string, { x: number; y: number }>();
+        const byId = new Map(view.nodes.map((n) => [n.id, n]));
+        const keep = new Set<string>();
+        for (const n of added) {
+          for (let p = n.parent, i = 0; p && i < 64; p = byId.get(p)?.parent, i++) keep.add(p);
+        }
+        const existing = new Map(prev.filter((n) => byId.has(n.id)).map((n) => {
+          const size = n.measured?.width && n.measured?.height ? { w: n.measured.width, h: n.measured.height } : estimatedSize(n.type ?? '');
+          return [n.id, { ...n.position, ...size }];
+        }));
+        return makeRoom(added.map((n) => ({ ...position(n.id), ...estimatedSize(n.kind) })), existing, keep);
+      })();
+      return view.nodes.map((n) => {
+        const at = position(n.id);
+        const move = moves.get(n.id);
+        return {
+          id: n.id, type: n.kind,
+          position: move ? { x: at.x + move.x, y: at.y + move.y } : at,
+          data: { ...n.data, compact, connectMode: connectMode && (n.kind === 'device' || n.kind === 'manual' || n.kind === 'external') },
+        };
+      });
     });
     if (fresh) {
       resetting.current = false;
