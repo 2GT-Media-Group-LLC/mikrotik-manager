@@ -4141,7 +4141,7 @@ router.post('/:id/bridges', requireWrite, async (req, res) => {
     async (c) => { await c.collectInterfaces(); });
 });
 
-// PUT /api/devices/:id/bridges/:bridgeName { name?, protocol_mode?, priority?, comment?, disabled?, mtu? }
+// PUT /api/devices/:id/bridges/:bridgeName { name?, protocol_mode?, priority?, comment?, disabled?, mtu?, ether_type?, mvrp?, arp? }
 // Renaming, changing spanning tree or the MTU on the bridge management runs
 // through can't be simulated, so it requires auto-revert; disabling it is predicted
 // as a lockout. VLAN filtering has its own route with its own analysis.
@@ -4176,10 +4176,13 @@ router.put('/:id/bridges/:bridgeName', requireWrite, async (req, res) => {
   if (f['protocol-mode'] || f.priority) changes.push({ kind: 'path-object.change', name, what: 'Changing spanning tree' });
   if (f['ether-type']) changes.push({ kind: 'path-object.change', name, what: 'Changing which tag the bridge reads as a VLAN' });
   if (f.mvrp) changes.push({ kind: 'path-object.change', name, what: `Turning MVRP ${f.mvrp === 'yes' ? 'on' : 'off'}` });
+  // reply-only answers only addresses with static ARP entries, and disabled
+  // answers none: on the bridge the manager comes in by, either can cut it off (#485).
+  if (f.arp) changes.push({ kind: 'path-object.change', name, what: `Changing ARP to ${f.arp}` });
   if (f.disabled) changes.push({ kind: 'interface.disable', name, disabled: f.disabled === 'yes' });
   const what = [f.name && f.name !== name ? `rename to '${f.name}'` : '', f['protocol-mode'] ? `protocol ${f['protocol-mode']}` : '',
     f.priority ? `priority ${f.priority}` : '', f.mtu ? `MTU ${f.mtu}` : '',
-    f['ether-type'] ? `EtherType ${f['ether-type']}` : '', f.mvrp ? `MVRP ${f.mvrp === 'yes' ? 'on' : 'off'}` : '', f.disabled ? (f.disabled === 'yes' ? 'disable' : 'enable') : '',
+    f['ether-type'] ? `EtherType ${f['ether-type']}` : '', f.mvrp ? `MVRP ${f.mvrp === 'yes' ? 'on' : 'off'}` : '', f.arp ? `ARP ${f.arp}` : '', f.disabled ? (f.disabled === 'yes' ? 'disable' : 'enable') : '',
     f.comment !== undefined ? 'comment' : ''].filter(Boolean).join(', ');
   await withGuardedChange(req.params.id, req, res,
     {
@@ -4192,7 +4195,7 @@ router.put('/:id/bridges/:bridgeName', requireWrite, async (req, res) => {
 });
 
 // PUT /api/devices/:id/bridge-ports/:iface { tag_stacking?, mvrp_applicant_state?, mvrp_registrar_state?,
-//   stp_priority?, path_cost?, edge?, point_to_point?, bpdu_guard?, restricted_role?, restricted_tcn? }
+//   stp_priority?, path_cost?, edge?, point_to_point?, bpdu_guard?, restricted_role?, restricted_tcn?, trusted?, horizon? }
 // Q-in-Q, MVRP and spanning tree on one port (#449). Tag stacking changes which
 // VLAN the port's frames land in, and spanning tree can block or shut a port
 // (BPDU guard on an uplink shuts it), so on the port management comes in by
@@ -4212,9 +4215,14 @@ router.put('/:id/bridge-ports/:iface', requireWrite, async (req, res) => {
     f['restricted-role'] ? `restricted role ${f['restricted-role'] === 'yes' ? 'on' : 'off'}` : '',
     f['restricted-tcn'] ? `restricted TCN ${f['restricted-tcn'] === 'yes' ? 'on' : 'off'}` : ''].filter(Boolean);
   if (stp.length) changes.push({ kind: 'path-object.change', name: iface, what: `Changing spanning tree on the port: ${stp.join(', ')}` });
+  // A horizon stops the port forwarding to others with the same one, and an
+  // untrusted port drops DHCP server replies with snooping on (#506).
+  if (f.horizon) changes.push({ kind: 'path-object.change', name: iface, what: `Setting the port's horizon to ${f.horizon}` });
+  if (f.trusted) changes.push({ kind: 'path-object.change', name: iface, what: `Marking the port ${f.trusted === 'yes' ? 'trusted' : 'untrusted'} for DHCP snooping` });
   const what = [f['tag-stacking'] ? `tag stacking ${f['tag-stacking'] === 'yes' ? 'on' : 'off'}` : '',
     f['mvrp-applicant-state'] ? `MVRP applicant ${f['mvrp-applicant-state']}` : '',
-    f['mvrp-registrar-state'] ? `MVRP registrar ${f['mvrp-registrar-state']}` : '', ...stp].filter(Boolean).join(', ');
+    f['mvrp-registrar-state'] ? `MVRP registrar ${f['mvrp-registrar-state']}` : '', ...stp,
+    f.trusted ? (f.trusted === 'yes' ? 'trusted' : 'untrusted') : '', f.horizon ? `horizon ${f.horizon}` : ''].filter(Boolean).join(', ');
   await withGuardedChange(req.params.id, req, res,
     {
       kind: 'bridge-port.set', summary: `Bridge port ${iface}: ${what}`,

@@ -41,7 +41,7 @@ describe('bridgesView', () => {
     expect(guest.ports).toEqual([{ name: 'ether9', hw: false, pvid: '1', disabled: false, inactive: false, dynamic: false, role: null, l2mtu: null, maxL2mtu: null,
       tagStacking: false, mvrpApplicant: null, mvrpRegistrar: null, registeredVlans: null, declaredVlans: null,
       stpPriority: null, pathCost: null, edge: null, pointToPoint: null, bpduGuard: null, restrictedRole: null,
-      restrictedTcn: null, edgePort: null, status: null }]);
+      restrictedTcn: null, edgePort: null, status: null, trusted: null, horizon: null }]);
   });
 
   it('lists each VLAN once, keeping dynamic-only ones apart (#284)', () => {
@@ -92,5 +92,21 @@ describe('bridgesView', () => {
       stpPriority: '0x40', pathCost: '2000', edge: 'auto', pointToPoint: 'auto', bpduGuard: true,
       restrictedRole: false, restrictedTcn: false, edgePort: true, status: 'in-bridge', role: 'designated-port',
     });
+  });
+
+  it('reads ARP, DHCP snooping, trust and horizon (#485, #506)', () => {
+    const [b] = bridgesView({
+      bridges: [{ '.id': '*1', name: 'bridge', arp: 'reply-only', 'dhcp-snooping': 'true' }],
+      ports: [
+        { interface: 'ether1', bridge: 'bridge', trusted: 'true', horizon: 'none' },
+        { interface: 'ether2', bridge: 'bridge', trusted: 'false', horizon: '2' },
+        { interface: 'ether3', bridge: 'bridge' },
+      ],
+      vlans: [], addresses: [],
+    });
+    expect(b).toMatchObject({ arp: 'reply-only', dhcpSnooping: true });
+    expect(b.ports.map((p) => [p.name, p.trusted, p.horizon])).toEqual([
+      ['ether1', true, 'none'], ['ether2', false, '2'], ['ether3', null, null],
+    ]);
   });
 });

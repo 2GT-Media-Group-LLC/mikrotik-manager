@@ -1023,7 +1023,7 @@ export const devicesApi = {
   addBridge: (id: number, data: { name: string; protocol_mode?: string; priority?: string; vlan_filtering?: boolean; comment?: string }) =>
     api.post(`/devices/${id}/bridges`, data, GUARDED),
   updateBridge: (id: number, bridgeName: string,
-    data: { name?: string; protocol_mode?: string; priority?: string; comment?: string; disabled?: boolean; mtu?: string; ether_type?: string; mvrp?: boolean }, confirmLockout = false) =>
+    data: { name?: string; protocol_mode?: string; priority?: string; comment?: string; disabled?: boolean; mtu?: string; ether_type?: string; mvrp?: boolean; arp?: string }, confirmLockout = false) =>
     api.put(`/devices/${id}/bridges/${encodeURIComponent(bridgeName)}`, { ...data, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   /** Q-in-Q and MVRP on one bridge port (#449). */
   /** 802.1X (#360): authenticators, port states, who's in, supplicants, RADIUS servers. */
@@ -3378,6 +3378,8 @@ export interface BridgePortUpdate {
   tag_stacking?: boolean; mvrp_applicant_state?: string; mvrp_registrar_state?: string;
   stp_priority?: string; path_cost?: string; edge?: string; point_to_point?: string;
   bpdu_guard?: boolean; restricted_role?: boolean; restricted_tcn?: boolean;
+  /** DHCP snooping trust and split horizon (#506). */
+  trusted?: boolean; horizon?: string;
 }
 export interface BridgePortView {
   name: string; hw: boolean; pvid: string | null; disabled: boolean; inactive: boolean; dynamic: boolean; role: string | null;
@@ -3389,6 +3391,8 @@ export interface BridgePortView {
   stpPriority?: string | null; pathCost?: string | null; edge?: string | null; pointToPoint?: string | null;
   bpduGuard?: boolean | null; restrictedRole?: boolean | null; restrictedTcn?: boolean | null;
   edgePort?: boolean | null; status?: string | null;
+  /** DHCP snooping trust and split horizon (#506); null where RouterOS doesn't say. */
+  trusted?: boolean | null; horizon?: string | null;
 }
 export interface BridgeView {
   id: string; name: string; protocolMode: string; priority: string | null; vlanFiltering: boolean;
@@ -3399,6 +3403,10 @@ export interface BridgeView {
   etherType?: string | null;
   /** MVRP on the bridge; null where RouterOS doesn't have it (#449). */
   mvrp?: boolean | null;
+  /** How the bridge answers ARP (#485); null where RouterOS doesn't say. */
+  arp?: string | null;
+  /** DHCP snooping on the bridge (#506), which a port's Trusted works with. */
+  dhcpSnooping?: boolean | null;
   ports: BridgePortView[];
   vlans: string[];
   dynamicVlans?: string[];

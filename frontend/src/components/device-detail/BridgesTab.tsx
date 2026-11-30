@@ -20,7 +20,16 @@ function errText(e: unknown): string {
   return (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'That didn’t work';
 }
 
-interface EditForm { name: string; protocol_mode: string; priority: string; comment: string; enabled: boolean; mtu: string; ether_type: string; mvrp: boolean }
+interface EditForm { name: string; protocol_mode: string; priority: string; comment: string; enabled: boolean; mtu: string; ether_type: string; mvrp: boolean; arp: string }
+
+/** How the bridge answers ARP (#485). */
+const ARP_MODES = [
+  { value: 'enabled', label: 'Enabled' },
+  { value: 'proxy-arp', label: 'Proxy ARP (answers for addresses it routes to)' },
+  { value: 'local-proxy-arp', label: 'Local proxy ARP (answers between hosts on the bridge)' },
+  { value: 'reply-only', label: 'Reply only (static ARP entries only)' },
+  { value: 'disabled', label: 'Disabled (answers no ARP at all)' },
+];
 
 /** The tag a bridge reads as a VLAN (#449). */
 const ETHER_TYPES = [
@@ -33,7 +42,16 @@ interface PortForm {
   tag_stacking: boolean; mvrp_applicant_state: string; mvrp_registrar_state: string;
   stp_priority: string; path_cost: string; edge: string; point_to_point: string;
   bpdu_guard: boolean; restricted_role: boolean; restricted_tcn: boolean;
+  trusted: boolean; horizon: string;
 }
+
+/** A horizon as typed: empty or 'none', or a whole number up to 4294967295 (#506). */
+function horizonError(v: string): string | null {
+  const s = v.trim().toLowerCase();
+  if (s === '' || s === 'none') return null;
+  return /^\d{1,10}$/.test(s) && Number(s) <= 4_294_967_295 ? null : 'none, or a whole number';
+}
+const horizonValue = (v: string) => (v.trim().toLowerCase() === '' ? 'none' : v.trim().toLowerCase());
 const portFormOf = (p: BridgePortView): PortForm => ({
   tag_stacking: !!p.tagStacking,
   mvrp_applicant_state: p.mvrpApplicant ?? 'normal-participant',
@@ -45,6 +63,8 @@ const portFormOf = (p: BridgePortView): PortForm => ({
   bpdu_guard: !!p.bpduGuard,
   restricted_role: !!p.restrictedRole,
   restricted_tcn: !!p.restrictedTcn,
+  trusted: !!p.trusted,
+  horizon: p.horizon && p.horizon !== 'none' ? p.horizon : '',
 });
 const portChanges = (p: BridgePortView, f: PortForm) => {
   const d: BridgePortUpdate = {};
@@ -61,6 +81,9 @@ const portChanges = (p: BridgePortView, f: PortForm) => {
   if (p.bpduGuard != null && f.bpdu_guard !== p.bpduGuard) d.bpdu_guard = f.bpdu_guard;
   if (p.restrictedRole != null && f.restricted_role !== p.restrictedRole) d.restricted_role = f.restricted_role;
   if (p.restrictedTcn != null && f.restricted_tcn !== p.restrictedTcn) d.restricted_tcn = f.restricted_tcn;
+  // DHCP snooping trust and horizon (#506), where the device reports them.
+  if (p.trusted != null && f.trusted !== p.trusted) d.trusted = f.trusted;
+  if (p.horizon != null && horizonValue(f.horizon) !== p.horizon) d.horizon = horizonValue(f.horizon);
   return d;
 };
 
@@ -139,7 +162,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
   });
 
   const changesOf = (b: BridgeView, f: EditForm) => {
-    const d: { name?: string; protocol_mode?: string; priority?: string; comment?: string; disabled?: boolean; mtu?: string; ether_type?: string; mvrp?: boolean } = {};
+    const d: { name?: string; protocol_mode?: string; priority?: string; comment?: string; disabled?: boolean; mtu?: string; ether_type?: string; mvrp?: boolean; arp?: string } = {};
     if (f.name.trim() !== b.name) d.name = f.name.trim();
     if (f.protocol_mode !== b.protocolMode) d.protocol_mode = f.protocol_mode;
     if (f.priority.trim() && f.priority.trim().toLowerCase() !== (b.priority ?? '').toLowerCase()) d.priority = f.priority.trim();
@@ -149,6 +172,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
     if (mtu !== (b.mtuSetting ?? 'auto')) d.mtu = mtu;
     if (b.etherType != null && f.ether_type !== b.etherType) d.ether_type = f.ether_type;
     if (b.mvrp != null && f.mvrp !== b.mvrp) d.mvrp = f.mvrp;
+    if (b.arp != null && f.arp !== b.arp) d.arp = f.arp;
     return d;
   };
   const update = useMutation({
@@ -294,7 +318,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
               {canWrite && !e && !b.dynamic && (
                 <div className="ml-auto flex items-center gap-1">
                   <button type="button" title="Edit" disabled={busy}
-                    onClick={() => { setNote(null); setAdding(null); setPortEdit(null); setEditing({ bridge: b, form: { name: b.name, protocol_mode: b.protocolMode, priority: b.priority ?? '', comment: b.comment ?? '', enabled: !b.disabled, mtu: b.mtuSetting ?? 'auto', ether_type: b.etherType ?? '0x8100', mvrp: !!b.mvrp } }); }}
+                    onClick={() => { setNote(null); setAdding(null); setPortEdit(null); setEditing({ bridge: b, form: { name: b.name, protocol_mode: b.protocolMode, priority: b.priority ?? '', comment: b.comment ?? '', enabled: !b.disabled, mtu: b.mtuSetting ?? 'auto', ether_type: b.etherType ?? '0x8100', mvrp: !!b.mvrp, arp: b.arp ?? 'enabled' } }); }}
                     className="btn-secondary text-xs py-1 flex items-center gap-1.5"><Pencil className="w-3 h-3" /> Edit</button>
                   <button type="button" disabled={busy || !emptyBridge}
                     title={emptyBridge ? 'Delete this bridge' : 'Only a bridge with no ports, addresses or VLANs can be deleted'}
@@ -353,6 +377,23 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                       </p></div>
                   )}
                 </div>}
+                {b.arp != null && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2"><label className="label">ARP</label>
+                      <select className="input" value={e.form.arp} onChange={(ev) => setEditing({ ...e, form: { ...e.form, arp: ev.target.value } })}>
+                        {ARP_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                        {!ARP_MODES.some((m) => m.value === e.form.arp) && <option value={e.form.arp}>{e.form.arp}</option>}
+                      </select>
+                      {(e.form.arp === 'reply-only' || e.form.arp === 'disabled') && e.form.arp !== b.arp && (
+                        <p className="text-[11px] mt-1 text-amber-600 dark:text-amber-400 flex gap-1">
+                          <AlertCircle className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                          {e.form.arp === 'reply-only'
+                            ? 'The bridge will only answer addresses with a static ARP entry (DHCP can add them with "Add ARP for leases"). Anything else, the manager included, can\u2019t reach the router through it.'
+                            : 'The bridge will answer no ARP at all, so nothing reaches the router through it by address.'}
+                        </p>
+                      )}</div>
+                  </div>
+                )}
                 <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
                   <input type="checkbox" checked={e.form.enabled} onChange={(ev) => setEditing({ ...e, form: { ...e.form, enabled: ev.target.checked } })} />
                   Enabled
@@ -362,7 +403,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                   on the bridge the manager connects through, both run with auto-revert. Disabling that bridge is predicted
                   as a lockout and asks first. An MTU change on that bridge also runs with auto-revert. The bridge&apos;s MTU is
                   for the router&apos;s own address, routing and VLAN interfaces on it; jumbo frames switched between ports
-                  only need those ports&apos; MTU raised on the Ports tab. Changing the VLAN tag or MVRP on that bridge
+                  only need those ports&apos; MTU raised on the Ports tab. Changing the VLAN tag, MVRP or ARP on that bridge
                   runs with auto-revert too.
                 </p>
                 <div className="flex gap-2">
@@ -485,6 +526,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
               const prioErr = portPriorityError(pe.form.stp_priority);
               const costErr = pathCostError(pe.form.path_cost);
               const guardWarn = pe.form.bpdu_guard && !pe.port.bpduGuard ? bpduGuardWarning(pe.port.role) : null;
+              const horizonErr = horizonError(pe.form.horizon);
               const setF = (patch: Partial<PortForm>) => setPortEdit({ ...pe, form: { ...pe.form, ...patch } });
               return (
                 <div className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 space-y-3">
@@ -513,6 +555,30 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                         </select></div>
                     </>)}
                   </div>
+                  {(pe.port.trusted != null || pe.port.horizon != null) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-gray-100 dark:border-slate-700 pt-3">
+                      {pe.port.trusted != null && (
+                        <div>
+                          <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+                            <input type="checkbox" checked={pe.form.trusted} onChange={(ev) => setF({ trusted: ev.target.checked })} />
+                            Trusted
+                          </label>
+                          <p className="text-[11px] mt-1 text-gray-400">
+                            With DHCP snooping on, only trusted ports may carry DHCP server replies: tick it on the port towards your DHCP server.
+                            {b.dhcpSnooping === false && ' DHCP snooping is off on this bridge, so it has no effect yet.'}
+                          </p>
+                        </div>
+                      )}
+                      {pe.port.horizon != null && (
+                        <div><label className="label">Horizon</label>
+                          <input className={clsx('input font-mono', horizonErr && 'border-red-400')} value={pe.form.horizon} placeholder="none"
+                            onChange={(ev) => setF({ horizon: ev.target.value })} />
+                          <p className={clsx('text-[11px] mt-1', horizonErr ? 'text-red-500' : 'text-gray-400')}>
+                            {horizonErr ?? 'Ports with the same number don\u2019t forward to each other. Empty for none.'}
+                          </p></div>
+                      )}
+                    </div>
+                  )}
                   {hasStp && (
                     <div className="space-y-2 border-t border-gray-100 dark:border-slate-700 pt-3">
                       <div className="text-xs font-semibold text-gray-700 dark:text-slate-200">
@@ -572,7 +638,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                   )}
                   <p className="text-xs text-gray-400">On the port the manager connects through, these run with auto-revert.</p>
                   <div className="flex gap-2">
-                    <button onClick={() => portUpdate.mutate({ iface: pe.port.name, d })} disabled={busy || Object.keys(d).length === 0 || !!prioErr || !!costErr}
+                    <button onClick={() => portUpdate.mutate({ iface: pe.port.name, d })} disabled={busy || Object.keys(d).length === 0 || !!prioErr || !!costErr || !!horizonErr}
                       className="btn-primary flex items-center gap-2 text-sm">
                       {portUpdate.isPending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Save
                     </button>

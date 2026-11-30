@@ -1009,6 +1009,20 @@ Editing a VLAN on the **VLANs** tab keeps the parts of the entry the form doesn'
 comment (shown as the VLAN's name), whether it's disabled, and its forbidden ports. Before
 1.1.0-beta.62, an edit dropped them.
 
+### ARP, DHCP snooping trust and horizon
+
+- **ARP** on the bridge's **Edit** form sets how the bridge answers ARP (#485): **Enabled** (the
+  default), **Proxy ARP**, **Local proxy ARP**, **Reply only** (only addresses with a static ARP
+  entry, which DHCP can add with "Add ARP for leases") or **Disabled**. Reply only and Disabled
+  show a warning, because anything without a static entry, the manager included, can't reach the
+  router through the bridge. On the bridge the manager connects through, the change runs with
+  auto-revert.
+- Click a port for **Trusted** and **Horizon** (#506). With DHCP snooping on the bridge, only
+  trusted ports may carry DHCP server replies, so tick it on the port towards your DHCP server;
+  the panel says when snooping is off on that bridge and Trusted has no effect yet. Ports with
+  the same **Horizon** number don't forward to each other; leave it empty for none. On the port
+  the manager connects through, both run with auto-revert.
+
 ### A port's spanning tree
 
 Click a port on a bridge running spanning tree to set how it takes part. The panel shows the

@@ -12,6 +12,8 @@ export const MVRP_REGISTRAR = ['normal', 'fixed'] as const;
 /** A bridge port's edge setting: auto-detected, or forced, with or without listening for BPDUs. */
 export const PORT_EDGE = ['auto', 'yes', 'no', 'yes-discover', 'no-discover'] as const;
 export const PORT_P2P = ['auto', 'yes', 'no'] as const;
+/** How the bridge answers ARP (#485). reply-only and disabled can cut access to the router. */
+export const BRIDGE_ARP = ['enabled', 'disabled', 'proxy-arp', 'local-proxy-arp', 'reply-only'] as const;
 
 type Result = { fields: Record<string, string> } | { error: string };
 
@@ -83,8 +85,22 @@ export function parseBridgeUpdate(body: Record<string, unknown>): Result {
     if (typeof body.mvrp !== 'boolean') return { error: 'mvrp must be true or false' };
     fields.mvrp = body.mvrp ? 'yes' : 'no';
   }
+  if (body.arp !== undefined) {
+    const a = String(body.arp);
+    if (!(BRIDGE_ARP as readonly string[]).includes(a)) return { error: `arp must be one of ${BRIDGE_ARP.join(', ')}` };
+    fields.arp = a;
+  }
   if (Object.keys(fields).length === 0) return { error: 'Nothing to change' };
   return { fields };
+}
+
+/** A bridge port's horizon (#506): 'none', or a number; ports with the same one don't forward to each other. */
+export function parseHorizon(v: unknown): string | null {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (s === 'none' || s === '') return 'none';
+  if (!/^\d{1,10}$/.test(s)) return null;
+  const n = Number(s);
+  return n <= 4_294_967_295 ? String(n) : null;
 }
 
 /**
@@ -132,6 +148,16 @@ export function parseBridgePortUpdate(body: Record<string, unknown>): Result {
     const v = String(body.point_to_point);
     if (!(PORT_P2P as readonly string[]).includes(v)) return { error: `point_to_point must be one of ${PORT_P2P.join(', ')}` };
     fields['point-to-point'] = v;
+  }
+  // DHCP snooping (#506): a trusted port may carry DHCP server replies.
+  if (body.trusted !== undefined) {
+    if (typeof body.trusted !== 'boolean') return { error: 'trusted must be true or false' };
+    fields.trusted = body.trusted ? 'yes' : 'no';
+  }
+  if (body.horizon !== undefined) {
+    const h = parseHorizon(body.horizon);
+    if (h === null) return { error: 'Horizon must be none or a whole number from 0 to 4294967295' };
+    fields.horizon = h;
   }
   for (const [key, prop] of [['bpdu_guard', 'bpdu-guard'], ['restricted_role', 'restricted-role'], ['restricted_tcn', 'restricted-tcn']] as const) {
     if (body[key] === undefined) continue;

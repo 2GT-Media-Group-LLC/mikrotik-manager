@@ -20,6 +20,10 @@ export interface BridgePortView {
   /** VLANs MVRP registered on and declared from this port, when the bridge runs MVRP. */
   registeredVlans: string | null;
   declaredVlans: string | null;
+  /** DHCP snooping trust (#506); null where RouterOS doesn't say. */
+  trusted: boolean | null;
+  /** Split horizon (#506): 'none' or a number; null where RouterOS doesn't say. */
+  horizon: string | null;
 }
 export interface BridgeView {
   id: string; name: string; protocolMode: string; priority: string | null; vlanFiltering: boolean;
@@ -34,6 +38,10 @@ export interface BridgeView {
   etherType: string | null;
   /** MVRP on the bridge (#449); null where RouterOS doesn't have it, or doesn't say (filtering off). */
   mvrp: boolean | null;
+  /** How the bridge answers ARP (#485): enabled, proxy-arp, reply-only...; null where RouterOS doesn't say. */
+  arp: string | null;
+  /** DHCP snooping on the bridge, which a port's Trusted setting works with (#506). */
+  dhcpSnooping: boolean | null;
   ports: BridgePortView[];
   /** VLAN ids configured on this bridge, each once, in order (ranges kept). */
   vlans: string[];
@@ -71,6 +79,8 @@ export function bridgesView(input: { bridges: Row[]; ports: Row[]; vlans: Row[];
       mtuSetting: b['mtu'] || 'auto',
       etherType: b['ether-type'] ? b['ether-type'].toLowerCase() : isTrue(b['vlan-filtering']) ? '0x8100' : null,
       mvrp: b['mvrp'] === undefined ? null : isTrue(b['mvrp']),
+      arp: b['arp'] || null,
+      dhcpSnooping: b['dhcp-snooping'] === undefined ? null : isTrue(b['dhcp-snooping']),
       macAddress: b['mac-address'] || null,
       ports: input.ports
         .filter((p) => p['bridge'] === name)
@@ -94,6 +104,8 @@ export function bridgesView(input: { bridges: Row[]; ports: Row[]; vlans: Row[];
           status: p['status'] || null,
           registeredVlans: mvrpOf.get(p['interface'] ?? '')?.['registered-vlan-ids'] || null,
           declaredVlans: mvrpOf.get(p['interface'] ?? '')?.['declared-vlan-ids'] || null,
+          trusted: p['trusted'] === undefined ? null : isTrue(p['trusted']),
+          horizon: p['horizon'] || null,
         }))
         .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true })),
       // RouterOS adds a dynamic entry per PVID and per wifi interface, so the

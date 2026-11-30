@@ -1,4 +1,4 @@
-import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, parsePriority, parsePortPriority, parsePathCost, parseBridgeMtu, bridgeMtuProblem } from '../bridgeEdit';
+import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, parsePriority, parsePortPriority, parsePathCost, parseBridgeMtu, bridgeMtuProblem, parseHorizon } from '../bridgeEdit';
 
 describe('bridge edits', () => {
   it('creates with RSTP unless told otherwise', () => {
@@ -107,5 +107,33 @@ describe('Q-in-Q and MVRP (#449)', () => {
     expect(parsePathCost('10')).toBe('10');
     expect(parsePathCost(200_000_001)).toBeNull();
     expect(parsePathCost('1.5')).toBeNull();
+  });
+});
+
+describe('bridge ARP (#485)', () => {
+  it('takes each RouterOS ARP mode', () => {
+    for (const a of ['enabled', 'disabled', 'proxy-arp', 'local-proxy-arp', 'reply-only']) {
+      expect(parseBridgeUpdate({ arp: a })).toEqual({ fields: { arp: a } });
+    }
+  });
+  it('refuses anything else', () => {
+    expect(parseBridgeUpdate({ arp: 'proxy_arp' })).toEqual({ error: expect.stringMatching(/arp must be one of/) });
+    expect(parseBridgeUpdate({ arp: '' })).toHaveProperty('error');
+  });
+});
+
+describe('bridge port Trusted and Horizon (#506)', () => {
+  it('sets trust for DHCP snooping', () => {
+    expect(parseBridgePortUpdate({ trusted: true })).toEqual({ fields: { trusted: 'yes' } });
+    expect(parseBridgePortUpdate({ trusted: false })).toEqual({ fields: { trusted: 'no' } });
+    expect(parseBridgePortUpdate({ trusted: 'yes' })).toEqual({ error: expect.stringMatching(/trusted/) });
+  });
+  it('sets a horizon, or none', () => {
+    expect(parseBridgePortUpdate({ horizon: 5 })).toEqual({ fields: { horizon: '5' } });
+    expect(parseBridgePortUpdate({ horizon: 'none' })).toEqual({ fields: { horizon: 'none' } });
+    expect(parseHorizon('')).toBe('none');
+    expect(parseHorizon('4294967295')).toBe('4294967295');
+    for (const bad of ['-1', '4294967296', '1.5', 'some']) expect(parseHorizon(bad)).toBeNull();
+    expect(parseBridgePortUpdate({ horizon: 'some' })).toEqual({ error: expect.stringMatching(/Horizon/) });
   });
 });
