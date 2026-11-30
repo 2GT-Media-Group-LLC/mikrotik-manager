@@ -32,13 +32,30 @@ router.get('/', async (req, res) => {
       [like]
     ),
     query(
-      `SELECT c.mac_address, c.hostname, c.ip_address, c.device_id, c.active,
-              d.name as device_name
-       FROM ${CLIENT_SIGHTINGS} c
-       LEFT JOIN devices d ON d.id = c.device_id
-       WHERE (c.mac_address ILIKE $1 OR c.hostname ILIKE $1 OR c.ip_address ILIKE $1)
-         ${clientFilter ? `AND ${clientFilter}` : ''}
-       ORDER BY c.active DESC, c.last_seen DESC
+      `SELECT mac_address, hostname, ip_address, device_id, active, device_name,
+              ad_username, ad_domain, ad_display_name, ad_hostname
+       FROM (
+         SELECT DISTINCT ON (LOWER(c.mac_address))
+                c.mac_address, COALESCE(NULLIF(c.custom_name, ''), NULLIF(c.hostname, ''), ad.hostname) AS hostname,
+                c.ip_address, c.device_id, c.active, c.last_seen,
+                d.name as device_name,
+                ad.username AS ad_username,
+                NULLIF(ad.domain, '') AS ad_domain,
+                ad.display_name AS ad_display_name,
+                ad.hostname AS ad_hostname
+         FROM ${CLIENT_SIGHTINGS} c
+         LEFT JOIN devices d ON d.id = c.device_id
+         LEFT JOIN ad_client_identities ad
+           ON ad.site_id = d.site_id
+          AND ad.ip_address = c.ip_address
+          AND ad.active = TRUE
+          AND ad.expires_at > NOW()
+         WHERE (c.mac_address ILIKE $1 OR c.custom_name ILIKE $1 OR c.hostname ILIKE $1 OR c.ip_address ILIKE $1
+                OR ad.username ILIKE $1 OR ad.display_name ILIKE $1 OR ad.hostname ILIKE $1)
+           ${clientFilter ? `AND ${clientFilter}` : ''}
+         ORDER BY LOWER(c.mac_address), c.active DESC, c.last_seen DESC
+       ) sub
+       ORDER BY active DESC, last_seen DESC
        LIMIT 6`,
       [like]
     ),

@@ -43,6 +43,7 @@ beforeAll(() => {
   app.use('/api/automation', require('../automation').default);
   app.use('/api/audit-log', require('../auditLog').default);
   app.use('/api/dns-sources', require('../dnsSources').default);
+  app.use('/api/ad-identities', require('../adIdentities').default);
 });
 
 beforeEach(() => {
@@ -86,6 +87,7 @@ describe('a fleet operator reads settings but changes none', () => {
   it.each([
     '/api/settings/users', '/api/settings/encryption', '/api/alerts/rules', '/api/alerts/channels',
     '/api/automation/tokens', '/api/automation/webhooks', '/api/automation/reports', '/api/audit-log', '/api/dns-sources',
+    '/api/ad-identities/sources', '/api/ad-identities/sessions',
   ])('reads %s', async (path) => {
     const res = await as(operator).get(path);
     expect(res.status).not.toBe(403);
@@ -109,6 +111,8 @@ describe('a fleet operator reads settings but changes none', () => {
       as(operator).post('/api/automation/reports/1/send-now'),
       as(operator).post('/api/dns-sources').send({ name: 'x' }),
       as(operator).delete('/api/dns-sources/1'),
+      as(operator).post('/api/ad-identities/sources').send({ name: 'x', site_id: 1 }),
+      as(operator).delete('/api/ad-identities/sources/1'),
     ];
     for (const call of calls) expect((await call).status).toBe(403);
     expect(jest.mocked(query).mock.calls.some(([sql]) => /^\s*(INSERT|UPDATE|DELETE)/i.test(String(sql)))).toBe(false);
@@ -119,6 +123,7 @@ describe('viewers and site-limited accounts see none of it', () => {
   it.each([
     '/api/settings/users', '/api/settings/encryption', '/api/alerts/rules', '/api/alerts/channels',
     '/api/automation/tokens', '/api/automation/webhooks', '/api/automation/reports', '/api/audit-log', '/api/dns-sources',
+    '/api/ad-identities/sources', '/api/ad-identities/sessions',
   ])('refuses %s', async (path) => {
     expect((await as(viewer).get(path)).status).toBe(403);
     expect((await as(siteOperator).get(path)).status).toBe(403);

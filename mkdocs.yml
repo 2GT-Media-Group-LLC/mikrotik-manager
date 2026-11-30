@@ -89,6 +89,7 @@ nav:
   - Integration:
       - API and automation: api.md
       - AI connections (MCP, OpenAPI): ai-connections.md
+      - Active Directory client identity: active-directory.md
       - Single sign-on (OIDC): sso-oidc.md
   - Contributing:
       - Architecture: architecture.md

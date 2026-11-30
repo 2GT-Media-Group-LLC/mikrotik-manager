@@ -27,6 +27,7 @@ import TagRow from '../components/settings/TagRow';
 import DarkSiteCard from '../components/settings/DarkSiteCard';
 import FirewallLogSettingsCard from '../components/settings/FirewallLogSettingsCard';
 import DnsSourcesCard from '../components/settings/DnsSourcesCard';
+import AdIdentityCard from '../components/settings/AdIdentityCard';
 import FleetSshKeysCard from '../components/settings/FleetSshKeysCard';
 import AutomationSettings from '../components/settings/AutomationSettings';
 import EncryptionKeyCard from '../components/settings/EncryptionKeyCard';
@@ -63,7 +64,7 @@ interface EditUserState {
 }
 
 const SETTINGS_TABS = ['general', 'users', 'sso', 'ai', 'security', 'certificate', 'alerting', 'audit', 'tags',
-  'maintenance', 'automation', 'poller', 'darksite', 'sshkeys', 'platformbackup', 'firewalllogs', 'dns'] as const;
+  'maintenance', 'automation', 'poller', 'darksite', 'sshkeys', 'platformbackup', 'firewalllogs', 'dns', 'directory'] as const;
 type SettingsTab = typeof SETTINGS_TABS[number];
 
 export default function SettingsPage() {
@@ -515,6 +516,7 @@ export default function SettingsPage() {
         { key: 'firewalllogs' as const, label: 'Firewall Logs', icon: Flame },
         // AdGuard Home sources (#366): the manager calls them with a saved login, so only fleet admins change them.
         { key: 'dns' as const, label: 'DNS Query Log', icon: Waypoints },
+        { key: 'directory' as const, label: 'Active Directory', icon: Users },
         { key: 'tags' as const, label: 'Tags', icon: ShieldCheck },
         { key: 'maintenance' as const, label: 'Maintenance', icon: ShieldAlert },
       ],
@@ -1135,6 +1137,12 @@ export default function SettingsPage() {
       {activeTab === 'dns' && settingsReader && (
         <fieldset disabled={!isAdmin} className="max-w-2xl min-w-0">
           <DnsSourcesCard />
+        </fieldset>
+      )}
+
+      {activeTab === 'directory' && settingsReader && (
+        <fieldset disabled={!isAdmin} className="max-w-3xl min-w-0">
+          <AdIdentityCard />
         </fieldset>
       )}
 

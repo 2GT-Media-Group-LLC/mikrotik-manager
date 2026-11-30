@@ -313,6 +313,14 @@ export interface Client {
   last_seen?: string;
   /** Today's NetFlow upload+download total (0 when NetFlow is not collecting). */
   traffic_today_bytes?: number;
+  /** Active Directory user currently signed into this client's IP address. */
+  ad_username?: string | null;
+  ad_domain?: string | null;
+  ad_display_name?: string | null;
+  ad_hostname?: string | null;
+  ad_logged_in_at?: string | null;
+  ad_last_seen_at?: string | null;
+  ad_source_name?: string | null;
 }
 
 export interface Backup {

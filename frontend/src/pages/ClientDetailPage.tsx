@@ -6,7 +6,7 @@ import { useRememberedRange } from '../hooks/useRememberedRange';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, Wifi, Network, Router, Layers, Activity,
+  ArrowLeft, Wifi, Network, Router, Layers, Activity, User,
   Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box,
 } from 'lucide-react';
 import { useCanWrite } from '../hooks/useCanWrite';
@@ -219,7 +219,7 @@ function PathArrow({ port, title }: { port?: string | null; title?: string }) {
  */
 function ConnectionDiagram({ client }: { client: ClientDetail }) {
   const ClientIcon = client.client_type === 'wireless' ? Wifi : Network;
-  const clientName = client.custom_name || client.hostname || client.mac_address;
+  const clientName = client.custom_name || client.hostname || client.ad_hostname || client.mac_address;
   const own = client.own_device ?? null;
   // Older servers sent only the first step.
   const path = client.path ?? (client.upstream_device_name ? [{
@@ -445,7 +445,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
             ) : (
               <>
                 <span className="text-xs text-gray-800 dark:text-slate-200 truncate">
-                  {client.custom_name || client.hostname || (
+                  {client.custom_name || client.hostname || client.ad_hostname || (
                     <span className="italic text-gray-400 dark:text-slate-500">No name</span>
                   )}
                   {client.custom_name && (
@@ -503,6 +503,39 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
 
         {client.vendor && (
           <DetailRow label="Vendor">{client.vendor}</DetailRow>
+        )}
+
+        {client.ad_username && (
+          <DetailRow label="AD User">
+            <div className="inline-flex flex-col items-end">
+              <span className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-300">
+                <User className="w-3 h-3" />
+                {client.ad_display_name || (client.ad_domain ? `${client.ad_domain}\\${client.ad_username}` : client.ad_username)}
+              </span>
+              {client.ad_display_name && (
+                <span className="font-mono text-[11px] text-gray-500 dark:text-slate-400">
+                  {client.ad_domain ? `${client.ad_domain}\\${client.ad_username}` : client.ad_username}
+                </span>
+              )}
+            </div>
+          </DetailRow>
+        )}
+
+        {client.ad_hostname && (
+          <DetailRow label="AD Hostname">
+            <span className="font-mono">{client.ad_hostname}</span>
+          </DetailRow>
+        )}
+
+        {client.ad_logged_in_at && (
+          <DetailRow label="AD Logon">
+            <span title={new Date(client.ad_logged_in_at).toLocaleString()}>
+              {formatDistanceToNow(new Date(client.ad_logged_in_at), { addSuffix: true })}
+              {client.ad_source_name && (
+                <span className="ml-1.5 text-gray-400 dark:text-slate-500">({client.ad_source_name})</span>
+              )}
+            </span>
+          </DetailRow>
         )}
 
         {/* Device category — auto-fingerprinted, user-overridable */}
@@ -1086,7 +1119,10 @@ export default function ClientDetailPage() {
     );
   }
 
-  const displayName = client.custom_name || client.hostname || client.mac_address;
+  const displayName = client.custom_name || client.hostname || client.ad_hostname || client.mac_address;
+  const adAccount = client.ad_username
+    ? (client.ad_domain ? `${client.ad_domain}\\${client.ad_username}` : client.ad_username)
+    : null;
 
   return (
     <div className="space-y-4">
@@ -1122,7 +1158,15 @@ export default function ClientDetailPage() {
         </div>
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">{displayName}</h1>
-          <p className="text-sm text-gray-500 dark:text-slate-400 font-mono">{client.mac_address}</p>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-slate-400">
+            <span className="font-mono">{client.mac_address}</span>
+            {adAccount && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300">
+                <User className="w-3 h-3" />
+                {client.ad_display_name ? `${client.ad_display_name} (${adAccount})` : adAccount}
+              </span>
+            )}
+          </div>
         </div>
         <span className={clsx(
           'ml-auto px-2.5 py-1 rounded-full text-xs font-semibold',

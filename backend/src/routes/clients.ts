@@ -22,11 +22,13 @@ import { clientPath, deviceOwningMac, type PathHop } from '../services/topology/
 function withCategory<T extends Record<string, unknown>>(row: T): T & { device_category: string; auto_category: string } {
   const auto = fingerprintClient({
     vendor: row['vendor'] as string | null,
-    hostname: row['hostname'] as string | null,
+    hostname: (row['hostname'] as string | null) || (row['ad_hostname'] as string | null),
     custom_name: row['custom_name'] as string | null,
   });
   const custom = (row['custom_category'] as string | null) || null;
-  return { ...row, device_category: custom ?? auto, auto_category: auto };
+  const out = { ...row, device_category: custom ?? auto, auto_category: auto };
+  if ('device_site_id' in out) delete (out as Record<string, unknown>)['device_site_id'];
+  return out;
 }
 
 const router = Router();
@@ -113,7 +115,8 @@ router.get('/', async (req, res) => {
   // result. Sorting must run server-side across the whole dataset, not just the
   // current page, or column sorts appear to do nothing when a page is uniform.
   const SORT_EXPR: Record<string, string> = {
-    hostname: `LOWER(COALESCE(NULLIF(deduped.custom_name, ''), NULLIF(deduped.hostname, ''), deduped.mac_hostname, ''))`,
+    hostname: `LOWER(COALESCE(NULLIF(deduped.custom_name, ''), NULLIF(deduped.hostname, ''), deduped.mac_hostname, NULLIF(ad.hostname, ''), ''))`,
+    ad_username: `LOWER(NULLIF(COALESCE(NULLIF(ad.display_name, ''), ad.username), ''))`,
     vendor: `LOWER(COALESCE(deduped.vendor, ''))`,
     // Regex-guard the inet cast so non-IP/empty values can't error; sorts numerically.
     ip_address: `CASE WHEN deduped.ip_address ~ '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' THEN deduped.ip_address::inet END`,
@@ -174,7 +177,17 @@ router.get('/', async (req, res) => {
   const siteFilter = siteScopeByDevice(activeSite(req), 'c.device_id');
   if (siteFilter) filters.push(siteFilter);
   if (search) {
-    filters.push(`(c.mac_address ILIKE $${idx} OR c.custom_name ILIKE $${idx} OR c.hostname ILIKE $${idx} OR c.ip_address ILIKE $${idx} OR c.vendor ILIKE $${idx})`);
+    filters.push(
+      `(c.mac_address ILIKE $${idx} OR c.custom_name ILIKE $${idx} OR c.hostname ILIKE $${idx} OR c.ip_address ILIKE $${idx} OR c.vendor ILIKE $${idx}` +
+      ` OR EXISTS (` +
+      `SELECT 1 FROM ad_client_identities ad JOIN devices ad_d ON ad_d.id = c.device_id` +
+      ` WHERE ad.site_id = ad_d.site_id AND ad.active = TRUE AND ad.expires_at > NOW()` +
+      ` AND (ad.username ILIKE $${idx} OR ad.display_name ILIKE $${idx} OR ad.hostname ILIKE $${idx})` +
+      ` AND (ad.ip_address = c.ip_address OR EXISTS (` +
+      `SELECT 1 FROM clients c_ip JOIN devices d_ip ON d_ip.id = c_ip.device_id` +
+      ` WHERE LOWER(c_ip.mac_address) = LOWER(c.mac_address) AND d_ip.site_id = ad.site_id AND c_ip.ip_address = ad.ip_address` +
+      `))))`
+    );
     filterParams.push(`%${search}%`);
     idx++;
   }
@@ -229,10 +242,16 @@ router.get('/', async (req, res) => {
     WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
     SELECT deduped.*,
            -- float8 so node-pg returns a number (bigint would arrive as a string)
-           COALESCE(ctd.bytes, 0)::float8 AS traffic_today_bytes
+           COALESCE(ctd.bytes, 0)::float8 AS traffic_today_bytes,
+           ad.username AS ad_username,
+           NULLIF(ad.domain, '') AS ad_domain,
+           ad.display_name AS ad_display_name,
+           ad.hostname AS ad_hostname,
+           ad.logged_in_at AS ad_logged_in_at,
+           ad.last_seen_at AS ad_last_seen_at
     FROM (
       SELECT DISTINCT ON (c.mac_address)
-        c.*, d.name as device_name,
+        c.*, d.name as device_name, d.site_id AS device_site_id,
         COALESCE(c.capsman_ssid, wi.ssid) as ssid,
         ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS}
       FROM ${CLIENT_SIGHTINGS} c
@@ -251,6 +270,11 @@ router.get('/', async (req, res) => {
        WHERE day = CURRENT_DATE ${trafficSites ? `AND site_id = ANY(ARRAY[${trafficSites.join(',')}]::int[])` : ''}
        GROUP BY mac_address
     ) ctd ON ctd.mac_address = LOWER(deduped.mac_address)
+    LEFT JOIN ad_client_identities ad
+      ON ad.site_id = deduped.device_site_id
+     AND ad.ip_address = COALESCE(NULLIF(deduped.ip_address, ''), deduped.mac_ip_address)
+     AND ad.active = TRUE
+     AND ad.expires_at > NOW()
     ${outerWhere}
     ${orderBy}
     LIMIT $${idx++} OFFSET $${idx}
@@ -318,12 +342,25 @@ router.get('/:mac', async (req, res) => {
      SELECT c.*, d.name as device_name, d.device_type,
             ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS},
             COALESCE(c.capsman_ssid, wi.ssid) as ssid,
-            v.name as vlan_name
+            v.name as vlan_name,
+            ad.username AS ad_username,
+            NULLIF(ad.domain, '') AS ad_domain,
+            ad.display_name AS ad_display_name,
+            ad.hostname AS ad_hostname,
+            ad.logged_in_at AS ad_logged_in_at,
+            ad.last_seen_at AS ad_last_seen_at,
+            ads.name AS ad_source_name
      FROM ${CLIENT_SIGHTINGS} c
      JOIN devices d ON d.id = c.device_id
      LEFT JOIN wireless_interfaces wi
        ON wi.device_id = c.device_id AND wi.name = c.interface_name
      LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}
+     LEFT JOIN ad_client_identities ad
+       ON ad.site_id = d.site_id
+      AND ad.ip_address = COALESCE(NULLIF(c.ip_address, ''), cn.ip_address)
+      AND ad.active = TRUE
+      AND ad.expires_at > NOW()
+     LEFT JOIN ad_identity_sources ads ON ads.id = ad.source_id
      -- The VLAN's name where the client is, or else on the device that
      -- reported it (a CAPsMAN controller, #365).
      LEFT JOIN LATERAL (

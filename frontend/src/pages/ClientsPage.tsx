@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tansta
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFleetRefresh } from '../hooks/useFleetRefresh';
 import {
-  Wifi, Network, Users, X, Pencil, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ListChecks,
+  Wifi, Network, Users, User, X, Pencil, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ListChecks,
   ChevronLeft, ChevronRight, RefreshCw, WifiOff,
 } from 'lucide-react';
 import { disconnectClient } from '../utils/disconnectClient';
@@ -159,6 +159,22 @@ function ClientModal({
               <span className="font-mono text-gray-800 dark:text-white">{client.hostname}</span>
             </div>
           )}
+          {client.ad_hostname && client.ad_hostname !== client.hostname && (
+            <div className="flex justify-between">
+              <span>AD Hostname</span>
+              <span className="font-mono text-gray-800 dark:text-white">{client.ad_hostname}</span>
+            </div>
+          )}
+          {client.ad_username && (
+            <div className="flex justify-between">
+              <span>AD User</span>
+              <span className="text-gray-800 dark:text-white">
+                {client.ad_display_name ? `${client.ad_display_name} (` : ''}
+                <span className="font-mono">{client.ad_domain ? `${client.ad_domain}\\${client.ad_username}` : client.ad_username}</span>
+                {client.ad_display_name ? ')' : ''}
+              </span>
+            </div>
+          )}
         </div>
 
         <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
@@ -199,6 +215,7 @@ function ClientModal({
 const CELL_CLASS: Record<ClientColumnId, string> = {
   host: 'px-4 py-2.5',
   ip: 'px-4 py-2.5 font-mono text-gray-600 dark:text-slate-400 truncate',
+  user: 'px-4 py-2.5 text-xs truncate',
   ssid: 'px-4 py-2.5 text-xs text-gray-600 dark:text-slate-400 truncate',
   signal: 'px-4 py-2.5 text-xs whitespace-nowrap',
   rate: 'px-4 py-2.5 text-xs whitespace-nowrap text-gray-600 dark:text-slate-400',
@@ -437,7 +454,7 @@ export default function ClientsPage() {
       </div>
 
       <FilterBar>
-        <FilterSearch value={search} onChange={(v) => { setSearch(v); setPage(0); }} placeholder="Search hostname, MAC, IP, or vendor…" />
+        <FilterSearch value={search} onChange={(v) => { setSearch(v); setPage(0); }} placeholder="Search hostname, AD user, MAC, IP, or vendor…" />
         {/* Signal band — the same buckets the AP density chart clusters by, which
             is what lets that chart link straight here (#99). First after the
             search, so the rest of the row doesn't move when it appears (#222). */}
@@ -570,6 +587,10 @@ export default function ClientsPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
                 {clients.map((client) => {
+                  const adAccount = client.ad_username
+                    ? (client.ad_domain ? `${client.ad_domain}\\${client.ad_username}` : client.ad_username)
+                    : null;
+                  const resolvedHost = client.custom_name || client.hostname || client.ad_hostname;
                   const cell: Record<ClientColumnId, React.ReactNode> = {
                     host: (<>
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -577,14 +598,17 @@ export default function ClientsPage() {
                         <button
                           onClick={() => navigate(`/clients/${encodeURIComponent(client.mac_address)}`)}
                           className="font-medium text-blue-600 dark:text-blue-400 hover:underline text-left truncate"
-                          title={client.custom_name || client.hostname || undefined}
+                          title={resolvedHost || undefined}
                         >
-                          {client.custom_name || client.hostname || (
+                          {resolvedHost || (
                             <span className="text-gray-400 dark:text-slate-500 italic">No hostname</span>
                           )}
                         </button>
                         {client.custom_name && (
                           <span className="text-xs text-blue-500 dark:text-blue-400 ml-1 flex-shrink-0">custom</span>
+                        )}
+                        {!client.custom_name && !client.hostname && client.ad_hostname && (
+                          <span className="text-[10px] px-1 py-0.2 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-300 flex-shrink-0" title="Hostname from Active Directory">AD</span>
                         )}
                         {canWrite && (
                           <button
@@ -623,6 +647,19 @@ export default function ClientsPage() {
                       </div>
                     </>),
                     ip: client.ip_address || '—',
+                    user: adAccount ? (
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1 text-gray-800 dark:text-slate-200 font-medium truncate">
+                          <User className="w-3 h-3 text-indigo-500 dark:text-indigo-400 flex-shrink-0" />
+                          <span className="truncate">{client.ad_display_name || adAccount}</span>
+                        </div>
+                        {client.ad_display_name && (
+                          <div className="text-[11px] font-mono text-gray-400 dark:text-slate-500 truncate">{adAccount}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-gray-400 dark:text-slate-500">—</span>
+                    ),
                     ssid: (client as Client & { ssid?: string }).ssid || '—',
                     signal: client.signal_strength != null ? (
                       <span className={clsx('font-medium', signalColor(client.signal_strength))}>
@@ -679,6 +716,9 @@ export default function ClientsPage() {
                   // Hover shows the whole of a cell a narrow column cuts off.
                   const title: Partial<Record<ClientColumnId, string | undefined>> = {
                     ip: client.ip_address || undefined,
+                    user: adAccount
+                      ? `${client.ad_display_name ? `${client.ad_display_name} (${adAccount})` : adAccount}${client.ad_logged_in_at ? ` · signed in ${formatDistanceToNow(new Date(client.ad_logged_in_at), { addSuffix: true })}` : ''}`
+                      : undefined,
                     ssid: (client as Client & { ssid?: string }).ssid || undefined,
                     port: client.interface_name || undefined,
                     device: client.device_name || undefined,

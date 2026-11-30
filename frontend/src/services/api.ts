@@ -2060,6 +2060,8 @@ export const searchApi = {
       clients: {
         mac_address: string; hostname?: string; ip_address?: string;
         device_id: number; device_name?: string; active: boolean;
+        ad_username?: string | null; ad_domain?: string | null;
+        ad_display_name?: string | null; ad_hostname?: string | null;
       }[];
       events: {
         id: number; message: string; severity: string;
@@ -2896,6 +2898,59 @@ export const dnsSourcesApi = {
   remove: (id: number) => api.delete('/dns-sources/' + id),
   test: (data: Partial<DnsSourceInput> & { id?: number }) => api.post<{ ok: boolean; entries: number }>('/dns-sources/test', data),
   poll: (id: number) => api.post<{ ok: boolean; counted: number }>(`/dns-sources/${id}/poll`),
+};
+
+// ─── Active Directory Client Identity Sources ────────────────────────────────
+export interface AdIdentitySource {
+  id: number;
+  name: string;
+  site_id: number;
+  site_name: string | null;
+  domain: string;
+  token_prefix: string;
+  session_ttl_minutes: number;
+  enabled: boolean;
+  last_ingest_at: string | null;
+  last_error: string | null;
+  events_counted: string;
+  active_sessions: number;
+  created_at: string;
+}
+export interface AdIdentitySourceInput {
+  name: string;
+  site_id: number;
+  domain: string;
+  session_ttl_minutes: number;
+  enabled: boolean;
+}
+export interface AdIdentitySession {
+  site_id: number;
+  site_name: string | null;
+  source_id: number | null;
+  source_name: string | null;
+  ip_address: string;
+  username: string;
+  domain: string;
+  display_name: string | null;
+  hostname: string | null;
+  event_type: string;
+  logged_in_at: string;
+  last_seen_at: string;
+  expires_at: string;
+}
+export const adIdentitiesApi = {
+  listSources: () => api.get<AdIdentitySource[]>('/ad-identities/sources'),
+  createSource: (data: AdIdentitySourceInput) =>
+    api.post<{ id: number; token: string; token_prefix: string }>('/ad-identities/sources', data),
+  updateSource: (id: number, data: AdIdentitySourceInput) =>
+    api.put<{ ok: boolean }>(`/ad-identities/sources/${id}`, data),
+  rotateToken: (id: number) =>
+    api.post<{ ok: boolean; token: string; token_prefix: string }>(`/ad-identities/sources/${id}/rotate-token`),
+  removeSource: (id: number) => api.delete<{ ok: boolean }>(`/ad-identities/sources/${id}`),
+  listSessions: (params?: { site_id?: number; source_id?: number }) =>
+    api.get<AdIdentitySession[]>('/ad-identities/sessions', { params }),
+  removeSession: (siteId: number, ip: string) =>
+    api.delete<{ ok: boolean }>(`/ad-identities/sessions/${siteId}/${encodeURIComponent(ip)}`),
 };
 
 /** Who an address belongs to, or what kind of address it is (#366). */

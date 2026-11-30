@@ -2114,6 +2114,49 @@ CREATE TABLE IF NOT EXISTS dns_cache_names (
 );
 CREATE INDEX IF NOT EXISTS idx_dns_cache_names_seen ON dns_cache_names(last_seen);
 
+-- Active Directory client-identity sources: each source belongs to a site and
+-- authenticates a push collector (Windows DC Security Event Log or GPO logon
+-- script) using a per-source bearer token stored only as its SHA-256 hash.
+CREATE TABLE IF NOT EXISTS ad_identity_sources (
+  id                  SERIAL PRIMARY KEY,
+  name                VARCHAR(100) NOT NULL,
+  site_id             INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  domain              VARCHAR(255) NOT NULL DEFAULT '',
+  token_hash          VARCHAR(64) NOT NULL,
+  token_prefix        VARCHAR(16) NOT NULL DEFAULT '',
+  session_ttl_minutes INTEGER NOT NULL DEFAULT 480,
+  enabled             BOOLEAN NOT NULL DEFAULT TRUE,
+  last_ingest_at      TIMESTAMPTZ,
+  last_error          TEXT,
+  events_counted      BIGINT NOT NULL DEFAULT 0,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ad_identity_sources_token_hash
+  ON ad_identity_sources(token_hash);
+
+-- Active (and recently ended) IP -> AD user + workstation bindings per site.
+-- Keyed by (site_id, ip_address) so overlapping private subnets across sites
+-- never collide.
+CREATE TABLE IF NOT EXISTS ad_client_identities (
+  site_id       INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  ip_address    VARCHAR(45) NOT NULL,
+  source_id     INTEGER REFERENCES ad_identity_sources(id) ON DELETE CASCADE,
+  username      VARCHAR(255) NOT NULL,
+  domain        VARCHAR(255) NOT NULL DEFAULT '',
+  display_name  VARCHAR(255),
+  hostname      VARCHAR(255),
+  event_type    VARCHAR(32) NOT NULL DEFAULT 'logon',
+  active        BOOLEAN NOT NULL DEFAULT TRUE,
+  logged_in_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at    TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (site_id, ip_address)
+);
+CREATE INDEX IF NOT EXISTS idx_ad_client_identities_active_exp
+  ON ad_client_identities(site_id, active, expires_at);
+CREATE INDEX IF NOT EXISTS idx_ad_client_identities_source
+  ON ad_client_identities(source_id);
+
 -- Client rows are rewritten on every fast poll (last_seen, counters). With
 -- last_seen in idx_clients_active (active, last_seen) none of those updates
 -- could be HOT, so each one also wrote a new entry into every index on the

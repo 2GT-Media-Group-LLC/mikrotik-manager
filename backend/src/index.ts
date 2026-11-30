@@ -86,6 +86,8 @@ import userManagerRoutes from './routes/userManager';
 import trafficAnalyticsRoutes from './routes/trafficAnalytics';
 import dnsSourceRoutes from './routes/dnsSources';
 import { dnsLogService } from './services/dns/DnsLogService';
+import adIdentitiesRoutes from './routes/adIdentities';
+import { adIdentityService } from './services/adIdentity/AdIdentityService';
 import credentialPresetsRoutes from './routes/credentialPresets';
 import jumpHostsRoutes from './routes/jumpHosts';
 import commandRoutes from './routes/commands';
@@ -505,6 +507,7 @@ app.use('/api/network-services', networkServicesRoutes);
 app.use('/api/user-manager', userManagerRoutes);
 app.use('/api/traffic', trafficAnalyticsRoutes);
 app.use('/api/dns-sources', dnsSourceRoutes);
+app.use('/api/ad-identities', adIdentitiesRoutes);
 app.use('/api/credential-presets', credentialPresetsRoutes);
 app.use('/api/jump-hosts', jumpHostsRoutes);
 app.use('/api/audit-log', auditLogRoutes);
@@ -664,6 +667,8 @@ async function start(): Promise<void> {
   await netflowCollector.start();
   // DNS query logs from AdGuard Home (#366 step 3).
   dnsLogService.start();
+  // Hourly cleanup of expired Active Directory client-identity sessions.
+  adIdentityService.start();
 
   // Firmware rollout scheduler (starts rollouts whose scheduled_at has arrived)
   // Close out any rollout or command run left mid-flight by a previous process
@@ -710,6 +715,7 @@ async function start(): Promise<void> {
     await stopSshKeyFleetWorker();
     await netflowCollector.stop();
     dnsLogService.stop();
+    adIdentityService.stop();
     await pollerService.stop();
     await redis.quit().catch(() => {});
     await pool.end();

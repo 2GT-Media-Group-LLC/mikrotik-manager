@@ -7,7 +7,7 @@ import { columnStore, type ColumnDef } from './columnPrefs';
  * kept in this browser, across views.
  */
 export type ClientColumnId =
-  | 'host' | 'ip' | 'ssid' | 'signal' | 'rate' | 'type' | 'port' | 'vlan' | 'device' | 'data' | 'seen' | 'active';
+  | 'host' | 'ip' | 'user' | 'ssid' | 'signal' | 'rate' | 'type' | 'port' | 'vlan' | 'device' | 'data' | 'seen' | 'active';
 
 export type ClientView = 'wireless' | 'wired' | 'all';
 
@@ -23,6 +23,7 @@ export interface ClientColumn extends ColumnDef<ClientColumnId> {
 export const CLIENT_COLUMNS: ClientColumn[] = [
   { id: 'host',   label: 'Host / Vendor / MAC', sortCol: 'hostname',            width: null, fixed: true },
   { id: 'ip',     label: 'IP Address',          sortCol: 'ip_address',          width: 168 },
+  { id: 'user',   label: 'AD User',             sortCol: 'ad_username',         width: 170 },
   { id: 'ssid',   label: 'SSID',                sortCol: 'ssid',                width: 140, views: ['wireless'] },
   { id: 'signal', label: 'Signal',              sortCol: 'signal_strength',     width: 150, views: ['wireless'] },
   { id: 'rate',   label: 'Rate',                sortCol: 'tx_rate_bps',         width: 120, views: ['wireless'] },

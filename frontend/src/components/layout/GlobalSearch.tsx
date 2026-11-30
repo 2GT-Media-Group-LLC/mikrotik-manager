@@ -12,6 +12,8 @@ type SearchDevice = {
 type SearchClient = {
   mac_address: string; hostname?: string; ip_address?: string;
   device_id: number; device_name?: string; active: boolean;
+  ad_username?: string | null; ad_domain?: string | null;
+  ad_display_name?: string | null; ad_hostname?: string | null;
 };
 type SearchEvent = {
   id: number; message: string; severity: string;
@@ -233,11 +235,16 @@ export default function GlobalSearch() {
                           <Wifi className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium text-gray-900 dark:text-white truncate">
-                            {c.hostname || c.mac_address}
+                          <div className="text-sm font-medium text-gray-900 dark:text-white truncate flex items-center gap-1.5">
+                            <span className="truncate">{c.hostname || c.ad_hostname || c.mac_address}</span>
+                            {c.ad_username && (
+                              <span className="text-xs font-normal px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 flex-shrink-0 truncate max-w-[160px]">
+                                {c.ad_display_name || (c.ad_domain ? `${c.ad_domain}\\${c.ad_username}` : c.ad_username)}
+                              </span>
+                            )}
                           </div>
                           <div className="text-xs text-gray-400 dark:text-slate-500 font-mono">
-                            {c.hostname ? `${c.mac_address} · ` : ''}
+                            {(c.hostname || c.ad_hostname) ? `${c.mac_address} · ` : ''}
                             {c.ip_address ? `${c.ip_address} · ` : ''}
                             {c.device_name || ''}
                           </div>
