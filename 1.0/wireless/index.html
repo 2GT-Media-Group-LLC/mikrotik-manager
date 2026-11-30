@@ -1665,6 +1665,9 @@ including the current read-only limitation.</p>
 <p><strong>Wireless → Guest WiFi</strong> builds a captive portal in one pass: a guest SSID on every radio,
 VLAN segregation, an address pool, DHCP, a hotspot profile, a bandwidth-limited user profile
 and optionally NAT.</p>
+<p>On an access point whose radios a CAPsMAN controller provisions (including a legacy CAP), the
+guest SSID isn't added to those radios, since the controller owns their SSIDs: the setup skips
+them and says so, or stops if every radio is the controller's.</p>
 <p>It also provides batch vouchers with printable sheets, a live guests-online table, and a walled
 garden editor.</p>
 <p>Because it writes across several subsystems at once, review the summary step before applying.</p>

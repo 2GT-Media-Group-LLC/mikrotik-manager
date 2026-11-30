@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1045" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.45
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1044" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1962,6 +1973,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1045" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.0.45
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1044" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2543,6 +2565,19 @@ tested on real fleets.</p>
 <p>1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.</p>
+<h2 id="1045">1.0.45<a class="headerlink" href="#1045" title="Permanent link">&para;</a></h2>
+<p>Released on Sunday 29 November 2026. Two fixes.</p>
+<ul>
+<li><strong>Guest WiFi no longer adds dead SSIDs on a legacy CAPsMAN access point.</strong> On the legacy
+  wireless package, the setup didn't see that a CAP hands its radios to the controller, so it
+  added the guest SSID to them, and RouterOS left those interfaces disabled (#517). It now skips
+  the controller's radios and says so, as it already did on the newer wifi package, or stops if
+  every radio is the controller's. A guest network for CAPs belongs on the controller.</li>
+<li><strong>A failed backup download no longer stops the backend.</strong> If the file behind a Settings →
+  Backup &amp; Restore download couldn't be read, the error went unhandled and took the backend down
+  with it. The download now just fails, and a cancelled one no longer leaves the file open.
+  Thanks to <a href="https://github.com/ofri-peretz">@ofri-peretz</a> for the fix (#518).</li>
+</ul>
 <h2 id="1044">1.0.44<a class="headerlink" href="#1044" title="Permanent link">&para;</a></h2>
 <p>Released on Sunday 29 November 2026. Three fixes.</p>
 <ul>
