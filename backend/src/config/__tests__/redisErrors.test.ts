@@ -43,10 +43,21 @@ describe('Redis connection errors', () => {
 
   it('the rate limiter connection is opened before requests arrive, and startup never hangs on it', async () => {
     // Nothing listens here, so it never becomes ready: the wait gives up.
+    // ioredis keeps a 'ready' listener of its own while a connect attempt is
+    // still open, which on a slow runner outlasts the 50 ms wait, so check
+    // only that the wait took its own listener off again.
+    const conn = limiterRedis();
+    const once = jest.spyOn(conn, 'once');
+    const off = jest.spyOn(conn, 'off');
     const started = Date.now();
     await readyLimiterRedis(50);
     expect(Date.now() - started).toBeLessThan(2000);
-    expect(limiterRedis().listenerCount('ready')).toBe(0);
-    limiterRedis().disconnect();
+    const ours = once.mock.calls.find(([event]) => event === 'ready')?.[1];
+    expect(ours).toBeDefined();
+    expect(off).toHaveBeenCalledWith('ready', ours);
+    expect(conn.listeners('ready')).not.toContain(ours);
+    once.mockRestore();
+    off.mockRestore();
+    conn.disconnect();
   });
 });
