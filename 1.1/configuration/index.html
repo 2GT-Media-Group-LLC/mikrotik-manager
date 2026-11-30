@@ -2695,18 +2695,19 @@ newest two. Once all is well you can remove them:
 <td><strong>Stable</strong> (default)</td>
 <td><code>main</code></td>
 <td><code>:latest</code></td>
-<td>1.0.x: fixes only, including security fixes</td>
+<td>1.1.x: fixes only, including security fixes</td>
 </tr>
 <tr>
 <td><strong>Beta</strong></td>
 <td><code>dev</code></td>
 <td><code>:beta</code></td>
-<td>The next minor version as betas (1.1.0-beta.1, ...), with new features as they land, then its release candidates (1.1.0-rc.1, ...)</td>
+<td>The next minor version as betas (1.2.0-beta.1, ...), with new features as they land, then its release candidates (1.2.0-rc.1, ...)</td>
 </tr>
 </tbody>
 </table>
 <p>Stable is what you get unless you change something, and what production fleets should run.
-New features are built on <code>dev</code> and reach stable in the next minor release; fixes go to both.</p>
+New features are built on <code>dev</code> and reach stable in the next minor release; fixes go to both.
+Only the newest stable line gets fixes: 1.0 ended with 1.0.46 when 1.1.0 was released.</p>
 <p>To follow the beta channel:</p>
 <ul>
 <li>from a git checkout: <code>git checkout dev</code>, then update as above (<code>git pull</code>, then
@@ -2718,7 +2719,7 @@ once stable has caught up with the version you were on, because the database is 
 forwards, not back; until then, stay on beta or restore a platform backup taken on stable.</p>
 <p>The update notice in the app follows your channel: a stable install is told about stable
 releases, a beta or release candidate install about the next one on <code>dev</code>. A specific version
-can be pinned with its image tag (<code>MTM_TAG=1.0.0</code>, or <code>MTM_TAG=1.1.0-rc.1</code>).</p>
+can be pinned with its image tag (<code>MTM_TAG=1.1.0</code>, or <code>MTM_TAG=1.2.0-beta.1</code>).</p>
 <p>From 0.24.51 each image carries an SBOM and build provenance, and is signed with
 <a href="https://docs.sigstore.dev/">cosign</a> by the workflow that built it. To check an image before
 running it:</p>
