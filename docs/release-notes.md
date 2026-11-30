@@ -7,6 +7,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.2
+
+- **Bulk Commands: All selects only what the search shows.** With a search typed in the device
+  list, **All** and the tag chips still selected every device, including ones the search hid, so
+  a command could run on devices you couldn't see. They now select only the devices the search
+  shows. The device list also says when selected devices are hidden by the search, here and in
+  maintenance windows. Thanks to [@eskyuu](https://github.com/eskyuu) for spotting it.
+
 ## 1.1.1
 
 - **New device discovered alerts each neighbour once**
