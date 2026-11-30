@@ -6,6 +6,7 @@ import { Router, Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { pipeline } from 'stream';
 import { query, queryOne } from '../config/database';
 import { redis } from '../config/redis';
 import { requireAuth, requireAdmin } from '../middleware/auth';
@@ -46,11 +47,25 @@ router.get('/download/:token', async (req: Request, res: Response) => {
   const b = await queryOne<{ file_name: string }>(`SELECT file_name FROM platform_backups WHERE id = $1 AND status = 'success'`, [id]);
   if (!b) return fail(res, 404, 'Not found');
   const file = path.join(LOCAL_DIR, path.basename(b.file_name));
-  if (!fs.existsSync(file)) return fail(res, 404, 'The backup file is no longer on this server.');
+  // Open once and take the size from the same fd, so the file can't change between the check and the stream.
+  const fh = await fs.promises.open(file, 'r').catch(() => null);
+  if (!fh) return fail(res, 404, 'The backup file is no longer on this server.');
+  const size = await fh.stat().then((st) => st.size).catch(() => null);
+  if (size === null) {
+    await fh.close().catch(() => undefined);
+    return fail(res, 500, 'The backup file could not be read.');
+  }
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Content-Disposition', `attachment; filename="${path.basename(b.file_name)}"`);
-  res.setHeader('Content-Length', String(fs.statSync(file).size));
-  fs.createReadStream(file).pipe(res);
+  res.setHeader('Content-Length', String(size));
+  pipeline(fh.createReadStream(), res, (err) => {
+    // Once bytes are out, pipeline has already destroyed the response. Before that, send a clean error.
+    if (err && !res.headersSent) {
+      res.removeHeader('Content-Disposition');
+      res.removeHeader('Content-Length');
+      fail(res, 500, 'The backup file could not be read.');
+    }
+  });
 });
 
 router.use(requireAuth, requireAdmin);
