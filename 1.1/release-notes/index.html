@@ -410,6 +410,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#110-rc18" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.0-rc.18
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#110-rc17" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2641,6 +2652,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#110-rc18" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.0-rc.18
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#110-rc17" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3922,6 +3944,19 @@ beta, sent a fix or reported a problem:</p>
   carrier's replies, and readable chart labels.</li>
 <li><a href="https://github.com/schmitt330">@schmitt330</a>: device tools on RouterOS 6.</li>
 <li><a href="https://github.com/orshih6">@orshih6</a>: a security report on the release workflow.</li>
+<li><a href="https://github.com/ofri-peretz">@ofri-peretz</a>: a fix for failed backup downloads.</li>
+</ul>
+<h2 id="110-rc18">1.1.0-rc.18<a class="headerlink" href="#110-rc18" title="Permanent link">&para;</a></h2>
+<p>Two fixes:</p>
+<ul>
+<li><strong>Zones leave a hotspot's placeholder rule alone.</strong> A hotspot, such as Guest WiFi, adds a
+  disabled rule commented <code>place hotspot rules here</code>, and RouterOS puts the hotspot's own rules
+  just above it. The Zones card reported it as a change made outside MTM, and <strong>Apply</strong> would
+  have deleted it (#517). Zones now leave it in place, and when it sits below the zones' rules
+  the card says so and <strong>Apply</strong> moves it to the top, so the hotspot's rules come before the
+  zones' drops.</li>
+<li>The fixes in 1.0.45 below: Guest WiFi skips radios a legacy CAPsMAN controller owns, and a
+  failed backup download no longer stops the backend.</li>
 </ul>
 <h2 id="110-rc17">1.1.0-rc.17<a class="headerlink" href="#110-rc17" title="Permanent link">&para;</a></h2>
 <p>Three fixes:</p>
@@ -5152,6 +5187,19 @@ tested on real fleets.</p>
 <p>1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.</p>
+<h2 id="1045">1.0.45<a class="headerlink" href="#1045" title="Permanent link">&para;</a></h2>
+<p>Released on Sunday 29 November 2026. Two fixes.</p>
+<ul>
+<li><strong>Guest WiFi no longer adds dead SSIDs on a legacy CAPsMAN access point.</strong> On the legacy
+  wireless package, the setup didn't see that a CAP hands its radios to the controller, so it
+  added the guest SSID to them, and RouterOS left those interfaces disabled (#517). It now skips
+  the controller's radios and says so, as it already did on the newer wifi package, or stops if
+  every radio is the controller's. A guest network for CAPs belongs on the controller.</li>
+<li><strong>A failed backup download no longer stops the backend.</strong> If the file behind a Settings →
+  Backup &amp; Restore download couldn't be read, the error went unhandled and took the backend down
+  with it. The download now just fails, and a cancelled one no longer leaves the file open.
+  Thanks to <a href="https://github.com/ofri-peretz">@ofri-peretz</a> for the fix (#518).</li>
+</ul>
 <h2 id="1044">1.0.44<a class="headerlink" href="#1044" title="Permanent link">&para;</a></h2>
 <p>Released on Sunday 29 November 2026. Three fixes.</p>
 <ul>

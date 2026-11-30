@@ -3492,6 +3492,11 @@ IPv6 are unchanged.</p>
 <p>If the table is changed outside MTM (in WinBox, say), the Zones card says what differs, and
 <a href="../change-guard/#config-health">Config Health</a> reports <strong>Firewall differs from its zones</strong>.
 <strong>Apply</strong> puts the rules back.</p>
+<p>A hotspot (such as <a href="../wireless/#guest-wifi">Guest WiFi</a>) adds a disabled rule commented
+<code>place hotspot rules here</code>, and RouterOS puts the hotspot's own rules just above it. Zones leave
+that rule in place and don't count it as a change. If it sits below the zones' rules, the card
+says so and <strong>Apply</strong> moves it to the top, so the hotspot's rules come before the zones' drops.
+RouterOS places the hotspot's rules again when the hotspot server restarts.</p>
 <p><strong>Turn zones off</strong> stops managing the table. Nothing on the device changes: the rules stay as
 ordinary rules you can edit. Turning zones on again starts from the same matrix.</p>
 <h2 id="ports-and-the-faceplate">Ports and the faceplate<a class="headerlink" href="#ports-and-the-faceplate" title="Permanent link">&para;</a></h2>
