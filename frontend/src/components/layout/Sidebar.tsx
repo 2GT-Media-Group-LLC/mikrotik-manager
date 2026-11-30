@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useIsFleetAdmin } from '../../hooks/useCanWrite';
 import {
   LayoutDashboard, Router, Users, Bell, GitBranch, HardDrive, ShieldCheck, ArrowRightLeft,
-  Settings, Network, ChevronLeft, ChevronRight, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
+  Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
   Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
   LayoutGrid, TerminalSquare, KeyRound, UserCheck,
   Route, Cable, Link2, HardDriveDownload,
@@ -73,6 +73,9 @@ interface SidebarProps {
   onMobileClose: () => void;
 }
 
+const activeNavClass = 'bg-surface-3 font-semibold text-ink';
+const inactiveNavClass = 'text-ink-2 hover:bg-surface-3 hover:text-ink';
+
 function NavItem({
   to,
   icon: Icon,
@@ -98,9 +101,7 @@ function NavItem({
         clsx(
           'flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 relative',
           isCollapsed ? 'md:justify-center md:px-2 px-[10px] py-[7px]' : 'px-[10px] py-[7px]',
-          isActive
-            ? 'bg-surface-3 text-ink font-semibold border-l-2 border-accent pl-[8px]'
-            : 'text-ink-2 hover:bg-surface-3 hover:text-ink border-l-2 border-transparent'
+          isActive ? activeNavClass : inactiveNavClass
         )
       }
     >
@@ -116,8 +117,7 @@ function SectionLabel({ label, isCollapsed }: { label: string; isCollapsed: bool
   }
   return (
     <div
-      className="px-[10px] pt-[14px] pb-[4px] text-[10px] font-semibold uppercase tracking-[0.08em] select-none"
-      style={{ color: 'var(--ink-4)' }}
+      className="px-[10px] pt-[14px] pb-[4px] text-[11px] font-semibold text-ink-3 select-none"
     >
       {label}
     </div>
@@ -141,8 +141,8 @@ function GroupHeader({
     <button
       onClick={onToggle}
       className={clsx(
-        'w-full flex items-center gap-[10px] px-[10px] py-[7px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 border-l-2 border-transparent',
-        isActive ? 'text-accent' : 'text-ink-2 hover:bg-surface-3 hover:text-ink'
+        'w-full flex items-center gap-[10px] px-[10px] py-[7px] rounded-[6px] text-[13px] font-medium transition-colors duration-150',
+        isActive ? 'text-accent' : inactiveNavClass
       )}
     >
       <Icon className="w-[17px] h-[17px] flex-shrink-0" />
@@ -180,9 +180,7 @@ function LinkGroupHeader({
         className={({ isActive }) =>
           clsx(
             'flex-1 flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-[10px] py-[7px]',
-            isActive
-              ? 'bg-surface-3 text-ink font-semibold border-l-2 border-accent pl-[8px]'
-              : 'text-ink-2 hover:bg-surface-3 hover:text-ink border-l-2 border-transparent'
+            isActive ? activeNavClass : inactiveNavClass
           )
         }
       >
@@ -222,10 +220,8 @@ function CollapsedGroupLink({
       onClick={onClick}
       className={({ isActive }) =>
         clsx(
-          'hidden md:flex items-center justify-center rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-2 py-[7px] border-l-2',
-          isActive || groupActive
-            ? 'bg-surface-3 text-ink border-accent'
-            : 'text-ink-2 hover:bg-surface-3 hover:text-ink border-transparent'
+          'hidden md:flex items-center justify-center rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-2 py-[7px]',
+          isActive || groupActive ? activeNavClass : inactiveNavClass
         )
       }
     >
@@ -283,6 +279,8 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const networkServicesOpen = networkServicesOpenPref ?? networkServicesActive;
 
   const isCollapsed = collapsed;
+  const sidebarToggleLabel = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  const SidebarToggleIcon = isCollapsed ? PanelLeftOpen : PanelLeftClose;
 
   const handleNavClick = () => {
     onMobileClose();
@@ -300,6 +298,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
 
   return (
     <aside
+      id="app-sidebar"
       className={clsx(
         'flex-shrink-0 flex flex-col transition-all duration-200',
         'fixed inset-y-0 left-0 z-50',
@@ -313,7 +312,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       {/* Brand block */}
       <div
         className={clsx(
-          'flex items-center py-[22px]',
+          'flex items-center py-[22px] md:h-[54px] md:shrink-0 md:py-0',
           isCollapsed ? 'md:justify-center md:px-2 px-4 gap-[10px]' : 'gap-[10px] px-4',
           'border-b'
         )}
@@ -420,11 +419,10 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
                       key={to}
                       to={to}
                       onClick={handleNavClick}
+                      aria-current={isActive ? 'page' : false}
                       className={clsx(
-                        'flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-[10px] py-[7px] border-l-2',
-                        isActive
-                          ? 'bg-surface-3 text-ink font-semibold border-accent pl-[8px]'
-                          : 'text-ink-2 hover:bg-surface-3 hover:text-ink border-transparent'
+                        'flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-[10px] py-[7px]',
+                        isActive ? activeNavClass : inactiveNavClass
                       )}
                     >
                       <Icon className="w-[17px] h-[17px] flex-shrink-0" />
@@ -497,56 +495,36 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         ))}
       </nav>
 
-      {/* Footer: poll status card + settings + collapse */}
       <div className="px-[14px] pb-3 space-y-1">
-        {/* Poll status card */}
         {!isCollapsed && devices.length > 0 && (
-          <div
-            className="px-3 py-[10px] rounded-[8px] mb-2 text-[11.5px] leading-[1.45]"
-            style={{ background: 'var(--surface-2)', color: 'var(--ink-3)' }}
-          >
-            <div className="flex items-center gap-[6px] mb-1">
-              <span
-                className="w-[6px] h-[6px] rounded-full flex-shrink-0"
-                style={{
-                  background: 'var(--good)',
-                  boxShadow: '0 0 0 2px rgba(141,224,138,0.2), 0 0 8px rgba(141,224,138,0.5)',
-                }}
-              />
-              <span className="font-semibold text-[11.5px]" style={{ color: 'var(--ink-2)' }}>
-                {onlineCount === devices.length ? 'All polls healthy' : `${onlineCount}/${devices.length} reachable`}
-              </span>
-            </div>
-            <span className="mono text-[10.5px]">{onlineCount}/{devices.length} online</span>
+          <div className="mb-2 flex items-center gap-[6px] rounded-[8px] bg-surface-2 px-3 py-2 text-[11.5px] font-semibold leading-[1.45] text-ink-2">
+            <span
+              aria-hidden="true"
+              className={clsx('h-[6px] w-[6px] flex-shrink-0 rounded-full', onlineCount === devices.length ? 'bg-good' : 'bg-warn')}
+            />
+            <span>{onlineCount} of {devices.length} {devices.length === 1 ? 'device' : 'devices'} online</span>
           </div>
         )}
 
-        {/* Settings link */}
-        <NavItem
-          to="/settings"
-          icon={Settings}
-          label="Settings"
-          isCollapsed={isCollapsed}
-          onClick={handleNavClick}
-        />
-
-        {/* Collapse toggle — desktop only */}
-        <button
-          onClick={() => setCollapsed(c => !c)}
-          title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={clsx(
-            'hidden md:flex w-full items-center rounded-[6px] text-[13px] font-medium transition-colors duration-150',
-            isCollapsed ? 'justify-center px-2 py-[7px]' : 'gap-[10px] px-[10px] py-[7px]',
-            'border-l-2 border-transparent hover:bg-surface-3'
-          )}
-          style={{ color: 'var(--ink-4)' }}
-        >
-          {isCollapsed ? (
-            <ChevronRight className="w-[17px] h-[17px] flex-shrink-0" />
-          ) : (
-            <><ChevronLeft className="w-[17px] h-[17px] flex-shrink-0" />Collapse</>
-          )}
-        </button>
+        <div className={clsx('flex gap-1', isCollapsed && 'md:flex-col')}>
+          <div className="min-w-0 flex-1">
+            <NavItem to="/settings" icon={Settings} label="Settings" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCollapsed(c => !c)}
+            aria-label={sidebarToggleLabel}
+            aria-controls="app-sidebar"
+            aria-expanded={!isCollapsed}
+            title={sidebarToggleLabel}
+            className={clsx(
+              'hidden shrink-0 items-center justify-center rounded-[6px] py-[7px] text-ink-3 transition-colors duration-150 hover:bg-surface-3 hover:text-ink md:flex',
+              isCollapsed ? 'w-full' : 'w-[34px]'
+            )}
+          >
+            <SidebarToggleIcon className="h-[17px] w-[17px]" />
+          </button>
+        </div>
       </div>
     </aside>
   );
