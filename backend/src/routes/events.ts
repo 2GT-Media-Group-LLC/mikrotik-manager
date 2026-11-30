@@ -187,10 +187,23 @@ async function groupedFirewall(
   };
 }
 
+/**
+ * ?until= for a custom window (#489): undefined when absent, null when it
+ * isn't a date/time or doesn't fall after `since`.
+ */
+function parseUntil(raw: string | null | undefined, since: Date): Date | undefined | null {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) || d <= since ? null : d;
+}
+
 // GET /api/events/firewall[?view=grouped]
 router.get('/firewall', async (req, res) => {
   const deviceIdRaw = singleQueryValue(req.query.deviceId);
   const sinceRaw = singleQueryValue(req.query.since);
+  // A custom window's end (#489); open-ended (up to now) when left out.
+  const untilRaw = singleQueryValue(req.query.until);
   const searchRaw = singleQueryValue(req.query.search);
   const actionRaw = singleQueryValue(req.query.action);
   const protocolRaw = singleQueryValue(req.query.protocol);
@@ -277,6 +290,10 @@ router.get('/firewall', async (req, res) => {
       error: 'Invalid since; expected a valid date/time',
     });
   }
+  const untilDate = parseUntil(untilRaw, sinceDate);
+  if (untilDate === null) {
+    return res.status(400).json({ error: 'Invalid until; expected a date/time after since' });
+  }
 
   const actionFilter = actionRaw?.trim().toLowerCase() ?? '';
 
@@ -302,6 +319,10 @@ router.get('/firewall', async (req, res) => {
 
   filters.push(`e.event_time >= $${idx++}`);
   params.push(sinceDate.toISOString());
+  if (untilDate) {
+    filters.push(`e.event_time < $${idx++}`);
+    params.push(untilDate.toISOString());
+  }
 
   if (deviceId !== undefined) {
     filters.push(`e.device_id = $${idx++}`);
@@ -474,6 +495,7 @@ type FirewallRuleRow = {
 router.get('/firewall/rules', async (req, res) => {
   const deviceIdRaw = singleQueryValue(req.query.deviceId);
   const sinceRaw = singleQueryValue(req.query.since);
+  const untilRaw = singleQueryValue(req.query.until);
   if (deviceIdRaw === null) return res.status(400).json({ error: 'Invalid deviceId' });
   if (sinceRaw === null) return res.status(400).json({ error: 'Invalid since' });
 
@@ -487,12 +509,20 @@ router.get('/firewall/rules', async (req, res) => {
   if (Number.isNaN(sinceDate.getTime())) {
     return res.status(400).json({ error: 'Invalid since; expected a valid date/time' });
   }
+  const untilDate = parseUntil(untilRaw, sinceDate);
+  if (untilDate === null) {
+    return res.status(400).json({ error: 'Invalid until; expected a date/time after since' });
+  }
 
   const filters: string[] = [firewallPacketLogSql('e'), 'e.event_time >= $1'];
   const params: unknown[] = [sinceDate.toISOString()];
   if (deviceId !== undefined) {
     params.push(deviceId);
     filters.push(`e.device_id = $${params.length}`);
+  }
+  if (untilDate) {
+    params.push(untilDate.toISOString());
+    filters.push(`e.event_time < $${params.length}`);
   }
   const siteFilter = siteScopeByNullableDevice(activeSite(req), 'e.device_id');
   if (siteFilter) filters.push(siteFilter);

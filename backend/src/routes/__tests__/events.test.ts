@@ -218,4 +218,47 @@ describe('GET /api/events/firewall/rules', () => {
     expect(res.status).toBe(400);
     expect(mockedQuery).not.toHaveBeenCalled();
   });
+
+  it('ends a custom window at until (#489)', async () => {
+    const res = await request(makeApp()).get('/api/events/firewall/rules?since=2026-11-01T00:00:00Z&until=2026-11-02T00:00:00Z');
+    expect(res.status).toBe(200);
+    const [sql, params] = mockedQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('e.event_time < $2');
+    expect(params).toEqual(['2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z']);
+  });
+});
+
+describe('GET /api/events/firewall?until= (custom window, #489)', () => {
+  beforeEach(() => {
+    mockedQuery.mockReset();
+    mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('COUNT(*)')) return [{ total: '0' }] as never;
+      return [] as never;
+    });
+  });
+
+  it('keeps lines from since up to, not including, until', async () => {
+    const res = await request(makeApp()).get('/api/events/firewall?since=2026-11-01T08:00:00Z&until=2026-11-01T09:30:00Z');
+    expect(res.status).toBe(200);
+    const [sql, params] = mockedQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toMatch(/e\.event_time >= \$1[\s\S]*e\.event_time < \$2/);
+    expect(params.slice(0, 2)).toEqual(['2026-11-01T08:00:00.000Z', '2026-11-01T09:30:00.000Z']);
+  });
+
+  it('applies to the grouped view too', async () => {
+    mockedQuery.mockImplementation(async () => [] as never);
+    const res = await request(makeApp()).get('/api/events/firewall?view=grouped&since=2026-11-01T08:00:00Z&until=2026-11-01T09:30:00Z');
+    expect(res.status).toBe(200);
+    expect(mockedQuery.mock.calls.some((c) => String(c[0]).includes('e.event_time < $2'))).toBe(true);
+  });
+
+  it.each([
+    ['not a date', 'until=soon'],
+    ['before since', 'since=2026-11-02T00:00:00Z&until=2026-11-01T00:00:00Z'],
+    ['equal to since', 'since=2026-11-02T00:00:00Z&until=2026-11-02T00:00:00Z'],
+  ])('rejects an until that is %s', async (_what, qs) => {
+    const res = await request(makeApp()).get(`/api/events/firewall?${qs}`);
+    expect(res.status).toBe(400);
+    expect(mockedQuery).not.toHaveBeenCalled();
+  });
 });

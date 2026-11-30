@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { tagOf, ruleUrl } from '../utils/ruleTags';
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
@@ -16,6 +16,7 @@ import HideRulesPicker, { HIDE_MAX, ruleKey } from '../components/firewall/HideR
 import DevicePicker from '../components/common/DevicePicker';
 import { useCanWrite } from '../hooks/useCanWrite';
 import FirewallMonitoringModal from '../components/firewall/FirewallMonitoringModal';
+import { DEFAULT_LOG_FILTERS, FILTERS_KEY, customWindow, isDefaultLogFilters, readLogFilters, toLocalInput, type LogFilters } from '../utils/firewallLogFilters';
 
 const PAGE_SIZE = 100;
 
@@ -130,25 +131,54 @@ export default function FirewallEventsPage() {
 
   // A rule's "log lines" link (#369) arrives as ?device=ID&search=mtm#tag.
   const [urlParams] = useSearchParams();
-  const [search, setSearch] = useState(() => urlParams.get('search') ?? '');
-  const [deviceId, setDeviceId] = useState(() => (/^\d+$/.test(urlParams.get('device') ?? '') ? urlParams.get('device')! : ''));
-  const [action, setAction] = useState('');
-  const [protocol, setProtocol] = useState('');
+  // The filters as they were left in this browser (#489). A link that brings
+  // its own (a rule's log lines, say) starts from the defaults plus those, so
+  // a filter left on from last time can't hide what the link points at.
+  const [initial] = useState<LogFilters>(() => {
+    const fromLink = ['search', 'device', 'rule', 'range'].some((k) => urlParams.has(k));
+    if (!fromLink) return readLogFilters(readPref(FILTERS_KEY), Object.keys(RANGES));
+    const r = urlParams.get('range') ?? DEFAULT_RANGE;
+    return {
+      ...DEFAULT_LOG_FILTERS,
+      search: urlParams.get('search') ?? '',
+      deviceId: /^\d+$/.test(urlParams.get('device') ?? '') ? urlParams.get('device')! : '',
+      rule: urlParams.get('rule') ?? '',
+      // Own keys only: `in` also accepts toString or __proto__, which then had
+      // no window and broke the page.
+      range: Object.prototype.hasOwnProperty.call(RANGES, r) ? r : DEFAULT_RANGE,
+    };
+  });
+  const [search, setSearch] = useState(initial.search);
+  const [deviceId, setDeviceId] = useState(initial.deviceId);
+  const [action, setAction] = useState(initial.action);
+  const [protocol, setProtocol] = useState(initial.protocol);
   // One rule's lines, by its whole log prefix (on the selected device).
-  const [rule, setRule] = useState(() => urlParams.get('rule') ?? '');
+  const [rule, setRule] = useState(initial.rule);
   // Lines from, or to, one zone (#415).
-  const [fromZone, setFromZone] = useState('');
-  const [toZone, setToZone] = useState('');
+  const [fromZone, setFromZone] = useState(initial.fromZone);
+  const [toZone, setToZone] = useState(initial.toZone);
   // Every rule but these (the internet scans, say); kept in this browser.
   const [hidden, setHiddenState] = useState(readHidden);
   const setHidden = (v: string[]) => { setHiddenState(v); setPage(0); writePref(HIDE_KEY, JSON.stringify(v)); };
-  // ?range=7d lets a link open a longer window; anything else means the default.
-  const [range, setRange] = useState(() => {
-    const r = urlParams.get('range') ?? DEFAULT_RANGE;
-    // Own keys only: `in` also accepts toString or __proto__, which then had
-    // no window and broke the page.
-    return Object.prototype.hasOwnProperty.call(RANGES, r) ? r : DEFAULT_RANGE;
-  });
+  // ?range=7d lets a link open a longer window; 'custom' is a from/to window (#489).
+  const [range, setRange] = useState(initial.range);
+  const [from, setFrom] = useState(initial.from);
+  const [to, setTo] = useState(initial.to);
+  const filters: LogFilters = { search, deviceId, action, protocol, rule, fromZone, toZone, range, from, to };
+  const filtersJson = JSON.stringify(filters);
+  useEffect(() => { writePref(FILTERS_KEY, filtersJson); }, [filtersJson]);
+  const resetFilters = () => {
+    const d = DEFAULT_LOG_FILTERS;
+    setSearch(d.search); setDeviceId(d.deviceId); setAction(d.action); setProtocol(d.protocol);
+    setRule(d.rule); setFromZone(d.fromZone); setToZone(d.toZone); setRange(d.range); setFrom(d.from); setTo(d.to);
+    setPage(0);
+  };
+  // The window asked for: a fixed period back from now, or the custom one.
+  // A custom window that can't be asked for says why instead of reading.
+  const custom = range === 'custom' ? customWindow(from, to) : null;
+  const windowError = custom && 'error' in custom ? custom.error : null;
+  const timeWindow = (): { since: string; until?: string } =>
+    custom && !('error' in custom) ? custom : { since: new Date(Date.now() - (RANGES[range]?.ms ?? RANGES[DEFAULT_RANGE].ms)).toISOString() };
   const [page, setPage] = useState(0);
   // Grouped by default (#415): one line per rule, source, destination and port.
   const [view, setViewState] = useState<LogView>(() => (readPref(VIEW_KEY) === 'raw' ? 'raw' : 'grouped'));
@@ -179,12 +209,12 @@ export default function FirewallEventsPage() {
   const { data, isLoading, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: [
       'firewall-events',
-      { search: debouncedSearch, deviceId, action, protocol, rule, hidden, fromZone, toZone, range, page, view, names },
+      { search: debouncedSearch, deviceId, action, protocol, rule, hidden, fromZone, toZone, range, from, to, page, view, names },
     ],
     queryFn: async (): Promise<{ events: FirewallEvent[]; groups: FirewallGroup[]; total: number; scanLimit?: number }> => {
       const params = {
         search: debouncedSearch || undefined,
-        since: new Date(Date.now() - RANGES[range].ms).toISOString(),
+        ...timeWindow(),
         deviceId: deviceId ? Number(deviceId) : undefined,
         action: action
           ? (action as FirewallEvent['action'])
@@ -207,18 +237,20 @@ export default function FirewallEventsPage() {
     },
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
+    enabled: !windowError,
   });
   // The rule filter's choices: what logged in the period, per device. The
   // zones of the zone-managed devices in scope come with them (#415).
   const { data: ruleData } = useQuery({
-    queryKey: ['firewall-rules', { deviceId, range }],
+    queryKey: ['firewall-rules', { deviceId, range, from, to }],
     queryFn: () =>
       eventsApi
         .firewallRules({
           deviceId: deviceId ? Number(deviceId) : undefined,
-          since: new Date(Date.now() - RANGES[range].ms).toISOString(),
+          ...timeWindow(),
         })
         .then((r) => r.data),
+    enabled: !windowError,
     // Counted over the whole period, which on 30 days is every line kept:
     // the list of rules changes slowly, so it's read every five minutes.
     staleTime: RULES_REFRESH_MS,
@@ -504,14 +536,34 @@ export default function FirewallEventsPage() {
           aria-label="Period"
           value={range}
           onChange={(e) => {
-            setRange(e.target.value);
+            const r = e.target.value;
+            // A first custom window starts as the last 24 hours, open-ended.
+            if (r === 'custom' && !from) setFrom(toLocalInput(new Date(Date.now() - RANGES[DEFAULT_RANGE].ms)));
+            setRange(r);
             setPage(0);
           }}
         >
           {Object.entries(RANGES).map(([key, r]) => (
             <option key={key} value={key}>{r.label}</option>
           ))}
+          <option value="custom">Custom…</option>
         </select>
+
+        {range === 'custom' && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-1.5 text-gray-500 dark:text-slate-400">
+              From
+              <input type="datetime-local" className="input py-1.5 w-auto" aria-label="From" value={from}
+                onChange={(e) => { setFrom(e.target.value); setPage(0); }} />
+            </label>
+            <label className="flex items-center gap-1.5 text-gray-500 dark:text-slate-400" title="Leave empty for up to now">
+              To
+              <input type="datetime-local" className="input py-1.5 w-auto" aria-label="To" value={to}
+                onChange={(e) => { setTo(e.target.value); setPage(0); }} />
+            </label>
+            {windowError && <span className="text-xs text-red-600 dark:text-red-400" role="alert">{windowError}</span>}
+          </div>
+        )}
 
         <DevicePicker
           className="w-full sm:w-56"
@@ -526,6 +578,14 @@ export default function FirewallEventsPage() {
             setPage(0);
           }}
         />
+
+        {!isDefaultLogFilters(filters) && (
+          <button type="button" onClick={resetFilters}
+            title="Put the filters and period back to the defaults (hidden rules stay hidden)"
+            className="px-3 py-1.5 rounded-lg border text-sm whitespace-nowrap border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700/40">
+            Reset filters
+          </button>
+        )}
       </div>
 
       {isLoading ? (

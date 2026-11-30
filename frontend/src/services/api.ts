@@ -1527,6 +1527,8 @@ export const eventsApi = {
     deviceId?: number;
     search?: string;
     since?: string;
+    /** A custom window's end (#489). */
+    until?: string;
     action?: FirewallEvent['action'];
     protocol?: string;
     /** One rule's lines: its whole log prefix. */
@@ -1549,6 +1551,8 @@ export const eventsApi = {
     deviceId?: number;
     search?: string;
     since?: string;
+    /** A custom window's end (#489). */
+    until?: string;
     action?: FirewallEvent['action'];
     protocol?: string;
     /** One rule's lines: its whole log prefix. */
@@ -1568,7 +1572,7 @@ export const eventsApi = {
    * filter's choices. With them, the zones on the zone-managed devices in
    * scope, Router first (#415): the zone filters' choices, empty without zones.
    */
-  firewallRules: (params: { deviceId?: number; since?: string }) =>
+  firewallRules: (params: { deviceId?: number; since?: string; until?: string }) =>
     api.get<{ rules: FirewallRuleOption[]; zones: string[] }>('/events/firewall/rules', { params }),
   clearFirewall: (deviceId?: number) =>
     api.delete<{ message: string; deleted: number }>('/events/firewall', {

@@ -115,8 +115,15 @@ that rule.
 By default, the page requests firewall events from the last 24 hours. The
 period selector changes that to the last hour, 7 days or 30 days (only lines
 still within the firewall log retention are there to find), and a link can
-open it with `?range=1h|24h|7d|30d`. Results can be filtered by device, action,
-protocol, [zone](#zones), or text such as an address, port, interface, or log prefix.
+open it with `?range=1h|24h|7d|30d`. **Custom…** sets a window of your own: a start date and
+time, and an end, or no end for up to now. The API takes it as `?since=` and `?until=`.
+Results can be filtered by device, action, protocol, [zone](#zones), or text such as an
+address, port, interface, or log prefix.
+
+The filters and period are remembered in your browser, so the page opens the way you left it.
+A link that brings its own filters, such as a rule's log lines, starts from the defaults plus
+those instead. **Reset filters** appears once anything differs from the defaults and puts the
+filters and period back; hidden rules, the view and **Resolve names** stay as they are.
 
 **All rules** narrows the page to one rule's lines. It lists the log prefixes that logged in
 the period, each with its device and how many lines it wrote, busiest first; with a device
