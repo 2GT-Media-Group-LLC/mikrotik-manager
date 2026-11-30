@@ -1,3 +1,39 @@
+# MikroTik Manager 1.2 (beta)
+
+1.2 is in beta on the `dev` branch and the `:beta` images
+([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
+
+## 1.2.0-beta.1
+
+Groundwork for running the manager on Kubernetes and behind your own HTTPS proxy, from
+[@judahrand](https://github.com/judahrand)
+([#508](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/508)).
+
+- **`TLS_MODE=http`** serves the app over plain HTTP only, for a reverse proxy or gateway that
+  handles all HTTPS. nginx starts without a certificate, and **Settings → Certificate** points
+  you to the proxy. `TLS_MODE=proxy` is unchanged: HTTP for the proxy, and HTTPS with the
+  manager's own certificate ([Behind a reverse proxy](configuration.md#behind-a-reverse-proxy),
+  [#509](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/509)).
+- **`BACKEND_UPSTREAM`** sets the backend address nginx sends the API and live updates to.
+  Unset or empty, it stays `backend:3001`
+  ([#509](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/509)).
+- **A first admin password of your own.** On a new install, `INITIAL_ADMIN_PASSWORD` or
+  `INITIAL_ADMIN_PASSWORD_FILE` (a mounted secret) creates the admin account with that
+  password, so there's no admin/admin step. It's read only when there are no accounts yet
+  ([First login](configuration.md#first-login),
+  [#510](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/510)).
+- nginx's rules for the web pages now live in one file that a Kubernetes image can share. Static
+  files are cached with a single `immutable` header, and nginx answers `/health`
+  ([#512](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/512)).
+- **A tidier sidebar**, from [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#541](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/541)): the current
+  page is shown by its highlight alone, section labels are in sentence case, the footer shows
+  one line such as **12 of 12 devices online** (its dot turns amber when a device is down), and
+  the collapse button sits beside **Settings**.
+- The fix in [1.1.2](#112): on Bulk Commands, **All** and the tag chips select only the devices
+  the search shows.
+- Dependency updates.
+
 # MikroTik Manager 1.1
 
 Released on Monday 30 November 2026, after 75 betas and 19 release candidates (1.1.0-rc.1 to
