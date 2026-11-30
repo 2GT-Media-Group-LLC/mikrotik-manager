@@ -123,8 +123,14 @@ router.post('/check-address', requireWrite, async (req, res) => {
   return res.json(await service.checkAddress(jumpHostId, address));
 });
 
-/** POST /api/adoption/cleanup — drop temporary addresses a failed run left behind. */
+/**
+ * POST /api/adoption/cleanup — drop temporary addresses a failed run left behind.
+ * Refused while an adoption is running: its own temporary address would go too.
+ */
 router.post('/cleanup', requireWrite, fleetOnly, async (_req, res) => {
+  if (service.adopting) {
+    return res.status(409).json({ error: 'An adoption is running. Clean up once it has finished: it removes its own temporary address when it ends.' });
+  }
   const removed = await service.cleanupOrphans();
   res.json({ removed });
 });

@@ -9,7 +9,7 @@ import {
 import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi} from '../services/api';
 import type { Device } from '../types';
 import type { DiscoveredDevice, AdoptionCandidate} from '../services/api';
-import { useCanWrite } from '../hooks/useCanWrite';
+import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
 import { useSocket } from '../hooks/useSocket';
 import clsx from 'clsx';
 import AddDeviceModal from '../components/devices/AddDeviceModal';
@@ -114,6 +114,20 @@ export default function DevicesPage() {
   const queryClient = useQueryClient();
   const deviceRefreshTimer = useRef<number | null>(null);
   const canWrite = useCanWrite();
+  // Sweeping adoption leftovers visits every device, so it's for fleet-wide accounts.
+  const siteScoped = useIsSiteScoped();
+  const [cleanupNote, setCleanupNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const adoptionCleanup = useMutation({
+    mutationFn: () => adoptionApi.cleanup().then((r) => r.data),
+    onSuccess: ({ removed }) => setCleanupNote({
+      ok: true,
+      text: removed ? `Removed ${removed} temporary address${removed === 1 ? '' : 'es'} left by adoption.` : 'No temporary addresses left by adoption were found.',
+    }),
+    onError: (e) => setCleanupNote({
+      ok: false,
+      text: (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'The cleanup didn\u2019t run.',
+    }),
+  });
   // Hidden and resized columns, remembered in this browser (#283).
   const [colPrefs, setColPrefs] = useState<ColumnPrefs>(loadColumnPrefs);
   useEffect(() => { saveColumnPrefs(colPrefs); }, [colPrefs]);
@@ -871,6 +885,20 @@ export default function DevicesPage() {
                 <span style={{ color: 'var(--ink-4)' }}>({duplicateCount})</span>
               )}
             </label>
+            {canWrite && !siteScoped && (
+              <button
+                onClick={() => {
+                  if (!confirm('Remove the temporary addresses a stopped adoption left on your devices? It reads every managed device and removes only addresses tagged mtm-adopt-temporary.')) return;
+                  setCleanupNote(null);
+                  adoptionCleanup.mutate();
+                }}
+                disabled={adoptionCleanup.isPending}
+                className="btn-secondary text-[12px] py-[5px] px-3"
+                title="Remove temporary addresses an adoption left behind if it was stopped part-way (they are tagged mtm-adopt-temporary)"
+              >
+                {adoptionCleanup.isPending ? 'Cleaning up…' : 'Clean up adoption'}
+              </button>
+            )}
             {canWrite && visibleDiscovered.length > 0 && (
               <button
                 onClick={() => setShowTryAllModal(true)}
@@ -881,6 +909,9 @@ export default function DevicesPage() {
               </button>
             )}
           </div>
+          {cleanupNote && (
+            <p className="text-[12px]" role="status" style={{ color: cleanupNote.ok ? 'var(--ink-3)' : 'var(--bad)' }}>{cleanupNote.text}</p>
+          )}
           {visibleDiscovered.length === 0 ? (
             <div className="card p-4 text-center mono text-[11px]" style={{ color: 'var(--ink-4)' }}>
               All {discoveredList.length} discovered neighbor(s) are already managed devices.

@@ -133,6 +133,13 @@ export class DeviceAdoptionService {
   }
 
   /** Remove temporary addresses a previous run failed to clean up. */
+  /** Adoptions under way: a sweep then would take the temporary address one is using. */
+  private running = 0;
+
+  get adopting(): boolean {
+    return this.running > 0;
+  }
+
   async cleanupOrphans(): Promise<number> {
     const devices = await query<DeviceRow>(
       `SELECT id, name, ip_address, api_port, api_tls, api_username, api_password_encrypted, jump_host_id FROM devices`
@@ -160,6 +167,15 @@ export class DeviceAdoptionService {
   }
 
   async adopt(req: AdoptionRequest): Promise<AdoptionResult> {
+    this.running++;
+    try {
+      return await this.runAdoption(req);
+    } finally {
+      this.running--;
+    }
+  }
+
+  private async runAdoption(req: AdoptionRequest): Promise<AdoptionResult> {
     const steps: AdoptionStep[] = [];
     const note = (step: string, ok: boolean, detail?: string) => {
       steps.push({ step, ok, detail });

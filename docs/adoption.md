@@ -94,8 +94,11 @@ answering on `192.168.88.1` would collide.
 
 It gets one temporary IP address, and that is all. It is removed on every path out of the
 operation, including failures and refusals. Anything temporary is tagged, so leftovers can be
-swept should the process ever be killed mid-flight: an operator or admin with fleet-wide access
-can call `POST /api/adoption/cleanup` (there is no button for it yet).
+swept should the process ever be killed mid-flight. An operator or admin with fleet-wide access
+can click **Clean up adoption** beside **Discovered Devices** on the Devices page: it reads every
+managed device and removes only the addresses tagged `mtm-adopt-temporary`, then says how many it
+removed. It waits while an adoption is running, since that one still needs its address. The API
+is `POST /api/adoption/cleanup`.
 
 ## Security
 
