@@ -3028,9 +3028,16 @@ export class DeviceCollector {
       : await this.client.execute('/interface/wireless/print', { detail: '' }).catch(() => [] as Record<string, string>[]);
 
     const physicals = raw.filter((r) => !r['master-interface'] && r['name']);
-    if (pkg !== 'wifi') return { local: physicals, capsmanOwned: [] };
-
     const role = await this.detectWifiRole();
+    if (pkg !== 'wifi') {
+      // A legacy CAP hands the radios in /interface/wireless/cap to its
+      // controller. A virtual AP made on one of those stays disabled (#517).
+      const owned = new Set(this.legacyCapIfaces);
+      return {
+        local: physicals.filter((r) => !owned.has(r['name'])),
+        capsmanOwned: physicals.map((r) => r['name']).filter((n) => owned.has(n)),
+      };
+    }
     const owned = physicals.filter((r) => isCapsmanManaged(r, role));
     return {
       local: physicals.filter((r) => !isCapsmanManaged(r, role)),
