@@ -851,17 +851,28 @@ export class PollerService {
     console.log(`[Poller] Scheduled backup complete: ${succeeded}/${devices.length} succeeded`);
   }
 
+  /**
+   * Addresses reverse DNS had no name for, and when to ask again (D486). Without
+   * it every run asked the same first 50 addresses, and when those had no
+   * record the rest were never asked at all.
+   */
+  private rdnsMisses = new Map<string, number>();
+
   private async resolveClientHostnames(): Promise<void> {
     const { reverse } = await import('dns/promises');
 
-    const clients = await query<{ mac_address: string; ip_address: string }>(
+    const now = Date.now();
+    for (const [ip, until] of this.rdnsMisses) if (until <= now) this.rdnsMisses.delete(ip);
+    const candidates = await query<{ mac_address: string; ip_address: string }>(
       `SELECT DISTINCT ON (ip_address) mac_address, ip_address
        FROM clients
        WHERE ip_address IS NOT NULL AND ip_address != ''
          AND (hostname IS NULL OR hostname = '')
        ORDER BY ip_address, last_seen DESC
-       LIMIT 50`
+       LIMIT 2000`
     );
+    // 50 a run, skipping addresses that had no name in the last six hours.
+    const clients = candidates.filter((c) => !this.rdnsMisses.has(c.ip_address)).slice(0, 50);
     if (clients.length === 0) return;
 
     const results = await Promise.allSettled(
@@ -872,8 +883,11 @@ export class PollerService {
     );
 
     let updated = 0;
+    results.forEach((r, i) => {
+      if (r.status === 'rejected' || !r.value.hostname) this.rdnsMisses.set(clients[i].ip_address, now + 6 * 3_600_000);
+    });
     for (const r of results) {
-      if (r.status === 'fulfilled') {
+      if (r.status === 'fulfilled' && r.value.hostname) {
         // Only the records holding the address that was looked up. The name
         // comes from the manager's own resolver; written to every record of the
         // MAC it landed on other sites' clients too (outside review P2-19).

@@ -115,6 +115,13 @@ overridden per client, and an override persists across polls rather than being r
 **custom name** for the label you actually recognise the device by; the hostname it advertises
 is kept alongside.
 
+A client with no DHCP hostname (a fixed address, say) can be named from reverse DNS:
+**Settings → General → Enable reverse DNS** looks up its address with the manager's own resolver
+every 5 minutes, 50 addresses at a time, and uses the name it finds as the client's hostname.
+It's off by default, because it sends client addresses to that resolver. An address with no
+name is asked again after six hours, so the rest of the list is worked through rather than the
+same 50 each time (before 1.2.0-beta.2 it kept asking the first 50, D486).
+
 ## Client detail
 
 Selecting a client opens its own page:
