@@ -54,6 +54,10 @@ export async function resolveNeighbourDevices(deviceId: number): Promise<void> {
        AND m.mac = UPPER(tl.neighbor_mac)`,
     [deviceId]
   );
+  // By name last, and only for a neighbour that could be RouterOS: one
+  // reporting another platform isn't a managed device, whatever it's called.
+  // A UniFi switch still advertising the name its MikroTik replacement took
+  // was drawn as that MikroTik, with links on ports it doesn't have.
   await query(
     `UPDATE topology_links tl
      SET to_device_id = m.id
@@ -67,7 +71,8 @@ export async function resolveNeighbourDevices(deviceId: number): Promise<void> {
      WHERE tl.from_device_id = $1
        AND tl.to_device_id IS NULL
        AND m.id <> $1
-       AND m.name = tl.neighbor_identity`,
+       AND m.name = tl.neighbor_identity
+       AND (COALESCE(tl.neighbor_platform, '') = '' OR tl.neighbor_platform ~* '(mikrotik|routeros)')`,
     [deviceId]
   );
 }
