@@ -7,6 +7,15 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.1
+
+- **New device discovered alerts each neighbour once**
+  ([#521](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/521)). Every
+  neighbour the manager doesn't manage was reported again each time the rule's cooldown ran out
+  (an hour by default) and after every restart. Each is now reported once per site, known by its
+  MAC, or its address when it has none. Neighbours already heard when you update aren't
+  reported. Thanks to [@hawkinslabdev](https://github.com/hawkinslabdev) for the report.
+
 ## 1.1.0
 
 Everything 1.1 adds beyond the latest 1.0.x, for anyone coming from 1.0. Fixes aren't listed
