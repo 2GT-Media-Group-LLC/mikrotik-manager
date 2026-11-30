@@ -267,6 +267,20 @@ beta, sent a fix or reported a problem:
   carrier's replies, and readable chart labels.
 - [@schmitt330](https://github.com/schmitt330): device tools on RouterOS 6.
 - [@orshih6](https://github.com/orshih6): a security report on the release workflow.
+- [@ofri-peretz](https://github.com/ofri-peretz): a fix for failed backup downloads.
+
+## 1.1.0-rc.18
+
+Two fixes:
+
+- **Zones leave a hotspot's placeholder rule alone.** A hotspot, such as Guest WiFi, adds a
+  disabled rule commented `place hotspot rules here`, and RouterOS puts the hotspot's own rules
+  just above it. The Zones card reported it as a change made outside MTM, and **Apply** would
+  have deleted it (#517). Zones now leave it in place, and when it sits below the zones' rules
+  the card says so and **Apply** moves it to the top, so the hotspot's rules come before the
+  zones' drops.
+- The fixes in 1.0.45 below: Guest WiFi skips radios a legacy CAPsMAN controller owns, and a
+  failed backup download no longer stops the backend.
 
 ## 1.1.0-rc.17
 
@@ -1565,6 +1579,20 @@ tested on real fleets.
 1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
 line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
+
+## 1.0.45
+
+Released on Sunday 29 November 2026. Two fixes.
+
+- **Guest WiFi no longer adds dead SSIDs on a legacy CAPsMAN access point.** On the legacy
+  wireless package, the setup didn't see that a CAP hands its radios to the controller, so it
+  added the guest SSID to them, and RouterOS left those interfaces disabled (#517). It now skips
+  the controller's radios and says so, as it already did on the newer wifi package, or stops if
+  every radio is the controller's. A guest network for CAPs belongs on the controller.
+- **A failed backup download no longer stops the backend.** If the file behind a Settings →
+  Backup & Restore download couldn't be read, the error went unhandled and took the backend down
+  with it. The download now just fails, and a cancelled one no longer leaves the file open.
+  Thanks to [@ofri-peretz](https://github.com/ofri-peretz) for the fix (#518).
 
 ## 1.0.44
 
