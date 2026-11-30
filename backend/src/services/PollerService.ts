@@ -44,7 +44,7 @@ import {
 } from '../utils/pollFailures';
 import { plannedOutages, siteGoingQuiet } from './offlineAlerts';
 import { runHealthCheck } from './healthCheck';
-import { gateTtlSeconds } from '../utils/schedulerGate';
+import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedulerGate';
 import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
 import { refreshCveFeed } from './cveFeed';
 import { checkCveAlerts } from './cveAlerts';
@@ -499,18 +499,28 @@ export class PollerService {
 
         // Fast, slow and log polls, each at the device's own interval. A small
         // allowance absorbs scheduler jitter, so a 30 s poll doesn't slip to 40.
-        const due = async (key: string, ms: number): Promise<boolean> => {
-          if (now - (await this.getTimestamp(key)) <= ms - POLL_INTERVAL_MS / 2) return false;
+        const due = async (lane: PollLane, ms: number): Promise<boolean> => {
+          const key = `poll:${lane}:${device.id}`;
+          const last = await this.readGate(key);
+          // Nothing recorded (down longer than an interval, Redis lost its
+          // keys, or a new device): the lanes start staggered, not all at once (D507).
+          if (last === null) {
+            const delay = firstPollDelayMs(lane, device.id, ms);
+            if (delay > POLL_INTERVAL_MS / 2) {
+              await this.setTimestamp(key, now - ms + delay, ms);
+              return false;
+            }
+          } else if (now - last <= ms - POLL_INTERVAL_MS / 2) return false;
           await this.setTimestamp(key, now, ms);
           return true;
         };
-        if (await due(`poll:fast:${device.id}`, eff.fastSec * 1000)) await this.scheduleDeviceSync(device.id, 'fast');
-        if (await due(`poll:slow:${device.id}`, eff.slowSec * 1000)) await this.scheduleDeviceSync(device.id, 'slow');
-        if (await due(`poll:logs:${device.id}`, eff.logsSec * 1000)) await this.scheduleDeviceSync(device.id, 'logs');
+        if (await due('fast', eff.fastSec * 1000)) await this.scheduleDeviceSync(device.id, 'fast');
+        if (await due('slow', eff.slowSec * 1000)) await this.scheduleDeviceSync(device.id, 'slow');
+        if (await due('logs', eff.logsSec * 1000)) await this.scheduleDeviceSync(device.id, 'logs');
 
         // MAC scan — switches only
         if (eff.macScanEnabled && device.device_type === 'switch') {
-          if (await due(`poll:macscan:${device.id}`, eff.macScanSec * 1000)) await this.scheduleDeviceSync(device.id, 'macscan');
+          if (await due('macscan', eff.macScanSec * 1000)) await this.scheduleDeviceSync(device.id, 'macscan');
         }
 
         // Spectral scan — devices with radios (an all-in-one router too), user-configured interval (default 24h)
@@ -1075,6 +1085,21 @@ export class PollerService {
       [retentionDays]
     );
     return parseInt(result[0]?.count || '0', 10);
+  }
+
+  /**
+   * A gate key's time, or null when there is none. A Redis error reads as
+   * "ran long ago" (0), so the poll goes ahead as it always did rather than
+   * waiting on a key that can't be written.
+   */
+  private async readGate(key: string): Promise<number | null> {
+    try {
+      const { redis } = await import('../config/redis');
+      const val = await redis.get(key);
+      return val ? parseInt(val, 10) : null;
+    } catch {
+      return 0;
+    }
   }
 
   private async getTimestamp(key: string): Promise<number> {

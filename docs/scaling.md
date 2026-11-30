@@ -88,6 +88,14 @@ the manager behaves on your network, so it's for you to switch on. When it's on:
 On the reference fleet it took fast polls from about 800 ms to 100 to 400 ms; what remains is the
 collecting itself.
 
+When the manager has no record of a device's last poll (it was stopped for longer than a poll
+interval, Redis lost its keys, or the device was just added), its first polls are staggered
+rather than all sent at once: fast polls within the first 10 seconds, log polls from 15 to 30
+seconds and slow polls from 30 to 60, each device at its own fixed offset in that window (never
+more than half the poll's interval). Small units no longer get every login and the heavy slow
+reads together after a restart. A plain restart of the backend keeps each device on its
+schedule, as before.
+
 Slow polls no longer wait for the manager's own ARP scan (it fills in addresses for neighbours
 that advertise none). It used to expire on the slow poll's own schedule, so every device's slow
 poll waited up to 12 seconds for a fresh scan; where the scan can't run (Docker Desktop, or no
