@@ -88,4 +88,19 @@ describe('snapshot VRF collection for config health', () => {
       expect.objectContaining({ rule: 'duplicate-address-vrf-unconfirmed', severity: 'info' }),
     ]);
   });
+
+  it('reads over a session it is given and leaves it open (#461)', async () => {
+    installClient('7.20', []);
+    const constructed = jest.mocked(RouterOSClient).mock.calls.length;
+    const connect = jest.fn();
+    const disconnect = jest.fn();
+    const execute = jest.fn(async (command: string) => (command === '/system/resource/print' ? [{ version: '7.20' }] : []));
+    const session = { connect, disconnect, execute, localPort: 50123 } as unknown as RouterOSClient;
+    const snap = await captureSnapshot(device, session);
+    expect(jest.mocked(RouterOSClient).mock.calls.length).toBe(constructed);
+    expect(execute).toHaveBeenCalledWith('/ip/address/print', { detail: '' });
+    expect(connect).not.toHaveBeenCalled();
+    expect(disconnect).not.toHaveBeenCalled();
+    expect(snap.managerLocalPort).toBe(50123);
+  });
 });

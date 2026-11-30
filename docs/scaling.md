@@ -74,7 +74,9 @@ and reuses it. It's **off by default**: long-lived sessions to every device are 
 the manager behaves on your network, so it's for you to switch on. When it's on:
 
 - a device has up to three sessions, one each for fast, log and slow polls (they run on
-  separate queues and often at the same moment);
+  separate queues and often at the same moment). The hourly Config Health audit and config
+  snapshot use the slow polls' session too, so they don't log in on their own (#461). A
+  snapshot taken over SSH still opens an SSH session for the export;
 - a session is reused only while it's healthy and the device's address, port, login and TLS
   setting are unchanged; any error or timeout closes it rather than handing it on, and a poll
   that finds its session busy connects on its own;

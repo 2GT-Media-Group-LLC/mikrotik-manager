@@ -27,6 +27,7 @@ import {
   type RosRow,
 } from './pathModel';
 import type { GuardDevice } from './ChangeGuard';
+import type { RouterOSClient } from '../mikrotik/RouterOSClient';
 import { stpDomains, type StpBridge, type StpLink } from '../../utils/stpUpstream';
 
 export type FindingSeverity = 'critical' | 'warning' | 'info';
@@ -985,8 +986,8 @@ export interface ConfigHealthResult {
  * records how long a problem has existed, and anything absent from this run is
  * removed — the table always describes the device as it is now.
  */
-export async function runConfigHealth(device: GuardDevice): Promise<ConfigHealthResult> {
-  const snap = await captureSnapshot(device);
+export async function runConfigHealth(device: GuardDevice, session?: RouterOSClient): Promise<ConfigHealthResult> {
+  const snap = await captureSnapshot(device, session);
   let findings = auditConfig(snap, device);
   // Zones (#369): the filter table should still be what the last apply wrote.
   try {

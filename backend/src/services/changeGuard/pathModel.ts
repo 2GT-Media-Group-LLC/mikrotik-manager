@@ -164,8 +164,10 @@ const ADDRESS_LIST_READ_TIMEOUT_MS = 10_000;
  * and a confident "safe" (outside review P2-7). Connection tracking is the one
  * exception: it is often switched off, and the model copes without it.
  */
-export async function captureSnapshot(device: GuardDevice): Promise<DeviceSnapshot> {
-  const client = new RouterOSClient(
+export async function captureSnapshot(device: GuardDevice, session?: RouterOSClient): Promise<DeviceSnapshot> {
+  // A session already open (the poller's kept one, #461) is used as it is and
+  // left open; otherwise one is opened for this read and closed after it.
+  const client = session ?? new RouterOSClient(
     device.ip_address,
     device.api_port,
     device.api_username,
@@ -176,7 +178,7 @@ export async function captureSnapshot(device: GuardDevice): Promise<DeviceSnapsh
     routeOf(device),
   );
   try {
-    await client.connect();
+    if (!session) await client.connect();
     const run = (cmd: string, params: Record<string, string> = {}) => client.execute(cmd, params);
     const optional = (cmd: string, params: Record<string, string> = {}) =>
       client.execute(cmd, params).catch(empty);
@@ -257,7 +259,7 @@ export async function captureSnapshot(device: GuardDevice): Promise<DeviceSnapsh
       vrfsRead,
     };
   } finally {
-    client.disconnect();
+    if (!session) client.disconnect();
   }
 }
 

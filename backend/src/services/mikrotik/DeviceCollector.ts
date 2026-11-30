@@ -404,6 +404,11 @@ export class DeviceCollector {
     this.timings = { connectMs: Date.now() - started, reused: !l.fresh }; this.client.takeDeviceTime();
   }
 
+  /** The open API session, for a read that takes one rather than opening its own (#461). */
+  session(): RouterOSClient {
+    return this.client;
+  }
+
   /** End a poll: a pooled session is kept when the poll succeeded, closed otherwise. */
   release(ok: boolean): void {
     if (this.leaseHandle) {

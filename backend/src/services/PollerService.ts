@@ -1654,14 +1654,17 @@ export class PollerService {
     if (!device.ssh_username || !device.ssh_password_encrypted) return;
 
     const collector = new DeviceCollector(device);
+    let ok = false;
     try {
-      // The snapshot is an SSH export; only an ordinary device opens the API session too.
-      if (!device.ssh_only) await collector.connect();
+      // The snapshot is an SSH export; only an ordinary device opens the API
+      // session too, on the slow lane's kept session when sessions are kept (#461).
+      if (!device.ssh_only) await collector.connectPooled('slow', persistentSessions(await this.getAppSettings()));
       await collector.snapshotConfig('scheduled');
+      ok = true;
     } catch (err) {
       console.error(`[Poller] Config snapshot failed for ${device.name}:`, (err as Error).message);
     } finally {
-      collector.disconnect();
+      if (device.ssh_only) collector.disconnect(); else collector.release(ok);
     }
   }
 
@@ -1673,14 +1676,24 @@ export class PollerService {
   private async processConfigHealthJob(data: PollJob): Promise<void> {
     const device = await this.getDevice(data.deviceId);
     if (!device || device.force_add_pending || device.status === 'disabled') return;
+    // With sessions kept open (#461), the audit reads over the slow lane's
+    // session instead of logging in for itself every hour.
+    const pooled = persistentSessions(await this.getAppSettings());
+    const collector = pooled ? new DeviceCollector(device) : null;
+    let ok = false;
     try {
-      const { findings } = await runConfigHealth(device as unknown as GuardDevice);
+      if (collector) await collector.connectPooled('slow', true);
+      const { findings } = await runConfigHealth(device as unknown as GuardDevice, collector?.session());
+      ok = true;
       const critical = findings.filter((f) => f.severity === 'critical').length;
       if (critical > 0) {
         void this.emitForDevice('device:updated', { deviceId: device.id }, device.id);
       }
     } catch (err) {
       console.error(`[Poller] Config health audit failed for ${device.name}:`, (err as Error).message);
+    } finally {
+      // Kept for the next poll when the audit read cleanly, closed otherwise.
+      collector?.release(ok);
     }
   }
 
