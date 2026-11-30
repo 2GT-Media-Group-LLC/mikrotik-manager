@@ -572,6 +572,16 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           </DetailRow>
         )}
 
+        {/* The device the client is connected to, the one the port below is on. */}
+        <DetailRow label="Device">
+          {client.device_id && client.device_name ? (
+            <Link to={`/devices/${client.device_id}`} title={client.device_name}
+              className="text-blue-600 dark:text-blue-400 hover:underline break-words">
+              {client.device_name}
+            </Link>
+          ) : (client.device_name || '—')}
+        </DetailRow>
+
         <DetailRow label="Interface">
           <span className="font-mono">{client.interface_name || '—'}</span>
         </DetailRow>

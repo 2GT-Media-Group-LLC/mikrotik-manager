@@ -128,7 +128,7 @@ Selecting a client opens its own page:
 
 | Section | Shows |
 |---|---|
-| **Connectivity** | Where it is attached now, and on which port or radio |
+| **Connectivity** | Where it is attached now: the **Device** it is connected to (linked to that device's page) and the **Interface**, the port or radio on it |
 | **Presence** | When it has been seen, as a timeline |
 | **Traffic** | Per-client throughput history |
 | **Signal** | For wireless clients, RSSI over time |
