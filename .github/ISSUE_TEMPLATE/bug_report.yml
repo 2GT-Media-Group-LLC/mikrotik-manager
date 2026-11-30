@@ -16,7 +16,7 @@ body:
     attributes:
       label: MikroTik Manager version
       description: Shown in the sidebar under the logo.
-      placeholder: v1.0.22 or v1.1.0-beta.65
+      placeholder: v1.1.0 or v1.2.0-beta.1
   - type: dropdown
     id: install
     attributes:

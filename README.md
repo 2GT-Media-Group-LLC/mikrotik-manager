@@ -18,9 +18,9 @@
 </p>
 
 > [!NOTE]
-> **v1.0.0 is the first stable release.** `main` and the `:latest` images are the stable line
-> (1.0.x, fixes only); `dev` and `:beta` carry the betas of 1.1. See the
-> [release notes](https://2gt-media-group-llc.github.io/mikrotik-manager/latest/release-notes/) and
+> **v1.1.0 is the current stable release.** `main` and the `:latest` images are the stable line
+> (1.1.x, fixes only); `dev` and `:beta` carry the betas of 1.2. 1.0 is no longer updated. See
+> [what's new in 1.1](https://2gt-media-group-llc.github.io/mikrotik-manager/latest/release-notes/) and
 > [release channels](https://2gt-media-group-llc.github.io/mikrotik-manager/latest/configuration/#release-channels).
 
 ---
@@ -88,9 +88,10 @@ T+120s   device restores its own backup and reboots
 T+3m     device is back, change undone, scheduler and restore point gone
 ```
 
-It runs entirely over the RouterOS API, so it works on devices with no SSH credentials configured, and
-it covers twelve change types — bridge VLAN filtering, port PVID and tagging, bridge VLAN add/update/
-delete, IP address add/remove, route add/remove, bond create/delete, and management service toggles.
+It runs entirely over the RouterOS API, so it works on devices with no SSH credentials configured. It
+undoes bridge and port changes (VLANs, PVID, moving ports between bridges, VLAN filtering, bonds), port
+settings, IP addresses, static routes, management services, firewall filter, NAT and address lists row
+by row, and protects anything else with a binary restore point.
 
 ### 🔮 Lockout prediction — a warning that names the actual mechanism
 
@@ -125,11 +126,12 @@ links the relevant MikroTik documentation.
 |---|---|
 | **Staged firmware rollouts** | Canary waves, pre-upgrade backup, reboot verification, and halt-on-failure so a bad build never reaches the fleet |
 | **Built-in NetFlow collector** | Traffic analytics with per-client attribution and application breakdown — no external collector to run |
-| **CAPsMAN aware** | Centrally provisioned APs are recognised, grouped under their controller, and protected from local writes the controller would discard |
+| **Firewall zones** | Group a router's interfaces into zones and set what may pass between each pair in a matrix; the manager writes and keeps the RouterOS rules |
+| **CAPsMAN aware** | A wizard sets up a controller and its APs; provisioned APs are grouped under their controller and protected from local writes the controller would discard |
 | **Rogue AP detection** | A foreign BSSID broadcasting one of your SSIDs is flagged as an evil twin |
 | **Anomaly insights** | Client counts and CPU compared against each device's own same-hour 14-day baseline, not a fixed threshold |
 | **Multi-site** | Group devices into sites and view each one's clients, events and topology separately, with an all-sites map. One install, many customer networks |
-| **Enterprise auth** | OIDC/SSO, TOTP two-factor, role-based access, and scoped API tokens |
+| **Enterprise auth** | OIDC/SSO, TOTP two-factor, role-based access fleet-wide or per site, and scoped API tokens |
 
 ---
 
@@ -258,7 +260,7 @@ certificates are accepted, so credentials are encrypted in transit with no manua
 
 The layers described [above](#what-makes-it-different), plus the surrounding machinery.
 
-- **Change Guard** — device-side auto-revert on twelve change types, over the RouterOS API, no SSH required
+- **Change Guard** — device-side auto-revert for bridge, port, address, route, service and firewall changes, over the RouterOS API, no SSH required
 - **Lockout prediction** — live-state simulation that refuses a change predicted to sever management, with the hop chain that explains why
 - **Config Health** — scheduled audit for RouterOS's documented Layer 2 misconfigurations, surfaced on the device's Security tab and in the dashboard
 - **Firewall lockout guard** — refuses an unscoped `input`-chain drop/reject that would lock you out, requiring explicit confirmation
@@ -279,31 +281,40 @@ modes differ, and how to choose a timeout — see
   - **Capacity &amp; health** — per-device CPU and memory meters sorted by pressure
   - **Security posture rollup** — fleet hardening score and the lowest-scoring devices
   - **Anomaly insights** — each device's last 30 minutes of client count and CPU compared against its **own same-hour-of-day 14-day baseline**, flagging ≥2.5σ deviations plus error-log bursts
+- **Device graphs** — a Graphs tab with history for every chart over one range (1 hour to 30 days): interfaces, connections, NAT, firewall drops, per-core CPU, and CPU and memory peaks above the 5-minute average
 - **Availability tracking** — per-device uptime %, outage count, and longest outage over 30 days
-- **Alerts** — device up/down, CPU/memory thresholds, certificate expiry, firmware available, log errors and warnings, new device discovered, and config drift, each with cooldowns
-- **Delivery channels** — Email, Slack, Discord, Telegram, and **ntfy** (self-hosted or `ntfy.sh`, with severity mapped onto ntfy priority so outages break through do-not-disturb and recoveries stay quiet)
+- **Alerts** — device up/down, CPU/memory thresholds, certificate expiry, firmware available, log errors and warnings, new device discovered, config drift, tunnel down and MLAG degraded, each with cooldowns. A device counts as offline only after a number of missed polls in a row, and when most of a site goes quiet at once there's one alert for the site
+- **Delivery channels** — Email, Slack, Discord, Telegram, **Gotify**, and **ntfy** (self-hosted or `ntfy.sh`, with severity mapped onto ntfy priority so outages break through do-not-disturb and recoveries stay quiet)
 - **Maintenance windows** — one-time or recurring (cron) windows per device that suppress alerts automatically
 
 ### Switching, VLANs and wireless
 
 - **Switch faceplate** — a live front-panel view with copper staggered odd-above-even as the hardware is, SFP cages and QSFP breakout lanes grouped separately, and bridges and bonds alongside. Ports are classified by whether they physically have an SFP cage and by RouterOS's factory name, not by their display name, so renaming a port to something useful does not move it into the wrong group or cost it its label or its position. Every group wraps to the width available — set ports-per-row, or leave it to fit the card
 - **Optics inventory** — negotiated link rate, module type, connector and vendor part number per port, read from the device rather than guessed from the port's name. An empty cage is distinguished from a copper port, which nothing derived from naming can do
-- **VLAN management** — create, edit and delete VLANs; per-port membership with tagged/untagged control
+- **VLAN management** — create, edit and delete VLANs; per-port membership with tagged/untagged control; VLAN interfaces with their addresses from the VLANs tab
+- **Bridges** — addresses and MTU, any interface added as a port, **Q-in-Q** and **MVRP**, and spanning tree you can set: bridge port priority, path cost, edge, BPDU guard and more
+- **802.1X** — ports that authenticate clients on switches and routers, with RADIUS from User Manager or your own server
 - **Per-port connected clients** — selecting a port shows who is *physically* on it. Uplink and trunk ports are auto-detected (via an LLDP/MNDP neighbour, MACs spanning multiple VLANs, or a high MAC count) and show an explainer rather than every MAC reachable through them, with one-click disclosure of the full table
 - **Copy VLANs between switches** — a three-step wizard with click-to-cycle port assignment, conflict detection, and a review summary before anything is applied
 - **Wireless management** — SSID create/edit/enable/disable/delete, bulk SSID deployment across APs, WPA2/WPA3 security profiles, and support for both the RouterOS 7 `wifi` package and the legacy `wlan` package
+- **Wireless Systems** — a device type for outdoor PTP, PtMP and CPE radios, with an **Antenna Aligner** showing live signal from one or both ends of a link and an optional tone
 - **RF Health** — channel usage across 2.4/5/6 GHz with co-channel overlap highlighting, AP deployment density plotted against RSSI, TX-retry histograms, and a connectivity funnel (association → authentication → DHCP) derived from device logs
 - **Spectral and AP scans** — scheduled or on demand, per radio
 - **Rogue &amp; neighbour AP detection** — stored scan results cross-referenced against your own SSIDs and radio MACs; a foreign BSSID broadcasting your SSID is flagged as an evil twin
 - **Device fingerprinting** — every client classified into a category (server, computer, phone, TV, camera, printer, console, IoT…) from OUI and hostname, overridable per client and persistent across polls
-- **CAPsMAN** — role detection (standalone / CAP / controller / controller-with-local-radios), provisioned interfaces labelled with their controller, and a controller panel grouping every AP with its radios, live channel, provisioned SSID and client counts. CAPs are matched to managed devices by radio MAC — hardware identity, so it cannot confuse two devices on two segments. Read-only for now; see [CAPsMAN scope](docs/capsman.md#current-limits)
+- **CAPsMAN** — role detection (standalone / CAP / controller / controller-with-local-radios), provisioned interfaces labelled with their controller, and a controller panel grouping every AP with its radios, live channel, provisioned SSID and client counts. CAPs are matched to managed devices by radio MAC — hardware identity, so it cannot confuse two devices on two segments. **Set up CAPsMAN** builds a controller and its access points, on both bands or one, on wifi and legacy CAPsMAN; editing an existing controller's provisioning isn't offered yet, see [CAPsMAN scope](docs/capsman.md#current-limits)
 - **Guest WiFi** — a guided wizard that builds a full captive portal in one pass: guest SSID on every radio, VLAN segregation, IP pool, DHCP, hotspot profile, bandwidth-limited user profile and optional NAT. Plus batch vouchers with printable 3-up sheets, a live guests-online table, and an inline walled garden
 
 ### Firewall and network services
 
 A Meraki/UniFi-grade firewall experience on the full RouterOS feature set.
 
-- **Security Center** — fleet-wide hardening scores, per-device posture, and a "Common Findings" rollup aggregating identical issues across every device
+- **Firewall zones** — group a router's interfaces into zones and set what may pass between each pair in a matrix, starting from presets (home, office with guests, management network, DMZ); the manager writes and keeps the RouterOS rules, with per-zone drop logging and custom rules by port, address, hostname or protocol
+- **Quick rules** — common protections in one step, including brute-force protection that bans an address after repeated failed logins
+- **IPv6 firewall** — filter rules, NAT (RouterOS 7) and address lists, edited like IPv4
+- **Firewall Logs** — grouped by device, rule, interfaces, protocol and port, read in zones, with the rule that logged each line, the application behind each port, and filters by period, zone and rule
+- **Sessions** — one row per connection from NetFlow, with the client, server, NAT, bytes each way and how it ended
+- **Security Center** — fleet-wide hardening scores (known RouterOS CVEs included), per-device posture, and a "Common Findings" rollup aggregating identical issues across every device
 - **Friendly rule builder** — action chips, address and address-list pickers, well-known port presets, connection-state chips, per-rule logging, and a plain-English preview of every rule
 - **Address lists as reusable objects** — define `LAN`, `Trusted`, `Blocklist` once and reference them anywhere
 - **Rule reordering** — order is decisive in RouterOS; move rules with one click
@@ -320,18 +331,22 @@ Each network service supports multi-device management with conflict detection:
 | **DHCP** | IPv4 &amp; IPv6 servers, address pools, static leases, live lease table |
 | **DNS** | Upstream servers, static records (A/AAAA/CNAME/MX/NS/PTR/TXT/SRV), cache flush, DoH |
 | **NTP** | Server (broadcast/manycast), client (unicast/multicast), sync status |
-| **WireGuard** | Interface management, peer configuration, public keys, RX/TX stats |
+| **WireGuard** | Interface management, peer configuration, public keys, RX/TX stats, client `.conf` and QR code |
+| **Tunnels &amp; PPP** | Every IPsec peer, PPPoE server and client, PPP session, and EoIP, GRE and IPIP tunnel, problems first; disconnect sessions and turn PPP users off or on |
+| **MLAG** | Each pair's state and role, the peer link, settings that differ between peers, and heartbeat and host-sync storms |
+| **Reverse proxy** | Proxy rules on routers, with Let's Encrypt certificates for public hostnames |
+| **Netinstall** | Install from a router running RouterOS's netinstall package |
 | **Logging** | Syslog actions and routing rules, single-device or push-to-all with per-entry coverage |
 | **NetFlow** | One-toggle Traffic Flow export per device, pointed at the built-in collector |
 | **Discovery &amp; SNMP** | Fleet-wide LLDP toggle and SNMP v1/v2c/v3, scoped to all devices, routers, or switches |
 
 ### Visibility and troubleshooting
 
-- **Network topology** — auto-discovered from LLDP, CDP and MNDP, with LLDP treated as ground truth and lower-priority protocols suppressed for the same neighbour. Bidirectional pairs merge into one edge with both port names. Neighbours are resolved to managed devices by MAC before IP, because a MAC is unique fleet-wide and an address is not
+- **Network topology** — auto-discovered from LLDP, CDP and MNDP, with LLDP treated as ground truth and lower-priority protocols suppressed for the same neighbour. Bidirectional pairs merge into one edge with both port names. Neighbours are resolved to managed devices by MAC before IP, because a MAC is unique fleet-wide and an address is not. A tiered layout puts the gateway on top, links come from OSPF too for routers reached only over tunnels, and the map exports as PNG or SVG
 - **Spanning-tree disambiguation** — LLDP often reports several neighbours on one port and cannot say which is upstream. Where the devices run STP they have already computed the answer, so the root port, STP domain and path cost are used to resolve the real upstream — and to decline where the root belongs to equipment outside the fleet, rather than naming the wrong switch. Config Health also flags bridges with spanning tree switched off and bridges still running classic STP instead of RSTP
 - **Manual links** — drag between any two devices to record a connection discovery cannot see; stored persistently and drawn as purple dashed edges
 - **Orphan detection** — devices with no known connections are grouped with a prompt to link them
-- **Traffic analytics** — a built-in NetFlow v9/IPFIX collector on UDP 2055, per-client attribution, application breakdown (HTTPS, QUIC, DNS, SSH, email, WireGuard…), top talkers over 1h → 30d, automatic deduplication when a flow crosses two managed routers, and NAT-tolerant ingest for routers exporting from behind NAT or a VPN subnet router
+- **Traffic analytics** — a built-in NetFlow v9/IPFIX collector on UDP 2055, per-client attribution, application breakdown (HTTPS, QUIC, DNS, SSH, email, WireGuard…), top talkers over 1h → 30d, automatic deduplication when a flow crosses two managed routers, and NAT-tolerant ingest for routers exporting from behind NAT or a VPN subnet router. Click an application to see its clients and where it goes, with names from AdGuard Home or Pi-hole query logs
 - **Configuration history** — snapshots of each device's full `/export`, deduplicated by content hash so only real changes are stored, with side-by-side line diffs, a change summary, and **one-click rollback** through the proven restore path
 - **Certificate inventory** — every certificate on every device, with expiry, key type, whether it is an authority, and whether it has been revoked. Revocation is read from the device rather than inferred, because a revoked certificate keeps a perfectly valid expiry date and would otherwise read as healthy. Optional alerting before expiry; see [alerting](docs/alerting.md#certificate-expiry)
 - **Audit log** — every authenticated write recorded with user, timestamp, method, path, entity, IP and response status
@@ -343,6 +358,7 @@ Each network service supports multi-device management with conflict detection:
 | **Ping** | ICMP reachability with RTT and loss |
 | **Traceroute** | Hop-by-hop path trace |
 | **IP Scan** | ARP sweep of a subnet to find live hosts |
+| **Torch** | Who is talking on an interface right now, flow by flow, narrowed by address, port and protocol |
 | **Wake-on-LAN** | Magic packet sent from the MikroTik device |
 | **Packet Capture** | RouterOS sniffer for 5–60s, downloaded as a `.pcap` for Wireshark (requires SSH) |
 | **Bandwidth Test** | Throughput between two devices; the target's test server is enabled and disabled automatically |
@@ -350,8 +366,10 @@ Each network service supports multi-device management with conflict detection:
 ### Fleet operations
 
 - **Firmware orchestration** — fleet version overview, live update checks, and MikroTik's official release notes in-app. Staged rollouts run in **waves** (wave 1 = canary) through a verified pipeline per device: pre-upgrade backup → download and confirm the image landed → reboot → prove it restarted and came back healthy on the new version → next. **Halt on failure** stops the rollout if any device fails, and a device that comes back on the *old* version counts as a failure. Devices in a wave upgrade one at a time by default; raise **at once** to run them concurrently when a fleet of five-minute reboots would otherwise take all evening — waves stay sequential either way, so the canary still gates the rest. Rollouts can be scheduled, and cancelling never interrupts an in-flight flash
-- **Backups** — on demand or on a daily/weekly/monthly schedule for all online devices. Filter by device, type and date range; read one in place instead of downloading it; and compare any two as a diff — they are `/export` text, not opaque blobs. Config snapshots and their restorable `.rsc` are one artifact: delete either and both go, so they never drift apart, and a bulk delete says how many snapshots it will take with it
-- **Configuration templates** — reusable sets (DNS, NTP, syslog) pushed to many devices with per-device result reporting
+- **Backups** — on demand or on a daily/weekly/monthly schedule for all online devices. Filter by device, type and date range; read one in place instead of downloading it; and compare any two as a diff — they are `/export` text, not opaque blobs. Devices with SSH off are backed up over the API (RouterOS 7.13 and later). Config snapshots and their restorable `.rsc` are one artifact: delete either and both go, so they never drift apart, and a bulk delete says how many snapshots it will take with it
+- **Configuration templates** — reusable sets (DNS, NTP, syslog) pushed to many devices with per-device result reporting, or started from a device's own configuration
+- **Bulk commands** — one command across the fleet, in waves, now or on a schedule (once or repeating)
+- **Jump hosts** — reach devices through an SSH connection to another router
 - **Device adoption** — a factory-default MikroTik is visible the moment it is plugged in but unreachable: RouterOS ships on `192.168.88.1/24` with no DHCP client and no route, so adding it used to mean Winbox and a MAC address. **Adopt Device** borrows a managed neighbour on the same broadcast domain, reaches the new device through it, and gives it an address on your network — static or DHCP, optionally on a tagged management VLAN. The platform decides from the device's own address and identity whether it is new or already in service, and re-checks properly after connecting so a wrong choice cannot rewrite a switch that is already carrying traffic. A chosen address is verified free by both ARP *and* ping, operations are additive so a failure leaves the device as reachable as it was, and the borrowed neighbour is returned untouched on every path. See [the adoption guide](docs/adoption.md)
 - **Bulk device add** — "Try All" on discovered devices runs as a server-side job that survives a closed browser tab, with live progress and cancel
 - **Device organisation** — colour-coded tags assigned from the device page, renamed or recoloured in Settings, and usable as a selector for bulk commands, rack location, physical address with map support, and per-device notes. Tags are the one grouping that crosses sites and device types, which is what makes them worth having alongside both
@@ -360,15 +378,16 @@ Each network service supports multi-device management with conflict detection:
 
 ### Access control and platform
 
-- **Roles** — Admin, Operator (read/write), Viewer (read-only)
+- **Roles** — Admin, Operator (read/write), Viewer (read-only), fleet-wide or per site, with site admins for a site of their own
 - **Two-factor authentication** — per-user TOTP via QR code, required at login once enabled
 - **Single sign-on (OIDC)** — any standards-compliant provider (Entra ID, Okta, Google Workspace, Keycloak, Authentik…), with group-to-role mapping, auto-provisioning, and local login retained as break-glass. Configured entirely in the UI — see [the SSO guide](docs/sso-oidc.md)
 - **Scoped API tokens** — `mtm_…` tokens with read or write scope and optional expiry, shown once and stored only as a SHA-256 hash. No token can perform admin actions or manage other tokens
-- **Outbound webhooks** — subscribe to any of twelve events, delivered as HMAC-SHA256-signed JSON POSTs through the same pipeline that respects alert rules, cooldowns and maintenance windows
+- **AI connections** — read-only fleet review for AI tools over MCP or OpenAPI, with a token or your identity provider
+- **Outbound webhooks** — subscribe to any of seventeen events, delivered as HMAC-SHA256-signed JSON POSTs through the same pipeline that respects alert rules, cooldowns and maintenance windows
 - **Scheduled email reports** — daily, weekly or monthly HTML fleet summaries to any recipient list
 - **Credential presets** — shared device credentials, optionally restricted to admins only
 - **Encryption at rest** — device passwords encrypted with AES-256-GCM under a [self-healing key](docs/configuration.md#secret-management-self-healing)
-- **TLS** — self-signed certificate generated on first run, replaceable via the Settings UI; nginx terminates TLS and redirects HTTP
+- **TLS** — self-signed certificate generated on first run, replaceable via the Settings UI or issued by Let's Encrypt; nginx terminates TLS and redirects HTTP
 
 ---
 
@@ -378,33 +397,46 @@ Deeper reference material lives at **[the documentation site](https://2gt-media-
 
 | Document | Covers |
 |---|---|
-| [Release notes (1.0)](docs/release-notes.md) | What 1.0 includes, upgrading from a beta, release channels, known issues |
-| [Configuration](docs/configuration.md) | Environment variables, secret management, key rotation, TLS, release channels |
-| [Devices](docs/devices.md) | The device list, device tabs, ports and VLANs, per-device tools |
-| [Clients](docs/clients.md) | Where client data comes from, identification, history, per-port clients |
-| [Topology](docs/topology.md) | How links are discovered, spanning-tree resolution, manual links |
+| [Release notes (1.1)](docs/release-notes.md) | What's new in 1.1, upgrading from 1.0, and every release since 1.0 |
+| [Configuration](docs/configuration.md) | Environment variables, secret management and key rotation |
+| [Devices](docs/devices.md) | The device list, the tabs on a device, ports and VLANs, and the per-device tools |
+| [Clients](docs/clients.md) | Where client data comes from, identification, history, and per-port clients |
+| [Topology](docs/topology.md) | How links are discovered, spanning-tree resolution, client devices, your own nodes and hand-drawn links |
 | [Traffic analytics](docs/traffic.md) | The NetFlow collector, top talkers, application breakdown, retention |
+| [Firewall logs](docs/firewall-events.md) | Structured RouterOS firewall events and per-rule monitoring |
+| [Sessions](docs/sessions.md) | One row per connection from NetFlow: client, server, NAT, bytes each way, how it ended |
 | [Wireless](docs/wireless.md) | Radios and SSIDs, RF health, signal bands, rogue APs, guest WiFi |
-| [Network services](docs/network-services.md) | DHCP, DNS, NTP, WireGuard, logging, discovery and SNMP |
+| [Antenna aligner](docs/antenna-aligner.md) | Wireless Systems, live signal from both ends of a PTP link and alignment tone |
+| [Network services](docs/network-services.md) | DHCP, DNS, NTP, WireGuard, routing, tunnels and PPP, MLAG, Netinstall, logging, discovery and SNMP |
 | [Adopting devices](docs/adoption.md) | Adding configured devices, and configuring factory-default ones so they can be managed |
-| [Change Guard and Config Health](docs/change-guard.md) | How the safety system works, its settings, and what to expect when it fires |
 | [Sites](docs/sites.md) | Grouping devices into sites, switching between them, and what each site scopes |
+| [Change Guard and Config Health](docs/change-guard.md) | How the safety system works, its settings, and what to expect when it fires |
+| [Security page](docs/security.md) | Firewall posture, certificates, and known vulnerabilities (CVEs) in the fleet's RouterOS versions |
+| [Alerting](docs/alerting.md) | Alert rules, delivery channels, webhooks, scheduled reports, maintenance windows |
+| [Single sign-on (OIDC)](docs/sso-oidc.md) | Identity provider setup, group-to-role mapping, break-glass behaviour |
+| [CAPsMAN](docs/capsman.md) | How centrally provisioned access points are modelled, and current limits |
+| [User Manager](docs/user-manager.md) | RouterOS's RADIUS server: sessions, users, groups and their attributes, and clearing a stuck session |
+| [Cellular (LTE)](docs/cellular.md) | Signal, carriers, tower movement, and the data-cap reset SMS |
+| [SSH keys](docs/ssh-keys.md) | Per-device keypairs, rotation, and what installing one costs |
+| [Jump hosts](docs/jump-hosts.md) | Reaching devices through an SSH jump router, and what happens when it is down |
+| [Bulk commands](docs/commands.md) | Running one command across a fleet, in waves |
 | [Firmware rollouts](docs/firmware.md) | Waves, the upgrade pipeline, and what upgrading several at once costs |
 | [Backups](docs/backups.md) | Finding, reading, comparing and deleting configuration backups |
-| [Alerting](docs/alerting.md) | Rules, channels, ntfy priority mapping, webhooks, maintenance windows |
-| [Single sign-on (OIDC)](docs/sso-oidc.md) | Identity provider setup, group-to-role mapping, break-glass behaviour |
-| [CAPsMAN](docs/capsman.md) | How centrally provisioned APs are modelled, and current limits |
-| [API and automation](docs/api.md) | Scoped tokens, preflighting a change, driving the platform from scripts |
-| [Architecture](docs/architecture.md) | Data stores, polling model, and where the interesting logic lives |
+| [Backing up MikroTik Manager](docs/platform-backup.md) | Backing up the manager itself, schedules, destinations, and restoring |
+| [Device certificates](docs/certificates.md) | The manager's own CA, issuing and renewing device certificates, trusting the CA, and the reverse proxy |
+| [Polling and scaling](docs/scaling.md) | Poller health, headroom, tuning, and clearing a backlog |
+| [API and automation](docs/api.md) | Scoped tokens, authentication, and driving the platform from scripts |
+| [AI connections](docs/ai-connections.md) | Read-only fleet review for AI tools, over MCP or OpenAPI, with a token or your identity provider |
+| [Architecture](docs/architecture.md) | How the system is put together, for contributors |
 
 ### Tech stack
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS |
-| **State / data** | TanStack Query v5, React Router v6, Zustand |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS |
+| **State / data** | TanStack Query v5, React Router v7, Zustand |
 | **Charts / topology / maps** | Recharts, @xyflow/react, Leaflet |
-| **Backend** | Node.js, Express, TypeScript |
+| **Backend** | Node.js, Express 5, TypeScript |
 | **Data stores** | PostgreSQL 15, InfluxDB 2.7, Redis 7 + BullMQ |
 | **Real-time** | Socket.IO |
 | **Device comms** | RouterOS API (8728 / 8729), SSH2 |
@@ -418,9 +450,11 @@ Contributions are welcome. Please open an issue before submitting a pull request
 approach — several recent features started as exactly that conversation.
 
 1. Fork the repository
-2. Create a branch: `git checkout -b feature/your-feature`
+2. Create a branch from `dev` (new features) or `main` (a fix for the stable release): `git checkout -b feature/your-feature`
 3. Commit your changes
-4. Push and open a pull request
+4. Push and open a pull request against the same branch
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the details: branches, tests, and what a pull request needs.
 
 ---
 

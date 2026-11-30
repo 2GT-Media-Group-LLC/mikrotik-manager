@@ -20,7 +20,7 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 
 | Branch | Releases | What goes in |
 |---|---|---|
-| `main` | Stable 1.0.x, the `:latest` images | Fixes only |
+| `main` | Stable 1.1.x, the `:latest` images | Fixes only |
 | `dev` | Betas of the next version, the `:beta` images | New features, and everything else |
 
 So a new feature targets `dev`, and a fix for something broken in the stable release targets
