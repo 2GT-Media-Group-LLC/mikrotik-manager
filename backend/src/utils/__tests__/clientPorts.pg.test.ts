@@ -252,6 +252,25 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     expect(r[0].to_device_id).toBeNull();
   });
 
+  it("doesn't take another platform's switch for the managed device it shares a name with", async () => {
+    const { resolveNeighbourDevices } = require('../../services/topology/resolveNeighbours') as typeof import('../../services/topology/resolveNeighbours');
+    // A MikroTik replacing a UniFi switch took its name, and the UniFi still answers LLDP.
+    const tor = (await db.query<{ id: number }>(
+      `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('reused-TOR', '10.99.2.10', 'u', 'x') RETURNING id`))[0].id;
+    const link = (fromIf: string, platform: string | null, mac: string) => db.query(
+      `INSERT INTO topology_links (from_device_id, from_interface, to_interface, neighbor_identity, neighbor_platform, neighbor_mac)
+       VALUES ($1, $2, 'Port 13', 'reused-TOR', $3, $4)`, [id.asw, fromIf, platform, mac]);
+    await link('ether41', 'USW-Enterprise-24-PoE,', 'D8:B3:70:54:98:21');
+    await link('ether42', 'MikroTik', '38:32:7A:0A:28:74');
+    await link('ether43', null, '38:32:7A:0A:28:75');
+    await resolveNeighbourDevices(id.asw);
+    const to = async (fromIf: string) => (await db.query<{ to_device_id: number | null }>(
+      `SELECT to_device_id FROM topology_links WHERE from_device_id = $1 AND from_interface = $2`, [id.asw, fromIf]))[0].to_device_id;
+    expect(await to('ether41')).toBeNull();
+    expect(await to('ether42')).toBe(tor);
+    expect(await to('ether43')).toBe(tor);
+  });
+
   it('keeps a quiet PC on its switch port overnight, and online while the router still lists it', async () => {
     const seen = (d: string, mac: string, iface: string, ageSec: number, active: boolean) => db.query(
       `INSERT INTO clients (device_id, mac_address, interface_name, active, client_type, last_seen)
