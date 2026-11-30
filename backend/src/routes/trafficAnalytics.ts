@@ -13,6 +13,7 @@ import { OTHER_REMOTE } from '../services/netflow/DestinationAggregator';
 import net from 'net';
 import { timeWindow, pointSeconds, BAD_WINDOW, type TimeWindow } from '../utils/trafficWindow';
 import { queryLimit } from '../utils/queryLimit';
+import { roleOnDevice } from '../utils/siteAccess';
 
 const router = Router();
 router.use(requireAuth);
@@ -184,6 +185,75 @@ router.get('/top-clients', async (req, res) => {
     .slice(0, limit);
 
   res.json(await withClientNames(req, ranked));
+});
+
+/** At most this many clients are looked up for one device's summary. */
+const DEVICE_CLIENTS_MAX = 500;
+
+// GET /api/traffic/device/:id?range=24h — Top Clients and Top Apps on a device
+// page (#524). NetFlow traffic is stored per client and site, not per exporter,
+// so a router shows its site's traffic and a switch or AP the traffic of the
+// clients connected to it; `scope` says which.
+router.get('/device/:id', async (req, res) => {
+  const w = timeWindow(req.query);
+  if (!w) return res.status(400).json({ error: BAD_WINDOW });
+  const id = Number(req.params.id);
+  if (!(await roleOnDevice(req.user!, id))) return res.status(404).json({ error: 'Device not found' });
+  const device = await query<{ device_type: string | null; site_id: number | null }>(
+    `SELECT device_type, site_id FROM devices WHERE id = $1`, [id]);
+  if (!device[0]) return res.status(404).json({ error: 'Device not found' });
+  const { device_type: type, site_id: siteId } = device[0];
+
+  let scope: 'site' | 'clients';
+  let filter: string;
+  let clientCount: number | null = null;
+  if (type === 'router') {
+    scope = 'site';
+    // Site ids are integers; a device in no site has its traffic tagged ''.
+    filter = `|> filter(fn: (r) => r.site_id == "${siteId == null ? '' : String(siteId)}")`;
+  } else {
+    scope = 'clients';
+    const rows = await query<{ mac: string }>(
+      `SELECT DISTINCT LOWER(mac_address) AS mac FROM clients WHERE device_id = $1 AND active LIMIT ${DEVICE_CLIENTS_MAX}`, [id]);
+    const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && m !== 'unknown' && m !== 'other');
+    clientCount = macs.length;
+    if (macs.length === 0) return res.json({ scope, clientCount, totalBytes: 0, clients: [], apps: [] });
+    // `==` joined by `or` is pushed down to storage; contains() isn't.
+    filter = `|> filter(fn: (r) => ${macs.map((m) => `r.mac == ${fluxString(m)}`).join(' or ')})`;
+  }
+
+  const fluxQuery = `
+    from(bucket: "${bucket}")
+      |> range(${w.flux})
+      |> filter(fn: (r) => r._measurement == "client_traffic")
+      |> filter(fn: (r) => r._field == "bytes")
+      ${filter}
+      |> group(columns: ["mac", "app", "direction"])
+      |> sum()
+  `;
+  const perMac = new Map<string, { upload: number; download: number }>();
+  const perApp = new Map<string, number>();
+  try {
+    await getQueryApi().collectRows(fluxQuery, (row, tableMeta) => {
+      const mac = tableMeta.get(row, 'mac') as string;
+      const app = tableMeta.get(row, 'app') as string;
+      const direction = tableMeta.get(row, 'direction') as string;
+      const value = Number(tableMeta.get(row, '_value')) || 0;
+      const e = perMac.get(mac) ?? { upload: 0, download: 0 };
+      if (direction === 'upload') e.upload += value; else e.download += value;
+      perMac.set(mac, e);
+      perApp.set(app, (perApp.get(app) ?? 0) + value);
+    });
+  } catch {
+    return res.status(503).json({ error: 'The metrics database could not be read, so this data is unavailable right now.' });
+  }
+  const clients = [...perMac.entries()]
+    .map(([mac, e]) => ({ mac, upload_bytes: e.upload, download_bytes: e.download, total_bytes: e.upload + e.download }))
+    .sort((a, b) => b.total_bytes - a.total_bytes)
+    .slice(0, 5);
+  const apps = [...perApp.entries()].map(([app, bytes]) => ({ app, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
+  const totalBytes = [...perApp.values()].reduce((a, b) => a + b, 0);
+  res.json({ scope, clientCount, totalBytes, clients: await withClientNames(req, clients), apps });
 });
 
 // GET /api/traffic/apps?range=24h&mac=xx:xx:.. — app-category byte totals

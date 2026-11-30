@@ -40,6 +40,7 @@ import PollingNote from '../components/device-detail/PollingNote';
 import { DeviceIdentityBanner } from '../components/security/IdentityChange';
 import { isWirelessDevice } from '../utils/wireless';
 import SshOnlyBanner from '../components/device-detail/SshOnlyBanner';
+import DeviceTopTraffic from '../components/device-detail/DeviceTopTraffic';
 
 type TabKey = 'overview' | 'ports' | 'bridges' | 'dot1x' | 'vlans' | 'routing' | 'firewall' | 'security' | 'queues' | 'connections' | 'config' | 'firmware' | 'config-history' | 'hardware' | 'graphs' | 'tools' | 'radios' | 'alignment' | 'lte';
 
@@ -439,6 +440,9 @@ export default function DeviceDetailPage() {
             </div>
           </div>
           )}
+
+          {/* What's driving the traffic (#524), from NetFlow; hidden without any. */}
+          <DeviceTopTraffic deviceId={device.id} />
 
           {/* Availability card */}
           <div className="card p-4">

@@ -2827,6 +2827,15 @@ export function trafficWindowParams(view: string): { range: string } | { from: s
   return slash < 0 ? { range: view } : { from: view.slice(0, slash), to: view.slice(slash + 1) };
 }
 
+export interface DeviceTrafficSummary {
+  scope: 'site' | 'clients';
+  /** The device's connected clients looked at; null for a router (its site's traffic). */
+  clientCount: number | null;
+  totalBytes: number;
+  clients: TrafficTopClient[];
+  apps: { app: string; bytes: number }[];
+}
+
 export const trafficApi = {
   status: () => api.get<TrafficCollectorStats>('/traffic/status'),
   timeseries: (range = '24h') =>
@@ -2835,6 +2844,12 @@ export const trafficApi = {
     api.get<TrafficTopClient[]>('/traffic/top-clients', { params: { ...trafficWindowParams(range), limit } }),
   apps: (range = '24h', mac?: string) =>
     api.get<TrafficApp[]>('/traffic/apps', { params: { ...trafficWindowParams(range), mac } }),
+  /**
+   * Top Clients and Top Apps for a device page (#524): a router's site, or a
+   * switch's or AP's own clients (`scope`).
+   */
+  device: (deviceId: number, range = '24h') =>
+    api.get<DeviceTrafficSummary>(`/traffic/device/${deviceId}`, { params: trafficWindowParams(range) }),
   /** Who generates one application's traffic (#366). */
   appClients: (app: string, range = '24h') =>
     api.get<TrafficAppClients>(`/traffic/apps/${encodeURIComponent(app)}/clients`, { params: trafficWindowParams(range) }),

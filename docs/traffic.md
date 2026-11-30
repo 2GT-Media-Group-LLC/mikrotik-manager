@@ -76,6 +76,19 @@ application's traffic, busiest first, up to 50 (from [@azizfayziev](https://gith
 #366). Selecting a client opens its page. The chart's folded **Other** slice is several
 applications together, so it doesn't open a list; the applications in it do, from the list.
 
+### On a device's page
+
+A device's **Overview** tab shows **Top traffic**: its five busiest clients and five busiest
+applications over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
+records traffic by client and site, not by the router that exported it, so:
+
+- a **router** shows its site's traffic;
+- a **switch or access point** shows the traffic of the clients connected to it now.
+
+The card names which it is, with the total. Hovering a client shows its address and its download
+and upload, and clicking it opens its page. The card is hidden when there is no traffic to show,
+such as with NetFlow off or no clients on the device.
+
 ### Zooming in on a time
 
 To look into a spike, drag across it on the **Network Traffic** or **Inbound Packets** chart
