@@ -2123,6 +2123,28 @@ CREATE INDEX IF NOT EXISTS idx_dns_cache_names_seen ON dns_cache_names(last_seen
 -- lets an update stay on its page, which a HOT update also needs.
 DROP INDEX IF EXISTS idx_clients_active;
 ALTER TABLE clients SET (fillfactor = 70);
+
+-- Neighbours the New device discovered alert has reported (#521): one row per
+-- site and neighbour (its MAC, else its address), so each is reported once
+-- instead of every time the rule's cooldown ran out and after every restart.
+-- Made with the neighbours already heard, so updating doesn't report them all
+-- once more.
+DO $$ BEGIN
+  IF to_regclass('public.discovered_alerted') IS NULL THEN
+    CREATE TABLE discovered_alerted (
+      site_id      INTEGER NOT NULL,
+      neighbor_key VARCHAR(45) NOT NULL,
+      alerted_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (site_id, neighbor_key)
+    );
+    INSERT INTO discovered_alerted (site_id, neighbor_key)
+      SELECT DISTINCT COALESCE(d.site_id, 0),
+             COALESCE(NULLIF(LOWER(tl.neighbor_mac), ''), tl.neighbor_address)
+        FROM topology_links tl JOIN devices d ON d.id = tl.from_device_id
+       WHERE tl.to_device_id IS NULL AND tl.neighbor_address IS NOT NULL
+      ON CONFLICT DO NOTHING;
+  END IF;
+END $$;
 `;
 
 const DEFAULT_SETTINGS = [

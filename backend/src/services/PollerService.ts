@@ -1,4 +1,5 @@
 import { logSafe } from '../utils/logSafe';
+import { newlyDiscovered } from './discoveredAlerts';
 import { Queue, Worker, Job } from 'bullmq';
 import { hasRadios } from './mikrotik/capsman';
 import { promoteToApi, readSshInfo, refreshOverSsh, type SshOnlyDevice } from './sshOnly';
@@ -1783,23 +1784,18 @@ export class PollerService {
       // (STP is read inside collectSlow.)
       void this.emitForDevice('device:updated', { deviceId: device.id }, device.id);
 
-      // Fire device_discovered for any LLDP neighbors not matched to a managed device.
-      // AlertService's per-cooldownKey cooldown prevents repeat alerts for the same neighbor.
-      const unresolved = await query<{ neighbor_address: string; neighbor_identity: string }>(
-        `SELECT DISTINCT neighbor_address, neighbor_identity
-         FROM topology_links
-         WHERE from_device_id = $1
-           AND to_device_id IS NULL
-           AND neighbor_address IS NOT NULL`,
-        [device.id]
-      );
+      // Fire device_discovered once for each neighbour not matched to a managed
+      // device: newlyDiscovered records it, so it isn't reported again when the
+      // rule's cooldown runs out or the backend restarts (#521).
+      const siteId = (device as { site_id?: number | null }).site_id ?? 0;
+      const unresolved = await newlyDiscovered(device.id, siteId);
       for (const nb of unresolved) {
         alertService.dispatch('device_discovered',
           `Unmanaged device discovered: ${nb.neighbor_identity || nb.neighbor_address} (${nb.neighbor_address})`,
           {
             details: nb.neighbor_identity || undefined,
             // Per site: the same address at two customers is two devices (P2-19).
-            cooldownKey: `device_discovered:${(device as { site_id?: number | null }).site_id ?? 0}:${nb.neighbor_address}`,
+            cooldownKey: `device_discovered:${siteId}:${nb.neighbor_address}`,
           }
         ).catch(() => {});
       }
