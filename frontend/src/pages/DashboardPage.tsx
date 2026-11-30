@@ -31,6 +31,7 @@ import { filterDevices } from '../utils/devicePicker';
 import { commonPrefix, shortName, sortCapacity, loadColor, loadText, memText, memHint, capacityGrid, CAPACITY_NARROW_PX } from '../utils/capacityCard';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { chartTooltip } from '../components/common/chartTooltip';
+import { barLabel, barMinutes, clientBars, rangeMinutes } from '../utils/clientBars';
 
 // ─── Primitives ───────────────────────────────────────────────────────────────
 
@@ -339,19 +340,6 @@ function HealthBar({
 
 // ─── Summary View ─────────────────────────────────────────────────────────────
 
-// Cap the number of bars so they render as readable columns instead of hairline
-// slivers on dense ranges. Strides through the series (a point-in-time client
-// gauge, so sampling preserves the trend) and always keeps the latest point.
-function downsample<T>(arr: T[], max: number): T[] {
-  if (arr.length <= max) return arr;
-  const step = Math.ceil(arr.length / max);
-  const out: T[] = [];
-  for (let i = 0; i < arr.length; i += step) out.push(arr[i]);
-  const last = arr[arr.length - 1];
-  if (out[out.length - 1] !== last) out.push(last);
-  return out;
-}
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function SummaryView(props: Record<string, any>) {
   const { formatDateTime, formatTime } = useDateTimeFormat();
@@ -393,14 +381,16 @@ function SummaryView(props: Record<string, any>) {
   };
 
   // Bars over a category axis fill their slots (thick, minimal gaps) rather than
-  // sitting as thin fixed-width marks on a continuous time axis. Downsample to
-  // keep them chunky even on long ranges.
+  // sitting as thin fixed-width marks on a continuous time axis. Long ranges are
+  // grouped into wider slots of time, each bar the slot's peak, so they stay
+  // chunky without dropping any samples.
   // Five devices show and the rest scroll, so this card stays near the height
   // of Connected Clients beside it.
   const [deviceListRef, deviceListPx] = useRowsHeight(5, 46, 1);
   const cardDevices = byAttention(devices as Device[]).slice(0, CARD_ROWS);
 
-  const chartData = downsample(clientsOverTime as { ts: number; value: number }[], 60);
+  const slotMinutes = barMinutes(rangeMinutes(chartRange));
+  const chartData = clientBars(clientsOverTime as { ts: number; value: number }[], slotMinutes);
   const tickEvery = Math.max(0, Math.ceil(chartData.length / 6) - 1);
 
   return (
@@ -419,12 +409,16 @@ function SummaryView(props: Record<string, any>) {
           <div className="flex items-baseline justify-between mb-3">
             <div>
               <div className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>Connected Clients</div>
-              <div className="mono text-[11px]" style={{ color: 'var(--ink-3)' }}>last {chartRange} · 5min buckets</div>
+              <div className="mono text-[11px]" style={{ color: 'var(--ink-3)' }}>last {chartRange} · {barLabel(slotMinutes)} peaks</div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-[22px] font-semibold num-tab" style={{ color: 'var(--ink)' }}>
+              {/* Connected right now; the bars are each slot's peak, so the
+                  newest one can sit above this when clients have just left. */}
+              <span className="text-[22px] font-semibold num-tab" style={{ color: 'var(--ink)' }}
+                    title="Connected now. Each bar is the most clients connected at once in its slot.">
                 {summary?.clients.active ?? '—'}
               </span>
+              <span className="mono text-[11px]" style={{ color: 'var(--ink-3)' }}>now</span>
               <div className="flex gap-1">
                 {(['1h', '6h', '24h', '7d'] as const).map((r) => (
                   <button
@@ -461,7 +455,10 @@ function SummaryView(props: Record<string, any>) {
                 <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
                 <Tooltip
                   cursor={{ fill: 'var(--surface-3)', opacity: 0.4 }}
-                  formatter={(v) => [Number(v), 'Clients']}
+                  formatter={(v, _n, item) => {
+                    const low = (item?.payload as { low?: number } | undefined)?.low;
+                    return [low != null && low !== Number(v) ? `${Number(v)} (low ${low})` : Number(v), 'Peak clients'];
+                  }}
                   labelFormatter={(t) => formatDateTime(new Date(t as number), { year: undefined })}
                   {...chartTooltip}
                 />
@@ -1401,7 +1398,8 @@ export default function DashboardPage() {
   const { data: clientsOverTimeRaw = [] } = useQuery({
     queryKey: ['clients-over-time', chartRange],
     queryFn: () => metricsApi.clientsOverTime(chartRange).then(r => r.data),
-    refetchInterval: 60_000,
+    // Same pace as the number above it, so the newest bar keeps up with it.
+    refetchInterval: 30_000,
   });
   const clientsOverTime = clientsOverTimeRaw.map(p => ({ ...p, ts: new Date(p.time).getTime() }));
 

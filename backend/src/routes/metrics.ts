@@ -68,7 +68,9 @@ router.get('/clients-over-time', async (req, res) => {
       |> filter(fn: (r) => r._measurement == "client_counts")
       |> filter(fn: (r) => r._field == "total_clients")
       |> filter(fn: (r) => ${seriesTags.map((t) => `r.device_id == ${fluxString(t)}`).join(' or ')})
-      |> aggregateWindow(every: 5m, fn: last, createEmpty: false)
+      // Each five minutes' peak, not its last sample: the chart shows the most
+      // clients connected at once, and a short burst shouldn't vanish.
+      |> aggregateWindow(every: 5m, fn: max, createEmpty: false)
       |> group(columns: ["_time"])
       |> sum()
       |> group()

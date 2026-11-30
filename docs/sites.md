@@ -260,6 +260,11 @@ its total is the fleet total**, and the chart reads the fleet-wide series with a
 history. Single-site installs therefore lose nothing. Once you genuinely split the fleet,
 each site's chart builds its own history from that point.
 
+The number beside the chart is the clients connected now. Each bar is the most clients
+connected at once in its slot of time: 5 minutes on the 1h view, 10 on 6h, 30 on 24h and 3
+hours on 7d (the caption names it). Hovering a bar also shows the slot's low. Because a bar is
+a peak, the newest one can sit a little above the number when clients have just left.
+
 ## A note on client counts
 
 A client is counted in a site when a device in that site has seen it. On genuinely
