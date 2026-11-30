@@ -433,7 +433,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                             p.tagStacking ? 'tag stacking' : '', p.mvrpRegistrar === 'fixed' ? 'MVRP registrar fixed' : '',
                             p.mvrpApplicant === 'non-participant' ? 'MVRP non-participant' : '',
                             p.bpduGuard ? 'BPDU guard' : '', p.restrictedRole ? 'restricted role' : '',
-                            p.inactive ? 'inactive' : '', p.disabled ? 'disabled' : '', editable ? 'Click for spanning tree, tag stacking and MVRP' : ''].filter(Boolean).join(' · ')}
+                            p.inactive ? 'inactive' : '', p.disabled ? 'disabled' : '', editable ? 'Click for spanning tree, tag stacking, MVRP, trust and horizon' : ''].filter(Boolean).join(' · ')}
                           className={clsx('px-1.5 py-0.5 rounded font-mono text-xs border disabled:cursor-default',
                             open ? 'border-blue-500 ring-1 ring-blue-500' : '',
                             p.disabled || p.inactive ? 'border-gray-200 text-gray-400 dark:border-slate-700' : 'border-gray-300 text-gray-700 dark:border-slate-600 dark:text-slate-200',
