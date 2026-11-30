@@ -5,6 +5,7 @@ import { sitesApi } from '../../services/api';
 import type { Device } from '../../types';
 import DeviceTypePill from './DeviceTypePill';
 import TagChips from './TagChips';
+import { matchesDeviceQuery } from '../../utils/devicePicker';
 
 /**
  * Choosing devices (#218): grouped by site, each with its type badge and tags,
@@ -25,9 +26,11 @@ export default function DevicePicker({
   const siteName = useMemo(() => new Map(sites.map((s) => [s.id, s.name])), [sites]);
 
   const groups = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const shown = devices.filter((d) => !q || [d.name, d.ip_address, d.model, ...(d.tags ?? []).map((t) => t.name)]
-      .some((v) => v && String(v).toLowerCase().includes(q)));
+    const shown = devices.filter((d) => matchesDeviceQuery({
+      ...d,
+      site_name: d.site_id == null ? null : siteName.get(d.site_id),
+      search_terms: d.tags?.map((t) => t.name),
+    }, search));
     const bySite = new Map<number | null, Device[]>();
     for (const d of shown) {
       const key = d.site_id ?? null;

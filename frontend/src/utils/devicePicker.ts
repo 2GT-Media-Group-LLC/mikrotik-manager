@@ -1,7 +1,7 @@
 /**
- * Matching for the searchable device picker (#304). Every word typed must
- * appear in the device's name, address, site, model or identity, in any
- * order, so "core 10.2" or "amsterdam crs" both narrow a large fleet quickly.
+ * Matching for searchable device lists (#304). Every word typed must appear in
+ * the device's name, address, site, model, identity, type, or supplied search
+ * terms, in any order.
  */
 export interface PickerDevice {
   id: number;
@@ -14,11 +14,20 @@ export interface PickerDevice {
   ros_identity?: string | null;
   status?: string | null;
   device_type?: string | null;
+  search_terms?: readonly (string | null | undefined)[];
 }
 
 export function pickerHaystack(d: PickerDevice): string {
-  return [d.name, d.ip_address, d.site_name, d.model, d.ros_identity, d.device_type]
+  return [d.name, d.ip_address, d.site_name, d.model, d.ros_identity, d.device_type, ...(d.search_terms ?? [])]
     .filter(Boolean).join(' ').toLowerCase();
+}
+
+/** Match every search word against the device's searchable fields. */
+export function matchesDeviceQuery(d: PickerDevice, text: string): boolean {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = pickerHaystack(d);
+  return words.every((word) => hay.includes(word));
 }
 
 /**
@@ -32,8 +41,7 @@ export function filterDevices<T extends PickerDevice>(devices: T[], text: string
   const first = words[0];
   const scored: { d: T; rank: number; i: number }[] = [];
   devices.forEach((d, i) => {
-    const hay = pickerHaystack(d);
-    if (!words.every((w) => hay.includes(w))) return;
+    if (!matchesDeviceQuery(d, text)) return;
     const name = d.name.toLowerCase();
     const rank = name.startsWith(first) ? 0 : name.includes(first) ? 1 : 2;
     scored.push({ d, rank, i });
