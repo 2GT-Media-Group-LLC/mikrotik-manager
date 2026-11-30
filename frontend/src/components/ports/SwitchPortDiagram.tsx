@@ -29,6 +29,7 @@ import {
 import { formatDistanceToNow } from 'date-fns';
 import clsx from 'clsx';
 import { portMtuError, portMtuMax } from '../../utils/mtu';
+import { formatBitRate } from '../../utils/trafficUnits';
 
 /** Move-dialog targets that aren't bridge names (#258). */
 const NEW_BRIDGE = '\u0000new';
@@ -251,6 +252,26 @@ function formatBps(val: number): string {
   return `${Math.round(val)} B/s`;
 }
 
+/**
+ * Bytes or bits per second on the port chart (#488). The data is bytes per
+ * second either way; bits match WinBox and link speeds. Bytes stays the
+ * default, and the choice is remembered in this browser.
+ */
+type RateUnit = 'bytes' | 'bits';
+const RATE_UNIT_KEY = 'port-traffic:unit';
+function useRateUnit(): [RateUnit, (u: RateUnit) => void] {
+  const [unit, setUnit] = useState<RateUnit>(() => {
+    try { return localStorage.getItem(RATE_UNIT_KEY) === 'bits' ? 'bits' : 'bytes'; } catch { return 'bytes'; }
+  });
+  const set = (u: RateUnit) => {
+    setUnit(u);
+    try { localStorage.setItem(RATE_UNIT_KEY, u); } catch { /* private mode */ }
+  };
+  return [unit, set];
+}
+const formatRate = (bytesPerSecond: number, unit: RateUnit) =>
+  unit === 'bits' ? formatBitRate(bytesPerSecond * 8) : formatBps(bytesPerSecond);
+
 /** Number and unit on one line: recharts 3 sometimes wraps an axis label at its space. */
 const noWrap = (label: string) => label.replace(/ /g, '\u00a0');
 
@@ -263,6 +284,7 @@ function PortTrafficGraph({
   onRangeChange: (r: string) => void;
 }) {
   const { formatTime } = useDateTimeFormat();
+  const [unit, setUnit] = useRateUnit();
   const { data: rawTraffic = [], isLoading } = useQuery({
     queryKey: ['traffic', deviceId, portName, range],
     queryFn: () => metricsApi.interfaceTraffic(deviceId, portName, range).then((r) => r.data),
@@ -309,7 +331,25 @@ function PortTrafficGraph({
             {range} · 30s buckets
           </div>
         </div>
-        <div className="flex gap-[4px]">
+        <div className="flex flex-wrap gap-[4px]">
+          {/* Bytes or bits (#488): WinBox and link speeds use bits. */}
+          {([['bytes', 'B/s', 'Bytes per second'], ['bits', 'bps', 'Bits per second, as WinBox and link speeds show']] as const).map(([u, label, title]) => (
+            <button
+              key={u}
+              onClick={() => setUnit(u)}
+              title={title}
+              aria-pressed={unit === u}
+              className="mono text-[11px] px-[8px] py-[4px] rounded-[5px] transition-colors"
+              style={{
+                background: unit === u ? 'var(--surface-3)' : 'transparent',
+                color: unit === u ? 'var(--ink)' : 'var(--ink-3)',
+                border: '1px solid var(--line)',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          <span className="w-[6px]" aria-hidden />
           {TRAFFIC_RANGES.map((r) => (
             <button
               key={r}
@@ -330,11 +370,11 @@ function PortTrafficGraph({
       <div className="flex gap-6 mb-3 shrink-0">
         <div>
           <div className="mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--ink-4)' }}>RX peak</div>
-          <div className="mono num-tab text-[18px] font-semibold" style={{ color: 'var(--accent)' }}>{formatBps(rxPeak)}</div>
+          <div className="mono num-tab text-[18px] font-semibold" style={{ color: 'var(--accent)' }}>{formatRate(rxPeak, unit)}</div>
         </div>
         <div>
           <div className="mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--ink-4)' }}>TX peak</div>
-          <div className="mono num-tab text-[18px] font-semibold" style={{ color: 'var(--violet)' }}>{formatBps(txPeak)}</div>
+          <div className="mono num-tab text-[18px] font-semibold" style={{ color: 'var(--violet)' }}>{formatRate(txPeak, unit)}</div>
         </div>
       </div>
 
@@ -356,10 +396,10 @@ function PortTrafficGraph({
             <LineChart data={trafficData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" opacity={0.5} />
               <XAxis dataKey="time" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
-              <YAxis tickFormatter={(v: number) => noWrap(formatBps(v))} tick={{ fontSize: 10 }} width={72} />
+              <YAxis tickFormatter={(v: number) => noWrap(formatRate(v, unit))} tick={{ fontSize: 10 }} width={72} />
               <Tooltip
                 {...chartTooltip}
-                formatter={(v) => formatBps(v as number)}
+                formatter={(v) => formatRate(v as number, unit)}
               />
               <Legend wrapperStyle={{ fontSize: 11 }} />
               <Line type="monotone" dataKey="rx" stroke="var(--accent)" name="RX" dot={false} strokeWidth={1.6} />

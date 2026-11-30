@@ -753,7 +753,9 @@ choice you made. Next to it, **top row** says which ports are on top: `1 3 5` (m
 models) or `2 4 6`, for models whose front panel has the even ports on top (#277). It appears
 when the Ethernet ports sit in two rows, and is remembered per model in your browser. A choice you make there overrides the model's built-in Ethernet layout.
 
-Selecting a port shows its throughput for the chosen range, and under it **Errors & drops**: how
+Selecting a port shows its throughput for the chosen range, in bytes per second (**B/s**) or bits
+per second (**bps**, as WinBox and link speeds show); your choice is remembered in this browser.
+Under it, **Errors & drops** shows how
 many receive and transmit errors, drops and transmit-queue drops the port had in that range, with
 a small chart of them when there were any, or "0 errors · 0 drops in this range" when there were
 none (#402). They're kept apart from the throughput so a few
