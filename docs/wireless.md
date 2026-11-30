@@ -114,6 +114,10 @@ Centrally provisioned access points are modelled separately — see [CAPsMAN](ca
 VLAN segregation, an address pool, DHCP, a hotspot profile, a bandwidth-limited user profile
 and optionally NAT.
 
+On an access point whose radios a CAPsMAN controller provisions (including a legacy CAP), the
+guest SSID isn't added to those radios, since the controller owns their SSIDs: the setup skips
+them and says so, or stops if every radio is the controller's.
+
 It also provides batch vouchers with printable sheets, a live guests-online table, and a walled
 garden editor.
 
