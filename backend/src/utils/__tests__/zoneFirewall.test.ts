@@ -424,6 +424,29 @@ describe('applying zones to the device', () => {
     expect(zoneDrift(edited, desired)).toEqual({ missing: ['LAN to WAN'], extra: ['mtm zone: LAN to WAN', 'telnet'] });
   });
 
+  describe('a hotspot\'s placeholder rule (Ron, #517)', () => {
+    const placeholder: RosRow = { '.id': '*80', chain: 'unused-hs-chain', action: 'passthrough', comment: 'place hotspot rules here', disabled: 'true' };
+    const applied: RosRow[] = planApply([], desired).add.map((a, i) => ({ '.id': `*${i + 1}`, ...a.params }));
+
+    it('is neither drift nor removed, and stays put at the top', () => {
+      const onDevice = [placeholder, ...applied];
+      expect(zoneDrift(onDevice, desired)).toBeNull();
+      expect(planApply(onDevice, desired)).toMatchObject({ add: [], remove: [], hotspotToTop: null });
+    });
+
+    it('moves to the top when it sits below the zones\' rules, and says so as drift', () => {
+      const onDevice = [...applied, placeholder];
+      const plan = planApply(onDevice, desired);
+      expect(plan.remove).toEqual([]);
+      expect(plan.hotspotToTop).toEqual({ id: '*80', before: '*1' });
+      expect(zoneDrift(onDevice, desired)).toEqual({ missing: [expect.stringMatching(/place hotspot rules here.*at the top/)], extra: [] });
+    });
+
+    it('doesn\'t stop zones from starting, and dynamic hotspot rules don\'t count', () => {
+      expect(zoneEligibility([placeholder, ...DEFCONF, { '.id': '*81', chain: 'forward', action: 'jump', 'jump-target': 'hs-unauth', dynamic: 'true' }]).ok).toBe(true);
+    });
+  });
+
   it('treats the tag and RouterOS\'s print defaults as the same rule', () => {
     const want = { chain: 'input', action: 'drop', log: 'yes', 'log-prefix': 'zone drop in', comment: 'x' };
     expect(signature({ '.id': '*1', ...want, 'log-prefix': 'zone drop in mtm#ab12', disabled: 'false', invalid: 'false', bytes: '5' })).toBe(signature(want));

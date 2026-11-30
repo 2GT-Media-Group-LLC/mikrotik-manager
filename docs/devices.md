@@ -714,6 +714,12 @@ If the table is changed outside MTM (in WinBox, say), the Zones card says what d
 [Config Health](change-guard.md#config-health) reports **Firewall differs from its zones**.
 **Apply** puts the rules back.
 
+A hotspot (such as [Guest WiFi](wireless.md#guest-wifi)) adds a disabled rule commented
+`place hotspot rules here`, and RouterOS puts the hotspot's own rules just above it. Zones leave
+that rule in place and don't count it as a change. If it sits below the zones' rules, the card
+says so and **Apply** moves it to the top, so the hotspot's rules come before the zones' drops.
+RouterOS places the hotspot's rules again when the hotspot server restarts.
+
 **Turn zones off** stops managing the table. Nothing on the device changes: the rules stay as
 ordinary rules you can edit. Turning zones on again starts from the same matrix.
 

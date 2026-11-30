@@ -1542,6 +1542,7 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
     ...members.createLists.map((name): PlannedChange => ({ kind: 'interface-list.add', name })),
     ...members.addMembers.map((m): PlannedChange => ({ kind: 'interface-list.member.add', list: m.list, interface: m.interface })),
     ...hostLists.add.map((fields): PlannedChange => ({ kind: 'address-list.add', fields })),
+    ...(rules.hotspotToTop ? [{ kind: 'firewall.move', ruleId: rules.hotspotToTop.id, destination: rules.hotspotToTop.before } as PlannedChange] : []),
     ...rules.add.map((a): PlannedChange => ({ kind: 'firewall.add', fields: a.params, ...(a.placeBefore ? { placeBefore: a.placeBefore } : {}) })),
     ...rules.remove.map((r): PlannedChange => ({ kind: 'firewall.remove', ruleId: r.id })),
     ...members.removeMembers.map((m): PlannedChange => ({ kind: 'interface-list.member.remove', memberId: m.id })),
@@ -1555,6 +1556,9 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
       for (const name of members.createLists) { await c.addInterfaceList(name); wrote = true; }
       for (const m of members.addMembers) { await c.addInterfaceListMember(m.list, m.interface); wrote = true; }
       for (const e of hostLists.add) { await c.addAddressListEntry(e); wrote = true; }
+      // A hotspot's rules go just above RouterOS's placeholder: at the top,
+      // ahead of the zones' drops (#517). It moves before anything is added.
+      if (rules.hotspotToTop) { await c.moveFirewallRule(rules.hotspotToTop.id, rules.hotspotToTop.before); wrote = true; }
       // New rules go in disabled, then are turned on with the drops last, so
       // no step in between drops more than before: a final drop added ahead
       // of the accepts in its zone's chain cut the manager's new connections.

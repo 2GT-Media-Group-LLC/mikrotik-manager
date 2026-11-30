@@ -585,7 +585,23 @@ export function signature(r: Ros): string {
 const KNOWN = new Set([...SIGNATURE_FIELDS, ...FLAG_FIELDS, 'bytes', 'packets', 'dynamic', 'invalid', 'place-before', 'passthrough']);
 const withoutTag = (prefix: string) => prefix.replace(/(?:^|\s)mtm#[0-9a-z]{4}(?=\s|$)/i, ' ').replace(/\s+/g, ' ').trim();
 
-const configured = (rows: Ros[]) => rows.filter((r) => !yes(r.dynamic) && r['.id']);
+/**
+ * RouterOS's own "place hotspot rules here" rule, added with a hotspot: a
+ * disabled passthrough in a chain nothing uses. The hotspot's dynamic rules go
+ * just above it, so it isn't the zones' to remove, and it belongs at the top,
+ * above the zones' drops (#517).
+ */
+export const isHotspotPlaceholder = (r: Ros) => r.chain === 'unused-hs-chain';
+const configured = (rows: Ros[]) => rows.filter((r) => !yes(r.dynamic) && r['.id'] && !isHotspotPlaceholder(r));
+
+/** The placeholder's id and the rule it should move above, when it isn't at the top already. */
+export function hotspotPlaceholderMove(current: Ros[]): { id: string; before: string } | null {
+  const rows = current.filter((r) => !yes(r.dynamic) && r['.id']);
+  const at = rows.findIndex(isHotspotPlaceholder);
+  if (at <= 0) return null;
+  return { id: rows[at]['.id'], before: rows[0]['.id'] };
+}
+const HOTSPOT_TO_TOP = 'RouterOS\'s "place hotspot rules here" rule at the top, so the hotspot\'s rules come before the zones\'';
 
 export interface ApplyPlan {
   /** New rules in apply order, each before a kept rule or at the end. */
@@ -593,6 +609,8 @@ export interface ApplyPlan {
   /** Rules to remove: not in the compiled list. */
   remove: { id: string; rule: Ros }[];
   keep: number;
+  /** The hotspot placeholder to move to the top, first of all. */
+  hotspotToTop: { id: string; before: string } | null;
 }
 
 /**
@@ -631,7 +649,7 @@ export function planApply(current: Ros[], desired: CompiledRule[]): ApplyPlan {
   const isDrop = (r: Ros) => ['drop', 'reject', 'tarpit'].includes(r.action);
   const old = cur.filter((_, i) => !keptCur.has(i)).reverse();
   const remove = [...old.filter(isDrop), ...old.filter((r) => !isDrop(r))].map((r) => ({ id: r['.id'], rule: r }));
-  return { add, remove, keep: keptCur.size };
+  return { add, remove, keep: keptCur.size, hotspotToTop: hotspotPlaceholderMove(current) };
 }
 
 /**
@@ -708,9 +726,9 @@ export function zoneRulesOutdated(desired: CompiledRule[] | null | undefined, ha
 /** What differs between the device and the last apply. Null when they match. */
 export function zoneDrift(current: Ros[], desired: CompiledRule[]): ZoneDrift | null {
   const plan = planApply(current, desired);
-  if (!plan.add.length && !plan.remove.length) return null;
+  if (!plan.add.length && !plan.remove.length && !plan.hotspotToTop) return null;
   return {
-    missing: plan.add.map((a) => a.description),
+    missing: [...(plan.hotspotToTop ? [HOTSPOT_TO_TOP] : []), ...plan.add.map((a) => a.description)],
     extra: plan.remove.map(({ rule: r }) => r.comment || `${r.chain} ${r.action}${r['jump-target'] ? ` ${r['jump-target']}` : ''}`),
   };
 }
