@@ -25,6 +25,7 @@ import { cronMatches } from '../utils/cron';
 import { reconcileProxyUsage } from './ProxyUsageService';
 import { checkInterfaceErrors, purgeInterfaceErrorEvents } from './interfaceErrors';
 import { checkOptics, purgeOpticReadings } from './opticLevels';
+import { checkLinkSpeeds } from './linkSpeed';
 import { checkWireGuardStale } from './wireguardStale';
 import { checkRoutingPeers } from './routingPeerAlerts';
 import { checkTunnels } from './tunnelAlerts';
@@ -681,6 +682,14 @@ export class PollerService {
       if (now - lastOptic > 300_000) {
         await this.setTimestamp(opticKey, now, 300_000);
         checkOptics().catch((e) => console.error('[Poller] Optic check failed:', e));
+      }
+
+      // Link speed drops (D85) — every 5 minutes, after slow polls have read
+      // each port's rate and duplex. Does nothing while the rule is off.
+      const linkKey = 'task:link_speed_drop';
+      if (now - (await this.getTimestamp(linkKey)) > 300_000) {
+        await this.setTimestamp(linkKey, now, 300_000);
+        checkLinkSpeeds().catch((e) => console.error('[Poller] Link speed check failed:', e));
       }
 
       // Stale pending sweep — every 5 minutes. Cheap when there is nothing to do,

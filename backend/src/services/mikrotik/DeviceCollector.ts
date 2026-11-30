@@ -141,6 +141,7 @@ import { probeUserManager, USER_MANAGER_RECHECK_MS } from '../userManager';
 import { cachePairs, due as dnsPairsDue, writeCachePairs } from '../dns/dnsCacheStore';
 import { poolSize, usedPerPool } from '../../utils/dhcpPools';
 import { recordOptics } from '../opticLevels';
+import { recordLinkRate } from '../linkSpeed';
 import { routeOf } from '../jumpHosts';
 import { firewallMenu, type FirewallFamily } from '../../utils/firewallFamily';
 import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/lteSms';
@@ -1456,13 +1457,13 @@ export class DeviceCollector {
 
           await query(
             `INSERT INTO interfaces (device_id, name, type, mac_address, mtu, running, disabled, comment, speed, vlan_filtering, config_json, default_name,
-              link_rate, sfp_present, sfp_type, sfp_connector, sfp_vendor, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW())
+              link_rate, sfp_present, sfp_type, sfp_connector, sfp_vendor, full_duplex, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW())
              ON CONFLICT (device_id, name) DO UPDATE SET
                type=$3, mac_address=$4, mtu=$5, running=$6, disabled=$7, comment=$8, speed=$9,
                vlan_filtering=$10, config_json=$11, default_name=$12,
                link_rate=$13, sfp_present=$14, sfp_type=$15, sfp_connector=$16, sfp_vendor=$17,
-               updated_at=NOW()`,
+               full_duplex=$18, updated_at=NOW()`,
             [
               this.device.id,
               name,
@@ -1484,8 +1485,11 @@ export class DeviceCollector {
               mon?.['sfp-type'] || null,
               mon?.['sfp-connector-type'] || null,
               mon?.['sfp-vendor-part-number'] || null,
+              // Duplex for the link speed alert (D85); null where monitor doesn't say.
+              mon && 'full-duplex' in mon ? mon['full-duplex'] === 'true' : null,
             ]
           );
+          if (mon?.['rate'] && enrichedIface['running'] === 'true') await recordLinkRate(this.device.id, name, mon['rate']);
         } catch (insertErr) {
           console.error(`[${this.device.name}] Failed to insert interface ${name}:`, insertErr);
         }

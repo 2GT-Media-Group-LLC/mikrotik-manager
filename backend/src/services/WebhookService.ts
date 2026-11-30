@@ -49,7 +49,7 @@ export const WEBHOOK_EVENTS = [
   'device_identity_changed',
   'cve_active',
   'wireguard_stale',
-  'interface_errors', 'interface_flapping', 'optic_degraded',
+  'interface_errors', 'interface_flapping', 'optic_degraded', 'link_speed_drop',
   'routing_peer_down',
   'tunnel_down',
   'mlag_degraded',

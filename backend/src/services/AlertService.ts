@@ -29,6 +29,7 @@ export type AlertEventType =
   | 'interface_errors'
   | 'interface_flapping'
   | 'optic_degraded'
+  | 'link_speed_drop'
   | 'routing_peer_down'
   | 'tunnel_down'
   | 'mlag_degraded'
@@ -81,6 +82,7 @@ const EVENT_LABELS: Record<string, string> = {
   interface_errors:         'Interface Errors',
   interface_flapping:       'Interface Flapping',
   optic_degraded:           'Optic Light Level',
+  link_speed_drop:          'Link Speed Drop',
   routing_peer_down:        'Routing Peer Down (BGP/OSPF)',
   tunnel_down:              'Tunnel Down (IPsec/EoIP/GRE/IPIP/PPPoE)',
   mlag_degraded:            'MLAG Degraded',
@@ -107,6 +109,7 @@ const EVENT_EMOJI: Record<string, string> = {
   interface_errors:         '📉',
   interface_flapping:       '🔁',
   optic_degraded:           '🔦',
+  link_speed_drop:          '🐢',
   routing_peer_down:        '🛣️',
   tunnel_down:              '🚇',
   mlag_degraded:            '🔗',

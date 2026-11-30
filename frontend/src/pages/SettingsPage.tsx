@@ -467,6 +467,7 @@ export default function SettingsPage() {
     interface_errors: 'Interface errors: bad frames on a port, per minute averaged over 5 minutes (threshold)',
     interface_flapping: 'Interface flapping: a port went down this many times in an hour (threshold)',
     optic_degraded: "Optic light level: this many dB away from the port's usual level either way, past a receive limit below, or the module at 70 °C (threshold, dB)",
+    link_speed_drop: 'Link speed drop: a port linked below its usual speed (a 1G uplink at 100M) or at half duplex, usually a bad cable, connector or PoE injector',
     routing_peer_down: 'Routing peer down: a BGP session or OSPF neighbour that was up has been down this long (threshold, minutes)',
     tunnel_down: 'Tunnel down: an IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that was up has been down this long (threshold, minutes)',
     mlag_degraded: 'MLAG degraded: a critical MLAG problem — not connected, both peers primary, peer link down, a bond cabled to two devices, or a heartbeat storm',

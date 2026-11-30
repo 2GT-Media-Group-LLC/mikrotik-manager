@@ -1105,6 +1105,10 @@ ALTER TABLE interfaces ADD COLUMN IF NOT EXISTS sfp_present BOOLEAN;
 ALTER TABLE interfaces ADD COLUMN IF NOT EXISTS sfp_type VARCHAR(48);
 ALTER TABLE interfaces ADD COLUMN IF NOT EXISTS sfp_connector VARCHAR(48);
 ALTER TABLE interfaces ADD COLUMN IF NOT EXISTS sfp_vendor VARCHAR(64);
+-- A port's usual speed for the link speed drop alert (D85): the fastest it has
+-- linked at, and when it last did (a slower speed held for 30 days replaces it).
+ALTER TABLE interfaces ADD COLUMN IF NOT EXISTS usual_rate_mbps INTEGER;
+ALTER TABLE interfaces ADD COLUMN IF NOT EXISTS usual_rate_at TIMESTAMPTZ;
 -- RouterOS update channel (#162). update_channel is an override set in the
 -- manager (NULL = follow the fleet setting); reported_update_channel is what the
 -- device last said it was on, read during each update check.
