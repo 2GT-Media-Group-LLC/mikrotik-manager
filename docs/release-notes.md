@@ -1,13 +1,16 @@
-# MikroTik Manager 1.1 (release candidate)
+# MikroTik Manager 1.1
 
-1.1 is in release candidates on the `dev` branch and the `:beta` images
-([release channels](configuration.md#release-channels)): its features are complete, and only
-fixes go in from here. For stable, stay on 1.0 below.
+Released on Monday 30 November 2026, after 75 betas and 19 release candidates (1.1.0-rc.1 to
+rc.19), and now the stable line on `main` and the `:latest` images
+([release channels](configuration.md#release-channels)). Updates on 1.1.x only fix things.
 
-## What's new in 1.1
+1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
+([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.0
 
 Everything 1.1 adds beyond the latest 1.0.x, for anyone coming from 1.0. Fixes aren't listed
-here; the beta entries below have every change, release by release.
+here; the release candidate and beta entries below have every change, release by release.
 
 ### New
 
@@ -426,7 +429,7 @@ The fix in 1.0.30 below.
 
 The first release candidate for 1.1. Nothing new goes in from here, only fixes: please run it as
 you would a stable release and [open an issue](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues)
-for anything that's wrong. What 1.1 adds is [above](#whats-new-in-11). Since beta.75:
+for anything that's wrong. What 1.1 adds is [above](#110). Since beta.75:
 
 - **An RC install is told about the next RC.** The update notice compared release candidates with
   stable, as it did for 1.0's, so a 1.1 RC wouldn't have heard about rc.2. RCs now compare with
@@ -1585,7 +1588,7 @@ Released on Sunday 1 November 2026, after a week of release candidates (1.0.0-rc
 tested on real fleets.
 
 1.0 is the first stable release: a version to run in production, where updates on the 1.0.x
-line only fix things. It's the result of more than 130 beta releases since April 2026, many of them
+line only fix things. 1.0.46 was its last release: from 1.1.0, only 1.1.x gets fixes. It's the result of more than 130 beta releases since April 2026, many of them
 shaped by people running MikroTik Manager on their own fleets.
 
 ## 1.0.46

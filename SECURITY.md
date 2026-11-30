@@ -7,8 +7,8 @@
 | The latest release | Yes |
 | Anything older | No |
 
-MikroTik Manager is in beta, and security fixes go into the latest release only. Every commit to
-`main` is a release: its version is in `backend/package.json`, shown in the app's sidebar and
+Security fixes go into the latest stable release only: 1.1.x from 1.1.0 (1.0 ended with
+1.0.46). Every commit to `main` is a release: its version is in `backend/package.json`, shown in the app's sidebar and
 tagged on the published images. Updating (`git pull` and `docker compose up -d --build`, or
 `docker compose pull` with the published images) is how a fix is applied.
 
