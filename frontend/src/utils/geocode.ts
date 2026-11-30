@@ -29,11 +29,6 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; ln
 export const NOT_ON_MAP =
   "Saved, but that address couldn't be found on the map (or the lookup didn't answer), so there's no pin. A simpler form, such as street, town and country, usually works.";
 
-/** The tile source used by every map in the app, so attribution stays consistent. */
-export const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const OSM_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
 /**
  * Coordinates typed by hand (#362): "51.5072, -0.1276" as copied from most
  * map sites, with a comma, spaces or both between. Null when it isn't a

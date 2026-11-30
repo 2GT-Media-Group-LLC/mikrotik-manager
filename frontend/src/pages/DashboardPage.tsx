@@ -10,7 +10,6 @@ import {
   RefreshCw, Terminal, HardDrive, GitBranch, Activity,
   Shield, Clock, FileText, Bell, ChevronRight, } from 'lucide-react';
 import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import { metricsApi, eventsApi, devicesApi, clientsApi, trafficApi, operationsApi, topologyApi, systemApi, settingsApi, sitesApi } from '../services/api';
 import type { OpsAttentionItem, OpsCapacityRow, OpsActivityItem } from '../services/api';
 import TerminalModal from '../components/TerminalModal';
@@ -24,6 +23,7 @@ import type { Device, DeviceEvent } from '../types';
 import { fleetStatus } from '../utils/fleetStatus';
 import { fleetActionSummary, type FleetActionSummary } from '../utils/fleetAction';
 import { escapeHtml } from '../utils/escapeHtml';
+import { createOsmMap } from '../utils/osmMap';
 import { siteMapView } from '../utils/siteMapView';
 import DeviceTypePill from '../components/devices/DeviceTypePill';
 import { byAttention, CARD_ROWS } from '../utils/deviceCards';
@@ -133,10 +133,7 @@ function DeviceLocationsMap({ devices }: { devices: Device[] }) {
 
   useEffect(() => {
     if (!containerRef.current || mapped.length === 0) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+    const map = createOsmMap(containerRef.current);
 
     const groups = new Map<string, Device[]>();
     for (const d of mapped) {

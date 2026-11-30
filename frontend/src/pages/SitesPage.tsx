@@ -3,14 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import L from 'leaflet';
 import clsx from 'clsx';
-import 'leaflet/dist/leaflet.css';
 import { Building2, MapPin, Plus, Pencil, Trash2, Check, X, AlertCircle, RefreshCw } from 'lucide-react';
 import { sitesApi, settingsApi, siteGroupsApi, jumpHostsApi } from '../services/api';
 import { useSiteStore, type Site } from '../store/siteStore';
 import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
 import GroupsCard from '../components/sites/GroupsCard';
 import RomonCard from '../components/sites/RomonCard';
-import { geocodeAddress, NOT_ON_MAP, OSM_TILE_URL, OSM_ATTRIBUTION, parseCoords, formatCoords } from '../utils/geocode';
+import { geocodeAddress, NOT_ON_MAP, parseCoords, formatCoords } from '../utils/geocode';
+import { createOsmMap } from '../utils/osmMap';
 import { escapeHtml } from '../utils/escapeHtml';
 import PollOverridesCard from '../components/common/PollOverridesCard';
 
@@ -21,8 +21,7 @@ function SitesMap({ sites, onSelect }: { sites: Site[]; onSelect: (id: number) =
 
   useEffect(() => {
     if (!containerRef.current) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: false, worldCopyJump: true });
-    L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION }).addTo(map);
+    const map = createOsmMap(containerRef.current, { worldCopyJump: true });
 
     const points: [number, number][] = [];
     for (const s of pinned) {
@@ -86,8 +85,7 @@ function PinPicker({ value, zoom, onPick, onZoom }: {
 
   useEffect(() => {
     if (!containerRef.current) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: true, worldCopyJump: true });
-    L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION }).addTo(map);
+    const map = createOsmMap(containerRef.current, { scrollWheelZoom: true, worldCopyJump: true });
     map.on('click', (e: L.LeafletMouseEvent) => onPickRef.current(e.latlng.lat, L.Util.wrapNum(e.latlng.lng, [-180, 180], true)));
     map.on('zoomend', () => onZoomRef.current(map.getZoom()));
     mapRef.current = map;
