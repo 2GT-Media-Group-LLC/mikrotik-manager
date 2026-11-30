@@ -26,6 +26,7 @@ COPY --from=frontend-builder /frontend/dist /usr/share/nginx/html
 COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
 COPY nginx/mtm-app.conf /etc/nginx/mtm-app.conf
 COPY nginx/mtm-https.conf /etc/nginx/mtm-https.conf
+COPY frontend/static-app.conf /etc/nginx/static-app.conf
 
 # Remove default nginx config backup
 RUN rm -f /etc/nginx/conf.d/default.conf.bak

@@ -39,6 +39,7 @@ for tls in https proxy http; do
         -e "TLS_MODE=$tls" -v "$ROOT:/source:ro" \
         -v "$ROOT/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
         -v "$ROOT/nginx/mtm-app.conf:/etc/nginx/mtm-app.conf:ro" \
+        -v "$ROOT/frontend/static-app.conf:/etc/nginx/static-app.conf:ro" \
         -v "$ROOT/nginx/mtm-https.conf:/etc/nginx/mtm-https.conf:ro" \
         --entrypoint sh "$IMAGE" -c \
         'printf "#!/bin/sh\nexec /usr/sbin/nginx -T\n" > /stub/nginx && chmod +x /stub/nginx && PATH=/stub:$PATH timeout 60 sh /source/nginx/entrypoint.sh' 2>&1); then
