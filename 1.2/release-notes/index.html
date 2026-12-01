@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.5
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1562,6 +1573,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.5
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1628,6 +1650,10 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta5">1.2.0-beta.5<a class="headerlink" href="#120-beta5" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Clients keep their names everywhere</strong>, the same fix as 1.1.5 below.</li>
+</ul>
 <h2 id="120-beta4">1.2.0-beta.4<a class="headerlink" href="#120-beta4" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Traffic: a router's own internet traffic is left out behind an ISP modem</strong>, the same fix as
@@ -1751,6 +1777,17 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="115">1.1.5<a class="headerlink" href="#115" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Clients keep their names everywhere.</strong> MTM keeps a client once for each device that sees it,
+  and a rename only reached the devices that had seen the client by then. A switch or access
+  point that saw it later had no name for it, so Top Talkers, on the Dashboard and the Traffic
+  page, and a device's client list could show the vendor where the client's own page had your
+  name. A device that sees a client for the first time now uses the custom name and category
+  it already has in that site, and updating fills in the ones that were missing (it only fills
+  blanks, and changes no name). Top Talkers also takes a client's DHCP hostname from whichever
+  device learned it, usually the router.</li>
+</ul>
 <h2 id="114">1.1.4<a class="headerlink" href="#114" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Traffic: a router's own internet traffic is left out behind an ISP modem.</strong> A router whose
