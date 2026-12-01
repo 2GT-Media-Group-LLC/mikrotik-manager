@@ -28,13 +28,23 @@ export interface PeerRow {
   polled_ago_sec: number;
 }
 
-/** The peers past the threshold, with how long ago their last handshake was. */
+/**
+ * The peers past the threshold, with how long ago their last handshake was.
+ *
+ * Judged by the handshake's age when it was polled, not that age plus the
+ * time since: handshakes are read with the slow poll, and a working tunnel
+ * re-handshakes every two minutes in between, which the poll doesn't see. So
+ * with a 15-minute slow poll and a 5-minute threshold, a healthy tunnel was
+ * reported stale ten minutes after every poll (Discussion #507). A peer
+ * already stale when polled has had no handshake the manager knows of since,
+ * so its age is given as of now.
+ */
 export function stalePeers(rows: PeerRow[], thresholdMin: number): (PeerRow & { age_sec: number })[] {
   const limit = Math.max(1, thresholdMin) * 60;
   return rows
     .filter((r) => !r.disabled && !r.interface_disabled && r.last_handshake_sec !== null)
-    .map((r) => ({ ...r, age_sec: (r.last_handshake_sec as number) + Math.max(0, r.polled_ago_sec) }))
-    .filter((r) => r.age_sec > limit);
+    .filter((r) => (r.last_handshake_sec as number) > limit)
+    .map((r) => ({ ...r, age_sec: (r.last_handshake_sec as number) + Math.max(0, r.polled_ago_sec) }));
 }
 
 export function peerLabel(r: Pick<PeerRow, 'name' | 'endpoint' | 'public_key'>): string {
