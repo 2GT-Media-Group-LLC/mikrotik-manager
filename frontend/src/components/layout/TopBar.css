@@ -1,0 +1,78 @@
+.topbar {
+  --topbar-padding: 1rem;
+  --account-menu-top: 53px;
+  padding-inline: var(--topbar-padding);
+}
+
+.topbar input:placeholder-shown {
+  padding-inline-end: 0.5rem;
+}
+
+.topbar-utility {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.5rem;
+  color: var(--ink-3);
+}
+
+.topbar-utility:hover {
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.topbar-account-trigger::-webkit-details-marker {
+  display: none;
+}
+
+:is(.topbar-account-trigger:has(+ :popover-open), .topbar details[open] > .topbar-account-trigger) {
+  background: var(--surface-3);
+}
+
+.topbar-utility:focus-visible,
+.topbar-account-trigger:focus-visible,
+.topbar-account-menu :is(a, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.topbar-account-menu {
+  width: 10.5rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.topbar-account-menu[popover] {
+  inset: auto;
+  inset-block-start: var(--account-menu-top);
+  inset-inline-end: var(--topbar-padding);
+  margin: 0;
+}
+
+@media (min-width: 640px) {
+  .topbar {
+    --topbar-padding: 22px;
+    --account-menu-top: 49px;
+  }
+
+  .topbar-utility {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .topbar input:placeholder-shown {
+    padding-inline-end: 2rem;
+  }
+}
+
+@supports (position-area: block-end) {
+  .topbar-account-menu[popover] {
+    inset: auto;
+    position-area: block-end span-inline-start;
+    justify-self: end;
+    margin-block-start: 0.25rem;
+  }
+}
