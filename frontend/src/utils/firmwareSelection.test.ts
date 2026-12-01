@@ -31,4 +31,13 @@ describe('firmware visible selection', () => {
     expect([...defaultFirmwareWaves(selectVisible('office', 'routeros').map(d => d.id))]).toEqual([[2, 1]]);
     expect(defaultFirmwareWaves([]).size).toBe(0);
   });
+
+  it('filters devices by their site name', () => {
+    const withSite = [{ ...devices[0], site_id: 7 }, { ...devices[1], site_id: 8 }];
+    const visible = filterFirmwareDevices(withSite, true, () => false, 'south office', new Map([
+      [7, 'North'],
+      [8, 'South Office'],
+    ]));
+    expect(visible.map(d => d.id)).toEqual([2]);
+  });
 });

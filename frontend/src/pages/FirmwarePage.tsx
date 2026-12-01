@@ -18,15 +18,17 @@ import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
 import { matchesDeviceQuery } from '../utils/devicePicker';
 
 type FirmwareFilterDevice = Pick<FirmwareDeviceRow,
-  'id' | 'name' | 'model' | 'ros_version' | 'latest_ros_version' | 'mirror_version'
+  'id' | 'name' | 'site_id' | 'model' | 'ros_version' | 'latest_ros_version' | 'mirror_version'
   | 'firmware_version' | 'upgrade_firmware_version'> & { tags?: { name: string }[] };
 
 export function filterFirmwareDevices<T extends FirmwareFilterDevice>(
   devices: T[], showCurrent: boolean, isCurrent: (device: T) => boolean, search: string,
+  siteNames: ReadonlyMap<number, string> = new Map(),
 ): T[] {
   return devices.filter(d => (showCurrent || !isCurrent(d)) && matchesDeviceQuery({
     id: d.id,
     name: d.name,
+    site_name: d.site_id == null ? null : siteNames.get(d.site_id),
     model: d.model,
     search_terms: [
       d.ros_version, d.latest_ros_version, d.mirror_version, d.firmware_version,
@@ -117,7 +119,7 @@ export default function FirmwarePage() {
   };
   const currentCount = devices.filter(isCurrent).length;
   const filterQuery = deviceFilter.trim().toLowerCase();
-  const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter);
+  const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter, siteName);
   const tableGroups = useMemo(() => {
     const bySite = new Map<number | null, typeof tableDevices>();
     for (const device of tableDevices) {
