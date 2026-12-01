@@ -3,6 +3,10 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.5
+
+- **Clients keep their names everywhere**, the same fix as 1.1.5 below.
+
 ## 1.2.0-beta.4
 
 - **Traffic: a router's own internet traffic is left out behind an ISP modem**, the same fix as
@@ -130,6 +134,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.5
+
+- **Clients keep their names everywhere.** MTM keeps a client once for each device that sees it,
+  and a rename only reached the devices that had seen the client by then. A switch or access
+  point that saw it later had no name for it, so Top Talkers, on the Dashboard and the Traffic
+  page, and a device's client list could show the vendor where the client's own page had your
+  name. A device that sees a client for the first time now uses the custom name and category
+  it already has in that site, and updating fills in the ones that were missing (it only fills
+  blanks, and changes no name). Top Talkers also takes a client's DHCP hostname from whichever
+  device learned it, usually the router.
 
 ## 1.1.4
 
