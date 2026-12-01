@@ -3,6 +3,25 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.6
+
+- **Top bar: an account menu.** Your username opens **My Account** (password and two-factor)
+  and **Sign out**, with the theme switch and Docs beside it, and the search box fits a narrow
+  phone. From [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#548](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/548)).
+- **Config History: download a snapshot** as an `.rsc` file, from the icon in its row. A
+  snapshot holding passwords and keys is for admins only, as on the Backups page. From
+  [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#551](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/551)).
+- **Spanning Tree card: no warning for standalone bridges.** A bridge alone in its tree with no
+  port leading to another managed device, such as a router-mode device's LAN with management
+  on a port outside the bridge, is listed under **Standalone** and no longer raises the
+  separate-trees or lowest-MAC warnings. Trees are counted per site, so two sites in view no
+  longer raise it either. Thanks to [@Chillwifi-dev](https://github.com/Chillwifi-dev)
+  ([Discussion #507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507)).
+- Top Talkers without NetFlow, the WireGuard stale alert and the DHCP confirmations: the same
+  fixes as 1.1.6 below.
+
 ## 1.2.0-beta.5
 
 - **Clients keep their names everywhere**, the same fix as 1.1.5 below.
@@ -134,6 +153,26 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.6
+
+- **Top Talkers name clients without NetFlow too.** With no NetFlow data, the Dashboard's Top
+  Talkers card uses the devices' own per-client counters, and that list sent no custom name or
+  vendor and only the hostname of the access point's row, which has none, so it showed MAC
+  addresses. It now names clients as the NetFlow list does: your custom name, then the DHCP
+  hostname from whichever device learned it, then the vendor. A client is listed once.
+- **No more stale WireGuard alerts on working tunnels.** The **WireGuard peer stale** alert
+  added the time since the last slow poll to the handshake's age, as if no handshake had
+  happened since. A working tunnel re-handshakes every two minutes, so with a threshold shorter
+  than the slow poll, healthy tunnels were reported stale between polls. It now goes by the
+  handshake's age when polled. Thanks to [@Chillwifi-dev](https://github.com/Chillwifi-dev)
+  ([Discussion #507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507)).
+- **DHCP: deleting a lease or disabling a server asks first.** Deleting a static lease (IPv4) or
+  binding (IPv6) now asks, naming the address and MAC or DUID, and so does disabling a DHCP
+  server, as deleting a server or pool already did. From
+  [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#552](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/552),
+  [#556](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/556)).
 
 ## 1.1.5
 
