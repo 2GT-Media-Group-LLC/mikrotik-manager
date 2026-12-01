@@ -7,6 +7,26 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.6
+
+- **Top Talkers name clients without NetFlow too.** With no NetFlow data, the Dashboard's Top
+  Talkers card uses the devices' own per-client counters, and that list sent no custom name or
+  vendor and only the hostname of the access point's row, which has none, so it showed MAC
+  addresses. It now names clients as the NetFlow list does: your custom name, then the DHCP
+  hostname from whichever device learned it, then the vendor. A client is listed once.
+- **No more stale WireGuard alerts on working tunnels.** The **WireGuard peer stale** alert
+  added the time since the last slow poll to the handshake's age, as if no handshake had
+  happened since. A working tunnel re-handshakes every two minutes, so with a threshold shorter
+  than the slow poll, healthy tunnels were reported stale between polls. It now goes by the
+  handshake's age when polled. Thanks to [@Chillwifi-dev](https://github.com/Chillwifi-dev)
+  ([Discussion #507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507)).
+- **DHCP: deleting a lease or disabling a server asks first.** Deleting a static lease (IPv4) or
+  binding (IPv6) now asks, naming the address and MAC or DUID, and so does disabling a DHCP
+  server, as deleting a server or pool already did. From
+  [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#552](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/552),
+  [#556](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/556)).
+
 ## 1.1.5
 
 - **Clients keep their names everywhere.** MTM keeps a client once for each device that sees it,
