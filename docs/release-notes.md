@@ -7,6 +7,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.3
+
+- **Security: Engine.IO denial of service**
+  ([GHSA-v775-f652-7rv6](https://github.com/advisories/GHSA-v775-f652-7rv6), high). The live
+  updates run over Socket.IO, and a malformed connection upgrade, dropped at the right moment,
+  could crash the backend. Someone who can reach the web interface may be able to send one
+  without signing in. The backend restarts on its own, but polling and the web interface stop
+  until it does. engine.io is now 6.6.13.
+- cross-spawn is now 7.1.2
+  ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). That advisory
+  is for Windows only, and the manager runs on Linux, so it didn't affect you; it's updated so the
+  dependency checks stay clean.
+
 ## 1.1.2
 
 - **Bulk Commands: All selects only what the search shows.** With a search typed in the device
