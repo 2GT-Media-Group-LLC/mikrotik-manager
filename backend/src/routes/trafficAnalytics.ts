@@ -126,13 +126,20 @@ async function withClientNames<T extends { mac: string }>(req: Request, rows: T[
   const names = new Map<string, ClientNames>();
   if (realMacs.length > 0) {
     // Names come from the clients in view, never another site's record of a MAC.
+    // Each from any of the client's rows, not only the latest one: there is a
+    // row per device that sees it, and only the router's has the DHCP hostname
+    // (or, before 1.1.5, a row a device started after a rename had no custom
+    // name), so Top Talkers showed the vendor where the client page had a name.
     const sites = siteList(activeSite(req));
+    const pick = (col: string) =>
+      `(array_agg(c.${col} ORDER BY c.active DESC, c.last_seen DESC NULLS LAST) FILTER (WHERE COALESCE(c.${col}, '') <> ''))[1] AS ${col}`;
     const found = await query<ClientNames & { mac_address: string }>(
-      `SELECT DISTINCT ON (LOWER(c.mac_address)) c.mac_address, c.hostname, c.custom_name, c.vendor, c.ip_address
+      `SELECT LOWER(c.mac_address) AS mac_address,
+              ${pick('custom_name')}, ${pick('hostname')}, ${pick('vendor')}, ${pick('ip_address')}
        FROM clients c
        ${sites ? 'JOIN devices d ON d.id = c.device_id AND d.site_id = ANY($2::int[])' : ''}
        WHERE LOWER(c.mac_address) = ANY($1)
-       ORDER BY LOWER(c.mac_address), c.last_seen DESC NULLS LAST`,
+       GROUP BY LOWER(c.mac_address)`,
       sites ? [realMacs, sites] : [realMacs]
     );
     for (const row of found) names.set(row.mac_address.toLowerCase(), row);
