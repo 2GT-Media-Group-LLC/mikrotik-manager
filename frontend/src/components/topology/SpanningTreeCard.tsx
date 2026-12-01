@@ -111,8 +111,7 @@ export default function SpanningTreeCard({ devices, bridges, domains, canWrite, 
           Spanning Tree <span className="font-normal text-gray-400">· {trees.length} tree{trees.length === 1 ? '' : 's'}</span>
         </h3>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-          The lowest priority wins root. Give the core the lowest (0x1000), distribution next (0x2000 to 0x4000),
-          leave access switches at 0x8000 and set access points to 0xF000.
+          The lowest priority becomes the root. Suggested priorities are core 0x1000, distribution 0x2000–0x4000, access switches 0x8000, and access points 0xF000.
         </p>
       </div>
       {(warnings.length > 0 || note) && (

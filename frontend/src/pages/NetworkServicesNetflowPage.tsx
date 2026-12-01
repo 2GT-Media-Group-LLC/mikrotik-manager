@@ -168,7 +168,7 @@ export default function NetworkServicesNetflowPage() {
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">NetFlow</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400">
-            Per-client traffic analytics via NetFlow/IPFIX export — view results on the{' '}
+            Collect NetFlow and IPFIX exports. View per-client usage on the{' '}
             <Link to="/traffic" className="text-blue-600 dark:text-blue-400 hover:underline">Traffic</Link> page
           </p>
         </div>
@@ -239,11 +239,9 @@ export default function NetworkServicesNetflowPage() {
               <Toggle checked={acceptUnknown} onChange={(v) => { void handleAcceptUnknown(v); }} disabled={saving} />
               <div>
                 <div className="text-sm font-medium text-gray-700 dark:text-slate-200">Accept flows from unidentified exporters</div>
-                <p className="text-xs text-gray-400 dark:text-slate-500">
-                  Only turn this on if NAT sits between your routers and this server, so their flows arrive from a
-                  gateway address instead of the router&apos;s own (common with Docker Desktop). NetFlow has no
-                  authentication, so this lets any device on your network send traffic figures. Public addresses are
-                  always refused. Clients are matched only where their address belongs to one site.
+                <p className="max-w-prose text-xs text-gray-600 dark:text-slate-300">
+                  Enable only if NAT between your routers and the collector hides the exporters&apos; source IPs.
+                  This accepts unauthenticated exports from unknown local addresses.
                 </p>
               </div>
             </div>
@@ -254,11 +252,9 @@ export default function NetworkServicesNetflowPage() {
               <Toggle checked={sessionsUnidentified} onChange={(v) => { void handleSessionsUnidentified(v); }} disabled={saving} />
               <div>
                 <div className="text-sm font-medium text-gray-700 dark:text-slate-200">Keep sessions from unidentified exporters</div>
-                <p className="text-xs text-gray-400 dark:text-slate-500">
-                  Behind NAT, a router is usually still recognised by when it booted, and then its own Sessions switch
-                  below applies. This keeps <Link to="/sessions" className="text-blue-600 dark:text-blue-400 hover:underline">sessions</Link>{' '}
-                  from the ones that can&apos;t be told apart (two that booted together). They show under their source
-                  address, and only with all sites selected.
+                <p className="max-w-prose text-xs text-gray-600 dark:text-slate-300">
+                  Save <Link to="/sessions" className="text-blue-600 dark:text-blue-400 hover:underline">sessions</Link> by source address if the collector cannot identify the router.
+                  These sessions appear in All Sites. Identified routers use their own Sessions setting.
                 </p>
               </div>
             </div>
@@ -285,12 +281,12 @@ export default function NetworkServicesNetflowPage() {
           {unidentified.length > 0 && (
             <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-700 dark:text-amber-400">
               <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <div>
-                Receiving flows from unidentified source{unidentified.length > 1 ? 's' : ''}{' '}
-                <span className="font-mono">{unidentified.map(e => e.deviceName.replace(/^(?:Unidentified|Shared address) \((.+)\)$/, '$1')).join(', ')}</span>.
-                This usually means NAT sits between your routers and the collector, or devices in different
-                sites share an address. Flows are still processed, but can&apos;t be tied to one exporting device,
-                so clients are matched only where their address belongs to a single site.
+              <div className="space-y-1">
+                <p>
+                  Unidentified NetFlow source{unidentified.length > 1 ? 's' : ''}{' '}
+                  <span className="font-mono">{unidentified.map(e => e.deviceName.replace(/^(?:Unidentified|Shared address) \((.+)\)$/, '$1')).join(', ')}</span>.
+                </p>
+                <p>Check for NAT or addresses shared across sites. The collector processes these flows and matches clients with IP addresses unique to one site.</p>
               </div>
             </div>
           )}

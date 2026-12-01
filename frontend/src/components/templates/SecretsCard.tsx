@@ -33,10 +33,11 @@ export default function SecretsCard() {
       <div>
         <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2"><KeyRound className="w-4 h-4 text-amber-500" /> Secrets</h2>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-          For a password in a command, such as creating a dedicated user for the manager. Write{' '}
-          <code className="font-mono">{'{{secret:name}}'}</code> in a template or bulk command and the value is filled in on the
-          server when it runs. It never shows: not in the command, its history, its output or the logs. Only fleet admins can
-          run commands that use secrets.
+          Reference a saved secret with <code className="font-mono">{'{{secret:name}}'}</code> in a template or bulk command.
+          Commands that use secrets require fleet admin access.
+        </p>
+        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+          The server inserts the value at execution. The value stays hidden in commands, history, output, and logs.
         </p>
       </div>
       {secrets.length > 0 && (

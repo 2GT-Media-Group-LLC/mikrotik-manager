@@ -12,7 +12,7 @@ export default function LoadError({ what, error, className = '' }: { what: strin
     <div className={`flex items-start gap-2 p-4 text-sm text-amber-700 dark:text-amber-400 ${className}`}>
       <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
       <span>
-        Couldn&apos;t load {what}, so this isn&apos;t showing the real state.
+        Could not load {what}. Retry to get the current state.
         {detail ? <span className="text-amber-600/80 dark:text-amber-500/80"> ({detail})</span> : null}
       </span>
     </div>

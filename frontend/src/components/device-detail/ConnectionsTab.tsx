@@ -141,11 +141,10 @@ export default function ConnectionsTab({ deviceId }: { deviceId: number }) {
           </table>
         </div>
       )}
-      <p className="text-xs text-gray-400">
-        Live from the device&apos;s connection tracking table. Only the first {limit.toLocaleString()} connections are read, so a busy
-        router isn&apos;t asked for its whole table; the protocol filter is applied by the router, the text filter and sorting to the rows shown.
-        {auto ? ' Refreshing every 30 seconds.' : ' Refresh to update, or turn on auto-refresh (every 30 seconds).'}
-      </p>
+      <div className="space-y-1 text-xs text-gray-500 dark:text-slate-400">
+        <p>The router filters by protocol and returns up to {limit.toLocaleString()} live connections. Text search and sorting apply to those results.</p>
+        <p>{auto ? 'Refreshing every 30 seconds.' : 'Refresh manually or enable auto-refresh every 30 seconds.'}</p>
+      </div>
     </div>
   );
 }

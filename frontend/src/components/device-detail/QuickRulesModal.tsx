@@ -204,7 +204,7 @@ export default function QuickRulesModal({ deviceId, deviceName, family, initial,
                     const svc = plan?.services.find((s) => s.name === name);
                     return (
                       <label key={name} className={clsx('flex items-center gap-1.5 text-sm', (!svc || svc.disabled) && 'opacity-50')}
-                        title={!svc ? 'Not on this device' : svc.disabled ? 'Turned off on this device, so not restricted' : `Port ${svc.port}`}>
+                        title={!svc ? 'Not on this device' : svc.disabled ? 'Restriction inactive on this device' : `Port ${svc.port}`}>
                         <input type="checkbox" checked={services.includes(name)}
                           onChange={(e) => setServices(e.target.checked ? [...services, name] : services.filter((x) => x !== name))} />
                         {name}{svc && !svc.disabled ? <span className="text-xs text-gray-400">:{svc.port}</span> : ''}
@@ -272,8 +272,8 @@ export default function QuickRulesModal({ deviceId, deviceName, family, initial,
             )}
           </div>
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Accepts and the invalid drop go to the top so they work whatever else is there; the catch-all drops go to the end so your
-            existing accepts keep working. Change Guard checks the whole preset against the manager&apos;s own connection first.
+            The preset adds accept and invalid-drop rules first and catch-all drop rules last.
+            Change Guard checks the preset for loss of management access.
           </p>
           <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={apply.isPending} />
           {done && <p className="text-sm text-green-700 dark:text-green-400 flex items-center gap-1.5"><Check className="w-4 h-4" />{done}</p>}

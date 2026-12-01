@@ -39,7 +39,7 @@ function PortChoice({ view, value, onChange, proxyActive = true, intro }: { view
     <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 space-y-2 text-sm">
       <p className="flex gap-2 text-amber-800 dark:text-amber-300">
         <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-        <span>{intro ?? `WebFig over HTTPS (www-ssl) also uses port ${view.service.port}, so once this rule is on, one of them couldn't listen. Choose which moves:`}</span>
+        <span>{intro ?? `WebFig HTTPS (www-ssl) and the reverse proxy both use port ${view.service.port}. Select a service to move to a different port.`}</span>
       </p>
       <label className="flex items-center gap-2">
         <input type="radio" checked={value.service === 'www-ssl'} onChange={() => onChange({ ...value, service: 'www-ssl' })} />
@@ -136,8 +136,7 @@ function RuleModal({ deviceId, existing, onClose }: { deviceId: number; existing
         <>
           <div className="p-5 space-y-4">
             <p className="text-xs text-gray-500 dark:text-slate-400">
-              HTTPS for this host name is answered by the router and passed to the web server over plain HTTP.
-              Point the name&apos;s DNS at the router.
+              The router accepts HTTPS and forwards requests to the web server over unencrypted HTTP. Set the hostname to resolve to the router.
             </p>
             <div>
               <label className={label}>Host name *</label>
@@ -176,31 +175,30 @@ function RuleModal({ deviceId, existing, onClose }: { deviceId: number; existing
               </select>
               {fieldError(errors.certificate)}
               {f.certificate === ISSUE_FROM_CA && (
-                <p className="mt-0.5 text-xs text-gray-500">Browsers trust it once the CA certificate is installed on them (Download CA certificate on the PKI tab).</p>
+                <p className="mt-0.5 text-xs text-gray-500">Download the CA certificate from PKI and add it to the browser’s trusted certificates.</p>
               )}
               {acmeOn && (
                 <div className="mt-2 p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 text-xs text-blue-900 dark:text-blue-200 space-y-1.5">
                   <p>The router asks Let&apos;s Encrypt for the certificate and renews it itself. For that to work:</p>
                   <ul className="list-disc ml-4 space-y-0.5">
-                    <li>{normalizeSni(f.sni) || 'The name'} must point at this router&apos;s public address in public DNS.</li>
+                    <li>{normalizeSni(f.sni) || 'The name'} must resolve to the router&apos;s public IP address.</li>
                     <li>TCP port 80 must reach the router from the internet (a firewall rule or port forward), at least while it&apos;s issued and renewed.</li>
                   </ul>
                   {dnsName && dnsHint && (
                     <p className={dnsHint.addresses.length ? '' : 'text-amber-700 dark:text-amber-300'}>
                       {dnsHint.addresses.length
                         ? <>From the manager, {dnsName} resolves to {dnsHint.addresses.join(', ')}. Check that&apos;s the router&apos;s public address.</>
-                        : <>From the manager, {dnsName} doesn&apos;t resolve{dnsHint.error ? ` (${dnsHint.error})` : ''}, so Let&apos;s Encrypt probably can&apos;t find it either.</>}
+                        : <>DNS lookup failed for {dnsName}{dnsHint.error ? ` (${dnsHint.error})` : ''}. Check public DNS before requesting the certificate.</>}
                     </p>
                   )}
                   <label className="flex items-start gap-2 pt-1">
                     <input type="checkbox" className="mt-0.5" checked={staging} onChange={(e) => setStaging(e.target.checked)} />
-                    <span><b>Test with the staging server first.</b> It has no rate limits, but browsers don&apos;t trust what it issues.
-                      Once it works, edit the rule and untick this to get the real certificate.</span>
+                    <span><b>Use the staging server.</b> Browsers do not trust staging certificates. Clear this setting after a successful test to request a production certificate.</span>
                   </label>
                 </div>
               )}
               {f.certificate === 'none' && !view.service.certificate && (
-                <p className="mt-0.5 text-xs text-amber-600">The service has no certificate either, so HTTPS for this name would fail.</p>
+                <p className="mt-0.5 text-xs text-amber-600">HTTPS for this hostname requires a certificate on the rule or service.</p>
               )}
               {!view.ca_ready && isAdmin && <p className="mt-0.5 text-xs text-gray-500">Set up the manager&apos;s CA on the PKI tab to issue certificates from here.</p>}
             </div>
@@ -221,7 +219,7 @@ function RuleModal({ deviceId, existing, onClose }: { deviceId: number; existing
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Enabled</label>
             {needsFix && <PortChoice view={view} value={fix} onChange={setFix} />}
-            {view.service.disabled && <p className="text-xs text-amber-600">The reverse-proxy service is disabled on this device, so rules won&apos;t answer until it&apos;s enabled under IP Services.</p>}
+            {view.service.disabled && <p className="text-xs text-amber-600">Enable the reverse-proxy service in IP Services to activate its rules.</p>}
             {steps.length > 0 && <ul className="text-xs text-gray-500 list-disc ml-4">{steps.map((s, i) => <li key={i}>{s}</li>)}</ul>}
           </div>
           <div className="px-5 pb-4 flex items-center gap-3 flex-wrap">
@@ -346,8 +344,8 @@ function DeviceCard({ d, onNote }: { d: ProxyFleetDevice; onNote: (n: { ok: bool
         {d.clash && d.rules.some((r) => !r.disabled) && (
           <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-            <span className="flex-1">WebFig HTTPS and the reverse proxy both use port {svc?.port}, so one of them isn&apos;t listening.</span>
-            {canWrite && <button onClick={() => setMoving(true)} className="text-xs underline">Fix it</button>}
+            <span className="flex-1">WebFig HTTPS and the reverse proxy both use port {svc?.port}. One service cannot listen.</span>
+            {canWrite && <button onClick={() => setMoving(true)} className="text-xs underline">Resolve port conflict</button>}
           </div>
         )}
         {d.rules.length === 0 ? (
@@ -493,8 +491,7 @@ export default function ReverseProxyTab() {
       )}
       <div className="flex items-start justify-between gap-4">
         <p className="text-sm text-gray-500 dark:text-slate-400">
-          A router answers HTTPS for a host name and passes it to a web server behind it, so several servers can share one address
-          on port 443 without a NAT rule each. Needs RouterOS 7.22 or later. Refreshed with each slow poll.
+          Route HTTPS requests by hostname to multiple servers on one address and port 443. Requires RouterOS 7.22 or later.
         </p>
         <button onClick={() => void refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2 text-sm flex-shrink-0">
           <RefreshCw className={clsx('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Refresh

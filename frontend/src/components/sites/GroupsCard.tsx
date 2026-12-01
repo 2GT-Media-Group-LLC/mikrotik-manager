@@ -75,8 +75,7 @@ export default function GroupsCard({ sites, canManage, onOpen }: {
       </div>
       {groups.length === 0 && editing == null && (
         <p className="px-4 py-3 text-sm" style={{ color: 'var(--ink-3)' }}>
-          A group is a set of sites belonging to one customer. Choose it in the site switcher to see just that customer, and give
-          people access to it under Users &amp; Roles.
+          Group sites by customer. Select the group in the site switcher. Grant group access in Users &amp; Roles.
         </p>
       )}
       {error && <p className="px-4 pt-3 text-sm text-red-600 dark:text-red-400">{error}</p>}

@@ -171,7 +171,7 @@ export default function CertificateList({
                       // worth distinguishing at a glance.
                       <span
                         className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300"
-                        title="Certificate authority — its expiry invalidates everything it signed"
+                        title="An expired CA can cause certificate validation to fail"
                       >
                         CA
                       </span>
@@ -184,7 +184,7 @@ export default function CertificateList({
                       // but still rendered, so say why it does not count.
                       <span
                         className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300"
-                        title="Withdrawn by its issuing CA — no longer usable regardless of its expiry date"
+                        title="The issuing CA revoked this certificate. It is invalid."
                       >
                         REVOKED
                       </span>

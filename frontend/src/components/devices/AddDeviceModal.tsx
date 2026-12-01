@@ -162,7 +162,7 @@ export default function AddDeviceModal({
       return;
     }
     if (site.newSite != null && !site.newSite.trim()) {
-      setError('Name the new site, or choose an existing one');
+      setError('Enter a site name or choose an existing site.');
       return;
     }
     if (!selectedPreset && (!form.api_username || !form.api_password)) {
@@ -302,10 +302,9 @@ export default function AddDeviceModal({
             <label className="flex items-start gap-2 mb-3 p-2.5 rounded-lg border border-gray-200 dark:border-slate-700 cursor-pointer">
               <input type="checkbox" className="mt-0.5 w-4 h-4 rounded" checked={sshOnly} onChange={(e) => setSshOnly(e.target.checked)} />
               <span className="text-sm text-gray-700 dark:text-slate-200">
-                The API isn&apos;t enabled on this device yet
+                Add over SSH
                 <span className="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                  Adds it over SSH. Bulk commands, templates, the terminal and backups work straight away, so you can
-                  turn on api-ssl; the manager switches to the API by itself once it answers.
+                  SSH supports bulk commands, templates, terminal access, and backups. The connection switches to the API after a successful sign-in test.
                 </span>
               </span>
             </label>
@@ -318,7 +317,7 @@ export default function AddDeviceModal({
                   value={presetId ?? ''}
                   onChange={(e) => setPresetId(e.target.value ? parseInt(e.target.value, 10) : null)}
                 >
-                  <option value="">— Enter credentials manually —</option>
+                  <option value="">Enter credentials manually</option>
                   {presets.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.api_username}
@@ -483,14 +482,15 @@ export default function AddDeviceModal({
               onChange={(e) => setForceAdd(e.target.checked)}
             />
             <span className="text-sm text-gray-700 dark:text-slate-200">
-              Force add without checking connectivity
+              Add without testing the connection
               <span className="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                Adds the device with an unknown status. Its first poll will check {sshOnly ? 'SSH' : 'the API'}.
-                If its serial matches a device in this site, the new record is removed when that device is online,
-                or merged into it when it is not online.
+                Status stays unknown until the first {sshOnly ? 'SSH' : 'API'} poll.
               </span>
             </span>
           </label>
+          <p className="text-xs text-gray-500 dark:text-slate-400">
+            A matching serial in this site triggers a merge for offline devices. For online devices, the new record is discarded.
+          </p>
 
           <div>
             <label className="label">Notes (optional)</label>

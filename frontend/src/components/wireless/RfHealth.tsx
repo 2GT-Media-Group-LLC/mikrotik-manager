@@ -174,9 +174,9 @@ export function ChannelMap({ deviceId }: { deviceId?: number }) {
 
           <p className="mt-2 text-[11px] text-gray-500 dark:text-slate-400">
             {partial > 0
-              ? `${partial} radio${partial !== 1 ? 's' : ''} overlap the edge of a neighbour's channel — the carriers collide rather than taking turns, which costs more than sharing a channel outright.`
+              ? `${partial} radio${partial !== 1 ? 's' : ''} partially overlap a neighbouring channel. Partial overlap can cause more interference than sharing a channel.`
               : coChannel > 0
-                ? `${coChannel} radio${coChannel !== 1 ? 's' : ''} share a channel exactly. They hear each other and take turns, so this is airtime cost rather than interference.`
+                ? `${coChannel} radio${coChannel !== 1 ? 's' : ''} share a channel. They take turns transmitting, which reduces available airtime.`
                 : 'No overlapping carriers. Radios either sit clear of each other or share a channel cleanly.'}
           </p>
         </>
@@ -233,7 +233,7 @@ export function RssiDensity({ deviceId }: { deviceId?: number }) {
           {needsImprovement && (
             <div className="flex items-start gap-2 mb-3 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-lg px-3 py-2">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-              <span>AP deployment density may need improvement — {weak} of {signals.length} clients are connecting below −75 dBm, which suggests coverage gaps.</span>
+              <span>{weak} of {signals.length} clients connect below −75 dBm. Check access point coverage.</span>
             </div>
           )}
 
@@ -331,10 +331,8 @@ export function TxRetries({ deviceId }: { deviceId?: number }) {
 
       {radios.length === 0 ? (
         <div className="py-6 text-center text-sm text-gray-400 dark:text-slate-500">
-          No TX-retry data. It comes from per-client CCQ, which only a legacy
-          <span className="font-mono"> wireless</span> radio reports, in its own registration table.
-          Wi-Fi 6/7 (<span className="font-mono">wifi</span>) radios don&apos;t report it, and neither do legacy
-          radios managed by CAPsMAN: their clients show on the controller, which has no CCQ.
+          <p>No TX retry data. This metric uses per-client CCQ from the legacy wireless registration table.</p>
+          <p>Wi-Fi 6/7 radios and legacy CAPsMAN radios do not provide this data.</p>
         </div>
       ) : (
         <>

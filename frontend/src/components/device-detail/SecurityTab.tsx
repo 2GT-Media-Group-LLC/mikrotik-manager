@@ -216,8 +216,8 @@ export default function SecurityTab({ deviceId, deviceName, onQuickRules }: {
                 <div className="flex items-center gap-2 text-green-600 dark:text-green-400 text-sm font-medium">
                   <ShieldCheck className="w-4 h-4" />
                   {muted > 0
-                    ? `No issues found — ${muted} muted finding${muted !== 1 ? 's' : ''} excluded.`
-                    : 'No issues found — this device passes all baseline checks.'}
+                    ? `No active findings. ${muted} muted finding${muted !== 1 ? 's' : ''} excluded.`
+                    : 'This device passes all baseline checks.'}
                 </div>
               ) : (
                 <div className="flex items-center gap-2 text-gray-600 dark:text-slate-300 text-sm"><ShieldAlert className="w-4 h-4 text-amber-500" /> {activeCount} issue{activeCount !== 1 ? 's' : ''} found{muted > 0 ? `, ${muted} muted` : ''}. Review and remediate below.</div>
@@ -453,9 +453,8 @@ export default function SecurityTab({ deviceId, deviceName, onQuickRules }: {
               Mute this check on every device?
             </h3>
             <p className="text-sm text-gray-600 dark:text-slate-300">
-              <span className="font-medium">{fleetMute.title}</span> will stop counting toward the security score on
-              <span className="font-medium"> all devices</span>. This only hides the finding in the manager;
-              it does not change any device configuration. You can unmute it later.
+              Muting <strong>{fleetMute.title}</strong> hides the finding and excludes it from every device&apos;s security score.
+              Device configuration stays unchanged. You can unmute the check.
             </p>
             <div className="flex justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={() => setFleetMute(null)}>Cancel</button>

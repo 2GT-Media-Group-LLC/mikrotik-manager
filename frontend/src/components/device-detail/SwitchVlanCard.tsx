@@ -115,10 +115,13 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
         {busy && <RefreshCw className="w-3.5 h-3.5 animate-spin text-gray-400 ml-auto" />}
       </div>
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        This device&apos;s switch chip keeps VLANs in its own table (Switch, VLAN in WinBox) rather than with
-        bridge VLAN filtering, which on this chip moves switching to the CPU.
-        {canWrite && ' Every change here runs with Change Guard’s auto-revert required, since these settings can cut the device off: if it stops answering, it restores its previous configuration and restarts.'}
+        This switch chip uses its own VLAN table. Bridge VLAN filtering moves switching to the CPU.
       </p>
+      {canWrite && (
+        <p className="text-xs text-gray-500 dark:text-slate-400">
+          Changes require auto-revert. If the device loses access, Change Guard restores the previous configuration and restarts the device.
+        </p>
+      )}
 
       {note && (
         <div className={clsx('flex gap-2 p-2.5 rounded-lg border text-xs',
@@ -182,7 +185,7 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
                       onClick={() => { setNote(null); setAdding(null); setEditing({ id: v.id, ports: v.ports, disabled: v.disabled }); }}
                       className="p-1 text-gray-400 hover:text-blue-500"><Pencil className="w-3.5 h-3.5" /></button>
                     <button type="button" title="Remove" disabled={busy}
-                      onClick={() => { if (confirm(`Remove switch VLAN ${v.vlanId}? Change Guard's auto-revert covers it.`)) { setNote(null); remove.mutate(v.id); } }}
+                      onClick={() => { if (confirm(`Remove switch VLAN ${v.vlanId}? Change Guard can roll back this change.`)) { setNote(null); remove.mutate(v.id); } }}
                       className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </td>

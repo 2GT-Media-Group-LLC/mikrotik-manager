@@ -20,9 +20,7 @@ export default function FastTrackNote({ deviceId, compact = false }: { deviceId:
     <div className={`flex gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 ${compact ? 'p-2 text-[10px]' : 'p-2.5 text-xs'}`}>
       <AlertTriangle className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} flex-shrink-0 mt-0.5`} />
       <p>
-        This device FastTracks connections, and FastTracked traffic skips queues, so this limit
-        only applies to traffic that isn&apos;t FastTracked. To limit this target, exclude it from
-        FastTrack (for example, an accept rule above the FastTrack rule) or turn FastTrack off.
+        RouterOS bypasses queues for FastTrack traffic. To apply this queue limit, exclude the target from FastTrack or disable FastTrack.
       </p>
     </div>
   );

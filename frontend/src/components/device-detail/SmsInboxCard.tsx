@@ -47,7 +47,7 @@ export default function SmsInboxCard({ deviceId }: { deviceId: number }) {
           {error ? <p className="text-sm text-red-600 dark:text-red-400">{apiErrorMessage(error)}</p> : null}
           {data && data.receive_enabled === false && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              Receiving is off on this modem (<span className="font-mono">/tool sms set receive-enabled=yes</span>), so new messages stay on the SIM and don&apos;t show here.
+              New messages stay on the SIM while receiving is off. Enable receiving with <code>/tool sms set receive-enabled=yes</code>.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">

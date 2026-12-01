@@ -487,7 +487,7 @@ export default function NetworkServicesDiscoveryPage() {
           <div>
             <h2 className="font-semibold text-gray-900 dark:text-white">SNMP</h2>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              SNMP settings here cover routers and switches. Pick one of those tabs to configure it.
+              Select Routers or Switches to configure SNMP.
             </p>
           </div>
         </div>
@@ -502,9 +502,7 @@ export default function NetworkServicesDiscoveryPage() {
               Simple Network Management Protocol (SNMP)
             </h2>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-              Configure SNMP on any of your {scopeNoun(scope)}: choose devices from the list, or apply to all.
-              Only the fields you change are sent (they&apos;re highlighted); everything else stays as it is
-              on each device. The table below shows what each device has now.
+              Select devices to configure SNMP, or apply to all {scopeNoun(scope)}. Only highlighted changes are sent.
             </p>
           </div>
         </div>
@@ -560,9 +558,9 @@ export default function NetworkServicesDiscoveryPage() {
               ))}
             </div>
             <p className="text-xs text-gray-400 dark:text-slate-500 mt-1.5">
-              {shown.version === 'v1'  && 'SNMPv1 — community string, no encryption. Legacy use only.'}
-              {shown.version === 'v2c' && 'SNMPv2c — community string, supports 64-bit counters. Recommended for read-only monitoring.'}
-              {shown.version === 'v3'  && 'SNMPv3 — username-based with authentication and optional encryption. Most secure.'}
+              {shown.version === 'v1'  && 'SNMPv1 uses an unencrypted community string. Use for legacy devices.'}
+              {shown.version === 'v2c' && 'SNMPv2c uses a community string and supports 64-bit counters.'}
+              {shown.version === 'v3'  && 'SNMPv3 uses a username and supports authentication and encryption.'}
               {shown.version === undefined && differs('version') && 'The chosen devices use different versions. Pick one to set it on all of them.'}
             </p>
           </div>
@@ -595,8 +593,8 @@ export default function NetworkServicesDiscoveryPage() {
           {/* Contact and location used to be written verbatim to every device,
               and blank fields erased what each device already had (#164). */}
           <p className="text-[11.5px] text-gray-500 dark:text-slate-400 -mt-1">
-            Fields show what the chosen devices have now; only a field you change is sent, and a
-            field you clear is left as it is on each device. Variables are filled in per device: <span className="mono">{'{identity}'}</span>, <span className="mono">{'{name}'}</span>,{' '}
+            Clearing a field preserves its value on each device.
+            Per-device variables include <span className="mono">{'{identity}'}</span>, <span className="mono">{'{name}'}</span>,{' '}
             <span className="mono">{'{ip}'}</span>, <span className="mono">{'{model}'}</span>,{' '}
             <span className="mono">{'{serial}'}</span>, <span className="mono">{'{site}'}</span>,{' '}
             <span className="mono">{'{location}'}</span>.

@@ -101,8 +101,10 @@ export function LinkDot1xPanel({ serverId, serverName, onDone }: { serverId: num
   return (
     <div className="m-3 rounded-lg border border-gray-200 dark:border-slate-700 p-4 space-y-3 text-sm">
       <p className="text-gray-600 dark:text-slate-300">
-        Have a switch&apos;s 802.1X ask {serverName}. A new shared secret is set on both: {serverName} accepts the switch,
-        and the switch gets (or updates) a RADIUS server for 802.1X. Then turn 802.1X on for its ports on the switch&apos;s 802.1X tab.
+        Link the switch to {serverName} for 802.1X. Linking configures RADIUS and sets a shared secret on both devices.
+      </p>
+      <p className="text-gray-600 dark:text-slate-300">
+        Enable 802.1X on the switch ports after linking.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <label className="block">

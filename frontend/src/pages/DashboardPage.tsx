@@ -468,7 +468,7 @@ function SummaryView(props: Record<string, any>) {
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center text-[13px]" style={{ minHeight: 180, color: 'var(--ink-4)' }}>
-              No data yet — metrics appear after devices are polled
+              No metrics yet. Metrics require a completed device poll.
             </div>
           )}
         </div>
@@ -580,7 +580,7 @@ function SummaryView(props: Record<string, any>) {
                     className="grid items-center gap-[10px]"
                     style={{ gridTemplateColumns: '16px 1fr 70px', padding: '5px 0', cursor: isRealMac ? 'pointer' : 'default' }}
                     onClick={() => isRealMac && navigate(`/clients/${encodeURIComponent(c.mac_address)}`)}
-                    title={isRealMac ? `${c.mac_address} — open client` : undefined}
+                    title={isRealMac ? `${c.mac_address} (open client)` : undefined}
                   >
                     <span className="mono text-[10px] num-tab text-right" style={{ color: 'var(--ink-4)' }}>
                       {String(i + 1).padStart(2, '0')}
@@ -962,7 +962,7 @@ function OperationsView({
           <ArrowUpCircle className="w-[18px] h-[18px] flex-shrink-0" style={{ color: 'var(--info)' }} />
           <div className="flex-1 min-w-0">
             <div className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-              Platform update available — v{versionInfo.latest}
+              Platform update v{versionInfo.latest} available
             </div>
             <div className="text-[12px]" style={{ color: 'var(--ink-3)' }}>
               You&apos;re on v{versionInfo.current}. Run{' '}
@@ -995,7 +995,7 @@ function OperationsView({
               style={{ background: 'var(--warn)', color: 'var(--accent-fg)' }}
             >!
             </div>
-            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>Things to Handle</span>
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>Needs attention</span>
             <span className="mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
               {thingsToHandle.length} item{thingsToHandle.length !== 1 ? 's' : ''}
             </span>
@@ -1076,7 +1076,7 @@ function OperationsView({
           </div>
         {(insights?.dismissedCount ?? 0) > 0 && (
           <div className="px-5 py-2 text-[11.5px]" style={{ color: 'var(--ink-3)', borderTop: '1px solid var(--line-soft)' }}>
-            {insights!.dismissedCount} snoozed — they return automatically if still true.
+            {insights!.dismissedCount} snoozed. Active findings return after the snooze ends.
           </div>
         )}
       </div>
@@ -1299,7 +1299,7 @@ function OperationsView({
           <div className="card w-full max-w-sm" style={{ overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 px-5 py-[14px]" style={{ borderBottom: '1px solid var(--line)' }}>
               <Terminal className="w-4 h-4" style={{ color: 'var(--violet)' }} />
-              <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>Open Terminal — Pick a Device</span>
+              <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>Select a device for the terminal</span>
               <button onClick={() => setPickTerminal(false)} className="ml-auto" style={{ color: 'var(--ink-3)' }}>
                 <X className="w-4 h-4" />
               </button>

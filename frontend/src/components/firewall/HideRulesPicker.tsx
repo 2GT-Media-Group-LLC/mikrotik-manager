@@ -41,7 +41,7 @@ export default function HideRulesPicker({ choices, hidden, onChange, label, devi
     ...applies.filter((k) => !listed.has(k)).map((k) => {
       const cut = k.indexOf('|');
       const where = deviceId ? '' : ` · ${deviceName(Number(k.slice(0, cut))) ?? 'unknown device'}`;
-      return { key: k, text: `${k.slice(cut + 1)}${where} — none in this period` };
+      return { key: k, text: `${k.slice(cut + 1)}${where} (no matches in this period)` };
     }),
   ];
   const toggle = (key: string) =>

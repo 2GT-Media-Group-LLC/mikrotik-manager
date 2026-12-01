@@ -1,5 +1,6 @@
 import ConfigHealthCard from './ConfigHealthCard';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import SshKeyCard from './SshKeyCard';
 import IpAddressesCard from './IpAddressesCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +8,7 @@ import { RefreshCw, CheckCircle, AlertCircle, Server, ShieldCheck } from 'lucide
 import { devicesApi, certificatesApi } from '../../services/api';
 import type { Device } from '../../types';
 import { changedFields } from '../../utils/formDiff';
-import { useCanWrite } from '../../hooks/useCanWrite';
+import { useCanWrite, useIsFleetAdmin } from '../../hooks/useCanWrite';
 import CertificateList from '../CertificateList';
 import ListInput from '../common/ListInput';
 import { splitList } from '../../utils/ipPrefix';
@@ -21,6 +22,7 @@ interface Props {
 export default function SystemConfigTab({ deviceId, device }: Props) {
   const queryClient = useQueryClient();
   const canWrite = useCanWrite();
+  const isFleetAdmin = useIsFleetAdmin();
 
   // ─── System config (identity, NTP, DNS) ──────────────────────────────────
   const { data: sysConfig, isLoading: sysLoading } = useQuery({
@@ -323,7 +325,9 @@ export default function SystemConfigTab({ deviceId, device }: Props) {
           Collected on each slow poll.{' '}
           {certData && (certData.alertingEnabled
             ? `Alerting ${certData.warnDays} days before expiry.`
-            : 'Expiry alerting is off — enable "Certificate expiring soon" in Settings → Alerts.')}
+            : <>Expiry alerts are off.
+              {isFleetAdmin && <> Enable “Certificate expiring soon” in <Link to="/settings?tab=alerting" className="underline">Alerting settings</Link>.</>}
+            </>)}
         </p>
         {certLoading
           ? <p className="text-sm text-gray-400">Loading…</p>

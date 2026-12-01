@@ -376,8 +376,8 @@ export default function SitesPage() {
           </div>
           <p className="text-xs text-gray-400">
             {mapsEnabled
-              ? 'The address is geocoded so the site appears on the map above. To place it yourself, type its position or pick it on the map; that wins over the address.'
-              : 'Maps are disabled in Settings, so nothing is looked up. A position typed here is stored and used if maps are turned on.'}
+              ? 'The site address sets the map location. Enter coordinates or select a position on the map to override the address.'
+              : 'Maps and address lookup are off. Saved coordinates apply if maps are enabled.'}
           </p>
           <div className="flex gap-2">
             <button

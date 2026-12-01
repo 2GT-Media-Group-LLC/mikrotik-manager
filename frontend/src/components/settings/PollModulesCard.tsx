@@ -31,13 +31,13 @@ const MODULES: ModuleDef[] = [
     key: 'poll_neighbors_enabled',
     label: 'Neighbour discovery',
     cadence: 'every slow poll',
-    cost: 'Topology stops updating, and new devices are no longer discovered automatically.',
+    cost: 'Topology updates and automatic device discovery stop.',
   },
   {
     key: 'poll_logs_enabled',
     label: 'Device logs',
     cadence: 'its own 60s poll',
-    cost: 'No events, and nothing that reads them — log alerts and the events page go quiet. Skips the session entirely.',
+    cost: 'Device log polling stops, along with new events and alerts from those logs.',
   },
   {
     key: 'poll_certificates_enabled',
@@ -71,8 +71,7 @@ export default function PollModulesCard({ settings, onChange, saving }: Props) {
         <h3 className="font-semibold text-gray-900 dark:text-white">Collectors</h3>
       </div>
       <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-        What each poll gathers. Switching one off reduces traffic to every device on every
-        cycle — the lever that matters on a large fleet — at the cost of the feature it feeds.
+        Each collector requests specific data from devices. Disable a collector to reduce polling traffic and stop collecting that data.
       </p>
 
       <div className="space-y-3">
@@ -104,8 +103,7 @@ export default function PollModulesCard({ settings, onChange, saving }: Props) {
         <div className="flex items-start gap-2 text-[11.5px] rounded p-2.5 mt-4 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300">
           <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />
           <span>
-            Historical data already collected is kept, but stops being refreshed. Pages fed by a
-            disabled collector will show data that quietly ages rather than an empty state.
+            Existing data from disabled collectors remains available without updates.
           </span>
         </div>
       )}

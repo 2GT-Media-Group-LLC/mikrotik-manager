@@ -38,9 +38,10 @@ export default function EncryptionKeyCard() {
         <KeyRound className="w-4 h-4 text-blue-500" /> Encryption Key
       </h3>
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        Device passwords, credential presets, SSH keys, the SSO client secret and backups that contain secrets are
-        encrypted with this key. Keep a copy of it apart from your database backups: a database without its key
-        can&apos;t be decrypted.
+        This key protects device passwords, credential presets, SSH keys, the SSO client secret, and backups with secrets.
+      </p>
+      <p className="text-xs text-gray-500 dark:text-slate-400">
+        Store the key separately from database backups. Restoring encrypted data requires the matching key.
       </p>
 
       {isLoading || !data ? (
@@ -50,11 +51,12 @@ export default function EncryptionKeyCard() {
           {data.key_missing && (
             <div className="p-3 rounded-lg border border-red-300 bg-red-50 dark:bg-red-900/20 dark:border-red-800 text-sm text-red-800 dark:text-red-300 flex gap-2">
               <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>
-                {data.totals.unreadable} stored value(s) can&apos;t be decrypted with any known key. Restore
-                {' '}<code>secrets.json</code> to the <code>app_data</code> volume, or set <code>ENCRYPTION_KEY</code>
-                {' '}(or <code>ENCRYPTION_KEY_PREVIOUS</code>) to the original key, and restart.
-              </span>
+              <div className="space-y-1">
+                <p>No known key can decrypt {data.totals.unreadable} stored {data.totals.unreadable === 1 ? 'value' : 'values'}.</p>
+                <p>Restore <code>secrets.json</code> to <code>app_data</code> or set the original key in{' '}
+                  <code className="inline-block max-w-full break-all">ENCRYPTION_KEY</code> or{' '}
+                  <code className="inline-block max-w-full break-all">ENCRYPTION_KEY_PREVIOUS</code>. Restart the application.</p>
+              </div>
             </div>
           )}
 
@@ -98,15 +100,14 @@ export default function EncryptionKeyCard() {
 
           <div className="flex flex-wrap gap-2">
             {data.source === 'env' ? (
-              <p className="text-xs text-gray-500 dark:text-slate-400">
-                To rotate a key set in <code>.env</code>: set <code>ENCRYPTION_KEY</code> to the new key and
-                {' '}<code>ENCRYPTION_KEY_PREVIOUS</code> to the old one, restart, then remove
-                {' '}<code>ENCRYPTION_KEY_PREVIOUS</code> once nothing shows under an older key.
-              </p>
+              <div className="space-y-1 text-xs text-gray-500 dark:text-slate-400">
+                <p>Set <code>ENCRYPTION_KEY</code> to the new key and <code>ENCRYPTION_KEY_PREVIOUS</code> to the old key in <code>.env</code>. Restart the application.</p>
+                <p>Remove <code>ENCRYPTION_KEY_PREVIOUS</code> after all stored values use the current key.</p>
+              </div>
             ) : confirmRotate ? (
               <>
                 <span className="text-xs text-gray-600 dark:text-slate-300 self-center">
-                  A new key is generated and everything is re-encrypted with it. The old key is kept until you retire it.
+                  Rotation creates a key and re-encrypts stored values. The previous key remains available until you retire it.
                 </span>
                 <button onClick={() => rotate.mutate()} disabled={busy} className="btn-primary text-xs py-1.5 flex items-center gap-1.5">
                   {rotate.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Rotate now

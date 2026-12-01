@@ -37,8 +37,7 @@ function ReadinessNote({ readiness, blocking }: { readiness: Readiness; blocking
       <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400">
         <AlertTriangle className="w-4 h-4 flex-shrink-0" />
         <span>
-          Couldn&apos;t check auto-revert on this device. If it can&apos;t be armed when you apply,
-          a change that risks cutting off management is refused rather than applied unprotected.
+          Auto-revert check failed. Change Guard blocks changes that risk cutting off access if it cannot enable auto-revert.
         </span>
       </div>
     );
@@ -127,8 +126,7 @@ export default function ChangeGuardDialog({
           <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
             <span>
-              Auto-revert is not available for this device, so this change cannot be undone
-              automatically if it goes wrong.
+              This device cannot automatically undo the change.
             </span>
           </div>
         )}
@@ -293,8 +291,7 @@ export function LockoutVerdictDialog({
           <ReadinessNote readiness={readiness} blocking />
         ) : (
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            This change requires auto-revert: if the device can&apos;t arm it, the change is
-            refused rather than applied without a way back.
+            This change requires auto-revert. Change Guard blocks the change if the device cannot enable auto-revert.
           </p>
         )}
 
@@ -357,7 +354,7 @@ export function guardOutcomeMessage(guard?: GuardResult, formatTime: DateTimeFor
     };
   }
   if (guard.confirmed) {
-    return { tone: 'ok', text: 'Applied — device confirmed still reachable.' };
+    return { tone: 'ok', text: 'Changes applied. The device is reachable.' };
   }
   if (guard.unprotected_reason) {
     return { tone: 'warn', text: `Applied without auto-revert protection: ${guard.unprotected_reason}` };

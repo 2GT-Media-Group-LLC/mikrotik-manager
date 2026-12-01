@@ -34,12 +34,13 @@ export default function SshOnlyBanner({ device }: { device: Device }) {
       <div className="flex items-start gap-3">
         <TerminalSquare className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
         <div className="flex-1 min-w-0 space-y-1.5 text-sm">
-          <p className="font-medium text-gray-900 dark:text-white">Added over SSH only: the RouterOS API isn&apos;t enabled yet</p>
+          <p className="font-medium text-gray-900 dark:text-white">Connected over SSH</p>
           <p className="text-gray-600 dark:text-slate-300">
-            Bulk commands, templates, the terminal, backups and config history work now. Live status, graphs, clients,
-            ports, VLANs and the other tabs need the API. Turn on api-ssl (for example a bulk command run without Change
-            Guard: <code className="mono text-xs">/ip service enable api-ssl</code>) and the manager switches over by itself,
-            usually within a minute.
+            SSH supports bulk commands, templates, terminal access, backups, and config history. Live status, graphs, clients, ports, and VLANs require the API.
+          </p>
+          <p className="text-gray-600 dark:text-slate-300">
+            Enable API-SSL with <code className="mono text-xs">/ip service enable api-ssl</code>. Run this command with Change Guard off.
+            The connection switches to the API after a successful sign-in test.
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400">
             The API is tried with the login <span className="mono">{device.api_username}</span>; change it in Edit Device if the API uses another one.

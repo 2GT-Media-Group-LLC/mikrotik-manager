@@ -7,6 +7,7 @@ import { portPriorityValue, portPriorityError, pathCostError, bpduGuardWarning }
 import { useCanWrite } from '../../hooks/useCanWrite';
 import { bridgeMtuCeiling, bridgeMtuError } from '../../utils/mtu';
 import IpAddressesCard from './IpAddressesCard';
+import HelpDetails from '../common/HelpDetails';
 import { LockoutVerdictDialog, lockoutVerdictOf, guardOutcomeMessage, type LockoutVerdict, type GuardResult } from '../ChangeGuardDialog';
 
 const MODES = [
@@ -352,8 +353,7 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                 </div>
                 {b.etherType == null && (
                   <p className="text-xs text-gray-500 dark:text-slate-400">
-                    Q-in-Q (the VLAN tag type) and MVRP are VLAN filtering settings: RouterOS only shows them with VLAN
-                    filtering on. Turn it on to see and change them.
+                    Enable VLAN filtering to configure Q-in-Q and MVRP.
                   </p>
                 )}
                 {b.etherType != null && <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -361,11 +361,12 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                     <select className="input" value={e.form.ether_type} onChange={(ev) => setEditing({ ...e, form: { ...e.form, ether_type: ev.target.value } })}>
                       {ETHER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                     </select>
-                    <p className="text-[11px] mt-1 text-gray-400">
-                      Which tag the bridge reads as the VLAN, in effect with VLAN filtering on. With 0x88a8 a customer&apos;s
-                      802.1Q tags pass through inside the service VLAN; a VLAN interface on the bridge then needs
-                      &ldquo;Service tag&rdquo; ticked. Some switch chips only do 0x8100 in hardware and switch the rest on the CPU.
-                    </p></div>
+                    <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">VLAN filtering uses this EtherType to identify the VLAN tag.</p>
+                    <HelpDetails label="Service tags and hardware switching">
+                      <p>0x88a8 preserves customer 802.1Q tags inside the service VLAN. Enable Service tag on VLAN interfaces that use it.</p>
+                      <p>Some switch chips support hardware switching for 0x8100 and use the CPU for other tags.</p>
+                    </HelpDetails>
+                  </div>
                   {b.mvrp != null && (
                     <div><label className="label">MVRP</label>
                       <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300 mt-2">
@@ -398,14 +399,16 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                   <input type="checkbox" checked={e.form.enabled} onChange={(ev) => setEditing({ ...e, form: { ...e.form, enabled: ev.target.checked } })} />
                   Enabled
                 </label>
-                <p className="text-xs text-gray-400">
-                  Renaming keeps the bridge&apos;s ports, VLANs and addresses. Changing spanning tree reconverges the bridge;
-                  on the bridge the manager connects through, both run with auto-revert. Disabling that bridge is predicted
-                  as a lockout and asks first. An MTU change on that bridge also runs with auto-revert. The bridge&apos;s MTU is
-                  for the router&apos;s own address, routing and VLAN interfaces on it; jumbo frames switched between ports
-                  only need those ports&apos; MTU raised on the Ports tab. Changing the VLAN tag, MVRP or ARP on that bridge
-                  runs with auto-revert too.
+                <p className="text-xs text-gray-600 dark:text-slate-300">
+                  Change Guard protects edits to the management bridge. Disabling that bridge can cut access and requires confirmation.
                 </p>
+                <HelpDetails label="Bridge changes and rollback">
+                  <div className="space-y-2">
+                    <p>Change Guard can roll back changes to the management bridge name, spanning tree, MTU, VLAN tag, MVRP, or ARP.</p>
+                    <p>Renaming preserves the bridge ports, VLANs, and addresses. Changing spanning tree recalculates paths through the bridge.</p>
+                    <p>The bridge MTU applies to routed traffic and traffic from the device itself. Set the port MTUs for jumbo frames switched between ports.</p>
+                  </div>
+                </HelpDetails>
                 <div className="flex gap-2">
                   <button onClick={() => update.mutate({ b, d: changesOf(b, e.form) })} disabled={busy || pending === 0 || !e.form.name.trim() || !!mtuErr}
                     className="btn-primary flex items-center gap-2 text-sm">
@@ -538,8 +541,8 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                         Tag stacking
                       </label>
                       <p className="text-[11px] mt-1 text-gray-400">
-                        Every frame in is treated as untagged and gets the port&apos;s PVID{pe.port.pvid ? ` (${pe.port.pvid})` : ''} as an
-                        outer tag, over any tag it had. Needs VLAN filtering and a VLAN entry for the PVID.
+                        Adds the port PVID{pe.port.pvid ? ` (${pe.port.pvid})` : ''} as an outer tag on every incoming frame.
+                        Requires VLAN filtering and a VLAN entry for the PVID.
                       </p>
                     </div>
                     {hasMvrp && (<>
@@ -624,14 +627,14 @@ export default function BridgesTab({ deviceId, deviceName, onGoToPorts }: {
                             <input type="checkbox" checked={pe.form.restricted_role} onChange={(ev) => setF({ restricted_role: ev.target.checked })} />
                             Restricted role
                           </label>
-                          <p className="text-[11px] mt-1 text-gray-400">The port can never become the root port, so equipment beyond it can&apos;t take over as root.</p>
+                          <p className="text-[11px] mt-1 text-gray-400">Prevents this port from becoming the root port, even if it receives a better root path.</p>
                         </div>
                         <div>
                           <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
                             <input type="checkbox" checked={pe.form.restricted_tcn} onChange={(ev) => setF({ restricted_tcn: ev.target.checked })} />
                             Restricted TCN
                           </label>
-                          <p className="text-[11px] mt-1 text-gray-400">Topology changes heard on the port aren&apos;t passed on, so they don&apos;t flush the network&apos;s MAC tables.</p>
+                          <p className="text-[11px] mt-1 text-gray-400">Blocks topology change notices from this port and prevents them from clearing the network&apos;s MAC tables.</p>
                         </div>
                       </div>
                     </div>

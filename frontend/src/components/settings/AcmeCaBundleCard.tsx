@@ -34,9 +34,10 @@ export default function AcmeCaBundleCard() {
         <Upload className="w-4 h-4 text-blue-500" /> ACME Server CA Bundle
       </h3>
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        Optional PEM certificates for verifying a private ACME server. This replaces Certbot&apos;s default
-        trust store, so include every CA needed by the ACME server. Paste PEM certificates or load them
-        from a file. Do not upload a private key.
+        Paste or upload PEM certificates to verify a private ACME server. Include every CA the server needs.
+      </p>
+      <p className="text-xs text-gray-500 dark:text-slate-400">
+        The bundle replaces Certbot&apos;s default trust store. Do not upload private keys.
       </p>
       {isLoading ? (
         <p className="text-sm text-gray-400">Checking CA bundle...</p>

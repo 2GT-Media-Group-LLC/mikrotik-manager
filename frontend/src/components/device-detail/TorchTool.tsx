@@ -141,7 +141,7 @@ export default function TorchTool({ deviceId, interfaces }: { deviceId: number; 
       <p className="text-xs text-gray-500 dark:text-slate-400">
         {state === 'live'
           ? <>Live on <span className="font-mono">{chosen}</span> · {mmss(now - startedAt)} of {mmss(maxMs)} · {total} flow{total === 1 ? '' : 's'}{total > flows.length ? `, busiest ${flows.length} shown` : ''} · TX {formatBitRate(sumTx)} / RX {formatBitRate(sumRx)}</>
-          : 'Torch shows the traffic on an interface right now, refreshed every second. It uses the router\'s CPU while it runs, so it stops by itself after 10 minutes. Traffic that a switch chip forwards in hardware doesn\'t pass the CPU and isn\'t shown.'}
+          : 'Torch samples interface traffic every second and excludes traffic switched in hardware. It uses the router CPU and stops after 10 minutes.'}
       </p>
       {message && (
         <p role="status" className={state === 'error' ? 'text-sm text-red-600 dark:text-red-400' : 'text-sm text-gray-600 dark:text-slate-300'}>{message}</p>

@@ -59,8 +59,7 @@ export default function JumpHostField({ siteId, value, onChange, allowSiteDefaul
         ))}
       </select>
       <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-        Through a jump host, the API, SSH, backups and the terminal all go through that router. If it is down, the
-        device shows as offline; it is never connected to another way.
+        The jump host is required for API, SSH, backups, and terminal access. The device is marked offline if the jump host is unavailable.
       </p>
     </div>
   );

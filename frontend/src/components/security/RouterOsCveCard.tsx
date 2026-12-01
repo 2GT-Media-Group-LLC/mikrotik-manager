@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bug, RefreshCw, ChevronRight, ExternalLink, ShieldCheck, Flame } from 'lucide-react';
 import clsx from 'clsx';
 import { cvesApi, type FleetCve } from '../../services/api';
-import { useCanWrite } from '../../hooks/useCanWrite';
+import { useCanWrite, useIsFleetAdmin } from '../../hooks/useCanWrite';
 
 /**
  * Known vulnerabilities for the RouterOS versions in the fleet (#175).
@@ -36,6 +36,7 @@ export default function RouterOsCveCard() {
   const { formatDateTime } = useDateTimeFormat();
   const qc = useQueryClient();
   const canWrite = useCanWrite();
+  const isFleetAdmin = useIsFleetAdmin();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
 
@@ -81,14 +82,14 @@ export default function RouterOsCveCard() {
 
       {data && !data.enabled && (
         <p className="px-5 py-4 text-sm text-gray-500 dark:text-slate-400">
-          Turned off in <Link to="/settings" className="text-blue-600 hover:underline">Dark Site Mode</Link>, so the list
-          of known vulnerabilities isn&apos;t downloaded.
+          Vulnerability downloads are off.
+          {isFleetAdmin && <> Manage them in <Link to="/settings?tab=darksite" className="text-blue-600 hover:underline">Dark Site Mode</Link>.</>}
         </p>
       )}
 
       {data?.enabled && !data.fetched_at && (
         <p className="px-5 py-4 text-sm text-gray-500 dark:text-slate-400">
-          {data.last_error ? `The list couldn't be downloaded yet: ${data.last_error}.` : 'The list hasn’t been downloaded yet; it is fetched once a day.'}
+          {data.last_error ? `The list couldn't be downloaded yet: ${data.last_error}.` : 'No vulnerability list yet. Downloads run daily.'}
           {canWrite && ' Use Check now to fetch it.'}
         </p>
       )}
@@ -170,7 +171,7 @@ export default function RouterOsCveCard() {
                         {c.summary
                           ? <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 line-clamp-2">{c.summary}</p>
                           : c.source === 'release_notes' && (
-                            <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">NVD has no details for it yet, so it isn&apos;t rated.</p>
+                            <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">No NVD severity rating yet.</p>
                           )}
                       </div>
                     ))}
@@ -184,13 +185,11 @@ export default function RouterOsCveCard() {
               </div>
             );
           })}
-          <p className="px-5 py-2.5 text-[11px] text-gray-400 dark:text-slate-500">
-            From NIST&apos;s National Vulnerability Database, with CISA&apos;s list of actively exploited ones and the CVEs
-            MikroTik&apos;s release notes name as fixed; checked{' '}
-            {formatDateTime(new Date(data.fetched_at), { month: 'numeric', second: '2-digit' })}. Matched by version only: many need a particular service
-            (SSH, winbox, btest) reachable, so read each one before acting.
-            {data.unranged > 0 && ` ${data.unranged} CVE${data.unranged === 1 ? ' is' : 's are'} listed without a version range and can’t be matched.`}
-          </p>
+          <div className="space-y-1 px-5 py-2.5 text-[11px] text-gray-500 dark:text-slate-400">
+            <p>Matches use RouterOS versions. Review each finding for affected services before acting.</p>
+            <p>Sources include NIST, CISA, and MikroTik release notes. Last checked {formatDateTime(new Date(data.fetched_at), { month: 'numeric', second: '2-digit' })}.</p>
+            {data.unranged > 0 && <p>{data.unranged} {data.unranged === 1 ? 'CVE has' : 'CVEs have'} no version range to match.</p>}
+          </div>
         </div>
       )}
     </div>

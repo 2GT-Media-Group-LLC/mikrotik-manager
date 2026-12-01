@@ -24,7 +24,7 @@ describe('time format settings card', () => {
     state.user.role = role;
     const html = render({ preference: 'system', system_default: '24h' });
     expect(html).toContain('My time format');
-    expect(html).toContain('Saved to your account across browsers');
+    expect(html).toContain('Your account uses this time format across browsers.');
     expect(html).not.toContain('Save system default');
     expect(html).toContain('14:30');
   });

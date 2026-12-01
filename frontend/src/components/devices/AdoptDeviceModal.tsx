@@ -195,8 +195,8 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
                 style={{ color: 'var(--ink-4)' }}
               >
                 {mode === 'new'
-                  ? 'Wrong — this device is already configured'
-                  : 'Wrong — this is a brand-new device'}
+                  ? 'Use existing device settings'
+                  : 'Set up a factory-default device'}
               </button>
             </div>
 
@@ -303,14 +303,13 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
                     placeholder={subnet ? `${subnet}.1` : '10.0.0.1'}
                   />
                   <p className="text-[10.5px] text-gray-400 mt-1">
-                    Not assumed — it is often not .1, and the device cannot reply off-subnet without it.
+                    Enter the gateway address. The device needs it to reply outside its subnet.
                   </p>
                 </div>
               </div>
             ) : (
               <p className="text-[11.5px] text-gray-500 dark:text-slate-400">
-                A DHCP client is added and the lease read back to learn where the device landed.
-                Consider a reservation, so infrastructure keeps a stable address.
+                Adoption sets up a DHCP client and reads the assigned address from its lease. Use a reservation for a stable address.
               </p>
             )}
 
@@ -323,9 +322,8 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
               />
               {vlanId && (
                 <p className="text-[10.5px] text-amber-600 mt-1">
-                  A <span className="mono">bridge-vlan{vlanId}</span> interface will be created and addressed.
-                  The uplink must already carry VLAN {vlanId} tagged — if it does not, adoption stops at
-                  verification and the factory address is left in place.
+                  Adoption creates and assigns an address to <span className="mono">bridge-vlan{vlanId}</span>.
+                  The uplink must pass tagged VLAN {vlanId}. If verification fails, adoption stops and retains the factory address.
                 </p>
               )}
             </div>
@@ -366,9 +364,9 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
             <label className="flex items-start gap-2 text-[12px] text-red-700 dark:text-red-300 cursor-pointer">
               <input type="checkbox" className="mt-0.5" checked={force} onChange={(e) => setForce(e.target.checked)} />
               <span>
-                I am sure this device is factory-default — configure it anyway
+                Confirm factory-default settings
                 <span className="block text-[11px] opacity-80">
-                  The device is checked again after connecting, and adoption still stops if it disagrees.
+                  Adoption checks the factory settings before applying changes.
                 </span>
               </span>
             </label>
@@ -377,9 +375,8 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
           <div className="flex items-start gap-2 text-[11px] rounded p-2.5 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300">
             <AlertTriangle className="w-3.5 h-3.5 mt-px shrink-0" />
             <span>
-              The password is sent over plain HTTP to reach the device, because factory units have HTTPS
-              disabled. It travels only between the borrowed neighbour and the new device on your local
-              segment. Consider changing it after adoption.
+              The neighbour sends the password over unencrypted HTTP to the new device on your local network.
+              Consider changing the password after adoption.
             </span>
           </div>
 

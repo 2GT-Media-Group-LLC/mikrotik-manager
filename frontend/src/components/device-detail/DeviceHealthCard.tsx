@@ -106,10 +106,9 @@ export default function DeviceHealthCard({ device }: { device: Device }) {
             onChange={(e) => save.mutate({ intermittent: e.target.checked })}
           />
           <span>
-            Expected to go offline at times
+            Expected to go offline
             <span className="block text-xs text-gray-500 dark:text-slate-400">
-              For solar or battery powered devices, or anything that drops out normally. Shown grey
-              instead of red when offline, with no alert each time.
+              Offline status appears grey. Set an offline time limit to receive an alert for longer outages.
             </span>
           </span>
         </label>

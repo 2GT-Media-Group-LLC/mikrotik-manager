@@ -140,7 +140,7 @@ export default function UserManagerPage() {
         <div className="card p-6 text-sm text-gray-600 dark:text-slate-300 space-y-2">
           <p className="font-semibold text-gray-900 dark:text-white">No device runs User Manager</p>
           <p>
-            Each device is checked once a day for User Manager (the <span className="font-mono">user-manager</span> package, enabled), and whenever it&apos;s synced.
+            Daily checks and device syncs look for the enabled <code>user-manager</code> package.
             {list && list.unchecked > 0 && ` ${list.unchecked} haven't been checked yet.`}
           </p>
           {canWrite && (
@@ -205,9 +205,8 @@ export default function UserManagerPage() {
             {confirm && (
               <div className="m-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-3 text-sm space-y-2">
                 <p>
-                  Clear <span className="font-semibold">{confirm['user']}</span>&apos;s session from {confirm['nas-ip-address'] || 'its device'}?
-                  This removes the session record in User Manager, for one left open because the device never reported the logout.
-                  It doesn&apos;t log the user off the device itself.
+                  Clear the User Manager record for <strong>{confirm['user']}</strong> on {confirm['nas-ip-address'] || 'this device'}?
+                  This does not sign the user out.
                 </p>
                 <div className="flex items-center gap-3">
                   <button className="btn-primary text-sm bg-red-600 hover:bg-red-700" disabled={remove.isPending} onClick={() => remove.mutate(confirm['.id'])}>

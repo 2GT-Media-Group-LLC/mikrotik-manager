@@ -376,7 +376,7 @@ export default function NetworkServicesDNSPage() {
                     placeholder="https://cloudflare-dns.com/dns-query" disabled={!canWrite} spellCheck={false} />
                   {dohError
                     ? <p className="mt-1 text-xs text-red-500">{dohError}</p>
-                    : <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">When set, the router sends its lookups to this server over HTTPS instead of the upstream servers. Leave empty for plain DNS.</p>}
+                    : <p className="mt-1 text-xs text-gray-400 dark:text-slate-500">The router sends queries to this server over HTTPS. Leave blank to use plain DNS.</p>}
                   {dohNoBootstrap && (
                     <p className="mt-1 flex items-start gap-1 text-xs text-amber-600 dark:text-amber-400">
                       <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-px" />

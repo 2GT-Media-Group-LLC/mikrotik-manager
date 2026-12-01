@@ -31,7 +31,7 @@ export default function SchedulesCard({ schedules, timeZone, canWrite, onEdit, o
     queryClient.invalidateQueries({ queryKey: ['command-schedules'] });
     queryClient.invalidateQueries({ queryKey: ['command-runs'] });
   };
-  const fail = (e: unknown) => setError((e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'That didn’t work');
+  const fail = (e: unknown) => setError((e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Could not change or run the schedule. Refresh and retry.');
   const toggle = useMutation({ mutationFn: (s: CommandSchedule) => commandsApi.setScheduleEnabled(s.id, !s.enabled), onSuccess: refresh, onError: fail });
   const runNow = useMutation({ mutationFn: (s: CommandSchedule) => commandsApi.runScheduleNow(s.id), onSuccess: (r) => { refresh(); onOpenRun(r.data.id); }, onError: fail });
   const remove = useMutation({ mutationFn: (s: CommandSchedule) => commandsApi.deleteSchedule(s.id), onSuccess: refresh, onError: fail });

@@ -255,7 +255,7 @@ function PeerForm({ deviceId, ifaceName, existing, onClose, serverPublicKey, lis
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-slate-700">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-            {existing ? 'Edit' : 'Add'} Peer — {ifaceName}
+            {existing ? 'Edit' : 'Add'} peer on {ifaceName}
           </h3>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"><X className="w-4 h-4" /></button>
         </div>
@@ -263,14 +263,13 @@ function PeerForm({ deviceId, ifaceName, existing, onClose, serverPublicKey, lis
           <div>
             <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
               <input type="checkbox" checked={generateClient} onChange={e => { setGenerateClient(e.target.checked); if (e.target.checked && !genKeys) setGenKeys(generateWgKeyPair()); }} />
-              Generate a client key pair now (shows a ready .conf / QR once saved)
+              Generate a client key pair now
             </label>
-            <p className="mt-0.5 ml-5 text-xs text-gray-400">
-              The private key is generated here and then stored on the router itself (not sent anywhere else) — anyone with
-              read access to the router can see it. Needs RouterOS 7 with the WireGuard responder fields; older builds will
-              refuse the save.
-              {existing && ' Turning this on for an existing peer replaces its key — the device using the old one will need the new config.'}
-            </p>
+            <div className="ml-5 mt-1 space-y-1 text-xs text-gray-600 dark:text-slate-300">
+              <p>Save to download the configuration or scan its QR code. Requires RouterOS 7 with WireGuard responder support.</p>
+              <p>The router stores the private key. Anyone with read access to the router can view it.</p>
+              {existing && <p>Generating a key pair replaces the existing key. Update the client with the new configuration.</p>}
+            </div>
           </div>
           {generateClient && genKeys ? (
             <div>
@@ -320,7 +319,7 @@ function PeerForm({ deviceId, ifaceName, existing, onClose, serverPublicKey, lis
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Client Endpoint Host</label>
                   <input className="input w-full" value={clientEndpointHost} onChange={e => setClientEndpointHost(e.target.value)} placeholder="vpn.example.com" />
-                  <p className="mt-0.5 text-xs text-gray-400">Where the client reaches this router — check it, it may differ from the management address.</p>
+                  <p className="mt-0.5 text-xs text-gray-400">Enter the address the client uses to reach this router. Verify it before saving.</p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Client DNS</label>
@@ -366,7 +365,7 @@ function PeerConfigModal({ peer, serverPublicKey, listenPort, onClose }: PeerCon
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-slate-700">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Client Config — {label}</h3>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Client configuration for {label}</h3>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5">
@@ -385,15 +384,14 @@ function PeerConfigModal({ peer, serverPublicKey, listenPort, onClose }: PeerCon
             />
           ) : peer['dynamic'] === 'true' ? (
             <p className="text-sm text-gray-600 dark:text-slate-300">
-              This peer is a dynamic entry — created and managed by the router&apos;s own Cloud/back-to-home-vpn service, not by a
-              config you set. It can&apos;t be edited or given a replacement key here; it has no client `.conf` of its own to show.
+              RouterOS Back to Home manages this peer. This peer has no downloadable client configuration and does not support edits or key replacement here.
             </p>
           ) : (
-            <p className="text-sm text-gray-600 dark:text-slate-300">
-              This peer has no private key stored on the router, so its client config can&apos;t be shown — only the public key it was
-              created with. To get a downloadable config for it, edit the peer, turn on &quot;Generate a client key pair now&quot; and save:
-              that replaces its key, so the device that used the old one will need the new config too.
-            </p>
+            <div className="space-y-2 text-sm text-gray-600 dark:text-slate-300">
+              <p>The router has no private key for this peer.</p>
+              <p>To download the configuration, edit the peer and save with “Generate a client key pair now” enabled.</p>
+              <p>Generating a key pair replaces the current key. Update the client with the new configuration.</p>
+            </div>
           )}
         </div>
       </div>
@@ -454,7 +452,7 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
   // and not offered for deletion or switching off.
   const mgmt = wg?.management ?? null;
   const isMgmtIface = (iface: NS) => !!mgmt && (iface['.id'] === mgmt.interface_id || iface['name'] === mgmt.interface);
-  const carriesManager = (peer: NS) => !!mgmt && mgmt.peer_ids.includes(peer['.id']);
+  const isManagementPeer = (peer: NS) => !!mgmt && mgmt.peer_ids.includes(peer['.id']);
 
   return (
     <div className="card overflow-hidden">
@@ -651,8 +649,8 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
                                 <div className="flex items-center gap-1">
                                   <code className="text-xs font-mono text-gray-700 dark:text-slate-300">{truncateKey(peer['public-key'] || '')}</code>
                                   {peer['public-key'] && <CopyButton text={peer['public-key']} />}
-                                  {carriesManager(peer) && (
-                                    <span title={mgmt!.peer_certain ? 'This peer carries the manager\u2019s connection to the device' : 'The manager\u2019s address couldn\u2019t be seen, so this peer may carry its connection'}
+                                  {isManagementPeer(peer) && (
+                                    <span title={mgmt!.peer_certain ? 'The management connection uses this peer' : 'This peer may be used for management. The source address is unknown.'}
                                       className="ml-1 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300">
                                       <Lock className="w-2.5 h-2.5" /> {mgmt!.peer_certain ? 'Manager' : 'Maybe manager'}
                                     </span>

@@ -38,7 +38,7 @@ export default function TimeFormatSetting() {
       {isAdmin && (
         <div className="space-y-2">
           <label htmlFor="system-time-format" className="text-sm font-medium text-gray-700 dark:text-slate-300">System default</label>
-          <p className="text-xs text-gray-400 dark:text-slate-500">Used by accounts that follow the system default. Personal choices are preserved.</p>
+          <p className="text-xs text-gray-400 dark:text-slate-500">This format applies to accounts that select System default in My time format.</p>
           <div className="flex flex-wrap items-center gap-2">
             <select id="system-time-format" className="input text-sm w-auto" value={systemChoice ?? systemDefault}
               disabled={isPending || isError || systemMutation.isPending}
@@ -56,7 +56,7 @@ export default function TimeFormatSetting() {
       )}
       <div className="space-y-2">
         <label htmlFor="time-format" className="text-sm font-medium text-gray-700 dark:text-slate-300">My time format</label>
-        <p className="text-xs text-gray-400 dark:text-slate-500">Saved to your account across browsers. Changes here affect only you.</p>
+        <p className="text-xs text-gray-400 dark:text-slate-500">Your account uses this time format across browsers.</p>
         <div className="flex flex-wrap items-center gap-3">
           <select id="time-format" className="input text-sm w-auto" value={preference}
             disabled={isPending || isError || personalMutation.isPending}
@@ -75,7 +75,7 @@ export default function TimeFormatSetting() {
         </div>
       </div>
       {(isError || personalMutation.isError || systemMutation.isError) &&
-        <p role="alert" className="text-xs text-red-600 dark:text-red-400">Could not load or save the time format. Please try again.</p>}
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400">Could not load or save the time format. Try again.</p>}
     </div>
   );
 }

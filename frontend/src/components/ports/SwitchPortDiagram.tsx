@@ -481,7 +481,7 @@ function PortPacketGraph({
       <div className="flex items-center gap-2 mb-4 shrink-0">
         <Activity className="w-4 h-4 text-purple-500" />
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-          {portName} — Packets/s
+          {portName} (packets/s)
         </h3>
       </div>
 
@@ -656,8 +656,8 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
             {infoRow('Link drops', errors.hour.link_downs ? String(errors.hour.link_downs) : undefined, errors.flapping ? 'var(--bad)' : undefined)}
           </div>
           <p className="text-[11px] mt-2" style={{ color: 'var(--ink-3)' }}>
-            Bad frames on a link that stays up usually mean a failing optic, a dirty or damaged
-            cable, or a problem at the far end. Red above {errorsPerMin}/min or {flapsPerHour} link drops an hour.
+            Check the cable, optic, and far-end port for frame errors.
+            Red indicates at least {errorsPerMin} errors per minute or {flapsPerHour} link drops per hour.
           </p>
         </>
       )}
@@ -841,7 +841,7 @@ function PortClientsCard({ deviceId, portName }: { deviceId: number; portName: s
             macTable
               ? <div className="-mx-5 -mb-5 border-t border-gray-100 dark:border-slate-700/60">
                   <div className="px-5 py-2 text-xs text-gray-400 dark:text-slate-500 bg-gray-50 dark:bg-slate-800/40">
-                    Reachable via this port — not necessarily physically connected.
+                    Reachable through this port. Other devices may be between them.
                   </div>
                   <PortClientRows clients={macTable.clients} />
                 </div>
@@ -1880,7 +1880,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                             noise on the overwhelming majority of ports. */}
                         {port.default_name && port.default_name !== port.name && (
                           <span className="mono text-[10px]" style={{ color: 'var(--ink-4)' }}
-                                title="Factory name — used for grouping, ordering and labelling">
+                                title="Factory name for grouping, sorting, and labels">
                             {port.default_name}
                           </span>
                         )}
@@ -2056,7 +2056,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   value={editForm.poe_out}
                   onChange={(e) => setEditForm((f) => ({ ...f, poe_out: e.target.value as PortEditForm['poe_out'] }))}
                 >
-                  <option value="">— No change —</option>
+                  <option value="">No change</option>
                   <option value="auto-on">Auto-on (802.3af/at detection)</option>
                   <option value="forced-on">Forced-on (always supply power)</option>
                   <option value="off">Off (disabled)</option>
@@ -2087,7 +2087,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                         }));
                       }}
                     >
-                      <option value="">— No change —</option>
+                      <option value="">No change</option>
                       <option value="yes">Enabled</option>
                       <option value="no">Disabled (manual speed)</option>
                     </select>
@@ -2100,7 +2100,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                         value={editForm.speed}
                         onChange={(e) => setEditForm((f) => ({ ...f, speed: e.target.value }))}
                       >
-                        <option value="">— Select speed —</option>
+                        <option value="">Select speed</option>
                         <option value="10Mbps">10 Mbps</option>
                         <option value="100Mbps">100 Mbps</option>
                         <option value="1Gbps">1 Gbps</option>
@@ -2122,7 +2122,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                         value={editForm.tx_flow_control}
                         onChange={(e) => setEditForm((f) => ({ ...f, tx_flow_control: e.target.value as PortEditForm['tx_flow_control'] }))}
                       >
-                        <option value="">— No change —</option>
+                        <option value="">No change</option>
                         <option value="on">On</option>
                         <option value="off">Off</option>
                         <option value="auto">Auto</option>
@@ -2135,7 +2135,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                         value={editForm.rx_flow_control}
                         onChange={(e) => setEditForm((f) => ({ ...f, rx_flow_control: e.target.value as PortEditForm['rx_flow_control'] }))}
                       >
-                        <option value="">— No change —</option>
+                        <option value="">No change</option>
                         <option value="on">On</option>
                         <option value="off">Off</option>
                         <option value="auto">Auto</option>
@@ -2150,7 +2150,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                       value={editForm.fec_mode}
                       onChange={(e) => setEditForm((f) => ({ ...f, fec_mode: e.target.value as PortEditForm['fec_mode'] }))}
                     >
-                      <option value="">— No change —</option>
+                      <option value="">No change</option>
                       <option value="clause-74">Clause 74 (FireCode)</option>
                       <option value="clause-91">Clause 91 (Reed-Solomon)</option>
                       <option value="off">Off</option>
@@ -2183,7 +2183,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                           }))
                         }
                       >
-                        <option value="none">— No change —</option>
+                        <option value="none">No change</option>
                         <option value="access">Access (single untagged VLAN)</option>
                         <option value="trunk">Trunk (tagged VLANs, plus a native VLAN)</option>
                       </select>
@@ -2214,7 +2214,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {editForm.vlan_mode === 'trunk' && (
                       <>
                         <div>
-                          <label className="label">Native VLAN (PVID — untagged)</label>
+                          <label className="label">Untagged VLAN (PVID)</label>
                           <select
                             className="input"
                             disabled={editForm.tagged_only}
@@ -2260,7 +2260,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                               return (
                                 <label
                                   key={v.vlan_id}
-                                  title={native ? 'Native VLAN (PVID), carried untagged' : v.name || `VLAN ${v.vlan_id}`}
+                                  title={native ? 'Native VLAN (untagged PVID)' : v.name || `VLAN ${v.vlan_id}`}
                                   className={clsx(
                                     'flex items-center gap-1.5 px-2 py-1 rounded border text-xs select-none',
                                     native ? 'opacity-40 cursor-not-allowed border-gray-200 dark:border-slate-700'
@@ -2390,9 +2390,9 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   value={createTrunkForm.mode}
                   onChange={(e) => setCreateTrunkForm(f => ({ ...f, mode: e.target.value as CreateTrunkForm['mode'] }))}
                 >
-                  <option value="802.3ad">802.3ad — LACP (dynamic link aggregation)</option>
-                  <option value="balance-xor">balance-xor — Static LAG (XOR hash)</option>
-                  <option value="active-backup">active-backup — Failover</option>
+                  <option value="802.3ad">802.3ad (LACP)</option>
+                  <option value="balance-xor">balance-xor (static LAG)</option>
+                  <option value="active-backup">active-backup (failover)</option>
                 </select>
               </div>
 
@@ -2404,7 +2404,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     value={createTrunkForm.transmit_hash_policy}
                     onChange={(e) => setCreateTrunkForm(f => ({ ...f, transmit_hash_policy: e.target.value as CreateTrunkForm['transmit_hash_policy'] }))}
                   >
-                    <option value="">— Default (layer2) —</option>
+                    <option value="">Default (layer2)</option>
                     <option value="layer2">layer2 (MAC-based)</option>
                     <option value="layer2+3">layer2+3 (MAC + IP)</option>
                     <option value="layer3+4">layer3+4 (IP + port)</option>
@@ -2517,7 +2517,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     </div>
                   ))}
                   {bondEditForm.members.length === 0 && (
-                    <p className="text-sm text-gray-400 italic">No members — bond will be empty</p>
+                    <p className="text-sm text-gray-400 italic">Add a port to use the bond.</p>
                   )}
                 </div>
                 {(() => {
@@ -2554,9 +2554,9 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   value={bondEditForm.mode}
                   onChange={(e) => setBondEditForm(f => ({ ...f, mode: e.target.value as BondEditForm['mode'] }))}
                 >
-                  <option value="802.3ad">802.3ad — LACP</option>
-                  <option value="balance-xor">balance-xor — Static LAG</option>
-                  <option value="active-backup">active-backup — Failover</option>
+                  <option value="802.3ad">802.3ad (LACP)</option>
+                  <option value="balance-xor">balance-xor (static LAG)</option>
+                  <option value="active-backup">active-backup (failover)</option>
                 </select>
               </div>
 
@@ -2568,7 +2568,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     value={bondEditForm.transmit_hash_policy}
                     onChange={(e) => setBondEditForm(f => ({ ...f, transmit_hash_policy: e.target.value as BondEditForm['transmit_hash_policy'] }))}
                   >
-                    <option value="">— Default (layer2) —</option>
+                    <option value="">Default (layer2)</option>
                     <option value="layer2">layer2</option>
                     <option value="layer2+3">layer2+3</option>
                     <option value="layer3+4">layer3+4</option>
@@ -2693,7 +2693,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                       </p>
                       {!vlanFiltering && (
                         <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 font-medium">
-                          ⚠ Currently disabled — VLAN tag rules on member ports are not enforced.
+                          VLAN filtering is off. RouterOS does not enforce port tagging rules.
                         </p>
                       )}
                     </div>
@@ -2830,17 +2830,16 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 )}
                 {moveTarget === NO_BRIDGE && (
                   <p className="text-xs text-gray-600 dark:text-slate-300">
-                    Out of every bridge, a port stops switching with the others. That’s what you want for a routed port with an address of its own, such as a WAN port.
+                    Remove a port from its bridge to route traffic through the port using its own IP address.
                   </p>
                 )}
                 {hwWarn && (
                   <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700">
                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                    <p className="text-xs text-amber-800 dark:text-amber-300">
-                      The switch chip on this device hardware-switches one bridge, and that’s {offloadedElsewhere.join(', ')}.
-                      Ports in {target || 'the new bridge'} will most likely be switched by the CPU: slower, with CPU load rising with traffic.
-                      To keep networks apart on one switch chip, VLANs on a single bridge keep hardware switching.
-                    </p>
+                    <div className="space-y-1 text-xs text-amber-800 dark:text-amber-300">
+                      <p>The switch chip offloads {offloadedElsewhere.join(', ')}. {target || 'The new bridge'} will likely use the CPU and switch traffic more slowly.</p>
+                      <p>Use VLANs on one bridge to separate networks and retain hardware switching.</p>
+                    </div>
                   </div>
                 )}
                 {addressWarning && (
@@ -2849,7 +2848,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                       <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
                       <div className="text-xs text-red-700 dark:text-red-300">
                         {addressWarning.map((w) => <div key={w}>{w}.</div>)}
-                        <div className="mt-1">An address on a port stops working once the port is in a bridge. On a router this is how a WAN port ends up cut off.</div>
+                        <div className="mt-1">Adding the port to a bridge makes the port IP address unreachable. This can disconnect the WAN.</div>
                       </div>
                     </div>
                     <div className="flex justify-end">

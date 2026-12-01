@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert, RefreshCw, Check } from 'lucide-react';
 import { identityApi, type IdentityPin } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
+import HelpDetails from '../common/HelpDetails';
 
 /**
  * A device's certificate or SSH host key changed since the manager pinned it
@@ -31,60 +32,58 @@ function ChangeDetails({ pin, deviceId, deviceName }: { pin: IdentityPin; device
   });
 
   return (
-    <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-900 dark:text-red-200 space-y-2">
-      <div className="flex items-start gap-2">
-        <ShieldAlert className="w-5 h-5 flex-shrink-0 text-red-600 dark:text-red-400" />
-        <div className="flex-1">
-          <p className="font-semibold">
-            {isSerial ? `A different device is answering at ${deviceName}'s address` : `${deviceName}'s ${pin.label} has changed`}
-            {pin.mismatch_at ? ` (seen ${formatDateTime(new Date(pin.mismatch_at), { month: 'numeric', second: '2-digit' })})` : ''}
-          </p>
-          {isSerial ? (
-            <p className="mt-1 text-red-800 dark:text-red-300">
-              It reports a different serial number, so the manager stopped polling it before reading or changing
-              anything, and backups, commands and firmware for {deviceName} won&apos;t run on it. If {deviceName} was
-              replaced, accept the new device. If two devices swapped addresses (DHCP), correct the address in
-              Edit Device instead.
+    <div className="card flex items-start gap-3 p-3 text-sm sm:px-4">
+      <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h3 className="wrap-anywhere font-semibold text-ink">
+              {isSerial ? `Serial number mismatch for ${deviceName}` : `${deviceName}'s ${pin.label} has changed`}
+            </h3>
+            <p className="text-ink-2">
+              {isSerial ? 'Polling, backups, commands, and firmware updates are blocked.' : `${isCert ? 'API-SSL' : 'SSH'} was blocked before credentials were sent.`}
             </p>
-          ) : (
-            <p className="mt-1 text-red-800 dark:text-red-300">
-              The manager stopped connecting to it over {isCert ? 'API-SSL' : 'SSH'} before sending its login, because
-              it no longer presents the {noun} the manager first saw. That is expected after a reset or a replaced {noun}.
-              It is also what someone posing as the device would look like, so check it before trusting it.
-            </p>
+            <HelpDetails label={isSerial ? 'Verify serial number' : 'Verify fingerprint'}>
+              <div className="space-y-2">
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+                  <dt>{isSerial ? 'On record' : 'Trusted'}</dt><dd className="wrap-anywhere font-mono">{pin.display}</dd>
+                  <dt>Detected</dt><dd className="wrap-anywhere font-mono">{pin.seen_display}</dd>
+                  {pin.mismatch_at && <><dt>Detected at</dt><dd>{formatDateTime(new Date(pin.mismatch_at), { month: 'numeric', second: '2-digit' })}</dd></>}
+                </dl>
+                {isSerial ? (
+                  <p>Compare the serial number on the device label or in System → RouterBOARD. If devices swapped IP addresses, correct the address in Edit Device.</p>
+                ) : (
+                  <>
+                    <p>A reset, replacement, or impersonation can change the fingerprint. Verify it before trusting the new {noun}.</p>
+                    {isCert
+                      ? <p>Compare the fingerprint of the API-SSL certificate in System → Certificates.</p>
+                      : <p>From a trusted network, compare the result of <code className="wrap-anywhere">ssh-keyscan -p PORT ADDRESS | ssh-keygen -lf -</code>.</p>}
+                  </>
+                )}
+              </div>
+            </HelpDetails>
+          </div>
+          {isAdmin && !confirming && (
+            <button type="button" onClick={() => setConfirming(true)} className="btn-secondary text-xs py-1">
+              {isSerial ? 'Accept replacement' : `Trust new ${noun}`}
+            </button>
           )}
         </div>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs font-mono break-all">
-        <dt className="font-sans text-red-700 dark:text-red-400">{isSerial ? 'On record' : 'Trusted'}</dt><dd>{pin.display}</dd>
-        <dt className="font-sans text-red-700 dark:text-red-400">{isSerial ? 'Now reports' : 'Now presents'}</dt><dd className="font-semibold">{pin.seen_display}</dd>
-      </dl>
-      <p className="text-xs text-red-800 dark:text-red-300">
-        {isSerial
-          ? <>To check: the serial number is on the device&apos;s label, and in <strong>System → RouterBOARD</strong>.</>
-          : isCert
-          ? <>To check: on the device, <strong>System → Certificates</strong>, open the certificate the api-ssl service uses and compare its <strong>Fingerprint</strong>.</>
-          : <>To check: from a computer on a network you trust, run <code className="px-1 bg-red-100 dark:bg-red-900/40 rounded">ssh-keyscan -p PORT ADDRESS | ssh-keygen -lf -</code> and compare.</>}
-      </p>
-      {isAdmin ? (
-        confirming ? (
+        {isAdmin && confirming && (
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs">{isSerial ? `Make this device ${deviceName} from now on?` : `Trust this new ${noun} for ${deviceName}?`}</span>
-            <button onClick={() => trust.mutate()} disabled={trust.isPending}
+            <span className="text-xs text-ink-2">{isSerial ? `Accept a replacement for ${deviceName}?` : `Trust this new ${noun} for ${deviceName}?`}</span>
+            <button type="button" onClick={() => trust.mutate()} disabled={trust.isPending}
               className="px-3 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-medium flex items-center gap-1.5 disabled:opacity-50">
-              {trust.isPending ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Yes, trust it
+              {trust.isPending ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} {isSerial ? 'Accept replacement' : `Trust new ${noun}`}
             </button>
-            <button onClick={() => setConfirming(false)} className="btn-secondary text-xs py-1">Cancel</button>
+            <button type="button" onClick={() => setConfirming(false)} className="btn-secondary text-xs py-1">Cancel</button>
           </div>
-        ) : (
-          <button onClick={() => setConfirming(true)} className="btn-secondary text-xs py-1">{isSerial ? 'This is the new device' : `Trust new ${noun}`}</button>
-        )
-      ) : (
-        <p className="text-xs italic">{isSerial ? 'An admin has to accept the new device.' : `An admin has to trust the new ${noun}.`}</p>
-      )}
-      {trust.isError && (
-        <p className="text-xs text-red-700">{(trust.error as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Could not trust it'}</p>
-      )}
+        )}
+        {!isAdmin && <p className="text-xs text-ink-2">{isSerial ? 'An admin must accept the replacement.' : `An admin must trust the new ${noun}.`}</p>}
+        {trust.isError && (
+          <p className="text-xs text-red-700 dark:text-red-400">{(trust.error as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Could not accept the new device identity'}</p>
+        )}
+      </div>
     </div>
   );
 }

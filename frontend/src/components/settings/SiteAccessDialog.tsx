@@ -69,14 +69,14 @@ export default function SiteAccessDialog({
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2"><Globe className="w-4 h-4" /> Access for {user.username}</h3>
-            <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Where this account can see and act, and with what role.</p>
+            <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Choose which sites this account can access and which role applies.</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button>
         </div>
 
         {isSelf ? (
           <p className="text-sm text-gray-600 dark:text-slate-300">
-            You can&apos;t limit your own account to particular sites: you would lose fleet administration.
+            Your administrator account requires access to the whole fleet.
           </p>
         ) : (
           <>
@@ -93,7 +93,8 @@ export default function SiteAccessDialog({
                 <span>
                   <span className="font-medium text-gray-900 dark:text-white">{groups.length ? 'Specific groups and sites' : 'Specific sites'}</span>
                   <span className="block text-xs text-gray-500 dark:text-slate-400">
-                    Only those below, with a role in each{groups.length ? '; a group covers every site in it, including ones added later' : ''}. Fleet settings, users, alerting and traffic analytics are not available.
+                    Fleet settings, user management, alerting and traffic analytics require whole-fleet access.
+                    {groups.length > 0 && ' Group access includes every current and future site in the group.'}
                   </span>
                 </span>
               </label>
@@ -147,7 +148,7 @@ export default function SiteAccessDialog({
                 {save.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Save
               </button>
             </div>
-            <p className="text-[11px] text-gray-400">Takes effect on the account&apos;s next request; it doesn&apos;t need to sign in again.</p>
+            <p className="text-[11px] text-gray-400">Access changes apply on the next request, including requests from active sessions.</p>
           </>
         )}
       </div>

@@ -188,7 +188,7 @@ function TracerouteTool({ deviceId }: { deviceId: number }) {
         <RunButton loading={loading} onClick={run} />
       </div>
       {loading && (
-        <p className="text-sm text-gray-500 dark:text-slate-400">Tracing route — this may take up to 60 seconds…</p>
+        <p className="text-sm text-gray-500 dark:text-slate-400">Tracing the route. Allow up to 60 seconds.</p>
       )}
       {error && <ErrorBox message={error} />}
       {results && (
@@ -261,7 +261,7 @@ function IpScanTool({ deviceId, interfaces }: { deviceId: number; interfaces: st
       </div>
       {loading && (
         <p className="text-sm text-gray-500 dark:text-slate-400">
-          Scanning{rdns ? ' + resolving hostnames' : ''} — results appear when scan completes…
+          Scanning{rdns ? ' and resolving hostnames' : ''}…
         </p>
       )}
       {error && <ErrorBox message={error} />}
@@ -458,7 +458,7 @@ function PacketCaptureTool({ deviceId, interfaces }: { deviceId: number; interfa
       </div>
       {loading && (
         <p className="text-sm text-gray-500 dark:text-slate-400">
-          Capturing for {duration}s — please wait…
+          Capturing for {duration}s…
         </p>
       )}
       {error && <ErrorBox message={error} />}
@@ -584,7 +584,7 @@ function BandwidthTestTool({ deviceId }: { deviceId: number }) {
 
       {loading && (
         <p className="text-sm text-gray-500 dark:text-slate-400">
-          Running {duration}s bandwidth test — please wait…
+          Running the {duration}s bandwidth test…
         </p>
       )}
       {error && <ErrorBox message={error} />}

@@ -625,8 +625,10 @@ export default function TopologyPage() {
       {connectMode && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 text-sm text-purple-700 dark:text-purple-300">
           <Link2 className="w-4 h-4 flex-shrink-0" />
-          Drag from any blue handle to another node to draw a link: devices, your own nodes and neighbours discovery found can all be linked.
-          Click any link to choose which side of each card it attaches to, or to remove a hand-drawn one.
+          <div className="space-y-1">
+            <p>Drag a blue connector to a device, custom node, or discovered neighbour.</p>
+            <p>Select a link to move its endpoints or remove a manually added link.</p>
+          </div>
           {linkError && <span className="ml-auto text-red-600 dark:text-red-400">{linkError}</span>}
         </div>
       )}

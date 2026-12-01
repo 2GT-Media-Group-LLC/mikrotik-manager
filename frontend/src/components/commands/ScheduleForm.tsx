@@ -103,8 +103,8 @@ export default function ScheduleForm({ initial, existing, tags, devices, timeZon
       <div className="space-y-2">
         {existing && <DevicePicker devices={devices} selected={f.device_ids} onChange={(ids) => set({ device_ids: ids })} maxHeight="max-h-48" />}
         <div className="text-xs text-gray-500 dark:text-slate-400">
-          Runs on {f.device_ids.length ? `the ${f.device_ids.length} device${f.device_ids.length === 1 ? '' : 's'} ${existing ? 'picked' : 'chosen above'}` : `no devices ${existing ? 'picked' : 'chosen above'}`}, plus
-          every device with these tags or in these sites <em>at the time it runs</em>, so devices added later are included.
+          Includes {f.device_ids.length} selected {f.device_ids.length === 1 ? 'device' : 'devices'}.
+          Each run also includes devices that match the selected tags or sites at run time.
         </div>
         <div className="flex flex-wrap gap-1.5">
           {tags.map((t) => (

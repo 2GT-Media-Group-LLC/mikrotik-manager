@@ -133,8 +133,7 @@ export default function CsvImportModal({ existingAddresses, onClose, onSuccess }
         <div className="p-5 space-y-4">
           <div className="text-[13px] text-gray-600 dark:text-slate-300 space-y-2">
             <p>
-              Start from the template: open it in Excel or Google Sheets, replace the example rows with
-              your devices (one per row), and save as CSV. Up to {MAX_ROWS} devices per file.
+              Replace the template examples with one device per row. Save as CSV with up to {MAX_ROWS} devices per file.
             </p>
             <button onClick={downloadTemplate} className="btn-secondary inline-flex items-center gap-1.5 text-xs py-1.5">
               <Download className="w-3.5 h-3.5" /> Download template
@@ -173,8 +172,8 @@ export default function CsvImportModal({ existingAddresses, onClose, onSuccess }
               </tbody>
             </table>
             <p className="px-3 py-2 text-[11.5px] text-gray-500 border-t border-gray-100 dark:border-slate-800">
-              Each device needs a login: either a preset, or a username and password. Leave the example
-              rows in by mistake and they&apos;re skipped. Commas, semicolons or tabs between columns all work.
+              Use a credential preset or a username and password for each device. Commas, semicolons, and tabs work as separators.
+              Example rows are skipped.
             </p>
           </details>
 

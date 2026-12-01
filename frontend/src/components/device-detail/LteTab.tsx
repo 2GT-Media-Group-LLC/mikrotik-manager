@@ -172,7 +172,7 @@ function HistoryList({ events }: { events: LteHistoryEvent[] }) {
   if (events.length === 0) {
     return (
       <p className="text-sm text-gray-500 dark:text-slate-400">
-        No tower or band changes recorded in this window — a stable link looks exactly like this.
+        No tower or band changes recorded in this period.
       </p>
     );
   }
@@ -344,11 +344,11 @@ export default function LteTab({ deviceId }: Props) {
                       Upload is limited by the primary carrier
                     </div>
                     <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-                      The uplink runs on B{iface.uplink_anchor.primaryBand} alone at{' '}
-                      {iface.uplink_anchor.primaryMhz} MHz, while B{iface.uplink_anchor.widestBand} is
-                      being aggregated at {iface.uplink_anchor.widestMhz} MHz for download. Left on
-                      automatic, a modem anchors to whichever band it hears loudest rather than the
-                      widest one — excluding the narrow bands moves the anchor and raises upload.
+                      Uploads use B{iface.uplink_anchor.primaryBand} at {iface.uplink_anchor.primaryMhz} MHz.
+                      Downloads also use B{iface.uplink_anchor.widestBand} at {iface.uplink_anchor.widestMhz} MHz.
+                    </p>
+                    <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                      Automatic selection favours signal strength. Excluding narrower bands can improve upload speed.
                     </p>
                   </div>
                 </div>
@@ -374,9 +374,7 @@ export default function LteTab({ deviceId }: Props) {
               </div>
               {iface.observed_bands.length > 0 && (
                 <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-                  Observed bands accumulate from polling. They are the evidence a future band
-                  lock will be checked against — scanning costs service to run and comes back
-                  empty where a site has only one base station, so history is the safer source.
+                  Band lock checks use bands observed during polling. Scans interrupt service and can miss bands at sites with one base station.
                 </p>
               )}
             </div>
@@ -464,10 +462,9 @@ export default function LteTab({ deviceId }: Props) {
           <div className="flex items-start gap-3">
             <Clock className="w-5 h-5 mt-0.5 text-gray-400 dark:text-slate-500" />
             <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">Where This Link Spends Its Time</h3>
+              <h3 className="font-semibold text-gray-900 dark:text-white">Band usage over time</h3>
               <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
-                Reconstructed from handovers and band changes. Aggregated carriers each count
-                for the whole stretch, so band shares describe usage rather than dividing the window.
+                Band usage comes from handovers and band changes. Each aggregated carrier counts for its full active time.
               </p>
             </div>
           </div>
@@ -485,8 +482,7 @@ export default function LteTab({ deviceId }: Props) {
 
         {dwell && dwell.truncated && (
           <p className="mb-3 text-[11px] text-amber-700 dark:text-amber-400">
-            Records only begin {new Date(dwell.earliest_record!).toLocaleDateString()}, so this
-            covers less than the full {dwellRange}.
+            Records start on {new Date(dwell.earliest_record!).toLocaleDateString()}. The selected {dwellRange} range includes time before records began.
           </p>
         )}
 

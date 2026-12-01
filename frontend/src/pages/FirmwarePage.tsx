@@ -188,7 +188,7 @@ export default function FirmwarePage() {
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">Firmware</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
-            Staged RouterOS upgrades — canary first, wave by wave, with pre-backups and health verification
+            Upgrade RouterOS in waves, starting with a canary. Back up devices before upgrades and verify device health after each upgrade.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -356,7 +356,7 @@ export default function FirmwarePage() {
                               onChange={e => setWave(d.id, parseInt(e.target.value, 10))}>
                               {/* 1-9, matching what the server accepts. Offering only 1-3
                                   meant a device placed in wave 4 displayed as "1 — canary". */}
-                              {Array.from({ length: MAX_WAVE }, (_, i) => i + 1).map(w => <option key={w} value={w}>{w === 1 ? '1 — canary' : String(w)}</option>)}
+                              {Array.from({ length: MAX_WAVE }, (_, i) => i + 1).map(w => <option key={w} value={w}>{w === 1 ? '1 (canary)' : String(w)}</option>)}
                             </select>
                           )}
                         </td>
@@ -386,14 +386,14 @@ export default function FirmwarePage() {
               {rolloutKind === 'routeros' && (<>
               <label
                 className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300 cursor-pointer"
-                title="After each RouterOS upgrade verifies, apply any pending RouterBOOT upgrade. This is a second flash and a second reboot per device."
+                title="The rollout applies pending RouterBOOT upgrades after verifying RouterOS. A RouterBOOT upgrade requires a second reboot."
               >
                 <input type="checkbox" className="w-4 h-4 rounded" checked={routerbootAfter} onChange={e => setRouterbootAfter(e.target.checked)} />
                 Then RouterBOOT
               </label>
               {canRunCommands && <label
                 className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300"
-                title="Run a command template on each device once its upgrade is verified, over SSH and under Change Guard. Not on devices that didn't upgrade. If it fails, the upgrade stands but halt-on-failure applies."
+                title="Run the template over SSH with Change Guard after a verified upgrade. A template failure leaves the upgrade in place. Halt on failure still applies."
               >
                 Then run
                 <select className="input py-1 text-xs w-auto max-w-[14rem]" value={postTemplateId}
@@ -405,7 +405,7 @@ export default function FirmwarePage() {
               </>)}
               <label
                 className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300"
-                title="How many devices in the same wave may upgrade at once. 1 upgrades them one at a time."
+                title="Maximum number of devices the rollout can upgrade in parallel within the same wave."
               >
                 <Zap className="w-4 h-4 text-gray-400" />
                 At once
@@ -415,13 +415,13 @@ export default function FirmwarePage() {
                   onChange={e => setWaveConcurrency(parseInt(e.target.value, 10))}
                 >
                   {[1, 2, 3, 5, 8, 10].map(n => (
-                    <option key={n} value={n}>{n === 1 ? '1 — one at a time' : n}</option>
+                    <option key={n} value={n}>{n === 1 ? '1 (one at a time)' : n}</option>
                   ))}
                 </select>
               </label>
               {rolloutKind === 'routeros' && mirrorSelected > 0 && (
                 <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300"
-                  title="Devices set up for the local mirror pull their packages from it. Others always download from MikroTik.">
+                  title="The local mirror option requires mirror setup on each device. Devices without mirror setup download from MikroTik.">
                   <HardDrive className="w-4 h-4 text-gray-400" />
                   Packages from
                   <select className="input py-1 text-xs w-auto" value={packageSource}
@@ -437,7 +437,7 @@ export default function FirmwarePage() {
               </label>
               {scheduleAt && (
                 <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-400"
-                       title="If the manager can't start it by then (it was down, or another rollout ran long), the rollout is marked missed instead of starting late.">
+                       title="The rollout is marked missed if it cannot start by this deadline.">
                   Don&apos;t start after
                   <input type="datetime-local" className="input py-1 text-xs w-auto" value={scheduleUntil}
                          min={scheduleAt} onChange={e => setScheduleUntil(e.target.value)} />
@@ -456,9 +456,8 @@ export default function FirmwarePage() {
                 <ShieldAlert className="w-3.5 h-3.5 mt-px flex-shrink-0" />
                 <div className="space-y-1">
                   <p>
-                    Up to {waveConcurrency} devices in a wave will reboot at the same time, and a
-                    failure stops the rollout at the <em>end</em> of the wave — so up to{' '}
-                    {waveConcurrency} devices can take a bad build before it halts.
+                    Up to {waveConcurrency} devices can install the same faulty build and reboot together.
+                    Halt on failure stops the rollout after the <em>current wave</em> finishes.
                   </p>
                   {upstreamWarning.length > 0 && (
                     <p>

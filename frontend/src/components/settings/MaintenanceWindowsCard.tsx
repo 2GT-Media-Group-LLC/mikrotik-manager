@@ -104,8 +104,7 @@ export default function MaintenanceWindowsCard({ isAdmin, timeZone }: { isAdmin:
     <div className="card p-5">
       <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Maintenance Windows</h3>
       <p className="text-xs text-gray-500 dark:text-slate-400 mb-4">
-        Alerts for the chosen devices are held back while a window is open, so planned reboots and
-        upgrades don&apos;t page anyone.
+        Pause alerts for selected devices during planned maintenance, such as reboots and upgrades.
       </p>
 
       {isAdmin && (
@@ -148,7 +147,7 @@ export default function MaintenanceWindowsCard({ isAdmin, timeZone }: { isAdmin:
               <DevicePicker devices={devices} selected={deviceIds} onChange={setDeviceIds} maxHeight="max-h-56" />
               {deviceIds.length > 0 && (
                 <button type="button" className="text-xs text-blue-600 text-left" onClick={() => setDeviceIds([])}>
-                  Clear, to cover all devices
+                  Clear selection to include all devices
                 </button>
               )}
             </div>

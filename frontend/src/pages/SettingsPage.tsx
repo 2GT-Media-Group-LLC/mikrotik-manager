@@ -1,4 +1,5 @@
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
+import HelpDetails from '../components/common/HelpDetails';
 import NumberSetting from '../components/settings/NumberSetting';
 import { useState, useRef, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -62,10 +63,6 @@ interface EditUserState {
   confirmPassword: string;
 }
 
-const SETTINGS_TABS = ['general', 'users', 'sso', 'ai', 'security', 'certificate', 'alerting', 'audit', 'tags',
-  'maintenance', 'automation', 'poller', 'darksite', 'sshkeys', 'platformbackup', 'firewalllogs', 'dns'] as const;
-type SettingsTab = typeof SETTINGS_TABS[number];
-
 export default function SettingsPage() {
   const { formatDateTime, formatTime, timeFormat } = useDateTimeFormat();
   const queryClient = useQueryClient();
@@ -96,13 +93,68 @@ export default function SettingsPage() {
   // Who sees the fleet's settings: admins change them, operators read them.
   // Viewers and accounts limited to particular sites get their own account only.
   const settingsReader = (isAdmin || user?.role === 'operator') && !siteScoped;
-  // The tab is in the address (?tab=sshkeys), so other pages can link to one
-  // and a reload stays where it was.
+  // Tabs are grouped by audience: platform administration, the signed-in
+  // user's own account, and fleet-facing operational configuration.
+  // Site-scoped accounts can manage their own time format and password here.
+  // Fleet-wide controls remain hidden from those accounts (P1-7).
+  const allTabGroups = [
+    {
+      label: 'Platform',
+      tabs: [
+        { key: 'general' as const, label: 'General', icon: Settings },
+        { key: 'users' as const, label: 'Users & Roles', icon: Users },
+        { key: 'sso' as const, label: 'SSO / OIDC', icon: LogIn },
+        { key: 'ai' as const, label: 'AI Connections', icon: Bot },
+        { key: 'certificate' as const, label: 'Certificate', icon: Lock },
+        { key: 'audit' as const, label: 'Audit Log', icon: ClipboardList },
+        { key: 'poller' as const, label: 'Polling', icon: Activity },
+        { key: 'platformbackup' as const, label: 'Backup & Restore', icon: HardDrive },
+        // Its own entry rather than a card inside General, where it sat six
+        // cards down and was not found (#159).
+        { key: 'darksite' as const, label: 'Dark Site Mode', icon: Moon },
+      ],
+    },
+    {
+      label: 'My Account',
+      tabs: [
+        { key: 'security' as const, label: 'My Password', icon: Key },
+      ],
+    },
+    {
+      label: 'Fleet',
+      tabs: [
+        ...(isAdmin ? [{ key: 'sshkeys' as const, label: 'SSH Keys', icon: Key }] : []),
+        { key: 'alerting' as const, label: 'Alerting', icon: Bell },
+        { key: 'automation' as const, label: 'Automation', icon: Zap },
+        { key: 'firewalllogs' as const, label: 'Firewall Logs', icon: Flame },
+        // AdGuard Home sources (#366): the manager calls them with a saved login, so only fleet admins change them.
+        { key: 'dns' as const, label: 'DNS Query Log', icon: Waypoints },
+        { key: 'tags' as const, label: 'Tags', icon: ShieldCheck },
+        { key: 'maintenance' as const, label: 'Maintenance', icon: ShieldAlert },
+      ],
+    },
+  ];
+  // With password sign-in off (PASSWORD_LOGIN=false, #226) there is no
+  // password or 2FA to manage, so My Account goes.
+  const { data: loginHints } = useQuery({
+    queryKey: ['login-hints'],
+    queryFn: () => authApi.loginHints().then((r) => r.data),
+    staleTime: 300_000,
+  });
+  const passwordLogin = loginHints?.password_login !== false;
+  const visibleGroups = passwordLogin ? allTabGroups : allTabGroups.filter((g) => g.label !== 'My Account');
+  const tabGroups = !settingsReader
+    ? [{ label: 'My Account', tabs: [
+        { key: 'general' as const, label: 'General', icon: Settings },
+        ...(passwordLogin ? [{ key: 'security' as const, label: 'My Password', icon: Key }] : []),
+      ] }]
+    : visibleGroups;
+
   const [searchParams, setSearchParams] = useSearchParams();
-  const askedTab = searchParams.get('tab') as SettingsTab | null;
-  const [activeTab, setActiveTabState] = useState<SettingsTab>(askedTab && SETTINGS_TABS.includes(askedTab) ? askedTab : 'general');
-  const setActiveTab = (tab: SettingsTab) => {
-    setActiveTabState(tab);
+  const askedTab = searchParams.get('tab');
+  type SettingsTab = (typeof tabGroups)[number]['tabs'][number];
+  const activeTab = tabGroups.flatMap<SettingsTab>((group) => group.tabs).find((tab) => tab.key === askedTab)?.key ?? 'general';
+  const setActiveTab = (tab: SettingsTab['key']) => {
     setSearchParams(tab === 'general' ? {} : { tab }, { replace: true });
   };
   const [auditSearch, setAuditSearch] = useState('');
@@ -470,7 +522,7 @@ export default function SettingsPage() {
     link_speed_drop: 'Link speed drop: a port linked below its usual speed (a 1G uplink at 100M) or at half duplex, usually a bad cable, connector or PoE injector',
     routing_peer_down: 'Routing peer down: a BGP session or OSPF neighbour that was up has been down this long (threshold, minutes)',
     tunnel_down: 'Tunnel down: an IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that was up has been down this long (threshold, minutes)',
-    mlag_degraded: 'MLAG degraded: a critical MLAG problem — not connected, both peers primary, peer link down, a bond cabled to two devices, or a heartbeat storm',
+    mlag_degraded: 'MLAG degraded. Triggers include disconnected peers, two primary peers, a failed peer link, a bond cabled to two devices, or a heartbeat storm.',
     platform_backup_failed: 'Platform backup failed: a backup of MikroTik Manager itself failed or didn’t reach a destination',
     scheduled_command_failed: 'Scheduled command failed: a scheduled bulk command failed on a device, halted, or didn’t run (each schedule can turn this off)',
     device_cert_renewal_failed: 'Device certificate renewal failed: the manager couldn’t renew a certificate its CA issued to a device',
@@ -479,65 +531,6 @@ export default function SettingsPage() {
   const cfgStr = (key: string) => (chForm.config[key] as string) ?? '';
   const setCfg = (key: string, val: unknown) =>
     setChForm((f) => ({ ...f, config: { ...f.config, [key]: val } }));
-
-  // Tabs are grouped by audience: platform administration, the signed-in
-  // user's own account, and fleet-facing operational configuration.
-  // Site-scoped accounts can manage their own time format and password here.
-  // Fleet-wide controls remain hidden from those accounts (P1-7).
-  const allTabGroups = [
-    {
-      label: 'Platform',
-      tabs: [
-        { key: 'general' as const, label: 'General', icon: Settings },
-        { key: 'users' as const, label: 'Users & Roles', icon: Users },
-        { key: 'sso' as const, label: 'SSO / OIDC', icon: LogIn },
-        { key: 'ai' as const, label: 'AI Connections', icon: Bot },
-        { key: 'certificate' as const, label: 'Certificate', icon: Lock },
-        { key: 'audit' as const, label: 'Audit Log', icon: ClipboardList },
-        { key: 'poller' as const, label: 'Polling', icon: Activity },
-        { key: 'platformbackup' as const, label: 'Backup & Restore', icon: HardDrive },
-        // Its own entry rather than a card inside General, where it sat six
-        // cards down and was not found (#159).
-        { key: 'darksite' as const, label: 'Dark Site Mode', icon: Moon },
-      ],
-    },
-    {
-      label: 'My Account',
-      tabs: [
-        { key: 'security' as const, label: 'My Password', icon: Key },
-      ],
-    },
-    {
-      label: 'Fleet',
-      tabs: [
-        ...(isAdmin ? [{ key: 'sshkeys' as const, label: 'SSH Keys', icon: Key }] : []),
-        { key: 'alerting' as const, label: 'Alerting', icon: Bell },
-        { key: 'automation' as const, label: 'Automation', icon: Zap },
-        { key: 'firewalllogs' as const, label: 'Firewall Logs', icon: Flame },
-        // AdGuard Home sources (#366): the manager calls them with a saved login, so only fleet admins change them.
-        { key: 'dns' as const, label: 'DNS Query Log', icon: Waypoints },
-        { key: 'tags' as const, label: 'Tags', icon: ShieldCheck },
-        { key: 'maintenance' as const, label: 'Maintenance', icon: ShieldAlert },
-      ],
-    },
-  ];
-  // With password sign-in off (PASSWORD_LOGIN=false, #226) there is no
-  // password or 2FA to manage, so My Account goes.
-  const { data: loginHints } = useQuery({
-    queryKey: ['login-hints'],
-    queryFn: () => authApi.loginHints().then((r) => r.data),
-    staleTime: 300_000,
-  });
-  const passwordLogin = loginHints?.password_login !== false;
-  const visibleGroups = passwordLogin ? allTabGroups : allTabGroups.filter((g) => g.label !== 'My Account');
-  const tabGroups = !settingsReader
-    ? [{ label: 'My Account', tabs: [
-        { key: 'general' as const, label: 'General', icon: Settings },
-        ...(passwordLogin ? [{ key: 'security' as const, label: 'My Password', icon: Key }] : []),
-      ] }]
-    : visibleGroups;
-  const tabShown = tabGroups.some((g) => g.tabs.some((t) => t.key === activeTab));
-  useEffect(() => { if (!tabShown) setActiveTabState('general'); }, [tabShown]);
 
   return (
     <div className="space-y-4">
@@ -595,7 +588,7 @@ export default function SettingsPage() {
 
       {settingsReader && !isAdmin && (
         <p className="text-sm text-gray-500 dark:text-slate-400">
-          You can see these settings but not change them. Only an administrator can.
+          These settings are read-only for your account. An administrator can make changes.
         </p>
       )}
 
@@ -615,7 +608,7 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Polling Intervals</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              The defaults. A site (Sites → edit) or a device (its Overview tab) can override them.
+              These intervals apply by default. Set overrides in the site settings or on a device’s Overview tab.
             </p>
             <div className="space-y-3">
               {[
@@ -645,7 +638,7 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Login Rate Limiting</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Limits login attempts per IP address to protect against brute-force attacks.
+              Limit sign-in attempts per IP address within this time window to slow repeated password guesses.
             </p>
             <div className="space-y-3">
               {[
@@ -674,7 +667,7 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">MAC Scan</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Runs <code className="font-mono">/tool/mac-scan</code> on each switch to map MAC addresses to IP addresses, enriching the Clients section.
+              Each switch runs <code className="font-mono">/tool/mac-scan</code> to match client MAC addresses to IP addresses.
             </p>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -717,8 +710,8 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Configuration Snapshots</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Periodically captures each device&apos;s <code className="font-mono">/export</code> for the Config History / drift detection feature.
-              This runs <strong>over SSH</strong>, so it only executes on devices that have <strong>SSH credentials configured</strong> — devices without them are skipped (no connection is attempted).
+              Config History uses <code className="font-mono">/export</code> snapshots to track changes.
+              Devices need <strong>SSH credentials</strong> for snapshots.
             </p>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -773,8 +766,7 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Change Guard</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Before a change that could cut the manager off, the device arms its own revert. If the manager
-              can&apos;t reach it afterwards, the device puts the change back by itself.
+              The device schedules a rollback before a risky change. The rollback runs if management access is lost.
             </p>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -794,17 +786,24 @@ export default function SettingsPage() {
                   )} />
                 </button>
               </div>
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
                 <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">How it reverts</div>
-                  <div className="text-xs text-gray-400 dark:text-slate-500 mt-0.5 max-w-md">
+                  <label htmlFor="change-guard-mode" className="block text-sm font-medium text-gray-700 dark:text-slate-300">Rollback mode</label>
+                  <div id="change-guard-mode-description" className="text-xs text-gray-400 dark:text-slate-500 mt-0.5 max-w-md">
                     {settings['change_guard_mode'] === 'script'
-                      ? 'Puts back only what the change touched, with no reboot. Works with a RouterOS login in the write group. Changes it can\u2019t cover (bulk commands, firmware, routing, WireGuard, wireless) use a full restore instead.'
-                      : 'Restores the whole configuration from a backup taken just before the change, and reboots. Needs the policy permission on the RouterOS login (the full group has it).'}
-                    {' '}<a className="underline" href={docsUrl('change-guard/#settings')} target="_blank" rel="noreferrer">More</a>
+                      ? 'The device restores affected settings without rebooting. Changes without targeted rollback require a full restore and reboot.'
+                      : 'The device restores the full configuration from its pre-change backup and reboots.'}
                   </div>
+                  <HelpDetails label="Rollback requirements">
+                    <p>{settings['change_guard_mode'] === 'script'
+                      ? 'Targeted rollback works with the RouterOS write group. Bulk commands, firmware, routing, WireGuard and wireless require a full restore.'
+                      : 'Full restore requires the RouterOS policy permission. The full group includes this permission.'}</p>
+                    <a className="mt-1 inline-block underline" href={docsUrl('change-guard/#settings')} target="_blank" rel="noreferrer">Change Guard documentation</a>
+                  </HelpDetails>
                 </div>
                 <select
+                  id="change-guard-mode"
+                  aria-describedby="change-guard-mode-description"
                   className="input w-44 disabled:opacity-50 disabled:cursor-not-allowed"
                   value={settings['change_guard_mode'] === 'script' ? 'script' : 'binary'}
                   onChange={(e) => updateSettingsMutation.mutate({ change_guard_mode: e.target.value })}
@@ -836,9 +835,8 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Config Health</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              A standing audit of each device&apos;s live configuration for things RouterOS accepts but
-              that don&apos;t work, shown on the Operations dashboard and each device&apos;s Config Health
-              card. Read-only on the device.
+              Config Health checks device settings without changing them.
+              Findings appear in Operations and the device&apos;s Config Health card.
             </p>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -879,7 +877,7 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Reverse DNS Lookup</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Performs PTR record lookups on client IP addresses to resolve hostnames. Runs every 5 minutes, filling in clients that have an IP but no hostname.
+              Reverse DNS fills in missing client hostnames by IP address every 5 minutes.
             </p>
             <div className="flex items-center justify-between">
               <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Enable reverse DNS</div>
@@ -917,7 +915,7 @@ export default function SettingsPage() {
                 { key: 'netflow_daily_retention_days', label: 'Traffic daily rollup retention', desc: 'Auto-delete per-client daily traffic totals older than this many days' },
                 { key: 'retention_sessions_days', label: 'Session log retention', desc: 'Auto-delete NetFlow sessions that ended more than this many days ago' },
                 { key: 'retention_destinations_days', label: 'Traffic destinations retention', desc: 'Auto-delete where-it-goes traffic (per client, application and remote address, by hour) older than this many days' },
-                { key: 'retention_dns_days', label: 'DNS lookup retention', desc: 'Auto-delete lookup counts and answers read from AdGuard Home older than this many days' },
+                { key: 'retention_dns_days', label: 'DNS lookup retention', desc: 'Delete lookup counts and saved domain names for IP addresses after this many days' },
               ].map(({ key, label, desc }) => (
                 <div key={key} className="flex items-center justify-between gap-4">
                   <div>
@@ -946,12 +944,15 @@ export default function SettingsPage() {
                   <div>
                     <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Include passwords and keys in backups</h3>
                     <p className="text-xs text-gray-500 dark:text-slate-400">
-                      Without them, RouterOS v7 leaves Wi-Fi keys, VPN and PPP secrets, WireGuard private keys
-                      and SNMP communities out of a backup, so a restore can&apos;t bring a device back exactly.
-                      With them, those backups are encrypted on disk, marked in the Backups list, and only admins
-                      can view or download them. Config History never includes them. RouterOS v6 exports always
-                      include them, so v6 backups are handled the same way either way.
+                      Include secrets to restore Wi-Fi and VPN access. Encrypted backups with secrets require admin access to view or download.
                     </p>
+                    <HelpDetails label="Which backups include secrets">
+                      <div className="space-y-2">
+                        <p>RouterOS v6 and v7 follow this setting. Exports from devices with an unknown version may include secrets.</p>
+                        <p>Secrets include Wi-Fi keys, VPN and PPP credentials, WireGuard private keys, and SNMP communities.</p>
+                        <p>Backups with secrets are marked in Backups. New Config History snapshots exclude secrets. Older RouterOS v6 snapshots may contain them.</p>
+                      </div>
+                    </HelpDetails>
                   </div>
                   <button
                     onClick={() => isAdmin && updateSettingsMutation.mutate({ backup_include_secrets: !on })}
@@ -1356,7 +1357,7 @@ export default function SettingsPage() {
       {/* ── My Password ── */}
       {activeTab === 'security' && !passwordLogin && (
         <div className="card p-5 max-w-2xl text-sm text-gray-600 dark:text-slate-300">
-          Password sign-in is turned off on this server, so accounts are managed through SSO.
+          Password sign-in is off. Manage accounts through SSO.
         </div>
       )}
       {activeTab === 'security' && passwordLogin && (
@@ -1431,7 +1432,7 @@ export default function SettingsPage() {
               Two-Factor Authentication
             </h3>
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-              Add an extra layer of security with a TOTP authenticator app (Google Authenticator, Authy, etc.)
+              Use a code from an authenticator app such as Google Authenticator or Authy to verify your sign-in.
             </p>
 
             {totpMsg && (
@@ -1623,7 +1624,10 @@ export default function SettingsPage() {
                   Automatic HTTPS Certificate (ACME)
                 </h3>
                 <p className="text-xs text-gray-500 dark:text-slate-400">
-                  Request and renew a certificate for this web interface using HTTP-01. The domain must point to this host, port 80 must be reachable from the internet, and TLS_MODE must be https. Changes take effect without restarting the containers.
+                  Request and renew the web certificate with HTTP-01. The domain must resolve to this host and accept public traffic on port 80.
+                </p>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Set <code>TLS_MODE=https</code>. Certificate changes apply without restarting the containers.
                 </p>
               </div>
               {acmeLoading ? (
@@ -1713,8 +1717,7 @@ export default function SettingsPage() {
               Regenerate Self-Signed Certificate
             </h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Generates a new 10-year self-signed certificate. Use this to replace an expired self-signed cert
-              or to reset back to defaults. Nginx reloads automatically within a few seconds.
+              Replace the current certificate with a 10-year self-signed certificate. Nginx reloads automatically.
             </p>
             <button
               onClick={() => {
@@ -1737,8 +1740,7 @@ export default function SettingsPage() {
               Install Custom Certificate
             </h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Paste PEM-encoded certificate and private key, or use the file pickers to load from disk.
-              The certificate and key must match. Nginx reloads automatically within a few seconds.
+              Paste or upload a matching PEM certificate and private key. Nginx reloads automatically after installation.
             </p>
             <div className="space-y-3">
               <div>
@@ -1843,9 +1845,7 @@ export default function SettingsPage() {
 
           <div className="card p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
             <p className="text-xs text-blue-700 dark:text-blue-300">
-              <strong>Note:</strong> HTTP (port 80) automatically redirects to HTTPS (port 443).
-              Browser warnings for self-signed certificates are normal and can be bypassed by accepting
-              the security exception. Use a CA-signed certificate to eliminate browser warnings.
+              HTTP (port 80) redirects to HTTPS (port 443). Install a certificate from a trusted CA to avoid browser warnings.
             </p>
           </div>
         </div>
@@ -1938,8 +1938,7 @@ export default function SettingsPage() {
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Hardware Health</h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mb-3">
-              A device shows as degraded when a power supply or fan reports a failure, or a temperature
-              reaches this limit. Readings can be ignored per device on its Overview tab.
+              Fan or power supply failures and temperatures at this limit mark the device degraded. Exclude individual readings on the device Overview tab.
             </p>
             <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
               Temperature limit
@@ -2029,11 +2028,12 @@ export default function SettingsPage() {
             <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-700 text-sm">
               <p className="font-medium text-gray-900 dark:text-white">Optic receive limits</p>
               <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 mb-2">
-                Optional. A port turns red, and alerts under &quot;Optic light level&quot;, when its receive light goes under
-                the low limit or over the high one. Leave empty for off. Each port is always also judged against its own usual
-                level. The right limits depend on the optics: for 100G optics around -8 and +2 dBm, but a 10G LR link runs fine
-                near -12 dBm, so set them for the optics you run.
+                Receive power outside these limits marks the port red and triggers the &quot;Optic light level&quot; alert.
+                Leave both limits blank to disable them.
               </p>
+              <HelpDetails label="How to choose optic limits">
+                <p>Use the receive power range specified for your optics. Each port is also checked against its usual receive level.</p>
+              </HelpDetails>
               <div className="flex flex-wrap items-center gap-4">
                 <DbmLimit label="Low limit" placeholder="-8" value={settings['optic_rx_low_dbm']} disabled={!isAdmin}
                   onCommit={(v) => updateSettingsMutation.mutate({ optic_rx_low_dbm: v })} />
@@ -2046,10 +2046,11 @@ export default function SettingsPage() {
             <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-700 text-sm">
               <p className="font-medium text-gray-900 dark:text-white">Missed polls before offline</p>
               <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 mb-2">
-                A device is marked offline, and &quot;Device offline&quot; alerts, only after this many fast polls in a row
-                have failed. 1 marks it offline on the first failure, as before. When most of a site stops answering within
-                two minutes, one alert names the site instead of one alert per device.
+                Online devices are marked offline after this many consecutive fast polls fail.
               </p>
+              <HelpDetails label="How offline alerts are grouped">
+                <p>One site alert applies if at least 75% of eligible devices fail within two minutes. At least three eligible devices are required.</p>
+              </HelpDetails>
               <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
                 <NumberSetting
                   className="input w-20 text-center py-1 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2069,7 +2070,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="font-semibold text-gray-900 dark:text-white">Alert Channels</h3>
-                <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">Where to send alerts — email, Slack, Discord, or Telegram.</p>
+                <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">Choose where to send alerts.</p>
               </div>
               {isAdmin && (
                 <button
@@ -2266,7 +2267,7 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Manager URL (optional)</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('click_url')} onChange={(e) => setCfg('click_url', e.target.value)} placeholder="https://mikrotik.example.com" />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Makes each notification open the device it refers to.</p>
+                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Use this address to link alerts to the affected device.</p>
                   </div>
                 </>
               ) : chForm.type === 'ntfy' ? (
@@ -2274,7 +2275,7 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Server URL</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('server_url')} onChange={(e) => setCfg('server_url', e.target.value)} placeholder="https://ntfy.sh" />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Leave blank for the public ntfy.sh, or point at your own instance.</p>
+                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Leave blank to use ntfy.sh or enter your own ntfy server address.</p>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Topic</label>
@@ -2300,7 +2301,7 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Manager URL (optional)</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('click_url')} onChange={(e) => setCfg('click_url', e.target.value)} placeholder="https://mikrotik.example.com" />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Makes each notification tappable, opening the device it refers to.</p>
+                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Use this address to link alerts to the affected device.</p>
                   </div>
                 </>
               ) : (
@@ -2349,7 +2350,7 @@ export default function SettingsPage() {
                     </div>
                     {chForm.config['smtp_tls_verify'] === false && (
                       <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 ml-6">
-                        Anyone between the manager and the mail server could read the SMTP login. Only turn this off for a server you run with a self-signed certificate.
+                        Without certificate verification, an impostor mail server can capture SMTP credentials. Enable verification with a trusted server certificate.
                       </p>
                     )}
                   </div>

@@ -37,8 +37,7 @@ export default function RogueApsCard() {
 
       {!hasScans ? (
         <div className="p-6 text-center text-sm text-gray-400 dark:text-slate-500">
-          No AP scan data yet. Run a <strong>Nearby Access Points</strong> scan from a device&apos;s Radios tab
-          (or enable scheduled scans in Wireless Settings) to detect evil twins and map neighboring networks.
+          No access point scans yet. Start a <strong>Nearby Access Points</strong> scan on a device’s Radios tab or schedule scans in Wireless Settings.
         </div>
       ) : (
         <div>
@@ -46,7 +45,7 @@ export default function RogueApsCard() {
           {rogues.length === 0 ? (
             <div className="px-5 py-3 flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              No rogue APs — nothing is spoofing your SSIDs.
+              No rogue access points detected.
             </div>
           ) : (
             <div className="divide-y divide-red-100 dark:divide-red-900/30">
@@ -55,7 +54,7 @@ export default function RogueApsCard() {
                   <ShieldAlert className="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-red-700 dark:text-red-400">
-                      Foreign AP broadcasting &quot;{r.ssid}&quot; — possible evil twin
+                      Possible spoofed SSID: &quot;{r.ssid}&quot;
                     </div>
                     <div className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 font-mono">
                       {r.bssid}{r.vendor ? ` (${r.vendor})` : ''} · {r.band} · seen by {r.seenBy}

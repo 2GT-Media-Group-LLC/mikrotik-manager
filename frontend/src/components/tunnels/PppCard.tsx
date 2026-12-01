@@ -103,8 +103,7 @@ export default function PppCard({ devices, deviceId, onDevice }: {
       </div>
       {deviceId == null && (
         <p className="text-xs text-gray-500 dark:text-slate-400">
-          Read a router&rsquo;s PPP users, PPPoE servers and sessions live, to disconnect a session or turn a user or server off and on.
-          Routers with PPP in the list below are offered first.
+          Select a router to manage PPP users, PPPoE servers, and active sessions. Routers with PPP appear first.
         </p>
       )}
       {message && <div className="text-xs text-green-700 dark:text-green-400">{message}</div>}

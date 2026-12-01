@@ -118,7 +118,6 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
         <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
           <Bot className="w-4 h-4 text-blue-500" />
           <h3 className="text-sm font-semibold text-gray-900 dark:text-white">AI Connections</h3>
-          <span className="text-xs text-gray-400 dark:text-slate-500 hidden sm:inline">let AI tools review the fleet, read-only</span>
           <div className="ml-auto flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
             {form.enabled ? 'On' : 'Off'}
             <Toggle checked={form.enabled} onChange={(v) => set('enabled', v)} label="AI connections" />
@@ -126,12 +125,12 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
         </div>
 
         <div className="p-5 space-y-4">
-          <p className="text-sm text-gray-600 dark:text-slate-300">
-            AI tools can read what MikroTik Manager has already stored: sites, devices, security findings, config health,
-            CVE matches, interfaces and event metadata. They can&apos;t change anything, run commands or connect to devices,
-            and passwords, keys and raw configuration are never included. Each call is recorded in the audit log.{' '}
-            <a className="text-blue-600 dark:text-blue-400 hover:underline" href={docsUrl('ai-connections/')} target="_blank" rel="noreferrer">How to connect a tool</a>
-          </p>
+          <div className="space-y-1 text-sm text-gray-600 dark:text-slate-300">
+            <p>AI tools have read-only access to stored site, device, interface, event, and security data.</p>
+            <p>AI tools cannot access passwords, keys, or raw device configurations. They cannot run commands or connect to devices.</p>
+            <p>The audit log records each request.</p>
+            <a className="inline-block text-blue-600 dark:text-blue-400 hover:underline" href={docsUrl('ai-connections/')} target="_blank" rel="noreferrer">AI connection setup guide</a>
+          </div>
 
           {form.enabled && (
             <>
@@ -181,9 +180,8 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                         placeholder={form.has_oauth_secret ? '•••••••• (blank keeps it)' : ''} onChange={(e) => { setSecret(e.target.value); setJustSaved(false); }} />
                     </div>
                     <p className="sm:col-span-2 text-xs text-gray-500 dark:text-slate-400 leading-snug">
-                      A confidential client MikroTik Manager uses to check each token (token introspection). Tokens need the
-                      scope <span className="font-mono">mcp:read</span> and the MCP server URL below as their audience. People
-                      must already have a MikroTik Manager account they&apos;ve signed in to with SSO.
+                      Set token scope to <code>mcp:read</code> and audience to the MCP server URL.
+                      Users must sign in through SSO first.
                     </p>
                     <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
                       <button type="button" className="btn-secondary flex items-center gap-1.5"
@@ -207,8 +205,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
               <Service title="OpenAPI" on={form.openapi_enabled} onChange={(v) => set('openapi_enabled', v)}
                 blurb="An OpenAPI tool server, for Open WebUI's tool servers and other tools that read an OpenAPI spec.">
                 <p className="text-xs text-gray-500 dark:text-slate-400 leading-snug">
-                  Signs in with an AI connection token. In Open WebUI, add the server URL as an OpenAPI tool server, keep
-                  the spec path <span className="font-mono">openapi.json</span>, and put the token in as a Bearer key.
+                  Add an OpenAPI tool server in Open WebUI. Use <code>openapi.json</code> as the spec path and the AI connection token as the Bearer key.
                 </p>
                 <Endpoint label="Server URL" url={`${base}/api/review`} />
                 <Endpoint label="OpenAPI spec" url={`${base}/api/review/openapi.json`} />
@@ -263,8 +260,7 @@ function TokensCard() {
       </div>
       <div className="p-5 space-y-4">
         <p className="text-xs text-gray-500 dark:text-slate-400">
-          One per tool, so each can be revoked on its own. These reach only the AI connection endpoints; the rest of the
-          API refuses them, and API tokens from Automation don&apos;t work here.
+          Create a token per tool to revoke access separately. AI connection tokens work on AI endpoints. Automation uses separate API tokens.
         </p>
         {newToken && (
           <div className="rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 p-3">

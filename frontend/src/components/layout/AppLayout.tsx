@@ -24,8 +24,8 @@ export default function AppLayout() {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <TopBar onMenuClick={() => setSidebarOpen((o) => !o)} />
-        <SecurityBanners />
         <main className="flex-1 overflow-auto" style={{ padding: '22px 28px' }}>
+          <SecurityBanners />
           <Outlet />
           <ActionErrorNotice />
         </main>

@@ -112,7 +112,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           </div>
           <div>
             <label className="label">Client Secret {form.has_secret && <span className="text-green-600 dark:text-green-400">(configured)</span>}</label>
-            <input className="input w-full" type="password" value={secret} placeholder={form.has_secret ? '•••••••• (leave blank to keep)' : 'none — public client'} onChange={(e) => setSecret(e.target.value)} />
+            <input className="input w-full" type="password" value={secret} placeholder={form.has_secret ? '•••••••• (leave blank to keep)' : 'Public client (no secret)'} onChange={(e) => setSecret(e.target.value)} />
           </div>
           <div>
             <label className="label">Scopes</label>
@@ -192,7 +192,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
             <input className="input w-full" value={domains} placeholder="example.com, corp.example.com" onChange={(e) => setDomains(e.target.value)} />
           </div>
           <div>
-            <label className="label">Public base URL (optional — overrides the redirect URI host)</label>
+            <label className="label">Public base URL (optional redirect host override)</label>
             <input className="input w-full" value={form.public_base_url} placeholder="https://manager.example.com" onChange={(e) => set('public_base_url', e.target.value)} />
           </div>
         </div>

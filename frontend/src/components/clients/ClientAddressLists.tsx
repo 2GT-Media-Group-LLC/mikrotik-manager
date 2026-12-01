@@ -131,15 +131,14 @@ export default function ClientAddressLists({ address, clientName, defaultDeviceI
           />
         </div>
         <p className="text-xs text-gray-500 dark:text-slate-400">
-          Address <span className="font-mono">{address}</span>. Tick the lists it should be in; an address can be in several.
+          Select the address lists that should include <span className="font-mono">{address}</span>.
         </p>
 
         {view?.lease && !view.lease.static && (
           <div className="flex gap-2 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
             <span>
-              This is a dynamic DHCP lease on {deviceName}. If the client gets a different address, these lists keep the old one
-              and whoever gets it next is treated the same. Make the lease static on the DHCP page to keep them together.
+              Address lists apply to any client using this IP. Add a static DHCP lease on {deviceName} to reserve the IP for this client.
             </span>
           </div>
         )}
@@ -155,11 +154,11 @@ export default function ClientAddressLists({ address, clientName, defaultDeviceI
                 const locked = !!m?.dynamic;
                 return (
                   <label key={list} className={clsx('flex items-center gap-2 px-3 py-2', locked ? 'opacity-60' : 'cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700/30')}
-                    title={locked ? 'Added by a firewall rule; it can only change on the router' : undefined}>
+                    title={locked ? 'A firewall rule manages this entry on the router.' : undefined}>
                     <input type="checkbox" className="w-4 h-4 rounded" checked={current.has(list)} disabled={locked || busy} onChange={() => toggle(list)} />
                     <span className="font-mono text-xs flex-1">{list}</span>
                     {view.referenced.includes(list) && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400" title="A firewall rule matches on this list; Change Guard checks the change first">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400" title="A firewall rule uses this address list. Change Guard checks changes for lockout risk.">
                         <ShieldAlert className="w-3 h-3" />used by rules
                       </span>
                     )}
@@ -175,9 +174,9 @@ export default function ClientAddressLists({ address, clientName, defaultDeviceI
             </label>
             <div className="flex items-center gap-3">
               <button className="btn-primary text-sm" disabled={!dirty || busy} onClick={() => { void apply(); }}>
-                {busy ? 'Applying…' : 'Apply'}
+                {busy ? 'Applying…' : 'Apply changes'}
               </button>
-              {dirty && !busy && <button className="text-sm text-gray-500 hover:underline" onClick={() => { setWanted(null); setNewList(''); }}>Undo</button>}
+              {dirty && !busy && <button className="text-sm text-gray-500 hover:underline" onClick={() => { setWanted(null); setNewList(''); }}>Discard changes</button>}
             </div>
             {notes.length > 0 && (
               <div className="space-y-0.5">

@@ -104,9 +104,7 @@ export default function DataCapCard({ deviceId, interfaceName }: { deviceId: num
         <div className="min-w-0">
           <h3 className="font-semibold text-gray-900 dark:text-white">Data-Cap Reset SMS</h3>
           <p className="text-sm text-gray-600 dark:text-slate-300 mt-0.5">
-            Some carriers throttle an “unlimited” plan past a daily allowance and lift it when you
-            text a short code. This tracks usage on <span className="font-mono text-xs">{interfaceName}</span> and
-            can send that message for you.
+            Track data usage on <code>{interfaceName}</code> and send a reset text if your carrier supports it.
           </p>
         </div>
       </div>
@@ -129,9 +127,10 @@ export default function DataCapCard({ deviceId, interfaceName }: { deviceId: num
             />
           </div>
           <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
-            Counted from polling, so it reads low — traffic during a reboot or before this device was
-            added is invisible to us. Sends at {fmtGB(firesAt)} GB ({form.margin_pct}% early) for that reason,
-            and restarts at zero once sent, because that is what the message does to the carrier&rsquo;s counter.
+            Polling can miss traffic during reboots and excludes traffic before the device was added.
+          </p>
+          <p className="mt-1 text-[11px] text-gray-400 dark:text-slate-500">
+            The text is sent at {fmtGB(firesAt)} GB ({form.margin_pct}% early). A successful send resets the local counter.
           </p>
         </div>
       )}
@@ -191,8 +190,8 @@ export default function DataCapCard({ deviceId, interfaceName }: { deviceId: num
       </div>
       {form.delete_replies && (
         <p className="-mt-2 text-[11px] text-gray-400 dark:text-slate-500">
-          Every few minutes, messages from {form.reply_sender.trim() || form.phone_number || 'that sender'} are removed from the modem&rsquo;s
-          inbox, and nothing else. The SMS inbox below shows each sender as the modem has it. Saved with the rule.
+          Device polls clear inbox messages from {form.reply_sender.trim() || form.phone_number || 'the selected sender'} at most every five minutes.
+          Check the SMS inbox for the exact sender before saving.
         </p>
       )}
 
@@ -223,9 +222,8 @@ export default function DataCapCard({ deviceId, interfaceName }: { deviceId: num
         <div className="flex gap-2 rounded-lg border border-gray-200 p-2 text-[11px] text-gray-500 dark:border-slate-700 dark:text-slate-400">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span>
-            The modem needs SMS enabled — check <span className="font-mono">/tool/sms/print</span> reports
-            <span className="font-mono"> receive-enabled: yes</span>. If sent messages are kept on the SIM they
-            will eventually fill it, and sending then fails quietly.
+            Enable SMS. Confirm <code>/tool/sms/print</code> returns <code>receive-enabled: yes</code>.
+            Sent messages stored on the SIM can fill it and stop sending without an error.
           </span>
         </div>
       )}

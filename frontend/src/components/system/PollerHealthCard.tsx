@@ -104,8 +104,7 @@ export default function PollerHealthCard() {
           {msg?.response?.data?.error || msg?.message || 'The server returned an unexpected response.'}
         </p>
         <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-          Polling itself may still be running — this panel only reports on it. Check the backend logs
-          if this persists.
+          Polling may continue during this error. Check server logs if the error persists.
         </p>
         <button onClick={() => queryClient.invalidateQueries({ queryKey: ['poller-health'] })}
                 className="btn-secondary mt-3 flex items-center gap-2 text-xs">
@@ -178,11 +177,13 @@ export default function PollerHealthCard() {
 
       {cap.headroom != null && cap.headroom < 1.5 && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-700/60 dark:bg-amber-900/20">
-          <div className="font-medium text-amber-900 dark:text-amber-200">Little margin left</div>
+          <div className="font-medium text-amber-900 dark:text-amber-200">Polling near capacity</div>
           <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-            Demand is {cap.arrival_per_sec}/s against {cap.service_per_sec ?? '—'}/s of capacity. Slow
-            devices push individual polls well past the average, so bursts will fall behind even while
-            the average looks fine. Raise <code>POLLER_CONCURRENCY</code> or lengthen the interval.
+            Polling demand is {cap.arrival_per_sec}/s. Slow devices can delay polls during bursts.
+          </p>
+          <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+            {cap.service_per_sec != null && <>Capacity is {cap.service_per_sec}/s. </>}
+            Raise <code>POLLER_CONCURRENCY</code> or increase the polling interval.
           </p>
         </div>
       )}
@@ -219,10 +220,8 @@ export default function PollerHealthCard() {
       <div className="rounded-lg border border-gray-200 dark:border-slate-700 p-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="text-xs text-gray-600 dark:text-slate-300 max-w-2xl">
-            <span className="font-medium text-gray-900 dark:text-white">Clear the queue.</span>{' '}
-            Discards everything currently queued. Nothing is lost — the scheduler re-enqueues whatever
-            is still due on its next cycle, so the cost is at most one interval of freshness. Stale
-            polls are also dropped automatically once they are older than their own cadence.
+            <p>Clearing the queue cancels pending polls. The scheduler retries due polls on its next cycle.</p>
+            <p>The scheduler drops polls older than their polling interval.</p>
           </div>
           {confirmDrain ? (
             <div className="flex items-center gap-2">
@@ -294,14 +293,14 @@ function PhasesPanel({ phases, onSaved }: { phases: PollerPhases; onSaved: () =>
   return (
     <div className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 space-y-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="text-xs font-medium text-gray-700 dark:text-slate-200">Where a Fast Poll’s Time Goes</div>
+        <div className="text-xs font-medium text-gray-700 dark:text-slate-200">Fast poll timing</div>
         <div className="flex items-center gap-4 flex-wrap">
-          <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-300" title="Off by default: each poll opens its own connection. On: one API session per device is kept open and reused, which saves the handshake and login on every poll">
+          <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-300" title="Off by default. Enable to reuse one API session per device and avoid signing in for each poll.">
             <input type="checkbox" checked={phases.persistent_sessions} disabled={!isFleetAdmin || save.isPending}
               onChange={(e) => save.mutate({ key: 'poller_persistent_sessions', on: e.target.checked })} />
             Keep sessions open between polls
           </label>
-          <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-300" title="Send a fast poll’s reads together, in one round trip, instead of one after another">
+          <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-300" title="Send fast poll reads together in one round trip.">
             <input type="checkbox" checked={phases.pipelined_reads} disabled={!isFleetAdmin || save.isPending}
               onChange={(e) => save.mutate({ key: 'poller_pipelined_reads', on: e.target.checked })} />
             Send reads together
@@ -321,11 +320,10 @@ function PhasesPanel({ phases, onSaved }: { phases: PollerPhases; onSaved: () =>
           </div>
         </div>
       </div>
-      <p className="text-[11px] text-gray-400">
-        Connecting is a TCP and TLS handshake and a login: a few round trips, plus work on the router’s CPU. Waiting on the
-        device is the round trips and the router answering; the rest is this server. Averages over the last fast poll of{' '}
-        {phases.devices_measured === 1 ? 'one device' : `${phases.devices_measured} devices`}.
-      </p>
+      <div className="space-y-1 text-[11px] text-gray-400">
+        <p>Connection time includes TCP, TLS, and sign-in. Device wait includes network time and the router’s response. The remaining time is server processing.</p>
+        <p>Averages use the latest fast poll of {phases.devices_measured === 1 ? 'one device' : `${phases.devices_measured} devices`}.</p>
+      </div>
 
       {slowest.length > 0 && (
         <div>

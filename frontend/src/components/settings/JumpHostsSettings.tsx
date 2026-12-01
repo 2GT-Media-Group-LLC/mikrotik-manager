@@ -18,6 +18,7 @@ import { deviceFromJumpHost } from '../../utils/jumpHostDevice';
 import { loginNeededAgain, redirectLocked } from '../../utils/jumpHostEdit';
 import AddDeviceModal, { type AddDevicePrefill } from '../devices/AddDeviceModal';
 import SiteViewNote from './SiteViewNote';
+import HelpDetails from '../common/HelpDetails';
 
 type AuthKind = JumpHost['auth'];
 
@@ -197,13 +198,18 @@ export default function JumpHostsSettings() {
               <Network className="w-4 h-4 text-blue-500" />
               Jump Hosts
             </h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
-              Routers the manager connects to over SSH to reach devices it can&apos;t reach directly. Choose one for a
-              device in its settings, or as a site&apos;s default for new devices. The API, API-SSL, backups and the
-              terminal all go through it; if it is down, its devices show as offline with that reason, never
-              connected some other way. The router needs{' '}
-              <code className="font-mono text-[11px]">/ip ssh set forwarding-enabled=local</code>.
+            <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
+              Use a jump host to reach devices over SSH. Assign one to a device or set a site default for new devices.
             </p>
+            <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
+              Jump hosts require <code className="font-mono text-[11px]">/ip ssh set forwarding-enabled=local</code>.
+            </p>
+            <HelpDetails label="Which connections use a jump host">
+              <div className="space-y-2">
+                <p>API, API-SSL, backups, and terminal sessions use the jump host.</p>
+                <p>Devices appear offline while their jump host is unavailable.</p>
+              </div>
+            </HelpDetails>
           </div>
           {isAdmin && (
             <button className="btn-primary text-xs flex items-center gap-1 flex-shrink-0" onClick={openAdd}>
@@ -269,7 +275,7 @@ export default function JumpHostsSettings() {
                         <div className="font-mono break-all" title="The key it presented">{j.seen_host_key_fingerprint}</div>
                         {j.can_manage && (redirectLocked(j, fleetAdmin) ? (
                           <div className="text-[11px] text-gray-400 dark:text-slate-500">
-                            Devices use it, so only a fleet admin can trust the new key.
+                            A fleet admin must approve the new key for this jump host.
                           </div>
                         ) : (
                           <button
@@ -390,8 +396,7 @@ export default function JumpHostsSettings() {
                 </div>
                 {locked && (
                   <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-                    Devices are reached through this jump host, so only a fleet admin can change its address, port or
-                    host key: their saved passwords would go to whatever answers there.
+                    Changing the address, port, or host key requires fleet admin access. These settings control where saved credentials are sent.
                   </p>
                 )}
                 {loginAgain && form.auth !== 'preset' && (
@@ -482,9 +487,9 @@ export default function JumpHostsSettings() {
                   disabled={locked && !!existing?.host_key_fingerprint}
                 />
                 <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-                  Optional. Left blank, the key the router presents the first time is pinned, and a different one later
-                  stops the connection until you trust it. Changing the address pins the key afresh.
+                  Leave blank to trust the router&apos;s first key. A changed key blocks connections until approved.
                 </p>
+                <p className="text-[11px] text-gray-400 dark:text-slate-500">A new address starts a new key check.</p>
               </div>
 
               <div>
@@ -499,7 +504,7 @@ export default function JumpHostsSettings() {
                     Also add it as a device, to monitor it
                     <span className="block text-xs text-gray-400 dark:text-slate-500 mt-0.5">
                       Add Device opens next with its name, address, site and login filled in, connected to directly.
-                      {form.auth === 'key' && ' Devices log in with a password, so enter its password there.'}
+                      {form.auth === 'key' && ' Enter the password for the device login.'}
                     </span>
                   </span>
                 </label>

@@ -73,8 +73,7 @@ export default function SshKeyCard(
             )}
           </div>
           <p className="text-sm text-gray-600 dark:text-slate-300 mt-0.5">
-            A unique keypair for this device, used for backups and config export instead of a
-            stored password. The private half never leaves the server and is never shown.
+            Backups and config exports use a unique SSH key pair for this device. The private key stays on the server.
           </p>
           {/* #393: installing one device at a time when a site-wide run exists. */}
           {fleetAdmin && (
@@ -127,15 +126,11 @@ export default function SshKeyCard(
               : `Installing a key disables password SSH for "${user}".`}
           </div>
           <ul className="mt-1 space-y-0.5 list-disc list-inside">
-            <li>RouterOS requires key authentication once a key is bound to an account.</li>
-            <li>The binary API and WinBox are unaffected, and remain a way in.</li>
-            <li>Anyone who signs in to this device over SSH with a password — a colleague,
-                a script, another tool — will stop being able to.</li>
+            <li>RouterOS requires a key for SSH sign-in on this account.</li>
+            <li>API and WinBox sign-in stay available.</li>
             <li>
-              <span className="font-medium">If this server loses its database or encryption key,
-              the private key goes with it.</span>{' '}
-              SSH would then need recovering through the API or WinBox, because the password
-              will already have been refused.
+              <strong>This SSH key requires the server database and its encryption key.</strong>{' '}
+              If either is lost, use the API or WinBox to restore access.
             </li>
             <li>Revoking the key restores password SSH.</li>
           </ul>

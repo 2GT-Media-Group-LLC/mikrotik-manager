@@ -60,7 +60,7 @@ export default function PollOverridesCard({ scope, id, siteId, compact = false }
       {!compact && <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Polling and Backups</h3>}
       <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
         {scope === 'site'
-          ? 'Devices in this site use these instead of the global settings, unless a device overrides them itself.'
+          ? 'Site settings override fleet defaults. Device settings take precedence.'
           : 'Only for a device that needs to differ from its site, such as one on a slow backup link. Each change saves straight away.'}
       </p>
       <div className="space-y-2.5">

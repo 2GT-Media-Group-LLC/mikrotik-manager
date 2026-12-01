@@ -168,7 +168,7 @@ export default function FirmwareTab({ deviceId, device }: Props) {
           <div className="flex items-start gap-2 p-3 mb-5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg text-sm text-blue-700 dark:text-blue-300">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <p>
-              <span className="font-medium">Update order matters:</span> Install the RouterOS update first and let the device reboot, then apply the RouterBOOT upgrade. The new bootloader is bundled inside the RouterOS package.
+              Install the RouterOS update and let the device reboot before upgrading RouterBOOT. The RouterOS package includes the bootloader.
             </p>
           </div>
         )}
@@ -207,7 +207,7 @@ export default function FirmwareTab({ deviceId, device }: Props) {
             <div className="space-y-3">
               {updateInfo['from-stored-state'] && (
                 <p className="text-xs text-gray-400 dark:text-slate-500">
-                  From the last stored check — press Check for Updates to ask the device now.
+                  Results from the last check. Select Check for Updates to refresh.
                 </p>
               )}
               <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-sm">

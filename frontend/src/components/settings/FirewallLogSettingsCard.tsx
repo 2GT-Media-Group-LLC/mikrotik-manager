@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Loader2, ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
 import { settingsApi } from '../../services/api';
+import HelpDetails from '../common/HelpDetails';
 import {
   BUILTIN_SERVICES, HIGHLIGHT_COLORS, highlightColors, savedServices,
   type PortService, type ServiceProto, type TrafficKind,
@@ -97,11 +98,12 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
           <ShieldCheck className="w-4 h-4 text-blue-500" />
           <h3 className="font-semibold text-gray-900 dark:text-white">Row Colours</h3>
         </div>
-        <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-          Lines of this traffic are tinted on the Firewall Logs page, so the background noise stands apart. A DHCP
-          discover to 255.255.255.255 counts as DHCP. A subnet&apos;s own broadcast address (192.168.88.255, say) isn&apos;t
-          recognised, because the log line doesn&apos;t carry the mask.
-        </p>
+        <div className="mb-4 text-xs text-gray-600 dark:text-slate-300">
+          <p>Colour-code common traffic types in Firewall Logs.</p>
+          <HelpDetails label="How DHCP broadcasts are classified">
+            <p>Discovery sent to 255.255.255.255 counts as DHCP. Log entries lack the subnet mask needed to identify subnet broadcasts.</p>
+          </HelpDetails>
+        </div>
         {isLoading ? <p className="text-sm text-gray-400">Loading…</p> : (
           <div className="space-y-4">
             {KINDS.map(({ kind, label, help }) => (
@@ -130,11 +132,17 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
 
       <div className="card p-5">
         <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Port Names</h3>
-        <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-          The Application column names a line&apos;s destination port (or its source port, for a reply) from a built-in
-          list based on /etc/services. Add a port here to name one it doesn&apos;t know, or list one it does to name it
-          your way. A range such as 5000-5100 names every port in it, and a single port listed too keeps its own name. Names for ports Traffic counts as Other TCP or Other UDP name those applications too.
-        </p>
+        <div className="mb-4">
+          <p className="text-xs text-gray-600 dark:text-slate-300">
+            Add a name for a port or range. The name applies to Firewall Logs and to Other TCP or Other UDP traffic.
+          </p>
+          <HelpDetails label="How port names are chosen">
+            <div className="space-y-2">
+              <p>Requests match by destination port. Replies match by source port. Default names come from a table based on <code>/etc/services</code>.</p>
+              <p>A name for a single port takes priority over a name for a range that includes it.</p>
+            </div>
+          </HelpDetails>
+        </div>
 
         {rows.length > 0 && (
           <div className="space-y-2 mb-3">

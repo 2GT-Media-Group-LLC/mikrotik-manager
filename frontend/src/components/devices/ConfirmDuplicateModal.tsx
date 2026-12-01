@@ -75,8 +75,8 @@ export default function ConfirmDuplicateModal({
                 <span className="font-mono">{pendingIp}</span>.
               </p>
               <p>
-                The serial is only what the new device reports. Continue only if you know the device at {pendingIp} is that
-                device (moved or re-addressed). A copied or misconfigured device can report any serial.
+                Verify that {pendingIp} belongs to the existing device before replacing its address.
+                A copied or misconfigured device can present the same serial number.
               </p>
             </div>
           )}

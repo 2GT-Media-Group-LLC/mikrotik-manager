@@ -230,11 +230,11 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
         <div className="flex items-start gap-3 rounded-lg border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
           <Network className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
           <div className="flex-1 text-sm text-amber-800 dark:text-amber-300">
-            <span className="font-semibold">VLAN Filtering is not enabled</span> on the Bridge interface
+            <span className="font-semibold">VLAN filtering is off</span> on
             {bridgesWithoutFiltering.length > 1
               ? ` (${bridgesWithoutFiltering.map((b) => b.name).join(', ')})`
               : ` (${bridgesWithoutFiltering[0].name})`}.
-            {' '}VLAN functionality is disabled — tagging and untagging rules will not be enforced.{' '}
+            {' '}RouterOS does not enforce tagging or untagging rules on these bridges.{' '}
             {onGoToPorts && (
               <button
                 onClick={() => onGoToPorts(bridgesWithoutFiltering[0].name)}

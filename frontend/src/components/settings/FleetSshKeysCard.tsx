@@ -97,8 +97,7 @@ export default function FleetSshKeysCard() {
         <div>
           <h2 className="font-semibold text-gray-900 dark:text-white">SSH Keys for the Fleet</h2>
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-            Installs a separate key on each device, so backups, config export and bulk commands stop
-            using passwords over SSH. One device at a time, in the background. You can leave this page.
+            Installation runs in the background and uses a separate SSH key for each device. Backups, config exports, and bulk commands use those keys.
           </p>
         </div>
       </div>
@@ -106,9 +105,8 @@ export default function FleetSshKeysCard() {
       <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-sm text-amber-800 dark:text-amber-300">
         <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
         <div>
-          Once a key is installed, RouterOS turns off <strong>password SSH for that user</strong> on
-          the device. The API and WinBox keep working. To get password SSH back on a device, revoke
-          its key on the device&apos;s Config tab.
+          <p>Installing a key disables <strong>SSH password sign-in for that user</strong>. API and WinBox sign-in stay available.</p>
+          <p>Revoke the key on the device&apos;s Config tab to restore SSH password sign-in.</p>
         </div>
       </div>
 

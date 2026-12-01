@@ -622,7 +622,7 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                   {oneInstance
                     ? `The connection joins this device's BGP instance ${oneInstance['name']}${oneInstance['as'] ? ` (AS ${oneInstance['as']})` : ''}.`
                     : instances.length > 1
-                      ? 'Choose the instance the connection belongs to; it carries the local AS.'
+                      ? 'Choose the BGP instance that defines the local AS.'
                       : 'With no BGP instance on the device yet, one called default is created with this local AS (RouterOS 7.20 and later need one).'}
                 </p>
                 <div className="flex gap-2">

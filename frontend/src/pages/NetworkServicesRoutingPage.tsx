@@ -3,6 +3,7 @@ import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useFleetRefresh } from '../hooks/useFleetRefresh';
+import { useIsFleetAdmin } from '../hooks/useCanWrite';
 import { RefreshCw, Route as RouteIcon } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import clsx from 'clsx';
@@ -25,6 +26,7 @@ function StateBadge({ p }: { p: RoutingPeerRow }) {
  */
 export default function NetworkServicesRoutingPage() {
   const { formatDateTime } = useDateTimeFormat();
+  const isFleetAdmin = useIsFleetAdmin();
   const [search, setSearch] = useState('');
   const [protocol, setProtocol] = useState('');
   const [state, setState] = useState('');
@@ -56,10 +58,13 @@ export default function NetworkServicesRoutingPage() {
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">Routing</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400">
-            BGP peers and OSPF neighbours across the fleet, refreshed with each slow poll. Set them up on a
-            device&apos;s Routing tab; turn on the <Link to="/settings" className="text-blue-600 dark:text-blue-400 hover:underline">Routing peer down</Link> alert
-            to hear when one drops.
+            Review fleet BGP and OSPF peers from the latest slow poll. Configure peers on the device Routing tab.
           </p>
+          {isFleetAdmin && (
+            <p className="text-sm text-gray-500 dark:text-slate-400">
+              Enable the <Link to="/settings?tab=alerting" className="text-blue-600 dark:text-blue-400 hover:underline">Routing peer down alert</Link> for lost connections.
+            </p>
+          )}
         </div>
         <button onClick={() => void refresh()} disabled={isFetching || refreshing} className="btn-secondary flex items-center gap-2 text-sm">
           <RefreshCw className={clsx('w-3.5 h-3.5', (isFetching || refreshing) && 'animate-spin')} /> Refresh

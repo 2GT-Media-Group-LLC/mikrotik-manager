@@ -58,7 +58,7 @@ export default function DisplaySettings({ compact, curved, ports, direction, onC
           role="dialog" aria-label="Display settings">
           <Segmented label="Layout" value={direction} onChange={onDirection}
             choices={[{ value: 'down', label: 'Top down' }, { value: 'right', label: 'Left to right' }]}
-            help="Which way the map grows from the top of the network when it's laid out automatically. Cards you've moved stay where you put them; Arrange lays them out again." />
+            help="Set the direction of automatic layout. Select Arrange to reposition cards you moved manually." />
           <Segmented label="Cards" value={compact ? 'compact' : 'detailed'} onChange={onCards}
             choices={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
             help="Compact shows icons with the name and address under them. The rest shows when you hover." />
@@ -67,7 +67,7 @@ export default function DisplaySettings({ compact, curved, ports, direction, onC
             help="A link with a side chosen by hand keeps its right angles." />
           <Segmented label="Port labels" value={ports} onChange={onPorts}
             choices={[{ value: 'bond', label: 'Short + bond' }, { value: 'short', label: 'Short' }, { value: 'full', label: 'Full' }, { value: 'off', label: 'Off' }]}
-            help="Short + bond keeps the LAG a port is in (Po1·sfp1). Full is the name RouterOS reports. Off draws none; hover a link to see it." />
+            help="Short + bond includes the LAG. Full uses the RouterOS port name. Hover over a link to read a hidden label." />
           <p className="text-[11px] text-gray-400 dark:text-slate-500 border-t border-gray-100 dark:border-slate-700 pt-2">Saved in this browser only.</p>
         </div>
       )}

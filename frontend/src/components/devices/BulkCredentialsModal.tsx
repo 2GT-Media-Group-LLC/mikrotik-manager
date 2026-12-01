@@ -61,8 +61,7 @@ export default function BulkCredentialsModal({ devices, onClose }: { devices: De
         </div>
         <div className="p-5 space-y-4">
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            The login the manager uses to reach these devices. Nothing changes on the devices themselves.
-            Each one is logged in to with the new login first, and keeps its current login if that fails.
+            The new login must pass a connection test before it replaces saved credentials. Device accounts stay unchanged.
           </p>
 
           {!out && (
@@ -71,7 +70,7 @@ export default function BulkCredentialsModal({ devices, onClose }: { devices: De
                 <div>
                   <label className="label">Use a saved preset</label>
                   <select className="input" value={presetId ?? ''} onChange={(e) => setPresetId(e.target.value ? Number(e.target.value) : null)}>
-                    <option value="">— Type a login below —</option>
+                    <option value="">Enter a login manually</option>
                     {presets.map((p) => (
                       <option key={p.id} value={p.id}>{p.name} ({p.api_username}{p.ssh_username ? ` · SSH ${p.ssh_username}` : ''})</option>
                     ))}

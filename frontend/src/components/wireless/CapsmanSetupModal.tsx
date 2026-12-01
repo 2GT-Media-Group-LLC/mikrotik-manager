@@ -139,8 +139,8 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
         </div>
         <div className="p-5 space-y-4">
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Makes a device a CAPsMAN controller with one SSID, on both bands or one. Access points that join it get the SSID and password
-            from the controller. Running this again on the same device changes the same setup.
+            Set up one SSID on one or both bands. Access points use the controller&apos;s SSID and password.
+            Repeat setup to update the same configuration.
           </p>
 
           <div>
@@ -237,7 +237,7 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
                   <span className="block text-[11px] text-gray-500 dark:text-slate-400">
                     {canServeOwn ? `Its own radios (${radios.join(', ')}) broadcast the SSID too.`
                       : flavor === 'wifi' && radios.length
-                        ? 'Not on wifi CAPsMAN: RouterOS can only hand a controller’s own radios to it by replacing their own SSIDs and virtual APs. To put them on this SSID, set them by hand.'
+                        ? 'Configure this controller’s local Wi-Fi radios manually. Assigning them to CAPsMAN would replace their SSIDs and virtual access points.'
                         : 'This device has no radios of its own for this CAPsMAN.'}
                   </span>
                 </span>

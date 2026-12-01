@@ -108,17 +108,16 @@ export default function ApiSslCard() {
                 : 'All devices are now managed over API-SSL'}
             </h2>
             {plain.length > 0 && (
-              <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                The plain API (8728) sends each device&apos;s login in the clear on every poll. Switching enables
-                API-SSL on the device (with a self-signed certificate if it has none) and moves the manager over only
-                once it has logged in over it. The plain API stays on unless you tick the box.
-              </p>
+              <div className="mt-0.5 space-y-1 text-xs text-amber-800 dark:text-amber-300">
+                <p>Plain API sign-ins send credentials without encryption.</p>
+                <p>Switching requires a successful API-SSL sign-in test. A self-signed certificate is created if needed.</p>
+              </div>
             )}
             {plain.length > 0 && canWrite && (
               <label className="mt-1.5 flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200 cursor-pointer">
                 <input type="checkbox" className="w-3.5 h-3.5 rounded" checked={thenPlainOff} disabled={runningAll}
                   onChange={(e) => setThenPlainOff(e.target.checked)} />
-                Then turn off plain API on each (skipped where something else still uses it)
+                Disable the plain API after switching. Devices with other plain API clients keep it enabled.
               </label>
             )}
           </div>

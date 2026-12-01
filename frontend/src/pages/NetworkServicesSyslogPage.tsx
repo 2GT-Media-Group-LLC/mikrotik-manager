@@ -231,7 +231,7 @@ function ActionForm({ existing, allDevices, targetName, onSave, onClose, isPendi
                 <Toggle checked={bsd} onChange={setBsd} />
                 <div>
                   <div className="text-sm font-medium text-gray-700 dark:text-slate-200">BSD Syslog (RFC3164)</div>
-                  <p className="text-xs text-gray-400 dark:text-slate-500">Use legacy BSD format instead of RFC5424.</p>
+                  <p className="text-xs text-gray-400 dark:text-slate-500">Use legacy BSD format (RFC 3164).</p>
                 </div>
               </div>
             </>
@@ -632,14 +632,14 @@ export default function NetworkServicesSyslogPage() {
                                 {canWrite && (
                                   <button
                                     onClick={() => setActionForm({ existing: sample, allCoverage: coverage })}
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors" title="Edit on covered devices">
+                                    className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors" title="Edit on devices with this rule">
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
                                 )}
                                 {canWrite && !isBuiltin && (
                                   <button
                                     onClick={() => setConfirmDeleteAll({ type: 'action', coverage, label: `action "${sample['name']}"` })}
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-700 transition-colors" title="Remove from covered devices">
+                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-700 transition-colors" title="Remove from devices with this rule">
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 )}
@@ -717,7 +717,7 @@ export default function NetworkServicesSyslogPage() {
                                 {canWrite && (
                                   <button
                                     onClick={() => setRuleForm({ existing: sample, allCoverage: coverage })}
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors" title="Edit on covered devices">
+                                    className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors" title="Edit on devices with this rule">
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
                                 )}
@@ -728,7 +728,7 @@ export default function NetworkServicesSyslogPage() {
                                     className={clsx('p-1.5 rounded-lg transition-colors disabled:opacity-50',
                                       isDisabled ? 'text-gray-400 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20'
                                         : 'text-green-600 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20')}
-                                    title={isDisabled ? 'Enable on covered devices' : 'Disable on covered devices'}>
+                                    title={isDisabled ? 'Enable on devices with this rule' : 'Disable on devices with this rule'}>
                                     {/* The same power toggle as WireGuard interfaces (#210). */}
                                     <Power className="w-3.5 h-3.5" />
                                   </button>
@@ -736,7 +736,7 @@ export default function NetworkServicesSyslogPage() {
                                 {canWrite && (
                                   <button
                                     onClick={() => setConfirmDeleteAll({ type: 'rule', coverage, label: `rule "${sample['topics']}"` })}
-                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-700 transition-colors" title="Remove from covered devices">
+                                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-slate-700 transition-colors" title="Remove from devices with this rule">
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 )}

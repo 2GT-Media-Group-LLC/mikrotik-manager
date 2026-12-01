@@ -122,7 +122,7 @@ function ConnectivityTimeline({ mac }: { mac: string }) {
         <div className="h-8 bg-gray-100 dark:bg-slate-700 rounded animate-pulse" />
       ) : points.length === 0 ? (
         <div className="h-8 flex items-center justify-center text-xs text-gray-400 dark:text-slate-500 bg-gray-50 dark:bg-slate-800 rounded">
-          No presence data yet — data accumulates as the client is polled
+          No presence data for this time range.
         </div>
       ) : (
         <div className="space-y-1">
@@ -130,7 +130,7 @@ function ConnectivityTimeline({ mac }: { mac: string }) {
             {points.map((p, i) => (
               <div
                 key={i}
-                title={`${formatDateTime(parseISO(p.time), { year: undefined })} — ${p.online ? 'Online' : 'Offline'}`}
+                title={`${formatDateTime(parseISO(p.time), { year: undefined })} (${p.online ? 'Online' : 'Offline'})`}
                 className={clsx(
                   'flex-1 transition-colors',
                   p.online ? 'bg-green-500 dark:bg-green-600' : 'bg-gray-200 dark:bg-slate-700'
@@ -236,8 +236,8 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
       </h2>
       {own && (
         <p className="text-xs text-gray-500 dark:text-slate-400">
-          This is an address of <Link to={`/devices/${own.id}`} className="text-blue-600 dark:text-blue-400 hover:underline">{own.name}</Link> itself,
-          heard by the switches around it, so the path starts at that device.
+          The client IP belongs to <Link to={`/devices/${own.id}`} className="text-blue-600 dark:text-blue-400 hover:underline">{own.name}</Link>.
+          The connection path starts at that device.
         </p>
       )}
 
@@ -257,7 +257,7 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
         {path.map((h, i) => (
           <Fragment key={`${h.device_id ?? h.name}-${i}`}>
             <PathArrow port={h.from_port}
-              title={h.how === 'stp' ? 'Spanning tree names this as the way up' : 'Chosen from neighbour discovery: no spanning-tree answer here'} />
+              title={h.how === 'stp' ? 'Spanning tree identifies this as the upstream port' : 'Chosen from neighbour discovery: no spanning-tree answer here'} />
             <PathNode icon={!h.managed || h.other_site ? Box : deviceIcon(h.device_type ?? undefined)}
               tone={h.managed && !h.other_site ? 'up' : 'unmanaged'}
               name={h.name} to={h.device_id ? `/devices/${h.device_id}` : undefined}
@@ -516,7 +516,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
                 disabled={categoryMutation.isPending}
               >
                 <option value="">
-                  Automatic — {CATEGORY_META[client.auto_category ?? 'unknown']?.label ?? 'Unknown'}
+                  Automatic ({CATEGORY_META[client.auto_category ?? 'unknown']?.label ?? 'Unknown'})
                 </option>
                 {SELECTABLE_CATEGORIES.filter(c => c !== 'unknown').map(c => (
                   <option key={c} value={c}>{CATEGORY_META[c].label}</option>

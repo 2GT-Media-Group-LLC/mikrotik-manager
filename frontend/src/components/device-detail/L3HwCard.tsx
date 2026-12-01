@@ -33,7 +33,7 @@ export default function L3HwCard({ deviceId }: { deviceId: number }) {
     onError: (e: unknown) => {
       const d = (e as { response?: { data?: { error?: string; reason?: string; needs_acknowledgement?: boolean; forward_rules?: number; nat_rules?: number } } })?.response?.data;
       if (d?.needs_acknowledgement) { setAck({ forward: d.forward_rules ?? 0, nat: d.nat_rules ?? 0 }); return; }
-      setNote({ ok: false, text: d?.error || d?.reason || 'That didn’t work' });
+      setNote({ ok: false, text: d?.error || d?.reason || 'Could not change L3 hardware offloading' });
     },
   });
 
@@ -63,26 +63,24 @@ export default function L3HwCard({ deviceId }: { deviceId: number }) {
         {v.routedVlans.length >= 2
           ? <>This device routes between {v.routedVlans.join(', ')}. </>
           : v.routedVlans.length === 1
-            ? <>Only {v.routedVlans[0]} has an address here, so this device doesn&apos;t route between VLANs. </>
-            : <>No VLAN interface has an address here, so this device doesn&apos;t route between VLANs. </>}
+            ? <>{v.routedVlans[0]} is the only VLAN interface with an IP address. </>
+            : <>No VLAN interfaces have an IP address. </>}
         {v.enabled
           ? <>Routing between VLAN interfaces on a hardware-offloaded, VLAN-filtering bridge runs in the switch chip at wire speed.</>
           : <>With offloading off, every routed packet goes through the CPU, at a fraction of the ports&apos; speed.</>}
       </p>
       {v.notOffloadable.length > 0 && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
-          {v.notOffloadable.map((n) => n.vlan).join(', ')} {v.notOffloadable.length === 1 ? 'sits' : 'sit'} on
-          {' '}{[...new Set(v.notOffloadable.map((n) => n.bridge || 'an interface'))].join(', ')}, which doesn&apos;t have VLAN filtering on,
-          so {v.notOffloadable.length === 1 ? 'its routes stay' : 'their routes stay'} on the CPU{v.enabled ? '' : ' even with offloading on'}.
-          Turn on VLAN filtering on the bridge (VLANs tab) for them to be routed in hardware.
+          Routes for {v.notOffloadable.map((n) => n.vlan).join(', ')} use the CPU.
+          Hardware routing for these VLANs requires a bridge with VLAN filtering enabled.
         </p>
       )}
 
       {v.enabled && (v.routesHw !== null || v.routesCpu !== null) && (
         <p className="text-xs text-gray-500 dark:text-slate-400"
-          title="From /interface/ethernet/switch/l3hw-settings/monitor. Entries sent to the CPU include the device's own addresses, which it always handles itself.">
+          title="Source: /interface/ethernet/switch/l3hw-settings/monitor. CPU routes include the device's own addresses.">
           In the switch chip: <span className="font-mono">{v.hostsHw ?? '—'}</span> host{v.hostsHw === 1 ? '' : 's'} and{' '}
-          <span className="font-mono">{v.routesHw ?? '—'}</span> route{v.routesHw === 1 ? '' : 's'} · handled by the CPU:{' '}
+          <span className="font-mono">{v.routesHw ?? '—'}</span> route{v.routesHw === 1 ? '' : 's'} · CPU routes:{' '}
           <span className="font-mono">{v.routesCpu ?? '—'}</span> (including the device&apos;s own addresses)
           {v.ipv6 ? '' : ' · IPv6 stays on the CPU'}
         </p>
@@ -94,23 +92,22 @@ export default function L3HwCard({ deviceId }: { deviceId: number }) {
       {(v.forwardRules > 0 || v.natRules > 0) && (
         <div className="flex gap-2 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300">
           <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-          <span>
-            Offloaded traffic bypasses the CPU, so {v.forwardRules} forward-chain firewall rule{v.forwardRules === 1 ? '' : 's'} and {v.natRules} NAT
-            rule{v.natRules === 1 ? '' : 's'} on this device {v.enabled ? 'don’t' : 'wouldn’t'} apply to routed traffic. FastTracked connections can
-            still be offloaded where the chip supports it.
-          </span>
+          <div className="space-y-1">
+            <p>Offloaded traffic bypasses the CPU and {v.enabled ? 'skips' : 'would skip'} {v.forwardRules} forward-chain firewall rule{v.forwardRules === 1 ? '' : 's'} and {v.natRules} NAT rule{v.natRules === 1 ? '' : 's'}.</p>
+            <p>Supported chips can also offload FastTracked connections.</p>
+          </div>
         </div>
       )}
 
       {ack && (
         <div className="p-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-xs space-y-2">
           <p className="text-red-800 dark:text-red-300">
-            {ack.forward} forward-chain firewall rule{ack.forward === 1 ? '' : 's'} and {ack.nat} NAT rule{ack.nat === 1 ? '' : 's'} will stop
-            applying to traffic routed between these VLANs. Turn offloading on only if nothing relies on them for that traffic.
+            Offloading bypasses {ack.forward} forward-chain firewall rule{ack.forward === 1 ? '' : 's'} and {ack.nat} NAT rule{ack.nat === 1 ? '' : 's'} between these VLANs.
+            Check whether routed traffic relies on these rules before enabling offloading.
           </p>
           <div className="flex items-center gap-3">
             <button className="btn-primary text-xs py-1 bg-red-600 hover:bg-red-700" disabled={busy}
-              onClick={() => toggle.mutate({ enabled: true, acknowledge: true })}>Turn on anyway</button>
+              onClick={() => toggle.mutate({ enabled: true, acknowledge: true })}>Enable offloading</button>
             <button className="text-xs text-gray-500 hover:underline" onClick={() => setAck(null)}>Cancel</button>
           </div>
         </div>

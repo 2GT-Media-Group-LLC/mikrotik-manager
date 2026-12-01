@@ -53,12 +53,10 @@ export default function DarkSiteCard({ isAdmin }: Props) {
           </span>
         )}
       </div>
-      <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-        Every feature that makes a request to the internet on its own. Turn off what an isolated
-        or restricted network should not reach; everything else keeps working. Alert channels
-        such as Slack, Telegram, ntfy and webhooks are not listed here because they only send
-        when you configure a destination.
-      </p>
+      <div className="mb-4 space-y-1 text-xs text-gray-600 dark:text-slate-300">
+        <p>Turn off automatic internet requests for features that your network restricts.</p>
+        <p>Alert channels use their configured destinations. These switches do not change alert delivery.</p>
+      </div>
 
       {isLoading ? (
         <p className="text-sm text-gray-400">Loading…</p>

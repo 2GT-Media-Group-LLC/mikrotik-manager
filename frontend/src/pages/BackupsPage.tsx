@@ -425,7 +425,7 @@ export default function BackupsPage() {
                       )}
                       title={
                         backup.backup_type === 'config-snapshot'
-                          ? 'Auto-created by Config History — tied to a config snapshot'
+                          ? 'Created by Config History for a configuration snapshot'
                           : undefined
                       }
                     >

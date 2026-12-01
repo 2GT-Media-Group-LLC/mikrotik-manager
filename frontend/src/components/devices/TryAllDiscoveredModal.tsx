@@ -180,8 +180,8 @@ export default function TryAllDiscoveredModal({ discoveredDevices, onClose, onSu
 
         <div className="p-5 space-y-4">
           <p className="text-sm text-gray-600 dark:text-slate-300">
-            Attempt to add <strong>{targets.length}</strong> discovered device(s) in one run.
-            Progress runs <strong>on the server</strong> — you can leave this page and reopen later (job id is shown while running).
+            Try to add <strong>{targets.length}</strong> discovered {targets.length === 1 ? 'device' : 'devices'}.
+            The job continues on the server if you leave this page.
           </p>
 
           <div className="flex gap-2">

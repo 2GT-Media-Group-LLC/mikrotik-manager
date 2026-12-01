@@ -53,8 +53,7 @@ export default function FirmwareTimeoutCard({ settings, onSave, saving }: Props)
         <h3 className="font-semibold text-gray-900 dark:text-white">Firmware Rollout Timeouts</h3>
       </div>
       <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-        Applied at the start of each rollout, so a change needs no restart and a rollout in
-        flight keeps the values it began with.
+        New limits apply to future rollouts without a restart. Active rollouts use their original limits.
       </p>
 
       <div className="grid sm:grid-cols-2 gap-4">
@@ -69,8 +68,7 @@ export default function FirmwareTimeoutCard({ settings, onSave, saving }: Props)
             <span className="text-xs text-gray-400">minutes</span>
           </div>
           <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-            Waiting for the image to land. A device that fails to download is never rebooted,
-            so raising this costs a delay rather than a risk.
+            Limit for downloading the firmware. A failed download does not reboot the device.
           </p>
         </label>
 
@@ -85,8 +83,7 @@ export default function FirmwareTimeoutCard({ settings, onSave, saving }: Props)
             <span className="text-xs text-gray-400">minutes</span>
           </div>
           <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
-            Waiting for the device to come back after the flash. CRS switches have been
-            reported needing a full 12 minutes; raise it if your hardware is slower.
+            Time allowed for the device to reconnect after an upgrade. Some CRS switches need 12 minutes.
           </p>
         </label>
       </div>

@@ -117,7 +117,7 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
       <div className="card p-6 max-w-2xl">
         <div className="flex items-center gap-2 mb-3">
           <CheckCircle className="w-5 h-5 text-green-500" />
-          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Guest network created — review these</h2>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Guest network created with warnings</h2>
         </div>
         <div className="space-y-2 mb-4">
           {warnings.map((w, i) => (
@@ -140,8 +140,7 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
         <h2 className="text-base font-semibold text-gray-900 dark:text-white">Set Up Guest WiFi</h2>
       </div>
       <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">
-        Builds the whole guest network in one pass: broadcasts a new guest SSID, isolates the traffic
-        (VLAN or dedicated bridge), and stands up the captive portal — pool, DHCP, portal server, rate-limited guest profile, NAT.
+        Create a guest SSID with an isolated VLAN or bridge. Setup includes a captive portal, DHCP, NAT, and a guest speed limit.
       </p>
 
       {/* Mode toggle */}
@@ -171,7 +170,7 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
             <div>
               <label className="label">WiFi password (optional)</label>
               <input className="input font-mono" value={form.passphrase} onChange={e => set('passphrase')(e.target.value)} placeholder="empty = open network" />
-              <p className="text-xs text-gray-400 mt-1">Open is typical for captive portals — the voucher is the gate.</p>
+              <p className="text-xs text-gray-400 mt-1">An open network still uses the captive portal for sign-in.</p>
             </div>
             <div>
               <label className="label">Guest VLAN ID (recommended)</label>
@@ -191,7 +190,7 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
         <div>
           <label className="label">Network name</label>
           <input className="input" value={form.name} onChange={e => set('name')(e.target.value)} placeholder="guest" />
-          <p className="text-xs text-gray-400 mt-1">Names the hotspot, pool &amp; profiles (a–z, 0–9, dash).</p>
+          <p className="text-xs text-gray-400 mt-1">Use letters, numbers, and hyphens for the hotspot, pool, and profile prefix.</p>
         </div>
         <div>
           <label className="label">Gateway address (CIDR)</label>
@@ -497,7 +496,7 @@ export default function GuestWifiPage() {
               )}
             </div>
             {vouchers.length === 0 ? (
-              <div className="p-6 text-center text-sm text-gray-400 dark:text-slate-500">No vouchers yet — generate a batch above.</div>
+              <div className="p-6 text-center text-sm text-gray-400 dark:text-slate-500">No vouchers yet. Generate a batch to get started.</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

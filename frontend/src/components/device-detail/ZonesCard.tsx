@@ -88,16 +88,15 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
         {header}
         {open && <>
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Group interfaces into zones (LAN, WAN, DMZ…) and choose what each zone can reach: the other zones and the router itself.
-            MTM writes the whole filter table from that, and keeps it that way.
+            Group interfaces to control access between zones and to the router. Zones replace the entire firewall filter table.
           </p>
           {message && <p className="text-xs text-green-600 dark:text-green-400">{message}</p>}
           {data.eligible ? (
             canWrite && <button className="btn-secondary text-xs py-1.5" onClick={() => { setSetup(true); setMessage(''); }}>Set up zones</button>
           ) : (
             <p className="text-xs text-amber-700 dark:text-amber-400">
-              This device has {data.foreign_rules} filter rule{data.foreign_rules === 1 ? '' : 's'} that {data.foreign_rules === 1 ? "isn't" : "aren't"} MikroTik&rsquo;s
-              defaults. Zones replace the whole filter table, so they can only start from an empty table or the defaults.
+              Zones replace the entire firewall filter table. Setup requires an empty table or MikroTik defaults.
+              This device has {data.foreign_rules} custom filter rule{data.foreign_rules === 1 ? '' : 's'}.
             </p>
           )}
         </>}
@@ -121,7 +120,7 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
             <div className="flex items-center gap-1.5 font-medium"><AlertTriangle className="w-3.5 h-3.5" /> The firewall has changed since the zones were applied</div>
             {data.drift.extra.length > 0 && <div>Not from the zones: {data.drift.extra.join('; ')}</div>}
             {data.drift.missing.length > 0 && <div>Missing or changed: {data.drift.missing.join('; ')}</div>}
-            <div>Apply puts the rules back. To keep the hand edits, turn zones off.</div>
+            <div>Apply restores the zone rules. Turn off zones to retain manual rule changes.</div>
           </div>
         )}
 
@@ -266,10 +265,7 @@ function ZoneList({ data, draft, errors, editable, onChange }: {
                 <p className="basis-full flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
                   <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
                   <span>
-                    {ports.join(', ')} {ports.length === 1 ? 'is a bridge port' : 'are bridge ports'}, so {z}&rsquo;s rules won&rsquo;t see traffic
-                    through {ports.length === 1 ? 'it' : 'them'}: traffic between bridge ports is switched past the firewall, and routed
-                    traffic shows up on the bridge. Use the bridge or a VLAN interface, or take {ports.length === 1 ? 'the port' : 'the ports'} out
-                    of the bridge to route {ports.length === 1 ? 'it' : 'them'} on {ports.length === 1 ? 'its' : 'their'} own.
+                    Traffic switched between bridge ports bypasses zone {z} rules. For routed traffic, assign the bridge, a VLAN interface, or an unbridged port.
                   </span>
                 </p>
               )}
@@ -301,7 +297,7 @@ function ZoneList({ data, draft, errors, editable, onChange }: {
         </div>
       )}
       <p className="text-[11px] text-gray-400 dark:text-slate-500">
-        A zone is an interface list on the device; a new zone creates one. Put routed interfaces in zones (a bridge, a VLAN interface, the WAN port), not the bridge&rsquo;s ports.
+        Each zone creates an interface list on the device. Assign routed interfaces such as bridges, VLAN interfaces, or WAN ports.
       </p>
     </div>
   );

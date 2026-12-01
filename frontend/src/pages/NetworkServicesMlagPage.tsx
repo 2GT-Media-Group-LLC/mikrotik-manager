@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Link2, RefreshCw, XCircle } from 'lucide-react';
 import clsx from 'clsx';
 import { useFleetRefresh } from '../hooks/useFleetRefresh';
+import { useIsFleetAdmin } from '../hooks/useCanWrite';
 import { mlagApi, type MlagBondSide, type MlagBondView, type MlagBridgeView, type MlagPairView, type MlagPeerMember, type MlagPeerLinkSide, type MlagPeerLinkView } from '../services/api';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 
@@ -126,7 +127,7 @@ function PeerLinkBlock({ pair, view }: { pair: MlagPairView; view: MlagPeerLinkV
       )}
       <div className="px-3 py-2 text-xs text-gray-600 dark:text-slate-300 space-y-1 border-t border-gray-100 dark:border-slate-700">
         <div>
-          <span className="text-gray-400">VLANs carried: </span>
+          <span className="text-gray-400">VLANs: </span>
           {vlans.length ? vlans.map((v, i) => (
             <span key={v}>{i > 0 && ', '}<span className={v === 1 ? 'font-semibold' : ''}>{v}</span></span>
           )) : 'none read yet'}
@@ -221,6 +222,7 @@ function PairCard({ pair }: { pair: MlagPairView }) {
  * on real pairs. Read-only, from the slow polls and the logs.
  */
 export default function NetworkServicesMlagPage() {
+  const isFleetAdmin = useIsFleetAdmin();
   const { data: pairs = [], isLoading, refetch, isFetching } = useQuery({
     queryKey: ['mlag'],
     queryFn: () => mlagApi.pairs().then((r) => r.data),
@@ -233,8 +235,8 @@ export default function NetworkServicesMlagPage() {
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">MLAG</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400">
-            MLAG pairs, their peer link and bonds, and what looks wrong, refreshed with each slow poll and from the
-            devices&apos; logs. Read-only. Turn on the <Link to="/settings?tab=alerting" className="text-blue-600 dark:text-blue-400 hover:underline">MLAG degraded</Link> alert to hear about critical problems.
+            Review MLAG pairs, peer links, and bonds using slow polls and device logs.
+            {isFleetAdmin && <> Enable the <Link to="/settings?tab=alerting" className="text-blue-600 dark:text-blue-400 hover:underline">MLAG degraded alert</Link> for critical problems.</>}
           </p>
         </div>
         <button onClick={() => void refresh()} disabled={isFetching || refreshing} className="btn-secondary flex items-center gap-2 text-sm flex-shrink-0">

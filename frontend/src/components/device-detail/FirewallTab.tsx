@@ -164,7 +164,7 @@ function EndpointPicker({
       {kind === 'list' && (
         lists.length > 0 ? (
           <select className="input" value={value} onChange={e => onValue(e.target.value)}>
-            <option value="">— choose list —</option>
+            <option value="">Choose an address list</option>
             {lists.map(l => <option key={l} value={l}>{l}</option>)}
           </select>
         ) : (
@@ -378,7 +378,7 @@ function AddressListsCard({ deviceId, deviceName, family }: { deviceId: number; 
       {open && (
         <div className="px-4 pb-4 space-y-3">
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Reusable address objects. Reference a list from any firewall rule&apos;s Source/Destination instead of repeating IPs.
+            Reuse IP addresses by selecting an address list in a rule&apos;s Source or Destination field.
           </p>
           {err && !adding && <p className="text-xs text-red-500">{err}</p>}
           {listNames.length === 0 ? (
@@ -509,7 +509,7 @@ function BannedCard({ deviceId, deviceName, entries, protectedHere, onQuick }: {
 // ─── Counters cell ────────────────────────────────────────────────────────────
 function Counters({ r }: { r: Row }) {
   const bytes = Number(r.bytes || 0); const packets = Number(r.packets || 0);
-  if (packets === 0) return <span className="text-[11px] text-gray-300 dark:text-slate-600" title="No packets matched — possible dead rule">0</span>;
+  if (packets === 0) return <span className="text-[11px] text-gray-300 dark:text-slate-600" title="No packets matched this rule. Check whether it is needed.">0</span>;
   return (
     <span className="text-[11px] text-gray-500 dark:text-slate-400" title={`${packets} packets / ${bytes} bytes`}>
       {formatCount(packets)} pkts<br /><span className="text-gray-400">{formatBytes(bytes)}</span>
@@ -1014,9 +1014,7 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
       {!showRules && (
         <div className="flex items-center gap-3 flex-wrap">
           <p className="flex-1 min-w-[16rem] text-xs text-gray-500 dark:text-slate-400">
-            Zones above decide what is allowed. The {rules.length} RouterOS rules that carry them out (chains, jumps and returns) are
-            hidden; <button onClick={toggleAdvanced} className="underline hover:text-gray-900 dark:hover:text-white">show them</button> to see
-            exactly what is on the router.
+            Zones control access. <button onClick={toggleAdvanced} className="underline hover:text-gray-900 dark:hover:text-white">Show {rules.length} RouterOS rules</button> to review the device configuration.
           </p>
           {/* Masquerade is the one Quick rule zones leave open. */}
           {onQuick && <button onClick={() => onQuick()} title="Presets for the rules nearly every router needs"
@@ -1063,8 +1061,7 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
       {untagged > 0 && !zoned && (
         <div className="flex items-center gap-3 flex-wrap rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/60 px-3 py-2 text-xs text-gray-600 dark:text-slate-300">
           <span className="flex-1 min-w-[16rem]">
-            {untagged} rule{untagged === 1 ? ' logs' : 's log'} without a tag, so {untagged === 1 ? 'its' : 'their'} log lines can&rsquo;t be traced back
-            to {untagged === 1 ? 'it' : 'them'}. A tag goes at the end of the log prefix; nothing else changes.
+            {untagged} logging rule{untagged === 1 ? ' has' : 's have'} no tag. Append tags to the log prefixes to match entries to rules.
           </span>
           {canWrite && <>
             <button onClick={tagAll} disabled={anyPending} className="btn-secondary text-xs py-1">Tag {untagged === 1 ? 'it' : `all ${untagged}`}</button>

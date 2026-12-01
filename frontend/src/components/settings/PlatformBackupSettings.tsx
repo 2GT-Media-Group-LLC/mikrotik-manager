@@ -151,23 +151,23 @@ function ScheduleCard({ schedule, min, destinations, onSaved }: { schedule: Plat
           </select></div>}
         <div><label className="label">Time</label>
           <input type="time" className="input" value={f.time_of_day} onChange={(e) => setF({ ...f, time_of_day: e.target.value })} /></div>
-        <div><label className="label">What</label>
+        <div><label className="label">Backup contents</label>
           <select className="input" value={f.contents} onChange={(e) => setF({ ...f, contents: e.target.value as PlatformBackupContents })}>
             <option value="config">Configuration</option><option value="config+database">Configuration + database</option>
           </select></div>
-        <div><label className="label">Keep</label>
+        <div><label className="label">Local backup limit</label>
           <input type="number" min={1} max={365} className="input" value={f.keep} onChange={(e) => setF({ ...f, keep: Number(e.target.value) || 1 })} /></div>
       </div>
-      <p className="text-xs text-gray-400">The time is in the app’s time zone (Settings → General). Keep is how many scheduled and manual backups stay on this server; each destination keeps its own number.</p>
+      <p className="text-xs text-gray-400">The schedule uses the app’s time zone. The local backup limit includes manual and scheduled backups, and each destination has its own limit.</p>
       <div><label className="label">Send to</label><DestinationPicker all={destinations} chosen={f.destination_ids} onChange={(ids) => setF({ ...f, destination_ids: ids })} /></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
-        <div><label className="label">{schedule.has_passphrase ? 'New passphrase (leave empty to keep the saved one)' : `Passphrase (at least ${min} characters)`}</label>
+        <div><label className="label">{schedule.has_passphrase ? 'New passphrase (blank retains saved passphrase)' : `Passphrase (at least ${min} characters)`}</label>
           <PassphraseInput value={pass} onChange={setPass} /></div>
         <div><label className="label">Passphrase again</label><PassphraseInput value={pass2} onChange={setPass2} /></div>
       </div>
       <div className="flex gap-2 p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300">
         <AlertTriangle className="w-4 h-4 shrink-0" />
-        <p>Backups are encrypted with this passphrase, and it’s the only way to open them. Keep a copy somewhere other than this server: if it’s lost, so are the backups.</p>
+        <p>Restoring an encrypted backup requires its passphrase. Store a copy of the passphrase off this server.</p>
       </div>
       {err && <Note ok={false} text={err} onClose={() => setErr('')} />}
       <button className="btn-primary flex items-center gap-2 text-sm" onClick={() => save.mutate()}
@@ -255,7 +255,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
               <div><label className="label">Folder</label><input className="input font-mono" value={cfg('directory')} onChange={(e) => setCfg('directory', e.target.value)} placeholder="backups/mtm" /></div>
             </div>
             <div><label className="label">Password</label><PassphraseInput value={f.secrets.password ?? ''} onChange={(v) => setSec('password', v)} placeholder={secretHint ?? 'Or use a private key below'} /></div>
-            <div><label className="label">Private key (instead of a password)</label>
+            <div><label className="label">Private key for key authentication</label>
               <textarea className="input font-mono text-xs" rows={3} value={f.secrets.privateKey ?? ''} onChange={(e) => setSec('privateKey', e.target.value)} placeholder={secretHint ?? '-----BEGIN OPENSSH PRIVATE KEY-----'} /></div>
             {(f.secrets.privateKey || editing) && (
               <div><label className="label">Private key passphrase (if the key has one)</label>
@@ -263,8 +263,10 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
             )}
             {cfg('hostKey') && (
               <p className="text-xs text-gray-400">
-                Host key saved: <span className="font-mono break-all">{cfg('hostKey')}</span>. Uploads are refused if the server presents a different one.{' '}
-                <button type="button" className="text-blue-500 hover:underline" onClick={() => setCfg('hostKey', '')}>Forget it</button> if the server really changed; the next test saves the new one.
+                Saved host key <span className="font-mono break-all">{cfg('hostKey')}</span>. A different key blocks uploads.
+                Verify the replacement server before you{' '}
+                <button type="button" className="text-blue-500 hover:underline" onClick={() => setCfg('hostKey', '')}>clear the saved key</button>.
+                The next connection test saves the new key.
               </p>
             )}
           </>)}
@@ -311,7 +313,7 @@ function DestinationsCard({ destinations, onChange }: { destinations: PlatformBa
           <Plus className="w-3.5 h-3.5" /> Add destination
         </button>
       </div>
-      <p className="text-xs text-gray-400">Every backup stays on this server. A destination also copies it off the server, so it survives losing the server.</p>
+      <p className="text-xs text-gray-400">Backups are saved on this server. Add a destination to store a copy elsewhere.</p>
       {destinations.length === 0 && <p className="text-sm text-gray-400">No destinations yet.</p>}
       {destinations.map((d) => {
         const Icon = TYPE_ICON[d.type];
@@ -414,18 +416,23 @@ function RestoreDialog({ source, appVersion, onClose, onStarted }: { source: Res
           <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
             <dt className="text-gray-500">Backup</dt><dd className="font-mono text-xs break-all">{source.label}</dd>
             <dt className="text-gray-500">Made</dt><dd>{formatDateTime(source.header.created_at)} by MikroTik Manager {source.header.app_version}</dd>
-            <dt className="text-gray-500">Holds</dt><dd>{CONTENTS_LABEL[source.header.contents]}</dd>
+            <dt className="text-gray-500">Contents</dt><dd>{CONTENTS_LABEL[source.header.contents]}</dd>
           </dl>
           <div><label className="label">Passphrase</label><PassphraseInput value={pass} autoFocus onChange={(v) => { setPass(v); setChecked(false); }} /></div>
           <div className="space-y-2">
             <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={mode === 'config'} onChange={() => setMode('config')} />
-              <span><span className="font-medium">Configuration only</span><br /><span className="text-xs text-gray-500">Replaces devices, users, settings and the rest of the setup. History is kept for devices that are in the backup; devices that aren’t are removed with their history.</span></span></label>
+              <span>
+                <span className="font-medium">Configuration only</span>
+                <span className="block text-xs text-gray-500">Replaces devices, users, and settings. Deletes devices absent from the backup and their history.</span>
+                <span className="block text-xs text-gray-500">Devices in the backup retain their history.</span>
+              </span>
+            </label>
             <label className={clsx('flex items-start gap-2', source.header.contents !== 'config+database' && 'opacity-40')}>
               <input type="radio" className="mt-1" disabled={source.header.contents !== 'config+database'} checked={mode === 'full'} onChange={() => setMode('full')} />
               <span><span className="font-medium">Everything</span><br /><span className="text-xs text-gray-500">Replaces the whole database with the backup, history included. Use this to move MikroTik Manager to a new server.</span></span></label>
           </div>
           <div className="rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3 text-xs text-red-700 dark:text-red-300 space-y-1">
-            <p>The current state is backed up first (with this passphrase), so you can go back. MikroTik Manager then pauses, restores, and restarts; everyone is signed out.</p>
+            <p>Restore first saves a recovery backup with this passphrase. The restart signs out all users.</p>
             <p>This server’s platform backup settings, destinations and backups, device config backup files and metrics are left as they are.</p>
           </div>
           {err && <Note ok={false} text={err} />}

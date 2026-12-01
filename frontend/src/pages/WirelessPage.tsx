@@ -138,7 +138,7 @@ export default function WirelessPage() {
 
         {aps.length === 0 ? (
           <div className="p-10 text-center text-gray-400 dark:text-slate-500 text-sm">
-            No wireless devices found — add a <strong>Wireless AP</strong> or <strong>Wireless Systems</strong> device in Devices.
+            No wireless devices found. Add a <strong>Wireless AP</strong> or <strong>Wireless Systems</strong> device in Devices.
           </div>
         ) : (
           <div className="overflow-x-auto">

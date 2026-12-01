@@ -471,15 +471,14 @@ export default function CopyVlanModal({
       <div className="flex items-start gap-2 text-sm text-gray-500 dark:text-slate-400">
         <Info className="w-4 h-4 shrink-0 mt-0.5 text-blue-400" />
         <span>
-          For each VLAN, choose which interfaces on <strong>{deviceName}</strong> should participate and how.
-          Click a port to cycle: <span className="font-medium text-gray-600 dark:text-slate-300">None</span>
+          Assign ports on <strong>{deviceName}</strong> to each VLAN.
+          Select a port to cycle through <span className="font-medium text-gray-600 dark:text-slate-300">None</span>
           {' → '}
           <span className="font-medium text-blue-600 dark:text-blue-400">Tagged</span>
           {' → '}
           <span className="font-medium text-slate-600 dark:text-slate-300">Untagged</span>
           {' → '}
           <span className="font-medium text-gray-400">None</span>.
-          You can also leave all ports unassigned and configure them later.
         </span>
       </div>
 
@@ -487,8 +486,7 @@ export default function CopyVlanModal({
         <div className="flex items-start gap-2 rounded-lg border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/20 px-3 py-2.5 text-xs text-amber-700 dark:text-amber-400">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            No interfaces detected on this device yet. Run a sync first so ports can be listed here.
-            You can still proceed and configure ports manually in the VLAN editor afterward.
+            No interfaces detected. Sync the device to assign ports now, or assign them later in the VLAN editor.
           </span>
         </div>
       )}
@@ -524,7 +522,7 @@ export default function CopyVlanModal({
 
             {op.status === 'identical' && (
               <p className="text-xs text-gray-400 dark:text-slate-500">
-                Your port assignment matches what&apos;s already on this device — nothing to change.
+                The device already has these port assignments.
               </p>
             )}
 
@@ -532,8 +530,8 @@ export default function CopyVlanModal({
             {op.status === 'conflict' && (
               <div className="rounded-md border border-amber-200 dark:border-amber-700/40 bg-amber-50/50 dark:bg-amber-900/10 px-3 py-2.5 space-y-2">
                 <div className="text-xs text-amber-700 dark:text-amber-400">
-                  <span className="font-medium">Already on this device</span>
-                  {' — '}
+                  <span className="font-medium">Current port assignments</span>
+                  {' · '}
                   tagged: {op.existingVlan?.tagged_ports?.join(', ') || '—'}
                   {' · '}
                   untagged: {op.existingVlan?.untagged_ports?.join(', ') || '—'}
@@ -629,7 +627,7 @@ export default function CopyVlanModal({
 
               {assignablePorts.length === 0 ? (
                 <p className="text-xs text-gray-400 italic">
-                  No interfaces detected — sync the device first.
+                  No interfaces detected. Sync the device.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
@@ -663,7 +661,7 @@ export default function CopyVlanModal({
               )}
               {effTagged.length === 0 && effUntagged.length === 0 && assignablePorts.length > 0 && (
                 <p className="text-xs text-gray-400 dark:text-slate-500 italic pt-1">
-                  No ports assigned — VLAN will be created with no port memberships.
+                  The new VLAN has no ports assigned.
                 </p>
               )}
             </div>
@@ -729,7 +727,7 @@ export default function CopyVlanModal({
               )}
             </>
           ) : (
-            <>No VLANs will be applied — all selected VLANs are either identical or set to skip.</>
+            <>No changes to apply. Selected VLANs match the device or are marked to skip.</>
           )}
         </p>
 
@@ -785,10 +783,10 @@ export default function CopyVlanModal({
                   )}
 
                   {op.status === 'conflict' && op.conflictChoice === 'skip' && (
-                    <p className="text-xs text-gray-400">Conflict — you chose to skip</p>
+                    <p className="text-xs text-gray-400">Skipped due to a conflict</p>
                   )}
                   {op.status === 'identical' && (
-                    <p className="text-xs text-gray-400">Already configured identically — skipped</p>
+                    <p className="text-xs text-gray-400">Skipped because the VLAN already matches</p>
                   )}
                 </div>
               </div>

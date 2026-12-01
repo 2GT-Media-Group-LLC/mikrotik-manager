@@ -110,7 +110,7 @@ function RadioEditModal({
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="px-5 py-4 border-b border-gray-200 dark:border-slate-700">
           <h3 className="font-semibold text-gray-900 dark:text-white">
-            Configure Radio — {iface.name}
+            Configure radio {iface.name}
           </h3>
         </div>
         <form onSubmit={handleSubmit} className="p-5 space-y-3">
@@ -283,7 +283,7 @@ function WirelessCharts({ deviceId, ifaces }: { deviceId: number; ifaces: Wirele
           </ResponsiveContainer>
         ) : (
           <div className="h-[180px] flex items-center justify-center text-gray-400 text-sm">
-            No data yet — metrics appear after the first polling cycle
+            No radio metrics yet. Metrics require a completed poll.
           </div>
         )}
       </div>
@@ -346,12 +346,11 @@ function ScanWarningModal({
           </p>
           {/* Seen on a legacy-package radio in station mode (#295): the scan dropped its own uplink. */}
           <p className="text-sm text-gray-700 dark:text-slate-300">
-            If this radio is itself connected to another access point (a wireless link or a client of
-            another AP), that connection drops too, so avoid it on a link the manager reaches the device through.
+            The scan also disconnects this radio from its upstream access point.
+            Avoid scanning on the wireless link used for management.
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            The scan takes approximately {isSpectral ? '10' : '20'} seconds. Clients will
-            reconnect automatically once the radio returns to its channel.
+            The scan takes about {isSpectral ? '10' : '20'} seconds. Clients reconnect automatically after the scan.
           </p>
         </div>
         <div className="px-5 py-4 border-t border-gray-200 dark:border-slate-700 flex justify-end gap-2">
@@ -839,7 +838,7 @@ function APScanner({ deviceId }: { deviceId: number }) {
                         // The legacy wireless driver's scan can leave encryption out of its API
                         // reply; the scan run as a script has it, where the router can (#295).
                         <span className="underline decoration-dotted cursor-help"
-                          title="Not reported: this router's legacy wireless scan didn't say whether the network is encrypted, and reading it from the scan run as a script didn't work here (RouterOS 6, or no permission to run scripts), so it can't be shown as open or protected.">
+                          title="The legacy scan did not report encryption. The fallback scan requires RouterOS 7 and permission to run scripts.">
                           unknown
                         </span>
                       ) : (net.security || '—')}
@@ -1080,7 +1079,7 @@ export default function RadiosTab({ deviceId, deviceStatus }: Props) {
                     {iface.managed_by_capsman && (
                       <span
                         className="px-1.5 py-0.5 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-700/50 rounded text-xs font-medium"
-                        title="Configuration is held by a CAPsMAN controller, not on this device"
+                        title="CAPsMAN stores this interface configuration"
                       >
                         CAPsMAN
                       </span>
@@ -1109,18 +1108,17 @@ export default function RadiosTab({ deviceId, deviceStatus }: Props) {
                     {iface.managed_by_capsman && (
                       <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-900/20 px-3 py-2">
                         <p className="text-xs text-amber-800 dark:text-amber-300">
-                          Provisioned by CAPsMAN
+                          CAPsMAN configures this interface
                           {iface.capsman_controller_mac && (
-                            <> from controller <span className="font-mono font-medium">{iface.capsman_controller_mac}</span></>
+                            <> through controller <span className="font-mono font-medium">{iface.capsman_controller_mac}</span></>
                           )}
-                          . This access point holds no local configuration for the interface, so any
-                          blank fields below live on the controller — edit them there.
+                          . Edit the interface settings on the controller.
                         </p>
                       </div>
                     )}
                     {isVirtual && iface.config_json?.['master-interface'] && (
                       <p className="text-xs text-purple-600 dark:text-purple-400 mb-3">
-                        Virtual AP — shares radio with <span className="font-mono font-medium">{iface.config_json['master-interface']}</span>
+                        Virtual AP on radio <span className="font-mono font-medium">{iface.config_json['master-interface']}</span>
                       </p>
                     )}
 

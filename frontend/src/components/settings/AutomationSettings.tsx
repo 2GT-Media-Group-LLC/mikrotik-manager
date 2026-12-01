@@ -49,7 +49,7 @@ function TokensSection({ isAdmin, canRead }: { isAdmin: boolean; canRead: boolea
       <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
         <KeyRound className="w-4 h-4 text-blue-500" />
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">API Tokens</h3>
-        <span className="text-xs text-gray-400 dark:text-slate-500">for scripting &amp; IaC — send as <span className="font-mono">Authorization: Bearer mtm_…</span></span>
+        <span className="text-xs text-gray-400 dark:text-slate-500">For scripts and infrastructure as code. Send as <code>Authorization: Bearer mtm_…</code></span>
       </div>
 
       <div className="p-5 space-y-4">
@@ -57,7 +57,7 @@ function TokensSection({ isAdmin, canRead }: { isAdmin: boolean; canRead: boolea
         {newToken && (
           <div className="rounded-lg border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 p-3">
             <div className="flex items-center gap-2 mb-2 text-sm font-medium text-green-700 dark:text-green-400">
-              <Check className="w-4 h-4" />Token created — copy it now, it won&apos;t be shown again
+              <Check className="w-4 h-4" />Copy the new token now. It appears once.
             </div>
             <div className="flex items-center gap-2">
               <code className="flex-1 px-2 py-1.5 rounded bg-white dark:bg-slate-800 font-mono text-xs break-all text-gray-800 dark:text-slate-200">{newToken}</code>
@@ -222,7 +222,7 @@ function ReportsSection() {
       <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
         <Mail className="w-4 h-4 text-emerald-500" />
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Scheduled Reports</h3>
-        <span className="text-xs text-gray-400 dark:text-slate-500">emailed fleet summaries — uses your Alerting SMTP settings</span>
+        <span className="text-xs text-gray-400 dark:text-slate-500">Email fleet summaries using the SMTP settings in Alerting</span>
       </div>
 
       <div className="p-5 space-y-4">

@@ -179,10 +179,8 @@ export default function RoamingTimeline({ mac }: { mac: string }) {
             <div className="flex items-start gap-2 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-3">
               <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-500" />
               <p className="text-xs text-amber-800 dark:text-amber-300">
-                {data!.flappingSessions} session{data!.flappingSessions !== 1 ? 's' : ''} where this
-                client kept moving between radios rather than settling. That usually points at
-                roaming thresholds rather than the client — overlapping cells at similar signal give
-                it no reason to prefer one.
+                This client switched radios repeatedly in {data!.flappingSessions} session{data!.flappingSessions !== 1 ? 's' : ''}.
+                Check roaming thresholds and overlapping coverage at similar signal strengths.
               </p>
             </div>
           )}

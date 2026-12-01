@@ -176,10 +176,10 @@ function CaCard({ data, enrolled, onChange }: { data: DeviceCertsOverview; enrol
         <dt className="text-gray-500">Valid</dt><dd>{day(ca.notBefore)} to {day(ca.notAfter)}</dd>
         <dt className="text-gray-500">SHA-256</dt><dd className="font-mono text-xs break-all">{ca.fingerprint.match(/.{2}/g)?.join(':')}</dd>
       </dl>
-      <p className="text-xs text-gray-500 dark:text-slate-400">
-        Install the CA certificate as trusted in browsers, scripts or tools, and they can check every device certificate it signs.
-        Only trust it where you’d trust the manager: whoever holds the CA’s key can sign a certificate for any name.
-      </p>
+      <div className="space-y-1 text-xs text-gray-600 dark:text-slate-300">
+        <p>Trust this CA in tools that need to verify device certificates it signs.</p>
+        <p>The CA private key can sign certificates for any name. Verify the SHA-256 fingerprint before trusting this CA.</p>
+      </div>
       {err && <Note ok={false} text={err} onClose={() => setErr('')} />}
     </div>
   );
@@ -261,18 +261,19 @@ function IssueDialog({ target, data, onClose, onDone }: {
           {single && (
             <div><label className="label">Extra names (optional)</label>
               <input className="input font-mono" value={names} onChange={(e) => setNames(e.target.value)} placeholder="sw1.example.net, 10.0.0.2" />
-              <p className="text-xs text-gray-400 mt-1">The certificate always covers <span className="font-mono">{single.ip_address}</span>. Add DNS names or other addresses people use to reach the device.</p>
+              <p className="text-xs text-gray-400 mt-1">The certificate includes <span className="font-mono">{single.ip_address}</span>. Add any other DNS names or IP addresses you use to reach the device.</p>
             </div>
           )}
           <label className="flex items-center gap-2"><input type="checkbox" checked={www} onChange={(e) => setWww(e.target.checked)} /> Use it for WebFig (www-ssl) too</label>
           {plain.length > 0 && (
             <div className="flex gap-2 p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 text-xs text-blue-800 dark:text-blue-300">
               <KeyRound className="w-4 h-4 shrink-0" />
-              <p>{plain.length === 1 && single ? 'This device is' : `${plain.length} of these devices are`} managed over the plain API. Issuing also moves {plain.length === 1 ? 'it' : 'them'} to API-SSL, but only once a login over API-SSL works; otherwise nothing changes.</p>
+              <p>{plain.length === 1 && single ? 'This device uses' : `${plain.length} of these devices use`} the plain API. The connection switches to API-SSL after a successful sign-in test.</p>
             </div>
           )}
           <p className="text-xs text-gray-400">
-            The manager makes the key, uploads it encrypted, switches api-ssl to the new certificate and logs in afresh to prove it. If that login fails, the device goes back to the certificate it had.
+            Issuance uploads the encrypted key and tests sign-in with the new API-SSL certificate.
+            If sign-in fails, the previous certificate is restored.
           </p>
           {progress && (
             <div className="flex items-center gap-2 text-blue-600"><Loader2 className="w-4 h-4 animate-spin" /> {progress.current} ({progress.done + 1} of {target.rows.length})</div>
@@ -303,7 +304,7 @@ function DevicesCard({ data, onChange }: { data: DeviceCertsOverview; onChange: 
     || (filter === 'attention' && ['renewal_due', 'renewal_failed', 'expired'].includes(r.cert_status))), [data.devices, filter]);
   const act = async (r: DeviceCertRow, kind: 'renew' | 'remove' | 'forget') => {
     if (kind === 'remove' && !confirm(`Remove the manager's certificate from ${r.name.trim()}? api-ssl${r.apply_www ? ' and WebFig' : ''} go back to the certificate they had before.`)) return;
-    if (kind === 'forget' && !confirm(`Forget ${r.name.trim()}'s certificate without touching the device? Use this if the device was reset or replaced.`)) return;
+    if (kind === 'forget' && !confirm(`Forget the certificate record for ${r.name.trim()}? The device certificate stays unchanged.`)) return;
     setBusy(r.id);
     try {
       const res = kind === 'renew' ? await deviceCertsApi.renew(r.id) : await deviceCertsApi.remove(r.id, kind === 'forget');
@@ -439,8 +440,7 @@ export default function CertificatesPage() {
       ) : !data.ca ? (
         <>
           <p className="text-sm text-gray-500 dark:text-slate-400">
-            Give devices certificates from your own CA, so the manager, browsers and tools can check them properly instead of trusting
-            a self-signed certificate. Optional, device by device.
+            Issue certificates from your own CA per device. Use a trusted CA to verify devices across browsers and tools.
           </p>
           <SetUpCa choices={data.limits.ca_day_choices} onDone={refresh} />
         </>

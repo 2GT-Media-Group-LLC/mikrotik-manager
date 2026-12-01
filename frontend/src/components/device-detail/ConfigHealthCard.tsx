@@ -102,7 +102,7 @@ function Finding({ f, deviceId, deviceName }: { f: ConfigFinding; deviceId: numb
               <p className="text-sm text-blue-900 dark:text-blue-200">{f.fix.summary}. This runs on the device:</p>
               <code className="block text-xs font-mono text-blue-900 dark:text-blue-100 break-all">{f.fix.command}</code>
               <p className="text-xs text-blue-800/80 dark:text-blue-300/80">
-                It runs under Change Guard, so if it cuts the manager off the device undoes it by itself.
+                Change Guard rolls back this change if it cuts management access.
               </p>
               <div className="flex items-center gap-2">
                 <button onClick={runFix} disabled={fix.isPending} className="btn-primary text-xs py-1">
@@ -206,8 +206,7 @@ export default function ConfigHealthCard({ deviceId, deviceName }: { deviceId: n
       </div>
 
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        RouterOS applies each command on its own, with no check that the result is coherent — so a
-        configuration can be accepted, saved, and still not work. This audit looks for those cases.
+        Config Health checks for configuration problems that RouterOS can accept without detecting.
       </p>
 
       {scanError && (
@@ -233,7 +232,7 @@ export default function ConfigHealthCard({ deviceId, deviceName }: { deviceId: n
             <div className="text-xs text-gray-400 mt-0.5">
               {data?.checked_at
                 ? `Last audited ${formatDateTime(new Date(data.checked_at), { month: 'numeric', second: '2-digit' })}.`
-                : 'This device has not been audited yet — run one with Re-audit.'}
+                : 'No configuration audit yet. Select Re-audit to run a check.'}
             </div>
           </div>
         </div>

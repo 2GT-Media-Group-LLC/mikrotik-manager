@@ -109,7 +109,7 @@ function ServerForm({ protocol, existing, pools, interfaces, deviceId, onClose, 
             <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Interface *</label>
             {interfaces.length > 0 ? (
               <select className="input w-full" value={iface} onChange={e => setIface(e.target.value)}>
-                <option value="">— select interface —</option>
+                <option value="">Select an interface</option>
                 {vlanIfaces.length > 0 && (
                   <optgroup label="VLAN Interfaces">
                     {vlanIfaces.map(i => (
@@ -263,6 +263,7 @@ interface StaticLeaseFormProps {
 
 function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFormProps) {
   const qc = useQueryClient();
+  const addLabel = protocol === 'ipv4' ? 'Add static lease' : 'Add static binding';
   const [mac, setMac] = useState('');
   const [address, setAddress] = useState('');
   const [server, setServer] = useState(servers[0]?.['name'] || '');
@@ -286,7 +287,7 @@ function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFo
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-slate-700">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Add Static Lease</h3>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{addLabel}</h3>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5 space-y-4">
@@ -318,7 +319,7 @@ function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFo
             className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
           >
             <Check className="w-3.5 h-3.5" />
-            {save.isPending ? 'Adding…' : 'Add Lease'}
+            {save.isPending ? 'Adding…' : addLabel}
           </button>
           <ReviewChangesButton request={saveRequest} onApply={() => save.mutate()} applyLabel="Save" disabled={!mac || !address || save.isPending} />
           <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700">Cancel</button>
@@ -724,7 +725,7 @@ export default function NetworkServicesDHCPPage() {
           {/* IPv4 static leases only: dynamic ones are on Clients, with far more
               about each client (#229). Reservations are still managed here. */}
           <Section color="text-sky-500" title="IPv4 Static Leases" count={staticV4.length}
-            action={canWrite ? <button onClick={() => setLeaseForm('ipv4')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button> : undefined}>
+            action={canWrite ? <button onClick={() => setLeaseForm('ipv4')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Add static lease</button> : undefined}>
             <LeaseTable leases={staticV4} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })} />
             <div className="px-5 py-2.5 border-t border-gray-100 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
@@ -751,7 +752,7 @@ export default function NetworkServicesDHCPPage() {
 
           {/* IPv6 Leases */}
           <Section color="text-purple-500" title="IPv6 Bindings" count={leasesV6.length}
-            action={canWrite ? <button onClick={() => setLeaseForm('ipv6')} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button> : undefined}>
+            action={canWrite ? <button onClick={() => setLeaseForm('ipv6')} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Add static binding</button> : undefined}>
             <LeaseTable leases={leasesV6} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })} />
           </Section>

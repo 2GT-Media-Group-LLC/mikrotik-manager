@@ -84,7 +84,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
       onSuccess();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setError(msg || 'Failed to unlock the name');
+      setError(msg || 'Could not restore the router identity. Retry.');
     } finally {
       setUnlocking(false);
     }
@@ -230,7 +230,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
               />
               {device.name_locked && (
                 <p className="text-[11px] text-gray-400 mt-1">
-                  Set manually — the router&apos;s own identity won&apos;t override this until unlocked.
+                  This device uses a manual name. Select Use the router’s identity to restore it.
                 </p>
               )}
             </div>
@@ -240,7 +240,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
                 <span>Management address (IP or hostname) *</span>
                 {device.status !== 'online' && (
                   <span className="text-[10px] font-normal text-gray-400 dark:text-slate-500 normal-case tracking-normal">
-                    Device offline — IP list unavailable, enter manually
+                      Device offline. Enter the IP address manually.
                   </span>
                 )}
               </label>
@@ -305,7 +305,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
                   )}
                   {!ipsLoading && !ipsError && !ipWasDetected && form.ip_address && (
                     <div className="px-3 py-2 text-[11px] text-amber-600 dark:text-amber-400 border-t border-gray-100 dark:border-slate-700">
-                      Entered IP isn&apos;t in the router&apos;s address list — double-check before saving.
+                      This IP address is missing from the router’s address list. Verify it before saving.
                     </div>
                   )}
                 </div>
@@ -339,8 +339,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
             </h3>
             {device.ssh_only && (
               <p className="text-xs text-amber-700 dark:text-amber-400 -mt-1 mb-3">
-                This device was added over SSH only. This is the login tried on the API once it&apos;s enabled; the manager
-                connects over SSH until then, and checks a new address or SSH login over SSH when you save.
+                These credentials are for the API. Until the API is available, saving tests a new address or SSH login over SSH.
               </p>
             )}
             {presets.length > 0 && (
@@ -351,7 +350,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
                   value={presetId ?? ''}
                   onChange={(e) => setPresetId(e.target.value ? parseInt(e.target.value, 10) : null)}
                 >
-                  <option value="">— Keep or type the login below —</option>
+                  <option value="">Keep or enter credentials</option>
                   {presets.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.api_username}{p.ssh_username ? ` · SSH ${p.ssh_username}` : ''})

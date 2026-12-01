@@ -155,11 +155,9 @@ export default function CredentialPresetsSettings() {
               Device Credential Presets
             </h3>
             <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
-              Reusable RouterOS API &amp; SSH credential sets. When adding a
-              discovered device you can pick a preset instead of retyping the
-              same username and password. Passwords are encrypted at rest and
-              never returned to the browser.
+              Reuse RouterOS API and SSH credentials to add discovered devices. The server encrypts saved passwords.
             </p>
+            <p className="text-xs text-gray-400 dark:text-slate-500">The server does not send stored passwords to the browser.</p>
           </div>
           {isAdmin && (
             <button
@@ -247,7 +245,7 @@ export default function CredentialPresetsSettings() {
                         </button>
                         <button
                           onClick={() => {
-                            if (confirm(`Delete credential preset "${p.name}"? Devices already using these credentials keep working — presets are not linked after use.`)) {
+                            if (confirm(`Delete credential preset "${p.name}"? Devices retain credentials copied from this preset.`)) {
                               deleteMutation.mutate(p.id);
                             }
                           }}
@@ -403,7 +401,7 @@ export default function CredentialPresetsSettings() {
                   rows={2}
                   value={form.notes}
                   onChange={(e) => set('notes', e.target.value)}
-                  placeholder="Optional — e.g. which sites these credentials apply to"
+                  placeholder="Optional. Example: sites that use these credentials"
                 />
               </div>
 

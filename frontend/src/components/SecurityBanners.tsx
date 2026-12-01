@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { authApi } from '../services/api';
+import { useAuthStore } from '../store/authStore';
+import HelpDetails from './common/HelpDetails';
 
 interface SecurityStatus {
   warnings: string[];
@@ -9,6 +11,7 @@ interface SecurityStatus {
 
 export default function SecurityBanners() {
   const [status, setStatus] = useState<SecurityStatus | null>(null);
+  const username = useAuthStore((state) => state.user?.username);
 
   useEffect(() => {
     authApi.securityStatus()
@@ -23,54 +26,48 @@ export default function SecurityBanners() {
   const hasAdminWarning = !!status && status.warnings.includes('admin_password_default');
   const hasKeyMissing = !!status && status.warnings.includes('encryption_key_missing');
 
+  const noticeClass = 'card flex min-w-0 items-start gap-3 p-3 text-sm sm:px-4';
+
   return (
-    <div>
+    <section aria-label="Security warnings" className="mb-4 space-y-2">
       {hasKeyMissing && (
-        <div className="flex items-center gap-2 bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800 px-4 py-2 text-sm text-red-800 dark:text-red-200">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>
-            <span className="font-semibold">Encryption key missing:</span>{' '}
-            stored device passwords can&apos;t be decrypted, so devices can&apos;t be reached and new credentials
-            can&apos;t be saved. Restore <code>secrets.json</code> to the <code>app_data</code> volume, or set{' '}
-            <code>ENCRYPTION_KEY</code> (or <code>ENCRYPTION_KEY_PREVIOUS</code>) to the original key, then restart.
-            Don&apos;t re-enter credentials first: they would be saved under the wrong key.
-          </span>
+        <div className={noticeClass}>
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-ink">Encryption key missing</h2>
+            <p className="text-ink-2">Device connections and credential changes are blocked.</p>
+            <HelpDetails label="Recover encryption key">
+              <p>Restore <code>secrets.json</code> to the <code>app_data</code> volume or set the original key in{' '}
+                <code className="wrap-anywhere">ENCRYPTION_KEY</code> or{' '}
+                <code className="wrap-anywhere">ENCRYPTION_KEY_PREVIOUS</code>. Restart before re-entering credentials.</p>
+            </HelpDetails>
+          </div>
         </div>
       )}
       {hasSecretsNotPersisted && (
-        <div className="flex items-center gap-2 bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800 px-4 py-2 text-sm text-yellow-800 dark:text-yellow-200">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>
-            <span className="font-semibold">Security warning:</span>{' '}
-            Auto-generated secrets could not be saved, so they will change on
-            every restart — logging users out and potentially orphaning stored
-            device credentials. Mount a writable volume at{' '}
-            <code className="font-mono text-xs">SECRETS_DIR</code> (default{' '}
-            <code className="font-mono text-xs">/app/data</code>) or set{' '}
-            <code className="font-mono text-xs">JWT_SECRET</code> and{' '}
-            <code className="font-mono text-xs">ENCRYPTION_KEY</code> in your{' '}
-            <code className="font-mono text-xs">.env</code>.
-          </span>
+        <div className={noticeClass}>
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-ink">Generated secrets could not be saved</h2>
+            <p className="text-ink-2">A restart signs users out and may make device credentials unreadable.</p>
+            <HelpDetails label="Save secrets before restarting">
+              <p>Mount a writable volume at <code>SECRETS_DIR</code> (default <code>/app/data</code>) or set{' '}
+                <code>JWT_SECRET</code> and <code>ENCRYPTION_KEY</code> in <code>.env</code>.</p>
+            </HelpDetails>
+          </div>
         </div>
       )}
       {hasAdminWarning && (
-        <div className="flex items-center justify-between gap-4 bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800 px-4 py-2 text-sm text-red-800 dark:text-red-200">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>
-              <span className="font-semibold">Critical:</span> The{' '}
-              <code className="font-mono text-xs">admin</code> account is
-              using the default password. Change it immediately.
-            </span>
+        <div className={noticeClass}>
+          <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400" />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-ink">The admin account uses the default password</h2>
+            <Link to={username === 'admin' ? '/settings?tab=security' : '/settings?tab=users'} className="btn-secondary text-xs">
+              Change password
+            </Link>
           </div>
-          <Link
-            to="/settings"
-            className="shrink-0 bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1 rounded font-medium"
-          >
-            Change password
-          </Link>
         </div>
       )}
-    </div>
+    </section>
   );
 }

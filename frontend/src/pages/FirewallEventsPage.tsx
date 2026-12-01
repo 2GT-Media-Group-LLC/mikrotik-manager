@@ -412,7 +412,7 @@ export default function FirewallEventsPage() {
           ))}
         </div>
         <button onClick={() => setNames(!names)} aria-pressed={names}
-          title="Show client hostnames and reverse DNS instead of addresses. Hover a name for its address."
+          title="Display client hostnames and reverse DNS names. Hover over a name for its IP address."
           className={clsx('px-3 py-1.5 rounded-lg border text-sm whitespace-nowrap',
             names ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700/40')}>
           Resolve names
@@ -600,7 +600,7 @@ export default function FirewallEventsPage() {
           </p>
           {hidden.length > 0 && (
             <button type="button" className="text-sm" style={{ color: 'var(--accent)' }} onClick={() => setHidden([])}>
-              {hidden.length} rule{hidden.length === 1 ? ' is' : 's are'} hidden — show all rules
+              Show all rules ({hidden.length} hidden)
             </button>
           )}
         </div>
@@ -661,11 +661,10 @@ export default function FirewallEventsPage() {
               </tbody>
             </table>
           </div>
-          <p className="px-4 py-2 text-xs text-gray-500 dark:text-slate-400 border-t border-gray-100 dark:border-slate-700">
-            {groupedLines.toLocaleString()} line{groupedLines === 1 ? '' : 's'} in the groups on this page, folded by device, rule,
-            source, destination and port (any source port). Grouping reads the newest {(data?.scanLimit ?? 0).toLocaleString()} matching
-            lines; narrow by device or search to go further back. Click a count to see its lines.
-          </p>
+          <div className="space-y-1 px-4 py-2 text-xs text-gray-500 dark:text-slate-400 border-t border-gray-100 dark:border-slate-700">
+            <p>{groupedLines.toLocaleString()} grouped log {groupedLines === 1 ? 'entry' : 'entries'}. Groups match device, rule, source, destination, and destination port.</p>
+            <p>Grouping uses the latest {(data?.scanLimit ?? 0).toLocaleString()} matches. Filter by device or search for older entries. Select a count to open entries.</p>
+          </div>
         </div>
       ) : (
         <div className="card overflow-hidden">

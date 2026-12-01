@@ -75,8 +75,10 @@ export default function RomonCard({ sites }: { sites: Site[] }) {
         <h3 className="text-sm font-semibold flex-1" style={{ color: 'var(--ink)' }}>RoMON</h3>
       </div>
       <p className="px-4 pt-3 text-sm" style={{ color: 'var(--ink-3)' }}>
-        Keep RoMON on, with the secret its RoMON network uses, per site or group (a site&apos;s setting wins over its group&apos;s, and both over
-        the fleet default). The Security page flags devices that differ and can apply the setting; nothing changes on its own.
+        Set the desired RoMON state and secret. Site settings override group settings and the fleet default.
+      </p>
+      <p className="px-4 pt-1 text-sm" style={{ color: 'var(--ink-3)' }}>
+        Apply the settings to devices from Security. Saving here does not change devices.
       </p>
       {error && <p className="px-4 pt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
 
@@ -90,7 +92,7 @@ export default function RomonCard({ sites }: { sites: Site[] }) {
             <div className="text-xs" style={{ color: 'var(--ink-3)' }}>Secret</div>
             {rowFor(editing)?.has_secret && (
               <div className="flex gap-3 text-sm" style={{ color: 'var(--ink-2)' }}>
-                <label className="flex items-center gap-1.5"><input type="radio" checked={secretMode === 'keep'} onChange={() => setSecretMode('keep')} /> Keep the saved one</label>
+                <label className="flex items-center gap-1.5"><input type="radio" checked={secretMode === 'keep'} onChange={() => setSecretMode('keep')} /> Use the saved secret</label>
                 <label className="flex items-center gap-1.5"><input type="radio" checked={secretMode === 'set'} onChange={() => setSecretMode('set')} /> Change it</label>
                 <label className="flex items-center gap-1.5"><input type="radio" checked={secretMode === 'remove'} onChange={() => setSecretMode('remove')} /> No secret</label>
               </div>

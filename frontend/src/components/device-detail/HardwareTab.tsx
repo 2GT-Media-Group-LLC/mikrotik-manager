@@ -304,7 +304,7 @@ function ResourceChart({ deviceId }: { deviceId: number }) {
 
       {resourceData.length === 0 ? (
         <div className="h-48 flex items-center justify-center text-gray-400 dark:text-slate-500 text-sm">
-          No resource history available yet — data accumulates over time
+          No resource history yet.
         </div>
       ) : (
         <ResponsiveContainer width="100%" height={hasPeaks ? 260 : 200}>
@@ -506,7 +506,7 @@ export default function HardwareTab({ deviceId }: { deviceId: number }) {
 
         {poeData && poeData.ports.length > 0 && (
           <div className="lg:col-span-2">
-            <Section title={`PoE Budget — ${poeData.totalWatts.toFixed(1)} W total`} icon={<Zap className="w-4 h-4" />} grid={false}>
+            <Section title={`PoE budget (${poeData.totalWatts.toFixed(1)} W total)`} icon={<Zap className="w-4 h-4" />} grid={false}>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                 {poeData.ports.filter(p => p.watts > 0).map((p) => (
                   <div key={p.port} className="rounded-lg p-3" style={{ background: 'var(--surface-2)' }}>

@@ -304,7 +304,10 @@ export default function AntennaAlignerTab({ device }: { device: Device }) {
           </select>
         </label>
         {isError && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">Could not load the other Wireless Systems devices.</p>}
-        <p className="text-xs text-gray-500 dark:text-slate-400">Uses this Manager&apos;s saved API connection. Readings are held for up to 3 seconds and marked as old when the link drops. Polling pauses when this tab is hidden.</p>
+        <div className="space-y-1 text-xs text-gray-500 dark:text-slate-400">
+          <p>Uses the saved API connection. Polling pauses while this tab is hidden.</p>
+          <p>If the link drops, the last readings are marked old for up to 3 seconds.</p>
+        </div>
       </div>
       <AlignmentSession key={`${device.id}:${second?.id ?? ''}:${siteId}`} device={device} second={second} />
     </div>

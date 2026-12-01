@@ -81,15 +81,15 @@ interface LiveIface {
 // RouterOS 7 wifi package band values (used when interface names are wifi1/wifi2)
 const BANDS_WIFI = [
   { value: '',          label: 'Auto (device default)' },
-  { value: '2ghz-ax',  label: '2.4 GHz — 802.11ax (Wi-Fi 6)' },
-  { value: '2ghz-n',   label: '2.4 GHz — 802.11n' },
-  { value: '2ghz-g',   label: '2.4 GHz — 802.11g' },
-  { value: '2ghz-b',   label: '2.4 GHz — 802.11b' },
-  { value: '5ghz-ax',  label: '5 GHz — 802.11ax (Wi-Fi 6)' },
-  { value: '5ghz-ac',  label: '5 GHz — 802.11ac' },
-  { value: '5ghz-n',   label: '5 GHz — 802.11n' },
-  { value: '5ghz-a',   label: '5 GHz — 802.11a' },
-  { value: '6ghz-ax',  label: '6 GHz — 802.11ax (Wi-Fi 6E)' },
+  { value: '2ghz-ax',  label: '2.4 GHz, 802.11ax (Wi-Fi 6)' },
+  { value: '2ghz-n',   label: '2.4 GHz, 802.11n' },
+  { value: '2ghz-g',   label: '2.4 GHz, 802.11g' },
+  { value: '2ghz-b',   label: '2.4 GHz, 802.11b' },
+  { value: '5ghz-ax',  label: '5 GHz, 802.11ax (Wi-Fi 6)' },
+  { value: '5ghz-ac',  label: '5 GHz, 802.11ac' },
+  { value: '5ghz-n',   label: '5 GHz, 802.11n' },
+  { value: '5ghz-a',   label: '5 GHz, 802.11a' },
+  { value: '6ghz-ax',  label: '6 GHz, 802.11ax (Wi-Fi 6E)' },
 ];
 
 // Legacy wireless package band values (used when interface names are wlan1/wlan2)
@@ -437,7 +437,7 @@ function SsidModal({
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
         <div className="px-5 py-4 border-b border-gray-200 dark:border-slate-700">
           <h3 className="font-semibold text-gray-900 dark:text-white">
-            {isEdit ? `Edit SSID — ${existing!.name}` : 'Add SSID / Virtual AP'}
+            {isEdit ? `Edit SSID ${existing!.name}` : 'Add SSID / Virtual AP'}
           </h3>
         </div>
 
@@ -479,7 +479,7 @@ function SsidModal({
                   set('bridge')(e.target.value);
                   if (!e.target.value) set('vlan_id')('');
                 }}>
-                  <option value="">— None (no network) —</option>
+                  <option value="">No network</option>
                   {bridgeInfo.bridges.map(b => (
                     <option key={b['name']} value={b['name']}>{b['name']}</option>
                   ))}
@@ -636,7 +636,7 @@ function SsidModal({
                   })}
                   {isBulk && (
                     <p className="text-xs text-amber-600 dark:text-amber-400 pt-2 border-t border-gray-100 dark:border-slate-700">
-                      Bridge and radio settings are per-device — configure them individually after deployment.
+                      Configure bridge and radio settings on each device after deployment.
                     </p>
                   )}
                 </div>
@@ -972,7 +972,7 @@ export default function WirelessSettingsPage() {
         <>
           {isOffline && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-700/50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-              <strong>{selectedAp.name}</strong> is currently <strong>{selectedAp.status}</strong> — live configuration requires the device to be online.
+              <strong>{selectedAp.name}</strong> is <strong>{selectedAp.status}</strong>. Live configuration requires an online device.
             </div>
           )}
 
@@ -1015,8 +1015,8 @@ export default function WirelessSettingsPage() {
                 <div className="overflow-x-auto">
                   {ifaces.some((f) => f['managed_by_capsman']) && (
                     <p className="px-5 py-2 text-xs text-gray-500 dark:text-slate-400 border-b border-gray-100 dark:border-slate-700/50">
-                      CAPsMAN manages {ifaces.filter((f) => f['managed_by_capsman']).map((f) => f.name).join(', ')}: the SSID shown
-                      is the one it puts on the air. Change it in CAPsMAN on the Wireless page; edits here don&apos;t apply while it manages them.
+                      CAPsMAN sets the SSID for {ifaces.filter((f) => f['managed_by_capsman']).map((f) => f.name).join(', ')}.
+                      Change it in CAPsMAN on the Wireless page.
                     </p>
                   )}
                   <table className="w-full text-sm">

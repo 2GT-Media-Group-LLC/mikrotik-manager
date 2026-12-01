@@ -159,7 +159,7 @@ function AppClientsCard({ app, range, onClose }: { app: string; range: string; o
       {tab === 'names' ? <DnsNamesList range={range} className="max-h-[28rem] overflow-y-auto" />
         : tab === 'destinations' ? <DestinationsList range={range} app={app} className="max-h-[28rem] overflow-y-auto" />
         : isLoading ? <div className="p-6 text-center text-sm text-gray-400">Loading…</div>
-        : isError ? <div className="p-6 text-center text-sm text-red-500">The metrics database could not be read, so this data is unavailable right now.</div>
+        : isError ? <div className="p-6 text-center text-sm text-red-500">Could not load traffic metrics. Retry shortly.</div>
         : !data || data.clients.length === 0 ? <div className="p-6 text-center text-sm text-gray-400 dark:text-slate-500">No client traffic for {app} in this range.</div>
         : (
           <div className="divide-y divide-gray-100 dark:divide-slate-800 max-h-[28rem] overflow-y-auto">
@@ -341,7 +341,7 @@ export default function TrafficAnalyticsPage() {
           <ZoomIn className="w-4 h-4 text-blue-500 flex-shrink-0" />
           <span className="text-gray-700 dark:text-slate-200">Zoomed to <span className="font-semibold">{zoomLabel}</span></span>
           {hourly && (
-            <span className="text-xs text-gray-400 dark:text-slate-500">Destinations and names are kept by the hour, so they cover {hourly}.</span>
+            <span className="text-xs text-gray-400 dark:text-slate-500">Hourly destination and name data spans {hourly}.</span>
           )}
           <button onClick={() => setZoom(null)}
             className="ml-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-gray-300 dark:border-slate-600 text-xs text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
@@ -611,7 +611,7 @@ export default function TrafficAnalyticsPage() {
                   collector's own counters cover everything it receives (#236). */}
               {status?.site_filtered && (
                 <p className="text-xs text-gray-400 dark:text-slate-500">
-                  Showing this site&apos;s flow sources. Packet and attribution counts cover the whole collector.
+                  Flow sources use this site. Packet and attribution counts include all sites.
                 </p>
               )}
               {/* Health summary */}
@@ -625,7 +625,7 @@ export default function TrafficAnalyticsPage() {
                   <div className="text-base font-bold text-gray-900 dark:text-white">{formatCount(status?.flowsAttributed || 0)}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-gray-400 dark:text-slate-500" title="Packets from a device recognised as the exporter. How much traffic was matched to a client shows in Top Talkers, as what isn't in Unattributed (local) (Discussion #486).">From known exporters{status?.site_filtered ? ' (all sites)' : ''}</div>
+                  <div className="text-xs text-gray-400 dark:text-slate-500" title="Share of packets from recognised exporters. Top Talkers shows traffic matched to clients and unattributed traffic.">From known exporters{status?.site_filtered ? ' (all sites)' : ''}</div>
                   <div className={clsx('text-base font-bold',
                     attributionRate >= 90 ? 'text-emerald-600 dark:text-emerald-400'
                       : attributionRate >= 60 ? 'text-amber-600 dark:text-amber-400'

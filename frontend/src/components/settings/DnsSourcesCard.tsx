@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Pencil, Trash2, Loader2, RefreshCw, CheckCircle2, AlertTriangle, Search } from 'lucide-react';
 import { dnsSourcesApi, sitesApi, type DnsSource, type DnsSourceInput } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiError';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
+import HelpDetails from '../common/HelpDetails';
 
 /**
  * Settings → DNS query log (#366 step 3): AdGuard Home and Pi-hole servers
@@ -142,15 +144,24 @@ export default function DnsSourcesCard() {
     <div className="card p-5 space-y-4">
       <div>
         <h3 className="font-semibold text-gray-900 dark:text-white">DNS Servers</h3>
-        <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
-          NetFlow shows where traffic goes, but not the names behind it. Add the AdGuard Home or Pi-hole servers that
-          answer a site&apos;s DNS (all of them, when several share the load) and MikroTik Manager reads their query logs
-          every minute: Traffic shows the names each client looked up and which were blocked. AdGuard Home also logs
-          the addresses each name answered with, so destinations get the domain the client asked for; Pi-hole
-          doesn&apos;t, so for Pi-hole sites names come from the routers&apos; DNS caches instead (Settings → Polling).
-          Lookups are counted per hour and kept for the days set under General → Data Retention; the logs themselves
-          stay on the servers.
+        <p className="mt-1 text-xs text-gray-600 dark:text-slate-300">
+          Add every AdGuard Home or Pi-hole server that resolves DNS for the site.
+          Review allowed and blocked lookups in Traffic.
         </p>
+        <HelpDetails label="How DNS data is used">
+          <div className="space-y-2">
+            <p>Enabled servers are checked every minute. Lookup counts are grouped by hour. Original logs stay on the DNS servers.</p>
+            <p>
+              AdGuard Home supplies domain names for traffic destinations. For Pi-hole sites, enable router DNS cache collection in{' '}
+              <Link to="/settings?tab=poller" className="text-blue-700 underline dark:text-blue-300">Polling settings</Link>.
+            </p>
+            <p>
+              Set DNS lookup retention under Data Retention in{' '}
+              <Link to="/settings" className="text-blue-700 underline dark:text-blue-300">General settings</Link>.
+              The setting applies to lookup counts and saved domain names for IP addresses.
+            </p>
+          </div>
+        </HelpDetails>
       </div>
       {isLoading ? <p className="text-sm text-gray-400">Loading…</p> : (
         <div className="space-y-3">

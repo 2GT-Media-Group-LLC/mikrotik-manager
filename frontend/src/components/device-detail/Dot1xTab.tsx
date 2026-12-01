@@ -155,9 +155,8 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
       <div className="card p-4 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
         <div className="text-sm text-gray-600 dark:text-slate-300 flex-1">
-          Ports with 802.1X pass nothing until a device authenticates against a RADIUS server, such as{' '}
-          <Link to="/user-manager" className="underline">User Manager</Link>, which can link this device for you. VLANs
-          assigned by RADIUS, and the guest, reject and server-fail VLANs, need VLAN filtering on the bridge.
+          <p>802.1X ports require RADIUS authentication. Use <Link to="/user-manager" className="underline">User Manager</Link> to link this device to RADIUS.</p>
+          <p>RADIUS-assigned, guest, reject, and server-fail VLANs require bridge VLAN filtering.</p>
         </div>
         <button type="button" className="btn-secondary px-2" title="Refresh" onClick={() => refetch()}>
           <RefreshCw className={clsx('w-4 h-4', isFetching && 'animate-spin')} />
@@ -410,7 +409,9 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
               {field('Password', null, <input className="input w-full" type="password" autoComplete="new-password" value={client.password} placeholder={client.hasPassword ? 'Unchanged' : ''} onChange={(e) => setClient({ ...client, password: e.target.value })} />)}
               {field('Client certificate', ce.certificate, <input className="input w-full" maxLength={128} value={client.certificate} placeholder="For EAP-TLS" onChange={(e) => setClient({ ...client, certificate: e.target.value })} />)}
             </div>
-            <p className="text-xs text-amber-700 dark:text-amber-400">If the switch upstream refuses, this port loses its link to it. On the port this device is managed through, Change Guard asks first and arms auto-revert.</p>
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              If the upstream switch rejects authentication, this port loses access. Change Guard requires confirmation and enables auto-revert for the management port.
+            </p>
             <div className="flex items-center gap-2">
               <button type="button" className="btn-primary flex items-center gap-1.5" disabled={Object.values(ce).some(Boolean) || busy}
                 onClick={() => write.mutate(client.id ? { op: 'set', menu: 'clients', id: client.id, body: clientBody(client) } : { op: 'add', menu: 'clients', body: clientBody(client) })}>

@@ -124,7 +124,7 @@ export default function VlanInterfacesCard({ deviceId, deviceName }: { deviceId:
       </div>
       <p className="text-xs text-gray-500 dark:text-slate-400">
         VLAN interfaces on this device (Interfaces, VLAN in WinBox), with the parent they&apos;re tagged on and their
-        addresses.{canWrite && ' Changes run under Change Guard: changing the VLAN ID or parent of the interface the manager reaches the device through is refused unless you confirm it.'}
+        addresses.{canWrite && ' Change Guard requires confirmation to change the management interface’s VLAN ID or parent.'}
       </p>
 
       <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={busy} />
@@ -278,12 +278,12 @@ export default function VlanInterfacesCard({ deviceId, deviceName }: { deviceId:
               <input type="checkbox" checked={form.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Enabled
             </label>
             <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-slate-300 self-end pb-2"
-              title="Tag with the 802.1ad service tag (0x88a8) rather than 802.1Q. Needed on a bridge whose VLAN tag is 0x88a8 (Q-in-Q).">
+              title="Use the 802.1ad service tag (0x88a8). Required on bridges that use 0x88a8 (Q-in-Q).">
               <input type="checkbox" checked={!!form.serviceTag} onChange={(e) => set({ serviceTag: e.target.checked })} /> Service tag (802.1ad)
             </label>
             {mvrpAvailable && (
               <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-slate-300 self-end pb-2"
-                title="Declare this VLAN to MVRP neighbours on the parent, so switches running MVRP add it to their links toward this device. Needs RouterOS 7.15 or later.">
+                title="Advertise this VLAN to MVRP neighbours on the parent interface. Requires RouterOS 7.15 or later.">
                 <input type="checkbox" checked={!!form.mvrp} onChange={(e) => set({ mvrp: e.target.checked })} /> MVRP
               </label>
             )}
@@ -291,8 +291,7 @@ export default function VlanInterfacesCard({ deviceId, deviceName }: { deviceId:
           {parentIsBridge && form.vlanId && (
             <p className="flex gap-1.5 text-[11px] text-gray-500 dark:text-slate-400">
               <Info className="w-3.5 h-3.5 flex-shrink-0" />
-              If VLAN filtering is on for {form.parent}, the bridge itself must also be a tagged member of VLAN {form.vlanId} in
-              the bridge VLAN table above, or this interface gets no traffic.
+              If VLAN filtering is on, add {form.parent} as a tagged member of VLAN {form.vlanId}. Otherwise this interface receives no traffic.
             </p>
           )}
           <div className="flex gap-2">

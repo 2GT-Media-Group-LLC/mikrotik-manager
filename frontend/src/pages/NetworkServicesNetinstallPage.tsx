@@ -80,8 +80,7 @@ function EntryModal({ view, existing, onClose }: { view: NetinstallDeviceView; e
     <Modal title={`${existing ? 'Edit' : 'Add'} Netinstall entry on ${view.device.name}`} onClose={onClose} wide>
       <div className="p-5 space-y-4">
         <p className="text-xs text-gray-500 dark:text-slate-400">
-          A device on the chosen interface that etherboots is reinstalled from here, and its storage erased. The entry has to name that
-          device&apos;s MAC address, or wait for each install to be started from this page.
+          Netinstall erases the target device&apos;s storage. To restrict installs on the selected interface, enter a MAC address or enable Wait.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -128,8 +127,8 @@ function EntryModal({ view, existing, onClose }: { view: NetinstallDeviceView; e
           {fieldError(errors.extraPackages)}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Toggle on={f.wait} onChange={(v) => set('wait', v)}><b>Wait</b>: hold each device until its install is started here</Toggle>
-          <Toggle on={f.keepOld} onChange={(v) => set('keepOld', v)}>Keep the old configuration and users</Toggle>
+          <Toggle on={f.wait} onChange={(v) => set('wait', v)}><b>Wait</b> for manual install</Toggle>
+          <Toggle on={f.keepOld} onChange={(v) => set('keepOld', v)}>Retain configuration and users</Toggle>
           <Toggle on={f.applyDefault} onChange={(v) => set('applyDefault', v)}>Apply the default configuration</Toggle>
           <Toggle on={f.installOnce} onChange={(v) => set('installOnce', v)}>Install each device only once</Toggle>
           <Toggle on={f.removeBranding} onChange={(v) => set('removeBranding', v)}>Remove a branding package</Toggle>
@@ -399,7 +398,7 @@ function ServerCard({ device, onPackage }: { device: NetinstallFleetDevice; onPa
       <div className="p-5 space-y-5">
         <GuardedWriteUi state={guard} deviceId={device.id} deviceName={device.name} pending={write.isPending} />
         {writeError && <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">{writeError}</div>}
-        {device.status !== 'online' && <p className="text-sm text-gray-400">The device is {device.status}, so its Netinstall can&apos;t be read.</p>}
+        {device.status !== 'online' && <p className="text-sm text-gray-400">Netinstall is unavailable. Device status is {device.status}.</p>}
         {isLoading && <p className="text-sm text-gray-400">Reading the device…</p>}
         {error && <p className="text-sm text-red-600 dark:text-red-400">{apiErrorMessage(error)}</p>}
 
@@ -418,7 +417,8 @@ function ServerCard({ device, onPackage }: { device: NetinstallFleetDevice; onPa
             {view.entries.some((e) => e.open) && (
               <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300 flex gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                <span>An entry here has no MAC address and doesn&apos;t wait, so any device on its interface that etherboots is reinstalled. Give it a MAC address, turn on Wait, or disable it.</span>
+                <p><strong>Unrestricted boot entry.</strong> Any device on this interface can trigger a boot action.
+                  Reinstalls erase storage. Set a MAC address, enable Wait, or disable it.</p>
               </div>
             )}
             {view.space_problem && <p className="text-sm text-amber-700 dark:text-amber-400">{view.space_problem}</p>}
@@ -434,7 +434,7 @@ function ServerCard({ device, onPackage }: { device: NetinstallFleetDevice; onPa
                 )}
               </div>
               {view.entries.length === 0 ? (
-                <p className="text-sm text-gray-400 dark:text-slate-500">No entries, so this device doesn&apos;t answer etherboot.</p>
+                <p className="text-sm text-gray-400 dark:text-slate-500">Add an entry to respond to etherboot requests.</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-slate-700">
                   <table className="w-full text-sm">
@@ -447,7 +447,7 @@ function ServerCard({ device, onPackage }: { device: NetinstallFleetDevice; onPa
                         const disabled = yes(e.disabled);
                         return (
                           <tr key={e['.id']} className={clsx('border-b border-gray-100 dark:border-slate-800', disabled && 'opacity-60')}>
-                            <td className="px-3 py-2">{e.interface}{yes(e.invalid) && <span className="ml-1 text-xs text-amber-600" title="RouterOS reports this entry as invalid. That's usual for a few seconds after it's added or changed; if it stays, check the interface.">invalid</span>}{disabled && <span className="ml-1 text-xs text-gray-400">disabled</span>}</td>
+                            <td className="px-3 py-2">{e.interface}{yes(e.invalid) && <span className="ml-1 text-xs text-amber-600" title="RouterOS may mark a new or edited entry invalid briefly. Check the interface if the warning persists.">invalid</span>}{disabled && <span className="ml-1 text-xs text-gray-400">disabled</span>}</td>
                             <td className="px-3 py-2 text-xs">
                               {e['mac-address'] ? <span className="font-mono">{e['mac-address']}</span> : e.open ? <span className="text-red-600 font-medium">any device</span> : <span className="text-gray-500">any device, when started here</span>}
                               {e.managed && <span className="ml-1 text-amber-600">({e.managed.name})</span>}
@@ -607,8 +607,8 @@ export default function NetworkServicesNetinstallPage() {
         <Modal title={`${pkg.action === 'install' ? 'Install' : 'Remove'} the netinstall package on ${pkg.device.name}`} onClose={closePkg}>
           <div className="p-5 space-y-3 text-sm text-gray-700 dark:text-slate-200">
             <p className="flex gap-2"><AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
-              <span>{pkg.device.name} reboots to {pkg.action === 'install' ? 'install' : 'remove'} the package, so it&apos;s offline for a minute or two.
-                {pkg.action === 'install' ? ' Installing it doesn\'t make the device answer anything: that only starts with an entry added here.' : ' It stops answering etherboot.'}</span>
+              <span>{pkg.device.name} reboots to {pkg.action === 'install' ? 'install' : 'remove'} the package. Expect one to two minutes of downtime.
+                {pkg.action === 'install' ? ' Add an entry to respond to etherboot requests.' : ' The device stops responding to etherboot requests.'}</span>
             </p>
             {upgradeTo && (
               <Toggle on={allowUpgrade} onChange={setAllowUpgrade}>
@@ -630,17 +630,15 @@ export default function NetworkServicesNetinstallPage() {
         </Modal>
       )}
 
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white">Netinstall</h1>
-          <p className="text-sm text-gray-500 dark:text-slate-400">
-            Reinstall RouterOS on a device from a router running the netinstall package (RouterOS 7.24 or later) on the same layer 2 segment.
-            An install erases the device it installs.
-          </p>
-        </div>
-        <button onClick={() => void refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2 text-sm flex-shrink-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Netinstall</h1>
+        <button onClick={() => void refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2 text-sm">
           <RefreshCw className={clsx('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Refresh
         </button>
+        <p className="col-span-2 text-sm text-gray-500 dark:text-slate-400">
+          Reinstall RouterOS from a router on the same Layer 2 network. The router needs the netinstall package and RouterOS 7.24 or later.{' '}
+          <strong className="text-amber-700 dark:text-amber-300">Reinstalling erases the target device.</strong>
+        </p>
       </div>
 
       {notice && (

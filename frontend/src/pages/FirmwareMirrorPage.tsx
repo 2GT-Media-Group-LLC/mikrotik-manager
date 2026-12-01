@@ -10,6 +10,7 @@ import {
 } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import DevicePicker from '../components/common/DevicePicker';
+import HelpDetails from '../components/common/HelpDetails';
 
 const STATUS_STYLE: Record<FirmwareMirror['status'], string> = {
   new: 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300',
@@ -116,7 +117,7 @@ export default function FirmwareMirrorPage() {
           </Link>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">Package Mirror</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
-            Devices pull RouterOS packages from a router you choose, instead of each downloading them from MikroTik
+            Serve RouterOS packages to your devices from a router you select
           </p>
         </div>
         {canAdd && mirrors.length > 0 && !adding && (
@@ -189,17 +190,17 @@ function SetupCard({ canAddFleet, siteChoices, onDone, onCancel }: {
         <div className="text-sm text-gray-600 dark:text-slate-300 space-y-1">
           <p className="font-semibold text-gray-900 dark:text-white">Set Up a Package Server</p>
           <p>
-            Pick a router to hold the packages. The manager fetches each RouterOS release once from MikroTik, checks it against
-            MikroTik&apos;s checksum, and keeps this router stocked with only the architectures and packages your devices run.
-            Devices on RouterOS 7.17 or later then pull from it during a rollout.
+            Choose a router with enough package storage. Configured devices running RouterOS 7.17 or later use the mirror during rollouts.
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            It creates a login named <span className="font-mono">mtm-mirror</span> on that router, in a group of its own that can read
-            files but not change anything. Because that login can read every file on the router, use a router that holds nothing
-            sensitive. Packages go in a folder, never the top level, so the router never installs them itself. It needs room for every
-            architecture you run: a CHR, a router with real storage, or one with an SD card or USB stick (choose it under
-            Store packages on).
+            Use a router without sensitive files. The read-only <span className="font-mono">mtm-mirror</span> login can read every file on that router.
           </p>
+          <HelpDetails label="Package downloads and storage">
+            <div className="space-y-2">
+              <p>Each release downloads once from MikroTik and is checked against its checksum. The mirror stores the architectures and packages your devices use.</p>
+              <p>The mirror stores packages in a separate folder to prevent RouterOS from installing them. Select internal, SD card, or USB storage under Store packages on.</p>
+            </div>
+          </HelpDetails>
         </div>
       </div>
 

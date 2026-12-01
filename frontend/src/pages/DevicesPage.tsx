@@ -863,7 +863,7 @@ export default function DevicesPage() {
               Discovered Devices
             </h2>
             <span className="mono text-[11px]" style={{ color: 'var(--ink-4)' }}>
-              — MikroTik neighbors seen by managed devices, not yet added
+              MikroTik neighbours discovered by managed devices
             </span>
             <label
               className="ml-auto flex items-center gap-2 select-none mono text-[11px]"
@@ -973,7 +973,7 @@ export default function DevicesPage() {
                         <span className="mono num-tab text-[12px]" style={{ color: 'var(--ink-2)' }}>{d.address}</span>
                       ) : (
                         <span className="mono text-[11px] italic" style={{ color: 'var(--warn)' }}>
-                          Not detected — enter manually
+                          Enter the device address manually
                         </span>
                       )}
                     </td>

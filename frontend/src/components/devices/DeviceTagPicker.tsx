@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Tag as TagIcon, X, Plus, Check } from 'lucide-react';
 import { tagsApi } from '../../services/api';
-import { useCanWrite } from '../../hooks/useCanWrite';
+import { useCanWrite, useIsFleetAdmin } from '../../hooks/useCanWrite';
 
 /**
  * Putting tags on a device.
@@ -24,6 +25,7 @@ interface Props {
 
 export default function DeviceTagPicker({ deviceId }: Props) {
   const canWrite = useCanWrite();
+  const isFleetAdmin = useIsFleetAdmin();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -104,7 +106,7 @@ export default function DeviceTagPicker({ deviceId }: Props) {
         >
           {allTags.length === 0 ? (
             <p className="px-3 py-2 text-[11.5px]" style={{ color: 'var(--ink-4)' }}>
-              No tags yet — create them in Settings → Tags.
+              No tags yet. {isFleetAdmin && <Link to="/settings?tab=tags" className="underline">Create a tag</Link>}
             </p>
           ) : (
             allTags.map((t) => {

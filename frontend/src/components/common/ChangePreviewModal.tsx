@@ -113,7 +113,7 @@ export default function ChangePreviewModal({ preview, deviceName, onApply, apply
           )}
           {noops > 0 && (
             <p className="text-[11px] text-gray-400 dark:text-slate-500">
-              {noops} more write{noops === 1 ? '' : 's'} would set values the device already has, so {noops === 1 ? 'it isn’t' : 'they aren’t'} shown.
+              {noops} planned {noops === 1 ? 'write matches' : 'writes match'} current device values. The preview excludes them.
             </p>
           )}
         </div>

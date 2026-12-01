@@ -59,7 +59,7 @@ export default function RolloutPanel({ rolloutId, canWrite }: { rolloutId: numbe
         )}
         {rollout.status === 'missed' && (
           <span className="text-xs text-amber-700 dark:text-amber-400">
-            Missed its start window, so it didn&apos;t run. Nothing was upgraded; schedule it again when it suits.
+            The rollout missed its start window. Schedule it again to apply the upgrades.
           </span>
         )}
         <span className="ml-auto flex items-center gap-3 text-xs text-gray-400 dark:text-slate-500">

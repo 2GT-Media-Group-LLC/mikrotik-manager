@@ -127,9 +127,7 @@ export default function CommandsPage() {
           <Terminal className="w-5 h-5 text-blue-500" /> Bulk Commands
         </h1>
         <p className="text-sm text-gray-600 dark:text-slate-300 mt-1 max-w-3xl">
-          Run RouterOS console commands across many devices, in waves, stopping at the first
-          failure. Put several commands on separate lines to run them in order. Commands run over
-          SSH, so console syntax such as <code>:put</code> works.
+          Run RouterOS console commands over SSH in batches. Enter one command per line to run them in order.
         </p>
       </div>
 
@@ -154,8 +152,7 @@ export default function CommandsPage() {
                 {preview?.reasons.map((r, i) => <li key={i}>{r}</li>)}
               </ul>
               <p className="mt-1">
-                It is not blocked — you may know exactly why you are running it. With Change Guard on,
-                a device that stops answering afterwards restores itself.
+                With Change Guard enabled, the device can roll back the command if it loses management access.
               </p>
             </div>
           </div>
@@ -210,7 +207,7 @@ export default function CommandsPage() {
             <span className="text-gray-700 dark:text-slate-300">
               Stop at the first failure
               <span className="block text-[11px] text-gray-400 dark:text-slate-500">
-                The reason to run this here rather than in a loop.
+                Stop after the current wave finishes if a device fails.
               </span>
             </span>
           </label>
@@ -228,9 +225,8 @@ export default function CommandsPage() {
         {/* Change Guard arms over the API, which an SSH-only device lacks (#174). */}
         {useGuard && sshOnlySelected.length > 0 && (
           <p className="text-xs rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300">
-            {sshOnlySelected.length === 1 ? `${sshOnlySelected[0].name.trim()} was` : `${sshOnlySelected.length} selected devices were`} added
-            over SSH only. Change Guard needs the RouterOS API, so with it on {sshOnlySelected.length === 1 ? 'that device fails' : 'they fail'}.
-            To turn the API on (<span className="mono">/ip service enable api-ssl</span>), run without Change Guard.
+            Change Guard requires the RouterOS API. {sshOnlySelected.length === 1 ? sshOnlySelected[0].name.trim() : `${sshOnlySelected.length} selected devices`} can connect over SSH only.
+            Run <code>/ip service enable api-ssl</code> with Change Guard off to enable the API.
           </p>
         )}
 
@@ -239,8 +235,7 @@ export default function CommandsPage() {
             <input type="checkbox" className="mt-0.5" checked={acknowledged}
                    onChange={e => setAcknowledged(e.target.checked)} />
             <span className="text-red-800 dark:text-red-300">
-              I am running a command that can cut management access, with Change Guard off. If a
-              device becomes unreachable it will stay that way until someone attends to it physically.
+              I understand this command can cut access with Change Guard off. Restoring access may require someone at the device.
             </span>
           </label>
         )}
