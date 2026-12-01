@@ -11,6 +11,10 @@ a stopping point before a bad build reaches everything.
 Devices with nothing to install are hidden by default; **Show up-to-date (N)** brings them
 back, and the choice is remembered.
 
+The filter narrows the table by device, model, version or tag. **Select all updatable** replaces
+the selection with the online, updatable devices currently shown, for the chosen upgrade kind.
+The first is assigned to wave 1 and the rest to wave 2.
+
 The page shows the running or latest rollout and the five before it. **All upgrade history**
 opens every rollout, newest first, 25 to a page; click one to see its devices and steps.
 
@@ -235,7 +239,8 @@ can't be read is a failure. RouterBOOT is checked against its target version the
 
 [Tags](devices.md) are how devices are grouped. Next to **Select all updatable** there is a
 chip for each tag in use. Clicking one adds that tag's updatable devices as the next wave. A
-typical rollout is one canary device in wave 1, then `lab`, then `branch`, then `core`.
+tag chip includes matching devices even when the table filter hides them. A typical rollout is
+one canary device in wave 1, then `lab`, then `branch`, then `core`.
 
 ## Update channels
 

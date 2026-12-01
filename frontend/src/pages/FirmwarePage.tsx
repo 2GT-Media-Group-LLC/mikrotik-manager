@@ -5,17 +5,45 @@ import {
   ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { firmwareApi, commandTemplatesApi } from '../services/api';
+import { firmwareApi, commandTemplatesApi, type FirmwareDeviceRow } from '../services/api';
 import UpdateChannelCard from '../components/firmware/UpdateChannelCard';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
 import ChangelogModal from '../components/ChangelogModal';
 import DeviceTypePill from '../components/devices/DeviceTypePill';
 import TagChips from '../components/devices/TagChips';
+import SelectVisibleDevicesButton from '../components/devices/SelectVisibleDevicesButton';
 import RolloutPanel from '../components/firmware/RolloutPanel';
 import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
 import { FilterBar, FilterSearch } from '../components/common/FilterBar';
 import { matchesDeviceQuery } from '../utils/devicePicker';
+
+type FirmwareFilterDevice = Pick<FirmwareDeviceRow,
+  'id' | 'name' | 'model' | 'ros_version' | 'latest_ros_version' | 'mirror_version'
+  | 'firmware_version' | 'upgrade_firmware_version'> & { tags?: { name: string }[] };
+
+export function filterFirmwareDevices<T extends FirmwareFilterDevice>(
+  devices: T[], showCurrent: boolean, isCurrent: (device: T) => boolean, search: string,
+): T[] {
+  return devices.filter(d => (showCurrent || !isCurrent(d)) && matchesDeviceQuery({
+    id: d.id,
+    name: d.name,
+    model: d.model,
+    search_terms: [
+      d.ros_version, d.latest_ros_version, d.mirror_version, d.firmware_version,
+      d.upgrade_firmware_version, ...(d.tags ?? []).map(t => t.name),
+    ],
+  }, search));
+}
+
+export function visibleUpdatableDevices<T extends { id: number }>(visible: T[], updatable: readonly { id: number }[]): T[] {
+  const updatableIds = new Set(updatable.map((d) => d.id));
+  return visible.filter((d) => updatableIds.has(d.id));
+}
+
+export function defaultFirmwareWaves(ids: readonly number[]): Map<number, number> {
+  return new Map(ids.map((id, i) => [id, i === 0 ? 1 : 2]));
+}
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -84,16 +112,8 @@ export default function FirmwarePage() {
   };
   const currentCount = devices.filter(isCurrent).length;
   const filterQuery = deviceFilter.trim().toLowerCase();
-  const tableDevices = (showCurrent ? devices : devices.filter(d => !isCurrent(d)))
-    .filter(d => matchesDeviceQuery({
-      id: d.id,
-      name: d.name,
-      model: d.model,
-      search_terms: [
-        d.ros_version, d.latest_ros_version, d.mirror_version, d.firmware_version,
-        d.upgrade_firmware_version, ...(d.tags ?? []).map(t => t.name),
-      ],
-    }, deviceFilter));
+  const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter);
+  const visibleUpdatable = visibleUpdatableDevices(tableDevices, updatable);
   const activeRolloutId = viewRolloutId ?? overview?.runningRolloutId ?? overview?.latestRolloutId ?? null;
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['fw-overview'] });
@@ -278,10 +298,12 @@ export default function FirmwarePage() {
                   {t.name} ({t.count})
                 </button>
               ))}
-              <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                onClick={() => setSelected(new Map(updatable.map((d, i) => [d.id, i === 0 ? 1 : 2])))}>
-                Select all updatable ({updatable.length})
-              </button>
+              <SelectVisibleDevicesButton className="text-xs text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50 disabled:no-underline"
+                title="Select the updatable devices shown in the table"
+                devices={visibleUpdatable} disabled={visibleUpdatable.length === 0}
+                onSelect={(ids) => setSelected(defaultFirmwareWaves(ids))}>
+                Select all updatable ({visibleUpdatable.length})
+              </SelectVisibleDevicesButton>
             </div>
           )}
         </div>

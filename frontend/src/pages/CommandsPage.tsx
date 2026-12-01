@@ -1,14 +1,15 @@
 import { useIsAdminIn } from '../hooks/useCanWrite';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Device } from '../types';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Terminal, AlertTriangle, Play, ShieldCheck, ChevronDown, ChevronRight, Ban, Download, CalendarClock } from 'lucide-react';
-import { commandsApi, devicesApi, type CommandRunDetail, type CommandSchedule, tagsApi} from '../services/api';
+import { commandsApi, devicesApi, type CommandRunDetail, type CommandSchedule, sitesApi, tagsApi} from '../services/api';
 import ScheduleForm from '../components/commands/ScheduleForm';
 import SchedulesCard from '../components/commands/SchedulesCard';
 import CommandTemplateBar from '../components/commands/CommandTemplateBar';
 import DevicePicker from '../components/devices/DevicePicker';
+import SelectVisibleDevicesButton from '../components/devices/SelectVisibleDevicesButton';
 import { checklistShown } from '../utils/deviceChecklist';
 
 /**
@@ -72,6 +73,13 @@ export default function CommandsPage() {
     queryKey: ['devices'],
     queryFn: () => devicesApi.list().then(r => r.data),
   });
+  const { data: sites = [] } = useQuery({
+    queryKey: ['sites'],
+    queryFn: () => sitesApi.list().then(r => r.data),
+    staleTime: 300_000,
+  });
+  const siteNames = useMemo(() => new Map(sites.map(s => [s.id, s.name])), [sites]);
+  const shownDevices = checklistShown(devices, pickerSearch, siteNames);
 
   const { data: runs = [] } = useQuery({
     queryKey: ['command-runs'],
@@ -168,9 +176,9 @@ export default function CommandsPage() {
               Devices {selected.length > 0 && `(${selected.length} selected)`}
             </span>
             <div className="flex gap-2 text-xs items-center flex-wrap">
-              <button className="underline text-blue-600 dark:text-blue-400"
-                      title={pickerSearch.trim() ? 'Select the devices the search shows' : 'Select every device'}
-                      onClick={() => setSelected(checklistShown(devices, pickerSearch).map(d => d.id))}>All</button>
+              <SelectVisibleDevicesButton className="underline text-blue-600 dark:text-blue-400"
+                title={pickerSearch.trim() ? 'Select the devices the search shows' : 'Select every device'}
+                devices={shownDevices} onSelect={setSelected}>All</SelectVisibleDevicesButton>
               <button className="underline text-blue-600 dark:text-blue-400"
                       onClick={() => setSelected([])}>None</button>
               {/* Selecting by tag is what makes a tag worth having: it is the one
@@ -179,7 +187,7 @@ export default function CommandsPage() {
               {tags.filter(t => devices.some(d => d.tags?.some(dt => dt.id === t.id))).map(t => (
                 <button
                   key={t.id}
-                  onClick={() => setSelected(checklistShown(devices, pickerSearch).filter(d => d.tags?.some(dt => dt.id === t.id)).map(d => d.id))}
+                  onClick={() => setSelected(shownDevices.filter(d => d.tags?.some(dt => dt.id === t.id)).map(d => d.id))}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
                   style={{ background: `${t.color}22`, color: t.color }}
                   title={pickerSearch.trim() ? `Select the devices tagged ${t.name} that the search shows` : `Select every device tagged ${t.name}`}

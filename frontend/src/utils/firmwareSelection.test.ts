@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { defaultFirmwareWaves, filterFirmwareDevices, visibleUpdatableDevices } from '../pages/FirmwarePage';
+
+const devices = [
+  { id: 1, name: 'core', model: 'CCR', status: 'online', routeros: true, routerboot: false, tags: [{ name: 'canary' }], ros_version: '7.18', latest_ros_version: null, firmware_version: null, upgrade_firmware_version: null },
+  { id: 2, name: 'office', model: 'hAP', status: 'online', routeros: true, routerboot: true, tags: [{ name: 'production' }], ros_version: '7.19', latest_ros_version: null, firmware_version: null, upgrade_firmware_version: null },
+  { id: 3, name: 'offline', model: 'hAP', status: 'offline', routeros: true, routerboot: true, tags: [{ name: 'production' }], ros_version: '7.19', latest_ros_version: null, firmware_version: null, upgrade_firmware_version: null },
+  { id: 4, name: 'current', model: 'hAP', status: 'online', routeros: false, routerboot: false, tags: [{ name: 'production' }], ros_version: '7.19', latest_ros_version: null, firmware_version: null, upgrade_firmware_version: null },
+];
+
+function selectVisible(query: string, kind: 'routeros' | 'routerboot', showCurrent = true) {
+  const visible = filterFirmwareDevices(devices, showCurrent, d => !d.routeros && !d.routerboot, query);
+  const updatable = devices.filter(d => d.status === 'online' && (kind === 'routeros' ? d.routeros : d.routerboot));
+  return visibleUpdatableDevices(visible, updatable);
+}
+
+describe('firmware visible selection', () => {
+  it('selects only visible online devices eligible for the selected upgrade kind', () => {
+    expect(selectVisible('', 'routeros').map(d => d.id)).toEqual([1, 2]);
+    expect(selectVisible('', 'routerboot').map(d => d.id)).toEqual([2]);
+    expect(selectVisible('production 7.19', 'routeros').map(d => d.id)).toEqual([2]);
+    expect(selectVisible('core', 'routerboot')).toEqual([]);
+    expect(selectVisible('missing', 'routeros')).toEqual([]);
+    expect(selectVisible('', 'routeros', false).map(d => d.id)).toEqual([1, 2]);
+    expect(filterFirmwareDevices(devices, false, d => !d.routeros && !d.routerboot, '').map(d => d.id)).toEqual([1, 2, 3]);
+    expect(filterFirmwareDevices(devices, true, d => !d.routeros && !d.routerboot, '').map(d => d.id)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('assigns the first visible device as canary and the rest to wave two', () => {
+    expect([...defaultFirmwareWaves(selectVisible('', 'routeros').map(d => d.id))]).toEqual([[1, 1], [2, 2]]);
+    expect([...defaultFirmwareWaves(selectVisible('office', 'routeros').map(d => d.id))]).toEqual([[2, 1]]);
+    expect(defaultFirmwareWaves([]).size).toBe(0);
+  });
+});

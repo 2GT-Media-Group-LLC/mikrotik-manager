@@ -5,7 +5,7 @@ import { sitesApi } from '../../services/api';
 import type { Device } from '../../types';
 import DeviceTypePill from './DeviceTypePill';
 import TagChips from './TagChips';
-import { matchesDeviceQuery } from '../../utils/devicePicker';
+import { checklistMatches } from '../../utils/deviceChecklist';
 
 /**
  * Choosing devices (#218): grouped by site, each with its type badge and tags,
@@ -30,11 +30,7 @@ export default function DevicePicker({
   const setSearch = onSearchChange ?? setOwnSearch;
   const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.list().then((r) => r.data), staleTime: 300_000 });
   const siteName = useMemo(() => new Map(sites.map((s) => [s.id, s.name])), [sites]);
-  const matches = useCallback((d: Device) => matchesDeviceQuery({
-    ...d,
-    site_name: d.site_id == null ? null : siteName.get(d.site_id),
-    search_terms: d.tags?.map((t) => t.name),
-  }, search), [search, siteName]);
+  const matches = useCallback((d: Device) => checklistMatches(d, search, siteName), [search, siteName]);
 
   const groups = useMemo(() => {
     const shown = devices.filter(matches);
