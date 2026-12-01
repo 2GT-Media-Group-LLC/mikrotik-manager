@@ -65,7 +65,7 @@ describe('firmware visible selection', () => {
     expect([...setFirmwareSiteSelection(new Map(), [1, 2], true)]).toEqual([[1, 1], [2, 1]]);
   });
 
-  it('adds newly selected devices with a tag to the next wave', () => {
+  it('adds newly selected visible devices with a tag to the next wave', () => {
     const tagged = [
       { id: 1, tags: [{ id: 7 }] },
       { id: 2, tags: [{ id: 8 }] },
@@ -74,5 +74,6 @@ describe('firmware visible selection', () => {
     const existing = new Map([[1, 1], [2, 2]]);
     expect([...addFirmwareTagSelection(existing, tagged, 7)]).toEqual([[1, 1], [2, 2], [3, 3]]);
     expect([...addFirmwareTagSelection(new Map(), tagged, 7)]).toEqual([[1, 1], [3, 1]]);
+    expect([...addFirmwareTagSelection(new Map(), tagged.filter(d => d.id !== 3), 7)]).toEqual([[1, 1]]);
   });
 });

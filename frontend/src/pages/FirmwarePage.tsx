@@ -173,10 +173,10 @@ export default function FirmwarePage() {
   };
   const setWave = (id: number, wave: number) => setSelected(prev => new Map(prev).set(id, wave));
 
-  // Tags with at least one device that can be upgraded right now.
+  // Tags with at least one visible device that can be upgraded right now.
   const tagsInUse = (() => {
     const m = new Map<number, { id: number; name: string; color: string; count: number }>();
-    for (const d of updatable) for (const t of d.tags ?? []) {
+    for (const d of visibleUpdatable) for (const t of d.tags ?? []) {
       const e = m.get(t.id) ?? { ...t, count: 0 };
       e.count++;
       m.set(t.id, e);
@@ -184,7 +184,7 @@ export default function FirmwarePage() {
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   })();
 
-  const addTagAsWave = (tagId: number) => setSelected(prev => addFirmwareTagSelection(prev, updatable, tagId));
+  const addTagAsWave = (tagId: number) => setSelected(prev => addFirmwareTagSelection(prev, visibleUpdatable, tagId));
 
   const selectedCount = selected.size;
   const mirrorSelected = devices.filter(d => selected.has(d.id) && d.mirror?.status === 'ok').length;
@@ -275,10 +275,10 @@ export default function FirmwarePage() {
               Show up-to-date ({currentCount})
             </label>
           )}
-          {canWrite && updatable.length > 0 && (
+          {canWrite && visibleUpdatable.length > 0 && (
             <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
               {/* Tags work as groups here (#161). Each click adds that tag's
-                  updatable devices as the next wave, so "canary" then
+                  visible updatable devices as the next wave, so "canary" then
                   "production" gives a canary wave followed by the rest. */}
               {tagsInUse.map(t => (
                 <button
@@ -286,7 +286,7 @@ export default function FirmwarePage() {
                   onClick={() => addTagAsWave(t.id)}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
                   style={{ background: `${t.color}22`, color: t.color }}
-                  title={`Add the ${t.count} updatable device${t.count === 1 ? '' : 's'} tagged ${t.name} as the next wave`}
+                  title={`Add the ${t.count} visible updatable device${t.count === 1 ? '' : 's'} tagged ${t.name} as the next wave`}
                 >
                   <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
                   {t.name} ({t.count})
