@@ -11,14 +11,21 @@ const row = (over: Partial<PeerRow>): PeerRow => ({
 });
 
 describe('stalePeers (#208)', () => {
-  it('picks peers whose last handshake is older than the threshold, counting time since the poll', () => {
+  it('picks peers whose last handshake was older than the threshold when polled', () => {
     const out = stalePeers([
       row({ peer_id: 'fresh', last_handshake_sec: 90 }),
       row({ peer_id: 'old', last_handshake_sec: 20 * 60 }),
-      row({ peer_id: 'aged-since-poll', last_handshake_sec: 14 * 60, polled_ago_sec: 120 }),
+      row({ peer_id: 'old-polled-earlier', last_handshake_sec: 16 * 60, polled_ago_sec: 120 }),
     ], 15);
-    expect(out.map((p) => p.peer_id)).toEqual(['old', 'aged-since-poll']);
+    expect(out.map((p) => p.peer_id)).toEqual(['old', 'old-polled-earlier']);
     expect(out[0].age_sec).toBe(1200);
+    // Stale at the poll and nothing heard since: its age counts on from then.
+    expect(out[1].age_sec).toBe(18 * 60);
+  });
+  // Discussion #507: slow poll 900 s, threshold 5 min. The tunnel re-handshakes
+  // every two minutes between polls; the manager only sees it at the next one.
+  it("doesn't call a working tunnel stale because the poll was a while ago", () => {
+    expect(stalePeers([row({ peer_id: 'working', last_handshake_sec: 112, polled_ago_sec: 11 * 60 })], 5)).toEqual([]);
   });
   it('leaves out peers that never connected, are disabled, or sit on a disabled interface', () => {
     expect(stalePeers([
