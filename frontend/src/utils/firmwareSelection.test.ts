@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultFirmwareWaves, filterFirmwareDevices, visibleUpdatableDevices } from '../pages/FirmwarePage';
+import { defaultFirmwareWaves, filterFirmwareDevices, setFirmwareSiteSelection, visibleUpdatableDevices } from '../pages/FirmwarePage';
 
 const devices = [
   { id: 1, name: 'core', model: 'CCR', status: 'online', routeros: true, routerboot: false, tags: [{ name: 'canary' }], ros_version: '7.18', latest_ros_version: null, firmware_version: null, upgrade_firmware_version: null },
@@ -39,5 +39,12 @@ describe('firmware visible selection', () => {
       [8, 'South Office'],
     ]));
     expect(visible.map(d => d.id)).toEqual([2]);
+  });
+
+  it('selects and deselects a site as a rollout wave without changing other selections', () => {
+    const existing = new Map([[1, 1], [3, 2]]);
+    expect([...setFirmwareSiteSelection(existing, [2, 3], true)]).toEqual([[1, 1], [3, 2], [2, 3]]);
+    expect([...setFirmwareSiteSelection(existing, [2, 3], false)]).toEqual([[1, 1]]);
+    expect([...setFirmwareSiteSelection(new Map(), [1, 2], true)]).toEqual([[1, 1], [2, 1]]);
   });
 });

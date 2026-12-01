@@ -46,6 +46,19 @@ export function defaultFirmwareWaves(ids: readonly number[]): Map<number, number
   return new Map(ids.map((id, i) => [id, i === 0 ? 1 : 2]));
 }
 
+export function setFirmwareSiteSelection(
+  selected: ReadonlyMap<number, number>, ids: readonly number[], checked: boolean,
+): Map<number, number> {
+  const next = new Map(selected);
+  if (checked) {
+    const wave = selected.size ? Math.min(9, Math.max(...selected.values()) + 1) : 1;
+    for (const id of ids) if (!next.has(id)) next.set(id, wave);
+  } else {
+    for (const id of ids) next.delete(id);
+  }
+  return next;
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function FirmwarePage() {
@@ -120,22 +133,22 @@ export default function FirmwarePage() {
   const currentCount = devices.filter(isCurrent).length;
   const filterQuery = deviceFilter.trim().toLowerCase();
   const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter, siteName);
-  const tableGroups = useMemo(() => {
-    const bySite = new Map<number | null, typeof tableDevices>();
-    for (const device of tableDevices) {
-      const siteId = device.site_id ?? null;
-      const group = bySite.get(siteId);
-      if (group) group.push(device);
-      else bySite.set(siteId, [device]);
-    }
-    return [...bySite.entries()]
-      .map(([id, list]) => ({
-        id,
-        name: id == null ? 'No site' : siteName.get(id) ?? `Site ${id}`,
-        devices: list,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [tableDevices, siteName]);
+  const updatableIds = new Set(updatable.map((device) => device.id));
+  const bySite = new Map<number | null, typeof tableDevices>();
+  for (const device of tableDevices) {
+    const siteId = device.site_id ?? null;
+    const group = bySite.get(siteId);
+    if (group) group.push(device);
+    else bySite.set(siteId, [device]);
+  }
+  const tableGroups = [...bySite.entries()]
+    .map(([id, list]) => ({
+      id,
+      name: id == null ? 'No site' : siteName.get(id) ?? `Site ${id}`,
+      devices: list,
+      selectableIds: list.filter((device) => updatableIds.has(device.id)).map((device) => device.id),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const showSiteHeadings = tableGroups.length > 1;
   const groupedTableDevices = tableGroups.flatMap((group) =>
     group.devices.map((device, index) => ({ device, group, firstInGroup: index === 0 })),
@@ -439,10 +452,27 @@ export default function FirmwarePage() {
                     </tr>
                   );
                   if (!showSiteHeadings || !firstInGroup) return [row];
+                  const selectedInSite = group.selectableIds.filter((id) => selected.has(id)).length;
                   return [
                     <tr key={`site-${group.id ?? 'none'}`} className="bg-gray-50 dark:bg-slate-800/60">
-                      <td colSpan={columnCount} className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
-                        {group.name}
+                      <td colSpan={columnCount} className="px-4 py-2">
+                        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                          {canWrite && (
+                            <input
+                              type="checkbox"
+                              className="rounded"
+                              checked={group.selectableIds.length > 0 && selectedInSite === group.selectableIds.length}
+                              ref={(el) => {
+                                if (el) el.indeterminate = selectedInSite > 0 && selectedInSite < group.selectableIds.length;
+                              }}
+                              disabled={group.selectableIds.length === 0}
+                              onChange={(e) => setSelected((prev) => setFirmwareSiteSelection(prev, group.selectableIds, e.target.checked))}
+                              aria-label={`Select every updatable device in ${group.name}`}
+                            />
+                          )}
+                          <span>{group.name}</span>
+                          {canWrite && <span className="font-normal normal-case tracking-normal">{selectedInSite}/{group.selectableIds.length}</span>}
+                        </div>
                       </td>
                     </tr>,
                     row,
