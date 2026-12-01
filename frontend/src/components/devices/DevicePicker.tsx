@@ -9,7 +9,7 @@ import { checklistMatches } from '../../utils/deviceChecklist';
 
 /**
  * Choosing devices (#218): grouped by site, each with its type badge and tags,
- * a select-all per site, and a search once the list is long. Used for
+ * a select-all per site, and a search. Used for
  * maintenance windows and bulk commands, which were plain checkbox lists.
  * Site headers scroll with the list: sticky ones overlapped rows (#218).
  * A page with its own select buttons passes `search`/`onSearchChange` so
@@ -57,13 +57,11 @@ export default function DevicePicker({
 
   return (
     <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
-      {devices.length > 10 && (
-        <div className="relative border-b border-gray-200 dark:border-slate-700">
-          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input className="w-full bg-transparent pl-8 pr-3 py-1.5 text-xs outline-none" placeholder="Search devices or tags"
-            value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search devices" />
-        </div>
-      )}
+      <div className="relative border-b border-gray-200 dark:border-slate-700">
+        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input className="w-full bg-transparent pl-8 pr-3 py-1.5 text-xs outline-none" placeholder="Search devices or tags"
+          value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search devices" />
+      </div>
       {hidden > 0 && (
         <div className="px-3 py-1.5 border-b border-gray-200 dark:border-slate-700 text-[11px] text-amber-700 dark:text-amber-400">
           {hidden} selected device{hidden === 1 ? ' is' : 's are'} hidden by the search and still selected.
