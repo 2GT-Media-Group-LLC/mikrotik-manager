@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { backupsApi, configHistoryApi } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
+import { useAuthStore } from '../../store/authStore';
 import { lineDiff } from '../../utils/lineDiff';
 import clsx from 'clsx';
 
@@ -17,6 +18,7 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
   const { formatDateTime } = useDateTimeFormat();
   const queryClient = useQueryClient();
   const canWrite = useCanWrite();
+  const isAdmin = useAuthStore((st) => st.user?.role === 'admin');
 
   const [fromId, setFromId] = useState<number | null>(null);
   const [toId, setToId] = useState<number | null>(null);
@@ -189,8 +191,10 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
                       {s.has_backup && s.backup_id !== null && (
                         <button
                           onClick={() => void downloadSnapshot(s.id, s.backup_id!, s.collected_at)}
-                          title="Download this snapshot"
-                          className="p-1.5 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                          disabled={s.contains_secrets === true && !isAdmin}
+                          aria-label="Download this snapshot"
+                          title={s.contains_secrets === true && !isAdmin ? 'Contains passwords and keys: admins only' : 'Download this snapshot'}
+                          className="p-1.5 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-40 disabled:hover:text-gray-400 disabled:hover:bg-transparent"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
