@@ -126,6 +126,10 @@ headers instead. It is a device name and a timestamp — useful when you are loo
 a specific file or quoting it to someone, less useful as a column competing for width
 with the device and date you actually filter on.
 
+## Downloading a configuration snapshot
+
+You can download the snapshot of the configuration by clicking the download icon in the **Actions** column, found in the device's **Config History** tab. The `.rsc` filename includes the device ID, snapshot ID, and UTC capture time (`device-1-snapshot-2_20261201_073818Z.rsc`).
+
 ## Deleting, and the one thing to know first
 
 A backup and its Config History snapshot are **one artifact**. They are joined in the
