@@ -4,6 +4,16 @@
   padding-inline: var(--topbar-padding);
 }
 
+.topbar-search-shortcut {
+  display: none;
+}
+
+@container (min-width: 12rem) {
+  .topbar-search-shortcut {
+    display: block;
+  }
+}
+
 .topbar-utility {
   display: grid;
   place-items: center;

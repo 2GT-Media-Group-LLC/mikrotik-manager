@@ -123,7 +123,7 @@ export default function GlobalSearch() {
   return (
     <div ref={containerRef} className="relative flex-1 max-w-lg">
       {/* Input */}
-      <div className="relative">
+      <div className="relative [container-type:inline-size]">
         <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-3)] sm:left-3" />
         <input
           ref={inputRef}
@@ -138,7 +138,7 @@ export default function GlobalSearch() {
           placeholder="Search"
           className="min-h-11 w-full rounded-lg border border-transparent bg-[var(--surface-2)] py-1.5 pl-7 pr-8 text-base text-[var(--ink)] outline-none transition-colors placeholder:text-[var(--ink-3)] placeholder-shown:pr-1 focus:border-[var(--accent)] focus:bg-[var(--surface)] sm:min-h-0 sm:pl-9 sm:text-sm"
         />
-        {query && (
+        {query ? (
           <button
             type="button"
             aria-label="Clear search"
@@ -147,6 +147,13 @@ export default function GlobalSearch() {
           >
             <X className="w-3.5 h-3.5" />
           </button>
+        ) : (
+          <kbd
+            aria-hidden="true"
+            className="topbar-search-shortcut pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[var(--line)] px-1.5 font-sans text-[11px] font-medium leading-4 text-[var(--ink-3)]"
+          >
+            Ctrl+K
+          </kbd>
         )}
       </div>
 
