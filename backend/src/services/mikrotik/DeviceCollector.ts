@@ -7352,6 +7352,66 @@ export class DeviceCollector {
     await this.client.execute(cmd, { '.id': id });
   }
 
+  // Back To Home VPN ───────────────────────────────────────────────────────────
+  // MikroTik's own WireGuard relay/direct VPN for remote access (ARM/ARM64/TILE
+  // only, RouterOS 7.12+). It lives under /ip/cloud, the same menu as DDNS, so
+  // writes only ever touch the one `back-to-home-vpn` property.
+
+  // Fields the status panel needs. Excludes vpn-private-key, vpn-peer-private-key,
+  // vpn-wireguard-client-config and vpn-wireguard-client-config-qrcode: those are
+  // the router's own built-in peer, carry an embedded private key in plain text,
+  // and aren't used by this feature — simplest to never fetch them out at all.
+  private static readonly BACK_TO_HOME_STATUS_FIELDS = [
+    'back-to-home-vpn', 'vpn-dns-name', 'vpn-port', 'vpn-status',
+    'vpn-relay-rtts', 'vpn-relay-ipv4-status', 'vpn-relay-ipv6-status',
+    'vpn-relay-regions', 'vpn-public-key', 'vpn-interface',
+    'ddns-enabled', 'dns-name', 'public-address', 'status', 'warning',
+  ] as const;
+
+  async getBackToHomeStatus(): Promise<Record<string, string> | null> {
+    const rows = await this.client.execute('/ip/cloud/print', {}).catch(() => [] as Record<string, string>[]);
+    const row = rows[0];
+    if (!row) return null;
+    const out: Record<string, string> = {};
+    for (const key of DeviceCollector.BACK_TO_HOME_STATUS_FIELDS) {
+      if (row[key] !== undefined) out[key] = row[key];
+    }
+    return out;
+  }
+
+  async setBackToHomeEnabled(enabled: boolean): Promise<void> {
+    await this.client.execute('/ip/cloud/set', { 'back-to-home-vpn': enabled ? 'enabled' : 'revoked-and-disabled' });
+  }
+
+  async getBackToHomeUsers(): Promise<Record<string, string>[]> {
+    return this.client.execute('/ip/cloud/back-to-home-user/print', { detail: '' }).catch(() => [] as Record<string, string>[]);
+  }
+
+  async addBackToHomeUser(params: Record<string, string>): Promise<void> {
+    await this.client.execute('/ip/cloud/back-to-home-user/add', params);
+  }
+
+  async updateBackToHomeUser(id: string, params: Record<string, string>): Promise<void> {
+    await this.setItem('/ip/cloud/back-to-home-user', id, params);
+  }
+
+  async removeBackToHomeUser(id: string): Promise<void> {
+    await this.client.execute('/ip/cloud/back-to-home-user/remove', { '.id': id });
+  }
+
+  /**
+   * The WireGuard client .conf RouterOS generates for one user. Carries a
+   * private key: callers must gate this on canSeeDeviceSecrets. RouterOS also
+   * returns a `qr` field (the same private key as an ASCII QR) — unused here,
+   * since ClientConfigPanel already renders its own QR from `conf`.
+   */
+  async getBackToHomeClientConfig(id: string): Promise<{ conf: string } | null> {
+    const rows = await this.client.execute('/ip/cloud/back-to-home-user/show-client-config', { '.id': id })
+      .catch(() => [] as Record<string, string>[]);
+    const r = rows[0];
+    return r ? { conf: r['conf'] ?? '' } : null;
+  }
+
   // 802.1X (#360) ─────────────────────────────────────────────────────────────
 
   /**

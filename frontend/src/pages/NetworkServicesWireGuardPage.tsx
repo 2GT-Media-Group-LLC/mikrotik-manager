@@ -20,6 +20,7 @@ import TagChips, { type TagLike } from '../components/devices/TagChips';
 import { generateWgKeyPair, type WgKeyPair } from '../utils/wireguardKeys';
 import { buildClientConf, endpointWithPort } from '../utils/wireguardClientConf';
 import ClientConfigPanel from '../components/wireguard/ClientConfigPanel';
+import { FilterBar, FilterSegment } from '../components/common/FilterBar';
 
 type NS = Record<string, string>;
 
@@ -76,7 +77,13 @@ function IfaceForm({ deviceId, existing, onClose }: IfaceFormProps) {
   const save = useMutation({
     meta: { inlineError: true },
     mutationFn: saveRequest,
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['ns-wireguard', deviceId] }); onClose(); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ns-wireguard', deviceId] });
+      // So a device that just got its first interface moves out of "Without
+      // interfaces" without needing a manual page refresh.
+      qc.invalidateQueries({ queryKey: ['network-services-overview'] });
+      onClose();
+    },
   });
 
   return (
@@ -416,6 +423,14 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
   const { data: wg, isLoading, refetch, isFetching, error } = useQuery({
     queryKey: ['ns-wireguard', deviceId],
     queryFn: () => networkServicesApi.getWireGuard(deviceId).then(r => r.data),
+    // Back To Home (/ip/cloud) is its own real WireGuard interface and one
+    // peer per user under the hood, so it shows up here too unless filtered —
+    // it has its own page now, so showing it here as well is just noise.
+    select: (data) => ({
+      ...data,
+      interfaces: data.interfaces.filter((i) => i['name'] !== 'back-to-home-vpn'),
+      peers: data.peers.filter((p) => p['interface'] !== 'back-to-home-vpn'),
+    }),
   });
 
   // Turning off or deleting the tunnel the manager arrives through is predicted
@@ -446,6 +461,15 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
     mutationFn: (id: string) => networkServicesApi.deleteWireGuardPeer(deviceId, id),
     onSuccess: done,
     // A failure used to vanish without a word.
+    onError: failed,
+  });
+
+  // A quick on/off for one peer, same as Back To Home's: reversible, and
+  // doesn't touch its key or anyone else's.
+  const togglePeer = useMutation({
+    mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) =>
+      networkServicesApi.updateWireGuardPeer(deviceId, id, { disabled: disabled ? 'yes' : 'no' }),
+    onSuccess: done,
     onError: failed,
   });
 
@@ -641,12 +665,17 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
                             <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Endpoint</th>
                             <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">TX / RX</th>
                             <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Last Handshake</th>
+                            <th className="px-3 py-2 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">State</th>
                             {canWrite && !isMgmtIface(iface) && <th className="px-3 py-2 text-right text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Actions</th>}
                           </tr>
                         </thead>
                         <tbody>
-                          {peers.map((peer, i) => (
-                            <tr key={peer['.id'] || i} className={clsx('border-b border-gray-100 dark:border-slate-800 transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/40', i % 2 === 0 ? 'bg-white dark:bg-transparent' : 'bg-gray-50 dark:bg-slate-800/40')}>
+                          {peers.map((peer, i) => {
+                            const peerDisabled = peer['disabled'] === 'true';
+                            const peerConnected = !peerDisabled && !!peer['last-handshake'] && peer['last-handshake'] !== 'never';
+                            return (
+                            <tr key={peer['.id'] || i} className={clsx('border-b border-gray-100 dark:border-slate-800 transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/40',
+                              peerDisabled ? 'opacity-50' : i % 2 === 0 ? 'bg-white dark:bg-transparent' : 'bg-gray-50 dark:bg-slate-800/40')}>
                               <td className="px-3 py-2">
                                 <div className="flex items-center gap-1">
                                   <code className="text-xs font-mono text-gray-700 dark:text-slate-300">{truncateKey(peer['public-key'] || '')}</code>
@@ -669,9 +698,28 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
                               <td className="px-3 py-2 text-xs text-gray-500 dark:text-slate-400">
                                 {peer['last-handshake'] || '—'}
                               </td>
-                              {canWrite && !isMgmtIface(iface) && (
+                              <td className="px-3 py-2">
+                                <span className={clsx('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium',
+                                  peerDisabled ? 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400'
+                                  : peerConnected ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                                  : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400')}>
+                                  {peerDisabled ? 'Disabled' : peerConnected ? 'Active' : 'Never connected'}
+                                </span>
+                              </td>
+                              {canWrite && !isMgmtIface(iface) && (() => {
+                                const togglingThis = togglePeer.isPending && togglePeer.variables?.id === peer['.id'];
+                                const deletingThis = deletePeer.isPending && deletePeer.variables === peer['.id'];
+                                return (
                                 <td className="px-3 py-2">
                                   <div className="flex items-center justify-end gap-1">
+                                    <button onClick={() => togglePeer.mutate({ id: peer['.id'], disabled: !peerDisabled })}
+                                      title={togglingThis ? 'Working…' : peerDisabled ? 'Enable' : 'Disable'}
+                                      disabled={togglingThis}
+                                      className={clsx('p-1.5 rounded-lg transition-colors disabled:opacity-50',
+                                        peerDisabled ? 'text-gray-400 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20'
+                                        : 'text-green-600 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20')}>
+                                      <Power className={clsx('w-3.5 h-3.5', togglingThis && 'animate-spin')} />
+                                    </button>
                                     <button onClick={() => setViewPeer({ ifaceName: name, peer })} title="View client config"
                                       className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
                                       <Eye className="w-3.5 h-3.5" />
@@ -681,15 +729,17 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
                                       <Pencil className="w-3.5 h-3.5" />
                                     </button>
                                     <button onClick={() => { if (confirm('Delete this peer?')) deletePeer.mutate(peer['.id']); }}
-                                      title="Delete"
-                                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
-                                      <Trash2 className="w-3.5 h-3.5" />
+                                      title={deletingThis ? 'Working…' : 'Delete'} disabled={deletingThis}
+                                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50">
+                                      <Trash2 className={clsx('w-3.5 h-3.5', deletingThis && 'animate-pulse')} />
                                     </button>
                                   </div>
                                 </td>
-                              )}
+                                );
+                              })()}
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -709,9 +759,58 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
  * the Wireless page, instead of picking one device at a time. Devices with
  * WireGuard get a card; the rest are listed underneath with a way to add one.
  */
-export default function NetworkServicesWireGuardPage() {
+type WgCategory = 'with' | 'without' | 'unknown';
+
+const WG_FILTERS: { key: 'all' | WgCategory; label: string; tone?: 'good' | 'warn' }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'with', label: 'With interfaces', tone: 'good' },
+  { key: 'without', label: 'Without interfaces', tone: 'warn' },
+];
+
+/**
+ * A device with no WireGuard interface (or one the bulk overview couldn't
+ * read) shown without `DeviceWireGuardCard`'s own query — that query opens a
+ * live connection to the device, and mounting it for every device without an
+ * interface would open one per device just to view this page (#WG follow-up).
+ * "Without" is already known empty from the overview, so it gets the add
+ * control directly, no extra click; "unknown" genuinely needs a fresh read,
+ * so that one stays an explicit, one-click action.
+ */
+function EmptyWireGuardRow({ device, category, onAdd, onShowDetails }: {
+  device: { id: number; name: string; device_type?: string; tags?: TagLike[] };
+  category: 'without' | 'unknown';
+  onAdd: () => void;
+  onShowDetails: () => void;
+}) {
   const canWrite = useCanWrite();
-  const [adding, setAdding] = useState<number | null>(null);
+  return (
+    <div className="card overflow-hidden flex items-center gap-2 px-5 py-3 hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+      <DeviceTypePill type={device.device_type} />
+      <Link to={`/devices/${device.id}`} className="cell-primary hover:underline">{device.name}</Link>
+      <TagChips tags={device.tags} />
+      <span className={clsx('flex items-center gap-1.5 text-xs font-medium',
+        category === 'unknown' ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-slate-400')}>
+        <span className={clsx('w-1.5 h-1.5 rounded-full', category === 'unknown' ? 'bg-amber-400' : 'bg-gray-400')} />
+        {category === 'unknown' ? 'Couldn’t be read' : 'No interfaces'}
+      </span>
+      {category === 'unknown' ? (
+        <button onClick={onShowDetails} className="ml-auto text-xs text-blue-600 dark:text-blue-400 hover:underline">
+          Show details
+        </button>
+      ) : canWrite && (
+        <button onClick={onAdd}
+          className="ml-auto flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors">
+          <Plus className="w-3 h-3" />New Interface
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function NetworkServicesWireGuardPage() {
+  const [filter, setFilter] = useState<'all' | WgCategory>('all');
+  const [addingFor, setAddingFor] = useState<number | null>(null);
+  const [expandedUnknown, setExpandedUnknown] = useState<Set<number>>(new Set());
 
   const { data: devices = [], isLoading: devicesLoading } = useQuery({
     queryKey: ['devices'],
@@ -726,9 +825,20 @@ export default function NetworkServicesWireGuardPage() {
     refetchInterval: (q) => liveRefetch(q.state.data as LiveRow[] | undefined),
   });
   const wgCount = new Map(overview.map((o) => [o.id as number, (o.wireguard as { total?: number } | null)?.total ?? null]));
-  const withWg = devices.filter((d) => (wgCount.get(d.id) ?? 0) > 0 || d.id === adding);
-  const unread = devices.filter((d) => wgCount.has(d.id) && wgCount.get(d.id) === null && d.id !== adding);
-  const without = devices.filter((d) => wgCount.get(d.id) === 0 && d.id !== adding);
+  // No interface means nothing is in use there, same idea as Back To Home's
+  // enabled/not-enabled split — one status axis, shown the same way (#BTH follow-up).
+  const categoryOf = (id: number): WgCategory => {
+    const n = wgCount.get(id);
+    return n === null ? 'unknown' : (n ?? 0) > 0 ? 'with' : 'without';
+  };
+  const listed = devices.filter((d) => wgCount.has(d.id));
+  const counts: Record<WgCategory, number> = { with: 0, without: 0, unknown: 0 };
+  for (const d of listed) counts[categoryOf(d.id)]++;
+
+  const rank: Record<WgCategory, number> = { with: 0, without: 1, unknown: 2 };
+  const visible = listed
+    .filter((d) => filter === 'all' || categoryOf(d.id) === filter)
+    .sort((a, b) => rank[categoryOf(a.id)] - rank[categoryOf(b.id)]);
 
   return (
     <div className="space-y-6">
@@ -739,34 +849,38 @@ export default function NetworkServicesWireGuardPage() {
 
       {(devicesLoading || overviewLoading) && <div className="card p-8 text-center text-sm text-gray-400 dark:text-slate-500">Loading…</div>}
 
-      {!devicesLoading && !overviewLoading && withWg.length === 0 && (
-        <div className="card p-8 text-center text-sm text-gray-400 dark:text-slate-500">No device in this site has a WireGuard interface.</div>
+      {!devicesLoading && !overviewLoading && listed.length === 0 && (
+        <div className="card p-8 text-center text-sm text-gray-400 dark:text-slate-500">No device in this site could be read.</div>
       )}
 
-      {withWg.map((d) => <DeviceWireGuardCard key={d.id} device={d} />)}
-
-      {(without.length > 0 || unread.length > 0) && !overviewLoading && (
-        <div className="card overflow-hidden">
-          <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 text-sm font-semibold text-gray-700 dark:text-slate-200">
-            Without WireGuard ({without.length}){unread.length > 0 && <span className="ml-2 text-xs font-normal text-amber-600 dark:text-amber-400">{unread.length} couldn&apos;t be read</span>}
-          </div>
-          <div className="divide-y divide-gray-100 dark:divide-slate-700/60">
-            {[...without, ...unread].map((d) => (
-              <div key={d.id} className="flex items-center gap-2 px-5 py-2">
-                <DeviceTypePill type={d.device_type} />
-                <Link to={`/devices/${d.id}`} className="cell-primary hover:underline">{d.name}</Link>
-                <TagChips tags={d.tags} />
-                {wgCount.get(d.id) === null && <span className="text-xs text-amber-600 dark:text-amber-400">couldn&apos;t read</span>}
-                {canWrite && (
-                  <button onClick={() => setAdding(d.id)} className="ml-auto text-xs text-blue-600 dark:text-blue-400 hover:underline">
-                    Show / add interface
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+      {listed.length > 0 && (
+        <FilterBar>
+          <FilterSegment
+            options={WG_FILTERS.map((f) => ({ value: f.key, label: `${f.label} (${f.key === 'all' ? listed.length : counts[f.key]})`, tone: f.tone }))}
+            value={filter}
+            onChange={setFilter}
+          />
+        </FilterBar>
       )}
+
+      {addingFor != null && (
+        <IfaceForm deviceId={addingFor} onClose={() => setAddingFor(null)} />
+      )}
+
+      <div className="space-y-3">
+        {visible.map((d) => {
+          const cat = categoryOf(d.id);
+          if (cat === 'with' || expandedUnknown.has(d.id)) return <DeviceWireGuardCard key={d.id} device={d} />;
+          return (
+            <EmptyWireGuardRow key={d.id} device={d} category={cat}
+              onAdd={() => setAddingFor(d.id)}
+              onShowDetails={() => setExpandedUnknown((prev) => new Set(prev).add(d.id))} />
+          );
+        })}
+        {visible.length === 0 && listed.length > 0 && (
+          <div className="card p-8 text-center text-sm text-gray-400 dark:text-slate-500">No device matches this filter.</div>
+        )}
+      </div>
     </div>
   );
 }

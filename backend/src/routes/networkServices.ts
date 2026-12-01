@@ -6,7 +6,8 @@ import type { PlannedChange } from '../services/changeGuard/analyzeChange';
 import { query, queryOne } from '../config/database';
 import { readManagementTunnel, tunnelWriteRule, type ManagementTunnel, type TunnelVerdict } from '../services/changeGuard/wireguardPath';
 import { requireAuth, requireWrite } from '../middleware/auth';
-import { maskSecretsForReadOnly } from '../utils/redactSecrets';
+import { maskSecretsForReadOnly, canSeeDeviceSecrets } from '../utils/redactSecrets';
+import { backToHomeIncompatibility } from '../utils/backToHomeCompat';
 import { siteScopeDevices } from '../utils/siteScope';
 import { dohServerError } from '../utils/dnsDoh';
 import { poolState } from '../utils/dhcpPools';
@@ -135,26 +136,33 @@ router.put('/snmp', requireWrite, async (req, res) => {
 // connection to every device on every load and every minute.
 const SERVICES_MAX_AGE_MS = 10 * 60_000;
 async function servicesSummary(collector: DeviceCollector) {
-  const [dhcpV4, dhcpV6, dns, ntp, wg, syslogActions] = await Promise.allSettled([
+  const [dhcpV4, dhcpV6, dns, ntp, wg, syslogActions, cloud] = await Promise.allSettled([
     collector.getDhcpServers('ipv4'),
     collector.getDhcpServers('ipv6'),
     collector.getDnsSettings(),
     collector.getNtpSettings(),
     collector.getWireGuardInterfaces(),
     collector.getSyslogActions(),
+    collector.getBackToHomeStatus(),
   ]);
   const v4Servers    = dhcpV4.status === 'fulfilled' ? dhcpV4.value : [];
   const v6Servers    = dhcpV6.status === 'fulfilled' ? dhcpV6.value : [];
   const dnsRow       = dns.status === 'fulfilled' ? dns.value : null;
   const ntpRow       = ntp.status === 'fulfilled' ? ntp.value : null;
-  const wgIfaces     = wg.status === 'fulfilled' ? wg.value : [];
+  // Back To Home is its own real interface under this same menu, with its own
+  // page and its own count below — left in here it would count every device
+  // that merely has Back To Home as "has WireGuard" too, and an empty card on
+  // its WireGuard page besides, for an interface nobody manages from there.
+  const wgIfaces     = (wg.status === 'fulfilled' ? wg.value : []).filter((i) => i['name'] !== 'back-to-home-vpn');
   const syslogActs   = syslogActions.status === 'fulfilled' ? syslogActions.value : [];
+  const cloudRow     = cloud.status === 'fulfilled' ? cloud.value : null;
   return {
     dhcp_v4: { total: v4Servers.length, enabled: v4Servers.filter(s => s['disabled'] !== 'true').length },
     dhcp_v6: { total: v6Servers.length, enabled: v6Servers.filter(s => s['disabled'] !== 'true').length },
     dns: dnsRow ? { allow_remote: dnsRow['allow-remote-requests'] === 'yes', servers: dnsRow['servers'] || '' } : null,
     ntp: ntpRow ? { server_enabled: ntpRow.server['enabled'] === 'yes', client_enabled: ntpRow.client['enabled'] === 'yes' } : null,
     wireguard: { total: wgIfaces.length, running: wgIfaces.filter(i => i['running'] === 'true').length },
+    back_to_home: { enabled: cloudRow?.['back-to-home-vpn'] === 'enabled' },
     // RouterOS calls it `target`; the built-in `remote` action points at
     // 0.0.0.0 until configured, so it isn't a destination (C7).
     syslog: { remote_count: syslogActs.filter(a => a['target'] === 'remote' && !!a['remote'] && a['remote'] !== '0.0.0.0').length },
@@ -172,7 +180,7 @@ router.get('/overview', async (req, res) => {
   });
   res.json(devices.map((device) => {
     const e = live.get(device.id)!;
-    const empty = { dhcp_v4: null, dhcp_v6: null, dns: null, ntp: null, wireguard: null, syslog: null };
+    const empty = { dhcp_v4: null, dhcp_v6: null, dns: null, ntp: null, wireguard: null, back_to_home: null, syslog: null };
     return {
       id: device.id, name: device.name, ip_address: device.ip_address,
       ...(e.data ?? empty),
@@ -559,8 +567,122 @@ router.put('/wireguard/peer/:id', requireWrite, async (req, res) => {
 router.delete('/wireguard/peer/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { peerId: req.params.id }))) return;
-  await withGuardedChange(deviceId, req, res, { kind: 'wireguard.peer.remove', summary: 'Delete WireGuard peer' },
+  // No interface name is available here to analyse as a path object (a DELETE
+  // carries no body), so this can't be classified "safe" vs "risky" the way
+  // add/update are — unlike those, it always arms the real on-device revert
+  // rather than depending only on tunnelGate's own detection, which is a
+  // heuristic and can miss a tunnel it has no connection-tracking data for.
+  await withGuardedChange(deviceId, req, res,
+    { kind: 'wireguard.peer.remove', summary: 'Delete WireGuard peer', requireProtection: true },
     async (c) => { await c.removeWireGuardPeer(req.params.id); return { success: true }; });
+});
+
+// ─── Back To Home VPN ──────────────────────────────────────────────────────────
+// MikroTik's own WireGuard VPN for remote access (ARM/ARM64/TILE boards only,
+// RouterOS 7.12+). It lives under /ip/cloud — a different menu from
+// /interface/wireguard, so it can't carry the manager's own management tunnel
+// and doesn't need the tunnelGate() checks WireGuard writes use.
+
+// GET /api/network-services/back-to-home?deviceId=X
+router.get('/back-to-home', async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  await withDevice(deviceId, res, async (collector) => {
+    const [status, users, peers] = await Promise.allSettled([
+      collector.getBackToHomeStatus(),
+      collector.getBackToHomeUsers(),
+      collector.getWireGuardPeers(),
+    ]);
+    // Each user is a real WireGuard peer under the hood, carrying the live
+    // traffic figures RouterOS tracks there, not on the /ip/cloud record
+    // itself — matched by public key, the one field both sides share.
+    const peerByKey = new Map(
+      (peers.status === 'fulfilled' ? peers.value : [])
+        .filter((p) => p['interface'] === 'back-to-home-vpn')
+        .map((p) => [p['public-key'], p]),
+    );
+    const userList = (users.status === 'fulfilled' ? users.value : []).map((u) => {
+      const peer = peerByKey.get(u['public-key']);
+      return peer ? { ...u, tx: peer['tx'], rx: peer['rx'], 'last-handshake': peer['last-handshake'] } : u;
+    });
+    res.json({
+      status: status.status === 'fulfilled' ? status.value : null,
+      users: userList,
+    });
+  });
+});
+
+// GET /api/network-services/back-to-home/user/:id/config?deviceId=X — WireGuard
+// client config + QR for one user. Carries a private key embedded in plain
+// text (not just under a `private-key` field), so the generic secret masker
+// can't catch it — gated explicitly instead of relying on that.
+router.get('/back-to-home/user/:id/config', async (req, res) => {
+  if (!canSeeDeviceSecrets(req.user)) return res.status(403).json({ error: 'Not allowed to view device secrets' });
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  await withDevice(deviceId, res, async (collector) => {
+    const config = await collector.getBackToHomeClientConfig(req.params.id);
+    if (!config) return res.status(404).json({ error: 'No client config for this user' });
+    res.json(config);
+  });
+});
+
+// PUT /api/network-services/back-to-home/toggle — enable/disable
+router.put('/back-to-home/toggle', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  const { enabled, confirm_wipe } = req.body as { enabled?: unknown; confirm_wipe?: unknown };
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled (boolean) is required' });
+  if (enabled) {
+    const device = await queryOne<{ model: string | null; architecture: string | null; ros_version: string | null }>(
+      `SELECT model, architecture, ros_version FROM devices WHERE id = $1`, [deviceId]);
+    if (!device) return res.status(404).json({ error: 'Device not found' });
+    const incompatible = backToHomeIncompatibility(device.model, device.architecture, device.ros_version);
+    if (incompatible) return res.status(400).json({ error: incompatible });
+  }
+  if (!enabled && confirm_wipe !== true) {
+    // The page's own confirm() dialog says this already, but that's the
+    // browser, not the server: a direct API call (curl, a script, a future
+    // automation) could otherwise disable this with no acknowledgment at all
+    // that every user below is about to be revoked and have its key deleted.
+    const userCount = await withDevice(deviceId, res, async (c) => (await c.getBackToHomeUsers()).length);
+    if (userCount === undefined) return; // device not found; withDevice already answered
+    if (userCount > 0) {
+      return res.status(409).json({
+        confirm_wipe_required: true,
+        error: `Disabling Back To Home revokes and deletes the key for ${userCount} user${userCount === 1 ? '' : 's'} immediately. Resend with confirm_wipe: true to proceed.`,
+      });
+    }
+  }
+  await withGuardedChange(deviceId, req, res,
+    { kind: 'back-to-home.toggle', summary: `${enabled ? 'Enable' : 'Disable'} Back To Home VPN`,
+      change: { kind: 'path-object.change', name: 'back-to-home-vpn', what: enabled ? 'Enabling Back To Home VPN' : 'Disabling Back To Home VPN (revokes every user)' } },
+    async (c) => { await c.setBackToHomeEnabled(enabled); return { success: true }; });
+});
+
+// A Back To Home user is a peer on /ip/cloud's own tunnel, never the one the
+// manager reaches the device through (the toggle route above is the only
+// genuinely risky one — it can wipe every user's key). Adding, editing or
+// removing one user plainly can't cut the manager off, so unlike the toggle
+// these go through withDevice, same as Syslog/DNS/NTP's equally non-risky
+// writes just below — not withGuardedChange, whose snapshot-and-verify
+// round trip was adding seconds of silent wait to a one-field change with
+// nothing real to protect against (#BTH follow-up). The router-level
+// deviceWriteLock above still serializes these like every other write here.
+
+// POST /api/network-services/back-to-home/user?deviceId=X — add user
+router.post('/back-to-home/user', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  await withDevice(deviceId, res, async (c) => { await c.addBackToHomeUser(req.body); res.json({ success: true }); });
+});
+
+// PUT /api/network-services/back-to-home/user/:id?deviceId=X — update user
+router.put('/back-to-home/user/:id', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  await withDevice(deviceId, res, async (c) => { await c.updateBackToHomeUser(req.params.id, req.body); res.json({ success: true }); });
+});
+
+// DELETE /api/network-services/back-to-home/user/:id?deviceId=X — remove user
+router.delete('/back-to-home/user/:id', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  await withDevice(deviceId, res, async (c) => { await c.removeBackToHomeUser(req.params.id); res.json({ success: true }); });
 });
 
 // ─── Syslog ───────────────────────────────────────────────────────────────────
