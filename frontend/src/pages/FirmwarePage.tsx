@@ -15,54 +15,10 @@ import TagChips from '../components/devices/TagChips';
 import SelectVisibleDevicesButton from '../components/devices/SelectVisibleDevicesButton';
 import RolloutPanel from '../components/firmware/RolloutPanel';
 import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
-import { matchesDeviceQuery } from '../utils/devicePicker';
-
-type FirmwareFilterDevice = Pick<FirmwareDeviceRow,
-  'id' | 'name' | 'model' | 'ros_version' | 'latest_ros_version' | 'mirror_version'
-  | 'firmware_version' | 'upgrade_firmware_version'>
-  & Partial<Pick<FirmwareDeviceRow, 'site_id' | 'ip_address' | 'ros_identity' | 'device_type'>>
-  & { tags?: { name: string }[] };
-
-export function filterFirmwareDevices<T extends FirmwareFilterDevice>(
-  devices: T[], showCurrent: boolean, isCurrent: (device: T) => boolean, search: string,
-  siteNames: ReadonlyMap<number, string> = new Map(),
-): T[] {
-  return devices.filter(d => (showCurrent || !isCurrent(d)) && matchesDeviceQuery({
-    id: d.id,
-    name: d.name,
-    ip_address: d.ip_address,
-    site_name: d.site_id == null ? null : siteNames.get(d.site_id),
-    model: d.model,
-    ros_identity: d.ros_identity,
-    device_type: d.device_type,
-    search_terms: [
-      d.ros_version, d.latest_ros_version, d.mirror_version, d.firmware_version,
-      d.upgrade_firmware_version, ...(d.tags ?? []).map(t => t.name),
-    ],
-  }, search));
-}
-
-export function visibleUpdatableDevices<T extends { id: number }>(visible: T[], updatable: readonly { id: number }[]): T[] {
-  const updatableIds = new Set(updatable.map((d) => d.id));
-  return visible.filter((d) => updatableIds.has(d.id));
-}
-
-export function defaultFirmwareWaves(ids: readonly number[]): Map<number, number> {
-  return new Map(ids.map((id, i) => [id, i === 0 ? 1 : 2]));
-}
-
-export function setFirmwareSiteSelection(
-  selected: ReadonlyMap<number, number>, ids: readonly number[], checked: boolean,
-): Map<number, number> {
-  const next = new Map(selected);
-  if (checked) {
-    const wave = selected.size ? Math.min(9, Math.max(...selected.values()) + 1) : 1;
-    for (const id of ids) if (!next.has(id)) next.set(id, wave);
-  } else {
-    for (const id of ids) next.delete(id);
-  }
-  return next;
-}
+import {
+  addFirmwareTagSelection, defaultFirmwareWaves, filterFirmwareDevices, MAX_FIRMWARE_WAVE,
+  setFirmwareSiteSelection, visibleUpdatableDevices,
+} from '../utils/firmwareSelection';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -213,8 +169,6 @@ export default function FirmwarePage() {
       return next;
     });
   };
-  /** The server rejects anything outside 1-9 (routes/firmware.ts). */
-  const MAX_WAVE = 9;
   const setWave = (id: number, wave: number) => setSelected(prev => new Map(prev).set(id, wave));
 
   // Tags with at least one device that can be upgraded right now.
@@ -228,15 +182,7 @@ export default function FirmwarePage() {
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   })();
 
-  const addTagAsWave = (tagId: number) => setSelected(prev => {
-    const next = new Map(prev);
-    const wave = prev.size ? Math.min(MAX_WAVE, Math.max(...prev.values()) + 1) : 1;
-    for (const d of updatable) {
-      // Devices already chosen keep the wave they were given.
-      if (!next.has(d.id) && d.tags?.some(t => t.id === tagId)) next.set(d.id, wave);
-    }
-    return next;
-  });
+  const addTagAsWave = (tagId: number) => setSelected(prev => addFirmwareTagSelection(prev, updatable, tagId));
 
   const selectedCount = selected.size;
   const mirrorSelected = devices.filter(d => selected.has(d.id) && d.mirror?.status === 'ok').length;
@@ -449,7 +395,7 @@ export default function FirmwarePage() {
                               onChange={e => setWave(d.id, parseInt(e.target.value, 10))}>
                               {/* 1-9, matching what the server accepts. Offering only 1-3
                                   meant a device placed in wave 4 displayed as "1 — canary". */}
-                              {Array.from({ length: MAX_WAVE }, (_, i) => i + 1).map(w => <option key={w} value={w}>{w === 1 ? '1 — canary' : String(w)}</option>)}
+                              {Array.from({ length: MAX_FIRMWARE_WAVE }, (_, i) => i + 1).map(w => <option key={w} value={w}>{w === 1 ? '1 — canary' : String(w)}</option>)}
                             </select>
                           )}
                         </td>

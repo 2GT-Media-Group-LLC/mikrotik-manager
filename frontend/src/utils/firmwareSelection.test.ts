@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { defaultFirmwareWaves, filterFirmwareDevices, setFirmwareSiteSelection, visibleUpdatableDevices } from '../pages/FirmwarePage';
+import {
+  addFirmwareTagSelection, defaultFirmwareWaves, filterFirmwareDevices, setFirmwareSiteSelection,
+  visibleUpdatableDevices,
+} from './firmwareSelection';
 
 const devices = [
   { id: 1, name: 'core', model: 'CCR', status: 'online', routeros: true, routerboot: false, tags: [{ name: 'canary' }], ros_version: '7.18', latest_ros_version: null, firmware_version: null, upgrade_firmware_version: null },
@@ -60,5 +63,16 @@ describe('firmware visible selection', () => {
     expect([...setFirmwareSiteSelection(existing, [2, 3], true)]).toEqual([[1, 1], [3, 2], [2, 3]]);
     expect([...setFirmwareSiteSelection(existing, [2, 3], false)]).toEqual([[1, 1]]);
     expect([...setFirmwareSiteSelection(new Map(), [1, 2], true)]).toEqual([[1, 1], [2, 1]]);
+  });
+
+  it('adds newly selected devices with a tag to the next wave', () => {
+    const tagged = [
+      { id: 1, tags: [{ id: 7 }] },
+      { id: 2, tags: [{ id: 8 }] },
+      { id: 3, tags: [{ id: 7 }] },
+    ];
+    const existing = new Map([[1, 1], [2, 2]]);
+    expect([...addFirmwareTagSelection(existing, tagged, 7)]).toEqual([[1, 1], [2, 2], [3, 3]]);
+    expect([...addFirmwareTagSelection(new Map(), tagged, 7)]).toEqual([[1, 1], [3, 1]]);
   });
 });
