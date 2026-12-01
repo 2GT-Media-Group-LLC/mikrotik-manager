@@ -1700,6 +1700,17 @@ clients behind it over the same range: each one's download, upload and share of 
 application's traffic, busiest first, up to 50 (from <a href="https://github.com/azizfayziev">@azizfayziev</a>'s</p>
 <h1 id="366-selecting-a-client-opens-its-page-the-charts-folded-other-slice-is-several">366). Selecting a client opens its page. The chart's folded <strong>Other</strong> slice is several<a class="headerlink" href="#366-selecting-a-client-opens-its-page-the-charts-folded-other-slice-is-several" title="Permanent link">&para;</a></h1>
 <p>applications together, so it doesn't open a list; the applications in it do, from the list.</p>
+<h3 id="on-a-devices-page">On a device's page<a class="headerlink" href="#on-a-devices-page" title="Permanent link">&para;</a></h3>
+<p>A device's <strong>Overview</strong> tab shows <strong>Top traffic</strong>: its five busiest clients and five busiest
+applications over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
+records traffic by client and site, not by the router that exported it, so:</p>
+<ul>
+<li>a <strong>router</strong> shows its site's traffic;</li>
+<li>a <strong>switch or access point</strong> shows the traffic of the clients connected to it now.</li>
+</ul>
+<p>The card names which it is, with the total. Hovering a client shows its address and its download
+and upload, and clicking it opens its page. The card is hidden when there is no traffic to show,
+such as with NetFlow off or no clients on the device.</p>
 <h3 id="zooming-in-on-a-time">Zooming in on a time<a class="headerlink" href="#zooming-in-on-a-time" title="Permanent link">&para;</a></h3>
 <p>To look into a spike, drag across it on the <strong>Network Traffic</strong> or <strong>Inbound Packets</strong> chart
 (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #463). The whole page then covers just that

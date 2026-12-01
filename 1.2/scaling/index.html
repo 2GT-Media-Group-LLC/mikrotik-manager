@@ -1952,7 +1952,9 @@ and reuses it. It's <strong>off by default</strong>: long-lived sessions to ever
 the manager behaves on your network, so it's for you to switch on. When it's on:</p>
 <ul>
 <li>a device has up to three sessions, one each for fast, log and slow polls (they run on
-  separate queues and often at the same moment);</li>
+  separate queues and often at the same moment). The hourly Config Health audit and config
+  snapshot use the slow polls' session too, so they don't log in on their own (#461). A
+  snapshot taken over SSH still opens an SSH session for the export;</li>
 <li>a session is reused only while it's healthy and the device's address, port, login and TLS
   setting are unchanged; any error or timeout closes it rather than handing it on, and a poll
   that finds its session busy connects on its own;</li>
@@ -1963,6 +1965,13 @@ the manager behaves on your network, so it's for you to switch on. When it's on:
 </ul>
 <p>On the reference fleet it took fast polls from about 800 ms to 100 to 400 ms; what remains is the
 collecting itself.</p>
+<p>When the manager has no record of a device's last poll (it was stopped for longer than a poll
+interval, Redis lost its keys, or the device was just added), its first polls are staggered
+rather than all sent at once: fast polls within the first 10 seconds, log polls from 15 to 30
+seconds and slow polls from 30 to 60, each device at its own fixed offset in that window (never
+more than half the poll's interval). Small units no longer get every login and the heavy slow
+reads together after a restart. A plain restart of the backend keeps each device on its
+schedule, as before.</p>
 <p>Slow polls no longer wait for the manager's own ARP scan (it fills in addresses for neighbours
 that advertise none). It used to expire on the slow poll's own schedule, so every device's slow
 poll waited up to 12 seconds for a fresh scan; where the scan can't run (Docker Desktop, or no

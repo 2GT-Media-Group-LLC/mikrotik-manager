@@ -1765,6 +1765,12 @@ and hostname.</p>
 overridden per client, and an override persists across polls rather than being re-derived. Use
 <strong>custom name</strong> for the label you actually recognise the device by; the hostname it advertises
 is kept alongside.</p>
+<p>A client with no DHCP hostname (a fixed address, say) can be named from reverse DNS:
+<strong>Settings → General → Enable reverse DNS</strong> looks up its address with the manager's own resolver
+every 5 minutes, 50 addresses at a time, and uses the name it finds as the client's hostname.
+It's off by default, because it sends client addresses to that resolver. An address with no
+name is asked again after six hours, so the rest of the list is worked through rather than the
+same 50 each time (before 1.2.0-beta.2 it kept asking the first 50, D486).</p>
 <h2 id="client-detail">Client detail<a class="headerlink" href="#client-detail" title="Permanent link">&para;</a></h2>
 <p>Selecting a client opens its own page:</p>
 <table>
@@ -1777,7 +1783,7 @@ is kept alongside.</p>
 <tbody>
 <tr>
 <td><strong>Connectivity</strong></td>
-<td>Where it is attached now, and on which port or radio</td>
+<td>Where it is attached now: the <strong>Device</strong> it is connected to (linked to that device's page) and the <strong>Interface</strong>, the port or radio on it</td>
 </tr>
 <tr>
 <td><strong>Presence</strong></td>
