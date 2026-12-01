@@ -52,4 +52,57 @@ describe('spanning-tree overview', () => {
     expect(o.trees).toHaveLength(1);
     expect(o.warnings).toEqual([]);
   });
+
+  // D507: router-mode devices, management on ether1 outside the bridge, each
+  // LAN bridge a tree of its own on purpose.
+  it('lists a lone bridge with no port to a managed device as standalone, without warnings', () => {
+    const lone = (device_id: number, mac: string, faces_managed: boolean | undefined, site_id = 1) =>
+      ({ ...br(device_id, `0x8000.${mac}`, `0x8000.${mac}`, 'none', 0), faces_managed, site_id });
+    const o = stpOverview(devices, [
+      br(1, '0x1000.F4:1E:57:51:74:1E', '0x1000.F4:1E:57:51:74:1E', 'none', 0),
+      { ...br(7, '0x8000.F4:1E:57:BD:F0:2A', '0x1000.F4:1E:57:51:74:1E', 'sfp28-2', 800), faces_managed: true, site_id: 1 },
+      lone(2, 'D0:EA:11:0A:DE:77', false),
+      lone(9, '00:00:00:00:00:09', false),
+    ].map((b) => ({ site_id: 1, faces_managed: true, ...b })), []);
+    expect(o.trees.map((t) => t.rootName)).toEqual(['100G']);
+    expect(o.standalone.map((r) => r.deviceName)).toEqual(['AP4', 'Lab']);
+    expect(o.warnings).toEqual([]);
+  });
+
+  it('still warns about a lone switch whose port to a managed device drops BPDUs', () => {
+    const o = stpOverview(devices, [
+      { ...br(1, '0x1000.F4:1E:57:51:74:1E', '0x1000.F4:1E:57:51:74:1E', 'none', 0), faces_managed: true, site_id: 1 },
+      { ...br(26, '0x8000.38:32:7A:34:E5:1B', '0x8000.38:32:7A:34:E5:1B', 'none', 0), faces_managed: true, site_id: 1 },
+    ], []);
+    expect(o.standalone).toEqual([]);
+    expect(o.warnings[0].text).toMatch(/^These bridges form 2 separate spanning trees/);
+  });
+
+  it("doesn't treat a bridge as standalone when the server didn't say (an older backend)", () => {
+    const o = stpOverview(devices, [
+      br(1, '0x1000.F4:1E:57:51:74:1E', '0x1000.F4:1E:57:51:74:1E', 'none', 0),
+      br(2, '0x8000.D0:EA:11:0A:DE:77', '0x8000.D0:EA:11:0A:DE:77', 'none', 0),
+    ], []);
+    expect(o.standalone).toEqual([]);
+    expect(o.trees).toHaveLength(2);
+  });
+
+  it('counts trees per site: two sites are two networks', () => {
+    const o = stpOverview(devices, [
+      { ...br(1, '0x1000.F4:1E:57:51:74:1E', '0x1000.F4:1E:57:51:74:1E', 'none', 0), faces_managed: true, site_id: 1 },
+      { ...br(7, '0x8000.F4:1E:57:BD:F0:2A', '0x1000.F4:1E:57:51:74:1E', 'sfp28-2', 800), faces_managed: true, site_id: 1 },
+      { ...br(26, '0x1000.38:32:7A:34:E5:1B', '0x1000.38:32:7A:34:E5:1B', 'none', 0), faces_managed: true, site_id: 2 },
+    ], []);
+    expect(o.trees).toHaveLength(2);
+    expect(o.warnings).toEqual([]);
+  });
+
+  it('counts a tree spanning two sites in both', () => {
+    const o = stpOverview(devices, [
+      { ...br(1, '0x1000.F4:1E:57:51:74:1E', '0x1000.F4:1E:57:51:74:1E', 'none', 0), faces_managed: true, site_id: 1 },
+      { ...br(26, '0x8000.38:32:7A:34:E5:1B', '0x1000.F4:1E:57:51:74:1E', 'ether1', 10), faces_managed: true, site_id: 2 },
+      { ...br(7, '0x3000.F4:1E:57:BD:F0:2A', '0x3000.F4:1E:57:BD:F0:2A', 'none', 0), faces_managed: true, site_id: 2 },
+    ], []);
+    expect(o.warnings[0].text).toMatch(/^Within one site, these bridges form 2 separate spanning trees/);
+  });
 });

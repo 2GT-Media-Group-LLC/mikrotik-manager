@@ -33,7 +33,7 @@ export default function SpanningTreeCard({ devices, bridges, domains, canWrite, 
   canWrite: boolean;
   onChanged: () => void;
 }) {
-  const { trees, off, warnings } = stpOverview(devices, bridges, domains);
+  const { trees, off, standalone, warnings } = stpOverview(devices, bridges, domains);
   const [editing, setEditing] = useState<{ row: StpTreeRow; value: string } | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [lockout, setLockout] = useState<{ verdict: LockoutVerdict; deviceId: number; deviceName: string; retry: () => void } | null>(null);
@@ -56,7 +56,7 @@ export default function SpanningTreeCard({ devices, bridges, domains, canWrite, 
     },
   });
 
-  if (trees.length === 0 && off.length === 0) return null;
+  if (trees.length === 0 && off.length === 0 && standalone.length === 0) return null;
   const err = editing ? priorityError(editing.value) : null;
 
   const row = (r: StpTreeRow, inTree: boolean) => {
@@ -108,7 +108,8 @@ export default function SpanningTreeCard({ devices, bridges, domains, canWrite, 
     <div className="card overflow-hidden">
       <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-          Spanning Tree <span className="font-normal text-gray-400">· {trees.length} tree{trees.length === 1 ? '' : 's'}</span>
+          Spanning Tree <span className="font-normal text-gray-400">· {trees.length} tree{trees.length === 1 ? '' : 's'}
+            {standalone.length > 0 && <> · {standalone.length} standalone</>}</span>
         </h3>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
           The lowest priority wins root. Give the core the lowest (0x1000), distribution next (0x2000 to 0x4000),
@@ -152,6 +153,17 @@ export default function SpanningTreeCard({ devices, bridges, domains, canWrite, 
               {t.rows.map((r) => row(r, true))}
             </tbody>
           ))}
+          {standalone.length > 0 && (
+            <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+              <tr className="bg-gray-50 dark:bg-slate-800/60">
+                <td colSpan={5} className="px-4 py-1.5 text-xs text-gray-600 dark:text-slate-300">
+                  Standalone: no port of these bridges leads to another managed device, so each is a tree of its own
+                  (a router-mode LAN, say). They raise no warning.
+                </td>
+              </tr>
+              {standalone.map((r) => row(r, true))}
+            </tbody>
+          )}
           {off.length > 0 && (
             <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
               <tr className="bg-gray-50 dark:bg-slate-800/60">

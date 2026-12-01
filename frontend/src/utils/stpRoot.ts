@@ -32,6 +32,10 @@ export interface BridgeInfo {
   root_port: string | null;
   root_path_cost: number | null;
   protocol_mode: string | null;
+  /** The bridge's site, from /api/topology. */
+  site_id?: number | null;
+  /** A port of this bridge leads to another managed device (/api/topology). */
+  faces_managed?: boolean;
 }
 
 export type RootConfidence =

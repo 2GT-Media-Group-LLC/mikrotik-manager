@@ -140,7 +140,13 @@ is exactly what you want to know about before unplugging something.
 
 Under the map, **Spanning Tree** lists every tree among the bridges in view: its root, then each
 bridge with its mode, priority, root port and cost to the root. Bridges with spanning tree off
-are listed apart, since they take part in none. Each bridge's priority can be changed in place
+are listed apart, since they take part in none.
+
+A bridge alone in a tree of its own, none of whose ports leads to another managed device, is
+listed under **Standalone** and raises no warning (Discussion #507). That's a router-mode
+device's LAN bridge, its management on a port outside the bridge: a separate tree on purpose,
+not one cut off by a link dropping BPDUs. A switch whose uplink to a managed device drops BPDUs
+still has that link, so it's still warned about. Each bridge's priority can be changed in place
 (the pencil), through [Change Guard](change-guard.md); the list shows the new priority at once,
 and the rest of the tree as each device is next polled.
 
@@ -150,9 +156,11 @@ default 0x8000 and access points highest (0xF000), so an access point never ends
 
 The card says when:
 
-- the bridges form more than one tree. In one network that means a link between them is
-  dropping BPDUs: spanning tree off on a port or bridge, BPDU filtering, or an unmanaged switch
-  that doesn't pass them. Neither tree then protects the other from a loop;
+- the bridges in one site form more than one tree. In one network that means a link between
+  them is dropping BPDUs: spanning tree off on a port or bridge, BPDU filtering, or an unmanaged
+  switch that doesn't pass them. Neither tree then protects the other from a loop. With several
+  sites in view, each site's trees are counted on their own, since two sites are two networks
+  (before 1.2.0-beta.6 two sites alone raised it);
 - a root kept the default priority, so it won on lowest MAC address, and whether it's an access
   point;
 - a root isn't managed here, named as discovery saw it where it can be.

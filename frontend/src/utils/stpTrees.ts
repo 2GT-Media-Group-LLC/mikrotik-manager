@@ -8,6 +8,11 @@
  * BPDUs, so neither side protects the other from a loop. A root left at the
  * default priority won by having the lowest MAC, which can be any box,
  * including an access point.
+ *
+ * A bridge alone in its tree with no port leading to another managed device
+ * is standalone: a router-mode LAN whose management is on a port outside the
+ * bridge, say. It is its own tree on purpose, so it raises neither warning
+ * (D507). Trees are counted per site: two sites are two networks.
  */
 import type { BridgeInfo } from './stpRoot';
 import type { StpDomainInfo } from './topologyGraph';
@@ -35,6 +40,8 @@ export interface StpTree {
   rootPriority: string | null;
   defaultPriority: boolean;
   rows: StpTreeRow[];
+  /** The sites its bridges are in; one tree can span two. */
+  siteIds: (number | null)[];
 }
 
 export interface StpWarning { tone: 'warn' | 'info'; text: string }
@@ -43,6 +50,8 @@ export interface StpOverview {
   trees: StpTree[];
   /** Bridges with spanning tree off: they take no part in any tree. */
   off: StpTreeRow[];
+  /** Bridges alone in a tree of their own, with no port to another managed device. */
+  standalone: StpTreeRow[];
   warnings: StpWarning[];
 }
 
@@ -88,6 +97,7 @@ export function stpOverview(devices: StpTreeDevice[], bridges: BridgeInfo[], dom
     const rows = members.map(rowOf).sort((a, b) =>
       Number(b.isRoot) - Number(a.isRoot) || (a.cost ?? Infinity) - (b.cost ?? Infinity) || a.deviceName.localeCompare(b.deviceName));
     return {
+      siteIds: [...new Set(members.map((m) => m.site_id ?? null))],
       rootBridgeId: rootId,
       rootName: rootDeviceId != null ? (byId.get(rootDeviceId)?.name ?? `Device ${rootDeviceId}`) : (domain?.guessedName || rootId),
       rootDeviceId,
@@ -97,13 +107,28 @@ export function stpOverview(devices: StpTreeDevice[], bridges: BridgeInfo[], dom
     };
   }).sort((a, b) => b.rows.length - a.rows.length || a.rootName.localeCompare(b.rootName));
 
+  // Alone, root of itself, and no port to another managed device. Only when
+  // the server said so: an older backend sends no faces_managed.
+  const isStandalone = (t: StpTree) => {
+    if (t.rows.length !== 1 || !t.rows[0].isRoot) return false;
+    const b = on.find((x) => x.device_id === t.rows[0].deviceId && x.bridge_name === t.rows[0].bridgeName);
+    return b?.faces_managed === false;
+  };
+  const standalone = trees.filter(isStandalone).flatMap((t) => t.rows)
+    .sort((a, b) => a.deviceName.localeCompare(b.deviceName));
+  const connected = trees.filter((t) => !isStandalone(t));
+
   const warnings: StpWarning[] = [];
-  if (trees.length > 1) {
-    warnings.push({ tone: 'warn', text: `These bridges form ${trees.length} separate spanning trees. If they're one network, a link between them `
+  // Per site: each site is its own network, with its own tree.
+  const perSite = new Map<number | null, number>();
+  for (const t of connected) for (const s of t.siteIds) perSite.set(s, (perSite.get(s) ?? 0) + 1);
+  const split = Math.max(0, ...perSite.values());
+  if (split > 1) {
+    warnings.push({ tone: 'warn', text: `${perSite.size > 1 ? 'Within one site, these' : 'These'} bridges form ${split} separate spanning trees. If they're one network, a link between them `
       + 'is dropping BPDUs (spanning tree off on a port or bridge, BPDU filtering, or an unmanaged switch that doesn\'t pass them), '
       + 'so the trees don\'t protect each other from a loop.' });
   }
-  for (const t of trees) {
+  for (const t of connected) {
     if (t.rootDeviceId == null) {
       warnings.push({ tone: 'info', text: `${t.rootName} is root of a tree but isn't managed here${t.rootPriority ? ` (priority ${t.rootPriority})` : ''}. `
         + 'To make a managed switch root instead, give it a lower priority.' });
@@ -113,5 +138,5 @@ export function stpOverview(devices: StpTreeDevice[], bridges: BridgeInfo[], dom
         + `${ap ? ', and it\'s an access point' : ''}. Give the core switch a lower priority so the root is chosen on purpose.` });
     }
   }
-  return { trees, off, warnings };
+  return { trees: connected, off, standalone, warnings };
 }

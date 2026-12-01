@@ -78,6 +78,8 @@ interface BridgeRow {
   designated_bridge_id: string | null;
   designated_port_id: string | null;
   site_id?: number | null;
+  /** A port of this bridge leads to another managed device. */
+  faces_managed?: boolean;
 }
 
 /**
@@ -89,7 +91,7 @@ async function mapGraph(siteId: SiteScope) {
   const devFilter = siteScopeDevices(siteId);
   const fromFilter = siteScopeByDevice(siteId, 'tl.from_device_id');
   const ifFilter = siteScopeByDevice(siteId, 'device_id');
-  const brFilter = siteScopeByDevice(siteId, 'device_id');
+  const brFilter = siteScopeByDevice(siteId, 'db.device_id');
   const [devices, allLinks, deviceMacs, bridges] = await Promise.all([
     query<TopoDevice>(
       `SELECT id, name, ip_address, model, device_type, status, ros_version, ip_addresses_jsonb, wifi_role
@@ -125,11 +127,30 @@ async function mapGraph(siteId: SiteScope) {
     ),
     // What each bridge reports about the spanning tree. Authoritative, and the
     // reason the root is no longer guessed from port roles (#131).
+    // faces_managed: a port of this bridge leads to another managed device,
+    // seen from either end. A bridge with none (a router-mode LAN, its
+    // management on a port outside the bridge) is a tree of its own on
+    // purpose, not one cut off by a link dropping BPDUs (D507).
     query<BridgeRow>(
-      `SELECT device_id, bridge_name, bridge_id, root_bridge, root_bridge_id,
-              root_port, root_path_cost, protocol_mode, designated_bridge_id, designated_port_id,
-              (SELECT site_id FROM devices WHERE id = device_id) AS site_id
-         FROM device_bridges ${brFilter ? `WHERE ${brFilter}` : ''}`
+      `SELECT db.device_id, db.bridge_name, db.bridge_id, db.root_bridge, db.root_bridge_id,
+              db.root_port, db.root_path_cost, db.protocol_mode, db.designated_bridge_id, db.designated_port_id,
+              (SELECT site_id FROM devices WHERE id = db.device_id) AS site_id,
+              (EXISTS (
+                 SELECT 1 FROM topology_links tl
+                  WHERE tl.from_device_id = db.device_id AND tl.to_device_id IS NOT NULL AND tl.to_device_id <> db.device_id
+                    AND (tl.bridge_name = db.bridge_name
+                         OR EXISTS (SELECT 1 FROM bridge_vlan_entries bp
+                                     WHERE bp.device_id = db.device_id AND bp.bridge = db.bridge_name
+                                       AND bp.port = ANY(string_to_array(tl.from_interface, '/'))))
+               ) OR EXISTS (
+                 SELECT 1 FROM topology_links tl
+                  WHERE tl.to_device_id = db.device_id AND tl.from_device_id <> db.device_id
+                    AND (db.bridge_name = ANY(string_to_array(tl.to_interface, '/'))
+                         OR EXISTS (SELECT 1 FROM bridge_vlan_entries bp
+                                     WHERE bp.device_id = db.device_id AND bp.bridge = db.bridge_name
+                                       AND bp.port = ANY(string_to_array(tl.to_interface, '/'))))
+               )) AS faces_managed
+         FROM device_bridges db ${brFilter ? `WHERE ${brFilter}` : ''}`
     ),
   ]);
 
