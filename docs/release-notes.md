@@ -3,6 +3,62 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.2
+
+- **Link speed drop alert**, from a request in
+  [D85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85). Each port
+  remembers its usual speed, the fastest it has linked at, and an alert fires when it links
+  slower (a 1G uplink at 100M) or at half duplex: usually a damaged cable, connector or PoE
+  injector. Off by default in **Settings → Alerting**, with a cooldown per port. A port that
+  stays slower for 30 days takes that speed as its new usual
+  ([Alerting](alerting.md)).
+- **Top traffic on device pages**
+  ([#524](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/524)): a card on the
+  Overview tab with the five busiest clients and apps over 1h, 24h or 7d. A router shows its
+  site's traffic; a switch or AP shows the clients plugged into it. It needs NetFlow
+  ([Traffic](traffic.md)).
+- **Topology makes room**
+  ([#522](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/522)): opening a hosts
+  or clients chip moves the cards in its way aside instead of drawing on top of them
+  ([Topology](topology.md)).
+- **Firewall Logs remembers its filters**
+  ([#489](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/489)), with a
+  **Reset filters** button and a **Custom…** period with From and To times
+  ([Firewall Logs](firewall-events.md)).
+- **Bridges:** an **ARP** mode on each bridge
+  ([#485](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/485)), and **Trusted**
+  and **Horizon** on bridge ports
+  ([#506](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/506)), both through
+  Review changes ([Devices](devices.md)).
+- **Firmware rollouts show download progress**
+  ([#503](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/503)): a bar with the
+  MiB downloaded so far for each device ([Firmware](firmware.md)).
+- **Fewer logins** ([#461](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/461)):
+  with kept sessions on, Config Health and config snapshots reuse the slow lane's session
+  instead of logging in again ([Scaling](scaling.md)).
+- **Gentler start-up**
+  ([D507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507)): after a
+  restart or for a new device, each device's first polls are spread over the first minute
+  instead of all landing in the same second, which small units such as an SXTsq felt.
+- **Reverse DNS names**
+  ([D486](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/486)):
+  **Enable reverse DNS** now works through every client without a name; it kept retrying the
+  same first 50. Addresses with no name wait six hours before the next try
+  ([Clients](clients.md)).
+- **A client's page names the device it is connected to**, linked, above the port.
+- **Compact rows.** Lists and tables are tighter, with short values such as device names kept
+  on one line, so more rows fit. **Settings → Appearance → Row spacing → Comfortable** brings
+  back the spacing from before ([Configuration](configuration.md)).
+- **Clean up adoption**, a button beside Discovered Devices for fleet-wide operators and admins,
+  removes temporary addresses a failed adoption left behind ([Adoption](adoption.md)).
+- The port throughput chart can show bytes or bits per second
+  ([#488](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/488)).
+- The Dashboard's **Connected Clients** bars show each time slot's peak, with its low on hover,
+  and refresh every 30 seconds ([Sites](sites.md)).
+
+**Database:** two small additions made on start-up, no action needed: download progress columns
+on firmware rollouts, and each port's usual link speed.
+
 ## 1.2.0-beta.1
 
 Groundwork for running the manager on Kubernetes and behind your own HTTPS proxy, from
