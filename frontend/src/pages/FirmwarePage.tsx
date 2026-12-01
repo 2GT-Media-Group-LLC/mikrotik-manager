@@ -5,7 +5,7 @@ import {
   ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { firmwareApi, commandTemplatesApi, sitesApi, type FirmwareDeviceRow } from '../services/api';
+import { firmwareApi, commandTemplatesApi, sitesApi } from '../services/api';
 import UpdateChannelCard from '../components/firmware/UpdateChannelCard';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
@@ -94,6 +94,8 @@ export default function FirmwarePage() {
   const currentCount = devices.filter(isCurrent).length;
   const filterQuery = deviceFilter.trim().toLowerCase();
   const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter, siteName);
+  const visibleDeviceIds = new Set(tableDevices.map((device) => device.id));
+  const hiddenSelectedCount = devices.filter((device) => selected.has(device.id) && !visibleDeviceIds.has(device.id)).length;
   const updatableIds = new Set(updatable.map((device) => device.id));
   const bySite = new Map<number | null, typeof tableDevices>();
   for (const device of tableDevices) {
@@ -307,6 +309,11 @@ export default function FirmwarePage() {
                 placeholder="Filter by device, model, version or tag…" value={deviceFilter}
                 onChange={(e) => setDeviceFilter(e.target.value)} aria-label="Filter firmware devices" />
             </div>
+            {hiddenSelectedCount > 0 && (
+              <div className="px-3 py-1.5 border-b border-gray-200 dark:border-slate-700 text-[11px] text-amber-700 dark:text-amber-400">
+                {hiddenSelectedCount} selected device{hiddenSelectedCount === 1 ? ' is' : 's are'} hidden by the filters and still selected.
+              </div>
+            )}
           </div>
         </div>
         {isLoading ? (
