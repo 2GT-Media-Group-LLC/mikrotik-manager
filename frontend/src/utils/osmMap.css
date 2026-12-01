@@ -1,0 +1,44 @@
+.dark .osm-map {
+  background: var(--bg);
+}
+
+.dark .osm-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.75) brightness(1.2) contrast(0.92);
+}
+
+.dark .osm-map .leaflet-bar a,
+.dark .osm-map .leaflet-control-attribution,
+.dark .osm-map .leaflet-popup-content-wrapper,
+.dark .osm-map .leaflet-popup-tip,
+.dark .osm-map .leaflet-tooltip {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.dark .osm-map .leaflet-bar a:hover,
+.dark .osm-map .leaflet-bar a:focus-visible {
+  background: var(--surface-3);
+}
+
+.dark .osm-map .leaflet-bar a.leaflet-disabled {
+  background: var(--surface-2);
+  color: var(--ink-4);
+}
+
+.dark .osm-map .leaflet-control-attribution a {
+  color: var(--accent);
+}
+
+.dark .osm-map a.leaflet-popup-close-button {
+  color: var(--ink-2);
+}
+
+.dark .osm-map a.leaflet-popup-close-button:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
+
+.dark .osm-map .leaflet-tooltip-top::before { border-top-color: var(--surface-2); }
+.dark .osm-map .leaflet-tooltip-bottom::before { border-bottom-color: var(--surface-2); }
+.dark .osm-map .leaflet-tooltip-left::before { border-left-color: var(--surface-2); }
+.dark .osm-map .leaflet-tooltip-right::before { border-right-color: var(--surface-2); }

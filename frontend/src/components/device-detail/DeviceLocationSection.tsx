@@ -4,11 +4,11 @@ import {
   MapPin, Building2, Hash, FileText, Pencil, Check, X, RefreshCw, AlertCircle,
 } from 'lucide-react';
 import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import { devicesApi, settingsApi, sitesApi } from '../../services/api';
 import type { Device } from '../../types';
 import { useCanWrite } from '../../hooks/useCanWrite';
-import { geocodeAddress, NOT_ON_MAP, OSM_TILE_URL, OSM_ATTRIBUTION } from '../../utils/geocode';
+import { geocodeAddress, NOT_ON_MAP } from '../../utils/geocode';
+import { createOsmMap } from '../../utils/osmMap';
 import { escapeHtml } from '../../utils/escapeHtml';
 import { Network } from 'lucide-react';
 
@@ -33,8 +33,7 @@ function MapEmbed({ lat, lng, address, zoom }: { lat: number | string; lng: numb
 
   useEffect(() => {
     if (!containerRef.current) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: false });
-    L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION }).addTo(map);
+    const map = createOsmMap(containerRef.current);
     L.circleMarker([latN, lngN], {
       radius: 9, color: '#fff', weight: 2, fillColor: '#3b82f6', fillOpacity: 0.9,
     }).bindPopup(`<b>${escapeHtml(address)}</b>`).addTo(map);
