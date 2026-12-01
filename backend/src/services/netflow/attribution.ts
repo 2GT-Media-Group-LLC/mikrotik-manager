@@ -50,6 +50,10 @@ export interface AttributionMaps {
   bootTimes: Array<{ bootMs: number; exporter: ExporterInfo }>;
   /** Devices with the session log turned on. */
   sessionDevices: Set<number>;
+  /** Managed devices' own addresses, per site (key: site id, 0 for none). */
+  deviceIpsBySite: Map<number, Set<string>>;
+  /** Managed devices' own addresses, fleet-wide. */
+  allDeviceIps: Set<string>;
 }
 
 const siteKey = (siteId: number | null): number => siteId ?? 0;
@@ -140,7 +144,7 @@ export function buildAttributionMaps(devices: DeviceRow[], clients: ClientRow[])
     const bootMs = d.boot_at ? new Date(d.boot_at).getTime() : NaN;
     if (Number.isFinite(bootMs)) bootTimes.push({ bootMs, exporter: { deviceId: d.id, deviceName: d.name, siteId: d.site_id } });
   }
-  return { exporterByIp, clientBySite, clientAnySite, soleSite, bootTimes, sessionDevices };
+  return { exporterByIp, clientBySite, clientAnySite, soleSite, bootTimes, sessionDevices, deviceIpsBySite, allDeviceIps };
 }
 
 /**
@@ -189,6 +193,15 @@ export function matchClient(maps: AttributionMaps, exporter: ExporterInfo | null
   const any = maps.clientAnySite.get(ip);
   if (any && any !== AMBIGUOUS) return { mac: any.mac, siteId: any.siteId };
   return { siteId: maps.soleSite };
+}
+
+/**
+ * Whether `ip` is one of a managed device's own addresses: in the exporter's
+ * site, or anywhere in the fleet when the exporter couldn't be identified.
+ */
+export function isDeviceAddress(maps: AttributionMaps, exporter: ExporterInfo | null, ip: string): boolean {
+  if (exporter) return maps.deviceIpsBySite.get(siteKey(exporter.siteId))?.has(ip) ?? false;
+  return maps.allDeviceIps.has(ip);
 }
 
 /**

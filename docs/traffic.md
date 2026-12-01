@@ -70,6 +70,12 @@ the router, and are counted for the LAN client from the post-NAT destination, so
 default). Before 1.0.32 and 1.1.0-rc.4, a router whose WAN address is itself private (behind
 an ISP modem or CGNAT) had its downloads counted here instead (Discussion #486).
 
+Users of a VPN server on the router, and hosts at the far end of a tunnel, are counted here too:
+their addresses are private, but they aren't clients. A managed device's own traffic with the
+internet, such as the router's VPN and tunnel packets, isn't counted at all, since it isn't a
+client's. Before 1.1.4 and 1.2.0-beta.4 it was counted here when the router's WAN address was
+private, so a VPN user's traffic was counted twice (Discussion #486).
+
 Clicking an application in **Traffic by Application**, on the chart or its list, opens the
 clients behind it over the same range: each one's download, upload and share of that
 application's traffic, busiest first, up to 50 (from [@azizfayziev](https://github.com/azizfayziev)'s

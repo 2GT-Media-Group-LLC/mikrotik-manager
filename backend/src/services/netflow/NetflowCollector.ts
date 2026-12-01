@@ -19,7 +19,7 @@ import { SessionTracker } from './sessions';
 import { writeSessions } from './sessionStore';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import {
-  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isLocalAddress, matchClient,
+  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isDeviceAddress, isLocalAddress, matchClient,
   type AttributionMaps, type ClientRow, type DeviceRow, type ExporterInfo,
   canonicalIp,
 } from './attribution';
@@ -443,6 +443,11 @@ export class NetflowCollector {
   //  - a local/private endpoint we can't map to a client → "unknown" bucket
   //  - neither endpoint local (e.g. post-NAT duplicate record where the
   //    source is the router's WAN address) → dropped
+  //  - a managed device's own address and a remote one → dropped too: the
+  //    router's own traffic (its VPN server, tunnels), not a client's. With a
+  //    public WAN address that was already the rule above; behind an ISP modem
+  //    the WAN address is private, looked local, and the router's VPN and
+  //    tunnel packets were counted again in "unknown" (Discussion #486)
   private attribute(
     exporterId: number,
     exporter: ExporterInfo | null,
@@ -461,6 +466,9 @@ export class NetflowCollector {
     const dstMac = dst.mac;
     const srcLocal = srcMac !== undefined || isLocalAddress(srcAddr);
     const dstLocal = dstMac !== undefined || isLocalAddress(dstAddr);
+    const srcDevice = srcMac === undefined && isDeviceAddress(this.maps, exporter, srcAddr);
+    const dstDevice = dstMac === undefined && isDeviceAddress(this.maps, exporter, dstAddr);
+    if ((srcDevice && !dstLocal) || (dstDevice && !srcLocal)) return;
 
     const add = (side: { mac?: string; siteId: number | null }, direction: Direction, app: string) => {
       this.aggregator.add({ exporterId, siteId: side.siteId, clientKey: side.mac || CLIENT_UNKNOWN, direction, app, bytes, packets });
