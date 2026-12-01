@@ -7,7 +7,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, Wifi, Network, Router, Layers, Activity,
-  Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box,
+  Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box, Pin,
 } from 'lucide-react';
 import { useCanWrite } from '../hooks/useCanWrite';
 import {
@@ -16,7 +16,11 @@ import {
 } from 'recharts';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
 import RoamingTimeline from '../components/clients/RoamingTimeline';
-import { clientsApi, trafficApi, devicesApi } from '../services/api';
+import { clientsApi, trafficApi, devicesApi, networkServicesApi } from '../services/api';
+import DevicePicker from '../components/common/DevicePicker';
+import { apiErrorMessage } from '../utils/apiError';
+import type { Device } from '../types';
+import { limitDeviceFor } from '../utils/clientLimit';
 import FastTrackNote from '../components/common/FastTrackNote';
 import { CATEGORY_META, SELECTABLE_CATEGORIES } from '../utils/clientCategories';
 import type { ClientDetail } from '../services/api';
@@ -284,14 +288,42 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-// Quick per-client bandwidth cap: creates a RouterOS simple queue on the
-// client's device targeting its IP. Mirrors the Queues tab but one-click.
-function LimitBandwidth({ deviceId, ip, name }: { deviceId: number; ip: string; name: string }) {
+// Quick per-client bandwidth cap: a RouterOS simple queue for the client's
+// address on the router it goes through. Mirrors the Queues tab but one-click.
+function LimitBandwidth({ client, ip, name }: { client: ClientDetail; ip: string; name: string }) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState('10M');
   const [down, setDown] = useState('50M');
   const [status, setStatus] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [error, setError] = useState('');
+  const [picked, setPicked] = useState<number | null>(null);
+  const qc = useQueryClient();
+
+  const { data: allDevices = [] } = useQuery({
+    queryKey: ['devices'], queryFn: () => devicesApi.list().then((r) => r.data), staleTime: 60_000, enabled: open,
+  });
+  const devices = allDevices as Device[];
+  const site = devices.find((d) => d.id === client.device_id)?.site_id ?? null;
+  // Routers first; the client's own site's devices only.
+  const choices = devices.filter((d) => d.site_id === site && d.status === 'online')
+    .sort((a, b) => Number(b.device_type === 'router') - Number(a.device_type === 'router') || a.name.localeCompare(b.name));
+  const deviceId = picked ?? limitDeviceFor(client, devices) ?? client.device_id;
+  const device = devices.find((d) => d.id === deviceId);
+  const onRouter = device?.device_type === 'router';
+
+  // A dynamic lease moves: the queue keeps the address, not the client.
+  const { data: leases } = useQuery({
+    queryKey: ['ns-leases', deviceId, 'ipv4'],
+    queryFn: () => networkServicesApi.getLeases(deviceId, 'ipv4').then((r) => r.data),
+    enabled: open && onRouter,
+    staleTime: 30_000,
+  });
+  const lease = leases?.find((l) => l['address'] === ip || l['active-address'] === ip);
+  const dynamicLease = lease && lease['dynamic'] === 'true' ? lease : null;
+  const makeStatic = useMutation({
+    mutationFn: () => networkServicesApi.makeLeaseStatic(deviceId, dynamicLease!['.id'], 'ipv4'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ns-leases', deviceId, 'ipv4'] }),
+  });
 
   const apply = async () => {
     setStatus('saving'); setError('');
@@ -321,6 +353,29 @@ function LimitBandwidth({ deviceId, ip, name }: { deviceId: number; ip: string; 
         </button>
       ) : (
         <div className="space-y-2 border border-emerald-200 dark:border-emerald-800 rounded-lg p-2.5">
+          <label className="block text-[10px] text-gray-500 dark:text-slate-400">On
+            <DevicePicker className="mt-0.5 py-1 text-xs" devices={choices} value={deviceId} aria-label="Device for the limit"
+              describe={(d) => (d.device_type === 'router' ? null : d.device_type ?? null)}
+              onChange={(id) => { if (id != null) setPicked(id); }} />
+          </label>
+          {device && !onRouter && (
+            <p className="text-[10px] text-amber-700 dark:text-amber-400">
+              This is {device.device_type === 'wireless_ap' ? 'an access point' : device.device_type === 'switch' ? 'a switch' : 'not a router'}.
+              Traffic it bridges, or switches in hardware, never reaches its queues, so a limit here usually does nothing.
+              Put it on the router the client goes through.
+            </p>
+          )}
+          {dynamicLease && (
+            <p className="text-[10px] text-amber-700 dark:text-amber-400">
+              <span className="font-mono">{ip}</span> is a dynamic DHCP lease. If the client gets a different address, the limit
+              stays on this one.{' '}
+              <button type="button" onClick={() => makeStatic.mutate()} disabled={makeStatic.isPending}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50">
+                <Pin className="w-3 h-3" />{makeStatic.isPending ? 'Making static…' : 'Make static'}
+              </button>
+              {makeStatic.isError && <span className="ml-1 text-red-500">{apiErrorMessage(makeStatic.error)}</span>}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[10px] text-gray-500 dark:text-slate-400">Upload
               <input className="input font-mono mt-0.5 py-1 text-xs" value={up} onChange={e => setUp(e.target.value)} placeholder="10M" /></label>
@@ -336,7 +391,10 @@ function LimitBandwidth({ deviceId, ip, name }: { deviceId: number; ip: string; 
             </button>
             <button onClick={() => { setOpen(false); setStatus('idle'); setError(''); }} className="text-xs text-gray-500 hover:text-gray-700 dark:hover:text-slate-300">Cancel</button>
           </div>
-          <p className="text-[10px] text-gray-400 dark:text-slate-500">Creates a simple queue on the device for <span className="font-mono">{ip}</span>. Manage it later under the device&apos;s Bandwidth tab.</p>
+          <p className="text-[10px] text-gray-400 dark:text-slate-500">
+            Creates a simple queue on {device?.name ?? 'the device'} for <span className="font-mono">{ip}</span>. Manage it later under
+            that device&apos;s Bandwidth tab.
+          </p>
         </div>
       )}
     </div>
@@ -646,7 +704,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
 
       {/* Limit bandwidth — creates a simple queue on the client's device targeting its IP */}
       {canWrite && client.ip_address && client.device_id && (
-        <LimitBandwidth deviceId={client.device_id} ip={client.ip_address} name={client.custom_name || client.hostname || client.mac_address} />
+        <LimitBandwidth client={client} ip={client.ip_address} name={client.custom_name || client.hostname || client.mac_address} />
       )}
 
       {/* Notes */}

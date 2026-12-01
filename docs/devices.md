@@ -471,6 +471,14 @@ rule a queue only limits traffic that isn't FastTracked. When the device has one
 dialog says so (#280). To limit a target, exclude it from FastTrack (for example, an accept rule
 for it above the FastTrack rule) or turn FastTrack off.
 
+**Limit this client** puts the queue on the router the client goes through (the first router on
+its [connection path](clients.md#where-the-data-comes-from)), or failing that a router in its
+site, and you can pick another device. Before 1.2.0-beta.7 it went on the device the client is
+connected to, usually an access point or switch, where it limited nothing: traffic a bridge
+forwards, or a switch chip offloads, never reaches its queues. Picking a switch or access point
+still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
+form offers **Make static**, or the limit stays behind when the client gets another address.
+
 ## Device graphs
 
 The **Graphs** tab (#402) shows a device's history in sections, each with a one-line summary in its
