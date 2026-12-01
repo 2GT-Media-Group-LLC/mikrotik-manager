@@ -1424,7 +1424,12 @@ export default function DashboardPage() {
           : c.custom_name || c.hostname || c.vendor || undefined,
         total_bytes: c.total_bytes,
       }))
-    : counterTopClients;
+    // The devices' counters, when NetFlow has nothing: named the same way.
+    : counterTopClients.map((c) => ({
+        mac_address: c.mac_address,
+        hostname: c.custom_name || c.hostname || c.vendor || undefined,
+        total_bytes: c.total_bytes,
+      }));
 
   const { data: wirelessClientsData } = useQuery({
     queryKey: ['wireless-clients-active'],
