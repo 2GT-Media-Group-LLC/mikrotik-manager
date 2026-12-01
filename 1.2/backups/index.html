@@ -1048,6 +1048,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#downloading-a-configuration-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Downloading a configuration snapshot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deleting-and-the-one-thing-to-know-first" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1719,6 +1730,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#downloading-a-configuration-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Downloading a configuration snapshot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deleting-and-the-one-thing-to-know-first" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1890,6 +1912,12 @@ so additions read as additions.</p>
 headers instead. It is a device name and a timestamp — useful when you are looking at
 a specific file or quoting it to someone, less useful as a column competing for width
 with the device and date you actually filter on.</p>
+<h2 id="downloading-a-configuration-snapshot">Downloading a configuration snapshot<a class="headerlink" href="#downloading-a-configuration-snapshot" title="Permanent link">&para;</a></h2>
+<p>On a device's <strong>Config History</strong> tab, the download icon in a snapshot's <strong>Actions</strong> column saves
+that snapshot as an <code>.rsc</code> file, named by device, snapshot and the time it was taken, in UTC
+(<code>device-1-snapshot-2_20261201_073818Z.rsc</code>). A snapshot holding passwords and keys can only be
+downloaded by an admin, as on the Backups page. From
+<a href="https://github.com/hawkinslabdev">@hawkinslabdev</a> (#551).</p>
 <h2 id="deleting-and-the-one-thing-to-know-first">Deleting, and the one thing to know first<a class="headerlink" href="#deleting-and-the-one-thing-to-know-first" title="Permanent link">&para;</a></h2>
 <p>A backup and its Config History snapshot are <strong>one artifact</strong>. They are joined in the
 database with <code>ON DELETE CASCADE</code> precisely so they cannot drift apart — a snapshot

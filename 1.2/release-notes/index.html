@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.6
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1573,6 +1584,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.6
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1650,6 +1672,25 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta6">1.2.0-beta.6<a class="headerlink" href="#120-beta6" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Top bar: an account menu.</strong> Your username opens <strong>My Account</strong> (password and two-factor)
+  and <strong>Sign out</strong>, with the theme switch and Docs beside it, and the search box fits a narrow
+  phone. From <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/548">#548</a>).</li>
+<li><strong>Config History: download a snapshot</strong> as an <code>.rsc</code> file, from the icon in its row. A
+  snapshot holding passwords and keys is for admins only, as on the Backups page. From
+  <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/551">#551</a>).</li>
+<li><strong>Spanning Tree card: no warning for standalone bridges.</strong> A bridge alone in its tree with no
+  port leading to another managed device, such as a router-mode device's LAN with management
+  on a port outside the bridge, is listed under <strong>Standalone</strong> and no longer raises the
+  separate-trees or lowest-MAC warnings. Trees are counted per site, so two sites in view no
+  longer raise it either. Thanks to <a href="https://github.com/Chillwifi-dev">@Chillwifi-dev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507">Discussion #507</a>).</li>
+<li>Top Talkers without NetFlow, the WireGuard stale alert and the DHCP confirmations: the same
+  fixes as 1.1.6 below.</li>
+</ul>
 <h2 id="120-beta5">1.2.0-beta.5<a class="headerlink" href="#120-beta5" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Clients keep their names everywhere</strong>, the same fix as 1.1.5 below.</li>
@@ -1777,6 +1818,26 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="116">1.1.6<a class="headerlink" href="#116" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Top Talkers name clients without NetFlow too.</strong> With no NetFlow data, the Dashboard's Top
+  Talkers card uses the devices' own per-client counters, and that list sent no custom name or
+  vendor and only the hostname of the access point's row, which has none, so it showed MAC
+  addresses. It now names clients as the NetFlow list does: your custom name, then the DHCP
+  hostname from whichever device learned it, then the vendor. A client is listed once.</li>
+<li><strong>No more stale WireGuard alerts on working tunnels.</strong> The <strong>WireGuard peer stale</strong> alert
+  added the time since the last slow poll to the handshake's age, as if no handshake had
+  happened since. A working tunnel re-handshakes every two minutes, so with a threshold shorter
+  than the slow poll, healthy tunnels were reported stale between polls. It now goes by the
+  handshake's age when polled. Thanks to <a href="https://github.com/Chillwifi-dev">@Chillwifi-dev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507">Discussion #507</a>).</li>
+<li><strong>DHCP: deleting a lease or disabling a server asks first.</strong> Deleting a static lease (IPv4) or
+  binding (IPv6) now asks, naming the address and MAC or DUID, and so does disabling a DHCP
+  server, as deleting a server or pool already did. From
+  <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/552">#552</a>,
+  <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/556">#556</a>).</li>
+</ul>
 <h2 id="115">1.1.5<a class="headerlink" href="#115" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Clients keep their names everywhere.</strong> MTM keeps a client once for each device that sees it,
