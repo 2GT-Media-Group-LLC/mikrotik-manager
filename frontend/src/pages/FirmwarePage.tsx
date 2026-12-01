@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive,
+  ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { firmwareApi, commandTemplatesApi, type FirmwareDeviceRow } from '../services/api';
+import { firmwareApi, commandTemplatesApi, sitesApi, type FirmwareDeviceRow } from '../services/api';
 import UpdateChannelCard from '../components/firmware/UpdateChannelCard';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
@@ -15,7 +15,6 @@ import TagChips from '../components/devices/TagChips';
 import SelectVisibleDevicesButton from '../components/devices/SelectVisibleDevicesButton';
 import RolloutPanel from '../components/firmware/RolloutPanel';
 import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
-import { FilterBar, FilterSearch } from '../components/common/FilterBar';
 import { matchesDeviceQuery } from '../utils/devicePicker';
 
 type FirmwareFilterDevice = Pick<FirmwareDeviceRow,
@@ -91,8 +90,14 @@ export default function FirmwarePage() {
     queryFn: () => firmwareApi.listRollouts().then(r => r.data),
     refetchInterval: 15_000,
   });
+  const { data: sites = [] } = useQuery({
+    queryKey: ['sites'],
+    queryFn: () => sitesApi.list().then(r => r.data),
+    staleTime: 300_000,
+  });
 
   const devices = overview?.devices ?? [];
+  const siteName = useMemo(() => new Map(sites.map((site) => [site.id, site.name])), [sites]);
   // An update from MikroTik, or a newer version on the device's local mirror (#193).
   const hasUpdate = (d: (typeof devices)[number]) => d.firmware_update_available || !!d.mirror_update_available;
   // What a rollout can include: devices with a RouterOS update, or for a
@@ -113,6 +118,27 @@ export default function FirmwarePage() {
   const currentCount = devices.filter(isCurrent).length;
   const filterQuery = deviceFilter.trim().toLowerCase();
   const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter);
+  const tableGroups = useMemo(() => {
+    const bySite = new Map<number | null, typeof tableDevices>();
+    for (const device of tableDevices) {
+      const siteId = device.site_id ?? null;
+      const group = bySite.get(siteId);
+      if (group) group.push(device);
+      else bySite.set(siteId, [device]);
+    }
+    return [...bySite.entries()]
+      .map(([id, list]) => ({
+        id,
+        name: id == null ? 'No site' : siteName.get(id) ?? `Site ${id}`,
+        devices: list,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [tableDevices, siteName]);
+  const showSiteHeadings = tableGroups.length > 1;
+  const groupedTableDevices = tableGroups.flatMap((group) =>
+    group.devices.map((device, index) => ({ device, group, firstInGroup: index === 0 })),
+  );
+  const columnCount = canWrite ? 9 : 7;
   const visibleUpdatable = visibleUpdatableDevices(tableDevices, updatable);
   const activeRolloutId = viewRolloutId ?? overview?.runningRolloutId ?? overview?.latestRolloutId ?? null;
   const invalidate = () => {
@@ -308,9 +334,14 @@ export default function FirmwarePage() {
           )}
         </div>
         <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700">
-          <FilterBar>
-            <FilterSearch value={deviceFilter} onChange={setDeviceFilter} placeholder="Filter by device, model, version or tag…" />
-          </FilterBar>
+          <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+            <div className="relative border-b border-gray-200 dark:border-slate-700">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input className="w-full bg-transparent pl-8 pr-3 py-1.5 text-xs outline-none"
+                placeholder="Filter by device, model, version or tag…" value={deviceFilter}
+                onChange={(e) => setDeviceFilter(e.target.value)} aria-label="Filter firmware devices" />
+            </div>
+          </div>
         </div>
         {isLoading ? (
           <div className="p-8 text-center text-sm text-gray-400"><RefreshCw className="w-4 h-4 animate-spin inline mr-2" />Loading…</div>
@@ -332,19 +363,19 @@ export default function FirmwarePage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700/50">
                 {tableDevices.length === 0 && (
-                  <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-gray-400 dark:text-slate-500">
+                  <tr><td colSpan={columnCount} className="px-4 py-6 text-center text-sm text-gray-400 dark:text-slate-500">
                     {filterQuery
                       ? 'No devices match this filter.'
                       : `All ${currentCount} device${currentCount === 1 ? ' is' : 's are'} up to date.`}
                   </td></tr>
                 )}
-                {tableDevices.map((d) => {
+                {groupedTableDevices.flatMap(({ device: d, group, firstInGroup }) => {
                   const isSel = selected.has(d.id);
                   const selectable = canWrite && updatable.includes(d);
                   // Zebra striping comes from index.css, as it does on /devices.
                   // This table hand-rolled its own and so looked subtly
                   // different from the main one (#152).
-                  return (
+                  const row = (
                     <tr key={d.id} className="transition-colors" style={isSel ? { background: 'var(--accent-soft)' } : undefined}>
                       {canWrite && (
                         <td className="px-4 py-2.5">
@@ -405,6 +436,15 @@ export default function FirmwarePage() {
                       )}
                     </tr>
                   );
+                  if (!showSiteHeadings || !firstInGroup) return [row];
+                  return [
+                    <tr key={`site-${group.id ?? 'none'}`} className="bg-gray-50 dark:bg-slate-800/60">
+                      <td colSpan={columnCount} className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                        {group.name}
+                      </td>
+                    </tr>,
+                    row,
+                  ];
                 })}
               </tbody>
             </table>

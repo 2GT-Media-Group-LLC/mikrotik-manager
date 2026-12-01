@@ -53,7 +53,7 @@ router.use(resourceSiteAccess(async (req) => {
 router.get('/overview', async (req, res) => {
   const siteFilter = siteScopeDevices(activeSite(req));
   const [devices, latestRollout] = await Promise.all([
-    query(`SELECT id, name, device_type, status, model, ros_version, latest_ros_version,
+    query(`SELECT id, name, site_id, device_type, status, model, ros_version, latest_ros_version,
                   firmware_update_available, firmware_version, upgrade_firmware_version,
                   routerboard_upgrade_available, update_channel, reported_update_channel,
                   architecture, installed_packages
@@ -93,7 +93,7 @@ router.get('/overview', async (req, res) => {
     mirrorFiles.set(id, await query<{ version: string; filename: string }>(
       `SELECT version, filename FROM firmware_mirror_files WHERE mirror_id = $1`, [id]).catch(() => []));
   }
-  type OverviewDevice = { id: number; ros_version: string | null; architecture: string | null; installed_packages: string[] | null };
+  type OverviewDevice = { id: number; site_id: number | null; ros_version: string | null; architecture: string | null; installed_packages: string[] | null };
   const rows = (devices as OverviewDevice[]).map((d) => {
     const c = clientById.get(d.id);
     const mirrorVersion = c && c.status === 'ok'
