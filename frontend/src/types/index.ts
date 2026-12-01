@@ -647,6 +647,7 @@ export interface ConfigSnapshotMeta {
   change_summary: string | null;
   backup_id: number | null;
   has_backup: boolean;
+  contains_secrets?: boolean | null;
   collected_at: string;
 }
 

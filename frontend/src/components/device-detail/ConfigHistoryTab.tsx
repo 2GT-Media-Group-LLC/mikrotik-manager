@@ -2,10 +2,11 @@ import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  History, Camera, RotateCcw, Trash2, AlertCircle, CheckCircle, Loader2, GitCompare,
+  History, Camera, RotateCcw, Trash2, AlertCircle, CheckCircle, Loader2, GitCompare, Download,
 } from 'lucide-react';
-import { configHistoryApi } from '../../services/api';
+import { backupsApi, configHistoryApi } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
+import { useAuthStore } from '../../store/authStore';
 import { lineDiff } from '../../utils/lineDiff';
 import clsx from 'clsx';
 
@@ -17,6 +18,7 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
   const { formatDateTime } = useDateTimeFormat();
   const queryClient = useQueryClient();
   const canWrite = useCanWrite();
+  const isAdmin = useAuthStore((st) => st.user?.role === 'admin');
 
   const [fromId, setFromId] = useState<number | null>(null);
   const [toId, setToId] = useState<number | null>(null);
@@ -84,6 +86,17 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
       fail(err, 'Delete failed');
     },
   });
+
+  const downloadSnapshot = async (id: number, backupId: number, collectedAt: string) => {
+    const capturedAt = new Date(collectedAt).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '_');
+    const response = await backupsApi.download(backupId);
+    const url = URL.createObjectURL(response.data as Blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `device-${deviceId}-snapshot-${id}_${capturedAt}Z.rsc`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
 
   const diffRows = diff ? lineDiff(diff.from.text, diff.to.text) : [];
   const addCount = diffRows.filter((r) => r.type === 'add').length;
@@ -175,6 +188,17 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-1">
+                      {s.has_backup && s.backup_id !== null && (
+                        <button
+                          onClick={() => void downloadSnapshot(s.id, s.backup_id!, s.collected_at)}
+                          disabled={s.contains_secrets === true && !isAdmin}
+                          aria-label="Download this snapshot"
+                          title={s.contains_secrets === true && !isAdmin ? 'Contains passwords and keys: admins only' : 'Download this snapshot'}
+                          className="p-1.5 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-40 disabled:hover:text-gray-400 disabled:hover:bg-transparent"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {canWrite && (rollbackConfirm === s.id ? (
                         <span className="flex items-center gap-1 text-xs">
                           <button
