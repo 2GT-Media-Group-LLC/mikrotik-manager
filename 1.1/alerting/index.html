@@ -1907,7 +1907,7 @@ cooldown that prevents a flapping device from flooding your channels.</p>
 </tr>
 <tr>
 <td><code>wireguard_stale</code></td>
-<td>A WireGuard peer's last handshake is older than the threshold, in minutes (default 15; off by default). WireGuard re-handshakes about every two minutes while traffic flows, so a much older handshake means the tunnel is down. Peers that have never connected, disabled peers and peers on a disabled interface are left out. Handshakes are read with the slow poll and checked every 5 minutes; the cooldown applies to each peer separately</td>
+<td>A WireGuard peer's last handshake is older than the threshold, in minutes (default 15; off by default). WireGuard re-handshakes about every two minutes while traffic flows, so a much older handshake means the tunnel is down. Peers that have never connected, disabled peers and peers on a disabled interface are left out. Handshakes are read with the slow poll and checked every 5 minutes, so a tunnel that goes down is noticed at the next slow poll at the latest; the cooldown applies to each peer separately. Before 1.1.6 and 1.2.0-beta.6 the time since that poll counted too, so with a threshold shorter than the slow poll a working tunnel was reported stale (Discussion #507)</td>
 </tr>
 <tr>
 <td><code>routing_peer_down</code></td>
