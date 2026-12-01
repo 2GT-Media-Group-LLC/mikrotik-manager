@@ -37,7 +37,11 @@ export default function DevicePicker({
   }, search), [search, siteName]);
 
   const groups = useMemo(() => {
-    const shown = devices.filter(matches);
+    const shown = devices.filter((d) => matchesDeviceQuery({
+      ...d,
+      site_name: d.site_id == null ? null : siteName.get(d.site_id),
+      search_terms: d.tags?.map((t) => t.name),
+    }, search));
     const bySite = new Map<number | null, Device[]>();
     for (const d of shown) {
       const key = d.site_id ?? null;
