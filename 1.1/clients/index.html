@@ -1765,6 +1765,11 @@ and hostname.</p>
 overridden per client, and an override persists across polls rather than being re-derived. Use
 <strong>custom name</strong> for the label you actually recognise the device by; the hostname it advertises
 is kept alongside.</p>
+<p>The custom name and category belong to the client, wherever it's seen: a switch or access point
+that sees it for the first time after you renamed it uses them too, and so does every list,
+Top Talkers included. Before 1.1.5 a device that first saw the client after the rename had no
+name for it, so some places showed the vendor instead; updating fills those in. Names stay
+within a site: a client seen in two sites can have a different name in each.</p>
 <h2 id="client-detail">Client detail<a class="headerlink" href="#client-detail" title="Permanent link">&para;</a></h2>
 <p>Selecting a client opens its own page:</p>
 <table>
