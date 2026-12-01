@@ -406,6 +406,7 @@ function ServerTable({ servers, protocol, canWrite, conflictDevices, onToggle, o
                           const names = shortList(conflictDevices.map(d => String(d.name)));
                           if (!confirm(`Active ${protocol.toUpperCase()} DHCP server(s) already running on: ${names}.\n\nEnabling another DHCP server on the same network may cause IP address conflicts. Continue?`)) return;
                         }
+                        if (!disabled && !confirm(`Disable DHCP server "${s['name']}"?`)) return;
                         onToggle(s['.id'], disabled);
                       }} title={disabled ? 'Enable' : 'Disable'}
                         className={clsx('p-1.5 rounded-lg transition-colors', disabled ? 'text-gray-400 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20' : 'text-green-600 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20')}>
@@ -504,10 +505,12 @@ function LeaseTable({ leases, canWrite, onDelete }: LeaseTableProps) {
         <tbody>
           {shown.map((l, i) => {
             const isStatic = l['dynamic'] !== 'true';
+            const clientId = l['mac-address'] || l['duid'] || '—';
+            const address = l['address'] || '—';
             return (
               <tr key={l['.id'] || i} className={clsx('border-b border-gray-100 dark:border-slate-800 transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/40', i % 2 === 0 ? 'bg-white dark:bg-transparent' : 'bg-gray-50 dark:bg-slate-800/40')}>
-                <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{l['mac-address'] || l['duid'] || '—'}</td>
-                <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{l['address'] || '—'}</td>
+                <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{clientId}</td>
+                <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{address}</td>
                 <td className="px-4 py-3 text-gray-600 dark:text-slate-300">{l['host-name'] || l['comment'] || '—'}</td>
                 <td className="px-4 py-3">
                   <span className={clsx('text-xs px-2 py-0.5 rounded-full font-medium', isStatic ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-500')}>
@@ -517,7 +520,11 @@ function LeaseTable({ leases, canWrite, onDelete }: LeaseTableProps) {
                 {canWrite && (
                   <td className="px-4 py-3 text-right">
                     {isStatic && (
-                      <button onClick={() => onDelete(l['.id'])}
+                      <button
+                        onClick={() => {
+                          if (confirm(`Delete DHCP lease ${address} (MAC / DUID: ${clientId})?`)) onDelete(l['.id']);
+                        }}
+                        aria-label="Delete DHCP lease"
                         className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
