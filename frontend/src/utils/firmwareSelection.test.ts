@@ -41,6 +41,20 @@ describe('firmware visible selection', () => {
     expect(visible.map(d => d.id)).toEqual([2]);
   });
 
+  it('searches bulk-command device fields and firmware-specific fields', () => {
+    const searchable = [{
+      ...devices[0],
+      ip_address: '192.0.2.10',
+      ros_identity: 'EdgeRouter',
+      device_type: 'router',
+      site_id: 7,
+    }];
+    const sites = new Map([[7, 'North']]);
+    for (const search of ['192.0.2.10', 'EdgeRouter', 'router', 'North', '7.18', 'canary']) {
+      expect(filterFirmwareDevices(searchable, true, () => false, search, sites)).toHaveLength(1);
+    }
+  });
+
   it('selects and deselects a site as a rollout wave without changing other selections', () => {
     const existing = new Map([[1, 1], [3, 2]]);
     expect([...setFirmwareSiteSelection(existing, [2, 3], true)]).toEqual([[1, 1], [3, 2], [2, 3]]);

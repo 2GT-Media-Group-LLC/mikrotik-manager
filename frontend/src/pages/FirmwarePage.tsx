@@ -18,8 +18,10 @@ import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
 import { matchesDeviceQuery } from '../utils/devicePicker';
 
 type FirmwareFilterDevice = Pick<FirmwareDeviceRow,
-  'id' | 'name' | 'site_id' | 'model' | 'ros_version' | 'latest_ros_version' | 'mirror_version'
-  | 'firmware_version' | 'upgrade_firmware_version'> & { tags?: { name: string }[] };
+  'id' | 'name' | 'model' | 'ros_version' | 'latest_ros_version' | 'mirror_version'
+  | 'firmware_version' | 'upgrade_firmware_version'>
+  & Partial<Pick<FirmwareDeviceRow, 'site_id' | 'ip_address' | 'ros_identity' | 'device_type'>>
+  & { tags?: { name: string }[] };
 
 export function filterFirmwareDevices<T extends FirmwareFilterDevice>(
   devices: T[], showCurrent: boolean, isCurrent: (device: T) => boolean, search: string,
@@ -28,8 +30,11 @@ export function filterFirmwareDevices<T extends FirmwareFilterDevice>(
   return devices.filter(d => (showCurrent || !isCurrent(d)) && matchesDeviceQuery({
     id: d.id,
     name: d.name,
+    ip_address: d.ip_address,
     site_name: d.site_id == null ? null : siteNames.get(d.site_id),
     model: d.model,
+    ros_identity: d.ros_identity,
+    device_type: d.device_type,
     search_terms: [
       d.ros_version, d.latest_ros_version, d.mirror_version, d.firmware_version,
       d.upgrade_firmware_version, ...(d.tags ?? []).map(t => t.name),

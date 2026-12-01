@@ -53,7 +53,7 @@ router.use(resourceSiteAccess(async (req) => {
 router.get('/overview', async (req, res) => {
   const siteFilter = siteScopeDevices(activeSite(req));
   const [devices, latestRollout] = await Promise.all([
-    query(`SELECT id, name, site_id, device_type, status, model, ros_version, latest_ros_version,
+    query(`SELECT id, name, site_id, ip_address, ros_identity, device_type, status, model, ros_version, latest_ros_version,
                   firmware_update_available, firmware_version, upgrade_firmware_version,
                   routerboard_upgrade_available, update_channel, reported_update_channel,
                   architecture, installed_packages
