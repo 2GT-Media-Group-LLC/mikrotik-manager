@@ -1957,6 +1957,12 @@ a stopping point before a bad build reaches everything.</p>
 <p><strong>Fleet Versions</strong> lists each device's RouterOS, the latest on its channel, and RouterBOOT.
 Devices with nothing to install are hidden by default; <strong>Show up-to-date (N)</strong> brings them
 back, and the choice is remembered.</p>
+<p>The filter narrows the table by name, address, site, model, identity, type, version or tag
+(#523); every word typed has to match, in any order. <strong>Select all updatable</strong> replaces the
+selection with the online, updatable devices the table shows, for the chosen upgrade kind: the
+first is assigned to wave 1 and the rest to wave 2. With devices in more than one site, the table
+is grouped by site, and a site's checkbox adds its updatable devices shown as the next wave.
+Devices stay selected when the filter hides them, and a line under the filter says how many.</p>
 <p>The page shows the running or latest rollout and the five before it. <strong>All upgrade history</strong>
 opens every rollout, newest first, 25 to a page; click one to see its devices and steps.</p>
 <p>A single device's RouterOS and RouterBOOT check and install are on that device's <strong>Firmware</strong> tab, which
@@ -2160,8 +2166,10 @@ installed. Coming back on the old version, on some other version, or with a vers
 can't be read is a failure. RouterBOOT is checked against its target version the same way.</p>
 <h3 id="waves-from-tags">Waves from tags<a class="headerlink" href="#waves-from-tags" title="Permanent link">&para;</a></h3>
 <p><a href="../devices/">Tags</a> are how devices are grouped. Next to <strong>Select all updatable</strong> there is a
-chip for each tag in use. Clicking one adds that tag's updatable devices as the next wave. A
-typical rollout is one canary device in wave 1, then <code>lab</code>, then <code>branch</code>, then <code>core</code>.</p>
+chip for each tag in use. Clicking one adds that tag's updatable devices the table shows as the
+next wave; devices the filter hides are left out, so filtering to one site and clicking a tag
+never reaches devices you can't see. A typical rollout is one canary device in wave 1, then
+<code>lab</code>, then <code>branch</code>, then <code>core</code>.</p>
 <h2 id="update-channels">Update channels<a class="headerlink" href="#update-channels" title="Permanent link">&para;</a></h2>
 <p>RouterOS checks for updates on a channel: <code>stable</code>, <code>long-term</code>, <code>testing</code> or <code>development</code>.
 The <strong>Update Channel</strong> card sets it.</p>

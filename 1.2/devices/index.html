@@ -3243,7 +3243,7 @@ its memory at the Memory graph; the name opens the device.</p>
 </tr>
 <tr>
 <td><strong>Interfaces</strong></td>
-<td>The four busiest ports and bonds in the range (or the ones you pick, up to eight), in and out on one chart each, their utilisation of the link speed, and packets per second. The same traffic isn't picked twice: a bond is picked rather than its members, a PPPoE client rather than the port under it, and VLAN and VRRP interfaces are left out (their traffic is counted on the port or bond they ride on). A bond's speed is its running members' together and a PPPoE client's is its port's; an interface whose speed isn't known is named under the utilisation chart. The picker lists ports in number order (ether1, ether2 … ether48, then SFP and QSFP ports, bonds and VLANs)</td>
+<td>The four busiest ports and bonds in the range (or the ones you pick, up to eight), in and out on one chart each, their utilisation of the link speed, and packets per second. The same traffic isn't picked twice: a bond is picked rather than its members, a PPPoE client rather than the port under it, and VLAN, VRRP and PPP server session interfaces are left out (their traffic is counted on the port or bond they ride on). A bond's speed is its running members' together and a PPPoE client's is its port's; an interface whose speed isn't known is named under the utilisation chart. The picker lists ports in number order (ether1, ether2 … ether48, then SFP and QSFP ports, bonds and VLANs). The interfaces a PPP server adds for each connected client (<code>&lt;pppoe-user&gt;</code> and the like, for PPPoE, L2TP, SSTP, OpenVPN and PPTP) aren't listed, since a concentrator can have thousands: <strong>Show PPP sessions (N)</strong> lists them, with a filter, 200 at a time, and is remembered in your browser (#545)</td>
 </tr>
 <tr>
 <td><strong>Temperature</strong></td>
@@ -3546,6 +3546,8 @@ models) or <code>2 4 6</code>, for models whose front panel has the even ports o
 when the Ethernet ports sit in two rows, and is remembered per model in your browser. A choice you make there overrides the model's built-in Ethernet layout.</p>
 <p>Selecting a port shows its throughput for the chosen range, in bytes per second (<strong>B/s</strong>) or bits
 per second (<strong>bps</strong>, as WinBox and link speeds show); your choice is remembered in this browser.
+Until you choose, it follows <strong>Settings → Appearance → Traffic graphs</strong>: bps with <strong>Rate</strong>, B/s
+with <strong>Volume</strong>.
 Under it, <strong>Errors &amp; drops</strong> shows how
 many receive and transmit errors, drops and transmit-queue drops the port had in that range, with
 a small chart of them when there were any, or "0 errors · 0 drops in this range" when there were
