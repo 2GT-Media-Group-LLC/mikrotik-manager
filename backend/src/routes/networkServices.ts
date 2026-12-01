@@ -335,6 +335,19 @@ router.delete('/dhcp/static-lease/:id', requireWrite, async (req, res) => {
   });
 });
 
+// POST /api/network-services/dhcp/lease/:id/make-static?deviceId=X&protocol=X —
+// a dynamic lease made static, keeping its address, as WinBox's Make Static (#555).
+router.post('/dhcp/lease/:id/make-static', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  const protocol = (req.query.protocol as string) || 'ipv4';
+  if (protocol !== 'ipv4' && protocol !== 'ipv6') return res.status(400).json({ error: 'protocol must be ipv4 or ipv6' });
+  if (!/^\*[0-9A-Fa-f]+$/.test(req.params.id)) return res.status(400).json({ error: 'Not a lease id' });
+  await withDevice(deviceId, res, async (collector) => {
+    await collector.makeDhcpLeaseStatic(req.params.id, protocol);
+    res.json({ success: true });
+  });
+});
+
 // ─── DNS ──────────────────────────────────────────────────────────────────────
 
 // GET /api/network-services/dns?deviceId=X

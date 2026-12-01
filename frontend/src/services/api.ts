@@ -2623,6 +2623,9 @@ export const networkServicesApi = {
     api.post('/network-services/dhcp/static-lease', body, { params: { deviceId } }),
   deleteStaticLease: (deviceId: number, id: string, protocol: 'ipv4' | 'ipv6') =>
     api.delete(`/network-services/dhcp/static-lease/${encodeURIComponent(id)}`, { params: { deviceId, protocol } }),
+  /** A dynamic lease made static, keeping its address (#555). */
+  makeLeaseStatic: (deviceId: number, id: string, protocol: 'ipv4' | 'ipv6') =>
+    api.post(`/network-services/dhcp/lease/${encodeURIComponent(id)}/make-static`, {}, { params: { deviceId, protocol } }),
 
   // ── DNS ───────────────────────────────────────────────────────────────────
   getDns: (deviceId: number) =>
@@ -3322,7 +3325,7 @@ export interface ClientAddressListView {
   member: { list: string; id: string; dynamic: boolean; disabled: boolean; comment: string | null; timeout: string | null }[];
   /** Lists a firewall rule matches on. */
   referenced: string[];
-  lease: { static: boolean; host: string | null } | null;
+  lease: { static: boolean; host: string | null; id?: string | null } | null;
 }
 
 /** L3 hardware offloading on a device's switch chip (#254). */

@@ -3,7 +3,7 @@ import ReviewChangesButton from '../components/common/ReviewChangesButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Server, RefreshCw, AlertTriangle, Power, Plus, Pencil, Trash2,
-  X, Check,
+  X, Check, Pin,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { networkServicesApi, devicesApi } from '../services/api';
@@ -480,11 +480,15 @@ interface LeaseTableProps {
   leases: NS[];
   canWrite: boolean;
   onDelete: (id: string) => void;
+  /** Make a dynamic lease static, keeping its address (#555). */
+  onMakeStatic?: (id: string) => void;
+  /** The lease being made static, while it is. */
+  makingStatic?: string | null;
 }
 
 const LEASE_PREVIEW = 100;
 
-function LeaseTable({ leases, canWrite, onDelete }: LeaseTableProps) {
+function LeaseTable({ leases, canWrite, onDelete, onMakeStatic, makingStatic }: LeaseTableProps) {
   // A busy server can hold thousands of leases: the first 100 show, the rest on
   // request, now that the card is always open (#211).
   const [showAll, setShowAll] = useState(false);
@@ -519,6 +523,15 @@ function LeaseTable({ leases, canWrite, onDelete }: LeaseTableProps) {
                 </td>
                 {canWrite && (
                   <td className="px-4 py-3 text-right">
+                    {!isStatic && onMakeStatic && (
+                      <button
+                        onClick={() => onMakeStatic(l['.id'])}
+                        disabled={makingStatic === l['.id']}
+                        title="Make this lease static, keeping its address"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-gray-500 dark:text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-50">
+                        <Pin className={clsx('w-3.5 h-3.5', makingStatic === l['.id'] && 'animate-pulse')} />Make static
+                      </button>
+                    )}
                     {isStatic && (
                       <button
                         onClick={() => {
@@ -558,6 +571,8 @@ export default function NetworkServicesDHCPPage() {
   const [serverForm, setServerForm] = useState<{ protocol: 'ipv4' | 'ipv6'; existing?: NS } | null>(null);
   const [poolForm, setPoolForm] = useState<'ipv4' | 'ipv6' | null>(null);
   const [leaseForm, setLeaseForm] = useState<'ipv4' | 'ipv6' | null>(null);
+  // Dynamic IPv4 leases are on Clients (#229), and here on request, to make one static (#555).
+  const [showDynamicV4, setShowDynamicV4] = useState(false);
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
@@ -610,6 +625,13 @@ export default function NetworkServicesDHCPPage() {
       networkServicesApi.deleteStaticLease(deviceId, id, protocol),
     onSuccess: (_d, vars) => qc.invalidateQueries({ queryKey: ['ns-leases', deviceId, vars.protocol] }),
   });
+
+  const makeStatic = useMutation({
+    mutationFn: ({ id, protocol }: { id: string; protocol: 'ipv4' | 'ipv6' }) =>
+      networkServicesApi.makeLeaseStatic(deviceId, id, protocol),
+    onSuccess: (_d, vars) => qc.invalidateQueries({ queryKey: ['ns-leases', deviceId, vars.protocol] }),
+  });
+  const makingStatic = makeStatic.isPending ? makeStatic.variables?.id ?? null : null;
 
   // Cross-device conflict detection
   const { data: overview = [] } = useQuery({
@@ -730,12 +752,21 @@ export default function NetworkServicesDHCPPage() {
 
           {/* IPv4 static leases only: dynamic ones are on Clients, with far more
               about each client (#229). Reservations are still managed here. */}
-          <Section color="text-sky-500" title="IPv4 Static Leases" count={staticV4.length}
+          <Section color="text-sky-500" title={showDynamicV4 ? 'IPv4 Leases' : 'IPv4 Static Leases'} count={showDynamicV4 ? leasesV4.length : staticV4.length}
             action={canWrite ? <button onClick={() => setLeaseForm('ipv4')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button> : undefined}>
-            <LeaseTable leases={staticV4} canWrite={canWrite}
-              onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })} />
+            <LeaseTable leases={showDynamicV4 ? leasesV4 : staticV4} canWrite={canWrite}
+              onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })}
+              onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv4' })} makingStatic={makingStatic} />
             <div className="px-5 py-2.5 border-t border-gray-100 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
-              Dynamic leases ({leasesV4.length - staticV4.length}) are on <Link to="/clients" className="text-blue-600 dark:text-blue-400 hover:underline">Clients</Link>.
+              {leasesV4.length > staticV4.length ? (
+                <>
+                  <button onClick={() => setShowDynamicV4((v) => !v)} className="text-blue-600 dark:text-blue-400 hover:underline">
+                    {showDynamicV4 ? 'Hide' : 'Show'} dynamic leases ({leasesV4.length - staticV4.length})
+                  </button>
+                  {' '}to make one static. They&apos;re also on <Link to="/clients" className="text-blue-600 dark:text-blue-400 hover:underline">Clients</Link>, with far more about each client.
+                </>
+              ) : 'No dynamic leases.'}
+              {makeStatic.isError && <span className="ml-2 text-red-500">{apiErrorMessage(makeStatic.error)}</span>}
             </div>
           </Section>
 
@@ -760,7 +791,8 @@ export default function NetworkServicesDHCPPage() {
           <Section color="text-purple-500" title="IPv6 Bindings" count={leasesV6.length}
             action={canWrite ? <button onClick={() => setLeaseForm('ipv6')} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button> : undefined}>
             <LeaseTable leases={leasesV6} canWrite={canWrite}
-              onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })} />
+              onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })}
+              onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv6' })} makingStatic={makingStatic} />
           </Section>
         </>
       )}

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ListChecks, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { ListChecks, AlertTriangle, ShieldAlert, Pin } from 'lucide-react';
 import clsx from 'clsx';
 import FloatingWindow from '../common/FloatingWindow';
 import { LockoutVerdictDialog, lockoutVerdictOf, type LockoutVerdict } from '../ChangeGuardDialog';
-import { devicesApi, type ClientAddressListView } from '../../services/api';
+import { devicesApi, networkServicesApi, type ClientAddressListView } from '../../services/api';
 import type { Device } from '../../types';
 import DevicePicker from '../common/DevicePicker';
 
@@ -44,6 +44,20 @@ export default function ClientAddressLists({ address, clientName, defaultDeviceI
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<{ ok: boolean; text: string }[]>([]);
   const [lockout, setLockout] = useState<{ verdict: LockoutVerdict; retry: () => void } | null>(null);
+  const [staticBusy, setStaticBusy] = useState(false);
+  // The dynamic lease made static where it is, keeping its address (#555).
+  const makeStatic = async (dev: number, leaseId: string) => {
+    setStaticBusy(true);
+    try {
+      await networkServicesApi.makeLeaseStatic(dev, leaseId, 'ipv4');
+      setNotes((n) => [...n, { ok: true, text: `The lease for ${address} is static now.` }]);
+      await refetch();
+    } catch (e) {
+      setNotes((n) => [...n, { ok: false, text: `Couldn't make the lease static: ${errText(e)}` }]);
+    } finally {
+      setStaticBusy(false);
+    }
+  };
 
   const memberOf = (v: ClientAddressListView) => new Set(v.member.map((m) => m.list));
   const current = view ? (wanted ?? memberOf(view)) : new Set<string>();
@@ -139,7 +153,14 @@ export default function ClientAddressLists({ address, clientName, defaultDeviceI
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
             <span>
               This is a dynamic DHCP lease on {deviceName}. If the client gets a different address, these lists keep the old one
-              and whoever gets it next is treated the same. Make the lease static on the DHCP page to keep them together.
+              and whoever gets it next is treated the same. Make the lease static to keep them together.
+              {view.lease.id && deviceId !== null && (
+                <button type="button" disabled={staticBusy}
+                  onClick={() => void makeStatic(deviceId, view.lease!.id!)}
+                  className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50">
+                  <Pin className="w-3 h-3" />{staticBusy ? 'Making static…' : 'Make static'}
+                </button>
+              )}
             </span>
           </div>
         )}

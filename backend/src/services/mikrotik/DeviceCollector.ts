@@ -7197,6 +7197,12 @@ export class DeviceCollector {
     await this.client.execute(`${base}/remove`, { '.id': id });
   }
 
+  /** A dynamic lease (or IPv6 binding) made static, keeping its address: WinBox's Make Static (#555). */
+  async makeDhcpLeaseStatic(id: string, protocol: 'ipv4' | 'ipv6'): Promise<void> {
+    const base = protocol === 'ipv4' ? '/ip/dhcp-server/lease' : '/ipv6/dhcp-server/binding';
+    await this.client.execute(`${base}/make-static`, { '.id': id });
+  }
+
   // DNS ─────────────────────────────────────────────────────────────────────────
 
   async getDnsSettings(): Promise<Record<string, string>> {

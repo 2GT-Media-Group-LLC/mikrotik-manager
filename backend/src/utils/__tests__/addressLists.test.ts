@@ -12,7 +12,7 @@ describe('clientAddressListView (#145)', () => {
     { chain: 'input', 'src-address-list': '!mgmt', action: 'drop' },
     { chain: 'forward', 'dst-address-list': 'dmz', action: 'accept', disabled: 'true' },
   ];
-  const leases: Record<string, string>[] = [{ address: '192.168.1.50', dynamic: 'true', 'host-name': 'office-pc' }];
+  const leases: Record<string, string>[] = [{ '.id': '*1F', address: '192.168.1.50', dynamic: 'true', 'host-name': 'office-pc' }];
 
   it('lists every list, the client\'s entries, and which lists rules use', () => {
     const v = clientAddressListView(entries, rules, leases, '192.168.1.50');
@@ -23,11 +23,12 @@ describe('clientAddressListView (#145)', () => {
     ]);
     // A negated match counts; a disabled rule doesn't.
     expect(v.referenced).toEqual(['mgmt', 'wan2']);
-    expect(v.lease).toEqual({ static: false, host: 'office-pc' });
+    // With its id, so the window can make it static (#555).
+    expect(v.lease).toEqual({ static: false, host: 'office-pc', id: '*1F' });
   });
 
   it('reports a static lease, or none', () => {
-    expect(clientAddressListView(entries, rules, [{ address: '192.168.1.60', dynamic: 'false' }], '192.168.1.60').lease).toEqual({ static: true, host: null });
+    expect(clientAddressListView(entries, rules, [{ address: '192.168.1.60', dynamic: 'false' }], '192.168.1.60').lease).toEqual({ static: true, host: null, id: null });
     expect(clientAddressListView(entries, rules, [], '10.0.0.1').lease).toBeNull();
   });
 });

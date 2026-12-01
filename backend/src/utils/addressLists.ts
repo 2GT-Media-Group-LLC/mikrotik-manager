@@ -23,7 +23,7 @@ export interface ClientAddressListView {
   /** Lists some firewall rule matches on: changing those can affect access. */
   referenced: string[];
   /** The DHCP lease for the address on this router, when there is one. */
-  lease: { static: boolean; host: string | null } | null;
+  lease: { static: boolean; host: string | null; id: string | null } | null;
 }
 
 const isTrue = (v: string | undefined) => v === 'true' || v === 'yes';
@@ -50,6 +50,6 @@ export function clientAddressListView(entries: Row[], rules: Row[], leases: Row[
     lists,
     member,
     referenced: [...referenced].sort((a, b) => a.localeCompare(b)),
-    lease: lease ? { static: !isTrue(lease['dynamic']), host: lease['host-name'] || lease['comment'] || null } : null,
+    lease: lease ? { static: !isTrue(lease['dynamic']), host: lease['host-name'] || lease['comment'] || null, id: lease['.id'] ?? null } : null,
   };
 }

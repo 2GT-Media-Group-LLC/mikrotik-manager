@@ -165,7 +165,8 @@ table is one click away if you want it.
     - Lists a firewall rule matches on are marked *used by rules*. Every change runs through
       Change Guard, which asks before anything it predicts would lock the manager out.
     - If the address is a **dynamic** DHCP lease, a warning says so: the lists follow the
-      address, not the device. Make the lease static to keep them together.
+      address, not the device. **Make static** in the warning makes the lease a reservation
+      for that address, keeping them together (#555).
 - **Disconnect** (#338), on a wireless client's page or the Wi-Fi-off icon on its row, removes it
   from its access point's registration table, as **Remove** does in WinBox, so it reassociates,
   normally within seconds. It works with the Wi-Fi package, the legacy wireless driver and legacy

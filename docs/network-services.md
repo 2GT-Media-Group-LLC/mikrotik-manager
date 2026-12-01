@@ -22,8 +22,10 @@ Servers, address pools and leases, per device. A lease list shows the first 100;
 lists the rest.
 
 - **IPv4 Static Leases** lists a device's reservations: add one with **Static**, remove one with
-  its delete button. Dynamic leases are on the [Clients](clients.md) page, which knows far more
-  about each client.
+  its delete button (it asks first). Dynamic leases are on the [Clients](clients.md) page, which
+  knows far more about each client. **Show dynamic leases** under the list adds them here, each
+  with **Make static**, which turns it into a reservation for the address it has now, as
+  WinBox's Make Static does (#555). IPv6 bindings have it too.
 - **Pools** and **servers** can be created, edited and removed.
 - A static **IPv6 binding** is matched by the client's DUID, not its MAC address, and assigns
   a prefix. Before 0.24.51 the form asked for a MAC address, which RouterOS refused.
