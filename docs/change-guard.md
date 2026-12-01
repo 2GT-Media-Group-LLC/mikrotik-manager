@@ -153,7 +153,7 @@ be set through the API).
 | Setting | Default | Description |
 |---|---|---|
 | `change_guard_enabled` | `true` | Master switch. When off, routine guarded changes apply with no safety net, and changes that need protection (see below) are refused. |
-| `change_guard_mode` | `binary` | See below. |
+| Rollback mode (`change_guard_mode`) | `binary` | Select **Full restore (reboots)** or **Targeted, no reboot**. |
 | `change_guard_timeout_sec` | `120` | How long the device waits before rescuing itself. |
 
 **Choosing a mode:**
@@ -386,8 +386,7 @@ A scheduled, read-only audit for configurations RouterOS accepts without complai
 then quietly fails to honour. Each finding explains what it does to the network, how to
 fix it, how long it has been present, and links the relevant MikroTik documentation.
 
-Findings appear at the top of the device's **Config** tab and in the dashboard's *Things to
-handle*.
+Findings appear at the top of the device's **Config** tab and in the dashboard's **Needs attention** section.
 
 ### One-click fixes
 

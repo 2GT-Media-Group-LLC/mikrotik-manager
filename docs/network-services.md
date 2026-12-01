@@ -21,12 +21,10 @@ they could affect reachability.
 Servers, address pools and leases, per device. A lease list shows the first 100; **Show all**
 lists the rest.
 
-- **IPv4 Static Leases** lists a device's reservations: add one with **Static**, remove one with
-  its delete button. Dynamic leases are on the [Clients](clients.md) page, which knows far more
-  about each client.
+- Select **Add static lease** to reserve an IPv4 address. Use the delete button to remove a
+  reservation. Dynamic leases are available under [Clients](clients.md).
 - **Pools** and **servers** can be created, edited and removed.
-- A static **IPv6 binding** is matched by the client's DUID, not its MAC address, and assigns
-  a prefix. Before 0.24.51 the form asked for a MAC address, which RouterOS refused.
+- Select **Add static binding** to assign an IPv6 prefix to a client's DUID.
 
 A DHCP server bound to an interface that later changes VLAN is a common way to hand out
 addresses on the wrong segment; the lease list is the quickest way to notice.
@@ -113,9 +111,8 @@ admins see View; read-only accounts never receive private keys.
 **Network Services → Routing** lists every BGP peer and OSPF neighbour across the fleet, or the
 selected site (#279): the device, the peer's address, AS or router ID, whether it's up, how long
 for, and when it last changed. Down peers are listed first. They're read with each device's slow
-poll, so a change shows up within that interval. Configure BGP and OSPF on a device's **Routing**
-tab, and turn on the **Routing peer down** alert ([Alerting](alerting.md)) to be told when a
-session drops.
+poll. Configure BGP and OSPF on a device's **Routing** tab. Fleet admins can follow the
+**Routing peer down alert** link to enable notifications in [Alerting](alerting.md).
 
 - **BGP:** one row per configured connection (a `peer` on RouterOS 6). It's up when its session
   is established; a connection with no session is *idle*, one still trying is *connecting*, and a
@@ -219,8 +216,8 @@ It checks, worst first:
 | State or role changed in the last 24 hours (the first value the manager reads doesn't count) | warning |
 | Heartbeat timeouts in the last hour (critical over 30), host sync failures in the last hour, peer link down in the last 24 hours, from the devices' logs | warning |
 
-The **MLAG degraded** alert ([Alerting](alerting.md)) reports critical findings. It's on by
-default, and does nothing on a fleet without MLAG.
+The **MLAG degraded** alert reports critical findings. It is on by default and requires
+MLAG devices. Fleet admins can follow the **MLAG degraded alert** link to [Alerting](alerting.md).
 
 ## Netinstall
 
@@ -250,11 +247,10 @@ The page lists the devices in view in three groups:
 
 ### Entries
 
-An entry makes the server answer etherboot on one interface. **Every entry has to name the MAC
-address of the device it installs, or have Wait on**, so each install is started from this page.
-Without either, any device on that segment that etherboots would be reformatted, so the manager
-refuses to save or enable one, and flags one made outside it in red. A new entry has Wait on and
-FlashFig off.
+An entry configures Etherboot on one interface. Netinstall erases the target device's storage.
+Enter the target MAC address or enable **Wait for manual install**. The app rejects unsafe
+entries and marks existing unsafe entries in red. New entries default to **Wait for manual
+install** enabled and **Answer FlashFig** disabled.
 
 | Setting | What it does |
 |---|---|
@@ -263,9 +259,9 @@ FlashFig off.
 | RouterOS version | Empty installs the latest in the server's update channel |
 | Extra packages | Installed with RouterOS, which is always installed |
 | After installing | Reboot, shut down, or do nothing |
-| Keep the old configuration | Puts the device's configuration and users back after the install (files and containers aren't kept). Off with **Apply the default configuration** for a clean device |
+| Retain configuration and users | Restores configuration and user accounts. Netinstall removes files and containers. To start with defaults, turn this off and select **Apply the default configuration** |
 | Install each device only once | Ignore a device again after it's been installed, until the server restarts |
-| Wait | Hold each device that etherboots until its install is started here |
+| Wait for manual install | Requires someone to start the installation for each device that uses Etherboot |
 | Answer etherboot / FlashFig | What the entry responds to |
 
 Entries are written under [Change Guard](change-guard.md), and **Review changes** shows the
@@ -276,8 +272,8 @@ commands first. Script and mode files aren't offered yet.
 A device that etherboots to a server is listed under **Devices seen**, with its model,
 architecture and progress. The list refreshes every five seconds while it has devices in it.
 When the MAC address is one a managed device has, the device is named.
-**Reinstall…** starts the install. You can choose a version and packages, and it asks you to
-type the device's MAC address back first.
+Select **Reinstall…** to choose a version and packages. Type the target MAC address to confirm
+the reinstall.
 
 ### Cache
 

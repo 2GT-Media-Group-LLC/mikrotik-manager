@@ -157,7 +157,7 @@ Scoped to the selected site:
 - Wireless (APs, CAPsMAN, RF channels and signals)
 - Backups, Firmware, Bulk commands
 
-Also scoped: the Operations feed (Things to Handle, Recent Activity, capacity), Config
+Also scoped: the Operations feed (Needs attention, Recent Activity, capacity), Config
 Health findings, anomaly detection, the Connected Clients chart, and traffic analytics.
 
 Dismissing an insight hides it in the view it was dismissed in: one site, or all sites. A

@@ -264,10 +264,9 @@ still under an older key is re-encrypted with the current one.
 
 !!! danger "Changing `ENCRYPTION_KEY` without `ENCRYPTION_KEY_PREVIOUS`"
     Before 0.24.46 this silently made every stored credential unreadable. Now the manager
-    notices at startup: it shows **Encryption key missing** to admins, logs it, and refuses to
-    save new credentials, so nothing is written under the wrong key. Put the original key back
-    (in `ENCRYPTION_KEY`, or in `ENCRYPTION_KEY_PREVIOUS`) and restart, and everything reads
-    again. Don't re-enter device passwords first.
+    shows **Encryption key missing**, logs the error, and blocks credential changes.
+    Expand **Recover encryption key** for recovery steps. Restore the original key in
+    `ENCRYPTION_KEY` or `ENCRYPTION_KEY_PREVIOUS`. Restart before re-entering device passwords.
 
 The same happens if the key is lost with the `app_data` volume, for example after moving the
 manager to a new host with only a database dump: restore `secrets.json` and restart.

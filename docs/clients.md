@@ -151,15 +151,13 @@ table is one click away if you want it.
 
 ## Actions
 
-- **Address lists** (#145), on a client's page next to its IP address, or the list icon on its
-  row: the router's firewall address lists, ticked where the client's address is already a
-  member. Tick or untick, or type a new list name, then **Apply**. An address can be in several
-  lists at once.
-    - Entries a firewall rule added (dynamic) are shown but can't be changed here.
-    - Lists a firewall rule matches on are marked *used by rules*. Every change runs through
-      Change Guard, which asks before anything it predicts would lock the manager out.
-    - If the address is a **dynamic** DHCP lease, a warning says so: the lists follow the
-      address, not the device. Make the lease static to keep them together.
+- Open **Address lists** (#145) next to the client's IP address or from its row. Select or
+  clear list entries, or enter a new list name. Choose **Apply changes** to save or
+  **Discard changes** to reset the form.
+    - Entries added by firewall rules are read-only. Lists matched by firewall rules are
+      marked *used by rules*. [Change Guard](change-guard.md) checks each change for lockout risk.
+    - Address lists apply to any client using the IP. Use [**Add static lease**](network-services.md#dhcp)
+      to reserve a dynamic IPv4 address for the client.
 - **Disconnect** (#338), on a wireless client's page or the Wi-Fi-off icon on its row, removes it
   from its access point's registration table, as **Remove** does in WinBox, so it reassociates,
   normally within seconds. It works with the Wi-Fi package, the legacy wireless driver and legacy

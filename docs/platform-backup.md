@@ -52,9 +52,9 @@ Turn on **Back up automatically** and choose:
 
 - **How often**: daily, weekly (on a chosen day) or monthly (on a day from 1 to 28).
 - **Time**: in the app's time zone (Settings → General).
-- **What**: configuration, or configuration + database.
-- **Keep**: how many backups stay on this server. Older ones are deleted after each
-  backup. This counts manual and scheduled backups together.
+- **Backup contents** selects configuration or configuration plus the database.
+- **Local backup limit** counts manual and scheduled backups together. The server deletes the
+  oldest backups above the limit.
 - **Send to**: destinations to copy each backup to.
 - **Passphrase**: saved encrypted on the server so the schedule can run unattended.
 
@@ -71,7 +71,7 @@ small file to prove the settings work.
 | Type | Settings | Notes |
 |---|---|---|
 | **S3-compatible** | Endpoint, region, bucket, optional folder, access key, secret key | AWS S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO. Turn on **path-style addressing** for MinIO and most self-hosted storage |
-| **SFTP** | Host, port, username, folder, password or private key | The server's host key is saved the first time it connects, and uploads are refused if it changes. If the server really changed, edit the destination, click **Forget it** next to the saved key, and test again |
+| **SFTP** | Host, port, username, folder, password or private key | The first connection saves the server's host key. A different key blocks uploads. Verify the replacement server, edit the destination, select **clear the saved key**, and test again |
 | **Email** | An email alert channel to send with, and recipients | Uses that channel's SMTP server, with TLS certificates checked. Backups over 20 MB are refused, so use email for configuration backups and S3 or SFTP for the database |
 
 For S3, the access key needs permission to put, list and delete objects in the bucket.

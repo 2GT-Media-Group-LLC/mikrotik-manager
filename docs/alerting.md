@@ -20,7 +20,7 @@ cooldown that prevents a flapping device from flooding your channels.
 | `cve_active` | A RouterOS version the fleet runs is affected by a CVE that's known to be exploited, or rated critical or high (from the [vulnerability list](security.md)). Off by default. Checked after the daily list refresh and as soon as the rule is turned on; each CVE and version is announced once. Uncertain matches don't alert |
 | `log_error` / `log_warning` | An error or warning line newly read from the device's own log, from the last 15 minutes (one alert per poll for each; an older backlog read from a newly added device doesn't alert). Clock adjustments (`ntp change time`, `cloud change time`) are stored as info, not errors, and hidden on the Events page unless **Clock changes** is ticked |
 | `device_discovered` | An unmanaged neighbour appeared via LLDP/CDP/MNDP. Each neighbour is reported once per site, known by its MAC (else its address); neighbours already heard when you update to 1.1.1 aren't reported |
-| `config_drift` | The device's configuration changed (off by default). The alert carries what changed, as a diff with three lines around each change (#406), cut at 60 lines or about 3,500 characters so it fits every channel; the rest is in [Config History](backups.md#reading-and-comparing). Snapshots never hold passwords or keys, so neither does the diff |
+| `config_drift` | The device's configuration changed (off by default). The alert includes a diff with three lines around each change, limited to 60 lines or about 3,500 characters. See [Config History](backups.md#reading-and-comparing) for the full diff and [snapshot secret handling](backups.md#passwords-and-keys) |
 | `device_degraded` / `device_health_restored` | A power supply, fan or temperature problem appeared or cleared. See [Hardware health](devices.md#hardware-health) |
 | `device_identity_changed` | A device's API-SSL certificate, SSH host key or serial number changed, so the manager stopped connecting to it (on by default). See [Certificate, host key and serial number pinning](security.md#certificate-host-key-and-serial-number-pinning) |
 | `wireguard_stale` | A WireGuard peer's last handshake is older than the threshold, in minutes (default 15; off by default). WireGuard re-handshakes about every two minutes while traffic flows, so a much older handshake means the tunnel is down. Peers that have never connected, disabled peers and peers on a disabled interface are left out. Handshakes are read with the slow poll and checked every 5 minutes; the cooldown applies to each peer separately |
@@ -42,12 +42,11 @@ packet, a few seconds' stall. Until then the device stays online, its clients an
 they were, and nothing alerts; the poller log notes the missed poll. A device that is already
 offline, or was never online, has no grace.
 
-When most of a site (three quarters, at sites with 3 devices or more) stops answering within
-two minutes, **Device offline** sends one alert naming the site and how many devices went quiet,
-instead of one per device. That is usually the path from the manager to the site, the site's
-uplink, or the manager itself. When they come back, **Device online** sends one alert for the
-site too. Devices that were already down before then, disabled devices and devices that have
-never answered are left out of the count.
+The alert service groups offline alerts if at least 75% of eligible devices at a site stop
+responding within two minutes. A site needs at least three eligible devices. The grouped
+alerts contain the site and device count. Recovery also produces one alert for the site.
+The count excludes disabled or intermittent devices, devices that have never responded,
+and devices already offline outside the two-minute window.
 
 A device that is down on purpose doesn't alert when it goes offline, and isn't counted towards a
 site going quiet:
@@ -128,10 +127,10 @@ before it's judged.
   reflection off a damaged end face, or its power control misbehaving (#249).
 - **Yellow** at half the threshold, or from 60 °C, which usually means poor airflow or a
   failed fan.
-- **Optional fixed limits:** under Settings → Alerting, **Optic receive limits** sets a low
-  and a high receive level (dBm). Crossing either turns the port red and alerts. They're off
-  until set, because the right values depend on the optics: around -8 and +2 dBm suits 100G
-  optics, but a 10G LR link runs fine near -12 dBm.
+- **Optional fixed limits:** set the **Low limit** and **High limit** under **Settings →
+  Alerting → Optic receive limits** using the receive power range (dBm) specified for your optics.
+  A reading outside the configured range marks the port red. The **Optic light level** alert
+  must be enabled to send a notification. Leave both limits blank to disable the fixed checks.
 - On a multi-lane module (QSFP), the weakest lane counts, and the port card lists every
   lane.
 - No light at all means the link is down, which the link-down and

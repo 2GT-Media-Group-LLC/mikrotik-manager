@@ -36,17 +36,16 @@ plain API (8728) only if API-SSL isn't available (turned off, firewalled, or wit
 certificate). If API-SSL answers but refuses the login, or presents a different certificate from
 the one pinned, the manager stops there rather than trying the plain API. Before 1.0.1 both were
 tried at once, which sent the password unencrypted even when API-SSL worked. A port you enter, or one in the credential preset, is used as
-given. The plain API sends the login unencrypted on every poll, so a device that ended up on
-8728 is listed on the [Security page](security.md#encrypted-management-api-ssl), where it
-can be switched over. Choosing 8728 for a public address still shows a warning.
+given. Plain API sign-ins send credentials without encryption. The
+[Security page](security.md#encrypted-management-api-ssl) identifies plain API connections
+and lets admins switch them to API-SSL. Choosing 8728 for a public address shows a warning.
 
-**Force add without checking connectivity** saves the device with unknown status without
+**Add without testing the connection** saves the device with unknown status without
 connecting. If no API port was specified in the form, address, or credential preset, it
 stores port `0` until a poll can connect: the poll tries API-SSL first, then the plain API
 when API-SSL is unavailable, and saves the working port. An explicit API-SSL choice uses
-its corresponding standard port instead. A specified port is kept as given. If **The API
-isn't enabled on this device yet** is also ticked, the first poll uses SSH instead; later
-polls retry the API as described below.
+its corresponding standard port. A specified port is kept as given. If **Add over SSH**
+is also selected, the first poll uses SSH. Later polls retry the API as described below.
 
 On the first successful connection, a **force-added** device's serial is checked before it is
 collected. Failed polls leave it unknown and pending until it connects; polling statistics retain the
@@ -67,8 +66,8 @@ refused.
 
 ### Devices without the API enabled (SSH only)
 
-Many fleets start with the RouterOS API services (`api`, `api-ssl`) turned off. Tick **The API
-isn't enabled on this device yet** in Add Device, or put `yes` in the `ssh_only` column of a
+Many fleets start with the RouterOS API services (`api`, `api-ssl`) turned off. Select
+**Add over SSH** in Add Device, or put `yes` in the `ssh_only` column of a
 [CSV import](#importing-from-csv) (#174).
 
 Unless force add is selected, the manager tries the API briefly first, and if it answers, the device is added normally. If
@@ -286,9 +285,9 @@ To fix it, `/user set [find name=<user>] group=full`. If you'd rather use a grou
 Change Guard needs `read`, `write`, `test`, `api` and `policy` (tested on RouterOS 7.24.5:
 saving the restore point, and a revert firing and restoring it).
 
-If the login has to stay in the `write` group, set **Settings → General → Change Guard → How it
-reverts** to **Targeted, no reboot** ([script mode](change-guard.md#settings)): it needs no
-`policy` permission and never reboots.
+For logins in the `write` group, set **Rollback mode** in **Settings → General → Change
+Guard** to **Targeted, no reboot** ([script mode](change-guard.md#settings)). Targeted
+rollback works without the `policy` permission or a reboot.
 Changes script mode doesn't cover still need a binary restore point, so those stay unprotected
 for a `write` user.
 
@@ -371,7 +370,7 @@ alerts, and are written to the device's event log.
 
 ### Devices that go offline on purpose
 
-On a device's Overview tab, tick **Expected to go offline at times** for solar or battery
+On a device's Overview tab, select **Expected to go offline** for solar or battery
 powered devices, or anything else that drops out normally. Such a device:
 
 - shows grey rather than red when offline, and isn't counted as unreachable on the dashboard
@@ -1083,8 +1082,8 @@ the **VLANs** tab has an **L3 Hardware Offloading** card (#254). It shows:
 - which VLAN interfaces have addresses, so which VLANs the device routes between;
 - while it's on, how many hosts and routes the chip handles, and how many entries go to the CPU
   (that count always includes the device's own addresses);
-- routed VLANs whose bridge doesn't have VLAN filtering on: only VLAN interfaces on a
-  hardware-offloaded, VLAN-filtering bridge are routed in hardware;
+- routed VLANs whose routes use the CPU. Hardware routing requires a VLAN interface on a
+  hardware-offloaded bridge with VLAN filtering enabled;
 - how many forward-chain firewall rules and NAT rules the device has.
 
 **Turn on** / **Turn off** sets `/interface/ethernet/switch l3-hw-offloading` under Change Guard,

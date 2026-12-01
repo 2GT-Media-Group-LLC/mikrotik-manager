@@ -20,9 +20,9 @@ for IPv4 (#312).
 
 ## Encrypted management (API-SSL)
 
-The manager talks to each device over the RouterOS API. On the plain API (port 8728) the
-device's username and password cross the network unencrypted on every poll, every 30
-seconds. API-SSL (port 8729) encrypts the whole session.
+Plain API sign-ins send the device username and password without encryption. Polls can
+reuse a session if **Keep sessions open between polls** is enabled. API-SSL encrypts
+the entire session. RouterOS defaults to port 8728 for the plain API and 8729 for API-SSL.
 
 While any device is still on the plain API, the Security page shows a notice listing them
 ("N devices are managed over the unencrypted API"). Once every device is on API-SSL the
@@ -39,10 +39,9 @@ than one is online) does this on the device:
 3. Logs in over API-SSL on a new connection. Only if that works does the manager move its
    connection for the device to 8729.
 
-If the login over API-SSL fails, the device stays on 8728 and the card says why. The usual
-cause is a firewall rule, or the `api-ssl` service's *Available From* list, that lets 8728 in
-but not 8729. The plain `api` service is left running unless you tick **Then turn off plain
-API on each** before switching.
+If the API-SSL sign-in fails, the current connection settings stay in effect. Check the
+firewall and the `api-ssl` service's *Available From* list for access to port 8729.
+Select **Disable the plain API after switching** to turn off the plain API on eligible devices.
 
 ### Turning the plain API off
 
@@ -86,8 +85,8 @@ someone posing as the device on the network never receives the password.
 
 When that happens:
 
-- the device shows as offline, and its page shows a red banner with the fingerprint the
-  manager trusts and the one the device now presents;
+- the device shows as offline. Expand **Verify fingerprint** in the device warning to compare
+  the trusted and detected fingerprints;
 - the Security page lists it at the top;
 - a critical event is logged and the `device_identity_changed` alert fires (on by default).
 
@@ -101,8 +100,8 @@ before trusting it:
 - **SSH host key:** from a computer on a network you trust, run
   `ssh-keyscan -p PORT ADDRESS | ssh-keygen -lf -` and compare the `SHA256:` value.
 
-An admin then clicks **Trust new certificate** (or **Trust new host key**) on the banner, and
-the manager reconnects. When the manager replaces a device's certificate itself, through
+After verification, an admin selects **Trust new certificate** or **Trust new host key**
+and confirms the change. The manager then reconnects. When the manager replaces a device's certificate itself, through
 **Switch to API-SSL** or [device certificates](certificates.md), it updates the pin on its own.
 A device with a certificate from the manager's CA must also present one the CA signed.
 
@@ -112,12 +111,13 @@ The manager also remembers each device's serial number, and checks it right afte
 before it reads or changes anything. If a device with a different serial answers at the
 address, the manager stops there: nothing is collected into the old device's record, and
 backups, restores, firmware and commands meant for it don't run on the other device. The
-device page shows **A different device is answering at this address**, with both serials.
+device page shows **Serial number mismatch**. Expand **Verify serial number** to compare
+the recorded and detected values.
 
 Two things cause this:
 
 - **The device was replaced** (an RMA, or new hardware at the same address). Check the serial
-  on the label or in **System → RouterBOARD**, then click **This is the new device**.
+  on the label or in **System → RouterBOARD**, then select **Accept replacement** and confirm.
 - **Two devices swapped addresses**, usually through DHCP. Don't accept it; correct the
   address in **Edit Device** instead, or give the devices static addresses.
 

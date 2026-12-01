@@ -43,7 +43,7 @@ matters is whether they drain faster than the schedule fills.
 
 ## Where a poll's time goes
 
-**Settings → Polling → Where a fast poll's time goes** splits a fast poll into three parts
+**Settings → Polling → Fast poll timing** breaks down a fast poll into three parts
 (#301):
 
 - **Connecting**: the TCP handshake, the TLS handshake (an RSA signature on the router's CPU) and
@@ -139,7 +139,7 @@ to several access points) also run eight devices at a time.
 - **Dashboard cards** list the devices needing attention first (offline, then other trouble,
   then pending updates) and stop at ten, with a link to the rest. The Fleet strip stops at two
   rows of tiles. The update banner names six devices per line and counts the rest. Lists that can
-  run long (things to handle, capacity when expanded, devices not polled recently) keep a fixed
+  run long (**Needs attention**, capacity when expanded, devices not polled recently) keep a fixed
   height and scroll (#303).
 - **Topology** asks for a site on a large fleet, and a device's page opens its own part of the
   map ([Topology](topology.md#one-site-or-one-device-at-a-time), #305).

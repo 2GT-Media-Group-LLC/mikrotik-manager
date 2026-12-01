@@ -21,32 +21,25 @@ How flows are counted:
 
 ### Flows from unidentified exporters
 
-If NAT sits between your routers and the platform (common with Docker Desktop, or a router
-exporting through a firewall), flows arrive from the NAT gateway's address instead of the
-router's, and match no device. NetFlow has no authentication, so taking flows from addresses
-that aren't managed devices lets anything that can reach UDP 2055 send traffic figures.
+Source NAT between your routers and the collector can hide a router's source IP. The collector
+then may be unable to match the packet to a managed device. NetFlow exports are unauthenticated.
 
 That is controlled by **Accept flows from unidentified exporters** on **Network Services →
 NetFlow** (fleet admins only):
 
 - **Off** (the default for new installs): such flows are refused, and the page lists the
   addresses being refused so missing traffic isn't a mystery.
-- **On**: they are accepted, but only from private, CGNAT, link-local or loopback addresses,
-  which is where a NAT gateway in front of the platform would be. Flows from a public address
-  are always refused, and the page says so; seeing one means the collector is reachable from
-  outside your network (see [Network exposure](configuration.md#network-exposure)).
+- **On**: the collector accepts unauthenticated exports from unidentified private, CGNAT,
+  link-local, or loopback addresses. The collector rejects unidentified public addresses.
+  See [Network exposure](configuration.md#network-exposure).
 
-An unidentified exporter can't say which site it belongs to, so its flows are matched to a
-client only when the address exists in exactly one site. With a single site that is always
-the case. If the same addresses are in use at more than one site, those flows are counted in
-the all-sites view only.
+For an unidentified exporter, the collector matches a client IP address if it is known in
+exactly one site. Traffic from addresses shared across sites appears in the all-sites view.
 
 Installs from before 0.24.47 keep the setting they had, which was on.
 
-With accepting on, a router behind NAT is usually still recognised by when it booted: every
-NetFlow packet carries that time, and polling records it for each device. Its flows are then
-counted under its own name and site, as if they came from its address. Two routers that booted
-within 10 seconds of each other stay unidentified.
+For accepted packets with a boot time, the collector checks that time against device polling data.
+A unique match attributes the flows to the device and its site. Ambiguous matches remain unidentified.
 
 **Network Services → NetFlow** configures the exporters and the collector.
 
@@ -131,15 +124,13 @@ then says when recording began, so the gap doesn't read as missing traffic.
 
 ### Names looked up (AdGuard Home and Pi-hole)
 
-NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-**Settings → DNS Query Log** (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
-the site whose clients use it, its web address and login. Add every one of them: two resolvers
-sharing the load each see their own part of the lookups, and the counts add up. **Test** checks
-the address and login first. MikroTik Manager then reads each query log every minute and keeps
-how often each client looked up each name, per hour, and how many of those were blocked.
+Add every AdGuard Home or Pi-hole 6+ server that resolves DNS for the site under
+**Settings → DNS Query Log**. Fleet admins can add servers. Fleet operators have read-only access.
+Select the site, enter the server address and credentials, and use **Test** to check them.
 
-Then the **DNS** application has a **Names looked up** tab, each client's row under it shows
-that client's lookups, and a client's page has **Names looked up**.
+The collector checks enabled servers every minute and stores hourly counts of lookups and
+blocks per client and domain. Original logs stay on the DNS servers. **Names looked up** is
+available under the **DNS** application in Traffic and on each client's page.
 
 The servers see clients by address, so lookups are matched to clients through the addresses
 MikroTik Manager knows for them in that site. A client behind another NAT, or using a different
@@ -147,7 +138,7 @@ resolver, isn't covered. Lookups the server makes itself (Pi-hole naming its cli
 counted. Passwords are stored encrypted, and changing the address or turning off the
 certificate check needs the password typed again, so a saved one is never sent to a server it
 wasn't saved for. Pi-hole logs in with a password alone; with two-factor login on, use an app
-password from Pi-hole's settings. The servers' own logs aren't copied, only the counts.
+password from Pi-hole's settings.
 
 **AdGuard Home as a Home Assistant add-on** answers on its own port only once one is set:
 **Settings → Add-ons → AdGuard Home → Configuration → Network → Web interface** (for example
@@ -159,23 +150,18 @@ a Home Assistant user: a separate one for the manager, without admin rights, is 
 
 ### Names for addresses
 
-Destinations, [Firewall Logs](firewall-events.md) (with names on) and Sessions show the name
-behind an address, from the best source there is:
+Destinations, [Firewall Logs](firewall-events.md) with name resolution enabled, and Sessions use
+these sources in order:
 
-1. **AdGuard Home's answers:** AdGuard logs the addresses each name answered with, so a
-   destination gets the domain the client asked for (`www.youtube.com` rather than just Google).
-   Pi-hole doesn't log answers.
-2. **Routers' DNS caches:** a router that answers DNS for its network (**IP > DNS > Allow Remote
-   Requests**) holds the names it resolved and their addresses. MikroTik Manager reads the cache
-   of those routers every fast poll and names each address by the name that was asked, following
-   CNAMEs back (`www.netflix.com`, not `ftl-www.netflix.com`). This covers Pi-hole, or any
-   resolver that forwards to the router, but isn't per client. Switch it off under **Settings →
-   Polling → Collectors**.
-3. **Reverse DNS** from the manager's own resolver, which for a CDN often names the server
-   rather than the site.
+1. **AdGuard Home query logs** associate destination addresses with the domains clients requested.
+2. **Router DNS caches** supply shared names for destinations, including on Pi-hole sites.
+   Enable **DNS cache of resolving routers** under **Settings → Polling → Collectors**.
+   Each fast poll reads caches from routers with **Allow Remote Requests** enabled. The collector
+   follows CNAME records to the requested domain. Cache entries aren't specific to a client.
+3. **Reverse DNS** uses the application's resolver. A CDN address can resolve to the server's own hostname.
 
-A shared address (a CDN serving many sites) can carry several names; the most recent are shown.
-Names are kept for the days set for DNS lookups under **Settings → General → Data Retention**.
+A shared address can have several names. The latest names take priority. **Settings → General →
+Data Retention** sets how long to retain DNS lookups.
 
 With a site selected, every view shows that site's traffic only, and accounts limited to
 particular sites see only theirs. **Flow Sources & Data Health** lists that site's exporting
@@ -246,6 +232,6 @@ set the app setting `proxy_usage_rollup` to `false`.
 1. Is the collector enabled? `netflow_enabled` in **Settings**.
 2. Is UDP 2055 reachable from the device? The platform must be reachable *from* the router,
    which is not the same direction as the API connection.
-3. Does the exporter match a known device? If flows arrive from an address the platform cannot
-   match, they are refused unless **Accept flows from unidentified exporters** is on, and
-   always from a public address. The NetFlow page lists refused sources and why.
+3. Does the exporter match a known device? For an unidentified exporter, check that **Accept
+   flows from unidentified exporters** is enabled and that the source address is local.
+   The NetFlow page displays rejected sources and the reason for each rejection.

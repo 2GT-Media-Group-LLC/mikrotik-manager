@@ -177,6 +177,8 @@ which to move and to which port:
 **Ports** on a device's card moves either one at any time, for example WebFig back to 443 after the
 last rule is gone. A port another enabled service uses is refused.
 
+Select **Resolve port conflict** in the warning for existing rules that conflict with WebFig HTTPS.
+
 ### Certificates for rules
 
 Each rule's certificate is one of:
@@ -211,8 +213,9 @@ For that to work:
 - the name must be public: Let's Encrypt doesn't issue for names like `nas.lan` or `nas.local`, and
   the form refuses them. Use the manager's CA for those.
 
-**Test with the staging server first** is ticked by default. Let's Encrypt's staging server has no
-rate limits, so mistakes cost nothing, but browsers don't trust what it issues. The rule is saved and
+**Use the staging server** is selected by default. Let's Encrypt's staging server has
+[separate rate limits](https://letsencrypt.org/docs/staging-environment/#rate-limits).
+Browsers do not trust staging certificates. The rule is saved and
 the request made in one go; the rule's row shows the progress (*generating private key*,
 *requesting validation*) and, if it fails, Let's Encrypt's reason, for example that the name has no
 DNS record or that port 80 couldn't be reached. Fix that and press **Try again**. Once staging
