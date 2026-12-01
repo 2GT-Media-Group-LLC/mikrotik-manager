@@ -20,6 +20,17 @@ describe('device checklist search', () => {
     expect(checklistMatches(fleet[2], '   ')).toBe(true);
   });
 
+  it('uses the same multi-word, site, identity and type matching as the picker', () => {
+    const devices = [
+      { ...fleet[0], site_id: 1, ros_identity: 'router-one', device_type: 'router' },
+      { ...fleet[1], site_id: 2, ros_identity: 'wireless-one', device_type: 'ap' },
+    ];
+    const sites = new Map([[1, 'Head Office'], [2, 'Warehouse']]);
+    expect(checklistShown(devices, 'office router canary', sites).map(d => d.id)).toEqual([1]);
+    expect(checklistShown(devices, 'warehouse wireless ap', sites).map(d => d.id)).toEqual([2]);
+    expect(hiddenSelectedCount(devices, [1, 2], 'office router', sites)).toBe(1);
+  });
+
   it('counts selected devices the search hides', () => {
     expect(hiddenSelectedCount(fleet, [1, 2, 3], 'ap4')).toBe(2);
     expect(hiddenSelectedCount(fleet, [2], 'ap4')).toBe(0);

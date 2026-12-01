@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filterDevices } from './devicePicker';
+import { filterDevices, matchesDeviceQuery } from './devicePicker';
 
 const fleet = [
   { id: 1, name: 'AMS-core-01', ip_address: '10.2.0.1', site_name: 'Amsterdam', model: 'CCR2116' },
@@ -21,6 +21,14 @@ describe('device picker matching (#304)', () => {
 
   it('is case-insensitive', () => {
     expect(filterDevices(fleet, 'HAP').map((d) => d.id)).toEqual([4]);
+  });
+
+  it('matches every word across additional search terms', () => {
+    const device = { id: 5, name: 'edge-router', search_terms: ['7.18.2', 'production'] };
+    expect(matchesDeviceQuery(device, 'EDGE production')).toBe(true);
+    expect(matchesDeviceQuery(device, 'router 7.18')).toBe(true);
+    expect(matchesDeviceQuery(device, 'router missing')).toBe(false);
+    expect(matchesDeviceQuery(device, '  ')).toBe(true);
   });
 
   it('ranks names starting with the text first, then names containing it', () => {

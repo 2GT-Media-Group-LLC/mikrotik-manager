@@ -1669,7 +1669,8 @@ export interface FirmwareDeviceRow {
   reported_update_channel?: string | null;
   /** Same chips as the device list, so a tagged group is recognisable here. */
   tags?: { id: number; name: string; color: string }[];
-  id: number; name: string; device_type: string; status: string; model: string | null;
+  id: number; name: string; site_id?: number | null; ip_address?: string | null; ros_identity?: string | null;
+  device_type: string; status: string; model: string | null;
   ros_version: string | null; latest_ros_version: string | null;
   firmware_update_available: boolean;
   firmware_version: string | null; upgrade_firmware_version: string | null;

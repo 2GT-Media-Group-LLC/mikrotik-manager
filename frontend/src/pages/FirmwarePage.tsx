@@ -2,18 +2,23 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive,
+  ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { firmwareApi, commandTemplatesApi } from '../services/api';
+import { firmwareApi, commandTemplatesApi, sitesApi } from '../services/api';
 import UpdateChannelCard from '../components/firmware/UpdateChannelCard';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
 import ChangelogModal from '../components/ChangelogModal';
 import DeviceTypePill from '../components/devices/DeviceTypePill';
 import TagChips from '../components/devices/TagChips';
+import SelectVisibleDevicesButton from '../components/devices/SelectVisibleDevicesButton';
 import RolloutPanel from '../components/firmware/RolloutPanel';
 import { ROLLOUT_STATUS } from '../components/firmware/rolloutStatus';
+import {
+  addFirmwareTagSelection, defaultFirmwareWaves, filterFirmwareDevices, MAX_FIRMWARE_WAVE,
+  setFirmwareSiteSelection, visibleUpdatableDevices,
+} from '../utils/firmwareSelection';
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -49,6 +54,7 @@ export default function FirmwarePage() {
   const [viewRolloutId, setViewRolloutId] = useState<number | null>(null);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const [changelogVersion, setChangelogVersion] = useState<string | null>(null);
+  const [deviceFilter, setDeviceFilter] = useState('');
 
   const { data: overview, isLoading } = useQuery({
     queryKey: ['fw-overview'],
@@ -60,8 +66,14 @@ export default function FirmwarePage() {
     queryFn: () => firmwareApi.listRollouts().then(r => r.data),
     refetchInterval: 15_000,
   });
+  const { data: sites = [] } = useQuery({
+    queryKey: ['sites'],
+    queryFn: () => sitesApi.list().then(r => r.data),
+    staleTime: 300_000,
+  });
 
   const devices = overview?.devices ?? [];
+  const siteName = useMemo(() => new Map(sites.map((site) => [site.id, site.name])), [sites]);
   // An update from MikroTik, or a newer version on the device's local mirror (#193).
   const hasUpdate = (d: (typeof devices)[number]) => d.firmware_update_available || !!d.mirror_update_available;
   // What a rollout can include: devices with a RouterOS update, or for a
@@ -80,7 +92,32 @@ export default function FirmwarePage() {
     try { localStorage.setItem('firmware.showUpToDate', v ? '1' : '0'); } catch { /* private mode */ }
   };
   const currentCount = devices.filter(isCurrent).length;
-  const tableDevices = showCurrent ? devices : devices.filter(d => !isCurrent(d));
+  const filterQuery = deviceFilter.trim().toLowerCase();
+  const tableDevices = filterFirmwareDevices(devices, showCurrent, isCurrent, deviceFilter, siteName);
+  const visibleDeviceIds = new Set(tableDevices.map((device) => device.id));
+  const hiddenSelectedCount = devices.filter((device) => selected.has(device.id) && !visibleDeviceIds.has(device.id)).length;
+  const updatableIds = new Set(updatable.map((device) => device.id));
+  const bySite = new Map<number | null, typeof tableDevices>();
+  for (const device of tableDevices) {
+    const siteId = device.site_id ?? null;
+    const group = bySite.get(siteId);
+    if (group) group.push(device);
+    else bySite.set(siteId, [device]);
+  }
+  const tableGroups = [...bySite.entries()]
+    .map(([id, list]) => ({
+      id,
+      name: id == null ? 'No site' : siteName.get(id) ?? `Site ${id}`,
+      devices: list,
+      selectableIds: list.filter((device) => updatableIds.has(device.id)).map((device) => device.id),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const showSiteHeadings = tableGroups.length > 1;
+  const groupedTableDevices = tableGroups.flatMap((group) =>
+    group.devices.map((device, index) => ({ device, group, firstInGroup: index === 0 })),
+  );
+  const columnCount = canWrite ? 9 : 7;
+  const visibleUpdatable = visibleUpdatableDevices(tableDevices, updatable);
   const activeRolloutId = viewRolloutId ?? overview?.runningRolloutId ?? overview?.latestRolloutId ?? null;
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['fw-overview'] });
@@ -134,14 +171,12 @@ export default function FirmwarePage() {
       return next;
     });
   };
-  /** The server rejects anything outside 1-9 (routes/firmware.ts). */
-  const MAX_WAVE = 9;
   const setWave = (id: number, wave: number) => setSelected(prev => new Map(prev).set(id, wave));
 
-  // Tags with at least one device that can be upgraded right now.
+  // Tags with at least one visible device that can be upgraded right now.
   const tagsInUse = (() => {
     const m = new Map<number, { id: number; name: string; color: string; count: number }>();
-    for (const d of updatable) for (const t of d.tags ?? []) {
+    for (const d of visibleUpdatable) for (const t of d.tags ?? []) {
       const e = m.get(t.id) ?? { ...t, count: 0 };
       e.count++;
       m.set(t.id, e);
@@ -149,15 +184,7 @@ export default function FirmwarePage() {
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   })();
 
-  const addTagAsWave = (tagId: number) => setSelected(prev => {
-    const next = new Map(prev);
-    const wave = prev.size ? Math.min(MAX_WAVE, Math.max(...prev.values()) + 1) : 1;
-    for (const d of updatable) {
-      // Devices already chosen keep the wave they were given.
-      if (!next.has(d.id) && d.tags?.some(t => t.id === tagId)) next.set(d.id, wave);
-    }
-    return next;
-  });
+  const addTagAsWave = (tagId: number) => setSelected(prev => addFirmwareTagSelection(prev, visibleUpdatable, tagId));
 
   const selectedCount = selected.size;
   const mirrorSelected = devices.filter(d => selected.has(d.id) && d.mirror?.status === 'ok').length;
@@ -248,10 +275,10 @@ export default function FirmwarePage() {
               Show up-to-date ({currentCount})
             </label>
           )}
-          {canWrite && updatable.length > 0 && (
+          {canWrite && visibleUpdatable.length > 0 && (
             <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
               {/* Tags work as groups here (#161). Each click adds that tag's
-                  updatable devices as the next wave, so "canary" then
+                  visible updatable devices as the next wave, so "canary" then
                   "production" gives a canary wave followed by the rest. */}
               {tagsInUse.map(t => (
                 <button
@@ -259,18 +286,35 @@ export default function FirmwarePage() {
                   onClick={() => addTagAsWave(t.id)}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
                   style={{ background: `${t.color}22`, color: t.color }}
-                  title={`Add the ${t.count} updatable device${t.count === 1 ? '' : 's'} tagged ${t.name} as the next wave`}
+                  title={`Add the ${t.count} visible updatable device${t.count === 1 ? '' : 's'} tagged ${t.name} as the next wave`}
                 >
                   <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
                   {t.name} ({t.count})
                 </button>
               ))}
-              <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
-                onClick={() => setSelected(new Map(updatable.map((d, i) => [d.id, i === 0 ? 1 : 2])))}>
-                Select all updatable ({updatable.length})
-              </button>
+              <SelectVisibleDevicesButton className="text-xs text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50 disabled:no-underline"
+                title="Select the updatable devices shown in the table"
+                devices={visibleUpdatable} disabled={visibleUpdatable.length === 0}
+                onSelect={(ids) => setSelected(defaultFirmwareWaves(ids))}>
+                Select all updatable ({visibleUpdatable.length})
+              </SelectVisibleDevicesButton>
             </div>
           )}
+        </div>
+        <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700">
+          <div className="rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+            <div className="relative border-b border-gray-200 dark:border-slate-700">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input className="w-full bg-transparent pl-8 pr-3 py-1.5 text-xs outline-none"
+                placeholder="Filter by device, model, version or tag…" value={deviceFilter}
+                onChange={(e) => setDeviceFilter(e.target.value)} aria-label="Filter firmware devices" />
+            </div>
+            {hiddenSelectedCount > 0 && (
+              <div className="px-3 py-1.5 border-b border-gray-200 dark:border-slate-700 text-[11px] text-amber-700 dark:text-amber-400">
+                {hiddenSelectedCount} selected device{hiddenSelectedCount === 1 ? ' is' : 's are'} hidden by the filters and still selected.
+              </div>
+            )}
+          </div>
         </div>
         {isLoading ? (
           <div className="p-8 text-center text-sm text-gray-400"><RefreshCw className="w-4 h-4 animate-spin inline mr-2" />Loading…</div>
@@ -292,17 +336,19 @@ export default function FirmwarePage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700/50">
                 {tableDevices.length === 0 && (
-                  <tr><td colSpan={9} className="px-4 py-6 text-center text-sm text-gray-400 dark:text-slate-500">
-                    All {currentCount} device{currentCount === 1 ? ' is' : 's are'} up to date.
+                  <tr><td colSpan={columnCount} className="px-4 py-6 text-center text-sm text-gray-400 dark:text-slate-500">
+                    {filterQuery
+                      ? 'No devices match this filter.'
+                      : `All ${currentCount} device${currentCount === 1 ? ' is' : 's are'} up to date.`}
                   </td></tr>
                 )}
-                {tableDevices.map((d) => {
+                {groupedTableDevices.flatMap(({ device: d, group, firstInGroup }) => {
                   const isSel = selected.has(d.id);
                   const selectable = canWrite && updatable.includes(d);
                   // Zebra striping comes from index.css, as it does on /devices.
                   // This table hand-rolled its own and so looked subtly
                   // different from the main one (#152).
-                  return (
+                  const row = (
                     <tr key={d.id} className="transition-colors" style={isSel ? { background: 'var(--accent-soft)' } : undefined}>
                       {canWrite && (
                         <td className="px-4 py-2.5">
@@ -356,13 +402,39 @@ export default function FirmwarePage() {
                               onChange={e => setWave(d.id, parseInt(e.target.value, 10))}>
                               {/* 1-9, matching what the server accepts. Offering only 1-3
                                   meant a device placed in wave 4 displayed as "1 — canary". */}
-                              {Array.from({ length: MAX_WAVE }, (_, i) => i + 1).map(w => <option key={w} value={w}>{w === 1 ? '1 — canary' : String(w)}</option>)}
+                              {Array.from({ length: MAX_FIRMWARE_WAVE }, (_, i) => i + 1).map(w => <option key={w} value={w}>{w === 1 ? '1 — canary' : String(w)}</option>)}
                             </select>
                           )}
                         </td>
                       )}
                     </tr>
                   );
+                  if (!showSiteHeadings || !firstInGroup) return [row];
+                  const selectedInSite = group.selectableIds.filter((id) => selected.has(id)).length;
+                  return [
+                    <tr key={`site-${group.id ?? 'none'}`} className="bg-gray-50 dark:bg-slate-800/60">
+                      <td colSpan={columnCount} className="px-4 py-2">
+                        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                          {canWrite && (
+                            <input
+                              type="checkbox"
+                              className="rounded"
+                              checked={group.selectableIds.length > 0 && selectedInSite === group.selectableIds.length}
+                              ref={(el) => {
+                                if (el) el.indeterminate = selectedInSite > 0 && selectedInSite < group.selectableIds.length;
+                              }}
+                              disabled={group.selectableIds.length === 0}
+                              onChange={(e) => setSelected((prev) => setFirmwareSiteSelection(prev, group.selectableIds, e.target.checked))}
+                              aria-label={`Select every updatable device in ${group.name}`}
+                            />
+                          )}
+                          <span>{group.name}</span>
+                          {canWrite && <span className="font-normal normal-case tracking-normal">{selectedInSite}/{group.selectableIds.length}</span>}
+                        </div>
+                      </td>
+                    </tr>,
+                    row,
+                  ];
                 })}
               </tbody>
             </table>
