@@ -123,8 +123,8 @@ export default function GlobalSearch() {
   return (
     <div ref={containerRef} className="relative flex-1 max-w-lg">
       {/* Input */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-slate-500 pointer-events-none" />
+      <div className="relative [container-type:inline-size]">
+        <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-3)] sm:left-3" />
         <input
           ref={inputRef}
           type="text"
@@ -132,16 +132,28 @@ export default function GlobalSearch() {
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
-          placeholder="Search devices, clients, events… (Ctrl+K)"
-          className="w-full pl-9 pr-8 py-1.5 text-sm bg-gray-100 dark:bg-slate-700/80 border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded-lg outline-none transition-colors text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500"
+          aria-label="Search devices, clients, and events"
+          aria-keyshortcuts="Control+K Meta+K"
+          title="Search devices, clients, and events (Ctrl+K or ⌘K)"
+          placeholder="Search"
+          className="min-h-11 w-full rounded-lg border border-transparent bg-[var(--surface-2)] py-1.5 pl-7 pr-8 text-base text-[var(--ink)] outline-none transition-colors placeholder:text-[var(--ink-3)] placeholder-shown:pr-1 focus:border-[var(--accent)] focus:bg-[var(--surface)] sm:min-h-0 sm:pl-9 sm:text-sm"
         />
-        {query && (
+        {query ? (
           <button
+            type="button"
+            aria-label="Clear search"
             onClick={() => { setQuery(''); setResults(null); inputRef.current?.focus(); }}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"
           >
             <X className="w-3.5 h-3.5" />
           </button>
+        ) : (
+          <kbd
+            aria-hidden="true"
+            className="topbar-search-shortcut pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[var(--line)] px-1.5 font-sans text-[11px] font-medium leading-4 text-[var(--ink-3)]"
+          >
+            Ctrl+K
+          </kbd>
         )}
       </div>
 

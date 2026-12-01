@@ -62,10 +62,6 @@ interface EditUserState {
   confirmPassword: string;
 }
 
-const SETTINGS_TABS = ['general', 'users', 'sso', 'ai', 'security', 'certificate', 'alerting', 'audit', 'tags',
-  'maintenance', 'automation', 'poller', 'darksite', 'sshkeys', 'platformbackup', 'firewalllogs', 'dns'] as const;
-type SettingsTab = typeof SETTINGS_TABS[number];
-
 export default function SettingsPage() {
   const { formatDateTime, formatTime, timeFormat } = useDateTimeFormat();
   const queryClient = useQueryClient();
@@ -99,12 +95,67 @@ export default function SettingsPage() {
   // The tab is in the address (?tab=sshkeys), so other pages can link to one
   // and a reload stays where it was.
   const [searchParams, setSearchParams] = useSearchParams();
-  const askedTab = searchParams.get('tab') as SettingsTab | null;
-  const [activeTab, setActiveTabState] = useState<SettingsTab>(askedTab && SETTINGS_TABS.includes(askedTab) ? askedTab : 'general');
-  const setActiveTab = (tab: SettingsTab) => {
-    setActiveTabState(tab);
+  const setActiveTab = (tab: string) => {
     setSearchParams(tab === 'general' ? {} : { tab }, { replace: true });
   };
+
+  // Tabs are grouped by audience: platform administration, the signed-in
+  // user's own account, and fleet-facing operational configuration.
+  // Site-scoped accounts can manage their own time format and password here.
+  // Fleet-wide controls remain hidden from those accounts (P1-7).
+  const { data: loginHints } = useQuery({
+    queryKey: ['login-hints'],
+    queryFn: () => authApi.loginHints().then((r) => r.data),
+    staleTime: 300_000,
+  });
+  const passwordLogin = loginHints?.password_login !== false;
+  const accountTab = { key: 'security' as const, label: passwordLogin ? 'My Password' : 'Sign-in', icon: Key };
+  const allTabGroups = [
+    {
+      label: 'Platform',
+      tabs: [
+        { key: 'general' as const, label: 'General', icon: Settings },
+        { key: 'users' as const, label: 'Users & Roles', icon: Users },
+        { key: 'sso' as const, label: 'SSO / OIDC', icon: LogIn },
+        { key: 'ai' as const, label: 'AI Connections', icon: Bot },
+        { key: 'certificate' as const, label: 'Certificate', icon: Lock },
+        { key: 'audit' as const, label: 'Audit Log', icon: ClipboardList },
+        { key: 'poller' as const, label: 'Polling', icon: Activity },
+        { key: 'platformbackup' as const, label: 'Backup & Restore', icon: HardDrive },
+        // Its own entry rather than a card inside General, where it sat six
+        // cards down and was not found (#159).
+        { key: 'darksite' as const, label: 'Dark Site Mode', icon: Moon },
+      ],
+    },
+    {
+      label: 'My Account',
+      tabs: [accountTab],
+    },
+    {
+      label: 'Fleet',
+      tabs: [
+        ...(isAdmin ? [{ key: 'sshkeys' as const, label: 'SSH Keys', icon: Key }] : []),
+        { key: 'alerting' as const, label: 'Alerting', icon: Bell },
+        { key: 'automation' as const, label: 'Automation', icon: Zap },
+        { key: 'firewalllogs' as const, label: 'Firewall Logs', icon: Flame },
+        // AdGuard Home sources (#366): the manager calls them with a saved login, so only fleet admins change them.
+        { key: 'dns' as const, label: 'DNS Query Log', icon: Waypoints },
+        { key: 'tags' as const, label: 'Tags', icon: ShieldCheck },
+        { key: 'maintenance' as const, label: 'Maintenance', icon: ShieldAlert },
+      ],
+    },
+  ];
+  const tabGroups = !settingsReader
+    ? [{ label: 'My Account', tabs: [
+        { key: 'general' as const, label: 'General', icon: Settings },
+        accountTab,
+      ] }]
+    : allTabGroups;
+  const askedTab = searchParams.get('tab');
+  const activeTab = askedTab && tabGroups.some((group) => group.tabs.some((tab) => tab.key === askedTab))
+    ? askedTab
+    : 'general';
+
   const [auditSearch, setAuditSearch] = useState('');
   const [auditPage, setAuditPage] = useState(1);
   const [newTagName, setNewTagName] = useState('');
@@ -480,65 +531,6 @@ export default function SettingsPage() {
   const setCfg = (key: string, val: unknown) =>
     setChForm((f) => ({ ...f, config: { ...f.config, [key]: val } }));
 
-  // Tabs are grouped by audience: platform administration, the signed-in
-  // user's own account, and fleet-facing operational configuration.
-  // Site-scoped accounts can manage their own time format and password here.
-  // Fleet-wide controls remain hidden from those accounts (P1-7).
-  const allTabGroups = [
-    {
-      label: 'Platform',
-      tabs: [
-        { key: 'general' as const, label: 'General', icon: Settings },
-        { key: 'users' as const, label: 'Users & Roles', icon: Users },
-        { key: 'sso' as const, label: 'SSO / OIDC', icon: LogIn },
-        { key: 'ai' as const, label: 'AI Connections', icon: Bot },
-        { key: 'certificate' as const, label: 'Certificate', icon: Lock },
-        { key: 'audit' as const, label: 'Audit Log', icon: ClipboardList },
-        { key: 'poller' as const, label: 'Polling', icon: Activity },
-        { key: 'platformbackup' as const, label: 'Backup & Restore', icon: HardDrive },
-        // Its own entry rather than a card inside General, where it sat six
-        // cards down and was not found (#159).
-        { key: 'darksite' as const, label: 'Dark Site Mode', icon: Moon },
-      ],
-    },
-    {
-      label: 'My Account',
-      tabs: [
-        { key: 'security' as const, label: 'My Password', icon: Key },
-      ],
-    },
-    {
-      label: 'Fleet',
-      tabs: [
-        ...(isAdmin ? [{ key: 'sshkeys' as const, label: 'SSH Keys', icon: Key }] : []),
-        { key: 'alerting' as const, label: 'Alerting', icon: Bell },
-        { key: 'automation' as const, label: 'Automation', icon: Zap },
-        { key: 'firewalllogs' as const, label: 'Firewall Logs', icon: Flame },
-        // AdGuard Home sources (#366): the manager calls them with a saved login, so only fleet admins change them.
-        { key: 'dns' as const, label: 'DNS Query Log', icon: Waypoints },
-        { key: 'tags' as const, label: 'Tags', icon: ShieldCheck },
-        { key: 'maintenance' as const, label: 'Maintenance', icon: ShieldAlert },
-      ],
-    },
-  ];
-  // With password sign-in off (PASSWORD_LOGIN=false, #226) there is no
-  // password or 2FA to manage, so My Account goes.
-  const { data: loginHints } = useQuery({
-    queryKey: ['login-hints'],
-    queryFn: () => authApi.loginHints().then((r) => r.data),
-    staleTime: 300_000,
-  });
-  const passwordLogin = loginHints?.password_login !== false;
-  const visibleGroups = passwordLogin ? allTabGroups : allTabGroups.filter((g) => g.label !== 'My Account');
-  const tabGroups = !settingsReader
-    ? [{ label: 'My Account', tabs: [
-        { key: 'general' as const, label: 'General', icon: Settings },
-        ...(passwordLogin ? [{ key: 'security' as const, label: 'My Password', icon: Key }] : []),
-      ] }]
-    : visibleGroups;
-  const tabShown = tabGroups.some((g) => g.tabs.some((t) => t.key === activeTab));
-  useEffect(() => { if (!tabShown) setActiveTabState('general'); }, [tabShown]);
-
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold text-gray-900 dark:text-white">Settings</h1>
@@ -551,7 +543,7 @@ export default function SettingsPage() {
             half of fourteen tabs with nothing to say the rest existed. */}
         <select
           value={activeTab}
-          onChange={(e) => setActiveTab(e.target.value as typeof activeTab)}
+          onChange={(e) => setActiveTab(e.target.value)}
           className="input md:hidden w-full"
           aria-label="Settings section"
         >
