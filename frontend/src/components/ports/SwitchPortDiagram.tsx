@@ -254,20 +254,25 @@ function formatBps(val: number): string {
 
 /**
  * Bytes or bits per second on the port chart (#488). The data is bytes per
- * second either way; bits match WinBox and link speeds. Bytes stays the
- * default, and the choice is remembered in this browser.
+ * second either way; bits match WinBox and link speeds. The choice is
+ * remembered in this browser. Until one is made, it follows Settings →
+ * Appearance → Traffic graphs: bits with Rate, bytes with Volume (D546).
  */
 type RateUnit = 'bytes' | 'bits';
 const RATE_UNIT_KEY = 'port-traffic:unit';
 function useRateUnit(): [RateUnit, (u: RateUnit) => void] {
-  const [unit, setUnit] = useState<RateUnit>(() => {
-    try { return localStorage.getItem(RATE_UNIT_KEY) === 'bits' ? 'bits' : 'bytes'; } catch { return 'bytes'; }
+  const trafficUnits = useThemeStore((s) => s.trafficUnits);
+  const [chosen, setChosen] = useState<RateUnit | null>(() => {
+    try {
+      const v = localStorage.getItem(RATE_UNIT_KEY);
+      return v === 'bits' || v === 'bytes' ? v : null;
+    } catch { return null; }
   });
   const set = (u: RateUnit) => {
-    setUnit(u);
+    setChosen(u);
     try { localStorage.setItem(RATE_UNIT_KEY, u); } catch { /* private mode */ }
   };
-  return [unit, set];
+  return [chosen ?? (trafficUnits === 'rate' ? 'bits' : 'bytes'), set];
 }
 const formatRate = (bytesPerSecond: number, unit: RateUnit) =>
   unit === 'bits' ? formatBitRate(bytesPerSecond * 8) : formatBps(bytesPerSecond);
