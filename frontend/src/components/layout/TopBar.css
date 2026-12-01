@@ -1,11 +1,7 @@
 .topbar {
-  --topbar-padding: 1rem;
+  --topbar-padding: 0.75rem;
   --account-menu-top: 53px;
   padding-inline: var(--topbar-padding);
-}
-
-.topbar input:placeholder-shown {
-  padding-inline-end: 0.5rem;
 }
 
 .topbar-utility {
@@ -61,10 +57,6 @@
   .topbar-utility {
     width: 2.25rem;
     height: 2.25rem;
-  }
-
-  .topbar input:placeholder-shown {
-    padding-inline-end: 2rem;
   }
 }
 

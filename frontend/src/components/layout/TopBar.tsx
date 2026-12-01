@@ -85,7 +85,7 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
 
   return (
     <header
-      className="topbar h-[54px] flex-shrink-0 flex items-center gap-2 sm:gap-3"
+      className="topbar h-[54px] flex-shrink-0 flex items-center gap-1 sm:gap-3"
       style={{ background: 'var(--bg)', borderBottom: '1px solid var(--line)' }}
     >
       {/* Hamburger — mobile only */}
