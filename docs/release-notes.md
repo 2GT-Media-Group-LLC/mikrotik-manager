@@ -3,6 +3,33 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.3
+
+- **Security:** engine.io 6.6.13 and cross-spawn 7.1.2, the same fixes as 1.1.3 below.
+- **Firmware: search and pick by site**
+  ([#523](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/523)). A filter above the
+  table matches name, address, site, model, identity, type, version or tag. With devices in more
+  than one site, the table is grouped by site, with a checkbox that adds a site's shown devices
+  as the next wave. **Select all updatable** and the tag chips only pick devices the table shows,
+  and a line says when selected devices are hidden by the filter. Thanks to
+  [@eskyuu](https://github.com/eskyuu) ([Firmware](firmware.md)).
+- **Dark maps**
+  ([#539](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/539)): in dark mode the
+  street maps, their zoom buttons and popups are dark too, on the Dashboard, Sites and a
+  device's page. Thanks to [@hawkinslabdev](https://github.com/hawkinslabdev).
+- **PPP sessions on Graphs**
+  ([#545](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/545)). The
+  interface a PPP server adds for each connected client (`<pppoe-user>` and the like) no longer
+  fills the Interfaces picker: **Show PPP sessions (N)** lists them, with a filter, 200 at a
+  time. A session is also no longer picked as one of the busiest, since its traffic is already
+  counted on the port it arrives on ([Devices](devices.md)).
+- **Port chart in bps with Rate**
+  ([D546](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/546)): until you
+  choose B/s or bps on a port's throughput chart, it follows **Settings → Appearance → Traffic
+  graphs**, bps with Rate ([Configuration](configuration.md)).
+- Bulk Commands and maintenance windows always show the device search, not only past 10 devices,
+  and it matches site, identity and type as well.
+
 ## 1.2.0-beta.2
 
 - **Link speed drop alert**, from a request in
@@ -98,6 +125,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.3
+
+- **Security: Engine.IO denial of service**
+  ([GHSA-v775-f652-7rv6](https://github.com/advisories/GHSA-v775-f652-7rv6), high). The live
+  updates run over Socket.IO, and a malformed connection upgrade, dropped at the right moment,
+  could crash the backend. Someone who can reach the web interface may be able to send one
+  without signing in. The backend restarts on its own, but polling and the web interface stop
+  until it does. engine.io is now 6.6.13.
+- cross-spawn is now 7.1.2
+  ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)). That advisory
+  is for Windows only, and the manager runs on Linux, so it didn't affect you; it's updated so the
+  dependency checks stay clean.
 
 ## 1.1.2
 
