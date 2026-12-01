@@ -115,6 +115,12 @@ overridden per client, and an override persists across polls rather than being r
 **custom name** for the label you actually recognise the device by; the hostname it advertises
 is kept alongside.
 
+The custom name and category belong to the client, wherever it's seen: a switch or access point
+that sees it for the first time after you renamed it uses them too, and so does every list,
+Top Talkers included. Before 1.1.5 a device that first saw the client after the rename had no
+name for it, so some places showed the vendor instead; updating fills those in. Names stay
+within a site: a client seen in two sites can have a different name in each.
+
 ## Client detail
 
 Selecting a client opens its own page:

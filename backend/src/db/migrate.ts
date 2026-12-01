@@ -1,6 +1,7 @@
 import { pool } from '../config/database';
 import bcrypt from 'bcryptjs';
 import { backfillProxyConnections } from '../services/ProxyLogService';
+import { fillClientOverrides } from '../utils/clientOverrides';
 
 const MIGRATION_SQL = `
 -- Users
@@ -2288,6 +2289,16 @@ export async function runMigrations(): Promise<void> {
     if (a?.password_hash && !a.must_change_password && (await bcrypt.compare('admin', a.password_hash))) {
       await client.query(`UPDATE users SET must_change_password = TRUE WHERE id = $1`, [a.id]);
       console.log('The admin account still uses the default password; it must be changed at next login.');
+    }
+
+    // A client's custom name and category on every row of it, not only the
+    // rows there were when it was renamed (utils/clientOverrides). Fills
+    // blanks only; after the first run there are normally none left.
+    try {
+      const n = await fillClientOverrides(client);
+      if (n > 0) console.log(`Gave ${n} client row(s) the custom name or category set on another of the client's rows`);
+    } catch (err) {
+      console.error('Client name backfill failed (non-fatal):', err);
     }
 
     // One-time backfill of proxy connections from events already collected.

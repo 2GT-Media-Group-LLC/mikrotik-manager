@@ -62,12 +62,14 @@ suite('clients are stored a batch to a statement', () => {
     const spy = jest.spyOn(db, 'query');
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await collector.upsertClients(d.id, 'batch-test', rows)).toEqual(rows.map((r) => r[0]));
-    expect(spy).toHaveBeenCalledTimes(1);
+    // One statement for the batch, and one more because the rows are new: they
+    // take any name the client already has (utils/clientOverrides).
+    expect(spy).toHaveBeenCalledTimes(2);
     expect(warn).not.toHaveBeenCalled();
 
     const again: Row[] = [['aa:bb:cc:00:00:01', null, '192.0.2.12', 'ether2', 10, 300, 400, null, 'wired', null, null]];
     await collector.upsertClients(d.id, 'batch-test', again);
-    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenCalledTimes(3); // only updated, so nothing to inherit
     spy.mockRestore();
 
     const stored = await db.query<{ mac_address: string; hostname: string | null; ip_address: string | null; vlan_id: number | null; signal_strength: number | null; tx_bytes: string; active: boolean }>(
@@ -78,6 +80,64 @@ suite('clients are stored a batch to a statement', () => {
       { mac_address: 'aa:bb:cc:00:00:01', hostname: 'laptop', ip_address: '192.0.2.12', vlan_id: 10, signal_strength: null, tx_bytes: '300', active: true },
       { mac_address: 'aa:bb:cc:00:00:02', hostname: null, ip_address: '192.0.2.11', vlan_id: null, signal_strength: -61, tx_bytes: '5', active: true },
       { mac_address: 'aa:bb:cc:00:00:03', hostname: 'printer', ip_address: null, vlan_id: null, signal_strength: null, tx_bytes: '0', active: true },
+    ]);
+  });
+
+  it("gives a device's new row the name and category the client already has, in its own site only", async () => {
+    const [s1] = await db.query<{ id: number }>(`INSERT INTO sites (name) VALUES ('names-a') RETURNING id`);
+    const [s2] = await db.query<{ id: number }>(`INSERT INTO sites (name) VALUES ('names-b') RETURNING id`);
+    const dev = async (name: string, site: number) => (await db.query<{ id: number }>(
+      `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id)
+       VALUES ($1, '192.0.2.2', 'admin', 'x', $2) RETURNING id`, [name, site]))[0].id;
+    const router = await dev('names-router', s1.id);
+    const sw = await dev('names-switch', s1.id);
+    const other = await dev('names-other-site', s2.id);
+    type Row = Parameters<typeof collector.upsertClients>[2][number];
+    const seen = (mac: string): Row => [mac, null, null, 'ether2', null, 0, 0, null, 'wired', null, null];
+
+    // Renamed while only the router saw it.
+    await collector.upsertClients(router, 'names-router', [seen('AA:BB:CC:00:01:01')]);
+    await db.query(`UPDATE clients SET custom_name = 'Office PC', custom_category = 'computer' WHERE device_id = $1`, [router]);
+
+    // Then the switch and a device in another site see it for the first time.
+    await collector.upsertClients(sw, 'names-switch', [seen('AA:BB:CC:00:01:01')]);
+    await collector.upsertClients(other, 'names-other-site', [seen('AA:BB:CC:00:01:01')]);
+    const rows = await db.query<{ device_id: number; custom_name: string | null; custom_category: string | null }>(
+      `SELECT device_id, custom_name, custom_category FROM clients WHERE mac_address = 'AA:BB:CC:00:01:01' ORDER BY device_id`);
+    expect(rows).toEqual([
+      { device_id: router, custom_name: 'Office PC', custom_category: 'computer' },
+      { device_id: sw, custom_name: 'Office PC', custom_category: 'computer' },
+      { device_id: other, custom_name: null, custom_category: null },
+    ]);
+  });
+
+  it('fills the rows already stored without a name, and changes no name', async () => {
+    const [site] = await db.query<{ id: number }>(`INSERT INTO sites (name) VALUES ('backfill') RETURNING id`);
+    const ids = await db.query<{ id: number }>(
+      `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id)
+       SELECT 'bf-' || n, '192.0.2.3', 'admin', 'x', $1 FROM generate_series(1, 3) n RETURNING id`, [site.id]);
+    const [a, b, c] = ids.map((r) => r.id);
+    // As an older build left them: named on one row, blank on a later one,
+    // and a row of its own name that must stay.
+    await db.query(
+      `INSERT INTO clients (device_id, mac_address, custom_name, custom_category, last_seen) VALUES
+         ($1, 'aa:bb:cc:00:02:01', 'Old name', NULL, NOW() - INTERVAL '2 days'),
+         ($2, 'aa:bb:cc:00:02:01', 'TV', 'tv', NOW() - INTERVAL '1 day'),
+         ($3, 'aa:bb:cc:00:02:01', '', NULL, NOW())`, [a, b, c]);
+    const pg = await db.pool.connect();
+    try {
+      expect(await require('../../utils/clientOverrides').fillClientOverrides(pg)).toBe(2);
+      expect(await require('../../utils/clientOverrides').fillClientOverrides(pg)).toBe(0);
+    } finally {
+      pg.release();
+    }
+    const rows = await db.query<{ device_id: number; custom_name: string | null; custom_category: string | null }>(
+      `SELECT device_id, custom_name, custom_category FROM clients WHERE mac_address = 'aa:bb:cc:00:02:01' ORDER BY device_id`);
+    expect(rows).toEqual([
+      { device_id: a, custom_name: 'Old name', custom_category: 'tv' },
+      { device_id: b, custom_name: 'TV', custom_category: 'tv' },
+      // The most recently seen named row wins.
+      { device_id: c, custom_name: 'TV', custom_category: 'tv' },
     ]);
   });
 });

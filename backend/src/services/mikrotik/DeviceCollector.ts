@@ -145,6 +145,7 @@ import { routeOf } from '../jumpHosts';
 import { firewallMenu, type FirewallFamily } from '../../utils/firewallFamily';
 import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/lteSms';
 import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
+import { inheritClientOverrides } from '../../utils/clientOverrides';
 
 /** The device tables the bridge-port checks read (#258). */
 export interface BridgeState {
@@ -297,37 +298,57 @@ const CLIENT_UPSERT_SET = `
  * fails is retried one row at a time, so one bad row still costs only itself
  * (P2-20). Returns the MACs stored.
  */
+/**
+ * A client this device sees for the first time gets the name and category it
+ * already has from the site's other devices (utils/clientOverrides). Rows
+ * that were only updated (xmax <> 0) already have theirs. A failure costs
+ * only the inherited name, so it is logged and the poll goes on.
+ */
+async function inheritNew(deviceId: number, deviceName: string, rows: Array<{ mac_address: string; inserted: boolean }>): Promise<void> {
+  const fresh = (rows ?? []).filter((r) => r.inserted).map((r) => r.mac_address);
+  if (fresh.length === 0) return;
+  try {
+    await inheritClientOverrides(deviceId, fresh);
+  } catch (err) {
+    console.warn(`[${logSafe(deviceName)}] Could not give ${fresh.length} new client row(s) their saved names: ${logSafe((err as Error).message)}`);
+  }
+}
+
 export async function upsertClients(deviceId: number, deviceName: string, rows: ClientRow[]): Promise<string[]> {
   const stored: string[] = [];
   for (let i = 0; i < rows.length; i += CLIENT_BATCH) {
     const batch = rows.slice(i, i + CLIENT_BATCH);
     const col = (n: number) => batch.map((r) => r[n]);
     try {
-      await query(
+      const res = await query<{ mac_address: string; inserted: boolean }>(
         `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, vlan_id, tx_bytes, rx_bytes,
                               signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen)
          SELECT $1, u.*, TRUE, NOW(), NOW()
            FROM unnest($2::varchar[], $3::varchar[], $4::varchar[], $5::varchar[], $6::int[], $7::bigint[], $8::bigint[],
                        $9::int[], $10::varchar[], $11::bigint[], $12::bigint[])
                 AS u(mac, hostname, ip, iface, vlan, tx, rx, signal, kind, tx_rate, rx_rate)
-        ${CLIENT_UPSERT_SET}`,
+        ${CLIENT_UPSERT_SET}
+         RETURNING mac_address, (xmax = 0) AS inserted`,
         [deviceId, col(0), col(1), col(2), col(3), col(4), col(5), col(6), col(7), col(8), col(9), col(10)],
       );
       stored.push(...batch.map((r) => r[0]));
+      await inheritNew(deviceId, deviceName, res);
     } catch (batchErr) {
       // Said once a batch, so a batch that always fails shows in the log: the
       // statement once lost its alias and every poll fell back unnoticed.
       console.warn(`[${logSafe(deviceName)}] Storing ${batch.length} clients one at a time; the batch failed: ${logSafe((batchErr as Error).message)}`);
       for (const row of batch) {
         try {
-          await query(
+          const one = await query<{ mac_address: string; inserted: boolean }>(
             `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, vlan_id, tx_bytes, rx_bytes,
                                   signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW())
-            ${CLIENT_UPSERT_SET}`,
+            ${CLIENT_UPSERT_SET}
+             RETURNING mac_address, (xmax = 0) AS inserted`,
             [deviceId, ...row],
           );
           stored.push(row[0]);
+          await inheritNew(deviceId, deviceName, one);
         } catch (err) {
           console.error(`[${deviceName}] Skipped client ${row[0]}:`, (err as Error).message);
         }
