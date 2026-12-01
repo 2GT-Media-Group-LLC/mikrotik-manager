@@ -61,6 +61,7 @@ suite('Client name and address from any sighting in its site (#514)', () => {
     app = express();
     app.use(express.json());
     app.use('/api/clients', require('../clients').default);
+    app.use('/api/metrics', require('../metrics').default);
 
     id.A = (await db.query<{ id: number }>(`INSERT INTO sites (name) VALUES ('A') RETURNING id`))[0].id;
     id.B = (await db.query<{ id: number }>(`INSERT INTO sites (name) VALUES ('B') RETURNING id`))[0].id;
@@ -130,5 +131,21 @@ suite('Client name and address from any sighting in its site (#514)', () => {
     // Blank names sort first. Unfilled, both were blank and tied on the MAC.
     const sorted = await list('&sort=hostname&dir=asc');
     expect(sorted.map((c) => c.mac_address)).toEqual([LONE, PHONE]);
+  });
+
+  it("names the Dashboard's counter-based top talkers, one row per client", async () => {
+    // The AP's registration table has the counters; the AP knows no name.
+    await db.query(`UPDATE clients SET tx_bytes = 900, rx_bytes = 100, custom_name = 'Kitchen tablet', vendor = 'Google'
+                     WHERE device_id = $1 AND mac_address = $2`, [id.ap1, PHONE]);
+    await db.query(`UPDATE clients SET tx_bytes = 50, rx_bytes = 50 WHERE device_id = $1 AND mac_address = $2`, [id.r1, PHONE]);
+    await db.query(`UPDATE clients SET tx_bytes = 10, rx_bytes = 0, vendor = 'Acme' WHERE device_id = $1 AND mac_address = $2`, [id.ap1, LONE]);
+    const r = await request(app).get('/api/metrics/top-clients?limit=10');
+    expect(r.status).toBe(200);
+    const rows = r.body as Row[];
+    expect(rows.filter((c) => c.mac_address === PHONE)).toHaveLength(1);
+    expect(rows.find((c) => c.mac_address === PHONE)).toMatchObject({
+      custom_name: 'Kitchen tablet', hostname: 'pixel-a', vendor: 'Google', device_name: 'AP1', total_bytes: '1000',
+    });
+    expect(rows.find((c) => c.mac_address === LONE)).toMatchObject({ custom_name: null, hostname: null, vendor: 'Acme' });
   });
 });

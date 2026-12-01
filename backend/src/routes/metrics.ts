@@ -4,7 +4,7 @@ import { outageLengthSeconds, outageOverlapsSql, outageSecondsInWindow, outageSe
 import { deviceSiteAccess, guardIdParams } from '../utils/siteAccess';
 import { getQueryApi, bucket } from '../config/influxdb';
 import { query } from '../config/database';
-import { CLIENT_SIGHTINGS } from '../utils/clientPorts';
+import { CLIENT_SIGHTINGS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN } from '../utils/clientPorts';
 import { requireAuth } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, siteScopeByNullableDevice, clientSeriesTag, siteList } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
@@ -141,14 +141,26 @@ router.get('/top-clients', async (req, res) => {
   const limit = queryLimit(req.query.limit, 10, 50);
   const topFilter = siteScopeByDevice(activeSite(req), 'c.device_id');
 
-  // Use postgres data (most recent client data)
+  // The devices' own per-client counters, for the Dashboard when NetFlow has
+  // nothing. One row per client (its busiest sighting), with its custom name,
+  // vendor, and a hostname from any of its rows: the access point's row that
+  // has the counters has no DHCP name, and this used to send neither the
+  // custom name nor the vendor, so the card showed MAC addresses.
   const clients = await query(
-    `SELECT c.mac_address, c.hostname, c.ip_address, c.interface_name,
-            c.tx_bytes + c.rx_bytes as total_bytes,
-            c.tx_bytes, c.rx_bytes, c.client_type, d.name as device_name
-     FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
-     WHERE c.active = TRUE AND (c.tx_bytes + c.rx_bytes) > 0
-       ${topFilter ? `AND ${topFilter}` : ''}
+    `WITH ${CLIENT_NAMES_CTE}
+     SELECT * FROM (
+       SELECT DISTINCT ON (LOWER(c.mac_address))
+              c.mac_address, c.custom_name, c.vendor,
+              COALESCE(NULLIF(c.hostname, ''), cn.hostname) AS hostname,
+              c.ip_address, c.interface_name,
+              c.tx_bytes + c.rx_bytes as total_bytes,
+              c.tx_bytes, c.rx_bytes, c.client_type, d.name as device_name
+         FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
+         LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}
+        WHERE c.active = TRUE AND (c.tx_bytes + c.rx_bytes) > 0
+          ${topFilter ? `AND ${topFilter}` : ''}
+        ORDER BY LOWER(c.mac_address), c.tx_bytes + c.rx_bytes DESC
+     ) per_client
      ORDER BY total_bytes DESC LIMIT $1`,
     [limit]
   );
