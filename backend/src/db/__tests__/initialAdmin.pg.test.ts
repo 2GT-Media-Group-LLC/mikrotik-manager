@@ -12,6 +12,10 @@ jest.mock('../../middleware/rateLimitRedis', () => ({
 }));
 
 const pg = process.env.PG_E2E_URL;
+// Each test runs the migrations again and hashes passwords; a busy CI runner
+// took longer than Jest's default 5 s.
+jest.setTimeout(30_000);
+
 const suite = pg ? describe : describe.skip;
 
 suite('initial admin password (Postgres)', () => {
