@@ -3,6 +3,11 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.4
+
+- **Traffic: a router's own internet traffic is left out behind an ISP modem**, the same fix as
+  1.1.4 below (Discussion #486).
+
 ## 1.2.0-beta.3
 
 - **Security:** engine.io 6.6.13 and cross-spawn 7.1.2, the same fixes as 1.1.3 below.
@@ -125,6 +130,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.4
+
+- **Traffic: a router's own internet traffic is left out behind an ISP modem.** A router whose
+  WAN address is private (behind an ISP modem or CGNAT) had its own traffic with the internet,
+  such as the packets of a VPN server or tunnels on it, counted in **Unattributed (local)**, so a
+  VPN user's traffic was counted twice. A managed device's own traffic with the internet is now
+  left out, as it already was with a public WAN address. Traffic already recorded stays where it
+  is. Thanks to [@godlessmind](https://github.com/godlessmind)
+  ([Discussion #486](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/486)).
 
 ## 1.1.3
 
