@@ -10,7 +10,7 @@ import { siteScopeDevices, siteScopeByDevice, siteScopeByNullableDevice, clientS
 import { activeSite } from '../middleware/site';
 import { fluxString } from '@influxdata/influxdb-client';
 import { latestResources, latestInterfaceCounters } from '../services/latestMetrics';
-import { linkSpeedBps, pickBusiest, ifaceSpeed, ifaceOrder, type GraphIface } from '../utils/deviceGraphs';
+import { linkSpeedBps, pickBusiest, ifaceSpeed, ifaceOrder, isSessionIface, type GraphIface } from '../utils/deviceGraphs';
 import { queryLimit } from '../utils/queryLimit';
 
 const router = Router();
@@ -355,7 +355,8 @@ router.get('/device/:deviceId/drop-rules', async (req, res) => {
  * GET /api/metrics/device/:deviceId/interfaces?range=24h[&ifaces=a,b]
  * Several interfaces at once (#402): bits/s and packets/s per window, with
  * the link speed for utilisation. Without ifaces, the four busiest physical
- * ports and bonds in the range.
+ * ports and bonds in the range. PPP server sessions are listed apart, in
+ * `sessions`, so thousands of them don't bury the ports (#545).
  */
 router.get('/device/:deviceId/interfaces', async (req, res) => {
   const { range, every } = graphRange(req);
@@ -417,7 +418,9 @@ router.get('/device/:deviceId/interfaces', async (req, res) => {
           points: [...(series.get(n) ?? new Map()).entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([time, v]) => ({ time, ...v })),
         };
       }),
-      available: known.filter((i) => i.type !== 'loopback').sort(ifaceOrder).map((i) => i.name),
+      available: known.filter((i) => i.type !== 'loopback' && !isSessionIface(i)).sort(ifaceOrder).map((i) => i.name),
+      sessions: known.filter(isSessionIface).map((i) => i.name)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })),
     });
   } catch {
     return res.status(503).json({ error: 'The metrics database could not be read, so this data is unavailable right now.' });

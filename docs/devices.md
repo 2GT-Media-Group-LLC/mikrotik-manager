@@ -487,7 +487,7 @@ its memory at the Memory graph; the name opens the device.
 | **Memory** | Memory used, with the peak band where it differs |
 | **Connections** | Active connections (with the peak, and the share of the table's maximum), connections by protocol and NAT translations (src-nat, dst-nat), and new connections per second where the router counts them (below). Only where connection tracking is running |
 | **Firewall Drops** | Packets per second dropped by drop and reject rules, per chain (input, forward, and raw), and the rules that dropped the most in the range |
-| **Interfaces** | The four busiest ports and bonds in the range (or the ones you pick, up to eight), in and out on one chart each, their utilisation of the link speed, and packets per second. The same traffic isn't picked twice: a bond is picked rather than its members, a PPPoE client rather than the port under it, and VLAN and VRRP interfaces are left out (their traffic is counted on the port or bond they ride on). A bond's speed is its running members' together and a PPPoE client's is its port's; an interface whose speed isn't known is named under the utilisation chart. The picker lists ports in number order (ether1, ether2 … ether48, then SFP and QSFP ports, bonds and VLANs) |
+| **Interfaces** | The four busiest ports and bonds in the range (or the ones you pick, up to eight), in and out on one chart each, their utilisation of the link speed, and packets per second. The same traffic isn't picked twice: a bond is picked rather than its members, a PPPoE client rather than the port under it, and VLAN, VRRP and PPP server session interfaces are left out (their traffic is counted on the port or bond they ride on). A bond's speed is its running members' together and a PPPoE client's is its port's; an interface whose speed isn't known is named under the utilisation chart. The picker lists ports in number order (ether1, ether2 … ether48, then SFP and QSFP ports, bonds and VLANs). The interfaces a PPP server adds for each connected client (`<pppoe-user>` and the like, for PPPoE, L2TP, SSTP, OpenVPN and PPTP) aren't listed, since a concentrator can have thousands: **Show PPP sessions (N)** lists them, with a filter, 200 at a time, and is remembered in your browser (#545) |
 | **Temperature** | Each temperature sensor the device reports |
 
 A series that started inside the range, such as one new in this release or a device added
@@ -755,6 +755,8 @@ when the Ethernet ports sit in two rows, and is remembered per model in your bro
 
 Selecting a port shows its throughput for the chosen range, in bytes per second (**B/s**) or bits
 per second (**bps**, as WinBox and link speeds show); your choice is remembered in this browser.
+Until you choose, it follows **Settings → Appearance → Traffic graphs**: bps with **Rate**, B/s
+with **Volume**.
 Under it, **Errors & drops** shows how
 many receive and transmit errors, drops and transmit-queue drops the port had in that range, with
 a small chart of them when there were any, or "0 errors · 0 drops in this range" when there were

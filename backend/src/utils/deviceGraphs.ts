@@ -142,14 +142,23 @@ export function carriesSame(a: GraphIface, b: GraphIface): boolean {
 }
 
 /**
+ * A PPP server's session with one client (#545): RouterOS adds one dynamic
+ * interface per connected PPPoE, L2TP, SSTP, OpenVPN or PPTP client, named
+ * `<pppoe-user>` and typed `pppoe-in` and so on. A concentrator has thousands.
+ */
+export function isSessionIface(i: { name: string; type: string | null }): boolean {
+  return /^(pppoe|pptp|l2tp|sstp|ovpn|ppp)-in$/.test(i.type ?? '') || /^<.*>$/.test(i.name);
+}
+
+/**
  * The busiest `n` by bytes moved, never two that carry the same traffic (#402):
  * a bond wins over its members, a PPPoE client over the port under it. Bridges,
- * VLANs and VRRP are left out: their traffic is already counted on the ports
- * and bonds they ride on.
+ * VLANs, VRRP and PPP server sessions are left out: their traffic is already
+ * counted on the ports and bonds they ride on.
  */
 export function pickBusiest(totals: Map<string, number>, ifaces: Map<string, GraphIface>, n = 4): string[] {
   const skip = new Set(['bridge', 'vlan', 'vrrp', 'loopback']);
-  const candidates = [...totals].filter(([name, v]) => v > 0 && ifaces.has(name) && !skip.has(ifaces.get(name)!.type ?? ''))
+  const candidates = [...totals].filter(([name, v]) => v > 0 && ifaces.has(name) && !skip.has(ifaces.get(name)!.type ?? '') && !isSessionIface(ifaces.get(name)!))
     .map(([name, v]) => ({ i: ifaces.get(name)!, v }));
   // Logical interfaces first among equals: a bond's total is its members' sum,
   // so it already leads; a PPPoE client can trail its port by the PPPoE overhead.

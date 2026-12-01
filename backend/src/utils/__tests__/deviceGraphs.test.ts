@@ -1,6 +1,6 @@
 import {
   conntrackActive, conntrackFields, dropRules, dropRates, chainField, coreLoads, temperatures, linkSpeedBps,
-  pickBusiest, ifaceSpeed, ifaceOrder, type GraphIface,
+  pickBusiest, ifaceSpeed, ifaceOrder, isSessionIface, type GraphIface,
 } from '../deviceGraphs';
 
 describe('device graphs (#402)', () => {
@@ -79,6 +79,23 @@ describe('device graphs (#402)', () => {
     gw.set('wg1', iface('wg1', { type: 'wg', speedBps: null }));
     const totals = new Map([['Po1', 900], ['pppoe-out1', 600], ['vrrp10', 500], ['sfp-sfpplus12', 590], ['wg1', 20]]);
     expect(pickBusiest(totals, gw)).toEqual(['Po1', 'pppoe-out1', 'wg1']);
+  });
+
+  it('leaves out PPP server sessions, counted on the port they arrive on (#545)', () => {
+    const bng = new Map(ifs);
+    bng.set('<pppoe-alice>', iface('<pppoe-alice>', { type: 'pppoe-in', speedBps: null }));
+    bng.set('<l2tp-bob>', iface('<l2tp-bob>', { type: 'l2tp-in', speedBps: null }));
+    const totals = new Map([['<pppoe-alice>', 990], ['<l2tp-bob>', 980], ['Po1', 900], ['ether40', 50]]);
+    expect(pickBusiest(totals, bng)).toEqual(['Po1', 'ether40']);
+  });
+
+  it('knows a PPP server session by its type or its <name>', () => {
+    expect(isSessionIface({ name: '<pppoe-1.1.1_247_260>', type: 'pppoe-in' })).toBe(true);
+    expect(isSessionIface({ name: 'x', type: 'sstp-in' })).toBe(true);
+    expect(isSessionIface({ name: '<ovpn-carol>', type: null })).toBe(true);
+    // A PPPoE client (the WAN) and a configured server binding are kept.
+    expect(isSessionIface({ name: 'pppoe-out1', type: 'pppoe-out' })).toBe(false);
+    expect(isSessionIface({ name: 'ether1', type: 'ether' })).toBe(false);
   });
 
   it('gives a bond its running members\' speed', () => {

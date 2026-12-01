@@ -1963,7 +1963,7 @@ export const metricsApi = {
   deviceDropRules: (deviceId: number, range: string) =>
     api.get<DropRuleRow[]>(`/metrics/device/${deviceId}/drop-rules`, { params: { range } }),
   deviceInterfaces: (deviceId: number, range: string, ifaces?: string[]) =>
-    api.get<{ interfaces: GraphInterface[]; available: string[] }>(`/metrics/device/${deviceId}/interfaces`,
+    api.get<{ interfaces: GraphInterface[]; available: string[]; sessions?: string[] }>(`/metrics/device/${deviceId}/interfaces`,
       { params: { range, ...(ifaces && ifaces.length ? { ifaces: ifaces.join(',') } : {}) } }),
   /** Every device's CPU series in one request, for list sparklines (#302). */
   cpuHistory: (range = '1h') => api.get<{ devices: Record<string, number[]> }>('/metrics/resources/cpu-history', { params: { range } }),

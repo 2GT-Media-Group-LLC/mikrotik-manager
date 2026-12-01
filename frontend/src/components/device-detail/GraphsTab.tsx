@@ -27,6 +27,9 @@ const SECTIONS: { id: SectionId; label: string }[] = [
 ];
 const HIDDEN_KEY = 'device-graphs.hidden';
 const COLLAPSED_KEY = 'device-graphs.collapsed';
+const SESSIONS_KEY = 'device-graphs.sessions';
+/** PPP session chips shown at once; typing narrows the rest (#545). */
+const SESSIONS_SHOWN = 200;
 
 const loadSet = (key: string): Set<string> => {
   try { return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]); } catch { return new Set(); }
@@ -111,6 +114,15 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
   const [hidden, setHidden] = useState(() => loadSet(HIDDEN_KEY));
   const [collapsed, setCollapsed] = useState(() => loadSet(COLLAPSED_KEY));
   const [ifacePick, setIfacePick] = useState<string[]>([]);
+  // PPP server sessions (#545): a concentrator has thousands, so they're
+  // tucked behind a button, remembered in this browser, with a filter.
+  const [showSessions, setShowSessions] = useState(() => { try { return localStorage.getItem(SESSIONS_KEY) === '1'; } catch { return false; } });
+  const [sessionFilter, setSessionFilter] = useState('');
+  const toggleSessions = () => {
+    const next = !showSessions;
+    setShowSessions(next);
+    try { localStorage.setItem(SESSIONS_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+  };
   const toggle = (set: Set<string>, setter: (s: Set<string>) => void, key: string, id: string) => {
     const next = new Set(set);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -176,6 +188,13 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
   const tempKeys = fieldsOf(temps.data, /^[a-z0-9_]+$/);
 
   const ifaceData = ifaces.data?.interfaces ?? [];
+  const sessions = ifaces.data?.sessions ?? [];
+  const sessionQuery = sessionFilter.trim().toLowerCase();
+  const sessionMatches = showSessions ? sessions.filter((n) => !sessionQuery || n.toLowerCase().includes(sessionQuery)) : [];
+  // A session already on the chart keeps its chip, so it can be taken off.
+  const sessionSet = new Set(sessions);
+  const onChart = (ifacePick.length ? ifacePick : ifaceData.map((i) => i.name)).filter((n) => sessionSet.has(n));
+  const sessionChips = [...new Set([...onChart, ...sessionMatches.slice(0, SESSIONS_SHOWN)])];
   const ifaceRows = useMemo(() => {
     const byTime = new Map<string, Record<string, unknown>>();
     for (const i of ifaceData) {
@@ -322,7 +341,7 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
         <Section id="interfaces" title="Interfaces" collapsed={collapsed.has('interfaces')} onToggle={onCollapse} since={sinceOf(ifaceRows.map((r) => r.ts as number))}
           summary={ifacePick.length ? `${ifacePick.length} chosen` : 'the busiest in this range'}>
           <div className="flex flex-wrap gap-1.5">
-            {(ifaces.data?.available ?? []).map((n) => {
+            {[...(ifaces.data?.available ?? []), ...sessionChips].map((n) => {
               const on = ifacePick.length ? ifacePick.includes(n) : ifaceData.some((i) => i.name === n);
               return (
                 <button key={n} onClick={() => {
@@ -335,7 +354,21 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
               );
             })}
             {ifacePick.length > 0 && <button onClick={() => setIfacePick([])} className="text-[11px] underline text-gray-500">busiest</button>}
+            {sessions.length > 0 && (
+              <button onClick={toggleSessions} className="text-[11px] underline text-gray-500"
+                title="Interfaces a PPP server adds for each connected client (PPPoE, L2TP, SSTP, OpenVPN, PPTP)">
+                {showSessions ? 'Hide' : 'Show'} PPP sessions ({sessions.length})
+              </button>
+            )}
           </div>
+          {showSessions && sessions.length > 0 && (
+            <div className="flex items-center gap-2 text-[11px] text-gray-500">
+              <input className="input text-xs py-0.5 max-w-xs" placeholder="Filter sessions" aria-label="Filter PPP sessions"
+                value={sessionFilter} onChange={(e) => setSessionFilter(e.target.value)} />
+              {sessionMatches.length > SESSIONS_SHOWN && <span>First {SESSIONS_SHOWN} of {sessionMatches.length}; type to narrow.</span>}
+              {sessionQuery && sessionMatches.length === 0 && <span>No session matches.</span>}
+            </div>
+          )}
           {ifaceData.length === 0 ? <p className="text-xs text-gray-400">No traffic recorded in this range.</p> : (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
