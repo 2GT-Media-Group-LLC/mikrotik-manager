@@ -14,6 +14,7 @@ import { clientsApi, devicesApi } from '../services/api';
 import type { Client } from '../types';
 import { useCanWrite } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
+import { useThemeStore } from '../store/themeStore';
 import clsx from 'clsx';
 import { FilterBar, FilterSearch, FilterSelect, FilterSegment, FilterDivider } from '../components/common/FilterBar';
 import { formatRate, formatRatePair } from '../utils/wifiRate';
@@ -215,6 +216,7 @@ export default function ClientsPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const canWrite = useCanWrite();
+  const compact = useThemeStore((st) => st.density) === 'compact';
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
   // Wired/wireless filter lives in the URL (?type=wireless) so the sidebar and
@@ -615,12 +617,20 @@ export default function ClientsPage() {
                           </button>
                         )}
                       </div>
-                      {client.vendor && (
-                        <div className="text-xs text-gray-400 dark:text-slate-500 truncate" title={client.vendor}>{client.vendor}</div>
-                      )}
-                      <div className="text-xs font-mono text-gray-400 dark:text-slate-500 truncate">
-                        {client.mac_address}
-                      </div>
+                      {compact ? (
+                        // Compact rows: MAC and vendor share one line, the vendor cut short.
+                        <div className="text-xs text-gray-400 dark:text-slate-500 truncate" title={client.vendor ?? undefined}>
+                          <span className="font-mono">{client.mac_address}</span>
+                          {client.vendor && <> · {client.vendor}</>}
+                        </div>
+                      ) : (<>
+                        {client.vendor && (
+                          <div className="text-xs text-gray-400 dark:text-slate-500 truncate" title={client.vendor}>{client.vendor}</div>
+                        )}
+                        <div className="text-xs font-mono text-gray-400 dark:text-slate-500 truncate">
+                          {client.mac_address}
+                        </div>
+                      </>)}
                     </>),
                     ip: client.ip_address || '—',
                     ssid: (client as Client & { ssid?: string }).ssid || '—',
@@ -654,7 +664,7 @@ export default function ClientsPage() {
                         )}
                         {client.client_type}
                         {client.signal_strength != null && (
-                          <span className="text-gray-400 ml-1">({client.signal_strength} dBm)</span>
+                          <span className="text-gray-400 ml-1 whitespace-nowrap">({client.signal_strength} dBm)</span>
                         )}
                       </span>
                     ),

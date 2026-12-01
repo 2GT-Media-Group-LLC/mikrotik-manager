@@ -10,6 +10,8 @@ export type ThemeMode = Theme | 'system';
 export type DarkScheme = 'slate' | 'midnight';
 /** How the faceplate draws ports: drawn jacks and cages (#412), or the plain tiles from before. */
 export type PortStyle = 'ports' | 'tiles';
+/** Row spacing in lists and tables: tighter, or the roomier spacing from before. */
+export type Density = 'compact' | 'comfortable';
 
 interface ThemeState {
   mode: ThemeMode;
@@ -19,6 +21,7 @@ interface ThemeState {
   customAccent: string;
   darkScheme: DarkScheme;
   portStyle: PortStyle;
+  density: Density;
   /** Traffic charts as bytes and packets per point, or bits and packets per second. */
   trafficUnits: TrafficUnits;
   setMode: (mode: ThemeMode) => void;
@@ -30,6 +33,7 @@ interface ThemeState {
   setCustomAccent: (hex: string) => void;
   setDarkScheme: (scheme: DarkScheme) => void;
   setPortStyle: (style: PortStyle) => void;
+  setDensity: (density: Density) => void;
   setTrafficUnits: (units: TrafficUnits) => void;
 }
 
@@ -41,13 +45,15 @@ const resolve = (mode: ThemeMode): Theme => (mode === 'system' ? (darkQuery()?.m
 const isAccent = (v: unknown): v is AccentChoice => v === 'custom' || (typeof v === 'string' && v in PALETTES);
 
 /** Classes and variables on <html> for a state. Blue writes no variables at all. */
-export function applyTheme(s: Pick<ThemeState, 'theme' | 'accent' | 'customAccent' | 'darkScheme'>): void {
+export function applyTheme(s: Pick<ThemeState, 'theme' | 'accent' | 'customAccent' | 'darkScheme'> & { density?: Density }): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const dark = s.theme === 'dark';
   root.classList.toggle('dark', dark);
   if (dark && s.darkScheme === 'midnight') root.dataset.scheme = 'midnight';
   else delete root.dataset.scheme;
+  if (s.density === 'comfortable') delete root.dataset.density;
+  else root.dataset.density = 'compact';
   const palette = accentPalette(s.accent, s.customAccent);
   STEPS.forEach((step, i) => {
     if (palette) root.style.setProperty(`--blue-${step}`, channels(palette[i]));
@@ -68,6 +74,7 @@ export const useThemeStore = create<ThemeState>()(
         customAccent: DEFAULT_CUSTOM,
         darkScheme: 'slate',
         portStyle: 'ports',
+        density: 'compact',
         trafficUnits: 'volume',
         setMode: (mode) => update({ mode, theme: resolve(mode) }),
         setTheme: (theme) => update({ mode: theme, theme }),
@@ -76,13 +83,14 @@ export const useThemeStore = create<ThemeState>()(
         setCustomAccent: (hex) => { const c = normalizeHex(hex); if (c) update({ accent: 'custom', customAccent: c }); },
         setDarkScheme: (darkScheme) => update({ darkScheme: darkScheme === 'midnight' ? 'midnight' : 'slate' }),
         setPortStyle: (portStyle) => set({ portStyle: portStyle === 'tiles' ? 'tiles' : 'ports' }),
+        setDensity: (density) => update({ density: density === 'comfortable' ? 'comfortable' : 'compact' }),
         setTrafficUnits: (trafficUnits) => set({ trafficUnits: trafficUnits === 'rate' ? 'rate' : 'volume' }),
       };
     },
     {
       name: 'mikrotik-theme',
       version: 1,
-      partialize: (s) => ({ mode: s.mode, accent: s.accent, customAccent: s.customAccent, darkScheme: s.darkScheme, portStyle: s.portStyle, trafficUnits: s.trafficUnits }),
+      partialize: (s) => ({ mode: s.mode, accent: s.accent, customAccent: s.customAccent, darkScheme: s.darkScheme, portStyle: s.portStyle, density: s.density, trafficUnits: s.trafficUnits }),
       // Before 1.1 only `theme` (light or dark) was kept.
       migrate: (old) => {
         const o = (old ?? {}) as { theme?: unknown };
@@ -99,6 +107,7 @@ export const useThemeStore = create<ThemeState>()(
           customAccent: normalizeHex(s.customAccent) ?? DEFAULT_CUSTOM,
           darkScheme: s.darkScheme === 'midnight' ? 'midnight' : 'slate',
           portStyle: s.portStyle === 'tiles' ? 'tiles' : 'ports',
+          density: s.density === 'comfortable' ? 'comfortable' : 'compact',
           trafficUnits: s.trafficUnits === 'rate' ? 'rate' : 'volume',
         };
       },

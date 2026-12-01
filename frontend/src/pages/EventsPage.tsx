@@ -262,7 +262,7 @@ export default function EventsPage() {
                         {ev.severity}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-gray-500 dark:text-slate-400">
+                    <td className="px-4 py-2.5 text-xs text-gray-500 dark:text-slate-400 nowrap-compact">
                       {ev.device_name || '—'}
                     </td>
                     <td className="px-4 py-2.5 text-xs font-mono text-gray-400 dark:text-slate-500">

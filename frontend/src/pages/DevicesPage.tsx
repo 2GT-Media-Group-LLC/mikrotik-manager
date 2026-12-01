@@ -651,7 +651,7 @@ export default function DevicesPage() {
                             flex-wrap keeps a long tag list from pushing the name
                             off the row on narrow screens. */}
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="cell-primary">{device.name}</span>
+                          <span className="cell-primary nowrap-compact">{device.name}</span>
                           {device.tags?.map(tag => (
                             <span
                               key={tag.id}
@@ -671,7 +671,7 @@ export default function DevicesPage() {
                         ),
                         model: (
                           <>
-                        <span className="mono text-[11.5px]" style={{ color: 'var(--ink-2)' }}>{device.model || '—'}</span>
+                        <span className="mono text-[11.5px] truncate-compact" style={{ color: 'var(--ink-2)', maxWidth: '9.5rem' }} title={device.model || undefined}>{device.model || '—'}</span>
                           </>
                         ),
                         serial: (

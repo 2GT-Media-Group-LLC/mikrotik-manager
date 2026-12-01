@@ -172,6 +172,10 @@ each person, and each browser, can have their own.
   client's usage and app traffic charts. The newest point, still filling up, is divided by the
   time it has covered so far, so it doesn't dip. The totals stay in bytes. Interface graphs were
   already per second.
+- **Row spacing:** **Compact** (the default) keeps rows in lists and tables tight: less padding
+  in each cell, and short values such as device names kept on one line, so more rows fit on
+  screen. **Comfortable** brings back the roomier spacing from before. On the Clients list,
+  Compact puts a client's MAC and vendor on one line.
 
 ## Sessions
 

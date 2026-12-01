@@ -504,7 +504,7 @@ export default function DeviceDetailPage() {
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">
               System Information
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div className="info-grid grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div className="flex justify-between py-1 border-b border-gray-100 dark:border-slate-700">
                 <span className="text-gray-500 dark:text-slate-400" title="The name shown in the manager">Name</span>
                 <span className="font-medium text-gray-900 dark:text-white text-right">{device.name}</span>

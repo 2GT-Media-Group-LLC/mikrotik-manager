@@ -412,3 +412,46 @@
     box-shadow: 0 0 0 2px rgb(var(--healthy-rgb) / 0.2), 0 0 8px rgb(var(--healthy-rgb) / 0.6);
   }
 }
+
+/* ── Compact rows (Settings → Appearance → Row spacing) ──
+   Outside @layer so it is never purged, and scoped by the attribute so it
+   outranks the padding utilities it tightens. Comfortable is the spacing
+   from before, untouched. Empty-state cells (py-6, py-8) and cells that were
+   already tight (py-1, py-1.5) keep their own padding. */
+[data-density='compact'] :is(td, th):is(.py-2\.5, .py-3, .py-\[10px\], .py-\[11px\], .py-\[12px\]) {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+[data-density='compact'] :is(td, th).py-2 {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+[data-density='compact'] :is(td, th).px-4 {
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+/* Lists of rows in a card, divided by lines. */
+[data-density='compact'] .divide-y > :is(.py-2\.5, .py-3) {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+[data-density='compact'] .divide-y > .py-4 {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+/* Key-value grids (System Information and the like). */
+[data-density='compact'] .info-grid {
+  row-gap: 0.25rem;
+}
+/* Short values that shouldn't break onto a second line in a row. */
+[data-density='compact'] .nowrap-compact {
+  white-space: nowrap;
+}
+/* One line, cut with an ellipsis (the full text on hover via title). */
+[data-density='compact'] .truncate-compact {
+  display: block;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
