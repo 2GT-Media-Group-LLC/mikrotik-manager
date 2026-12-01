@@ -128,7 +128,11 @@ with the device and date you actually filter on.
 
 ## Downloading a configuration snapshot
 
-You can download the snapshot of the configuration by clicking the download icon in the **Actions** column, found in the device's **Config History** tab. The `.rsc` filename includes the device ID, snapshot ID, and UTC capture time (`device-1-snapshot-2_20261201_073818Z.rsc`).
+On a device's **Config History** tab, the download icon in a snapshot's **Actions** column saves
+that snapshot as an `.rsc` file, named by device, snapshot and the time it was taken, in UTC
+(`device-1-snapshot-2_20261201_073818Z.rsc`). A snapshot holding passwords and keys can only be
+downloaded by an admin, as on the Backups page. From
+[@hawkinslabdev](https://github.com/hawkinslabdev) (#551).
 
 ## Deleting, and the one thing to know first
 

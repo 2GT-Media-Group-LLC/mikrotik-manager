@@ -154,7 +154,9 @@ pickers keep their regional format.
 each person, and each browser, can have their own.
 
 - **Theme:** Light, Dark, or **System**, which follows your computer's light or dark setting and
-  changes with it. The moon and sun in the top bar switch between light and dark.
+  changes with it. The moon and sun in the top bar switch between light and dark. Your username
+  at the right of the top bar opens **My Account** (your password and two-factor sign-in) and
+  **Sign out** (#548, from [@hawkinslabdev](https://github.com/hawkinslabdev)).
 - **Accent colour:** blue (the default), indigo, violet, emerald, teal, amber, rose, or your own
   colour from the rainbow swatch. Buttons, links, tabs, selections and highlights take it. Where a
   colour is too light to carry white text, the manager uses a darker shade of it, so buttons stay
