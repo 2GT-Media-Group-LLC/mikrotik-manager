@@ -3,6 +3,21 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.7
+
+- **DHCP: make a dynamic lease static.** The DHCP page's IPv4 list has **Show dynamic leases**,
+  each with **Make static**, and IPv6 bindings have it too. So does the dynamic-lease warning in
+  a client's **Address lists** window, which used to send you elsewhere to do it. From
+  [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#555](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/555)).
+- **Limit this client goes on the router.** The bandwidth queue used to go on the device the
+  client is connected to, usually an access point or switch, where a router's FastTrack means
+  it does nothing. It now defaults to the router the client goes through, and you can pick
+  another device, with a warning if it isn't a router. If the client's address is a dynamic
+  lease, the form says the limit would stay behind when the address changes, and offers
+  **Make static**.
+- Dependency updates: the same as 1.1.7 below.
+
 ## 1.2.0-beta.6
 
 - **Top bar: an account menu.** Your username opens **My Account** (password and two-factor)
@@ -153,6 +168,15 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.7
+
+- **Dependency updates.** `ws` 8.23.1 everywhere (GHSA-37g9-w4hg-h9qr, memory exhaustion
+  through ping replies): socket.io-adapter 2.5.9 moves the backend's last old copy, and the
+  frontend's socket.io client takes the same version. Neither copy could be reached: the
+  manager's own WebSocket connections already used a fixed one, the old backend copy only built
+  outgoing messages, and the browser uses its own WebSocket. minimatch 11.0.8 for the build
+  tools (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4); it isn't in the images.
 
 ## 1.1.6
 
