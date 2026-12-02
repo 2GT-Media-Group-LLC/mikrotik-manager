@@ -147,6 +147,7 @@ import { firewallMenu, type FirewallFamily } from '../../utils/firewallFamily';
 import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/lteSms';
 import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
 import { inheritClientOverrides } from '../../utils/clientOverrides';
+import { alertNewClients } from '../newClientAlerts';
 
 /** The device tables the bridge-port checks read (#258). */
 export interface BridgeState {
@@ -317,6 +318,11 @@ async function inheritNew(deviceId: number, deviceName: string, rows: Array<{ ma
 
 export async function upsertClients(deviceId: number, deviceName: string, rows: ClientRow[]): Promise<string[]> {
   const stored: string[] = [];
+  const inserted: string[] = [];
+  let updated = 0;
+  const note = (res: Array<{ mac_address: string; inserted: boolean }>) => {
+    for (const r of res ?? []) if (r.inserted) inserted.push(r.mac_address); else updated++;
+  };
   for (let i = 0; i < rows.length; i += CLIENT_BATCH) {
     const batch = rows.slice(i, i + CLIENT_BATCH);
     const col = (n: number) => batch.map((r) => r[n]);
@@ -333,6 +339,7 @@ export async function upsertClients(deviceId: number, deviceName: string, rows: 
         [deviceId, col(0), col(1), col(2), col(3), col(4), col(5), col(6), col(7), col(8), col(9), col(10)],
       );
       stored.push(...batch.map((r) => r[0]));
+      note(res);
       await inheritNew(deviceId, deviceName, res);
     } catch (batchErr) {
       // Said once a batch, so a batch that always fails shows in the log: the
@@ -349,12 +356,23 @@ export async function upsertClients(deviceId: number, deviceName: string, rows: 
             [deviceId, ...row],
           );
           stored.push(row[0]);
+          note(one);
           await inheritNew(deviceId, deviceName, one);
         } catch (err) {
           console.error(`[${deviceName}] Skipped client ${row[0]}:`, (err as Error).message);
         }
       }
     }
+  }
+  // New clients (#549). A device's first poll of clients, with nothing stored
+  // for it before, is where everything it sees is new to it but not to the
+  // site, so it's recorded without an alert.
+  if (inserted.length > 0) {
+    const firstPoll = updated === 0 && !(await query<{ any: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM clients WHERE device_id = $1 AND NOT (mac_address = ANY($2::text[]))) AS any`,
+      [deviceId, inserted],
+    ).then((r) => r[0]?.any).catch(() => false));
+    await alertNewClients(deviceId, deviceName, inserted, firstPoll);
   }
   return stored;
 }
@@ -7173,6 +7191,19 @@ export class DeviceCollector {
   async addDhcpPool(params: Record<string, string>, protocol: 'ipv4' | 'ipv6'): Promise<void> {
     const base = protocol === 'ipv4' ? '/ip/pool' : '/ipv6/pool';
     await this.client.execute(`${base}/add`, params);
+  }
+
+  /** IPv4 DHCP networks (/ip/dhcp-server/network): what clients are given (#466). */
+  async getDhcpNetworks(): Promise<Record<string, string>[]> {
+    return this.client.execute('/ip/dhcp-server/network/print', { detail: '' }).catch(() => [] as Record<string, string>[]);
+  }
+
+  async updateDhcpNetwork(id: string, params: Record<string, string>): Promise<void> {
+    await this.setItem('/ip/dhcp-server/network', id, params);
+  }
+
+  async updateDhcpPool(id: string, params: Record<string, string>): Promise<void> {
+    await this.setItem('/ip/pool', id, params);
   }
 
   async removeDhcpPool(id: string, protocol: 'ipv4' | 'ipv6'): Promise<void> {

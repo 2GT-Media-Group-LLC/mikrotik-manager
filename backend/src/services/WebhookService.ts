@@ -42,7 +42,7 @@ export async function assertPublicHost(hostname: string): Promise<string> {
 
 export const WEBHOOK_EVENTS = [
   'device_offline', 'device_online', 'log_error', 'log_warning',
-  'high_cpu', 'high_memory', 'cert_expiry', 'device_discovered',
+  'high_cpu', 'high_memory', 'cert_expiry', 'device_discovered', 'client_new',
   'firmware_update_available', 'config_drift',
   'rollout_completed', 'rollout_failed',
   'device_degraded', 'device_health_restored',

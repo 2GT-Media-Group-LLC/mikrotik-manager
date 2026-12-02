@@ -61,15 +61,18 @@ suite('clients are stored a batch to a statement', () => {
     ];
     const spy = jest.spyOn(db, 'query');
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const sql = (re: RegExp) => spy.mock.calls.filter(([text]) => re.test(String(text))).length;
     expect(await collector.upsertClients(d.id, 'batch-test', rows)).toEqual(rows.map((r) => r[0]));
     // One statement for the batch, and one more because the rows are new: they
     // take any name the client already has (utils/clientOverrides).
-    expect(spy).toHaveBeenCalledTimes(2);
+    expect(sql(/INSERT INTO clients \(/)).toBe(1);
+    expect(sql(/UPDATE clients c/)).toBe(1);
     expect(warn).not.toHaveBeenCalled();
 
     const again: Row[] = [['aa:bb:cc:00:00:01', null, '192.0.2.12', 'ether2', 10, 300, 400, null, 'wired', null, null]];
+    const before = spy.mock.calls.length;
     await collector.upsertClients(d.id, 'batch-test', again);
-    expect(spy).toHaveBeenCalledTimes(3); // only updated, so nothing to inherit
+    expect(spy.mock.calls.length - before).toBe(1); // only updated, so nothing to inherit or report
     spy.mockRestore();
 
     const stored = await db.query<{ mac_address: string; hostname: string | null; ip_address: string | null; vlan_id: number | null; signal_strength: number | null; tx_bytes: string; active: boolean }>(

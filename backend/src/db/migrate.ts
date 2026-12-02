@@ -2156,6 +2156,30 @@ DO $$ BEGIN
       ON CONFLICT DO NOTHING;
   END IF;
 END $$;
+
+-- New client alert (#549). The devices a rule is limited to; empty or NULL
+-- means every device. Only the new-client rule offers the choice so far.
+ALTER TABLE alert_rules ADD COLUMN IF NOT EXISTS device_ids INTEGER[];
+
+-- Every client MAC a site has had, and when it first turned up there, so a
+-- new client is reported once (settled_at) and a client back after its rows
+-- were pruned isn't new. Made with the clients already known, settled.
+DO $$ BEGIN
+  IF to_regclass('public.client_macs_seen') IS NULL THEN
+    CREATE TABLE client_macs_seen (
+      site_id    INTEGER NOT NULL,
+      mac        VARCHAR(17) NOT NULL,
+      first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      settled_at TIMESTAMPTZ,
+      PRIMARY KEY (site_id, mac)
+    );
+    INSERT INTO client_macs_seen (site_id, mac, first_seen, settled_at)
+      SELECT COALESCE(d.site_id, 0), LOWER(c.mac_address), MIN(COALESCE(c.first_seen, NOW())), NOW()
+        FROM clients c JOIN devices d ON d.id = c.device_id
+       GROUP BY 1, 2
+      ON CONFLICT DO NOTHING;
+  END IF;
+END $$;
 `;
 
 const DEFAULT_SETTINGS = [

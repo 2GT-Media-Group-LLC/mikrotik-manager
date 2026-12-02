@@ -19,6 +19,7 @@ export type AlertEventType =
   | 'high_memory'
   | 'cert_expiry'
   | 'device_discovered'
+  | 'client_new'
   | 'firmware_update_available'
   | 'config_drift'
   | 'device_degraded'
@@ -50,6 +51,8 @@ interface AlertRule {
   enabled: boolean;
   threshold: number | null;
   cooldown_min: number;
+  /** The devices the rule is limited to; empty or null is every device (#549). */
+  device_ids?: number[] | null;
 }
 
 interface AlertChannel {
@@ -73,6 +76,7 @@ const EVENT_LABELS: Record<string, string> = {
   high_memory:              'High Memory Usage',
   cert_expiry:              'Certificate Expiring Soon',
   device_discovered:        'New Device Discovered',
+  client_new:               'New Client',
   firmware_update_available: 'Firmware Update Available',
   config_drift:             'Configuration Changed',
   device_degraded:          'Device Degraded (Hardware)',
@@ -100,6 +104,7 @@ const EVENT_EMOJI: Record<string, string> = {
   high_memory:              '🔥',
   cert_expiry:              '🔐',
   device_discovered:        '🔍',
+  client_new:               '🆕',
   firmware_update_available: '🔄',
   config_drift:             '📝',
   device_degraded:          '🟠',
@@ -125,6 +130,8 @@ export class AlertService {
     try {
       const rule = await this.getRule(eventType);
       if (!rule?.enabled) return;
+      // A rule limited to some devices says nothing about the others (#549).
+      if (ctx.deviceId != null && rule.device_ids?.length && !rule.device_ids.includes(ctx.deviceId)) return;
 
       // Maintenance window suppression — skip if device is in a currently active window
       if (ctx.deviceId != null) {
@@ -201,13 +208,15 @@ export class AlertService {
   }
 
   async upsertRule(eventType: string, data: Partial<AlertRule>): Promise<AlertRule> {
+    // device_ids left out keeps the rule's list; null or [] clears it.
     const rows = await query<AlertRule>(
-      `INSERT INTO alert_rules (event_type, enabled, threshold, cooldown_min)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO alert_rules (event_type, enabled, threshold, cooldown_min, device_ids)
+       VALUES ($1, $2, $3, $4, $6)
        ON CONFLICT (event_type) DO UPDATE SET
          enabled      = EXCLUDED.enabled,
          threshold    = EXCLUDED.threshold,
          cooldown_min = EXCLUDED.cooldown_min,
+         device_ids   = CASE WHEN $5 THEN EXCLUDED.device_ids ELSE alert_rules.device_ids END,
          updated_at   = NOW()
        RETURNING *`,
       [
@@ -215,6 +224,8 @@ export class AlertService {
         data.enabled ?? false,
         data.threshold ?? null,
         data.cooldown_min ?? 15,
+        data.device_ids !== undefined,
+        data.device_ids?.length ? data.device_ids : null,
       ]
     );
     return rows[0];

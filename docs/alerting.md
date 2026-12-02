@@ -20,6 +20,7 @@ cooldown that prevents a flapping device from flooding your channels.
 | `cve_active` | A RouterOS version the fleet runs is affected by a CVE that's known to be exploited, or rated critical or high (from the [vulnerability list](security.md)). Off by default. Checked after the daily list refresh and as soon as the rule is turned on; each CVE and version is announced once. Uncertain matches don't alert |
 | `log_error` / `log_warning` | An error or warning line newly read from the device's own log, from the last 15 minutes (one alert per poll for each; an older backlog read from a newly added device doesn't alert). Clock adjustments (`ntp change time`, `cloud change time`) are stored as info, not errors, and hidden on the Events page unless **Clock changes** is ticked |
 | `device_discovered` | An unmanaged neighbour appeared via LLDP/CDP/MNDP. Each neighbour is reported once per site, known by its MAC (else its address); neighbours already heard when you update to 1.1.1 aren't reported |
+| `client_new` | A client turned up in its site for the first time (off by default). It can be limited to chosen devices; see [New clients](#new-clients) |
 | `config_drift` | The device's configuration changed (off by default). The alert carries what changed, as a diff with three lines around each change (#406), cut at 60 lines or about 3,500 characters so it fits every channel; the rest is in [Config History](backups.md#reading-and-comparing). Snapshots never hold passwords or keys, so neither does the diff |
 | `device_degraded` / `device_health_restored` | A power supply, fan or temperature problem appeared or cleared. See [Hardware health](devices.md#hardware-health) |
 | `device_identity_changed` | A device's API-SSL certificate, SSH host key or serial number changed, so the manager stopped connecting to it (on by default). See [Certificate, host key and serial number pinning](security.md#certificate-host-key-and-serial-number-pinning) |
@@ -80,6 +81,36 @@ own logins. These lines are left out of Events and log alerts:
 The manager's address is learned from the device's list of active sessions. Until it's
 known, the login lines are kept. Anyone else's login, including with the same account from
 another address, is always kept.
+
+## New clients
+
+**New client** reports a client the first time it turns up in its site (from
+[@hawkinslabdev](https://github.com/hawkinslabdev), #549). The alert names the client and gives
+its MAC address, and its IP address and port where known. The name is your custom name, else
+the hostname any device in the site learned for it, else the vendor.
+
+Under the rules table, **New client: which devices report it** limits the alert to chosen
+devices; with none chosen, every device reports. A router sees every client that gets an
+address from it, so a site's router is usually the one to choose. An access point only sees its
+own clients.
+
+Each client is reported once. The manager keeps every MAC each site has had and when it first
+turned up. A chosen device that sees a MAC first seen in the last hour reports it, and it's
+never reported again, even after a restart. So a phone that joins an access point you didn't
+choose is still reported by the router a poll later.
+
+Some things are never reported:
+
+- A client the site had before you turned the alert on.
+- A client back after a long absence.
+- Everything a device sees at its first poll, so adding a device or a site doesn't report
+  every client on it.
+- Network gear, the same as the Clients list hides.
+
+When more than ten new clients turn up on a device at once, they go out as one alert.
+
+Phones and laptops often use a random, private MAC address for each network, and some change it
+from time to time. Each new address counts as a new client.
 
 ## Interface errors and flapping
 

@@ -10,6 +10,7 @@ import {
 import { settingsApi, authApi, certApi, alertsApi, auditLogApi, tagsApi } from '../services/api';
 import { docsUrl } from '../version';
 import MaintenanceWindowsCard from '../components/settings/MaintenanceWindowsCard';
+import NewClientDevices from '../components/settings/NewClientDevices';
 import TimeFormatSetting from '../components/settings/TimeFormatSetting';
 import type { CertInfo, AlertRule, AlertChannel } from '../services/api';
 import PollerHealthCard from '../components/system/PollerHealthCard';
@@ -507,6 +508,7 @@ export default function SettingsPage() {
     high_memory: 'High memory usage',
     cert_expiry: 'Certificate expiring soon',
     device_discovered: 'New device discovered',
+    client_new: 'New client: a client turns up in its site for the first time (choose which devices report it below)',
     device_degraded: 'Device degraded (power supply, fan or temperature)',
     device_identity_changed: 'Device certificate or SSH host key changed',
     device_health_restored: 'Device hardware healthy again',
@@ -2016,6 +2018,11 @@ export default function SettingsPage() {
                 </tbody>
               </table>
             </div>
+
+            {(() => {
+              const rule = alertRules.find((r) => r.event_type === 'client_new');
+              return rule ? <NewClientDevices rule={rule} isAdmin={isAdmin} /> : null;
+            })()}
 
             {/* Optional fixed receive limits for optics (#249). */}
             <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-700 text-sm">

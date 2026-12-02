@@ -23,6 +23,9 @@ const DEFAULT_RULES = [
   { event_type: 'high_memory',       enabled: false, threshold: 90,   cooldown_min: 30 },
   { event_type: 'cert_expiry',       enabled: false, threshold: 14,   cooldown_min: 1440 },
   { event_type: 'device_discovered',        enabled: false, threshold: null, cooldown_min: 60   },
+  // A client new to its site (#549), once each. Off by default; it can be
+  // limited to chosen devices.
+  { event_type: 'client_new',               enabled: false, threshold: null, cooldown_min: 60   },
   { event_type: 'firmware_update_available', enabled: true,  threshold: null, cooldown_min: 1440 },
   { event_type: 'config_drift',      enabled: false, threshold: null, cooldown_min: 15   },
   // Hardware health (#168). On by default: a failed PSU or fan is exactly what
@@ -90,7 +93,7 @@ export async function ensureDefaultRules(): Promise<void> {
 router.get('/rules', requireSettingsRead, async (_req, res) => {
   await ensureDefaultRules();
   const rules = await query(
-    `SELECT event_type, enabled, threshold, cooldown_min, updated_at
+    `SELECT event_type, enabled, threshold, cooldown_min, COALESCE(device_ids, '{}') AS device_ids, updated_at
      FROM alert_rules ORDER BY event_type`
   );
   res.json(rules);
@@ -99,12 +102,22 @@ router.get('/rules', requireSettingsRead, async (_req, res) => {
 /** PUT /api/alerts/rules/:type — update a single rule */
 router.put('/rules/:type', requireAdmin, async (req, res) => {
   const { type } = req.params;
-  const { enabled, threshold, cooldown_min } = req.body;
+  const { enabled, threshold, cooldown_min, device_ids } = req.body;
+
+  // Limiting a rule to devices is offered for New client only (#549).
+  if (device_ids !== undefined && device_ids !== null) {
+    if (type !== 'client_new') return res.status(400).json({ error: 'Only the New client rule can be limited to devices.' });
+    if (!Array.isArray(device_ids) || device_ids.length > 5000
+        || !device_ids.every((id: unknown) => Number.isInteger(id) && (id as number) > 0)) {
+      return res.status(400).json({ error: 'device_ids must be a list of device IDs.' });
+    }
+  }
 
   const row = await alertService.upsertRule(type, {
     enabled:     enabled     !== undefined ? Boolean(enabled)         : undefined,
     threshold:   threshold   !== undefined ? (Number(threshold) || null) : undefined,
     cooldown_min: cooldown_min !== undefined ? Number(cooldown_min)    : undefined,
+    device_ids:  device_ids  !== undefined ? ([...new Set(device_ids ?? [])] as number[]) : undefined,
   });
   // Turning CVE alerts on checks straight away instead of at the next daily
   // feed refresh (#224).

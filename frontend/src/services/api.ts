@@ -2223,12 +2223,26 @@ export const switchesApi = {
   }>('/switches/snmp', config),
 };
 
+// ─── DHCP renumbering (#466) ─────────────────────────────────────────────────
+export interface DhcpRenumberArgs { interface: string; from: string; to: string }
+export interface DhcpRenumberPlan {
+  interface: string;
+  from: string;
+  to: string;
+  servers: string[];
+  changes: { menu: 'network' | 'pool'; id: string; name: string; field: string; from: string; to: string }[];
+  problems: string[];
+  staticLeases: number;
+}
+
 // ─── Alerts ──────────────────────────────────────────────────────────────────
 export interface AlertRule {
   event_type: string;
   enabled: boolean;
   threshold: number | null;
   cooldown_min: number;
+  /** New client only (#549): the devices that report it; empty is every device. */
+  device_ids?: number[];
   updated_at: string;
 }
 
@@ -2260,7 +2274,7 @@ export const firewallBansApi = {
 
 export const alertsApi = {
   getRules: () => api.get<AlertRule[]>('/alerts/rules'),
-  updateRule: (type: string, data: Partial<Pick<AlertRule, 'enabled' | 'threshold' | 'cooldown_min'>>) =>
+  updateRule: (type: string, data: Partial<Pick<AlertRule, 'enabled' | 'threshold' | 'cooldown_min' | 'device_ids'>>) =>
     api.put<AlertRule>(`/alerts/rules/${encodeURIComponent(type)}`, data),
   getChannels: () => api.get<AlertChannel[]>('/alerts/channels'),
   createChannel: (data: { name: string; type: AlertChannel['type']; enabled?: boolean; config?: Record<string, unknown> }) =>
@@ -2626,6 +2640,11 @@ export const networkServicesApi = {
   /** A dynamic lease made static, keeping its address (#555). */
   makeLeaseStatic: (deviceId: number, id: string, protocol: 'ipv4' | 'ipv6') =>
     api.post(`/network-services/dhcp/lease/${encodeURIComponent(id)}/make-static`, {}, { params: { deviceId, protocol } }),
+  /** What the DHCP server on an interface would change to follow its new subnet (#466). */
+  renumberPlan: (deviceId: number, args: DhcpRenumberArgs) =>
+    api.get<DhcpRenumberPlan>('/network-services/dhcp/renumber', { params: { deviceId, ...args } }),
+  renumber: (deviceId: number, args: DhcpRenumberArgs) =>
+    api.post<DhcpRenumberPlan>('/network-services/dhcp/renumber', args, { params: { deviceId } }),
 
   // ── DNS ───────────────────────────────────────────────────────────────────
   getDns: (deviceId: number) =>
