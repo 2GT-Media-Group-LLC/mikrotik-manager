@@ -9,5 +9,8 @@
   },
   "dependencies": {
     "@jazzer.js/core": "4.0.0"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }
