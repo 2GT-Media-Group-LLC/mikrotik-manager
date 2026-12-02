@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#117" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.7
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#116" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2668,6 +2679,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#117" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.7
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#116" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3843,6 +3865,15 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="117">1.1.7<a class="headerlink" href="#117" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Dependency updates.</strong> <code>ws</code> 8.23.1 everywhere (GHSA-37g9-w4hg-h9qr, memory exhaustion
+  through ping replies): socket.io-adapter 2.5.9 moves the backend's last old copy, and the
+  frontend's socket.io client takes the same version. Neither copy could be reached: the
+  manager's own WebSocket connections already used a fixed one, the old backend copy only built
+  outgoing messages, and the browser uses its own WebSocket. minimatch 11.0.8 for the build
+  tools (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4); it isn't in the images.</li>
+</ul>
 <h2 id="116">1.1.6<a class="headerlink" href="#116" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Top Talkers name clients without NetFlow too.</strong> With no NetFlow data, the Dashboard's Top
