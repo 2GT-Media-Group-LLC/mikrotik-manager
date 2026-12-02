@@ -2180,6 +2180,21 @@ DO $$ BEGIN
       ON CONFLICT DO NOTHING;
   END IF;
 END $$;
+
+-- Site-to-site IPsec tunnels set up by MTM (#469): the two ends and the
+-- form's settings, never the pre-shared key. The devices hold the rest.
+CREATE TABLE IF NOT EXISTS ipsec_tunnels (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  mode TEXT NOT NULL CHECK (mode IN ('policy', 'route')),
+  a_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  b_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  config JSONB NOT NULL,
+  configured JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 const DEFAULT_SETTINGS = [

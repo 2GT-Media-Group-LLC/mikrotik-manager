@@ -207,6 +207,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST|PUT|DELETE', /^\/api\/network-services\/dhcp\/(server|pool|static-lease)(\/[^/]+)?$/],
   ['POST', /^\/api\/network-services\/dhcp\/lease\/[^/]+\/make-static$/],
   ['POST', /^\/api\/network-services\/dhcp\/renumber$/],
+  // Site-to-site IPsec (#469), one end at a time (device in ?deviceId=)
+  ['POST', /^\/api\/ipsec-tunnels\/(apply|\d+\/remove)$/],
   ['PUT', /^\/api\/network-services\/(dns|ntp|netflow)$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/dns\/static(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/wireguard(\/peer)?(\/[^/]+)?$/],

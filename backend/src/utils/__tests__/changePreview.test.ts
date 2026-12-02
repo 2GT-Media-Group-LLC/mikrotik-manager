@@ -110,6 +110,10 @@ describe('isPreviewableRoute', () => {
     // A bridge's DHCP server following its new subnet (#466).
     expect(isPreviewableRoute('POST', '/api/network-services/dhcp/renumber?deviceId=3')).toBe(true);
     expect(isPreviewableRoute('GET', '/api/network-services/dhcp/renumber?deviceId=3')).toBe(false);
+    expect(isPreviewableRoute('POST', '/api/ipsec-tunnels/apply?deviceId=3')).toBe(true);
+    expect(isPreviewableRoute('POST', '/api/ipsec-tunnels/12/remove?deviceId=3')).toBe(true);
+    expect(isPreviewableRoute('POST', '/api/ipsec-tunnels/plan')).toBe(false);
+    expect(isPreviewableRoute('DELETE', '/api/ipsec-tunnels/12')).toBe(false);
     expect(isPreviewableRoute('PUT', '/api/devices/7/vlans/12')).toBe(true);
     expect(isPreviewableRoute('PUT', '/api/devices/7/ports/ether1/vlan')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/devices/7/firewall')).toBe(true);

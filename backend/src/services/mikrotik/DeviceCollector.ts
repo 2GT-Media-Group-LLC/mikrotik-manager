@@ -148,6 +148,7 @@ import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/
 import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
 import { inheritClientOverrides } from '../../utils/clientOverrides';
 import { alertNewClients } from '../newClientAlerts';
+import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 
 /** The device tables the bridge-port checks read (#258). */
 export interface BridgeState {
@@ -5211,6 +5212,72 @@ export class DeviceCollector {
     }
     // Removing: only the setup's own configurations and rules (a 5 GHz pair, #438).
     if (command.endsWith('/remove') && !/\/(configuration|provisioning)$/.test(path)) throw new Error(`Not a CAPsMAN write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
+  /**
+   * What a site-to-site IPsec tunnel (#469) needs to know about this device,
+   * in one round trip: the IPsec menus, GRE interfaces, addresses, the
+   * firewall, and only the routes and address-list entries that concern the
+   * tunnel. Never the identities' secrets, nor GRE's ipsec-secret.
+   */
+  async readIpsec(name: string, subnets: string[]): Promise<IpsecLive> {
+    const base = tunnelBase(name);
+    const lists = [`${base}-local`, `${base}-remote`, `${base}-peers`];
+    const reads = [
+      { command: '/ip/ipsec/profile/print' }, { command: '/ip/ipsec/proposal/print' }, { command: '/ip/ipsec/peer/print' },
+      { command: '/ip/ipsec/identity/print', params: { '.proplist': '.id,peer,auth-method,my-id,remote-id,match-by,generate-policy,policy-template-group,comment,disabled,dynamic' } },
+      { command: '/ip/ipsec/policy/print' },
+      { command: '/interface/gre/print', params: { '.proplist': '.id,name,local-address,remote-address,keepalive,mtu,comment,disabled,running' } },
+      { command: '/ip/address/print' }, { command: '/ip/firewall/filter/print' }, { command: '/ip/firewall/nat/print' },
+      { command: '/ip/route/print', queries: [`?comment=${tunnelComment(name)}`] },
+      ...subnets.map((s) => ({ command: '/ip/route/print', queries: [`?dst-address=${s}`] })),
+      ...lists.map((l) => ({ command: '/ip/firewall/address-list/print', queries: [`?list=${l}`] })),
+    ];
+    const replies = await this.client.executeMany(reads);
+    const rows = (i: number) => {
+      const r = replies[i];
+      if (r.error) throw r.error;
+      return r.rows ?? [];
+    };
+    // Indexes: 0-4 IPsec, 5 GRE, 6 addresses, 7 filter, 8 NAT, 9.. routes, then address lists.
+    const routeRows = replies.slice(9, 10 + subnets.length).flatMap((_, i) => rows(9 + i));
+    const seen = new Set<string>();
+    return {
+      profiles: rows(0), proposals: rows(1), peers: rows(2), identities: rows(3), policies: rows(4), gre: rows(5),
+      addresses: rows(6), filter: rows(7), nat: rows(8),
+      routes: routeRows.filter((r) => !seen.has(r['.id']) && !!seen.add(r['.id'])),
+      addressLists: lists.flatMap((_, i) => rows(10 + subnets.length + i)),
+    };
+  }
+
+  /**
+   * What the IPsec tunnel form (#469) offers for this device: its addresses,
+   * which interfaces face the internet (the default routes' and the WAN list's),
+   * and its IP Cloud name.
+   */
+  async readIpsecFacts(): Promise<{ addresses: Record<string, string>[]; defaultRoutes: Record<string, string>[]; wan: string[]; cloudName: string | null }> {
+    const replies = await this.client.executeMany([
+      { command: '/ip/address/print' },
+      { command: '/ip/route/print', queries: ['?dst-address=0.0.0.0/0'] },
+      { command: '/interface/list/member/print', queries: ['?list=WAN'] },
+      { command: '/ip/cloud/print' },
+    ]);
+    const rows = (i: number) => replies[i].rows ?? [];
+    if (replies[0].error) throw replies[0].error;
+    const cloud = rows(3)[0];
+    return {
+      addresses: rows(0),
+      defaultRoutes: rows(1),
+      wan: rows(2).filter((m) => m.disabled !== 'true').map((m) => m.interface).filter(Boolean),
+      cloudName: cloud && (cloud['ddns-enabled'] === 'true' || cloud['ddns-enabled'] === 'yes') && cloud['dns-name'] ? cloud['dns-name'] : null,
+    };
+  }
+
+  /** One write from utils/ipsecSetup's plan: only its menus, and only add, set and remove. */
+  async writeIpsec(command: string, params: Record<string, string>): Promise<void> {
+    const m = /^(.*)\/(add|set|remove)$/.exec(command);
+    if (!m || !IPSEC_WRITE_PATHS.has(m[1])) throw new Error(`Not an IPsec setup write: ${command}`);
     await this.client.execute(command, params);
   }
 

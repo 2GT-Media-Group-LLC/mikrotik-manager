@@ -3524,6 +3524,50 @@ export const tunnelsApi = {
       { params: { deviceId } }),
 };
 
+/** Site-to-site IPsec tunnels set up by MTM (#469). */
+export type IpsecMode = 'policy' | 'route';
+export type IpsecEndKey = 'a' | 'b';
+export type IpsecDh = 'ecp256' | 'ecp384' | 'ecp521' | 'modp2048' | 'modp3072' | 'modp4096';
+export type IpsecCipher = 'aes-256-gcm' | 'aes-128-gcm' | 'aes-256-cbc';
+export interface IpsecEndInput { deviceId: number | null; name: string; subnets: string[] }
+export interface IpsecLinkInput { aAddress: string; bAddress: string; tunnel: string; distance: number }
+export interface IpsecTunnelRequest {
+  id?: number; name: string; mode: IpsecMode; a: IpsecEndInput; b: IpsecEndInput; links: IpsecLinkInput[];
+  initiator: IpsecEndKey; dh: IpsecDh; cipher: IpsecCipher; psk: string;
+}
+export interface IpsecFacts {
+  device_id: number; name: string; ros_version: string | null; management_ip: string | null;
+  wan: { address: string; interface: string; private: boolean; dynamic: boolean }[];
+  cloud_name: string | null;
+  networks: { network: string; interface: string }[];
+}
+export interface IpsecStepView { command: string; params: Record<string, string>; description: string }
+export interface IpsecEndPlanView { device_id: number; name: string; steps: IpsecStepView[]; warnings: string[]; problems: string[] }
+export interface IpsecPlanView {
+  name: string; order: IpsecEndKey[]; warnings: string[];
+  ends: Partial<Record<IpsecEndKey, IpsecEndPlanView>>;
+  external: { end: IpsecEndKey; name: string; settings: { label: string; value: string }[] } | null;
+}
+export interface IpsecLinkState { device_id: number; tunnel_key: string; status: string; state: string; uptime: string | null; last_change_at: string; updated_at: string }
+export interface IpsecTunnelView {
+  id: number; name: string; mode: IpsecMode; configured: Partial<Record<IpsecEndKey, boolean>>;
+  created_by: string | null; created_at: string; updated_at: string;
+  config: Omit<IpsecTunnelRequest, 'psk' | 'id'>;
+  ends: { end: IpsecEndKey; device_id: number | null; name: string; external: boolean; deleted: boolean; links: (IpsecLinkState | null)[] }[];
+}
+export const ipsecTunnelsApi = {
+  list: () => api.get<IpsecTunnelView[]>('/ipsec-tunnels'),
+  facts: (deviceId: number) => api.get<IpsecFacts>('/ipsec-tunnels/facts', { params: { deviceId }, timeout: 30_000 }),
+  plan: (body: IpsecTunnelRequest) => api.post<IpsecPlanView>('/ipsec-tunnels/plan', body, { timeout: 60_000 }),
+  apply: (deviceId: number, body: IpsecTunnelRequest, confirmLockout = false) =>
+    api.post<{ id: number | null; message: string; warnings?: string[]; steps?: string[] }>('/ipsec-tunnels/apply',
+      { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  remove: (id: number, deviceId: number, confirmLockout = false) =>
+    api.post<{ message: string; removed: boolean }>(`/ipsec-tunnels/${id}/remove`,
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+  forget: (id: number) => api.delete<{ message: string }>(`/ipsec-tunnels/${id}`),
+};
+
 /** Netinstall from RouterOS devices (#310). */
 export type NetinstallSupport = 'installed' | 'available' | 'too-old' | 'unsupported' | 'unknown';
 export interface NetinstallFleetDevice {

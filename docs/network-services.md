@@ -13,7 +13,7 @@ DHCP, DNS and NTP show one device at a time, chosen at the top of the page. When
 site or group has only one device, it is chosen for you (from [@ronchan44](https://github.com/ronchan44)'s #464), and
 so is the router for **PPP Users and Sessions** when there's only one.
 
-Most of it writes to the device (Routing, Tunnels & PPP and MLAG only read). Changes go through [Change Guard](change-guard.md) where
+Most of it writes to the device (Routing and MLAG only read). Changes go through [Change Guard](change-guard.md) where
 they could affect reachability.
 
 ## DHCP
@@ -141,7 +141,7 @@ IPsec peer, PPPoE server, PPPoE client, active PPP session, and EoIP, GRE and IP
 shows each one's local and remote address, its state, how long it's been up and when it last
 changed. Problems are listed first. Everything is read with each device's slow poll, in one
 batched request, so a change shows within that interval; **Refresh** asks for a fresh poll.
-Apart from PPP (below), set these up on the device.
+Apart from site-to-site IPsec and PPP (below), set these up on the device.
 
 | Type | One row per | Up when |
 |---|---|---|
@@ -157,6 +157,59 @@ RouterOS doesn't say which PPPoE server a session is on, so with more than one s
 covers all of them. Secrets (the IPsec secret on an EoIP or GRE tunnel) are never stored or
 shown, and PPP passwords aren't read at all. Up to 5,000 sessions are kept per device, and the page shows the first 500
 that match the filters.
+
+### Site-to-site IPsec
+
+**Site-to-site IPsec**, at the top of the page, sets up an IKEv2 tunnel that joins two sites'
+networks (from [@ronchan44](https://github.com/ronchan44)'s #469). The two ends are two devices in
+MikroTik Manager, or one device and another one elsewhere (another vendor's firewall, say), for
+which you get the settings to enter by hand. Operators and admins press **New tunnel** and choose:
+
+- **Type.** *Route-based* makes each link a GRE interface inside IPsec: routes to the other
+  site's networks go through it, and a second link can take over. Both ends need their public
+  IPv4 address on the device itself (no NAT in front, no DNS name). *Policy-based* works with any
+  IKEv2 device and through NAT: one IPsec policy for each pair of networks, with one link.
+- **Each site's device and networks.** Choosing a device fills in its networks (keep only the ones
+  the other site should reach) and the address the other end reaches it at: a public address on it,
+  or its IP Cloud name. The two sites' networks can't overlap.
+- **Who starts the tunnel.** The other end waits for it. With policy-based, an end without a fixed
+  address (behind NAT, or with a dynamic one) has to be the one that starts; leave its address
+  empty and the two ends know each other by name instead.
+- **Links** (route-based). Each link is its own GRE interface with a small subnet of its own (a /30
+  or /31; the first site takes the first address) and a distance. GRE keepalive (every 5 seconds)
+  takes a link's interface down after 20 seconds without an answer, so the routes through it go
+  inactive and, with **a second link** over another WAN and a higher distance, the second link's
+  take over by themselves, with no scripts. With one link you get a warning that nothing takes
+  over. Each link needs its own address at the far end; a router with two WANs must also route to
+  that address out of the right WAN (see MikroTik's
+  [Firewall and routing for IPsec](https://manual.mikrotik.com/docs/virtual-private-networks/ipsec/firewall-and-routing/)).
+- **Security.** A pre-shared key (one is generated; MikroTik Manager sends it to the devices and
+  doesn't keep it), the Diffie-Hellman group (19, ECP 256, by default; groups 14 to 16 are offered
+  with a warning) and the encryption (AES-256-GCM by default). Phase 1 is AES-256 with SHA-256, and
+  the group is used for PFS in phase 2 as well.
+
+**Show the plan** reads both devices and lists what each one gets, any problem that stops it, and
+what to know first. Then **Set up** applies one device at a time under [Change Guard](change-guard.md),
+in the order shown: when MikroTik Manager reaches a device at an address in the networks the tunnel
+carries, that device goes first. **Review changes** shows exactly what both would be sent.
+
+On each device it adds a profile, a proposal, a peer and an identity named `mtm-<name>` (the
+second link's `mtm-<name>-2`), the policies, and for route-based the GRE interfaces, their
+addresses and the routes, all commented `mtm ipsec <name>`. A route-based link's IPsec policy
+encrypts only GRE between the two addresses (transport mode), so it can't take any other traffic.
+The firewall gets only what it needs:
+
+- IKE (UDP 500 and 4500) and ESP from the other end accepted, before the input chain's first drop
+  rule, and for route-based GRE from it, only when it arrived through IPsec.
+- A source NAT bypass before the first NAT rule that would rewrite the tunnel's traffic. The default
+  configuration's masquerade (`ipsec-policy=out,none`) needs none.
+- For policy-based, a FastTrack bypass when the forward chain has a FastTrack rule without the
+  default configuration's IPsec accept rules before it.
+
+**Edit** changes a tunnel in place (its name, type and devices stay; leave the key empty to keep
+it), and **Remove** takes everything it added off each device, one at a time. Each end's state
+comes from the list below, and a tunnel that goes down raises the **Tunnel down** alert like any
+IPsec peer.
 
 ### PPP users and sessions
 
