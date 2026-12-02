@@ -211,6 +211,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/ipsec-tunnels\/(apply|\d+\/remove)$/],
   // ZeroTier (#465), one router at a time (device in ?deviceId=)
   ['POST', /^\/api\/zerotier\/(apply|\d+\/remove)$/],
+  // VRFs (#484), device in ?deviceId=
+  ['POST|PUT|DELETE', /^\/api\/vrf(\/[^/]+)?$/],
   ['PUT', /^\/api\/network-services\/(dns|ntp|netflow)$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/dns\/static(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/wireguard(\/peer)?(\/[^/]+)?$/],

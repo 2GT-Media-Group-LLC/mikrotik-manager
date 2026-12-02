@@ -1150,6 +1150,28 @@ A rule with `min-prefix` can pass traffic on to the next rule, so it's never cou
 the ones after it. Rules can be added (at the end) and removed through
 [Change Guard](change-guard.md), with **Review changes** first if you like.
 
+### VRFs
+
+**VRFs** (from [@ronchan44](https://github.com/ronchan44)'s #484) lists the router's VRFs in the order RouterOS
+matches them, each with its interfaces and how many connected and static routes its table has.
+A VRF is a separate routing instance: its interfaces' connected routes go into its own routing
+table, named after it. Operators and admins can add, change and remove VRFs through
+[Change Guard](change-guard.md), with **Review changes** first if you like:
+
+- A new VRF goes above the built-in `main`, which takes every interface no VRF above it lists.
+  One that sits below `main` gets no interfaces; the tab says so and offers **Move it above main**.
+- An interface belongs to one VRF. The interface MikroTik Manager reaches the router on can't be
+  put in a VRF: services such as the API answer in `main`, so the router would be cut off.
+- Removing a VRF puts its interfaces back in `main`; its static routes stay in their table until
+  you remove them.
+
+**Route leaks** lists the static routes that cross between VRFs: a route in one table whose
+gateway is in another. To add one, use **IPv4 Routes**: when the device has VRFs and the gateway
+is an address, **Gateway is in** chooses the table it resolves in. It defaults to the route's own
+VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroTik Manager adds
+`@vrf` for you); choosing another VRF, or `main` for a route in a VRF, leaks the route, and the
+form shows the gateway it sends, such as `172.16.1.1@main`.
+
 ## Tools
 
 All of these run **on the device**, not from the manager, so they see the network from where

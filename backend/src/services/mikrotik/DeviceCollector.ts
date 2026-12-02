@@ -6393,6 +6393,39 @@ export class DeviceCollector {
     await this.client.execute('/ip/route/add', params);
   }
 
+  // ─── VRFs (#484) ─────────────────────────────────────────────────────────
+
+  /** The VRFs in order (it decides which one an interface is in), interfaces, addresses and static routes. */
+  async readVrf(): Promise<{ vrfs: Record<string, string>[]; interfaces: Record<string, string>[]; addresses: Record<string, string>[]; routes: Record<string, string>[]; services: Record<string, string>[] }> {
+    const r = await this.client.executeMany([
+      { command: '/ip/vrf/print' },
+      { command: '/interface/print', params: { '.proplist': 'name,type,disabled' } },
+      { command: '/ip/address/print' },
+      { command: '/ip/route/print', params: { '.proplist': '.id,dst-address,gateway,immediate-gw,routing-table,distance,active,dynamic,static,connect,disabled,comment' } },
+      { command: '/ip/service/print', params: { '.proplist': 'name,port,vrf,disabled' } },
+    ]);
+    if (r[0].error) throw r[0].error;
+    const rows = (i: number) => r[i].rows ?? [];
+    return { vrfs: rows(0), interfaces: rows(1), addresses: rows(2), routes: rows(3), services: rows(4) };
+  }
+
+  async addVrf(params: Record<string, string>): Promise<void> {
+    await this.client.execute('/ip/vrf/add', params);
+  }
+
+  async setVrf(id: string, params: Record<string, string>): Promise<void> {
+    await this.client.execute('/ip/vrf/set', { '.id': id, ...params });
+  }
+
+  async removeVrf(id: string): Promise<void> {
+    await this.client.execute('/ip/vrf/remove', { '.id': id });
+  }
+
+  /** Move a VRF before another (`destination`), so it matches before it. */
+  async moveVrf(id: string, destination: string): Promise<void> {
+    await this.client.execute('/ip/vrf/move', { numbers: id, destination });
+  }
+
   /** True when `name` is a routing table on the device (/routing/table). */
   async routingTableExists(name: string): Promise<boolean> {
     const rows = await this.client.execute('/routing/table/print', { '.proplist': 'name' });

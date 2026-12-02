@@ -7,6 +7,8 @@ import { devicesApi } from '../../services/api';
 import clsx from 'clsx';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import RoutingRulesSubTab from './RoutingRulesSubTab';
+import VrfSubTab from './VrfSubTab';
+import { vrfApi } from '../../services/api';
 import { routeInputProblem } from '../../utils/ipPrefix';
 
 // ─── Extended devicesApi type (routing protocol methods added at runtime) ──────
@@ -28,7 +30,7 @@ const dApi = devicesApi as typeof devicesApi & {
   removeFilterRule: (id: number, itemId: string) => Promise<unknown>;
 };
 
-const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'OSPF', 'BGP', 'Route Filters', 'Tables'] as const;
+const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'VRFs', 'OSPF', 'BGP', 'Route Filters', 'Tables'] as const;
 type SubTab = (typeof SUB_TABS)[number];
 
 // ─── Reusable helpers ─────────────────────────────────────────────────────────
@@ -96,7 +98,16 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
   });
   const [tableFilter, setTableFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ dst_address: '', gateway: '', distance: '1', comment: '', routing_table: '' });
+  const [form, setForm] = useState({ dst_address: '', gateway: '', distance: '1', comment: '', routing_table: '', resolve_in: '' });
+  // VRFs (#484): a route's gateway resolves in main unless it names another table, which is how routes leak.
+  const { data: vrfState } = useQuery({ queryKey: ['vrf', deviceId], queryFn: () => vrfApi.get(deviceId).then((r) => r.data), retry: false, staleTime: 60_000 });
+  const vrfNames = (vrfState?.vrfs ?? []).filter((v) => !v.builtin).map((v) => v.name);
+  const gatewayIsAddress = /^\d+\.\d+\.\d+\.\d+$/.test(form.gateway.trim());
+  // Where the gateway resolves when nothing is chosen: the route's own VRF, or main.
+  const ownTable = form.routing_table && vrfNames.includes(form.routing_table) ? form.routing_table : 'main';
+  const resolveIn = form.resolve_in || ownTable;
+  const gatewayToSend = gatewayIsAddress && resolveIn !== 'main' ? `${form.gateway.trim()}@${resolveIn}`
+    : gatewayIsAddress && resolveIn === 'main' && ownTable !== 'main' ? `${form.gateway.trim()}@main` : form.gateway;
   const [addError, setAddError] = useState('');
   const routeProblem = form.dst_address.trim() ? routeInputProblem(form.dst_address, form.gateway) : null;
   const [deleteError, setDeleteError] = useState('');
@@ -105,7 +116,7 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
 
   const addRequest = (confirm: boolean) => devicesApi.addRoute(deviceId, {
     dst_address: form.dst_address,
-    gateway: form.gateway,
+    gateway: gatewayToSend,
     distance: form.distance ? parseInt(form.distance, 10) : undefined,
     comment: form.comment || undefined,
     // Blank = the device default (main); sent only when a table was picked.
@@ -116,7 +127,7 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
     mutationFn: addRequest,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['routing', deviceId] });
-      setForm({ dst_address: '', gateway: '', distance: '1', comment: '', routing_table: '' });
+      setForm({ dst_address: '', gateway: '', distance: '1', comment: '', routing_table: '', resolve_in: '' });
       setShowAdd(false);
       setAddError('');
       setLockout(null);
@@ -207,6 +218,16 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
             <div><label className="label">Comment</label>
               <input className="input" value={form.comment} onChange={e => setForm(f => ({ ...f, comment: e.target.value }))} placeholder="Optional" /></div>
           </div>
+          {vrfNames.length > 0 && gatewayIsAddress && (
+            <div className="flex items-center gap-2 flex-wrap text-sm">
+              <label className="label mb-0" htmlFor="resolve-in">Gateway is in</label>
+              <select id="resolve-in" className="input w-auto py-1" value={resolveIn} onChange={e => setForm(f => ({ ...f, resolve_in: e.target.value }))}>
+                {['main', ...vrfNames].map(t => <option key={t} value={t}>{t === ownTable ? `${t} (this route's VRF)` : t}</option>)}
+              </select>
+              {resolveIn !== ownTable && <span className="text-xs text-blue-600 dark:text-blue-400">Leaks {form.dst_address || 'the route'} from {resolveIn} into {ownTable}.</span>}
+              <span className="text-xs text-gray-500 dark:text-slate-400 font-mono">gateway={gatewayToSend}</span>
+            </div>
+          )}
           {(routeProblem || addError) && <div className="flex items-center gap-2 text-sm text-red-500"><AlertCircle className="w-4 h-4 shrink-0" />{routeProblem || addError}</div>}
           <div className="flex gap-2">
             <button onClick={() => addMutation.mutate(false)} disabled={!form.dst_address || !form.gateway || !!routeProblem || addMutation.isPending} className="btn-primary flex items-center gap-2 text-sm">
@@ -893,6 +914,7 @@ export default function RoutingTab({ deviceId, deviceName }: { deviceId: number;
       {activeSubTab === 'IPv4 Routes'   && <RoutesSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'IPv6 Routes'   && <Ipv6RoutesSubTab deviceId={deviceId} />}
       {activeSubTab === 'Rules'         && <RoutingRulesSubTab deviceId={deviceId} deviceName={deviceName} />}
+      {activeSubTab === 'VRFs'          && <VrfSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'OSPF'          && <OspfSubTab deviceId={deviceId} />}
       {activeSubTab === 'BGP'           && <BgpSubTab deviceId={deviceId} />}
       {activeSubTab === 'Route Filters' && <RouteFiltersSubTab deviceId={deviceId} />}

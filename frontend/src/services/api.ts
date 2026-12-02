@@ -3615,6 +3615,26 @@ export const zerotierApi = {
   members: (id: number) => api.get<{ members: ZtLiveMember[] }>(`/zerotier/${id}/members`, { timeout: 30_000 }),
 };
 
+/** VRFs on a router (#484). */
+export interface VrfView { id: string; name: string; interfaces: string[]; disabled: boolean; builtin: boolean; shadowed: boolean }
+export interface VrfState {
+  vrfs: VrfView[];
+  interfaces: { name: string; type: string | null }[];
+  management_interface: string | null;
+  routes: { id: string; dst: string; gateway: string | null; immediate_gw: string | null; table: string; distance: string | null; active: boolean; dynamic: boolean; connected: boolean; disabled: boolean; comment: string | null }[];
+  leaks: { id: string; dst: string; table: string; via: string; gateway: string }[];
+  services: { name: string; vrf: string }[];
+}
+export const vrfApi = {
+  get: (deviceId: number) => api.get<VrfState>('/vrf', { params: { deviceId }, timeout: 30_000 }),
+  add: (deviceId: number, body: { name: string; interfaces: string[]; disabled?: boolean }, confirmLockout = false) =>
+    api.post<{ message: string }>('/vrf', { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  update: (deviceId: number, id: string, body: { name: string; interfaces: string[]; disabled?: boolean; move_above_main?: boolean }, confirmLockout = false) =>
+    api.put<{ message: string }>(`/vrf/${encodeURIComponent(id)}`, { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  remove: (deviceId: number, id: string, confirmLockout = false) =>
+    api.delete<{ message: string }>(`/vrf/${encodeURIComponent(id)}`, { params: { deviceId, ...(confirmLockout ? { confirm_lockout: 'true' } : {}) }, ...GUARDED }),
+};
+
 /** Netinstall from RouterOS devices (#310). */
 export type NetinstallSupport = 'installed' | 'available' | 'too-old' | 'unsupported' | 'unknown';
 export interface NetinstallFleetDevice {
