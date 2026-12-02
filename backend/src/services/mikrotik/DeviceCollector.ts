@@ -149,6 +149,7 @@ import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
 import { inheritClientOverrides } from '../../utils/clientOverrides';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
+import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
 
 /** The device tables the bridge-port checks read (#258). */
 export interface BridgeState {
@@ -855,13 +856,14 @@ export class DeviceCollector {
 
   /**
    * Tunnels and PPP (#310): IPsec peers and their live state, PPPoE servers and
-   * clients, active PPP sessions, EoIP, GRE and IPIP. Eight reads in one round
+   * clients, active PPP sessions, EoIP, GRE, IPIP and ZeroTier. Nine reads in one round
    * trip. A menu the device doesn't have counts as empty; any other failure
    * keeps what was stored, as for routing peers.
    */
   async collectTunnels(): Promise<void> {
     const menus = ['/ip/ipsec/peer/print', '/ip/ipsec/active-peers/print', '/interface/pppoe-server/server/print',
-      '/ppp/active/print', '/interface/pppoe-client/print', '/interface/eoip/print', '/interface/gre/print', '/interface/ipip/print'];
+      '/ppp/active/print', '/interface/pppoe-client/print', '/interface/eoip/print', '/interface/gre/print', '/interface/ipip/print',
+      '/zerotier/interface/print'];
     let lists: Record<string, string>[][];
     try {
       const replies = await this.client.executeMany(menus.map((command) => ({ command })));
@@ -870,8 +872,8 @@ export class DeviceCollector {
     } catch {
       return;
     }
-    const [ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip] = lists;
-    const rows = tunnelsFrom({ ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip });
+    const [ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip, zerotier] = lists;
+    const rows = tunnelsFrom({ ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip, zerotier });
     try {
       if (rows.length === 0) {
         await query(`DELETE FROM device_tunnels WHERE device_id = $1`, [this.device.id]);
@@ -5278,6 +5280,45 @@ export class DeviceCollector {
   async writeIpsec(command: string, params: Record<string, string>): Promise<void> {
     const m = /^(.*)\/(add|set|remove)$/.exec(command);
     if (!m || !IPSEC_WRITE_PATHS.has(m[1])) throw new Error(`Not an IPsec setup write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
+  /**
+   * What ZeroTier setup (#465) needs from this device in one round trip: the
+   * package and the device mode, the instance (its public identity only,
+   * never the secret key), interfaces, the controller's networks and members,
+   * and the firewall. The ZeroTier menus are null before the package is in.
+   */
+  async readZerotier(): Promise<ZtLive> {
+    const replies = await this.client.executeMany([
+      { command: '/system/resource/print' },
+      { command: '/system/device-mode/print' },
+      { command: '/system/package/print' },
+      { command: '/zerotier/print', params: { '.proplist': '.id,name,disabled,port,identity.public,state,online,comment' } },
+      { command: '/zerotier/interface/print' },
+      { command: '/zerotier/controller/print' },
+      { command: '/zerotier/controller/member/print' },
+      { command: '/ip/firewall/filter/print' },
+    ]);
+    const rows = (i: number) => {
+      const r = replies[i];
+      if (r.error) throw r.error;
+      return r.rows ?? [];
+    };
+    const maybe = (i: number) => (replies[i].error && isNoSuchCommand(replies[i].error!) ? null : rows(i));
+    return {
+      architecture: (this.device as unknown as { architecture?: string | null }).architecture ?? null,
+      resource: rows(0)[0] ?? {},
+      deviceMode: replies[1].error ? null : rows(1)[0] ?? null,
+      packages: rows(2),
+      instances: maybe(3), interfaces: maybe(4), controllers: maybe(5), members: maybe(6),
+      filter: rows(7),
+    };
+  }
+
+  /** One write from utils/zerotierSetup's plan. */
+  async writeZerotier(command: string, params: Record<string, string>): Promise<void> {
+    if (!ZT_WRITE_COMMANDS.has(command)) throw new Error(`Not a ZeroTier setup write: ${command}`);
     await this.client.execute(command, params);
   }
 

@@ -2181,6 +2181,21 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- ZeroTier networks set up by MTM (#465): hosted on one of the routers or by
+-- ZeroTier Central, the routers in it and their addresses.
+CREATE TABLE IF NOT EXISTS zerotier_networks (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  mode TEXT NOT NULL CHECK (mode IN ('hosted', 'central')),
+  network_id TEXT,
+  controller_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  config JSONB NOT NULL,
+  configured JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Site-to-site IPsec tunnels set up by MTM (#469): the two ends and the
 -- form's settings, never the pre-shared key. The devices hold the rest.
 CREATE TABLE IF NOT EXISTS ipsec_tunnels (

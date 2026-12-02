@@ -25,7 +25,7 @@ describe('tunnel down alert (#310)', () => {
     expect(sql).toContain(`t.status = 'down'`);
     expect(sql).toContain('t.last_up_at IS NOT NULL');
     expect(params[0]).toBe('10');
-    expect((params[1] as string[]).sort()).toEqual(['eoip', 'gre', 'ipip', 'ipsec', 'pppoe-client']);
+    expect((params[1] as string[]).sort()).toEqual(['eoip', 'gre', 'ipip', 'ipsec', 'pppoe-client', 'zerotier']);
   });
 
   it('alerts once per tunnel, with its own cooldown key', async () => {

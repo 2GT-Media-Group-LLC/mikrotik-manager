@@ -1,6 +1,6 @@
 /**
  * Tunnels and PPP across the fleet (#310): IPsec peers, PPPoE servers and
- * clients, active PPP sessions, and EoIP, GRE and IPIP tunnels, from one
+ * clients, active PPP sessions, EoIP, GRE and IPIP tunnels, and ZeroTier networks, from one
  * batched read per slow poll. Read-only. Pure, so it's tested without a device.
  *
  * Fields are copied one by one into the row, never spread: an EoIP or GRE
@@ -9,7 +9,7 @@
 
 type Ros = Record<string, string>;
 
-export type TunnelKind = 'ipsec' | 'pppoe-server' | 'ppp-session' | 'pppoe-client' | 'eoip' | 'gre' | 'ipip';
+export type TunnelKind = 'ipsec' | 'pppoe-server' | 'ppp-session' | 'pppoe-client' | 'eoip' | 'gre' | 'ipip' | 'zerotier';
 /** up: working. down: should work and doesn't. idle: waiting for the far end (a passive peer, a server with no one on it). */
 export type TunnelStatus = 'up' | 'down' | 'idle' | 'disabled';
 
@@ -35,6 +35,8 @@ export interface TunnelInput {
   eoip: Ros[];
   gre: Ros[];
   ipip: Ros[];
+  /** ZeroTier networks joined (#465); empty without the package. */
+  zerotier?: Ros[];
 }
 
 /** A busy access concentrator has thousands of sessions; the table keeps this many per device. */
@@ -208,6 +210,22 @@ export function tunnelsFrom(input: TunnelInput): TunnelRow[] {
   for (const t of input.eoip) rows.push(interfaceTunnel('eoip', t));
   for (const t of input.gre) rows.push(interfaceTunnel('gre', t));
   for (const t of input.ipip) rows.push(interfaceTunnel('ipip', t));
+  for (const z of input.zerotier ?? []) {
+    const disabled = yes(z['disabled']);
+    const ok = (z['status'] ?? '').toUpperCase() === 'OK';
+    rows.push({
+      kind: 'zerotier',
+      key: `zerotier:${z['name'] || z['.id']}`,
+      name: z['name'] || 'zerotier',
+      local: null,
+      remote: text(z['network']),
+      detail: [z['network-name'] ? `network ${z['network-name']}` : null, z['instance'] ? `instance ${z['instance']}` : null].filter(Boolean).join(' · ') || null,
+      // OK and running: on the network. ACCESS_DENIED, REQUESTING_CONFIGURATION, NOT_FOUND...: not.
+      status: disabled ? 'disabled' : ok && yes(z['running']) ? 'up' : 'down',
+      state: disabled ? 'disabled' : (z['status'] || (yes(z['running']) ? 'running' : 'not running')).toLowerCase().replace(/_/g, ' '),
+      uptime: null,
+    });
+  }
 
   // Keys are unique within a device and kind; a duplicate (two unnamed rows) keeps the first.
   const seen = new Set<string>();

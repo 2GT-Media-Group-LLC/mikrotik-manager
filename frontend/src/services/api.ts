@@ -3482,7 +3482,7 @@ export const routingApi = {
 };
 
 /** Tunnels and PPP across the fleet (#310), from the slow polls. */
-export type TunnelKind = 'ipsec' | 'pppoe-server' | 'ppp-session' | 'pppoe-client' | 'eoip' | 'gre' | 'ipip';
+export type TunnelKind = 'ipsec' | 'pppoe-server' | 'ppp-session' | 'pppoe-client' | 'eoip' | 'gre' | 'ipip' | 'zerotier';
 export interface TunnelRowView {
   device_id: number;
   device_name: string;
@@ -3566,6 +3566,47 @@ export const ipsecTunnelsApi = {
     api.post<{ message: string; removed: boolean }>(`/ipsec-tunnels/${id}/remove`,
       confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
   forget: (id: number) => api.delete<{ message: string }>(`/ipsec-tunnels/${id}`),
+};
+
+/** ZeroTier networks set up by MTM (#465). */
+export type ZtMode = 'hosted' | 'central';
+export interface ZtMemberInput { deviceId: number; lans?: string[] }
+export interface ZtNetworkRequest {
+  id?: number; name: string; mode: ZtMode; controllerId?: number | null; subnet?: string; networkId?: string;
+  openFirewall: boolean; members: ZtMemberInput[];
+}
+export interface ZtDeviceInfo {
+  device_id: number; name: string; state: 'ready' | 'install' | 'blocked'; problems: string[];
+  package_size: number | null; architecture: string | null; zt_address: string | null; instance_online: boolean;
+  interfaces: { name: string; network: string; network_name: string | null; status: string | null }[];
+  controllers: { name: string; network: string }[];
+  lans: string[];
+}
+export interface ZtPlanView {
+  name: string; mode: ZtMode; warnings: string[];
+  ends: { device_id: number; name: string; role: 'controller' | 'member'; readiness: string; problems: string[]; steps: string[]; warnings: string[]; zt_address: string | null }[];
+}
+export interface ZtNetworkView {
+  id: number; name: string; mode: ZtMode; network_id: string | null; controller_device_id: number | null;
+  subnet: string; open_firewall: boolean; created_by: string | null; updated_at: string;
+  members: { deviceId: number; name: string; ip: string; lans: string[]; zt?: string | null; deleted: boolean; configured: boolean;
+    state: { status: string; state: string; updated_at: string } | null }[];
+}
+export interface ZtLiveMember { name: string | null; zt_address: string; ip_address: string | null; authorized: boolean; last_seen: string | null; lost: boolean }
+export const zerotierApi = {
+  list: () => api.get<ZtNetworkView[]>('/zerotier'),
+  device: (deviceId: number) => api.get<ZtDeviceInfo>('/zerotier/device', { params: { deviceId }, timeout: 60_000 }),
+  installPackage: (deviceId: number, allowUpgrade = false) =>
+    api.post<{ message: string }>('/zerotier/package', { confirm: true, ...(allowUpgrade ? { allow_upgrade: true } : {}) }, { params: { deviceId }, timeout: 90_000 }),
+  plan: (body: ZtNetworkRequest) => api.post<ZtPlanView>('/zerotier/plan', body, { timeout: 120_000 }),
+  apply: (deviceId: number, body: ZtNetworkRequest, confirmLockout = false) =>
+    api.post<{ id: number | null; network_id: string | null; message: string; warnings?: string[]; steps?: string[] }>('/zerotier/apply',
+      { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  remove: (id: number, deviceId: number, confirmLockout = false) =>
+    api.post<{ message: string; removed: boolean; warnings?: string[] }>(`/zerotier/${id}/remove`,
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+  forget: (id: number) => api.delete<{ message: string }>(`/zerotier/${id}`),
+  members: (id: number) => api.get<{ members: ZtLiveMember[] }>(`/zerotier/${id}/members`, { timeout: 30_000 }),
 };
 
 /** Netinstall from RouterOS devices (#310). */

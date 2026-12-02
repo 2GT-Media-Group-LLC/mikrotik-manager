@@ -13,7 +13,7 @@ router.use(requireAuth);
 router.use(deviceSiteAccess(deviceIdQuery));
 router.use(deviceWriteLock(deviceIdFromQuery));
 
-const KINDS = ['ipsec', 'pppoe-server', 'ppp-session', 'pppoe-client', 'eoip', 'gre', 'ipip'];
+const KINDS = ['ipsec', 'pppoe-server', 'ppp-session', 'pppoe-client', 'eoip', 'gre', 'ipip', 'zerotier'];
 
 /**
  * GET /api/tunnels — IPsec peers, PPPoE servers and clients, active PPP

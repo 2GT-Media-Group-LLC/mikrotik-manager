@@ -9,6 +9,7 @@ import clsx from 'clsx';
 import { tunnelsApi, devicesApi, type TunnelKind, type TunnelRowView } from '../services/api';
 import PppCard from '../components/tunnels/PppCard';
 import IpsecTunnelsCard from '../components/tunnels/IpsecTunnelsCard';
+import ZerotierCard from '../components/tunnels/ZerotierCard';
 import { FilterBar, FilterSearch, FilterSelect } from '../components/common/FilterBar';
 
 const KIND_LABEL: Record<TunnelKind, string> = {
@@ -19,6 +20,7 @@ const KIND_LABEL: Record<TunnelKind, string> = {
   eoip: 'EoIP',
   gre: 'GRE',
   ipip: 'IPIP',
+  zerotier: 'ZeroTier',
 };
 
 /** A busy access concentrator has thousands of sessions; the table draws this many. */
@@ -73,7 +75,7 @@ export default function NetworkServicesTunnelsPage() {
   const count = (k: TunnelKind[]) => rows.filter((t) => k.includes(t.kind));
   const ipsec = count(['ipsec']);
   const sessions = count(['ppp-session']).length;
-  const tunnels = count(['eoip', 'gre', 'ipip', 'pppoe-client']);
+  const tunnels = count(['eoip', 'gre', 'ipip', 'pppoe-client', 'zerotier']);
   const down = rows.filter((t) => t.status === 'down').length;
   const kindsPresent = (Object.keys(KIND_LABEL) as TunnelKind[]).filter((k) => rows.some((t) => t.kind === k));
 
@@ -84,7 +86,7 @@ export default function NetworkServicesTunnelsPage() {
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">Tunnels &amp; PPP</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400">
             IPsec peers, PPPoE servers, clients and sessions, and EoIP, GRE and IPIP tunnels across the fleet,
-            refreshed with each slow poll. Site-to-site IPsec tunnels can be set up here, and PPP users, servers and sessions managed per router; the rest is set up on the device.
+            refreshed with each slow poll. Site-to-site IPsec tunnels and ZeroTier networks can be set up here, and PPP users, servers and sessions managed per router; the rest is set up on the device.
           </p>
         </div>
         <button onClick={() => void refresh()} disabled={isFetching || refreshing} className="btn-secondary flex items-center gap-2 text-sm flex-shrink-0">
@@ -107,6 +109,8 @@ export default function NetworkServicesTunnelsPage() {
       </div>
 
       <div id="ipsec-tunnels"><IpsecTunnelsCard /></div>
+
+      <div id="zerotier"><ZerotierCard /></div>
 
       <div id="ppp-card"><PppCard devices={pppDevices} deviceId={pppChosen} onDevice={setPppDevice} /></div>
 

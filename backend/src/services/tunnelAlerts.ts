@@ -11,7 +11,7 @@ import { alertService } from './AlertService';
 export const DEFAULT_TUNNEL_DOWN_MINUTES = 5;
 
 const LABEL: Record<string, string> = {
-  ipsec: 'IPsec peer', eoip: 'EoIP tunnel', gre: 'GRE tunnel', ipip: 'IPIP tunnel', 'pppoe-client': 'PPPoE client',
+  ipsec: 'IPsec peer', eoip: 'EoIP tunnel', gre: 'GRE tunnel', ipip: 'IPIP tunnel', 'pppoe-client': 'PPPoE client', zerotier: 'ZeroTier network',
 };
 
 export interface DownTunnelRow {

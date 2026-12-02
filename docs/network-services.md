@@ -137,11 +137,11 @@ connection failed on 7.20 and later with *missing =instance=*.
 ## Tunnels and PPP
 
 **Network Services → Tunnels & PPP** lists, across the fleet or the selected site (#310), every
-IPsec peer, PPPoE server, PPPoE client, active PPP session, and EoIP, GRE and IPIP tunnel. It
+IPsec peer, PPPoE server, PPPoE client, active PPP session, EoIP, GRE and IPIP tunnel, and ZeroTier network. It
 shows each one's local and remote address, its state, how long it's been up and when it last
 changed. Problems are listed first. Everything is read with each device's slow poll, in one
 batched request, so a change shows within that interval; **Refresh** asks for a fresh poll.
-Apart from site-to-site IPsec and PPP (below), set these up on the device.
+Apart from site-to-site IPsec, ZeroTier and PPP (below), set these up on the device.
 
 | Type | One row per | Up when |
 |---|---|---|
@@ -150,6 +150,7 @@ Apart from site-to-site IPsec and PPP (below), set these up on the device.
 | PPP session | active session in `/ppp active` (PPPoE, L2TP, SSTP, OpenVPN...) | always: an ended session is removed |
 | PPPoE client | client interface | it's connected |
 | EoIP, GRE, IPIP | tunnel interface | it's running |
+| ZeroTier | network joined (`/zerotier/interface`) | its status is OK and it's running; *access denied* until it's authorized |
 
 An active IPsec peer is matched to the configured peer whose address is the most specific match,
 as RouterOS does; a peer that takes many clients (`0.0.0.0/0`) shows how many are connected.
@@ -210,6 +211,42 @@ The firewall gets only what it needs:
 it), and **Remove** takes everything it added off each device, one at a time. Each end's state
 comes from the list below, and a tunnel that goes down raises the **Tunnel down** alert like any
 IPsec peer.
+
+### ZeroTier
+
+**ZeroTier**, on the same page, puts routers on one ZeroTier network (from
+[@ronchan44](https://github.com/ronchan44)'s #465). Operators and admins press **New network** and choose
+where it is hosted:
+
+- **One of these routers.** RouterOS's own ZeroTier controller runs on the router you choose: it
+  creates the network, admits each router you add, and gives each a fixed address in the subnet
+  you enter (the host gets the first). Optionally each router shares its own networks: the others
+  get routes to them through it, so the sites reach each other's LANs over ZeroTier. Members
+  added later (a laptop, a phone) get addresses from the top half of the subnet once you
+  authorize them on the host; **Every member (live)** lists them.
+- **ZeroTier Central.** The routers join a network you have on my.zerotier.com, by its network ID.
+  Authorize each one there by its ZeroTier address, which the form shows.
+
+ZeroTier runs only on ARM and ARM64 routers, with the `zerotier` package, and needs internet
+access to ZeroTier's root servers, also when one of your routers hosts the network. The form
+checks each router first:
+
+- **Needs the package.** **Install the package** downloads and installs it, and the router
+  reboots. It is refused when the flash is too small for it (a 16 MB router with little free space,
+  such as a hAP ac², never gets it), when other package changes are waiting, or when RouterOS
+  would install a newer release along with it.
+- **Can't run ZeroTier.** Another architecture, or ZeroTier turned off in device mode. Device mode
+  can only be changed at the router: run `/system/device-mode/update zerotier=yes`, then press the
+  reset button or power-cycle it within 5 minutes.
+
+**Show the plan** lists what each router gets; **Set up** applies one router at a time under
+[Change Guard](change-guard.md), the host first, since the network ID is made there. Each router
+gets its ZeroTier instance turned on, the interface `zt-<name>` on the network and, when **Let the
+network's members reach the routers** is on and its input chain drops traffic, an accept rule for
+that interface before the first drop rule. **Edit** adds or removes routers and changes what they
+share; **Remove** takes a router out of the network, and on the host deletes the network for
+everyone. Each router's state shows in the list below, and a ZeroTier network that goes down
+raises the **Tunnel down** alert.
 
 ### PPP users and sessions
 
