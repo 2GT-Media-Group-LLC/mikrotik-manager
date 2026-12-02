@@ -134,6 +134,41 @@ that snapshot as an `.rsc` file, named by device, snapshot and the time it was t
 downloaded by an admin, as on the Backups page. From
 [@hawkinslabdev](https://github.com/hawkinslabdev) (#551).
 
+## Exporting a section
+
+A device's **Export** tab downloads its configuration a section at a time, to move it to another
+device (from [@hawkinslabdev](https://github.com/hawkinslabdev), #550). The sections are:
+
+- interfaces, bridges and VLANs
+- wireless
+- IP addresses
+- DHCP server
+- DHCP leases
+- routing
+- firewall address lists
+- firewall
+- users and RADIUS
+- scripts and the scheduler
+- everything else
+
+Each is an `.rsc` file for `/import`, with the device's model and software ID at the top.
+**Download selected as one file** puts the sections you tick into one, and
+**Whole configuration** downloads the lot.
+
+The files come from a [Config History](#reading-and-comparing) snapshot, the latest unless you
+pick another, so they don't need the device to be online. **Take a snapshot now** gets the
+current configuration first. Snapshots never hold passwords or keys, so neither do the files:
+users come without passwords, and WireGuard and certificates without private keys.
+
+Sections refer to each other. A firewall rule names an interface list, and a DHCP server names
+its bridge and pool. Import separate files in the order the tab lists them, or download them
+together, which keeps the device's own order. Interface names differ between models, so read a
+file through before importing it somewhere else.
+
+Live tables (the ARP table, active routes, the log) and support files aren't in the export. The
+tabs that show them have their own views, and reading support files is planned separately
+(#483).
+
 ## Deleting, and the one thing to know first
 
 A backup and its Config History snapshot are **one artifact**. They are joined in the

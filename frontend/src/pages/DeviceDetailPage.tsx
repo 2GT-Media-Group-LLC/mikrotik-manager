@@ -21,6 +21,7 @@ import FirewallTab from '../components/device-detail/FirewallTab';
 import FirmwareTab from '../components/device-detail/FirmwareTab';
 import SystemConfigTab from '../components/device-detail/SystemConfigTab';
 import ConfigHistoryTab from '../components/device-detail/ConfigHistoryTab';
+import ExportTab from '../components/device-detail/ExportTab';
 import HardwareTab from '../components/device-detail/HardwareTab';
 import GraphsTab, { graphFocus } from '../components/device-detail/GraphsTab';
 import ToolsTab from '../components/device-detail/ToolsTab';
@@ -42,7 +43,7 @@ import { isWirelessDevice } from '../utils/wireless';
 import SshOnlyBanner from '../components/device-detail/SshOnlyBanner';
 import DeviceTopTraffic from '../components/device-detail/DeviceTopTraffic';
 
-type TabKey = 'overview' | 'ports' | 'bridges' | 'dot1x' | 'vlans' | 'routing' | 'firewall' | 'security' | 'queues' | 'connections' | 'config' | 'firmware' | 'config-history' | 'hardware' | 'graphs' | 'tools' | 'radios' | 'alignment' | 'lte';
+type TabKey = 'overview' | 'ports' | 'bridges' | 'dot1x' | 'vlans' | 'routing' | 'firewall' | 'security' | 'queues' | 'connections' | 'config' | 'firmware' | 'config-history' | 'export' | 'hardware' | 'graphs' | 'tools' | 'radios' | 'alignment' | 'lte';
 
 function formatUptime(raw: string): string {
   if (!raw) return '—';
@@ -71,7 +72,7 @@ export default function DeviceDetailPage() {
   const queryClient = useQueryClient();
   const canWrite = useCanWrite();
   const [searchParams, setSearchParams] = useSearchParams();
-  const VALID_TABS: TabKey[] = ['overview', 'ports', 'bridges', 'dot1x', 'vlans', 'routing', 'firewall', 'security', 'queues', 'connections', 'config', 'firmware', 'config-history', 'hardware', 'graphs', 'tools', 'radios', 'alignment', 'lte'];
+  const VALID_TABS: TabKey[] = ['overview', 'ports', 'bridges', 'dot1x', 'vlans', 'routing', 'firewall', 'security', 'queues', 'connections', 'config', 'firmware', 'config-history', 'export', 'hardware', 'graphs', 'tools', 'radios', 'alignment', 'lte'];
   const requestedTab = searchParams.get('tab') as TabKey | null;
   const [activeTab, setActiveTab] = useState<TabKey>(requestedTab && VALID_TABS.includes(requestedTab) ? requestedTab : 'overview');
   const [autoOpenBridge, setAutoOpenBridge] = useState<string | null>(null);
@@ -214,6 +215,7 @@ export default function DeviceDetailPage() {
     { key: 'config', label: 'Config' },
     { key: 'firmware', label: 'Firmware' },
     { key: 'config-history', label: 'Config History' },
+    { key: 'export', label: 'Export' },
     { key: 'hardware', label: 'Hardware' },
     { key: 'graphs', label: 'Graphs' },
     ...(isWirelessAP ? [{ key: 'radios' as TabKey, label: 'Radios' }] : []),
@@ -225,7 +227,7 @@ export default function DeviceDetailPage() {
     { key: 'tools', label: 'Tools' },
   ];
   // Added over SSH only (#174): only what works without the API.
-  const tabs = allTabs.filter((t) => !device.ssh_only || t.key === 'overview' || t.key === 'config-history');
+  const tabs = allTabs.filter((t) => !device.ssh_only || t.key === 'overview' || t.key === 'config-history' || t.key === 'export');
   // A tab that isn't offered (an SSH-only device, or a link to one) shows the overview.
   const shownTab: TabKey = tabs.some((t) => t.key === activeTab) ? activeTab : 'overview';
 
@@ -592,6 +594,7 @@ export default function DeviceDetailPage() {
       {shownTab === 'config' && <SystemConfigTab deviceId={deviceId} device={device} />}
       {shownTab === 'firmware' && <FirmwareTab deviceId={deviceId} device={device} />}
       {shownTab === 'config-history' && <ConfigHistoryTab deviceId={deviceId} />}
+      {shownTab === 'export' && <ExportTab deviceId={deviceId} deviceName={device.name} />}
       {shownTab === 'hardware' && <HardwareTab deviceId={deviceId} />}
       {shownTab === 'graphs' && <GraphsTab deviceId={deviceId} focus={graphFocus(searchParams.get('graph'))} />}
       {shownTab === 'radios' && <RadiosTab deviceId={deviceId} deviceStatus={device.status} />}
