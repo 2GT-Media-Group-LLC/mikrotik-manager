@@ -1172,6 +1172,34 @@ VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroTik Ma
 `@vrf` for you); choosing another VRF, or `main` for a route in a VRF, leaks the route, and the
 form shows the gateway it sends, such as `172.16.1.1@main`.
 
+### Routing filters
+
+**Route Filters** (from [@ronchan44](https://github.com/ronchan44)'s #544) shows a RouterOS 7 router's filter rules
+chain by chain, in the order RouterOS runs them (a route that reaches the end of a chain is
+rejected), each in words above its rule text, with the BGP connections, BGP templates and OSPF
+instances that use the chain. RouterOS 7 writes each rule as a script; MikroTik Manager builds
+it from fields, as on RouterOS 6:
+
+- **Match**: destination (a prefix, and its subnets or exactly it, or an address list), prefix
+  length (`24` or `16-24`), protocol, address family, BGP AS path, the BGP peer's AS, OSPF route
+  type and the routing table the route came from. Empty matches any.
+- **Then**: set the distance, local preference, MED, prepend the router's own AS, add BGP
+  communities, set the preferred source or blackhole, and accept, reject, return to the calling
+  chain, or jump to another chain.
+
+The form shows the rule it will write, such as
+`if (dst in 10.0.0.0/8 && dst-len in 8-24) { set bgp-local-pref 200; accept; }`. **Text**
+edits the rule as RouterOS writes it, for anything the fields don't cover (`else`, `||`, other
+properties); RouterOS checks it when it's saved and says what's wrong. **Edit** opens a rule in
+the fields when it's of their shape, and as text otherwise. Rules can be moved up and down within
+their chain, turned off and on, and removed. Every change runs under
+[Change Guard](change-guard.md), with **Review changes** first if you like.
+
+The AS path is RouterOS 7's own kind of regular expression, which matches AS numbers rather than
+text: `^65001` (from AS 65001), `65001$` (originated by it), `^(65001|65002)`. RouterOS 6
+patterns such as `^65001_` don't carry over. On RouterOS 6 the tab keeps the simple form
+(chain, action, prefix).
+
 ## Tools
 
 All of these run **on the device**, not from the manager, so they see the network from where

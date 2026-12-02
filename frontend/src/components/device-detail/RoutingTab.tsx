@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import RoutingRulesSubTab from './RoutingRulesSubTab';
 import VrfSubTab from './VrfSubTab';
+import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
 import { routeInputProblem } from '../../utils/ipPrefix';
 
@@ -917,7 +918,7 @@ export default function RoutingTab({ deviceId, deviceName }: { deviceId: number;
       {activeSubTab === 'VRFs'          && <VrfSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'OSPF'          && <OspfSubTab deviceId={deviceId} />}
       {activeSubTab === 'BGP'           && <BgpSubTab deviceId={deviceId} />}
-      {activeSubTab === 'Route Filters' && <RouteFiltersSubTab deviceId={deviceId} />}
+      {activeSubTab === 'Route Filters' && <RouteFilterEditor deviceId={deviceId} deviceName={deviceName} fallback={<RouteFiltersSubTab deviceId={deviceId} />} />}
       {activeSubTab === 'Tables'        && <TablesSubTab deviceId={deviceId} />}
     </div>
   );

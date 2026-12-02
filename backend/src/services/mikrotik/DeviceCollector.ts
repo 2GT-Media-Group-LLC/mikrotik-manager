@@ -7299,12 +7299,38 @@ export class DeviceCollector {
   async getRouteFiltersData(): Promise<{
     rules: Record<string, string>[];
     chains: string[];
+    v7: boolean;
+    /** Which BGP connections and templates, and OSPF instances, use each chain (#544). */
+    usedBy: Record<string, string[]>;
   }> {
     // ROS7 uses /routing/filter/rule, ROS6 uses /routing/filter
-    const rules = await this.client.execute('/routing/filter/rule/print', { detail: '' })
-      .catch(() => this.client.execute('/routing/filter/print', { detail: '' }).catch(() => [] as Record<string, string>[]));
+    const v7 = await this.hasV7RouteFilters();
+    const rules = v7
+      ? await this.client.execute('/routing/filter/rule/print', { detail: '' }).catch(() => [] as Record<string, string>[])
+      : await this.client.execute('/routing/filter/print', { detail: '' }).catch(() => [] as Record<string, string>[]);
     const chains = [...new Set(rules.map(r => r['chain']).filter(Boolean))];
-    return { rules, chains };
+    const usedBy: Record<string, string[]> = {};
+    const use = (chain: string | undefined, what: string) => {
+      if (!chain) return;
+      (usedBy[chain] ??= []).push(what);
+    };
+    if (v7) {
+      const [bgp, templates, ospf] = await Promise.all([
+        this.client.execute('/routing/bgp/connection/print', { '.proplist': 'name,input.filter,output.filter-chain' }).catch(() => [] as Record<string, string>[]),
+        this.client.execute('/routing/bgp/template/print', { '.proplist': 'name,input.filter,output.filter-chain' }).catch(() => [] as Record<string, string>[]),
+        this.client.execute('/routing/ospf/instance/print', { '.proplist': 'name,in-filter-chain,out-filter-chain' }).catch(() => [] as Record<string, string>[]),
+      ]);
+      // RouterOS 7 calls them input.filter and output.filter-chain (7.25.2).
+      for (const c of bgp) { use(c['input.filter'], `BGP ${c['name']} in`); use(c['output.filter-chain'], `BGP ${c['name']} out`); }
+      for (const t of templates) { use(t['input.filter'], `BGP template ${t['name']} in`); use(t['output.filter-chain'], `BGP template ${t['name']} out`); }
+      for (const o of ospf) { use(o['in-filter-chain'], `OSPF ${o['name']} in`); use(o['out-filter-chain'], `OSPF ${o['name']} out`); }
+    }
+    return { rules, chains, v7, usedBy };
+  }
+
+  /** Move a v7 filter rule before another (`destination`), or to the end. Order decides within a chain. */
+  async moveFilterRule(id: string, destination?: string): Promise<void> {
+    await this.client.execute('/routing/filter/rule/move', { numbers: id, ...(destination ? { destination } : {}) });
   }
 
   /** RouterOS 7 replaced /routing/filter with scripted /routing/filter/rule. */

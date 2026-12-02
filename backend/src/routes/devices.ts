@@ -95,6 +95,7 @@ import { ipv6RoutesView } from '../utils/ipv6Routes';
 import { switchVlanEntry, switchPortVlan, validPortName } from '../utils/switchVlanEdit';
 import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
 import { routeInputProblem } from '../utils/routeInput';
+import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
 import { parseBgpConnection } from '../utils/bgpConnection';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
 import { parseDot1xServer, parseDot1xClient, parseRadius } from '../utils/dot1xEdit';
@@ -3718,14 +3719,57 @@ router.get('/:id/routing/filters', async (req, res) => {
   } finally { collector.disconnect(); }
 });
 
+/**
+ * A filter rule from a request (#544): `fields` (built into a v7 rule, every
+ * value checked) or the rule's own `rule` text, with its chain, comment and
+ * whether it's disabled. An error, or the params to send.
+ */
+function filterRuleParams(body: unknown): { params: Record<string, string> } | { error: string } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const params: Record<string, string> = {};
+  if (typeof b.chain === 'string') {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(b.chain.trim())) return { error: 'Name the chain with letters, digits, dots, dashes and underscores.' };
+    params.chain = b.chain.trim();
+  }
+  if (b.fields && typeof b.fields === 'object') {
+    const f = b.fields as FilterFields;
+    const problem = filterFieldsProblem(f);
+    if (problem) return { error: problem };
+    params.rule = buildFilterRule(f);
+  } else if (typeof b.rule === 'string') {
+    if (!b.rule.trim() || b.rule.length > 4000) return { error: 'Enter the rule.' };
+    params.rule = b.rule.trim();
+  }
+  for (const k of ['action', 'prefix'] as const) if (typeof b[k] === 'string') params[k] = b[k] as string;
+  if (typeof b.comment === 'string') params.comment = b.comment.slice(0, 255);
+  if (typeof b.disabled === 'boolean') params.disabled = b.disabled ? 'yes' : 'no';
+  return { params };
+}
+
 router.post('/:id/routing/filters/rule', requireWrite, async (req, res) => {
-  await withGuardedChange(req.params.id, req, res, { kind: 'routing.filters.rule.post', summary: 'Add routing filters rule' },
-    async (collector) => { await collector.addFilterRule(req.body); return { success: true }; });
+  const parsed = filterRuleParams(req.body);
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  if (!parsed.params.chain) return res.status(400).json({ error: 'Name the chain.' });
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'routing.filters.rule.post', summary: `Add routing filter rule to ${parsed.params.chain}${parsed.params.rule ? `: ${parsed.params.rule}` : ''}` },
+    async (collector) => { await collector.addFilterRule(parsed.params); return { success: true, rule: parsed.params.rule ?? null }; });
 });
 
 router.put('/:id/routing/filters/rule/:itemId', requireWrite, async (req, res) => {
-  await withGuardedChange(req.params.id, req, res, { kind: 'routing.filters.rule.put', summary: 'Edit routing filters rule' },
-    async (collector) => { await collector.updateFilterRule(decodeURIComponent(req.params.itemId), req.body); return { success: true }; });
+  const parsed = filterRuleParams(req.body);
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'routing.filters.rule.put', summary: `Edit routing filter rule${parsed.params.rule ? `: ${parsed.params.rule}` : ''}` },
+    async (collector) => { await collector.updateFilterRule(decodeURIComponent(req.params.itemId), parsed.params); return { success: true, rule: parsed.params.rule ?? null }; });
+});
+
+// POST /api/devices/:id/routing/filters/rule/:itemId/move { before?: itemId } — RouterOS 7: order decides within a chain.
+router.post('/:id/routing/filters/rule/:itemId/move', requireWrite, async (req, res) => {
+  const itemId = decodeURIComponent(req.params.itemId);
+  const before = typeof req.body?.before === 'string' && req.body.before ? req.body.before : undefined;
+  if (!/^\*[0-9A-F]{1,8}$/i.test(itemId) || (before && !/^\*[0-9A-F]{1,8}$/i.test(before))) return res.status(400).json({ error: 'Unknown rule' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.filters.rule.move', summary: 'Move a routing filter rule' },
+    async (collector) => { await collector.moveFilterRule(itemId, before); return { success: true }; });
 });
 
 router.delete('/:id/routing/filters/rule/:itemId', requireWrite, async (req, res) => {

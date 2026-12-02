@@ -3635,6 +3635,20 @@ export const vrfApi = {
     api.delete<{ message: string }>(`/vrf/${encodeURIComponent(id)}`, { params: { deviceId, ...(confirmLockout ? { confirm_lockout: 'true' } : {}) }, ...GUARDED }),
 };
 
+/** RouterOS 7 routing filter rules (#544). */
+export interface RouteFiltersData { rules: Record<string, string>[]; chains: string[]; v7: boolean; usedBy: Record<string, string[]> }
+export const routeFilterApi = {
+  get: (deviceId: number) => api.get<RouteFiltersData>(`/devices/${deviceId}/routing/filters`, { timeout: 30_000 }),
+  add: (deviceId: number, body: Record<string, unknown>, confirmLockout = false) =>
+    api.post<{ success: boolean; rule: string | null }>(`/devices/${deviceId}/routing/filters/rule`, { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  update: (deviceId: number, itemId: string, body: Record<string, unknown>, confirmLockout = false) =>
+    api.put<{ success: boolean; rule: string | null }>(`/devices/${deviceId}/routing/filters/rule/${encodeURIComponent(itemId)}`, { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  move: (deviceId: number, itemId: string, before: string | null, confirmLockout = false) =>
+    api.post(`/devices/${deviceId}/routing/filters/rule/${encodeURIComponent(itemId)}/move`, { before, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  remove: (deviceId: number, itemId: string, confirmLockout = false) =>
+    api.delete(`/devices/${deviceId}/routing/filters/rule/${encodeURIComponent(itemId)}`, { params: confirmLockout ? { confirm_lockout: 'true' } : {}, ...GUARDED }),
+};
+
 /** Netinstall from RouterOS devices (#310). */
 export type NetinstallSupport = 'installed' | 'available' | 'too-old' | 'unsupported' | 'unknown';
 export interface NetinstallFleetDevice {
