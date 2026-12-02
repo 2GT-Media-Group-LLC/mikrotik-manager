@@ -2001,8 +2001,10 @@ they could affect reachability.</p>
 lists the rest.</p>
 <ul>
 <li><strong>IPv4 Static Leases</strong> lists a device's reservations: add one with <strong>Static</strong>, remove one with
-  its delete button. Dynamic leases are on the <a href="../clients/">Clients</a> page, which knows far more
-  about each client.</li>
+  its delete button (it asks first). Dynamic leases are on the <a href="../clients/">Clients</a> page, which
+  knows far more about each client. <strong>Show dynamic leases</strong> under the list adds them here, each
+  with <strong>Make static</strong>, which turns it into a reservation for the address it has now, as
+  WinBox's Make Static does (#555). IPv6 bindings have it too.</li>
 <li><strong>Pools</strong> and <strong>servers</strong> can be created, edited and removed.</li>
 <li>A static <strong>IPv6 binding</strong> is matched by the client's DUID, not its MAC address, and assigns
   a prefix. Before 0.24.51 the form asked for a MAC address, which RouterOS refused.</li>

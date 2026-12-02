@@ -1829,7 +1829,8 @@ table is one click away if you want it.</p>
 <li>Lists a firewall rule matches on are marked <em>used by rules</em>. Every change runs through
   Change Guard, which asks before anything it predicts would lock the manager out.</li>
 <li>If the address is a <strong>dynamic</strong> DHCP lease, a warning says so: the lists follow the
-  address, not the device. Make the lease static to keep them together.</li>
+  address, not the device. <strong>Make static</strong> in the warning makes the lease a reservation
+  for that address, keeping them together (#555).</li>
 </ul>
 </li>
 <li><strong>Disconnect</strong> (#338), on a wireless client's page or the Wi-Fi-off icon on its row, removes it

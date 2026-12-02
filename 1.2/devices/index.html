@@ -3210,6 +3210,13 @@ queue. FastTracked connections skip simple queues, so on a device with an enable
 rule a queue only limits traffic that isn't FastTracked. When the device has one, the queue
 dialog says so (#280). To limit a target, exclude it from FastTrack (for example, an accept rule
 for it above the FastTrack rule) or turn FastTrack off.</p>
+<p><strong>Limit this client</strong> puts the queue on the router the client goes through (the first router on
+its <a href="../clients/#where-the-data-comes-from">connection path</a>), or failing that a router in its
+site, and you can pick another device. Before 1.2.0-beta.7 it went on the device the client is
+connected to, usually an access point or switch, where it limited nothing: traffic a bridge
+forwards, or a switch chip offloads, never reaches its queues. Picking a switch or access point
+still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
+form offers <strong>Make static</strong>, or the limit stays behind when the client gets another address.</p>
 <h2 id="device-graphs">Device graphs<a class="headerlink" href="#device-graphs" title="Permanent link">&para;</a></h2>
 <p>The <strong>Graphs</strong> tab (#402) shows a device's history in sections, each with a one-line summary in its
 header. Click a header to fold a section, or use the chips at the top to hide ones you don't need;

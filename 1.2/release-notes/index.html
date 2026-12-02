@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.7
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta6" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1584,6 +1595,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.7
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta6" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1672,6 +1694,21 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta7">1.2.0-beta.7<a class="headerlink" href="#120-beta7" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>DHCP: make a dynamic lease static.</strong> The DHCP page's IPv4 list has <strong>Show dynamic leases</strong>,
+  each with <strong>Make static</strong>, and IPv6 bindings have it too. So does the dynamic-lease warning in
+  a client's <strong>Address lists</strong> window, which used to send you elsewhere to do it. From
+  <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/555">#555</a>).</li>
+<li><strong>Limit this client goes on the router.</strong> The bandwidth queue used to go on the device the
+  client is connected to, usually an access point or switch, where a router's FastTrack means
+  it does nothing. It now defaults to the router the client goes through, and you can pick
+  another device, with a warning if it isn't a router. If the client's address is a dynamic
+  lease, the form says the limit would stay behind when the address changes, and offers
+  <strong>Make static</strong>.</li>
+<li>Dependency updates: the same as 1.1.7 below.</li>
+</ul>
 <h2 id="120-beta6">1.2.0-beta.6<a class="headerlink" href="#120-beta6" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Top bar: an account menu.</strong> Your username opens <strong>My Account</strong> (password and two-factor)
@@ -1818,6 +1855,15 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="117">1.1.7<a class="headerlink" href="#117" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Dependency updates.</strong> <code>ws</code> 8.23.1 everywhere (GHSA-37g9-w4hg-h9qr, memory exhaustion
+  through ping replies): socket.io-adapter 2.5.9 moves the backend's last old copy, and the
+  frontend's socket.io client takes the same version. Neither copy could be reached: the
+  manager's own WebSocket connections already used a fixed one, the old backend copy only built
+  outgoing messages, and the browser uses its own WebSocket. minimatch 11.0.8 for the build
+  tools (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4); it isn't in the images.</li>
+</ul>
 <h2 id="116">1.1.6<a class="headerlink" href="#116" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Top Talkers name clients without NetFlow too.</strong> With no NetFlow data, the Dashboard's Top
