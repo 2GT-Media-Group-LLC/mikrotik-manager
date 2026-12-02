@@ -3,6 +3,42 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.8
+
+- **Site-to-site IPsec.** **Tunnels & PPP** sets up an IKEv2 tunnel between two sites' networks:
+  two devices in MikroTik Manager, or one and a device elsewhere, whose settings you get to enter
+  by hand. Policy-based works through NAT; route-based runs GRE over IPsec with one or two links,
+  and the second link's routes take over by themselves when the first goes down. DH group 19 and
+  AES-256-GCM by default, the firewall opened only where needed, each end applied on its own
+  under Change Guard. From [@ronchan44](https://github.com/ronchan44) ([#469](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/469)).
+- **ZeroTier.** **Tunnels & PPP** puts routers on one ZeroTier network, hosted by one of them
+  (RouterOS's own controller, with fixed addresses and, if you like, each site's LANs routed
+  through it) or by ZeroTier Central. Each router is checked first, and the package installed
+  where there's room for it. ZeroTier networks also show in the tunnel list and raise **Tunnel
+  down**. From [@ronchan44](https://github.com/ronchan44) ([#465](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/465)).
+- **Guest WiFi through CAPsMAN.** On a CAPsMAN controller, the guest SSID goes to every AP that
+  joins it: tunnelled back to the controller on legacy CAPsMAN, on a VLAN on wifi CAPsMAN.
+  Removing a guest network now takes its guest SSID with it. Each portal can show RouterOS's
+  login page or MikroTik Manager's. From [@ronchan44](https://github.com/ronchan44) ([#517](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/517)).
+- **VRFs.** The **Routing** tab's **VRFs** adds, changes and removes VRFs, always above `main`,
+  and never with the interface MikroTik Manager reaches the router on. **IPv4 Routes** can resolve
+  a gateway in another VRF, which leaks the route, and **Route leaks** lists the ones that do.
+  From [@ronchan44](https://github.com/ronchan44) ([#484](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/484)).
+- **Routing filters from fields.** **Route Filters** builds RouterOS 7 filter rules from
+  RouterOS 6-style fields (match, then set and accept, reject or jump), shows the rules chain by
+  chain with what uses each chain, and moves, turns off, edits and removes them under Change
+  Guard. Any other rule is edited as text. From [@ronchan44](https://github.com/ronchan44) ([#544](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/544)).
+- **Export tab.** Each device's **Export** tab downloads its configuration a section at a time
+  (interfaces, firewall, DHCP server, address lists and so on) as `.rsc` files, from a Config
+  History snapshot, so no passwords or keys. From [@hawkinslabdev](https://github.com/hawkinslabdev)
+  ([#550](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/550)).
+- **New client alert.** A **New client** alert (off by default) names a client the first time
+  it's seen on the network, once, and only from the devices you choose. More than ten at once
+  arrive as one alert. From [@hawkinslabdev](https://github.com/hawkinslabdev) ([#549](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/549)).
+- **The DHCP server follows the bridge.** When an address edit moves an interface to a new
+  subnet and it has a DHCP server, the card offers to move the server's network, gateway, DNS
+  and pool with it. From [@ronchan44](https://github.com/ronchan44) ([#466](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/466)).
+
 ## 1.2.0-beta.7
 
 - **DHCP: make a dynamic lease static.** The DHCP page's IPv4 list has **Show dynamic leases**,
