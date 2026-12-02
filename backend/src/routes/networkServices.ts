@@ -10,6 +10,8 @@ import { maskSecretsForReadOnly } from '../utils/redactSecrets';
 import { siteScopeDevices } from '../utils/siteScope';
 import { dohServerError } from '../utils/dnsDoh';
 import { poolState } from '../utils/dhcpPools';
+import { parseCidr } from '../utils/ipv4Renumber';
+import { renumberPlan, applyRenumber } from '../services/dhcpRenumber';
 import { activeSite, writableScope } from '../middleware/site';
 import { liveForDevices } from '../services/liveCache';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
@@ -250,6 +252,41 @@ router.put('/dhcp/server', requireWrite, async (req, res) => {
   await withDevice(deviceId, res, async (collector) => {
     await collector.setDhcpServerDisabled(serverId, disabled, protocol as 'ipv4' | 'ipv6');
     res.json({ success: true });
+  });
+});
+
+// A bridge's address moved to a new subnet (#466): what its DHCP server would
+// change to follow it (GET), and making those changes (POST, Review changes).
+function renumberArgs(src: Record<string, unknown>, res: Response): { iface: string; from: string; to: string } | null {
+  const iface = typeof src.interface === 'string' ? src.interface : '';
+  const from = typeof src.from === 'string' ? src.from : '';
+  const to = typeof src.to === 'string' ? src.to : '';
+  if (!iface || iface.length > 128 || !parseCidr(from) || !parseCidr(to) || !from.includes('/') || !to.includes('/')) {
+    res.status(400).json({ error: 'interface, and from and to as address/prefix, are required' });
+    return null;
+  }
+  return { iface, from, to };
+}
+
+// GET /api/network-services/dhcp/renumber?deviceId=X&interface=bridge1&from=192.168.88.1/24&to=10.0.5.1/24
+router.get('/dhcp/renumber', async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  const args = renumberArgs(req.query as Record<string, unknown>, res); if (!args) return;
+  await withDevice(deviceId, res, async (collector) => {
+    res.json(await renumberPlan(collector, args.iface, args.from, args.to));
+  });
+});
+
+// POST /api/network-services/dhcp/renumber?deviceId=X  { interface, from, to }
+router.post('/dhcp/renumber', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  const args = renumberArgs(req.body ?? {}, res); if (!args) return;
+  await withDevice(deviceId, res, async (collector) => {
+    const plan = await renumberPlan(collector, args.iface, args.from, args.to);
+    if (plan.problems.length > 0) return res.status(400).json({ error: plan.problems.join(' '), plan });
+    if (plan.changes.length === 0) return res.status(400).json({ error: 'The DHCP server has nothing in the old subnet to move.', plan });
+    await applyRenumber(collector, plan);
+    res.json(plan);
   });
 });
 

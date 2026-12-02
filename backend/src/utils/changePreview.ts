@@ -206,6 +206,7 @@ const PREVIEWABLE: [string, RegExp][] = [
   // Network services (device in ?deviceId=)
   ['POST|PUT|DELETE', /^\/api\/network-services\/dhcp\/(server|pool|static-lease)(\/[^/]+)?$/],
   ['POST', /^\/api\/network-services\/dhcp\/lease\/[^/]+\/make-static$/],
+  ['POST', /^\/api\/network-services\/dhcp\/renumber$/],
   ['PUT', /^\/api\/network-services\/(dns|ntp|netflow)$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/dns\/static(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/wireguard(\/peer)?(\/[^/]+)?$/],

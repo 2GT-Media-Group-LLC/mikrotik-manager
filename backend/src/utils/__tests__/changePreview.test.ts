@@ -107,6 +107,9 @@ describe('isPreviewableRoute', () => {
     // Make static (#555)
     expect(isPreviewableRoute('POST', '/api/network-services/dhcp/lease/*1F/make-static?deviceId=3&protocol=ipv4')).toBe(true);
     expect(isPreviewableRoute('DELETE', '/api/network-services/dhcp/lease/*1F/make-static?deviceId=3')).toBe(false);
+    // A bridge's DHCP server following its new subnet (#466).
+    expect(isPreviewableRoute('POST', '/api/network-services/dhcp/renumber?deviceId=3')).toBe(true);
+    expect(isPreviewableRoute('GET', '/api/network-services/dhcp/renumber?deviceId=3')).toBe(false);
     expect(isPreviewableRoute('PUT', '/api/devices/7/vlans/12')).toBe(true);
     expect(isPreviewableRoute('PUT', '/api/devices/7/ports/ether1/vlan')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/devices/7/firewall')).toBe(true);

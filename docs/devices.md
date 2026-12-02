@@ -420,6 +420,7 @@ history, uptime figures and reports keep every outage. **Snooze** instead hides 
 | **Config** | System settings, certificates, SSH keys, clock |
 | **Firmware** | Check for and install RouterOS and RouterBOOT updates for this device, with a link to the fleet [Firmware](firmware.md) page |
 | **Config History** | Snapshots of `/export`, diffs, and rollback ([what rollback can do](backups.md#restoring)) |
+| **Export** | The configuration a section at a time (firewall, DHCP, routes and so on), to move it to another device. See [Exporting a section](backups.md#exporting-a-section) |
 | **Hardware** | Health sensors, PoE, SFP module detail, and CPU and memory history: 5-minute averages as lines, with a light band up to the highest reading in each 5 minutes, so a short burst to 100% doesn't hide in the average (#402). Memory's band only shows where the peak is more than two points above the average |
 | **Graphs** | History for this device, one range for every chart (1h to 30d), with a hover cursor shared across them. See [Device graphs](#device-graphs) |
 | **Radios** | Wireless interfaces, SSIDs, channels, connected clients |
@@ -462,6 +463,21 @@ fields you change are sent. Dynamic addresses (from a DHCP client, say) can't be
 Every change runs through [Change Guard](change-guard.md). Changing, disabling or moving the
 address the manager connects to is predicted as a lockout and stops for confirmation, and
 moving it to another interface counts too, since the manager reaches it through the old one.
+
+When an edit moves an address to a new subnet (`192.168.88.1/24` to `10.0.5.1/24`) and a DHCP
+server on that interface still hands out the old one, the card offers to move the server along
+(#466). It lists what would change before you agree:
+
+- **The DHCP network:** its address, and its gateway, DNS and NTP servers where they're in the
+  old subnet. A DNS server elsewhere, such as `1.1.1.1`, stays. The netmask follows a new
+  prefix.
+- **The server's pool:** its ranges.
+
+**Review changes** shows the RouterOS commands. Each address keeps its place in the subnet, so
+`.1` stays `.1` and a pool of `.10` to `.254` stays `.10` to `.254`. When something wouldn't fit,
+such as a `/24` pool going into a `/25`, nothing is changed, and the card says what to fix on
+**Network Services**, **DHCP**. Static leases in the old subnet aren't moved; the card says how
+many there are.
 
 ### Bandwidth queues and FastTrack
 
@@ -964,9 +980,8 @@ has a small chip icon; hover a port for its PVID and spanning tree role.
 - **Edit** (or **Add one**) next to the addresses opens the bridge's addresses under it: add
   one, change one in place, or remove one, the same as **Config**, **IP Addresses** (see
   [IP addresses](#ip-addresses)) but only for this bridge (from
-  [@ronchan44](https://github.com/ronchan44)'s #466). A DHCP server on the bridge isn't changed
-  with it: after moving a bridge to a new subnet, update its DHCP network, gateway and pool on
-  **Network Services**, **DHCP**.
+  [@ronchan44](https://github.com/ronchan44)'s #466). Moving an address to a new subnet offers
+  to move the bridge's DHCP server too; see [IP addresses](#ip-addresses).
 - **+ Add EoIP, wireless, VLAN…** under a bridge's ports adds an interface that isn't on the
   **Ports** tab's faceplate: EoIP, VXLAN, VPLS, veth, VLAN, wifi or wlan interfaces (from
   [@ronchan44](https://github.com/ronchan44)'s #466). One already in another bridge moves

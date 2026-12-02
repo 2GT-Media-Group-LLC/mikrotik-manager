@@ -4,7 +4,7 @@ import { RefreshCw, Plus, Trash2, AlertCircle, Pencil, Check, X } from 'lucide-r
 import clsx from 'clsx';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { hostAddressProblem } from '../../utils/ipPrefix';
-import { devicesApi } from '../../services/api';
+import { devicesApi, networkServicesApi, type DhcpRenumberArgs, type DhcpRenumberPlan } from '../../services/api';
 import { LockoutVerdictDialog, lockoutVerdictOf, type LockoutVerdict } from '../ChangeGuardDialog';
 import type { IpAddress, Interface } from '../../types';
 import { useCanWrite } from '../../hooks/useCanWrite';
@@ -91,14 +91,40 @@ export default function IpAddressesCard({ deviceId, deviceName, iface, onChanged
     if (e.enabled !== (e.orig.disabled !== 'true')) d.disabled = !e.enabled;
     return d;
   };
+  // An address moved to a new subnet leaves the interface's DHCP server on
+  // the old one (#466): offer to move its network and pool along.
+  const [dhcpOffer, setDhcpOffer] = useState<{ args: DhcpRenumberArgs; plan: DhcpRenumberPlan } | null>(null);
+  const [dhcpNote, setDhcpNote] = useState('');
+  const offerDhcp = (e: NonNullable<typeof editingIp>) => {
+    const args = { interface: e.interface, from: e.orig.address, to: e.address.trim() };
+    if (args.from === args.to || e.interface !== e.orig.interface) return;
+    networkServicesApi.renumberPlan(deviceId, args)
+      .then((r) => { if (r.data.changes.length > 0 || r.data.problems.length > 0) setDhcpOffer({ args, plan: r.data }); })
+      .catch(() => {});
+  };
+  const renumberMutation = useMutation({
+    mutationFn: (args: DhcpRenumberArgs) => networkServicesApi.renumber(deviceId, args),
+    onSuccess: (r) => {
+      setDhcpOffer(null);
+      setDhcpNote(`The DHCP server ${r.data.servers.join(', ')} hands out ${r.data.to} now.`);
+      void queryClient.invalidateQueries({ queryKey: ['ns-dhcp', deviceId] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      setIpError(msg || 'The DHCP server could not be updated.');
+    },
+  });
+
   const updateIpMutation = useMutation({
     mutationFn: ({ e, confirm = false }: { e: NonNullable<typeof editingIp>; confirm?: boolean }) =>
       devicesApi.updateIpAddress(deviceId, e.id, ipEdits(e), confirm),
-    onSuccess: () => {
+    onSuccess: (_r, vars) => {
       changed();
       setEditingIp(null);
       setIpError('');
       setLockout(null);
+      setDhcpNote('');
+      if (ipEdits(vars.e).address !== undefined) offerDhcp(vars.e);
     },
     onError: (err: unknown, vars) => {
       const verdict = lockoutVerdictOf(err);
@@ -235,6 +261,57 @@ export default function IpAddressesCard({ deviceId, deviceName, iface, onChanged
             )}
           </tbody>
         </table>
+
+        {dhcpOffer && (
+          <div className="p-4 border-t border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-sm space-y-2">
+            <p className="text-amber-800 dark:text-amber-200">
+              The DHCP server <strong>{dhcpOffer.plan.servers.join(', ')}</strong> on <span className="font-mono">{dhcpOffer.plan.interface}</span> still
+              hands out <span className="font-mono">{dhcpOffer.plan.from}</span>.
+              {dhcpOffer.plan.problems.length === 0 && <> Move it to <span className="font-mono">{dhcpOffer.plan.to}</span> as well?</>}
+            </p>
+            {dhcpOffer.plan.changes.length > 0 && (
+              <ul className="text-xs text-gray-700 dark:text-slate-300 space-y-0.5">
+                {dhcpOffer.plan.changes.map((c) => (
+                  <li key={`${c.menu}${c.id}${c.field}`}>
+                    {c.menu === 'pool' ? 'Pool' : 'Network'} <span className="font-mono">{c.name}</span>, {c.field}:{' '}
+                    <span className="font-mono">{c.from}</span> → <span className="font-mono">{c.to}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {dhcpOffer.plan.problems.length > 0 && (
+              <div className="text-xs text-red-600 dark:text-red-400">
+                {dhcpOffer.plan.problems.map((p) => <p key={p}>{p}</p>)}
+                <p>Change the DHCP server on Network Services → DHCP.</p>
+              </div>
+            )}
+            {dhcpOffer.plan.staticLeases > 0 && (
+              <p className="text-xs text-gray-600 dark:text-slate-400">
+                {dhcpOffer.plan.staticLeases} static lease{dhcpOffer.plan.staticLeases === 1 ? ' is' : 's are'} still
+                in <span className="font-mono">{dhcpOffer.plan.from}</span>; change {dhcpOffer.plan.staticLeases === 1 ? 'it' : 'them'} on
+                Network Services → DHCP.
+              </p>
+            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              {canWrite && dhcpOffer.plan.problems.length === 0 && (
+                <>
+                  <button onClick={() => renumberMutation.mutate(dhcpOffer.args)} disabled={renumberMutation.isPending}
+                    className="btn-primary text-xs py-1">
+                    {renumberMutation.isPending ? 'Updating…' : 'Update the DHCP server'}
+                  </button>
+                  <ReviewChangesButton className="py-1 px-2 text-xs"
+                    request={() => networkServicesApi.renumber(deviceId, dhcpOffer.args)}
+                    onApply={() => renumberMutation.mutate(dhcpOffer.args)} applyLabel="Update" deviceName={deviceName}
+                    disabled={renumberMutation.isPending} />
+                </>
+              )}
+              <button onClick={() => setDhcpOffer(null)} className="btn-secondary text-xs py-1">Not now</button>
+            </div>
+          </div>
+        )}
+        {dhcpNote && (
+          <div className="px-4 py-2 border-t border-gray-100 dark:border-slate-700 text-xs text-green-700 dark:text-green-400">{dhcpNote}</div>
+        )}
 
         {canWrite && <div className="p-4 border-t border-gray-100 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50">
           <div className="flex items-end gap-3">
