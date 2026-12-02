@@ -451,9 +451,9 @@ function DeviceBackToHomeCard({ device, onCollapse }: {
 /**
  * One row in the fleet-wide list. Collapsed by default unless the device
  * already has Back To Home on — a device without it is a one-line status
- * badge plus an Enable button, not a buried, separately-scrolled-to section
- * (#BTH follow-up: the old "Without Back To Home" box at the bottom made
- * enabling something feel like it vanished instead of opening in place).
+ * badge plus an Enable button, not a buried, separately-scrolled-to section:
+ * that used to put a "Without Back To Home" box at the bottom, which made
+ * enabling something feel like it vanished instead of opening in place.
  */
 function DeviceBackToHomeRow({ device, status }: {
   device: { id: number; name: string; device_type?: string; status?: string; tags?: TagLike[]; model?: string; architecture?: string; ros_version?: string };
@@ -464,16 +464,21 @@ function DeviceBackToHomeRow({ device, status }: {
   const [expanded, setExpanded] = useState(status === 'enabled');
   const [quickError, setQuickError] = useState('');
   const incompatible = backToHomeIncompatibility(device.model, device.architecture, device.ros_version);
+  const guard = useGuardedWrite();
 
   const quickEnable = useMutation({
-    mutationFn: () => networkServicesApi.toggleBackToHome(device.id, true),
-    onSuccess: () => {
+    mutationFn: (confirm?: boolean) => networkServicesApi.toggleBackToHome(device.id, true, confirm),
+    onSuccess: (res) => {
       setQuickError('');
       setExpanded(true);
       qc.invalidateQueries({ queryKey: ['network-services-overview'] });
       qc.invalidateQueries({ queryKey: ['ns-back-to-home', device.id] });
+      guard.onSuccess(res);
     },
-    onError: (e) => setQuickError(apiErrorMessage(e, 'Could not enable')),
+  });
+  const failed = (e: unknown) => setQuickError(apiErrorMessage(e, 'Could not enable'));
+  const enable = () => quickEnable.mutate(undefined, {
+    onError: guard.onError(() => quickEnable.mutate(true, { onError: failed }), failed),
   });
 
   if (expanded) {
@@ -493,35 +498,38 @@ function DeviceBackToHomeRow({ device, status }: {
         : { label: 'Not enabled', dot: 'bg-gray-400', text: 'text-gray-500 dark:text-slate-400' };
 
   return (
-    <div className="card overflow-hidden flex items-center gap-2 px-5 py-3 hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
-      <button onClick={() => setExpanded(true)} title="Show details" aria-label="Show details"
-        className="p-0.5 -ml-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300">
-        <ChevronRight className="w-4 h-4" />
-      </button>
-      <DeviceTypePill type={device.device_type} />
-      <Link to={`/devices/${device.id}`} className="cell-primary hover:underline">{device.name}</Link>
-      <TagChips tags={device.tags} />
-      {device.status !== 'online' && (
-        <span className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><AlertTriangle className="w-3.5 h-3.5" />offline</span>
-      )}
-      <span className={clsx('flex items-center gap-1.5 text-xs font-medium', badge.text)} title={incompatible?.detail}>
-        <span className={clsx('w-1.5 h-1.5 rounded-full', badge.dot)} />{badge.label}
-      </span>
-      {quickError && <span className="text-xs text-red-500">{quickError}</span>}
-      {canWrite && status !== 'enabled' && !incompatible && (
-        <button onClick={() => quickEnable.mutate()} disabled={quickEnable.isPending}
-          className="ml-auto flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors">
-          <Power className="w-3 h-3" />{quickEnable.isPending ? 'Enabling…' : 'Enable'}
+    <>
+      <div className="card overflow-hidden flex items-center gap-2 px-5 py-3 hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+        <button onClick={() => setExpanded(true)} title="Show details" aria-label="Show details"
+          className="p-0.5 -ml-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300">
+          <ChevronRight className="w-4 h-4" />
         </button>
-      )}
-    </div>
+        <DeviceTypePill type={device.device_type} />
+        <Link to={`/devices/${device.id}`} className="cell-primary hover:underline">{device.name}</Link>
+        <TagChips tags={device.tags} />
+        {device.status !== 'online' && (
+          <span className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"><AlertTriangle className="w-3.5 h-3.5" />offline</span>
+        )}
+        <span className={clsx('flex items-center gap-1.5 text-xs font-medium', badge.text)} title={incompatible?.detail}>
+          <span className={clsx('w-1.5 h-1.5 rounded-full', badge.dot)} />{badge.label}
+        </span>
+        {quickError && <span className="text-xs text-red-500">{quickError}</span>}
+        {canWrite && status !== 'enabled' && !incompatible && (
+          <button onClick={enable} disabled={quickEnable.isPending}
+            className="ml-auto flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg disabled:opacity-50 transition-colors">
+            <Power className="w-3 h-3" />{quickEnable.isPending ? 'Enabling…' : 'Enable'}
+          </button>
+        )}
+      </div>
+      <GuardedWriteUi state={guard} deviceId={device.id} deviceName={device.name} pending={quickEnable.isPending} />
+    </>
   );
 }
 
 type BthCategory = 'enabled' | 'disabled' | 'incompatible' | 'unknown';
 
-const FILTERS: { key: 'all' | BthCategory; label: string; tone?: 'good' | 'warn' | 'bad' }[] = [
-  { key: 'all', label: 'All' },
+const FILTERS: { key: 'all' | BthCategory; label: string; tone?: 'accent' | 'good' | 'warn' | 'bad' }[] = [
+  { key: 'all', label: 'All', tone: 'accent' },
   { key: 'enabled', label: 'Enabled', tone: 'good' },
   { key: 'disabled', label: 'Not enabled', tone: 'warn' },
   { key: 'incompatible', label: 'Unsupported', tone: 'bad' },
@@ -532,8 +540,7 @@ const FILTERS: { key: 'all' | BthCategory; label: string; tone?: 'good' | 'warn'
  * can have anywhere from one device to thousands, so a per-site summary
  * either hides a site with only a few devices below the fold or, on a big
  * fleet, turns into a wall of site chips that's no overview at all. Status
- * has exactly four buckets no matter the fleet size, so it's what sits up
- * top (#BTH follow-up).
+ * has exactly four buckets no matter the fleet size, so it's what sits up top.
  */
 export default function NetworkServicesBackToHomePage() {
   const [filter, setFilter] = useState<'all' | BthCategory>('all');

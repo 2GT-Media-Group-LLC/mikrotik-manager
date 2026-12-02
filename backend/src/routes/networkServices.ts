@@ -567,13 +567,10 @@ router.put('/wireguard/peer/:id', requireWrite, async (req, res) => {
 router.delete('/wireguard/peer/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { peerId: req.params.id }))) return;
-  // No interface name is available here to analyse as a path object (a DELETE
-  // carries no body), so this can't be classified "safe" vs "risky" the way
-  // add/update are — unlike those, it always arms the real on-device revert
-  // rather than depending only on tunnelGate's own detection, which is a
-  // heuristic and can miss a tunnel it has no connection-tracking data for.
-  await withGuardedChange(deviceId, req, res,
-    { kind: 'wireguard.peer.remove', summary: 'Delete WireGuard peer', requireProtection: true },
+  // tunnelGate above already refuses this when it's confident the peer carries
+  // the manager's own tunnel; no requireProtection here, so a delete it's sure
+  // is unrelated still goes through even with Change Guard off or unable to arm.
+  await withGuardedChange(deviceId, req, res, { kind: 'wireguard.peer.remove', summary: 'Delete WireGuard peer' },
     async (c) => { await c.removeWireGuardPeer(req.params.id); return { success: true }; });
 });
 
@@ -664,8 +661,8 @@ router.put('/back-to-home/toggle', requireWrite, async (req, res) => {
 // these go through withDevice, same as Syslog/DNS/NTP's equally non-risky
 // writes just below — not withGuardedChange, whose snapshot-and-verify
 // round trip was adding seconds of silent wait to a one-field change with
-// nothing real to protect against (#BTH follow-up). The router-level
-// deviceWriteLock above still serializes these like every other write here.
+// nothing real to protect against. The router-level deviceWriteLock above
+// still serializes these like every other write here.
 
 // POST /api/network-services/back-to-home/user?deviceId=X — add user
 router.post('/back-to-home/user', requireWrite, async (req, res) => {

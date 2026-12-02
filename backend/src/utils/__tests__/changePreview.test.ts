@@ -110,6 +110,12 @@ describe('isPreviewableRoute', () => {
     expect(isPreviewableRoute('POST', '/api/devices/7/routing/ospf/area')).toBe(true);
     expect(isPreviewableRoute('PUT', '/api/network-services/dns?deviceId=7')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/network-services/dhcp/static-lease?deviceId=7')).toBe(true);
+    // Back To Home
+    expect(isPreviewableRoute('PUT', '/api/network-services/back-to-home/toggle?deviceId=7')).toBe(true);
+    expect(isPreviewableRoute('POST', '/api/network-services/back-to-home/user?deviceId=7')).toBe(true);
+    expect(isPreviewableRoute('PUT', '/api/network-services/back-to-home/user/*1?deviceId=7')).toBe(true);
+    expect(isPreviewableRoute('DELETE', '/api/network-services/back-to-home/user/*1?deviceId=7')).toBe(true);
+    expect(isPreviewableRoute('GET', '/api/network-services/back-to-home/user/*1/config?deviceId=7')).toBe(false);
     expect(isPreviewableRoute('PUT', '/api/wireless/7/interfaces/wifi1')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/devices/7/vlan-interfaces')).toBe(true);
     expect(isPreviewableRoute('PUT', '/api/devices/7/vlan-interfaces/*1A')).toBe(true);

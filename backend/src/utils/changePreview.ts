@@ -208,6 +208,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['PUT', /^\/api\/network-services\/(dns|ntp|netflow)$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/dns\/static(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/wireguard(\/peer)?(\/[^/]+)?$/],
+  ['PUT', /^\/api\/network-services\/back-to-home\/toggle$/],
+  ['POST|PUT|DELETE', /^\/api\/network-services\/back-to-home\/user(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/syslog\/(action|rule)(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/network-services\/netinstall\/entry(\/[^/]+)?$/],
   ['POST|DELETE', /^\/api\/network-services\/netinstall\/cache$/],

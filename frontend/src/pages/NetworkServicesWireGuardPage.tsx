@@ -761,8 +761,8 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
  */
 type WgCategory = 'with' | 'without' | 'unknown';
 
-const WG_FILTERS: { key: 'all' | WgCategory; label: string; tone?: 'good' | 'warn' }[] = [
-  { key: 'all', label: 'All' },
+const WG_FILTERS: { key: 'all' | WgCategory; label: string; tone?: 'accent' | 'good' | 'warn' }[] = [
+  { key: 'all', label: 'All', tone: 'accent' },
   { key: 'with', label: 'With interfaces', tone: 'good' },
   { key: 'without', label: 'Without interfaces', tone: 'warn' },
 ];
@@ -771,7 +771,7 @@ const WG_FILTERS: { key: 'all' | WgCategory; label: string; tone?: 'good' | 'war
  * A device with no WireGuard interface (or one the bulk overview couldn't
  * read) shown without `DeviceWireGuardCard`'s own query — that query opens a
  * live connection to the device, and mounting it for every device without an
- * interface would open one per device just to view this page (#WG follow-up).
+ * interface would open one per device just to view this page.
  * "Without" is already known empty from the overview, so it gets the add
  * control directly, no extra click; "unknown" genuinely needs a fresh read,
  * so that one stays an explicit, one-click action.
@@ -826,7 +826,7 @@ export default function NetworkServicesWireGuardPage() {
   });
   const wgCount = new Map(overview.map((o) => [o.id as number, (o.wireguard as { total?: number } | null)?.total ?? null]));
   // No interface means nothing is in use there, same idea as Back To Home's
-  // enabled/not-enabled split — one status axis, shown the same way (#BTH follow-up).
+  // enabled/not-enabled split — one status axis, shown the same way.
   const categoryOf = (id: number): WgCategory => {
     const n = wgCount.get(id);
     return n === null ? 'unknown' : (n ?? 0) > 0 ? 'with' : 'without';
