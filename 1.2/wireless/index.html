@@ -1171,6 +1171,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Guest WiFi">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#guest-ssid-through-capsman" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Guest SSID through CAPsMAN
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#login-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Login page
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1649,6 +1677,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Guest WiFi">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#guest-ssid-through-capsman" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Guest SSID through CAPsMAN
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#login-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Login page
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1778,12 +1834,38 @@ scanning a radio the manager reaches the device through.</p>
 <strong>Set up CAPsMAN</strong> makes a device a controller with one SSID; see
 <a href="../capsman/#set-up-capsman">Set up CAPsMAN</a>.</p>
 <h2 id="guest-wifi">Guest WiFi<a class="headerlink" href="#guest-wifi" title="Permanent link">&para;</a></h2>
-<p><strong>Wireless → Guest WiFi</strong> builds a captive portal in one pass: a guest SSID on every radio,
+<p><strong>Wireless → Guest WiFi</strong> builds a captive portal in one pass: a guest SSID on every radio (or,
+on a CAPsMAN controller, on every AP that joins it),
 VLAN segregation, an address pool, DHCP, a hotspot profile, a bandwidth-limited user profile
 and optionally NAT.</p>
 <p>On an access point whose radios a CAPsMAN controller provisions (including a legacy CAP), the
 guest SSID isn't added to those radios, since the controller owns their SSIDs: the setup skips
 them and says so, or stops if every radio is the controller's.</p>
+<h3 id="guest-ssid-through-capsman">Guest SSID through CAPsMAN<a class="headerlink" href="#guest-ssid-through-capsman" title="Permanent link">&para;</a></h3>
+<p>On a CAPsMAN controller, <strong>Guest SSID on every CAPsMAN AP</strong> serves the guest network through the
+controller instead (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #517): it adds a guest configuration,
+<code>mtm-guest-&lt;name&gt;</code>, as a second SSID on the controller's provisioning rules (the ones
+<a href="../capsman/#set-up-capsman">Set up CAPsMAN</a> made, or every enabled rule when there are none of
+those), so every AP that joins broadcasts it, and the portal runs on the controller.</p>
+<ul>
+<li><strong>Legacy CAPsMAN</strong> (<code>/caps-man</code>): the APs send guest traffic back to the controller, into a
+  guest bridge of its own (<code>&lt;name&gt;-br</code>), where the portal runs. Guests are kept apart without any
+  VLANs. Radios that have already joined are provisioned again, so their clients reconnect.</li>
+<li><strong>Wifi CAPsMAN</strong> (<code>/interface/wifi</code>) can't send traffic back to the controller, so the guest SSID
+  needs a VLAN: the APs put guests on that VLAN of their bridge, the controller gets a VLAN
+  interface for the portal, and guests can't reach each other. Every switch between the APs and
+  the controller must carry the VLAN tagged. APs that have joined take the guest SSID when they
+  next connect.</li>
+</ul>
+<p><strong>Remove</strong> on a guest network takes its guest SSID with it: the CAPsMAN configuration (off the
+rules first), or the virtual APs the setup put on the device's own radios.</p>
+<h3 id="login-page">Login page<a class="headerlink" href="#login-page" title="Permanent link">&para;</a></h3>
+<p>Each portal has a <strong>Login page</strong> choice: <strong>RouterOS default</strong>, or <strong>MikroTik Manager</strong>'s, a clean
+page that asks for the voucher code (with a link for a user name and password) and works in light
+and dark mode, with status and logout pages to match. MikroTik Manager's pages are a copy of the
+router's own page directory, <code>mtm-hotspot</code> (in <code>flash</code> on routers that have it), with only the
+login, status and logout pages replaced, so CHAP logins, redirects and the rest keep working. The
+profile's <code>html-directory-override</code> points at the copy; switching back clears it.</p>
 <p>It also provides batch vouchers with printable sheets, a live guests-online table, and a walled
 garden editor.</p>
 <p>Because it writes across several subsystems at once, review the summary step before applying.</p>

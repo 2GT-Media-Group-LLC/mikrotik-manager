@@ -1022,6 +1022,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#vrfs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VRFs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#routing-filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routing filters
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2597,6 +2619,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#vrfs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VRFs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#routing-filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routing filters
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3152,6 +3196,10 @@ history, uptime figures and reports keep every outage. <strong>Snooze</strong> i
 <td>Snapshots of <code>/export</code>, diffs, and rollback (<a href="../backups/#restoring">what rollback can do</a>)</td>
 </tr>
 <tr>
+<td><strong>Export</strong></td>
+<td>The configuration a section at a time (firewall, DHCP, routes and so on), to move it to another device. See <a href="../backups/#exporting-a-section">Exporting a section</a></td>
+</tr>
+<tr>
 <td><strong>Hardware</strong></td>
 <td>Health sensors, PoE, SFP module detail, and CPU and memory history: 5-minute averages as lines, with a light band up to the highest reading in each 5 minutes, so a short burst to 100% doesn't hide in the average (#402). Memory's band only shows where the peak is more than two points above the average</td>
 </tr>
@@ -3204,6 +3252,20 @@ fields you change are sent. Dynamic addresses (from a DHCP client, say) can't be
 <p>Every change runs through <a href="../change-guard/">Change Guard</a>. Changing, disabling or moving the
 address the manager connects to is predicted as a lockout and stops for confirmation, and
 moving it to another interface counts too, since the manager reaches it through the old one.</p>
+<p>When an edit moves an address to a new subnet (<code>192.168.88.1/24</code> to <code>10.0.5.1/24</code>) and a DHCP
+server on that interface still hands out the old one, the card offers to move the server along
+(#466). It lists what would change before you agree:</p>
+<ul>
+<li><strong>The DHCP network:</strong> its address, and its gateway, DNS and NTP servers where they're in the
+  old subnet. A DNS server elsewhere, such as <code>1.1.1.1</code>, stays. The netmask follows a new
+  prefix.</li>
+<li><strong>The server's pool:</strong> its ranges.</li>
+</ul>
+<p><strong>Review changes</strong> shows the RouterOS commands. Each address keeps its place in the subnet, so
+<code>.1</code> stays <code>.1</code> and a pool of <code>.10</code> to <code>.254</code> stays <code>.10</code> to <code>.254</code>. When something wouldn't fit,
+such as a <code>/24</code> pool going into a <code>/25</code>, nothing is changed, and the card says what to fix on
+<strong>Network Services</strong>, <strong>DHCP</strong>. Static leases in the old subnet aren't moved; the card says how
+many there are.</p>
 <h3 id="bandwidth-queues-and-fasttrack">Bandwidth queues and FastTrack<a class="headerlink" href="#bandwidth-queues-and-fasttrack" title="Permanent link">&para;</a></h3>
 <p>The <strong>Queues</strong> tab, and <strong>Limit this client</strong> on a client's page, create a RouterOS simple
 queue. FastTracked connections skip simple queues, so on a device with an enabled FastTrack
@@ -3724,9 +3786,8 @@ has a small chip icon; hover a port for its PVID and spanning tree role.</p>
 - <strong>Edit</strong> (or <strong>Add one</strong>) next to the addresses opens the bridge's addresses under it: add
   one, change one in place, or remove one, the same as <strong>Config</strong>, <strong>IP Addresses</strong> (see
   <a href="#ip-addresses">IP addresses</a>) but only for this bridge (from
-  <a href="https://github.com/ronchan44">@ronchan44</a>'s #466). A DHCP server on the bridge isn't changed
-  with it: after moving a bridge to a new subnet, update its DHCP network, gateway and pool on
-  <strong>Network Services</strong>, <strong>DHCP</strong>.
+  <a href="https://github.com/ronchan44">@ronchan44</a>'s #466). Moving an address to a new subnet offers
+  to move the bridge's DHCP server too; see <a href="#ip-addresses">IP addresses</a>.
 - <strong>+ Add EoIP, wireless, VLAN…</strong> under a bridge's ports adds an interface that isn't on the
   <strong>Ports</strong> tab's faceplate: EoIP, VXLAN, VPLS, veth, VLAN, wifi or wlan interfaces (from
   <a href="https://github.com/ronchan44">@ronchan44</a>'s #466). One already in another bridge moves
@@ -3879,6 +3940,51 @@ the tab flags:</p>
 <p>A rule with <code>min-prefix</code> can pass traffic on to the next rule, so it's never counted as covering
 the ones after it. Rules can be added (at the end) and removed through
 <a href="../change-guard/">Change Guard</a>, with <strong>Review changes</strong> first if you like.</p>
+<h3 id="vrfs">VRFs<a class="headerlink" href="#vrfs" title="Permanent link">&para;</a></h3>
+<p><strong>VRFs</strong> (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #484) lists the router's VRFs in the order RouterOS
+matches them, each with its interfaces and how many connected and static routes its table has.
+A VRF is a separate routing instance: its interfaces' connected routes go into its own routing
+table, named after it. Operators and admins can add, change and remove VRFs through
+<a href="../change-guard/">Change Guard</a>, with <strong>Review changes</strong> first if you like:</p>
+<ul>
+<li>A new VRF goes above the built-in <code>main</code>, which takes every interface no VRF above it lists.
+  One that sits below <code>main</code> gets no interfaces; the tab says so and offers <strong>Move it above main</strong>.</li>
+<li>An interface belongs to one VRF. The interface MikroTik Manager reaches the router on can't be
+  put in a VRF: services such as the API answer in <code>main</code>, so the router would be cut off.</li>
+<li>Removing a VRF puts its interfaces back in <code>main</code>; its static routes stay in their table until
+  you remove them.</li>
+</ul>
+<p><strong>Route leaks</strong> lists the static routes that cross between VRFs: a route in one table whose
+gateway is in another. To add one, use <strong>IPv4 Routes</strong>: when the device has VRFs and the gateway
+is an address, <strong>Gateway is in</strong> chooses the table it resolves in. It defaults to the route's own
+VRF (RouterOS resolves a gateway in <code>main</code> unless told otherwise, so MikroTik Manager adds
+<code>@vrf</code> for you); choosing another VRF, or <code>main</code> for a route in a VRF, leaks the route, and the
+form shows the gateway it sends, such as <code>172.16.1.1@main</code>.</p>
+<h3 id="routing-filters">Routing filters<a class="headerlink" href="#routing-filters" title="Permanent link">&para;</a></h3>
+<p><strong>Route Filters</strong> (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #544) shows a RouterOS 7 router's filter rules
+chain by chain, in the order RouterOS runs them (a route that reaches the end of a chain is
+rejected), each in words above its rule text, with the BGP connections, BGP templates and OSPF
+instances that use the chain. RouterOS 7 writes each rule as a script; MikroTik Manager builds
+it from fields, as on RouterOS 6:</p>
+<ul>
+<li><strong>Match</strong>: destination (a prefix, and its subnets or exactly it, or an address list), prefix
+  length (<code>24</code> or <code>16-24</code>), protocol, address family, BGP AS path, the BGP peer's AS, OSPF route
+  type and the routing table the route came from. Empty matches any.</li>
+<li><strong>Then</strong>: set the distance, local preference, MED, prepend the router's own AS, add BGP
+  communities, set the preferred source or blackhole, and accept, reject, return to the calling
+  chain, or jump to another chain.</li>
+</ul>
+<p>The form shows the rule it will write, such as
+<code>if (dst in 10.0.0.0/8 &amp;&amp; dst-len in 8-24) { set bgp-local-pref 200; accept; }</code>. <strong>Text</strong>
+edits the rule as RouterOS writes it, for anything the fields don't cover (<code>else</code>, <code>||</code>, other
+properties); RouterOS checks it when it's saved and says what's wrong. <strong>Edit</strong> opens a rule in
+the fields when it's of their shape, and as text otherwise. Rules can be moved up and down within
+their chain, turned off and on, and removed. Every change runs under
+<a href="../change-guard/">Change Guard</a>, with <strong>Review changes</strong> first if you like.</p>
+<p>The AS path is RouterOS 7's own kind of regular expression, which matches AS numbers rather than
+text: <code>^65001</code> (from AS 65001), <code>65001$</code> (originated by it), <code>^(65001|65002)</code>. RouterOS 6
+patterns such as <code>^65001_</code> don't carry over. On RouterOS 6 the tab keeps the simple form
+(chain, action, prefix).</p>
 <h2 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
 <p>All of these run <strong>on the device</strong>, not from the manager, so they see the network from where
 the device sits.</p>

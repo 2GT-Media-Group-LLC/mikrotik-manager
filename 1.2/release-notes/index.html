@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.8
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1595,6 +1606,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.8
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1694,6 +1716,42 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta8">1.2.0-beta.8<a class="headerlink" href="#120-beta8" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Site-to-site IPsec.</strong> <strong>Tunnels &amp; PPP</strong> sets up an IKEv2 tunnel between two sites' networks:
+  two devices in MikroTik Manager, or one and a device elsewhere, whose settings you get to enter
+  by hand. Policy-based works through NAT; route-based runs GRE over IPsec with one or two links,
+  and the second link's routes take over by themselves when the first goes down. DH group 19 and
+  AES-256-GCM by default, the firewall opened only where needed, each end applied on its own
+  under Change Guard. From <a href="https://github.com/ronchan44">@ronchan44</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/469">#469</a>).</li>
+<li><strong>ZeroTier.</strong> <strong>Tunnels &amp; PPP</strong> puts routers on one ZeroTier network, hosted by one of them
+  (RouterOS's own controller, with fixed addresses and, if you like, each site's LANs routed
+  through it) or by ZeroTier Central. Each router is checked first, and the package installed
+  where there's room for it. ZeroTier networks also show in the tunnel list and raise <strong>Tunnel
+  down</strong>. From <a href="https://github.com/ronchan44">@ronchan44</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/465">#465</a>).</li>
+<li><strong>Guest WiFi through CAPsMAN.</strong> On a CAPsMAN controller, the guest SSID goes to every AP that
+  joins it: tunnelled back to the controller on legacy CAPsMAN, on a VLAN on wifi CAPsMAN.
+  Removing a guest network now takes its guest SSID with it. Each portal can show RouterOS's
+  login page or MikroTik Manager's. From <a href="https://github.com/ronchan44">@ronchan44</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/517">#517</a>).</li>
+<li><strong>VRFs.</strong> The <strong>Routing</strong> tab's <strong>VRFs</strong> adds, changes and removes VRFs, always above <code>main</code>,
+  and never with the interface MikroTik Manager reaches the router on. <strong>IPv4 Routes</strong> can resolve
+  a gateway in another VRF, which leaks the route, and <strong>Route leaks</strong> lists the ones that do.
+  From <a href="https://github.com/ronchan44">@ronchan44</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/484">#484</a>).</li>
+<li><strong>Routing filters from fields.</strong> <strong>Route Filters</strong> builds RouterOS 7 filter rules from
+  RouterOS 6-style fields (match, then set and accept, reject or jump), shows the rules chain by
+  chain with what uses each chain, and moves, turns off, edits and removes them under Change
+  Guard. Any other rule is edited as text. From <a href="https://github.com/ronchan44">@ronchan44</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/544">#544</a>).</li>
+<li><strong>Export tab.</strong> Each device's <strong>Export</strong> tab downloads its configuration a section at a time
+  (interfaces, firewall, DHCP server, address lists and so on) as <code>.rsc</code> files, from a Config
+  History snapshot, so no passwords or keys. From <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/550">#550</a>).</li>
+<li><strong>New client alert.</strong> A <strong>New client</strong> alert (off by default) names a client the first time
+  it's seen on the network, once, and only from the devices you choose. More than ten at once
+  arrive as one alert. From <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/549">#549</a>).</li>
+<li><strong>The DHCP server follows the bridge.</strong> When an address edit moves an interface to a new
+  subnet and it has a DHCP server, the card offers to move the server's network, gateway, DNS
+  and pool with it. From <a href="https://github.com/ronchan44">@ronchan44</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/466">#466</a>).</li>
+</ul>
 <h2 id="120-beta7">1.2.0-beta.7<a class="headerlink" href="#120-beta7" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>DHCP: make a dynamic lease static.</strong> The DHCP page's IPv4 list has <strong>Show dynamic leases</strong>,

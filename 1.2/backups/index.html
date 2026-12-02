@@ -1059,6 +1059,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#exporting-a-section" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting a section
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deleting-and-the-one-thing-to-know-first" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1741,6 +1752,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#exporting-a-section" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Exporting a section
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deleting-and-the-one-thing-to-know-first" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1918,6 +1940,36 @@ that snapshot as an <code>.rsc</code> file, named by device, snapshot and the ti
 (<code>device-1-snapshot-2_20261201_073818Z.rsc</code>). A snapshot holding passwords and keys can only be
 downloaded by an admin, as on the Backups page. From
 <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a> (#551).</p>
+<h2 id="exporting-a-section">Exporting a section<a class="headerlink" href="#exporting-a-section" title="Permanent link">&para;</a></h2>
+<p>A device's <strong>Export</strong> tab downloads its configuration a section at a time, to move it to another
+device (from <a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>, #550). The sections are:</p>
+<ul>
+<li>interfaces, bridges and VLANs</li>
+<li>wireless</li>
+<li>IP addresses</li>
+<li>DHCP server</li>
+<li>DHCP leases</li>
+<li>routing</li>
+<li>firewall address lists</li>
+<li>firewall</li>
+<li>users and RADIUS</li>
+<li>scripts and the scheduler</li>
+<li>everything else</li>
+</ul>
+<p>Each is an <code>.rsc</code> file for <code>/import</code>, with the device's model and software ID at the top.
+<strong>Download selected as one file</strong> puts the sections you tick into one, and
+<strong>Whole configuration</strong> downloads the lot.</p>
+<p>The files come from a <a href="#reading-and-comparing">Config History</a> snapshot, the latest unless you
+pick another, so they don't need the device to be online. <strong>Take a snapshot now</strong> gets the
+current configuration first. Snapshots never hold passwords or keys, so neither do the files:
+users come without passwords, and WireGuard and certificates without private keys.</p>
+<p>Sections refer to each other. A firewall rule names an interface list, and a DHCP server names
+its bridge and pool. Import separate files in the order the tab lists them, or download them
+together, which keeps the device's own order. Interface names differ between models, so read a
+file through before importing it somewhere else.</p>
+<p>Live tables (the ARP table, active routes, the log) and support files aren't in the export. The
+tabs that show them have their own views, and reading support files is planned separately
+(#483).</p>
 <h2 id="deleting-and-the-one-thing-to-know-first">Deleting, and the one thing to know first<a class="headerlink" href="#deleting-and-the-one-thing-to-know-first" title="Permanent link">&para;</a></h2>
 <p>A backup and its Config History snapshot are <strong>one artifact</strong>. They are joined in the
 database with <code>ON DELETE CASCADE</code> precisely so they cannot drift apart — a snapshot

@@ -1248,6 +1248,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#site-to-site-ipsec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Site-to-site IPsec
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#zerotier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ZeroTier
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ppp-users-and-sessions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1826,6 +1848,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#site-to-site-ipsec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Site-to-site IPsec
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#zerotier" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ZeroTier
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ppp-users-and-sessions" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1994,7 +2038,7 @@ at once (see <a href="../scaling/#pages-that-show-something-from-every-device">S
 <p>DHCP, DNS and NTP show one device at a time, chosen at the top of the page. When the selected
 site or group has only one device, it is chosen for you (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #464), and
 so is the router for <strong>PPP Users and Sessions</strong> when there's only one.</p>
-<p>Most of it writes to the device (Routing, Tunnels &amp; PPP and MLAG only read). Changes go through <a href="../change-guard/">Change Guard</a> where
+<p>Most of it writes to the device (Routing and MLAG only read). Changes go through <a href="../change-guard/">Change Guard</a> where
 they could affect reachability.</p>
 <h2 id="dhcp">DHCP<a class="headerlink" href="#dhcp" title="Permanent link">&para;</a></h2>
 <p>Servers, address pools and leases, per device. A lease list shows the first 100; <strong>Show all</strong>
@@ -2103,11 +2147,11 @@ connection failed on 7.20 and later with <em>missing =instance=</em>.</p>
 </ul>
 <h2 id="tunnels-and-ppp">Tunnels and PPP<a class="headerlink" href="#tunnels-and-ppp" title="Permanent link">&para;</a></h2>
 <p><strong>Network Services → Tunnels &amp; PPP</strong> lists, across the fleet or the selected site (#310), every
-IPsec peer, PPPoE server, PPPoE client, active PPP session, and EoIP, GRE and IPIP tunnel. It
+IPsec peer, PPPoE server, PPPoE client, active PPP session, EoIP, GRE and IPIP tunnel, and ZeroTier network. It
 shows each one's local and remote address, its state, how long it's been up and when it last
 changed. Problems are listed first. Everything is read with each device's slow poll, in one
 batched request, so a change shows within that interval; <strong>Refresh</strong> asks for a fresh poll.
-Apart from PPP (below), set these up on the device.</p>
+Apart from site-to-site IPsec, ZeroTier and PPP (below), set these up on the device.</p>
 <table>
 <thead>
 <tr>
@@ -2142,6 +2186,11 @@ Apart from PPP (below), set these up on the device.</p>
 <td>tunnel interface</td>
 <td>it's running</td>
 </tr>
+<tr>
+<td>ZeroTier</td>
+<td>network joined (<code>/zerotier/interface</code>)</td>
+<td>its status is OK and it's running; <em>access denied</em> until it's authorized</td>
+</tr>
 </tbody>
 </table>
 <p>An active IPsec peer is matched to the configured peer whose address is the most specific match,
@@ -2150,6 +2199,90 @@ RouterOS doesn't say which PPPoE server a session is on, so with more than one s
 covers all of them. Secrets (the IPsec secret on an EoIP or GRE tunnel) are never stored or
 shown, and PPP passwords aren't read at all. Up to 5,000 sessions are kept per device, and the page shows the first 500
 that match the filters.</p>
+<h3 id="site-to-site-ipsec">Site-to-site IPsec<a class="headerlink" href="#site-to-site-ipsec" title="Permanent link">&para;</a></h3>
+<p><strong>Site-to-site IPsec</strong>, at the top of the page, sets up an IKEv2 tunnel that joins two sites'
+networks (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #469). The two ends are two devices in
+MikroTik Manager, or one device and another one elsewhere (another vendor's firewall, say), for
+which you get the settings to enter by hand. Operators and admins press <strong>New tunnel</strong> and choose:</p>
+<ul>
+<li><strong>Type.</strong> <em>Route-based</em> makes each link a GRE interface inside IPsec: routes to the other
+  site's networks go through it, and a second link can take over. Both ends need their public
+  IPv4 address on the device itself (no NAT in front, no DNS name). <em>Policy-based</em> works with any
+  IKEv2 device and through NAT: one IPsec policy for each pair of networks, with one link.</li>
+<li><strong>Each site's device and networks.</strong> Choosing a device fills in its networks (keep only the ones
+  the other site should reach) and the address the other end reaches it at: a public address on it,
+  or its IP Cloud name. The two sites' networks can't overlap.</li>
+<li><strong>Who starts the tunnel.</strong> The other end waits for it. With policy-based, an end without a fixed
+  address (behind NAT, or with a dynamic one) has to be the one that starts; leave its address
+  empty and the two ends know each other by name instead.</li>
+<li><strong>Links</strong> (route-based). Each link is its own GRE interface with a small subnet of its own (a /30
+  or /31; the first site takes the first address) and a distance. GRE keepalive (every 5 seconds)
+  takes a link's interface down after 20 seconds without an answer, so the routes through it go
+  inactive and, with <strong>a second link</strong> over another WAN and a higher distance, the second link's
+  take over by themselves, with no scripts. With one link you get a warning that nothing takes
+  over. Each link needs its own address at the far end; a router with two WANs must also route to
+  that address out of the right WAN (see MikroTik's
+  <a href="https://manual.mikrotik.com/docs/virtual-private-networks/ipsec/firewall-and-routing/">Firewall and routing for IPsec</a>).</li>
+<li><strong>Security.</strong> A pre-shared key (one is generated; MikroTik Manager sends it to the devices and
+  doesn't keep it), the Diffie-Hellman group (19, ECP 256, by default; groups 14 to 16 are offered
+  with a warning) and the encryption (AES-256-GCM by default). Phase 1 is AES-256 with SHA-256, and
+  the group is used for PFS in phase 2 as well.</li>
+</ul>
+<p><strong>Show the plan</strong> reads both devices and lists what each one gets, any problem that stops it, and
+what to know first. Then <strong>Set up</strong> applies one device at a time under <a href="../change-guard/">Change Guard</a>,
+in the order shown: when MikroTik Manager reaches a device at an address in the networks the tunnel
+carries, that device goes first. <strong>Review changes</strong> shows exactly what both would be sent.</p>
+<p>On each device it adds a profile, a proposal, a peer and an identity named <code>mtm-&lt;name&gt;</code> (the
+second link's <code>mtm-&lt;name&gt;-2</code>), the policies, and for route-based the GRE interfaces, their
+addresses and the routes, all commented <code>mtm ipsec &lt;name&gt;</code>. A route-based link's IPsec policy
+encrypts only GRE between the two addresses (transport mode), so it can't take any other traffic.
+The firewall gets only what it needs:</p>
+<ul>
+<li>IKE (UDP 500 and 4500) and ESP from the other end accepted, before the input chain's first drop
+  rule, and for route-based GRE from it, only when it arrived through IPsec.</li>
+<li>A source NAT bypass before the first NAT rule that would rewrite the tunnel's traffic. The default
+  configuration's masquerade (<code>ipsec-policy=out,none</code>) needs none.</li>
+<li>For policy-based, a FastTrack bypass when the forward chain has a FastTrack rule without the
+  default configuration's IPsec accept rules before it.</li>
+</ul>
+<p><strong>Edit</strong> changes a tunnel in place (its name, type and devices stay; leave the key empty to keep
+it), and <strong>Remove</strong> takes everything it added off each device, one at a time. Each end's state
+comes from the list below, and a tunnel that goes down raises the <strong>Tunnel down</strong> alert like any
+IPsec peer.</p>
+<h3 id="zerotier">ZeroTier<a class="headerlink" href="#zerotier" title="Permanent link">&para;</a></h3>
+<p><strong>ZeroTier</strong>, on the same page, puts routers on one ZeroTier network (from
+<a href="https://github.com/ronchan44">@ronchan44</a>'s #465). Operators and admins press <strong>New network</strong> and choose
+where it is hosted:</p>
+<ul>
+<li><strong>One of these routers.</strong> RouterOS's own ZeroTier controller runs on the router you choose: it
+  creates the network, admits each router you add, and gives each a fixed address in the subnet
+  you enter (the host gets the first). Optionally each router shares its own networks: the others
+  get routes to them through it, so the sites reach each other's LANs over ZeroTier. Members
+  added later (a laptop, a phone) get addresses from the top half of the subnet once you
+  authorize them on the host; <strong>Every member (live)</strong> lists them.</li>
+<li><strong>ZeroTier Central.</strong> The routers join a network you have on my.zerotier.com, by its network ID.
+  Authorize each one there by its ZeroTier address, which the form shows.</li>
+</ul>
+<p>ZeroTier runs only on ARM and ARM64 routers, with the <code>zerotier</code> package, and needs internet
+access to ZeroTier's root servers, also when one of your routers hosts the network. The form
+checks each router first:</p>
+<ul>
+<li><strong>Needs the package.</strong> <strong>Install the package</strong> downloads and installs it, and the router
+  reboots. It is refused when the flash is too small for it (a 16 MB router with little free space,
+  such as a hAP ac², never gets it), when other package changes are waiting, or when RouterOS
+  would install a newer release along with it.</li>
+<li><strong>Can't run ZeroTier.</strong> Another architecture, or ZeroTier turned off in device mode. Device mode
+  can only be changed at the router: run <code>/system/device-mode/update zerotier=yes</code>, then press the
+  reset button or power-cycle it within 5 minutes.</li>
+</ul>
+<p><strong>Show the plan</strong> lists what each router gets; <strong>Set up</strong> applies one router at a time under
+<a href="../change-guard/">Change Guard</a>, the host first, since the network ID is made there. Each router
+gets its ZeroTier instance turned on, the interface <code>zt-&lt;name&gt;</code> on the network and, when <strong>Let the
+network's members reach the routers</strong> is on and its input chain drops traffic, an accept rule for
+that interface before the first drop rule. <strong>Edit</strong> adds or removes routers and changes what they
+share; <strong>Remove</strong> takes a router out of the network, and on the host deletes the network for
+everyone. Each router's state shows in the list below, and a ZeroTier network that goes down
+raises the <strong>Tunnel down</strong> alert.</p>
 <h3 id="ppp-users-and-sessions">PPP users and sessions<a class="headerlink" href="#ppp-users-and-sessions" title="Permanent link">&para;</a></h3>
 <p><strong>PPP Users and Sessions</strong>, at the top of the page, reads one router live: its PPPoE servers,
 who is connected, and its PPP users (<code>/ppp secret</code>). Choose the router, or press <strong>manage</strong> on

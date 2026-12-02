@@ -864,6 +864,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#new-clients" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New clients
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-errors-and-flapping" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1714,6 +1725,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#new-clients" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New clients
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interface-errors-and-flapping" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1894,6 +1916,10 @@ cooldown that prevents a flapping device from flooding your channels.</p>
 <td>An unmanaged neighbour appeared via LLDP/CDP/MNDP. Each neighbour is reported once per site, known by its MAC (else its address); neighbours already heard when you update to 1.1.1 aren't reported</td>
 </tr>
 <tr>
+<td><code>client_new</code></td>
+<td>A client turned up in its site for the first time (off by default). It can be limited to chosen devices; see <a href="#new-clients">New clients</a></td>
+</tr>
+<tr>
 <td><code>config_drift</code></td>
 <td>The device's configuration changed (off by default). The alert carries what changed, as a diff with three lines around each change (#406), cut at 60 lines or about 3,500 characters so it fits every channel; the rest is in <a href="../backups/#reading-and-comparing">Config History</a>. Snapshots never hold passwords or keys, so neither does the diff</td>
 </tr>
@@ -1984,6 +2010,30 @@ own logins. These lines are left out of Events and log alerts:</p>
 <p>The manager's address is learned from the device's list of active sessions. Until it's
 known, the login lines are kept. Anyone else's login, including with the same account from
 another address, is always kept.</p>
+<h2 id="new-clients">New clients<a class="headerlink" href="#new-clients" title="Permanent link">&para;</a></h2>
+<p><strong>New client</strong> reports a client the first time it turns up in its site (from
+<a href="https://github.com/hawkinslabdev">@hawkinslabdev</a>, #549). The alert names the client and gives
+its MAC address, and its IP address and port where known. The name is your custom name, else
+the hostname any device in the site learned for it, else the vendor.</p>
+<p>Under the rules table, <strong>New client: which devices report it</strong> limits the alert to chosen
+devices; with none chosen, every device reports. A router sees every client that gets an
+address from it, so a site's router is usually the one to choose. An access point only sees its
+own clients.</p>
+<p>Each client is reported once. The manager keeps every MAC each site has had and when it first
+turned up. A chosen device that sees a MAC first seen in the last hour reports it, and it's
+never reported again, even after a restart. So a phone that joins an access point you didn't
+choose is still reported by the router a poll later.</p>
+<p>Some things are never reported:</p>
+<ul>
+<li>A client the site had before you turned the alert on.</li>
+<li>A client back after a long absence.</li>
+<li>Everything a device sees at its first poll, so adding a device or a site doesn't report
+  every client on it.</li>
+<li>Network gear, the same as the Clients list hides.</li>
+</ul>
+<p>When more than ten new clients turn up on a device at once, they go out as one alert.</p>
+<p>Phones and laptops often use a random, private MAC address for each network, and some change it
+from time to time. Each new address counts as a new client.</p>
 <h2 id="interface-errors-and-flapping">Interface errors and flapping<a class="headerlink" href="#interface-errors-and-flapping" title="Permanent link">&para;</a></h2>
 <p>A failing optic, a dirty or damaged patch cable, or a problem at the far end often keeps
 the link up while it corrupts frames, so link state alone misses it (#249). Every fast
