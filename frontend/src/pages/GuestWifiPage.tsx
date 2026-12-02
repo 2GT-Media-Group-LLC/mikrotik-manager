@@ -6,7 +6,7 @@ import {
   CheckCircle, AlertTriangle, X, Clock, Database,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { guestWifiApi, devicesApi } from '../services/api';
+import { guestWifiApi, devicesApi, type GuestWifiOverview } from '../services/api';
 import { useCanWrite } from '../hooks/useCanWrite';
 import type { Device } from '../types';
 import DevicePicker from '../components/common/DevicePicker';
@@ -67,13 +67,15 @@ function printVouchers(codes: string[], opts: { network: string; durationHours?:
 
 // ─── Setup wizard ─────────────────────────────────────────────────────────────
 
-function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
+function SetupWizard({ deviceId, interfaces, isAP, capsman, onDone }: {
   deviceId: number;
   interfaces: { name: string; type: string }[];
   isAP: boolean;
+  /** The device is a CAPsMAN controller: the guest SSID can go to every AP that joins it (#517). */
+  capsman?: GuestWifiOverview['capsman'];
   onDone: () => void;
 }) {
-  const [mode, setMode] = useState<'ssid' | 'existing'>(isAP ? 'ssid' : 'existing');
+  const [mode, setMode] = useState<'ssid' | 'existing' | 'capsman'>(capsman ? 'capsman' : isAP ? 'ssid' : 'existing');
   const [form, setForm] = useState({
     name: 'guest',
     ssid: 'Guest WiFi',
@@ -98,10 +100,11 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
       dnsName: form.dnsName || undefined,
       rateLimit: form.rateLimit || undefined,
       masquerade: form.masquerade,
-      ...(mode === 'ssid'
+      ...(mode === 'ssid' || mode === 'capsman'
         ? {
             ssid: { ssid: form.ssid, passphrase: form.passphrase || undefined },
             vlanId: form.vlanId ? parseInt(form.vlanId, 10) : undefined,
+            ...(mode === 'capsman' ? { capsman: true } : {}),
           }
         : { interfaceName: form.interfaceName }),
     }),
@@ -145,7 +148,14 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
       </p>
 
       {/* Mode toggle */}
-      <div className="flex rounded-lg border border-gray-200 dark:border-slate-700 p-1 gap-1 w-fit mb-5">
+      <div className="flex rounded-lg border border-gray-200 dark:border-slate-700 p-1 gap-1 w-fit mb-5 flex-wrap">
+        {capsman && (
+          <button onClick={() => setMode('capsman')}
+            className={clsx('px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
+              mode === 'capsman' ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700')}>
+            Guest SSID on every CAPsMAN AP
+          </button>
+        )}
         {isAP && (
           <button onClick={() => setMode('ssid')}
             className={clsx('px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
@@ -161,23 +171,37 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {mode === 'ssid' ? (
+        {mode === 'ssid' || mode === 'capsman' ? (
           <>
             <div>
               <label className="label">Guest SSID</label>
               <input className="input" value={form.ssid} onChange={e => set('ssid')(e.target.value)} placeholder="Guest WiFi" maxLength={32} />
-              <p className="text-xs text-gray-400 mt-1">A new virtual AP is created on every radio (2.4 + 5 GHz).</p>
+              <p className="text-xs text-gray-400 mt-1">
+                {mode === 'capsman'
+                  ? 'This controller gives it to every AP that joins it, as a second SSID on their radios.'
+                  : 'A new virtual AP is created on every radio (2.4 + 5 GHz).'}
+              </p>
             </div>
             <div>
               <label className="label">WiFi password (optional)</label>
               <input className="input font-mono" value={form.passphrase} onChange={e => set('passphrase')(e.target.value)} placeholder="empty = open network" />
               <p className="text-xs text-gray-400 mt-1">Open is typical for captive portals — the voucher is the gate.</p>
             </div>
-            <div>
-              <label className="label">Guest VLAN ID (recommended)</label>
-              <input type="number" min={1} max={4094} className="input font-mono" value={form.vlanId} onChange={e => set('vlanId')(e.target.value)} placeholder="e.g. 50" />
-              <p className="text-xs text-gray-400 mt-1">Tags guest traffic for firewall/isolation. Empty = dedicated guest bridge instead.</p>
-            </div>
+            {mode === 'capsman' && capsman?.flavor === 'legacy' ? (
+              <div className="sm:col-span-2 text-xs text-gray-500 dark:text-slate-400">
+                The APs send guest traffic back to this controller, into a guest bridge of its own, where the portal runs. No VLANs needed.
+              </div>
+            ) : (
+              <div>
+                <label className="label">Guest VLAN ID {mode === 'capsman' ? '' : '(recommended)'}</label>
+                <input type="number" min={1} max={4094} className="input font-mono" value={form.vlanId} onChange={e => set('vlanId')(e.target.value)} placeholder="e.g. 50" />
+                <p className="text-xs text-gray-400 mt-1">
+                  {mode === 'capsman'
+                    ? `Needed: a wifi CAPsMAN can't bring guest traffic back to the controller, so the APs put it on this VLAN of their bridge${capsman?.bridge ? ` (${capsman.bridge})` : ''}. Every switch between them and this router must carry it tagged.`
+                    : 'Tags guest traffic for firewall/isolation. Empty = dedicated guest bridge instead.'}
+                </p>
+              </div>
+            )}
           </>
         ) : (
           <div>
@@ -232,7 +256,7 @@ function SetupWizard({ deviceId, interfaces, isAP, onDone }: {
 
       <div className="mt-5 flex justify-end">
         <button className="btn-primary flex items-center gap-2"
-          disabled={mutation.isPending || (mode === 'ssid' ? !form.ssid.trim() : !form.interfaceName)}
+          disabled={mutation.isPending || (mode === 'existing' ? !form.interfaceName : !form.ssid.trim() || (mode === 'capsman' && capsman?.flavor === 'wifi' && !form.vlanId))}
           onClick={() => mutation.mutate()}>
           {mutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
           {mutation.isPending ? 'Setting up…' : 'Create Guest Network'}
@@ -395,6 +419,16 @@ export default function GuestWifiPage() {
     mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) => guestWifiApi.setServerDisabled(devId, id, disabled),
     onSuccess: invalidateAll,
   });
+  const setPortal = useMutation({
+    mutationFn: ({ profile, theme }: { profile: string; theme: 'routeros' | 'mtm' }) => guestWifiApi.setPortal(devId, profile, theme),
+    onSuccess: invalidateAll,
+  });
+  // Removing a guest network takes its guest SSID with it (#517); asked twice.
+  const [removingServer, setRemovingServer] = useState<string | null>(null);
+  const removeServer = useMutation({
+    mutationFn: (id: string) => guestWifiApi.removeServer(devId, id),
+    onSuccess: () => { setRemovingServer(null); invalidateAll(); },
+  });
   const deleteUser = useMutation({ mutationFn: (id: string) => guestWifiApi.deleteUser(devId, id), onSuccess: invalidateAll });
   const kickGuest = useMutation({ mutationFn: (id: string) => guestWifiApi.disconnect(devId, id), onSuccess: invalidateAll });
   const addWg = useMutation({ mutationFn: (host: string) => guestWifiApi.addWalledGarden(devId, host), onSuccess: () => { setWgHost(''); invalidateAll(); } });
@@ -435,7 +469,7 @@ export default function GuestWifiPage() {
         </div>
       ) : !hasServer ? (
         canWrite
-          ? <SetupWizard deviceId={devId} interfaces={overview?.interfaces ?? []}
+          ? <SetupWizard deviceId={devId} interfaces={overview?.interfaces ?? []} capsman={overview?.capsman}
               isAP={(() => { const d = online.find(x => x.id === devId); return !!d && hasRadios(d); })()} onDone={invalidateAll} />
           : <div className="card p-10 text-center text-sm text-gray-400 dark:text-slate-500">No guest network configured on this device.</div>
       ) : (
@@ -452,10 +486,35 @@ export default function GuestWifiPage() {
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-gray-900 dark:text-white truncate">{s['name']}</div>
                     <div className="text-xs text-gray-400 dark:text-slate-500 font-mono truncate">{s['interface']} · {disabled ? 'disabled' : 'running'}</div>
+                    {s['profile'] && overview?.portal?.[s['profile']] && (
+                      <label className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1 mt-1">
+                        Login page
+                        <select className="text-xs bg-transparent border border-gray-200 dark:border-slate-600 rounded px-1 py-0.5"
+                          value={overview.portal[s['profile']]} disabled={!canWrite || setPortal.isPending}
+                          onChange={(e) => setPortal.mutate({ profile: s['profile'], theme: e.target.value as 'routeros' | 'mtm' })}>
+                          <option value="routeros">RouterOS default</option>
+                          <option value="mtm">MikroTik Manager</option>
+                        </select>
+                        {setPortal.isPending && <RefreshCw className="w-3 h-3 animate-spin" />}
+                      </label>
+                    )}
                   </div>
-                  {canWrite && (
+                  {canWrite && (removingServer === s['.id'] ? (
+                    <span className="ml-auto flex items-center gap-1 text-xs">
+                      <button className="btn-danger text-xs px-2 py-1" disabled={removeServer.isPending} onClick={() => removeServer.mutate(s['.id'])}
+                        title="Removes the portal server and the guest SSID it created (on the APs through CAPsMAN, or on this device's radios)">
+                        {removeServer.isPending ? 'Removing…' : 'Remove it and its guest SSID'}
+                      </button>
+                      <button className="btn-secondary text-xs px-2 py-1" onClick={() => setRemovingServer(null)}>Cancel</button>
+                    </span>
+                  ) : (
+                    <button onClick={() => setRemovingServer(s['.id'])} className="ml-auto p-1.5 rounded-lg text-gray-400 hover:text-red-500" title="Remove this guest network">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  ))}
+                  {canWrite && removingServer !== s['.id'] && (
                     <button onClick={() => toggleServer.mutate({ id: s['.id'], disabled: !disabled })}
-                      className={clsx('ml-auto p-1.5 rounded-lg transition-colors', disabled ? 'text-gray-400 hover:text-green-600' : 'text-green-500 hover:text-red-500')}
+                      className={clsx('p-1.5 rounded-lg transition-colors', disabled ? 'text-gray-400 hover:text-green-600' : 'text-green-500 hover:text-red-500')}
                       title={disabled ? 'Enable portal' : 'Disable portal'}>
                       <Power className="w-4 h-4" />
                     </button>

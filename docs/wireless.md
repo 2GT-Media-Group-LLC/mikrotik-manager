@@ -110,13 +110,43 @@ Centrally provisioned access points are modelled separately — see [CAPsMAN](ca
 
 ## Guest WiFi
 
-**Wireless → Guest WiFi** builds a captive portal in one pass: a guest SSID on every radio,
+**Wireless → Guest WiFi** builds a captive portal in one pass: a guest SSID on every radio (or,
+on a CAPsMAN controller, on every AP that joins it),
 VLAN segregation, an address pool, DHCP, a hotspot profile, a bandwidth-limited user profile
 and optionally NAT.
 
 On an access point whose radios a CAPsMAN controller provisions (including a legacy CAP), the
 guest SSID isn't added to those radios, since the controller owns their SSIDs: the setup skips
 them and says so, or stops if every radio is the controller's.
+
+### Guest SSID through CAPsMAN
+
+On a CAPsMAN controller, **Guest SSID on every CAPsMAN AP** serves the guest network through the
+controller instead (from [@ronchan44](https://github.com/ronchan44)'s #517): it adds a guest configuration,
+`mtm-guest-<name>`, as a second SSID on the controller's provisioning rules (the ones
+[Set up CAPsMAN](capsman.md#set-up-capsman) made, or every enabled rule when there are none of
+those), so every AP that joins broadcasts it, and the portal runs on the controller.
+
+- **Legacy CAPsMAN** (`/caps-man`): the APs send guest traffic back to the controller, into a
+  guest bridge of its own (`<name>-br`), where the portal runs. Guests are kept apart without any
+  VLANs. Radios that have already joined are provisioned again, so their clients reconnect.
+- **Wifi CAPsMAN** (`/interface/wifi`) can't send traffic back to the controller, so the guest SSID
+  needs a VLAN: the APs put guests on that VLAN of their bridge, the controller gets a VLAN
+  interface for the portal, and guests can't reach each other. Every switch between the APs and
+  the controller must carry the VLAN tagged. APs that have joined take the guest SSID when they
+  next connect.
+
+**Remove** on a guest network takes its guest SSID with it: the CAPsMAN configuration (off the
+rules first), or the virtual APs the setup put on the device's own radios.
+
+### Login page
+
+Each portal has a **Login page** choice: **RouterOS default**, or **MikroTik Manager**'s, a clean
+page that asks for the voucher code (with a link for a user name and password) and works in light
+and dark mode, with status and logout pages to match. MikroTik Manager's pages are a copy of the
+router's own page directory, `mtm-hotspot` (in `flash` on routers that have it), with only the
+login, status and logout pages replaced, so CHAP logins, redirects and the rest keep working. The
+profile's `html-directory-override` points at the copy; switching back clears it.
 
 It also provides batch vouchers with printable sheets, a live guests-online table, and a walled
 garden editor.

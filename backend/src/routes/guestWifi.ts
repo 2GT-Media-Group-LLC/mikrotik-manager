@@ -7,6 +7,10 @@ import { queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { maskSecretsForReadOnly } from '../utils/redactSecrets';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
+import { readCapsman } from '../services/mikrotik/capsmanRead';
+import { guestConfigName, guestFlavor, planCapsmanGuest, planCapsmanGuestRemoval } from '../utils/capsmanGuest';
+import { ownItems } from '../utils/capsmanSetup';
+import { planPortal, portalTheme, type PortalTheme } from '../utils/hotspotPortal';
 
 const router = Router();
 router.use(requireAuth);
@@ -58,8 +62,19 @@ router.get('/overview', async (req, res) => {
       c.getHotspotUsers(), c.getHotspotActive(),
       c.getInterfacesLive().catch(() => [] as Record<string, string>[]),
     ]);
+    // A CAPsMAN controller can serve the guest SSID to its APs (#517).
+    const cm = await readCapsman(c).catch(() => null);
+    const flavor = cm ? guestFlavor(cm.live) : null;
+    const live = flavor ? cm!.live[flavor]! : null;
     return {
       servers, profiles, userProfiles,
+      portal: Object.fromEntries(profiles.map((p) => [p['name'], portalTheme(p)])),
+      capsman: live ? {
+        flavor,
+        bridge: ownItems(live).configuration?.['datapath.bridge'] ?? cm!.bridges[0] ?? null,
+        rules: live.provisioning.filter((r) => r.disabled !== 'true').length,
+        guest_configs: live.configurations.filter((x) => (x.name ?? '').startsWith('mtm-guest-')).map((x) => x.name),
+      } : null,
       userCount: users.length,
       activeCount: active.length,
       interfaces: interfaces
@@ -72,11 +87,47 @@ router.get('/overview', async (req, res) => {
 
 // ─── Guided setup ─────────────────────────────────────────────────────────────
 
+/**
+ * The guest SSID served through CAPsMAN (#517): the controller hands it to
+ * every AP that joins, and the hotspot runs here, on the guest bridge
+ * (legacy, tunnelled) or the guest VLAN (wifi). Under Change Guard.
+ */
+async function setupThroughCapsman(req: Request, res: Response, deviceId: number, o: {
+  name: string; gatewayCidr: string; poolRange: string; dnsName?: string; rateLimit?: string;
+  ssid: string; passphrase: string; vlanId?: number; masquerade: boolean;
+}): Promise<void> {
+  const device = await getDevice(deviceId);
+  if (!device) { res.status(404).json({ error: 'Device not found' }); return; }
+  let cm: Awaited<ReturnType<typeof readCapsman>>;
+  const reader = new DeviceCollector(device);
+  try { await reader.connect(); cm = await readCapsman(reader); } catch (err) {
+    res.status(502).json({ error: (err as Error).message }); return;
+  } finally { reader.disconnect(); }
+  const flavor = guestFlavor(cm.live);
+  if (!flavor) { res.status(400).json({ error: `${device.name} isn't a CAPsMAN controller. Set up CAPsMAN on it first, or create the guest SSID on an access point's own radios.` }); return; }
+  const live = cm.live[flavor]!;
+  const apBridge = ownItems(live).configuration?.['datapath.bridge'] ?? cm.bridges[0] ?? '';
+  const bridge = flavor === 'legacy' ? `${o.name}-br` : apBridge;
+  const plan = planCapsmanGuest({ name: o.name, ssid: o.ssid, passphrase: o.passphrase, bridge, vlanId: o.vlanId }, live);
+  if (plan.problems.length) { res.status(400).json({ error: plan.problems.join(' ') }); return; }
+  await withGuardedChange(deviceId, req, res,
+    { kind: 'hotspot.setup', summary: `Set up guest network '${o.name}' through CAPsMAN (${o.ssid})`, timeoutSec: 300 },
+    async (c) => {
+      const target = await c.prepareCapsmanGuestTarget(o.name, { flavor, bridge: apBridge, vlanId: o.vlanId });
+      for (const s of plan.steps) await c.writeCapsman(s.command, s.params);
+      const result = await c.setupGuestNetwork({
+        name: o.name, gatewayCidr: o.gatewayCidr, poolRange: o.poolRange, dnsName: o.dnsName, rateLimit: o.rateLimit,
+        interfaceName: target.target, masquerade: o.masquerade,
+      });
+      return { ...result, capsman: { flavor, configuration: guestConfigName(o.name), steps: plan.steps.map((s) => s.description) }, warnings: [...target.warnings, ...plan.warnings, ...result.warnings] };
+    });
+}
+
 // POST /api/guest-wifi/setup
 router.post('/setup', requireWrite, async (req, res) => {
   const { name, interfaceName, gatewayCidr, poolRange, dnsName, rateLimit } = req.body as Record<string, string>;
-  const { ssid, vlanId, masquerade } = req.body as {
-    ssid?: { ssid?: string; passphrase?: string }; vlanId?: number; masquerade?: boolean;
+  const { ssid, vlanId, masquerade, capsman } = req.body as {
+    ssid?: { ssid?: string; passphrase?: string }; vlanId?: number; masquerade?: boolean; capsman?: boolean;
   };
   if (!name || !/^[a-z0-9-]{2,24}$/i.test(name)) { res.status(400).json({ error: 'name (2-24 alphanumeric/dash) is required' }); return; }
   if (!ssid?.ssid && !interfaceName) { res.status(400).json({ error: 'Provide a guest SSID to create, or an existing interfaceName' }); return; }
@@ -89,6 +140,14 @@ router.post('/setup', requireWrite, async (req, res) => {
 
   const deviceId = requestDeviceId(req);
   if (!deviceId) { res.status(400).json({ error: 'deviceId is required' }); return; }
+  if (capsman === true) {
+    if (!ssid?.ssid) { res.status(400).json({ error: 'Enter the guest SSID the access points broadcast.' }); return; }
+    await setupThroughCapsman(req, res, deviceId, {
+      name: name.toLowerCase(), gatewayCidr, poolRange, dnsName, rateLimit,
+      ssid: ssid.ssid, passphrase: ssid.passphrase ?? '', vlanId, masquerade: masquerade !== false,
+    });
+    return;
+  }
   // Guarded (outside review P2-8): a hotspot on the interface the manager
   // arrives on puts it behind the hotspot's own firewall rules. Setup is several
   // steps, so the device gets longer before it would restore itself.
@@ -240,11 +299,59 @@ router.put('/servers/:id', requireWrite, async (req, res) => {
     async (c) => { await c.setHotspotServerDisabled(req.params.id, !!disabled); return { ok: true }; });
 });
 
+// PUT /api/guest-wifi/portal?deviceId= { profile, theme: 'routeros' | 'mtm' } —
+// the hotspot profile's login pages: RouterOS's own, or MikroTik Manager's (#517).
+router.put('/portal', requireWrite, async (req, res) => {
+  const deviceId = requestDeviceId(req);
+  if (!deviceId) { res.status(400).json({ error: 'deviceId is required' }); return; }
+  const { profile, theme } = req.body as { profile?: string; theme?: PortalTheme };
+  if (typeof profile !== 'string' || !profile) { res.status(400).json({ error: 'profile is required' }); return; }
+  if (theme !== 'routeros' && theme !== 'mtm') { res.status(400).json({ error: 'theme must be routeros or mtm' }); return; }
+  const device = await getDevice(deviceId);
+  if (!device) { res.status(404).json({ error: 'Device not found' }); return; }
+  await withGuardedChange(deviceId, req, res,
+    { kind: 'hotspot.portal', summary: `${profile}: ${theme === 'mtm' ? "MikroTik Manager's" : "RouterOS's"} login pages` },
+    async (c) => {
+      const p = (await c.getHotspotProfiles()).find((x) => x['name'] === profile);
+      if (!p) throw Object.assign(new Error(`There is no hotspot profile ${profile}.`), { status: 404 });
+      let steps = planPortal(p, theme, theme === 'mtm' ? await c.listFiles() : []);
+      const done: typeof steps = [];
+      // The copy brings the router's own pages along: plan again to write over them.
+      if (steps[0]?.command === '/file/copy') {
+        await c.writePortal(steps[0].command, steps[0].params);
+        done.push(steps[0]);
+        steps = planPortal(p, theme, await c.listFiles()).filter((s) => s.command !== '/file/copy');
+      }
+      for (const s of steps) { await c.writePortal(s.command, s.params); done.push(s); }
+      steps = done;
+      return { message: theme === 'mtm' ? `${profile} shows MikroTik Manager's login pages.` : `${profile} shows RouterOS's login pages.`, steps: steps.map((s) => s.description) };
+    });
+});
+
 router.delete('/servers/:id', requireWrite, async (req, res) => {
   const deviceId = requestDeviceId(req);
   if (!deviceId) { res.status(400).json({ error: 'deviceId is required' }); return; }
-  await withGuardedChange(deviceId, req, res, { kind: 'hotspot.server.remove', summary: 'Remove hotspot server' },
-    async (c) => { await c.removeHotspotServer(req.params.id); return { ok: true }; });
+  // Its guest SSID goes with it (#517): the CAPsMAN configuration it was
+  // given to the APs as, and the virtual APs it put on this device's radios.
+  await withGuardedChange(deviceId, req, res, { kind: 'hotspot.server.remove', summary: 'Remove hotspot server and its guest SSID' },
+    async (c) => {
+      const server = (await c.getHotspotServers()).find((x) => x['.id'] === req.params.id);
+      await c.removeHotspotServer(req.params.id);
+      const removed: string[] = [];
+      const name = server?.['name'];
+      if (name) {
+        const cm = await readCapsman(c).catch(() => null);
+        for (const live of Object.values(cm?.live ?? {})) {
+          if (!live) continue;
+          for (const s of planCapsmanGuestRemoval(name, live)) { await c.writeCapsman(s.command, s.params); removed.push(s.description); }
+        }
+        for (const ap of await c.guestVirtualAps(name).catch(() => [] as string[])) {
+          await c.removeWirelessInterface(ap);
+          removed.push(`Remove the guest SSID's virtual AP ${ap}`);
+        }
+      }
+      return { ok: true, removed };
+    });
 });
 
 export default router;

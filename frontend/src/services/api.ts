@@ -1592,6 +1592,10 @@ export interface GuestWifiOverview {
   userCount: number;
   activeCount: number;
   interfaces: { name: string; type: string }[];
+  /** Each hotspot profile's login pages (#517). */
+  portal?: Record<string, 'routeros' | 'mtm'>;
+  /** The device is a CAPsMAN controller that can serve the guest SSID to its APs (#517). */
+  capsman?: { flavor: 'wifi' | 'legacy'; bridge: string | null; rules: number; guest_configs: string[] } | null;
 }
 
 export const guestWifiApi = {
@@ -1599,12 +1603,14 @@ export const guestWifiApi = {
     api.get<GuestWifiOverview>('/guest-wifi/overview', { params: { deviceId }, timeout: 60_000 }),
   setup: (deviceId: number, data: {
     name: string; gatewayCidr: string; poolRange: string; dnsName?: string; rateLimit?: string;
-    interfaceName?: string; ssid?: { ssid: string; passphrase?: string }; vlanId?: number; masquerade?: boolean;
+    interfaceName?: string; ssid?: { ssid: string; passphrase?: string }; vlanId?: number; masquerade?: boolean; capsman?: boolean;
   }) =>
     api.post<{
       server: string; profile: string; userProfile: string; pool: string;
       targetInterface: string; ssidInterfaces: string[]; vlanInterface?: string; warnings: string[];
-    }>('/guest-wifi/setup', { deviceId, ...data }, { timeout: 120_000 }),
+    }>('/guest-wifi/setup', { deviceId, ...data }, { timeout: 300_000 }),
+  setPortal: (deviceId: number, profile: string, theme: 'routeros' | 'mtm') =>
+    api.put<{ message: string }>('/guest-wifi/portal', { profile, theme }, { params: { deviceId }, ...GUARDED }),
   users: (deviceId: number) => api.get<HS[]>('/guest-wifi/users', { params: { deviceId } }),
   createVouchers: (deviceId: number, data: { count: number; durationHours?: number; dataCapMB?: number; userProfile?: string }) =>
     api.post<{ created: number; codes: string[] }>('/guest-wifi/vouchers', { deviceId, ...data }, { timeout: 120_000 }),

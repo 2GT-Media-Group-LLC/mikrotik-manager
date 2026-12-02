@@ -150,6 +150,7 @@ import { inheritClientOverrides } from '../../utils/clientOverrides';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
+import { PORTAL_WRITE_COMMANDS } from '../../utils/hotspotPortal';
 
 /** The device tables the bridge-port checks read (#258). */
 export interface BridgeState {
@@ -5319,6 +5320,58 @@ export class DeviceCollector {
   /** One write from utils/zerotierSetup's plan. */
   async writeZerotier(command: string, params: Record<string, string>): Promise<void> {
     if (!ZT_WRITE_COMMANDS.has(command)) throw new Error(`Not a ZeroTier setup write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
+  /**
+   * Where a guest SSID served through CAPsMAN lands on the controller (#517):
+   * legacy tunnels guest traffic into a guest bridge of its own; wifi puts it
+   * on a VLAN of the bridge, with a VLAN interface for the hotspot. Returns
+   * the interface the hotspot binds to.
+   */
+  async prepareCapsmanGuestTarget(name: string, opts: { flavor: 'wifi' | 'legacy'; bridge: string; vlanId?: number }): Promise<{ target: string; warnings: string[] }> {
+    const warnings: string[] = [];
+    const bridges = await this.getBridges();
+    if (opts.flavor === 'legacy') {
+      const guestBridge = `${name}-br`;
+      if (!bridges.some((b) => b['name'] === guestBridge)) await this.client.execute('/interface/bridge/add', { name: guestBridge });
+      return { target: guestBridge, warnings };
+    }
+    const bridge = bridges.find((b) => b['name'] === opts.bridge) ?? bridges[0];
+    if (!bridge) throw new Error('This router has no bridge to put the guest VLAN on.');
+    const vlanId = opts.vlanId!;
+    await this.ensureBridgeTaggedMember(bridge['name'], vlanId);
+    const vlans = await this.client.execute('/interface/vlan/print').catch(() => [] as Record<string, string>[]);
+    const existing = vlans.find((v) => v['interface'] === bridge['name'] && v['vlan-id'] === String(vlanId));
+    let target = existing?.['name'] ?? `${name}-vlan${vlanId}`;
+    if (!existing) await this.client.execute('/interface/vlan/add', { name: target, 'vlan-id': String(vlanId), interface: bridge['name'] });
+    else target = existing['name'];
+    if (bridge['vlan-filtering'] !== 'true') {
+      warnings.push(`Bridge "${bridge['name']}" has VLAN filtering off, so guest VLAN ${vlanId} isn't kept apart from the LAN here until it's on (Bridges tab). Turning it on can cut off management, so check its ports first.`);
+    }
+    return { target, warnings };
+  }
+
+  /** The guest SSIDs a guest setup created on this device's own radios (known by their tag). */
+  async guestVirtualAps(name: string): Promise<string[]> {
+    const tag = guestSsidTag(name);
+    const pkg = await this.detectWifiPackage();
+    if (pkg === 'none') return [];
+    const rows = await this.client.execute(pkg === 'wifi' ? '/interface/wifi/print' : '/interface/wireless/print').catch(() => [] as Record<string, string>[]);
+    return rows.filter((r) => (r['comment'] ?? '') === tag && r['master-interface']).map((r) => r['name']);
+  }
+
+  /** Files, without their contents: to find the hotspot's page directories (#517). */
+  async listFiles(): Promise<Record<string, string>[]> {
+    return this.client.execute('/file/print', { '.proplist': '.id,name,type' });
+  }
+
+  /** One write from utils/hotspotPortal's plan. */
+  async writePortal(command: string, params: Record<string, string>): Promise<void> {
+    if (!PORTAL_WRITE_COMMANDS.has(command)) throw new Error(`Not a portal write: ${command}`);
+    if (command === '/ip/hotspot/profile/set' && Object.keys(params).some((k) => k !== '.id' && k !== 'html-directory-override')) {
+      throw new Error('Only the portal pages can be changed here.');
+    }
     await this.client.execute(command, params);
   }
 
