@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#118" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.8
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#117" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2679,6 +2690,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#118" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.8
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#117" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3865,6 +3887,14 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="118">1.1.8<a class="headerlink" href="#118" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>No more false "Configuration changed" on RouterOS 6.</strong> RouterOS stamps the time on every
+  export, and only the RouterOS 7 format was ignored, so every snapshot of a RouterOS 6 device
+  (or an early 7) looked changed and raised an alert. Both formats are ignored now, and the
+  last snapshot stored before updating is cleaned too, so there's no last false alert. From
+  <a href="https://github.com/kamils777">@kamils777</a> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/558">#558</a>).</li>
+</ul>
 <h2 id="117">1.1.7<a class="headerlink" href="#117" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Dependency updates.</strong> <code>ws</code> 8.23.1 everywhere (GHSA-37g9-w4hg-h9qr, memory exhaustion
