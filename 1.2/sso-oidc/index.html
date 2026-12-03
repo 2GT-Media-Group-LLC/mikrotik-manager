@@ -1730,6 +1730,17 @@ the break-glass, and nothing inside the app can turn it off.</p>
 password, so the app refuses to turn SSO off, or to point it at a different provider, from
 that session: it would lock them out at their next sign-in. Make that change from a local
 admin account.</p>
+<p><strong>When the provider moves to a new address.</strong> SSO accounts are linked by the issuer the
+provider names in each sign-in and the user's ID there (the subject). Moving the provider to
+a new address changes its issuer, so its users can't sign in, and the login page says their
+account is linked to the provider's old address. Point <strong>Issuer URL</strong> at the new address
+and save; <strong>Accounts on an old issuer</strong> then appears below the form, listing the accounts
+still on the old one. <strong>Move to the current issuer</strong> moves them, and each keeps its role and
+sites. Only do this when it's the same provider and it kept its users' IDs: another provider's
+IDs could belong to different people. An account whose user already has a second account on
+the new issuer (one created at a sign-in before the move) is left where it is; delete the one
+you don't want under Users &amp; Roles, then move again. Before 1.2.0-beta.9 such a sign-in
+failed with a general error, or created that second account.</p>
 <p><strong>Behind a reverse proxy.</strong> The redirect URI is derived from the host and scheme of the
 request. Behind a proxy set up as in <a href="../configuration/#behind-a-reverse-proxy">Behind a reverse proxy</a>
 that is your external URL. If it still differs (a tunnel, a proxy that rewrites the host),

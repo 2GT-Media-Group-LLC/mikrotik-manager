@@ -1225,6 +1225,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#back-to-home" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back To Home
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#routing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1825,6 +1836,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#back-to-home" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Back To Home
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#routing" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2044,11 +2066,14 @@ they could affect reachability.</p>
 <p>Servers, address pools and leases, per device. A lease list shows the first 100; <strong>Show all</strong>
 lists the rest.</p>
 <ul>
-<li><strong>IPv4 Static Leases</strong> lists a device's reservations: add one with <strong>Static</strong>, remove one with
-  its delete button (it asks first). Dynamic leases are on the <a href="../clients/">Clients</a> page, which
-  knows far more about each client. <strong>Show dynamic leases</strong> under the list adds them here, each
-  with <strong>Make static</strong>, which turns it into a reservation for the address it has now, as
-  WinBox's Make Static does (#555). IPv6 bindings have it too.</li>
+<li><strong>IPv4 Leases</strong> lists a device's leases. <strong>All</strong>, <strong>Static</strong> and <strong>Dynamic</strong> at the top of
+  the list (with how many of each) pick which ones it shows, and this browser remembers the
+  choice; the IPv6 bindings follow it too. Add a reservation with <strong>Static</strong>, remove one with
+  its delete button (it asks first). Each dynamic lease has <strong>Make static</strong>, which turns it
+  into a reservation for the address it has now, as WinBox's Make Static does (#555).
+  Dynamic leases are also on the <a href="../clients/">Clients</a> page, which knows far more about each
+  client. (Before 1.2.0-beta.9 the list showed static leases unless you clicked <strong>Show dynamic
+  leases</strong> under it.)</li>
 <li><strong>Pools</strong> and <strong>servers</strong> can be created, edited and removed.</li>
 <li>A static <strong>IPv6 binding</strong> is matched by the client's DUID, not its MAC address, and assigns
   a prefix. Before 0.24.51 the form asked for a MAC address, which RouterOS refused.</li>
@@ -2098,8 +2123,11 @@ saving NTP settings on such a device failed with an error 500.</p>
 <p>Interfaces and peers per device: create, edit, enable, disable and remove. Peer public keys and
 allowed addresses are shown so a tunnel can be checked against the far end without leaving the
 platform.</p>
-<p>Every device in the site that has WireGuard gets its own card. Devices without it are listed
-underneath; <strong>Show / add interface</strong> opens a card for one so an interface can be added.</p>
+<p>Every device in view gets a status filter (All / With interfaces / Without interfaces). A device
+without one shows a <strong>+ New Interface</strong> control directly, with no live read of the device until
+there's actually something to add; one the overview couldn't read yet gets a one-click <strong>Show
+details</strong> instead. <code>back-to-home-vpn</code>, MikroTik's own WireGuard tunnel for Back To Home below,
+doesn't show up here — it has its own page.</p>
 <p>A peer's persistent keepalive is in seconds; leave it empty to turn keepalive off.</p>
 <h3 id="client-config-and-qr-code">Client config and QR code<a class="headerlink" href="#client-config-and-qr-code" title="Permanent link">&para;</a></h3>
 <p><strong>View</strong> (the eye) on a peer shows the client's <code>.conf</code> and a QR code to scan into the WireGuard
@@ -2119,6 +2147,23 @@ WireGuard wizard do, and so do peers made here with <strong>Generate a client ke
 </ul>
 <p>A peer whose private key isn't on the router has no config to show; View says so. Operators and
 admins see View; read-only accounts never receive private keys.</p>
+<h2 id="back-to-home">Back To Home<a class="headerlink" href="#back-to-home" title="Permanent link">&para;</a></h2>
+<p>MikroTik's own WireGuard relay/direct VPN for remote access (<code>/ip/cloud</code>'s <code>back-to-home-vpn</code>
+property and <code>back-to-home-user</code> sub-menu) — a separate menu from WireGuard above, with its own
+page here.</p>
+<p>Needs ARM, ARM64 or TILE hardware and RouterOS 7.12 or later; enabling it is refused, with the
+specific reason, on anything else. The device list is filtered by status (Enabled / Not enabled /
+Unsupported), not grouped by site, so it reads the same whether a fleet has a handful of devices
+or thousands.</p>
+<p>Turning it off revokes every user below and deletes their key immediately — that's RouterOS's own
+behavior, not something added here. The page confirms this before sending it, and the server
+refuses the request outright unless that's acknowledged, so a direct API call can't skip the
+warning either.</p>
+<p>Each user is a real WireGuard peer under the hood; the users table shows its live TX/RX and last
+handshake alongside the fields <code>/ip/cloud</code> itself tracks (client address, expiry, LAN access).</p>
+<p><strong>View</strong> on a user shows the client <code>.conf</code> and QR the same way WireGuard's own peer viewer does
+above; only roles that can see device secrets are shown it, same as everywhere else a private key
+is involved.</p>
 <h2 id="routing">Routing<a class="headerlink" href="#routing" title="Permanent link">&para;</a></h2>
 <p><strong>Network Services → Routing</strong> lists every BGP peer and OSPF neighbour across the fleet, or the
 selected site (#279): the device, the peer's address, AS or router ID, whether it's up, how long
