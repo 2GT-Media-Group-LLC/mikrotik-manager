@@ -96,3 +96,23 @@ export function capText(text: string, max: number): string {
   const kept = text.slice(0, cut > 0 ? cut : max);
   return `${kept}\n… more: see Config History`;
 }
+
+/**
+ * The time stamp RouterOS writes at the top of every `/export`: v7 writes
+ * `# 2026-06-06 14:26:09 by RouterOS 7.23.1`, v6 (and early v7)
+ * `# nov/27/2026 12:09:08 by RouterOS 6.49.2` (#558).
+ */
+const EXPORT_STAMP = /^# (?:\d{4}-\d{2}-\d{2}|[a-z]{3}\/\d{2}\/\d{4}) \d{2}:\d{2}:\d{2} by RouterOS/i;
+
+/**
+ * An export without its time stamp, trailing whitespace trimmed. Everything
+ * else in the export is configuration, so this hashes the same across exports
+ * of an unchanged device.
+ */
+export function normalizeExport(rsc: string): string {
+  return rsc
+    .split('\n')
+    .filter((line) => !EXPORT_STAMP.test(line))
+    .join('\n')
+    .replace(/\s+$/, '');
+}

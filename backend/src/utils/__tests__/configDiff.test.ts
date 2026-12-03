@@ -1,4 +1,4 @@
-import { unifiedDiff, capText } from '../configDiff';
+import { unifiedDiff, capText, normalizeExport } from '../configDiff';
 
 const base = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
 
@@ -48,5 +48,21 @@ describe('capText', () => {
   it('cuts at a line break and says so', () => {
     expect(capText('aaa\nbbb\nccc', 100)).toBe('aaa\nbbb\nccc');
     expect(capText('aaa\nbbb\nccc', 8)).toBe('aaa\nbbb\n… more: see Config History');
+  });
+});
+
+describe('normalizeExport (#558)', () => {
+  it("drops RouterOS's time stamp in both formats, and nothing else", () => {
+    const body = '# software id = XLAP-RWD1\n#\n# model = CRS328-24P-4S+\n/interface bridge\nadd name=bridge\n';
+    const v6a = `# nov/26/2026 12:09:18 by RouterOS 6.49.2\n${body}`;
+    const v6b = `# nov/27/2026 12:09:08 by RouterOS 6.49.2\n${body}`;
+    const v7a = `# 2026-06-06 14:26:09 by RouterOS 7.23.1\n${body}`;
+    const v7b = `# 2026-06-07 09:00:00 by RouterOS 7.23.1\n${body}  \n`;
+    expect(normalizeExport(v6a)).toBe(normalizeExport(v6b));
+    expect(normalizeExport(v7a)).toBe(normalizeExport(v7b));
+    expect(normalizeExport(v6a)).toBe(body.trimEnd());
+    // A comment that only looks similar stays.
+    expect(normalizeExport('# by RouterOS\n/ip address\n')).toBe('# by RouterOS\n/ip address');
+    expect(normalizeExport('/system note set note="# 2026-06-06 14:26:09 by RouterOS"')).toContain('2026-06-06');
   });
 });
