@@ -7,6 +7,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.8
+
+- **No more false "Configuration changed" on RouterOS 6.** RouterOS stamps the time on every
+  export, and only the RouterOS 7 format was ignored, so every snapshot of a RouterOS 6 device
+  (or an early 7) looked changed and raised an alert. Both formats are ignored now, and the
+  last snapshot stored before updating is cleaned too, so there's no last false alert. From
+  [@kamils777](https://github.com/kamils777) ([#558](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/558)).
+
 ## 1.1.7
 
 - **Dependency updates.** `ws` 8.23.1 everywhere (GHSA-37g9-w4hg-h9qr, memory exhaustion
