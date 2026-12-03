@@ -2725,6 +2725,25 @@ export const networkServicesApi = {
   deleteWireGuardPeer: (deviceId: number, id: string) =>
     api.delete(`/network-services/wireguard/peer/${encodeURIComponent(id)}`, { params: { deviceId } }),
 
+  // ── Back To Home VPN ──────────────────────────────────────────────────────
+  getBackToHome: (deviceId: number) =>
+    api.get<{ status: NS | null; users: NS[] }>('/network-services/back-to-home', { params: { deviceId } }),
+  getBackToHomeUserConfig: (deviceId: number, id: string) =>
+    api.get<{ conf: string }>(`/network-services/back-to-home/user/${encodeURIComponent(id)}/config`, { params: { deviceId } }),
+  toggleBackToHome: (deviceId: number, enabled: boolean, confirmLockout = false) =>
+    // Disabling wipes every user's key; the page already confirms this with
+    // the person before calling here, so confirm_wipe just carries that along
+    // — the server enforces it too, in case something else calls this route.
+    api.put('/network-services/back-to-home/toggle',
+      { enabled, ...(enabled ? {} : { confirm_wipe: true }), ...(confirmLockout ? { confirm_lockout: true } : {}) },
+      { params: { deviceId } }),
+  addBackToHomeUser: (deviceId: number, body: NS) =>
+    api.post<NS[]>('/network-services/back-to-home/user', body, { params: { deviceId } }),
+  updateBackToHomeUser: (deviceId: number, id: string, body: NS) =>
+    api.put(`/network-services/back-to-home/user/${encodeURIComponent(id)}`, body, { params: { deviceId } }),
+  deleteBackToHomeUser: (deviceId: number, id: string) =>
+    api.delete(`/network-services/back-to-home/user/${encodeURIComponent(id)}`, { params: { deviceId } }),
+
   // ── NetFlow ───────────────────────────────────────────────────────────────
   netflowFleet: (refresh = false) =>
     api.get<{

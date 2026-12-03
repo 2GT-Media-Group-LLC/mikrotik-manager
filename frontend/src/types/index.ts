@@ -93,6 +93,8 @@ export interface Device {
   serial_number?: string;
   firmware_version?: string;
   ros_version?: string;
+  /** "arm", "arm64", "mipsbe", "tile", etc. — RouterOS's own board architecture name. */
+  architecture?: string;
   latest_ros_version?: string;
   /** The channel the device reported at its last update check (#413). */
   reported_update_channel?: string | null;

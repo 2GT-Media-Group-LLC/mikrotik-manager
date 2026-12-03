@@ -88,8 +88,11 @@ Interfaces and peers per device: create, edit, enable, disable and remove. Peer 
 allowed addresses are shown so a tunnel can be checked against the far end without leaving the
 platform.
 
-Every device in the site that has WireGuard gets its own card. Devices without it are listed
-underneath; **Show / add interface** opens a card for one so an interface can be added.
+Every device in view gets a status filter (All / With interfaces / Without interfaces). A device
+without one shows a **+ New Interface** control directly, with no live read of the device until
+there's actually something to add; one the overview couldn't read yet gets a one-click **Show
+details** instead. `back-to-home-vpn`, MikroTik's own WireGuard tunnel for Back To Home below,
+doesn't show up here — it has its own page.
 
 A peer's persistent keepalive is in seconds; leave it empty to turn keepalive off.
 
@@ -112,6 +115,29 @@ WireGuard wizard do, and so do peers made here with **Generate a client key pair
 
 A peer whose private key isn't on the router has no config to show; View says so. Operators and
 admins see View; read-only accounts never receive private keys.
+
+## Back To Home
+
+MikroTik's own WireGuard relay/direct VPN for remote access (`/ip/cloud`'s `back-to-home-vpn`
+property and `back-to-home-user` sub-menu) — a separate menu from WireGuard above, with its own
+page here.
+
+Needs ARM, ARM64 or TILE hardware and RouterOS 7.12 or later; enabling it is refused, with the
+specific reason, on anything else. The device list is filtered by status (Enabled / Not enabled /
+Unsupported), not grouped by site, so it reads the same whether a fleet has a handful of devices
+or thousands.
+
+Turning it off revokes every user below and deletes their key immediately — that's RouterOS's own
+behavior, not something added here. The page confirms this before sending it, and the server
+refuses the request outright unless that's acknowledged, so a direct API call can't skip the
+warning either.
+
+Each user is a real WireGuard peer under the hood; the users table shows its live TX/RX and last
+handshake alongside the fields `/ip/cloud` itself tracks (client address, expiry, LAN access).
+
+**View** on a user shows the client `.conf` and QR the same way WireGuard's own peer viewer does
+above; only roles that can see device secrets are shown it, same as everywhere else a private key
+is involved.
 
 ## Routing
 

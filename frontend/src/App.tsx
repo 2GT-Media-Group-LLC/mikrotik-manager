@@ -33,6 +33,7 @@ import NetworkServicesDHCPPage from './pages/NetworkServicesDHCPPage';
 import NetworkServicesDNSPage from './pages/NetworkServicesDNSPage';
 import NetworkServicesNTPPage from './pages/NetworkServicesNTPPage';
 import NetworkServicesWireGuardPage from './pages/NetworkServicesWireGuardPage';
+import NetworkServicesBackToHomePage from './pages/NetworkServicesBackToHomePage';
 import NetworkServicesRoutingPage from './pages/NetworkServicesRoutingPage';
 import NetworkServicesTunnelsPage from './pages/NetworkServicesTunnelsPage';
 import NetworkServicesMlagPage from './pages/NetworkServicesMlagPage';
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="network-services/dns" element={<NetworkServicesDNSPage />} />
           <Route path="network-services/ntp" element={<NetworkServicesNTPPage />} />
           <Route path="network-services/wireguard" element={<NetworkServicesWireGuardPage />} />
+          <Route path="network-services/back-to-home" element={<NetworkServicesBackToHomePage />} />
           <Route path="network-services/routing" element={<NetworkServicesRoutingPage />} />
           <Route path="network-services/tunnels" element={<NetworkServicesTunnelsPage />} />
           <Route path="network-services/mlag" element={<NetworkServicesMlagPage />} />

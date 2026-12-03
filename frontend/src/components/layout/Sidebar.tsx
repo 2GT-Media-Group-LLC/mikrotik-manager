@@ -8,7 +8,7 @@ import {
   Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
   Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
   LayoutGrid, TerminalSquare, KeyRound, UserCheck,
-  Route, Cable, Link2, HardDriveDownload,
+  Route, Cable, Link2, HardDriveDownload, Home,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
@@ -49,6 +49,7 @@ const networkServicesSubItems = [
   { to: '/network-services/dns',        icon: Globe,     label: 'DNS' },
   { to: '/network-services/ntp',        icon: Clock,     label: 'NTP' },
   { to: '/network-services/wireguard',  icon: Shield,    label: 'WireGuard' },
+  { to: '/network-services/back-to-home', icon: Home,    label: 'Back To Home' },
   { to: '/network-services/routing',    icon: Route,     label: 'Routing' },
   { to: '/network-services/tunnels',    icon: Cable,     label: 'Tunnels & PPP' },
   { to: '/network-services/mlag',       icon: Link2,     label: 'MLAG' },
