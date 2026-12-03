@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Plus, Trash2, Copy, Check, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { KeyRound, Plus, Trash2, Copy, Check, RefreshCw, AlertTriangle, CheckCircle2, Users } from 'lucide-react';
 import { oidcApi, type OidcConfigView } from '../../services/api';
 import type { UserRole } from '../../types';
 
@@ -22,9 +22,12 @@ export default function OidcSettings({ isAdmin, canRead }: { isAdmin: boolean; c
 
   // Remount when the loaded config identity changes so form state re-initializes.
   return (
-    <fieldset disabled={!isAdmin} className="min-w-0">
-      <OidcForm key={data.redirect_uri} initial={data} />
-    </fieldset>
+    <div className="space-y-4">
+      <fieldset disabled={!isAdmin} className="min-w-0">
+        <OidcForm key={data.redirect_uri} initial={data} />
+      </fieldset>
+      {isAdmin && data.issuer_url && <LinkedAccounts />}
+    </div>
   );
 }
 
@@ -204,6 +207,72 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           {saved && <span className="text-xs text-green-600 dark:text-green-400">Saved</span>}
           {save.isError && <span className="text-xs text-red-600 dark:text-red-400">{(save.error as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Save failed'}</span>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Accounts linked to an issuer the provider no longer states (#559): after
+ * the identity provider moves to a new address, its accounts no longer match
+ * and an admin moves them across, keeping each account's role and sites.
+ */
+function LinkedAccounts() {
+  const qc = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ['oidc-linked-issuers'],
+    queryFn: () => oidcApi.linkedIssuers().then((r) => r.data),
+  });
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const move = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (from: string) => oidcApi.moveAccounts(from).then((r) => r.data),
+    onSuccess: () => { setConfirming(null); qc.invalidateQueries({ queryKey: ['oidc-linked-issuers'] }); },
+  });
+  const old = (data?.issuers ?? []).filter((i) => !i.current);
+  if (isLoading || !data || (!old.length && !move.data)) return null;
+  const err = (move.error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
+
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
+        <Users className="w-4 h-4 text-amber-500" />
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Accounts on an old issuer</h3>
+      </div>
+      <div className="p-5 space-y-4 text-sm">
+        <p className="text-gray-600 dark:text-slate-400">
+          SSO accounts are linked to the issuer their provider names in each sign-in. The provider now names
+          {' '}<code className="font-mono text-xs break-all">{data.current ?? 'an issuer MikroTik Manager could not read'}</code>,
+          so the accounts below can&apos;t sign in. If it&apos;s the same provider at a new address, move them: each account keeps its role and sites.
+          Only do this when the provider kept its users&apos; IDs (subjects); a different provider&apos;s IDs could belong to other people.
+        </p>
+        {data.error && <p className="text-xs text-red-600 dark:text-red-400">{data.error}</p>}
+        {old.map((i) => (
+          <div key={i.issuer} className="rounded border border-gray-200 dark:border-slate-700 p-3 space-y-2">
+            <div className="font-mono text-xs break-all text-gray-700 dark:text-slate-300">{i.issuer}</div>
+            <div className="text-xs text-gray-500 dark:text-slate-400">{i.accounts.map((a) => a.username).join(', ')}</div>
+            {confirming === i.issuer ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-gray-700 dark:text-slate-300">Move {i.accounts.length} account{i.accounts.length === 1 ? '' : 's'} to the current issuer?</span>
+                <button className="btn-primary" disabled={move.isPending} onClick={() => move.mutate(i.issuer)}>Move</button>
+                <button className="btn-secondary" disabled={move.isPending} onClick={() => setConfirming(null)}>Cancel</button>
+              </div>
+            ) : (
+              <button className="btn-secondary" disabled={!data.current} onClick={() => { move.reset(); setConfirming(i.issuer); }}>Move to the current issuer</button>
+            )}
+          </div>
+        ))}
+        {err && <p className="text-xs text-red-600 dark:text-red-400">{err}</p>}
+        {move.data && (
+          <div className="text-xs space-y-1">
+            {move.data.moved.length > 0 && <p className="text-green-600 dark:text-green-400">Moved {move.data.moved.join(', ')}.</p>}
+            {move.data.conflicts.map((c) => (
+              <p key={c.username} className="text-amber-600 dark:text-amber-400">
+                {c.username} wasn&apos;t moved: the same person signed in as {c.existing} on the new issuer. Delete the account you don&apos;t want to keep in Users, then move again.
+              </p>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

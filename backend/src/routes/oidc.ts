@@ -2,7 +2,8 @@
  * OIDC / SSO endpoints, mounted at /api/auth/oidc.
  *
  * Public:  GET /status, GET /login, GET /callback (the browser-facing flow).
- * Admin:   GET/PUT /config, POST /test (provider configuration).
+ * Admin:   GET/PUT /config, POST /test (provider configuration),
+ *          GET /linked-issuers, POST /move-accounts (after the provider moves, #559).
  *
  * The login is bound to the browser that starts it by an HttpOnly cookie, and
  * the callback hands the SPA a single-use code, not the session itself; the SPA
@@ -13,7 +14,7 @@
 import { Router, Request, Response } from 'express';
 import { randomBytes, createHash } from 'crypto';
 import { redis } from '../config/redis';
-import { queryOne } from '../config/database';
+import { query, queryOne, transaction } from '../config/database';
 import { sessionResponse } from '../utils/sessionResponse';
 import { requireAuth, requireAdmin, requireSettingsRead } from '../middleware/auth';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
@@ -24,6 +25,7 @@ import {
   beginLogin, completeLogin, resetOidcClientCache, bindingHash, discoverProvider, oidcErrorMessage,
 } from '../services/oidc/OidcService';
 import { logSafe } from '../utils/logSafe';
+import { planIssuerMove, type LinkedAccount } from '../services/oidc/issuerMove';
 
 const router = Router();
 
@@ -41,6 +43,7 @@ export function ssoErrorCode(message: string, fromProvider = false): string {
     [/not verified|did not confirm/i, 'unverified'],
     [/domain is not permitted/i, 'domain'],
     [/no account exists/i, 'no_account'],
+    [/old issuer/i, 'issuer_moved'],
     [/not fully configured/i, 'not_configured'],
   ];
   for (const [re, code] of rules) if (re.test(message)) return code;
@@ -250,6 +253,59 @@ router.post('/test', requireAuth, requireAdmin, async (req, res) => {
   } catch (e) {
     res.status(400).json({ ok: false, error: `Discovery failed: ${oidcErrorMessage(e)}` });
   }
+});
+
+// ─── Admin: accounts linked to an issuer the provider no longer uses (#559) ────
+/** The issuer the configured provider states now, as its tokens carry it. */
+async function currentIssuer(): Promise<{ issuer: string | null; error?: string }> {
+  const config = await loadOidcConfig();
+  if (!config.issuer_url) return { issuer: null, error: 'No issuer URL is set.' };
+  try {
+    return { issuer: (await discoverProvider(config.issuer_url, config.client_id || 'discovery-test')).serverMetadata().issuer };
+  } catch (e) {
+    return { issuer: null, error: `Discovery failed: ${oidcErrorMessage(e)}` };
+  }
+}
+
+router.get('/linked-issuers', requireAuth, requireAdmin, async (_req, res) => {
+  const now = await currentIssuer();
+  const rows = await query<{ issuer: string; id: number; username: string }>(
+    `SELECT oidc_issuer AS issuer, id, username FROM users
+      WHERE oidc_subject IS NOT NULL AND oidc_issuer IS NOT NULL ORDER BY oidc_issuer, username`
+  );
+  const byIssuer = new Map<string, { id: number; username: string }[]>();
+  for (const r of rows) {
+    if (!byIssuer.has(r.issuer)) byIssuer.set(r.issuer, []);
+    byIssuer.get(r.issuer)!.push({ id: r.id, username: r.username });
+  }
+  res.json({
+    current: now.issuer,
+    error: now.error,
+    issuers: [...byIssuer].map(([issuer, accounts]) => ({ issuer, current: issuer === now.issuer, accounts })),
+  });
+});
+
+router.post('/move-accounts', requireAuth, requireAdmin, async (req, res) => {
+  const from = typeof req.body?.from === 'string' ? req.body.from : '';
+  if (!from) return res.status(400).json({ error: 'Say which issuer to move the accounts from.' });
+  const now = await currentIssuer();
+  if (!now.issuer) return res.status(400).json({ error: `The provider's current issuer isn't known. ${now.error ?? ''}`.trim() });
+  if (from === now.issuer) return res.status(400).json({ error: 'Those accounts are on the current issuer already.' });
+  const to = now.issuer;
+  const result = await transaction(async (c) => {
+    const pick = (issuer: string) => c.query<LinkedAccount>(
+      `SELECT id, username, oidc_subject AS subject FROM users
+        WHERE oidc_issuer = $1 AND oidc_subject IS NOT NULL FOR UPDATE`, [issuer]);
+    const plan = planIssuerMove((await pick(from)).rows, (await pick(to)).rows);
+    if (plan.move.length) {
+      await c.query(`UPDATE users SET oidc_issuer = $1 WHERE oidc_issuer = $2 AND id = ANY($3::int[])`,
+        [to, from, plan.move.map((a) => a.id)]);
+    }
+    return { moved: plan.move.map((a) => a.username), conflicts: plan.conflicts, to };
+  });
+  if (!result.moved.length && !result.conflicts.length) return res.status(404).json({ error: 'No accounts are linked to that issuer.' });
+  console.log(`[OIDC] moved ${result.moved.length} account(s) from ${logSafe(from)} to ${logSafe(to)}`);
+  res.json(result);
 });
 
 export default router;

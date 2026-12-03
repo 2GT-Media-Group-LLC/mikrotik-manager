@@ -17,6 +17,7 @@ import {
   extractGroups, mapGroupsToRole, deriveUsername, getEmail, isEmailVerified, emailDomainAllowed,
 } from './claimMapping';
 import { stripTrailingSlashes } from '../../utils/trailingSlashes';
+import { logSafe } from '../../utils/logSafe';
 
 const TX_TTL_SECONDS = 600; // 10 minutes
 const txKey = (state: string): string => `oidc:tx:${state}`;
@@ -239,6 +240,19 @@ async function resolveUser(claims: Record<string, unknown>, config: OidcConfig):
     }
     if (email) await query(`UPDATE users SET email = $1 WHERE id = $2`, [email, linked.id]).catch(() => {});
     return { id: linked.id, username: linked.username, role };
+  }
+
+  // The same subject under another issuer: the provider moved to a new
+  // address (#559). Linking by subject alone would trust the new issuer with
+  // the old one's accounts, so an admin moves them in Settings; a second
+  // account here would only get in the way of that.
+  const moved = await queryOne<{ id: number }>(
+    `SELECT id FROM users WHERE oidc_subject = $1 AND oidc_issuer <> $2 LIMIT 1`,
+    [sub, issuer]
+  );
+  if (moved) {
+    console.warn(`[OIDC] user ${moved.id} signed in from issuer ${logSafe(issuer)}, but the account is linked to another issuer`);
+    throw new Error('Your account is linked to the identity provider\'s old issuer');
   }
 
   // 2. Link to an existing local account by verified email

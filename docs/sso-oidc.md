@@ -99,6 +99,18 @@ password, so the app refuses to turn SSO off, or to point it at a different prov
 that session: it would lock them out at their next sign-in. Make that change from a local
 admin account.
 
+**When the provider moves to a new address.** SSO accounts are linked by the issuer the
+provider names in each sign-in and the user's ID there (the subject). Moving the provider to
+a new address changes its issuer, so its users can't sign in, and the login page says their
+account is linked to the provider's old address. Point **Issuer URL** at the new address
+and save; **Accounts on an old issuer** then appears below the form, listing the accounts
+still on the old one. **Move to the current issuer** moves them, and each keeps its role and
+sites. Only do this when it's the same provider and it kept its users' IDs: another provider's
+IDs could belong to different people. An account whose user already has a second account on
+the new issuer (one created at a sign-in before the move) is left where it is; delete the one
+you don't want under Users & Roles, then move again. Before 1.2.0-beta.9 such a sign-in
+failed with a general error, or created that second account.
+
 **Behind a reverse proxy.** The redirect URI is derived from the host and scheme of the
 request. Behind a proxy set up as in [Behind a reverse proxy](configuration.md#behind-a-reverse-proxy)
 that is your external URL. If it still differs (a tunnel, a proxy that rewrites the host),

@@ -229,6 +229,12 @@ export const oidcApi = {
       '/auth/oidc/test',
       { issuer_url }
     ),
+  linkedIssuers: () =>
+    api.get<{ current: string | null; error?: string; issuers: { issuer: string; current: boolean; accounts: { id: number; username: string }[] }[] }>(
+      '/auth/oidc/linked-issuers'
+    ),
+  moveAccounts: (from: string) =>
+    api.post<{ moved: string[]; conflicts: { username: string; existing: string }[]; to: string }>('/auth/oidc/move-accounts', { from }),
 };
 
 // ─── AI connections (Settings → AI Connections) ─────────────────────────────

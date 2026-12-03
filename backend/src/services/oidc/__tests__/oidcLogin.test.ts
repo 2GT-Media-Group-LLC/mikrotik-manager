@@ -81,6 +81,14 @@ describe('accounts and roles', () => {
     await expect(completeLogin({ state: 'st', code: 'x' }, 'B')).resolves.toMatchObject({ user: { id: 9 } });
   });
 
+  it('names a provider that moved rather than making a second account (#559)', async () => {
+    mockQueryOne.mockImplementation(async (sql: string, params: unknown[]) =>
+      /oidc_issuer <> \$2/.test(sql) && params[0] === 'u1' ? { id: 3 } : /INSERT INTO users/.test(sql) ? { id: 9, username: 'alice', role: 'viewer' } : null);
+    await start('B');
+    await expect(completeLogin({ state: 'st', code: 'x' }, 'B')).rejects.toThrow(/old issuer/);
+    expect(mockQueryOne.mock.calls.some(([sql]) => /INSERT INTO users/.test(String(sql)))).toBe(false);
+  });
+
   it('drops a linked admin to the default role when the mapped group is gone', async () => {
     config = { ...config, group_role_map: { 'mtm-admins': 'admin' } };
     claims = { ...claims, groups: ['staff'] };
