@@ -4,7 +4,7 @@ import type { BgpConnectionInput } from '../../utils/bgpConnection';
 import { routingPeersFrom } from '../../utils/routingPeers';
 import { tunnelsFrom } from '../../utils/tunnels';
 import { rulesFrom, serviceFrom } from '../../utils/reverseProxy';
-import { unifiedDiff, capText } from '../../utils/configDiff';
+import { unifiedDiff, capText, normalizeExport } from '../../utils/configDiff';
 import {
   conntrackActive, conntrackFields, dropRules, dropRates, chainField, coreLoads, temperatures, CONNTRACK_SPLIT_LIMIT, NEW_CONN_COMMENT,
   type DropSample,
@@ -2788,20 +2788,6 @@ export class DeviceCollector {
 
   // ─── Full config snapshot ─────────────────────────────────────────────────
 
-  /**
-   * Strip the volatile header RouterOS stamps onto every `/export` (a line like
-   * `# 2026-06-06 14:26:09 by RouterOS 7.23.1`). Everything else in the export is
-   * configuration, so what remains hashes stably across exports of an unchanged
-   * device. We also trim trailing whitespace for a clean diff.
-   */
-  private static normalizeRsc(rsc: string): string {
-    return rsc
-      .split('\n')
-      .filter((line) => !/^# \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} by RouterOS/.test(line))
-      .join('\n')
-      .replace(/\s+$/, '');
-  }
-
   /** Compact summary of an .rsc change as added/removed line counts. */
   private static summarizeRscDiff(oldText: string, newText: string): string {
     const counts = (text: string): Map<string, number> => {
@@ -2890,7 +2876,7 @@ export class DeviceCollector {
         return { status: 'failed', reason: "the RouterOS version isn't known yet, so the export could contain secrets. Try again after the next poll" };
       }
 
-      const text = DeviceCollector.normalizeRsc(rsc);
+      const text = normalizeExport(rsc);
       const hash = createHash('sha256').update(text).digest('hex');
 
       const latest = await queryOne<{ id: number; config_hash: string | null; config_text: string | null; backup_id: number | null }>(
@@ -2898,6 +2884,17 @@ export class DeviceCollector {
          WHERE device_id = $1 ORDER BY collected_at DESC LIMIT 1`,
         [this.device.id]
       );
+      // Snapshots stored before #558 kept the v6 time stamp: compare without it,
+      // and store the cleaned text so the next export matches it directly.
+      if (latest?.config_text && latest.config_hash !== hash) {
+        const cleaned = normalizeExport(latest.config_text);
+        if (cleaned !== latest.config_text) {
+          const cleanedHash = createHash('sha256').update(cleaned).digest('hex');
+          await query(`UPDATE device_configs SET config_text = $2, config_hash = $3 WHERE id = $1`, [latest.id, cleaned, cleanedHash]);
+          latest.config_text = cleaned;
+          latest.config_hash = cleanedHash;
+        }
+      }
 
       // No change since the last snapshot. If that snapshot's backup failed
       // to save, it has nothing to roll back to; this export is the same
