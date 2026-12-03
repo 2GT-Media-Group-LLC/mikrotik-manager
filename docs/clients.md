@@ -157,6 +157,9 @@ table is one click away if you want it.
 
 ## Actions
 
+- **Make static**, next to a client's IP address on its page, when the router it goes through
+  gave that address as a dynamic DHCP lease: it turns the lease into a reservation, so the
+  client keeps the address (#555). A client that already has one shows **Static lease** there.
 - **Address lists** (#145), on a client's page next to its IP address, or the list icon on its
   row: the router's firewall address lists, ticked where the client's address is already a
   member. Tick or untick, or type a new list name, then **Apply**. An address can be in several

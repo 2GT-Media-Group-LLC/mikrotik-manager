@@ -28,6 +28,7 @@ import type { SignalPoint } from '../services/api';
 import clsx from 'clsx';
 import { formatRatePair } from '../utils/wifiRate';
 import ClientAddressLists from '../components/clients/ClientAddressLists';
+import ClientLeaseStatus from '../components/clients/ClientLeaseStatus';
 import { disconnectClient } from '../utils/disconnectClient';
 import { chartTooltip, inDeclaredOrder, pieTooltip } from '../components/common/chartTooltip';
 import { useThemeStore } from '../store/themeStore';
@@ -544,6 +545,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
 
         <DetailRow label="IP Address">
           <span className="font-mono">{client.ip_address || '—'}</span>
+          {client.ip_address && <ClientLeaseStatus client={client} canWrite={canWrite} />}
           {/* Firewall address lists for this address (#145). */}
           {canWrite && client.ip_address && (
             <button type="button" onClick={() => setListsOpen(true)}

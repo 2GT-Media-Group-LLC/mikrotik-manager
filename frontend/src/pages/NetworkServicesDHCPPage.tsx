@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { DhcpPoolUsage } from '../components/wireless/RfHealth';
 import DevicePicker from '../components/common/DevicePicker';
 import { shortList } from '../utils/deviceCards';
+import { FilterSegment } from '../components/common/FilterBar';
 
 type NS = Record<string, string>;
 
@@ -339,6 +340,24 @@ interface SectionProps {
   children: React.ReactNode;
 }
 
+type LeaseView = 'all' | 'static' | 'dynamic';
+const isDynamic = (l: NS) => l['dynamic'] === 'true';
+function pickLeases(leases: NS[], view: LeaseView): NS[] {
+  return view === 'all' ? leases : leases.filter((l) => isDynamic(l) === (view === 'dynamic'));
+}
+
+/** All, static or dynamic leases, with how many of each (#555). */
+function LeaseViewSwitch({ leases, value, onChange }: { leases: NS[]; value: LeaseView; onChange: (v: LeaseView) => void }) {
+  const dynamic = leases.filter(isDynamic).length;
+  return (
+    <FilterSegment<LeaseView> value={value} onChange={onChange} options={[
+      { value: 'all', label: `All ${leases.length}` },
+      { value: 'static', label: `Static ${leases.length - dynamic}` },
+      { value: 'dynamic', label: `Dynamic ${dynamic}` },
+    ]} />
+  );
+}
+
 // A plain card: the sections used to collapse, hiding most of the page behind
 // clicks (#211).
 function Section({ color, title, count, action, children }: SectionProps) {
@@ -571,8 +590,18 @@ export default function NetworkServicesDHCPPage() {
   const [serverForm, setServerForm] = useState<{ protocol: 'ipv4' | 'ipv6'; existing?: NS } | null>(null);
   const [poolForm, setPoolForm] = useState<'ipv4' | 'ipv6' | null>(null);
   const [leaseForm, setLeaseForm] = useState<'ipv4' | 'ipv6' | null>(null);
-  // Dynamic IPv4 leases are on Clients (#229), and here on request, to make one static (#555).
-  const [showDynamicV4, setShowDynamicV4] = useState(false);
+  // Which leases the tables show (#555), remembered in this browser.
+  const [leaseView, setLeaseViewState] = useState<LeaseView>(() => {
+    try {
+      const v = localStorage.getItem('dhcp:lease-view');
+      if (v === 'all' || v === 'static' || v === 'dynamic') return v;
+    } catch { /* private mode */ }
+    return 'all';
+  });
+  const setLeaseView = (v: LeaseView) => {
+    setLeaseViewState(v);
+    try { localStorage.setItem('dhcp:lease-view', v); } catch { /* private mode */ }
+  };
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
@@ -594,7 +623,6 @@ export default function NetworkServicesDHCPPage() {
     queryFn: () => networkServicesApi.getLeases(deviceId, 'ipv4').then(r => r.data),
     enabled: deviceId > 0,
   });
-  const staticV4 = leasesV4.filter((l) => l['dynamic'] !== 'true');
 
   const { data: leasesV6 = [] } = useQuery({
     queryKey: ['ns-leases', deviceId, 'ipv6'],
@@ -750,24 +778,22 @@ export default function NetworkServicesDHCPPage() {
               onDelete={(id) => deletePool.mutate({ id, protocol: 'ipv4' })} />
           </Section>
 
-          {/* IPv4 static leases only: dynamic ones are on Clients, with far more
-              about each client (#229). Reservations are still managed here. */}
-          <Section color="text-sky-500" title={showDynamicV4 ? 'IPv4 Leases' : 'IPv4 Static Leases'} count={showDynamicV4 ? leasesV4.length : staticV4.length}
-            action={canWrite ? <button onClick={() => setLeaseForm('ipv4')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button> : undefined}>
-            <LeaseTable leases={showDynamicV4 ? leasesV4 : staticV4} canWrite={canWrite}
+          {/* IPv4 leases, all or one kind (#555). Dynamic ones are also on
+              Clients, with far more about each client (#229). */}
+          <Section color="text-sky-500" title="IPv4 Leases" count={pickLeases(leasesV4, leaseView).length}
+            action={<div className="flex items-center gap-2">
+              <LeaseViewSwitch leases={leasesV4} value={leaseView} onChange={setLeaseView} />
+              {canWrite && <button onClick={() => setLeaseForm('ipv4')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
+            </div>}>
+            <LeaseTable leases={pickLeases(leasesV4, leaseView)} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv4' })} makingStatic={makingStatic} />
-            <div className="px-5 py-2.5 border-t border-gray-100 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
-              {leasesV4.length > staticV4.length ? (
-                <>
-                  <button onClick={() => setShowDynamicV4((v) => !v)} className="text-blue-600 dark:text-blue-400 hover:underline">
-                    {showDynamicV4 ? 'Hide' : 'Show'} dynamic leases ({leasesV4.length - staticV4.length})
-                  </button>
-                  {' '}to make one static. They&apos;re also on <Link to="/clients" className="text-blue-600 dark:text-blue-400 hover:underline">Clients</Link>, with far more about each client.
-                </>
-              ) : 'No dynamic leases.'}
-              {makeStatic.isError && <span className="ml-2 text-red-500">{apiErrorMessage(makeStatic.error)}</span>}
-            </div>
+            {(leaseView !== 'static' || makeStatic.isError) && (
+              <div className="px-5 py-2.5 border-t border-gray-100 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
+                {leaseView !== 'static' && <>Dynamic leases are also on <Link to="/clients" className="text-blue-600 dark:text-blue-400 hover:underline">Clients</Link>, with far more about each client.</>}
+                {makeStatic.isError && <span className="ml-2 text-red-500">{apiErrorMessage(makeStatic.error)}</span>}
+              </div>
+            )}
           </Section>
 
           {/* IPv6 Servers */}
@@ -788,9 +814,12 @@ export default function NetworkServicesDHCPPage() {
           </Section>
 
           {/* IPv6 Leases */}
-          <Section color="text-purple-500" title="IPv6 Bindings" count={leasesV6.length}
-            action={canWrite ? <button onClick={() => setLeaseForm('ipv6')} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button> : undefined}>
-            <LeaseTable leases={leasesV6} canWrite={canWrite}
+          <Section color="text-purple-500" title="IPv6 Bindings" count={pickLeases(leasesV6, leaseView).length}
+            action={<div className="flex items-center gap-2">
+              <LeaseViewSwitch leases={leasesV6} value={leaseView} onChange={setLeaseView} />
+              {canWrite && <button onClick={() => setLeaseForm('ipv6')} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
+            </div>}>
+            <LeaseTable leases={pickLeases(leasesV6, leaseView)} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv6' })} makingStatic={makingStatic} />
           </Section>
