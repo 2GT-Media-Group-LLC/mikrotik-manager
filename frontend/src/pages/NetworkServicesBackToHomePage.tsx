@@ -125,7 +125,7 @@ function UserForm({ deviceId, existing, onClose }: UserFormProps) {
         <div className="p-5 space-y-4">
           <div>
             <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Name *</label>
-            <input className="input w-full" value={name} onChange={e => setName(e.target.value)} placeholder="Técnico móvil" />
+            <input className="input w-full" value={name} onChange={e => setName(e.target.value)} placeholder="Field laptop" />
             {!existing && <p className="mt-0.5 text-xs text-gray-400">RouterOS will auto-generate this user&apos;s WireGuard key pair.</p>}
           </div>
           <div className="flex items-center gap-2">
