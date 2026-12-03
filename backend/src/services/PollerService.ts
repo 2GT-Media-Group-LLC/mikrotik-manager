@@ -20,6 +20,9 @@ import { alertService } from './AlertService';
 import { logAlertCandidates } from '../utils/logAlerts';
 import { firewallPacketLogSql } from '../utils/firewallEventSql';
 import { runConfigHealth } from './changeGuard/configHealth';
+import { liftExpiredBlocks } from './clientBlock';
+import { runAllSources } from './clientIpSources';
+import { snapshotDue, CONFIG_CHANGE_LINE_SQL, type SnapshotReason } from '../utils/snapshotGate';
 import type { GuardDevice } from './changeGuard/ChangeGuard';
 import { cronMatches } from '../utils/cron';
 import { reconcileProxyUsage } from './ProxyUsageService';
@@ -249,6 +252,10 @@ export class PollerService {
   }
 
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  /** A run of liftExpiredBlocks is in progress. */
+  private liftingBlocks = false;
+  /** A run of runAllSources is in progress. */
+  private readingIpSources = false;
   private relay: ReturnType<typeof createRedisConnection> | null = null;
 
   /**
@@ -798,6 +805,26 @@ export class PollerService {
       platformBackupTick(appTimezone).catch((e) => console.error('[Poller] Platform backup schedule error:', e));
       deviceCertRenewalTick().catch((e) => console.error('[Poller] Device certificate renewal error:', e));
       proxyRenewalTick().catch((e) => console.error('[Poller] Reverse proxy certificate renewal error:', e));
+
+      // Client IPs from gateways that aren't MikroTiks, every five minutes.
+      const ipSourcesKey = 'task:client_ip_sources';
+      if (!this.readingIpSources && now - await this.getTimestamp(ipSourcesKey) > 295_000) {
+        await this.setTimestamp(ipSourcesKey, now, 600_000);
+        this.readingIpSources = true;
+        runAllSources()
+          .catch((e) => console.error('[Poller] Client IP sources error:', e))
+          .finally(() => { this.readingIpSources = false; });
+      }
+
+      // Timed client blocks that have run out: the devices can't lift them themselves.
+      const blockKey = 'task:client_block_expiry';
+      if (!this.liftingBlocks && now - await this.getTimestamp(blockKey) > 55_000) {
+        await this.setTimestamp(blockKey, now, 120_000);
+        this.liftingBlocks = true;
+        liftExpiredBlocks()
+          .catch((e) => console.error('[Poller] Client block expiry error:', e))
+          .finally(() => { this.liftingBlocks = false; });
+      }
 
       // Scheduled backups — fire when the cron expression matches the current minute/hour.
       // Redis key with 1-hour TTL prevents double-firing within the same cron window.
@@ -1701,18 +1728,56 @@ export class PollerService {
     // devices where SSH was never set up. Manual "Capture snapshot" is unaffected.
     if (!device.ssh_username || !device.ssh_password_encrypted) return;
 
+    // Only after the device logged a change, and at least daily (#461): the
+    // export's SSH login otherwise shows in the device's log every interval.
+    const settings = await this.getAppSettings();
+    const gate = await this.snapshotGate(device.id, settings['config_snapshot_on_change'] !== false);
+    if (!gate.due) return;
+    // The newest stored log line now: a change logged after it is new.
+    const mark = await queryOne<{ m: string | null }>(`SELECT MAX(id) AS m FROM events`).catch(() => null);
+
     const collector = new DeviceCollector(device);
     let ok = false;
     try {
       // The snapshot is an SSH export; only an ordinary device opens the API
       // session too, on the slow lane's kept session when sessions are kept (#461).
-      if (!device.ssh_only) await collector.connectPooled('slow', persistentSessions(await this.getAppSettings()));
-      await collector.snapshotConfig('scheduled');
+      if (!device.ssh_only) await collector.connectPooled('slow', persistentSessions(settings));
+      const result = await collector.snapshotConfig('scheduled');
+      if (result.status !== 'failed' && mark) {
+        await query(`UPDATE devices SET config_log_mark = $2 WHERE id = $1`, [device.id, mark.m ?? 0]);
+      }
       ok = true;
     } catch (err) {
       console.error(`[Poller] Config snapshot failed for ${device.name}:`, (err as Error).message);
     } finally {
       if (device.ssh_only) collector.disconnect(); else collector.release(ok);
+    }
+  }
+
+  /** Whether a scheduled snapshot needs to export (#461); see utils/snapshotGate. */
+  private async snapshotGate(deviceId: number, onChange: boolean): Promise<{ due: boolean; reason: SnapshotReason }> {
+    if (!onChange) return { due: true, reason: 'setting-off' };
+    try {
+      const row = await queryOne<{ last_export: Date | null; logs_read_at: Date | null; config_log_mark: string | null }>(
+        `SELECT GREATEST(d.config_checked_at,
+                         (SELECT MAX(collected_at) FROM device_configs WHERE device_id = d.id)) AS last_export,
+                d.logs_read_at, d.config_log_mark
+           FROM devices d WHERE d.id = $1`, [deviceId]);
+      const logMark = row?.config_log_mark != null ? Number(row.config_log_mark) : null;
+      const changed = logMark === null ? null : await queryOne(
+        `SELECT 1 FROM events WHERE id > $2 AND device_id = $1 AND ${CONFIG_CHANGE_LINE_SQL} LIMIT 1`,
+        [deviceId, logMark]);
+      return snapshotDue({
+        onChange,
+        lastExportAt: row?.last_export ? new Date(row.last_export) : null,
+        logsReadAt: row?.logs_read_at ? new Date(row.logs_read_at) : null,
+        logMark,
+        changeLogged: !!changed,
+        now: new Date(),
+      });
+    } catch {
+      // Can't tell: export, as before.
+      return { due: true, reason: 'first' };
     }
   }
 

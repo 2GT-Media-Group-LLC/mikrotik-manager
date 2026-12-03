@@ -46,6 +46,7 @@ import { rateLimitRedis } from './middleware/rateLimitRedis';
 import { initSecrets, confirmEncryptionKey } from './utils/secrets';
 import { countUnreadable, reencryptAll, sealPlaintextSecrets } from './services/encryptedData';
 import { reconcileStaleGuards } from './services/changeGuard/ChangeGuard';
+import { recoverPendingPasswords } from './services/devicePassword';
 import { corsMiddlewareOptions, socketIoCorsOptions } from './utils/corsOrigins';
 
 import authRoutes from './routes/auth';
@@ -93,6 +94,7 @@ import systemRoutes, { setPollerService as setSystemPoller } from './routes/syst
 import sitesRoutes from './routes/sites';
 import siteGroupsRoutes from './routes/siteGroups';
 import romonRoutes from './routes/romon';
+import clientIpSourcesRoutes from './routes/clientIpSources';
 import certificatesRoutes from './routes/certificates';
 import routingRoutes from './routes/routing';
 import platformBackupRoutes from './routes/platformBackup';
@@ -523,6 +525,7 @@ app.use('/api/commands', commandRoutes);
 app.use('/api/sites', sitesRoutes);
 app.use('/api/site-groups', siteGroupsRoutes);
 app.use('/api/romon', romonRoutes);
+app.use('/api/client-ip-sources', clientIpSourcesRoutes);
 app.use('/api/ssh-keys', sshKeysRoutes);
 app.use('/api/command-templates', commandTemplatesRoutes);
 app.use('/api/command-secrets', commandSecretsRoutes);
@@ -619,6 +622,9 @@ async function start(): Promise<void> {
   // Guards left 'pending' belong to a manager that stopped mid-change; the device
   // has since restored itself, so settle those rows.
   reconcileStaleGuards().catch(() => {});
+
+  // A device password change that stopped half-way: keep whichever password logs in.
+  recoverPendingPasswords().catch(() => {});
 
   // Reset vendor entries that were previously set to '' due to API rate-limiting,
   // so they get re-resolved by the new local OUI database.

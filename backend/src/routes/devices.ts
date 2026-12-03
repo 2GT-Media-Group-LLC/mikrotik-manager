@@ -7,6 +7,8 @@ import net from 'net';
 import { Router, Request, Response } from 'express';
 import { deviceSiteAccess, deviceIdParam, devicesDenied, roleOnDevice, roleAtLeast, strictId, writableSiteIds } from '../utils/siteAccess';
 import { bulkUpdateCredentials } from '../services/bulkCredentials';
+import { changeDevicePasswords } from '../services/devicePassword';
+import { devicePasswordProblem } from '../utils/devicePassword';
 import { deviceSettings } from '../services/pollSettings';
 import { validateOverrides } from '../utils/pollOverrides';
 import { devicePins, pendingIdentityChanges, trustNewIdentity, IDENTITY_KINDS } from '../services/identityPins';
@@ -456,6 +458,27 @@ router.post('/credentials/bulk', requireWrite, async (req, res) => {
 
   const results = await bulkUpdateCredentials(ids, input, { role: req.user?.role, presetCaller: presetCaller(req.user) });
   return res.json({ results, updated: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length });
+});
+
+// POST /api/devices/password — change the password of the RouterOS user the
+// manager logs in as, on the devices and in the manager (services/devicePassword).
+router.post('/password', requireWrite, async (req, res) => {
+  const ids = Array.isArray(req.body?.device_ids) ? (req.body.device_ids as unknown[]).map(Number) : [];
+  if (ids.length === 0 || ids.length > 500 || !ids.every((n) => Number.isSafeInteger(n) && n > 0)) {
+    return res.status(400).json({ error: 'device_ids must be a list of up to 500 device ids.' });
+  }
+  const password = typeof req.body?.new_password === 'string' ? req.body.new_password : '';
+  const problem = devicePasswordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
+  // It changes the devices themselves: site admins only, on every device asked for.
+  const unique = [...new Set(ids)];
+  const hidden = await devicesDenied(req.user!, unique, 'viewer');
+  if (hidden.length) return res.status(404).json({ error: `Device${hidden.length === 1 ? '' : 's'} not found: ${hidden.join(', ')}` });
+  const denied = await devicesDenied(req.user!, unique, 'admin');
+  if (denied.length) return res.status(403).json({ error: 'Changing a device password needs the admin role on the device\'s site.' });
+
+  const results = await changeDevicePasswords(unique, password);
+  return res.json({ results, changed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length });
 });
 
 // POST /api/devices/bulk-add/jobs — enqueue Try-All style adds (survives tab close)

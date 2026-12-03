@@ -122,6 +122,28 @@ export function detachHeldLock(deviceId: number): () => void {
 }
 
 /**
+ * Take a device's write lock outside a request (a change across many devices).
+ * Returns the release function, or null when another change holds the device.
+ * With Redis unavailable it proceeds, as the middleware does.
+ */
+export async function tryDeviceLock(deviceId: number): Promise<(() => void) | null> {
+  if (heldLockToken(deviceId)) return () => {};
+  const key = deviceLockKey(deviceId);
+  const token = randomBytes(8).toString('hex');
+  try {
+    if ((await withTimeout(redis.set(key, token, 'EX', WRITE_LOCK_TTL_SEC, 'NX'))) !== 'OK') return null;
+  } catch {
+    return () => {};
+  }
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    withTimeout(redis.eval(RELEASE_IF_OWNER, 1, key, token)).catch(() => {});
+  };
+}
+
+/**
  * Device write routes that don't need the lock: they change only the manager's
  * own records, or only read from the device.
  */

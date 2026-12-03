@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import LoadError from '../components/common/LoadError';
+import BlockedClientsStrip from '../components/clients/BlockedClientsStrip';
+import MissingIpHint from '../components/clients/MissingIpHint';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFleetRefresh } from '../hooks/useFleetRefresh';
@@ -437,6 +439,9 @@ export default function ClientsPage() {
           </select>
         </div>
       </div>
+
+      <BlockedClientsStrip />
+      <MissingIpHint />
 
       <FilterBar>
         <FilterSearch value={search} onChange={(v) => { setSearch(v); setPage(0); }} placeholder="Search hostname, MAC, IP, or vendor…" />

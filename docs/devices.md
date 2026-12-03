@@ -262,6 +262,27 @@ alone. Presets are offered only when every selected device's site can use them.
 A typical use: devices added with a shared admin login, then moved to a dedicated manager user
 once that user exists on them.
 
+### Changing the password on the devices
+
+**Change login** changes only what the manager stores. To change the password of the RouterOS
+user the manager logs in as **on the devices themselves**, use **Password** on a device's page,
+or select devices in the list and choose **Change device password…**. Type the new password
+twice, or **Generate** one. For each device the manager:
+
+1. keeps the new password as pending, so a restart mid-change can still log in;
+2. changes it on the device, on its open session (`/password`);
+3. logs in again with the new password;
+4. only then saves it as the device's login, and the SSH login too when it is the same user.
+
+If the new login fails, the still-open session puts the old password back and nothing changes.
+**Review changes** shows the command without sending it. Other RouterOS users are left alone: an
+SSH login that is a different user keeps its password, and an SSH key on the user keeps working.
+It needs the admin role on the device's site. Devices added over SSH only are skipped.
+
+Changing the password with **Commands** (`/user set ... password=`) doesn't work with Change
+Guard on: the guard confirms the change with a new login using the stored, old password, which
+fails, and the device restores its previous configuration. Use this instead.
+
 ### The RouterOS login the manager uses
 
 Give the manager a RouterOS user in the built-in **`full`** group. It reads and changes

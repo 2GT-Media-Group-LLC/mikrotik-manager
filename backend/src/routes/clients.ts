@@ -7,7 +7,7 @@ import { normalizeMac } from '../utils/fit';
 import { logSafe } from '../utils/logSafe';
 import { requireAuth, requireAdmin, requireWrite } from '../middleware/auth';
 import { siteList, siteScopeByDevice, siteScopeByNullableDevice } from '../utils/siteScope';
-import { fluxDeviceFilter, roleInSite } from '../utils/siteAccess';
+import { fluxDeviceFilter, roleInSite, devicesDenied } from '../utils/siteAccess';
 import { activeSite, writableScope } from '../middleware/site';
 import { PollerService } from '../services/PollerService';
 import { getQueryApi, bucket } from '../config/influxdb';
@@ -17,6 +17,7 @@ import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
 import { clientPath, deviceOwningMac, type PathHop } from '../services/topology/clientPath';
+import { activeBlock, blockClient, blockRefusal, blockTargets, listBlocks, unblockClient } from '../services/clientBlock';
 
 // Effective category: the user's override wins; otherwise the fingerprint.
 function withCategory<T extends Record<string, unknown>>(row: T): T & { device_category: string; auto_category: string } {
@@ -304,6 +305,73 @@ router.get('/', async (req, res) => {
     vlans: vlanRows.map((v) => v.vlan_id),
     network_device_macs: infraRows[0]?.n ?? 0,
   });
+});
+
+// ─── Blocking a client ────────────────────────────────────────────────────────
+
+// GET /api/clients/blocked — clients blocked now, in the sites the account can see.
+router.get('/blocked', async (req, res) => {
+  const roles = req.user?.siteRoles;
+  const site = activeSite(req);
+  const ids = roles ? Object.keys(roles).map(Number).filter((id) => typeof site !== 'number' || id === site)
+    : typeof site === 'number' ? [site] : Array.isArray(site) ? site : null;
+  res.json(await listBlocks(ids));
+});
+
+// GET /api/clients/:mac/block — the active block, and where a block would go.
+router.get('/:mac/block', async (req, res) => {
+  const mac = normalizeMac(req.params.mac);
+  if (!mac) return res.status(400).json({ error: 'Invalid MAC address' });
+  const [block, plan, refusal] = await Promise.all([activeBlock(mac), blockTargets(mac), blockRefusal(mac)]);
+  res.json({ block, targets: plan.targets, notes: plan.notes, refusal });
+});
+
+/** A block's end from the request: `until` (ISO) or `minutes`; neither means until unblocked. */
+function blockUntil(body: Record<string, unknown> | undefined): Date | null | 'bad' {
+  if (body?.minutes != null) {
+    const m = Number(body.minutes);
+    if (!Number.isInteger(m) || m < 1 || m > 525_600) return 'bad';
+    return new Date(Date.now() + m * 60_000);
+  }
+  if (body?.until != null && body.until !== '') {
+    const t = new Date(String(body.until));
+    if (Number.isNaN(t.getTime()) || t.getTime() <= Date.now()) return 'bad';
+    return t;
+  }
+  return null;
+}
+
+// POST /api/clients/:mac/block — block it on its router and the site's Wi-Fi.
+router.post('/:mac/block', requireWrite, async (req, res) => {
+  const mac = normalizeMac(req.params.mac);
+  if (!mac) return res.status(400).json({ error: 'Invalid MAC address' });
+  const until = blockUntil(req.body);
+  if (until === 'bad') return res.status(400).json({ error: 'The block must end in the future, and within a year.' });
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) || null : null;
+  const refusal = await blockRefusal(mac);
+  if (refusal) return res.status(409).json({ error: refusal });
+  const plan = await blockTargets(mac);
+  if (plan.targets.length === 0) return res.status(404).json({ error: 'There is nowhere to block this client: no router or access point in its site is managed.' });
+  const denied = await devicesDenied(req.user!, plan.targets.map((t) => t.device_id), 'operator');
+  if (denied.length) return res.status(403).json({ error: 'Blocking this client needs the operator role on its site.' });
+  const out = await blockClient(mac, { until, reason, username: req.user?.username ?? null, userId: req.user?.userId ?? null });
+  const ok = out.results.some((r) => r.ok);
+  return res.status(ok ? 200 : 502).json({ ...out, ...(ok ? {} : { error: out.results.map((r) => `${r.name}: ${r.error}`).join('; ') }) });
+});
+
+// DELETE /api/clients/:mac/block — lift it everywhere it was written.
+router.delete('/:mac/block', requireWrite, async (req, res) => {
+  const mac = normalizeMac(req.params.mac);
+  if (!mac) return res.status(400).json({ error: 'Invalid MAC address' });
+  const block = await activeBlock(mac);
+  const plan = await blockTargets(mac);
+  const ids = [...new Set([...(block?.devices ?? []).map((d) => d.device_id), ...plan.targets.map((t) => t.device_id)])];
+  if (ids.length === 0) return res.status(404).json({ error: 'This client isn’t blocked.' });
+  const denied = await devicesDenied(req.user!, ids, 'operator');
+  if (denied.length) return res.status(403).json({ error: 'Unblocking this client needs the operator role on its site.' });
+  const out = await unblockClient(mac, req.user?.username ?? null);
+  const failed = out.results.filter((r) => !r.ok);
+  return res.status(failed.length ? 502 : 200).json({ ...out, ...(failed.length ? { error: failed.map((r) => `${r.name}: ${r.error}`).join('; ') } : {}) });
 });
 
 // GET /api/clients/:mac — detail view with SSID, VLAN name, device type, and its path to the top of the site

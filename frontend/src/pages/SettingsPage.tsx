@@ -734,6 +734,30 @@ export default function SettingsPage() {
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
+                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Only after a logged change</div>
+                  <div className="text-xs text-gray-400">
+                    Each interval, export only if the device&apos;s log shows a configuration change since the last snapshot,
+                    and at least once a day. Fewer SSH logins in the device&apos;s log. Off: export every interval.
+                  </div>
+                </div>
+                <button
+                  onClick={() => isAdmin && updateSettingsMutation.mutate({ config_snapshot_on_change: settings['config_snapshot_on_change'] === false })}
+                  disabled={!isAdmin || settings['config_snapshot_enabled'] === false}
+                  aria-label="Only after a logged change"
+                  className={clsx(
+                    'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
+                    isAdmin && settings['config_snapshot_enabled'] !== false ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
+                    settings['config_snapshot_on_change'] !== false ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
+                  )}
+                >
+                  <span className={clsx(
+                    'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
+                    settings['config_snapshot_on_change'] !== false ? 'translate-x-5' : 'translate-x-0'
+                  )} />
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
                   <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Snapshot interval</div>
                   <div className="text-xs text-gray-400">minutes</div>
                 </div>

@@ -32,7 +32,7 @@ delays a fast one:
 | Fast | 30s | Reachability, CPU, memory, traffic counters, clients |
 | Slow | 5min | Interfaces, VLANs, addresses, neighbours, STP, wireless, CAPsMAN |
 | Logs | 60s | Device log entries, feeding log alerts |
-| Config snapshot | 60min | `/export`, deduplicated by content hash |
+| Config snapshot | 60min | `/export`, deduplicated by content hash; only after a logged change, and daily |
 | Config health | 60min | Read-only configuration audit |
 | MAC / spectral / AP scan | configurable | Switch MAC tables, RF surveys |
 

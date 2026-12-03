@@ -868,6 +868,10 @@ export const devicesApi = {
     api_username?: string; api_password?: string; ssh_username?: string | null; ssh_password?: string | null;
   }) => api.post<{ results: { id: number; name: string; ok: boolean; error?: string }[]; updated: number; failed: number }>(
     '/devices/credentials/bulk', data, { timeout: 240_000 }),
+  /** Change the password of the user the manager logs in as, on the devices and here. */
+  changeDevicePassword: (data: { device_ids: number[]; new_password: string }) =>
+    api.post<{ results: { id: number; name: string; ok: boolean; error?: string; notes?: string[] }[]; changed: number; failed: number }>(
+      '/devices/password', data, { timeout: 300_000 }),
   list: () => api.get<Device[]>('/devices'),
   discovered: () => api.get<DiscoveredDevice[]>('/devices/discovered'),
   get: (id: number) => api.get<Device>(`/devices/${id}`),
@@ -1361,6 +1365,19 @@ export interface RoamingHistory {
   radios: { name: string; count: number }[];
 }
 
+export interface ClientBlockDevice { device_id: number; name: string; ok: boolean; menus: string[]; error?: string; guard_note?: string }
+export interface ClientBlock {
+  id: number; mac: string; site_id: number | null; until: string | null; reason: string | null;
+  created_by: string | null; created_at: string; devices: ClientBlockDevice[];
+}
+export interface ClientBlockInfo {
+  block: ClientBlock | null;
+  targets: { device_id: number; name: string; roles: ('router' | 'wireless')[] }[];
+  notes: string[];
+  refusal: string | null;
+}
+export interface ClientBlockOutcome { block?: ClientBlock | null; results: ClientBlockDevice[]; notes?: string[]; error?: string }
+
 export const clientsApi = {
   list: (params?: {
     deviceId?: number;
@@ -1389,6 +1406,13 @@ export const clientsApi = {
   getSignal: (mac: string, range = '24h') =>
     api.get<SignalPoint[]>(`/clients/${encodeURIComponent(mac)}/signal`, { params: { range } }),
   wol: (mac: string) => api.post<{ success: boolean; message: string }>(`/clients/${encodeURIComponent(mac)}/wol`),
+  /** The client's active block, where a block would go, and why it can't be blocked (if so). */
+  getBlock: (mac: string) => api.get<ClientBlockInfo>(`/clients/${encodeURIComponent(mac)}/block`),
+  /** Block on its router and the site's Wi-Fi: `minutes` from now, or until unblocked. */
+  block: (mac: string, body: { minutes?: number; until?: string; reason?: string }) =>
+    api.post<ClientBlockOutcome>(`/clients/${encodeURIComponent(mac)}/block`, body, { timeout: 300_000 }),
+  unblock: (mac: string) => api.delete<ClientBlockOutcome>(`/clients/${encodeURIComponent(mac)}/block`, { timeout: 300_000 }),
+  blocked: () => api.get<(ClientBlock & { name: string | null })[]>('/clients/blocked'),
   /** Kick a wireless client off its access point (#338); confirmManaged when it is a managed device. */
   disconnect: (mac: string, confirmManaged = false) =>
     api.post<{ message: string; removed: number; failed: string[] }>(`/clients/${encodeURIComponent(mac)}/disconnect`, confirmManaged ? { confirm_managed: true } : {}),
@@ -3079,6 +3103,28 @@ export interface SitePayload {
 
 /** RoMON settings: a fleet default, and per group or site (#311). Secrets are write-only. */
 export interface RomonSettingRow { scope: 'fleet' | 'group' | 'site'; id: number | null; name: string | null; enabled: boolean; has_secret: boolean }
+export interface ClientIpSource {
+  id: number; site_id: number; name: string | null; address: string; port: number; version: 'v2c' | 'v3';
+  v3_user: string | null; v3_auth_protocol: string | null; v3_priv_protocol: string | null;
+  has_community: boolean; has_auth_key: boolean; has_priv_key: boolean;
+  enabled: boolean; last_run_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
+}
+/** The form: a secret left out keeps the stored one, '' removes it. */
+export interface ClientIpSourceInput {
+  id?: number; site_id: number; name?: string; address: string; port?: number; version: 'v2c' | 'v3'; enabled?: boolean;
+  community?: string; v3_user?: string; v3_auth_protocol?: string; v3_auth_key?: string; v3_priv_protocol?: string; v3_priv_key?: string;
+}
+export const clientIpSourcesApi = {
+  list: () => api.get<ClientIpSource[]>('/client-ip-sources'),
+  missing: () => api.get<{ site_id: number; missing: number; total: number; sources: number }[]>('/client-ip-sources/missing'),
+  suggest: (siteId: number) => api.get<{ address: string; name: string | null }[]>('/client-ip-sources/suggest', { params: { site_id: siteId } }),
+  test: (body: ClientIpSourceInput) => api.post<{ found: number; would_fill: number }>('/client-ip-sources/test', body, { timeout: 120_000 }),
+  create: (body: ClientIpSourceInput) => api.post<ClientIpSource>('/client-ip-sources', body, { timeout: 120_000 }),
+  update: (id: number, body: Partial<ClientIpSourceInput>) => api.put<ClientIpSource>(`/client-ip-sources/${id}`, body),
+  remove: (id: number) => api.delete(`/client-ip-sources/${id}`),
+  run: (id: number) => api.post<{ found: number; filled: number; error?: string }>(`/client-ip-sources/${id}/run`, {}, { timeout: 120_000 }),
+};
+
 export const romonApi = {
   list: () => api.get<RomonSettingRow[]>('/romon/settings'),
   /** `secret`: omit to keep, null to remove, text to set. */

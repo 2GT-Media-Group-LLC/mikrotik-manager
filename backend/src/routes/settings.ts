@@ -64,6 +64,9 @@ router.put('/', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'change_guard_timeout_sec must be a whole number from 60 to 900.' });
     }
   }
+  if ('config_snapshot_on_change' in updates && typeof updates['config_snapshot_on_change'] !== 'boolean') {
+    return res.status(400).json({ error: 'config_snapshot_on_change must be true or false.' });
+  }
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });
   }

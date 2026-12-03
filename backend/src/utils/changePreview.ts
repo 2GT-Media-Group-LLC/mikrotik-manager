@@ -93,7 +93,8 @@ export function toCli(command: string, params: Record<string, string>, target: R
   const { path, verb } = splitCommand(command);
   const shown = hideSecrets(params);
   const id = params['.id'] ?? params.numbers;
-  const words = [path.split('/').filter(Boolean).join(' '), verb];
+  // A top-level command (/password) has no menu before its verb.
+  const words = [path.split('/').filter(Boolean).join(' '), verb].filter(Boolean);
   const selector = id !== undefined ? cliSelector(id, target) : '';
   if (selector) words.push(selector);
   for (const [k, v] of Object.entries(shown)) {
@@ -231,6 +232,10 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['PUT', /^\/api\/reverse-proxy\/service$/],
   // Wireless
   ['POST|PUT|DELETE', /^\/api\/wireless\/\d+\/(interfaces|security-profiles)(\/[^/]+)?$/],
+  // Blocking a client: its router and the site's Wi-Fi
+  ['POST|DELETE', /^\/api\/clients\/[0-9A-Fa-f:.-]{12,17}\/block$/],
+  // The manager's own device password, one or many devices
+  ['POST', /^\/api\/devices\/password$/],
   // CAPsMAN quick set (#438)
   ['POST', /^\/api\/wireless\/\d+\/capsman\/setup$/],
 ];

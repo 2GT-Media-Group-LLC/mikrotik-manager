@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, RefreshCw, Activity, Cpu, MemoryStick, Clock, ExternalLink, TerminalSquare, ShieldCheck, Copy, Check, GitBranch,
-} from 'lucide-react';
+  ArrowLeft, RefreshCw, Activity, Cpu, MemoryStick, Clock, ExternalLink, TerminalSquare, ShieldCheck, Copy, Check, GitBranch, KeySquare } from 'lucide-react';
 import { hostPort, winboxAddress } from '../utils/deviceAddress';
 import { devicesApi, metricsApi } from '../services/api';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
+import DevicePasswordModal from '../components/devices/DevicePasswordModal';
 import { invalidateDevice } from '../utils/invalidateDevice';
 import { useSiteStore, scopeSwitch, SCOPE_SWITCH_WINDOW_MS } from '../store/siteStore';
 import { useSiteView } from '../hooks/useSiteView';
@@ -77,6 +77,7 @@ export default function DeviceDetailPage() {
   const [activeTab, setActiveTab] = useState<TabKey>(requestedTab && VALID_TABS.includes(requestedTab) ? requestedTab : 'overview');
   const [autoOpenBridge, setAutoOpenBridge] = useState<string | null>(null);
   const [showTerminal, setShowTerminal] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [addrCopied, setAddrCopied] = useState(false);
   // Why Web Admin couldn't open, or a caveat about where it went (#335).
   const [webNote, setWebNote] = useState<string | null>(null);
@@ -327,6 +328,16 @@ export default function DeviceDetailPage() {
             >
               <TerminalSquare className="w-4 h-4" />
               <span className="hidden sm:inline">Terminal</span>
+            </button>
+          )}
+          {canTerminal && !device.ssh_only && (
+            <button
+              onClick={() => setShowPassword(true)}
+              className="btn-secondary flex items-center gap-2 text-sm"
+              title="Change the password of the user MikroTik Manager logs in as, on the device and here"
+            >
+              <KeySquare className="w-4 h-4" />
+              <span className="hidden sm:inline">Password</span>
             </button>
           )}
           {canWrite && (
@@ -602,6 +613,7 @@ export default function DeviceDetailPage() {
       {shownTab === 'lte' && <LteTab deviceId={deviceId} />}
       {shownTab === 'tools' && <ToolsTab deviceId={deviceId} />}
 
+      {showPassword && <DevicePasswordModal devices={[device]} onClose={() => setShowPassword(false)} />}
       {showTerminal && (
         <TerminalModal
           deviceId={deviceId}

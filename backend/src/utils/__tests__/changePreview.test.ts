@@ -195,3 +195,10 @@ describe('untrusted keys', () => {
     expect(s.cli).toBe('/interface vlan add name=vlan9');
   });
 });
+
+describe('toCli for a top-level command', () => {
+  it('writes /password with its secrets hidden', () => {
+    expect(toCli('/password', { 'old-password': 'a', 'new-password': 'b', 'confirm-new-password': 'b' }, null))
+      .toBe('/password old-password=(hidden) new-password=(hidden) confirm-new-password=(hidden)');
+  });
+});

@@ -1,0 +1,241 @@
+/**
+ * Client IPs from a gateway that isn't a MikroTik.
+ *
+ * Where VLANs are routed by another firewall, no MikroTik ever sees those
+ * clients' addresses: the switches and access points know their MACs only.
+ * The gateway's ARP table has both, and most firewalls offer it over SNMP. A
+ * site can list such gateways; their ARP tables fill in the IPs of the site's
+ * clients that have none, and keep updating the ones they filled. An address
+ * a MikroTik reports always wins (it clears the SNMP mark).
+ */
+import * as snmp from 'net-snmp';
+import { query, queryOne } from '../config/database';
+import { encrypt, decrypt } from '../utils/crypto';
+import { logSafe } from '../utils/logSafe';
+import { arpMap, IP_NET_TO_MEDIA_PHYS, IP_NET_TO_PHYSICAL_PHYS } from '../utils/snmpArp';
+import { INFRA_MAC } from '../utils/clientPorts';
+
+export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
+export type PrivProtocol = 'des' | 'aes' | 'aes256b' | 'aes256r';
+
+/** A source as stored, secrets still encrypted. */
+export interface SourceRow {
+  id: number;
+  site_id: number;
+  name: string | null;
+  address: string;
+  port: number;
+  version: 'v2c' | 'v3';
+  community_encrypted: string | null;
+  v3_user: string | null;
+  v3_auth_protocol: AuthProtocol | null;
+  v3_auth_key_encrypted: string | null;
+  v3_priv_protocol: PrivProtocol | null;
+  v3_priv_key_encrypted: string | null;
+  enabled: boolean;
+  last_run_at: string | null;
+  last_found: number | null;
+  last_filled: number | null;
+  last_error: string | null;
+}
+
+/** What the settings card sees: no secrets, only whether each is set. */
+export interface SourceView {
+  id: number; site_id: number; name: string | null; address: string; port: number; version: 'v2c' | 'v3';
+  v3_user: string | null; v3_auth_protocol: AuthProtocol | null; v3_priv_protocol: PrivProtocol | null;
+  has_community: boolean; has_auth_key: boolean; has_priv_key: boolean;
+  enabled: boolean; last_run_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
+}
+
+export function viewOf(r: SourceRow): SourceView {
+  return {
+    id: r.id, site_id: r.site_id, name: r.name, address: r.address, port: r.port, version: r.version,
+    v3_user: r.v3_user, v3_auth_protocol: r.v3_auth_protocol, v3_priv_protocol: r.v3_priv_protocol,
+    has_community: !!r.community_encrypted, has_auth_key: !!r.v3_auth_key_encrypted, has_priv_key: !!r.v3_priv_key_encrypted,
+    enabled: r.enabled, last_run_at: r.last_run_at, last_found: r.last_found, last_filled: r.last_filled, last_error: r.last_error,
+  };
+}
+
+/** The connection details, decrypted, for one read. */
+export interface SourceConfig {
+  address: string;
+  port: number;
+  version: 'v2c' | 'v3';
+  community?: string | null;
+  v3_user?: string | null;
+  v3_auth_protocol?: AuthProtocol | null;
+  v3_auth_key?: string | null;
+  v3_priv_protocol?: PrivProtocol | null;
+  v3_priv_key?: string | null;
+}
+
+export function configOf(r: SourceRow): SourceConfig {
+  const d = (v: string | null) => (v ? decrypt(v) : null);
+  return {
+    address: r.address, port: r.port, version: r.version,
+    community: d(r.community_encrypted),
+    v3_user: r.v3_user, v3_auth_protocol: r.v3_auth_protocol, v3_auth_key: d(r.v3_auth_key_encrypted),
+    v3_priv_protocol: r.v3_priv_protocol, v3_priv_key: d(r.v3_priv_key_encrypted),
+  };
+}
+
+/** Encrypted values for the columns. */
+export function secretColumns(c: SourceConfig): Record<string, string | null> {
+  const e = (v: string | null | undefined) => (v ? encrypt(v) : null);
+  return {
+    community_encrypted: c.version === 'v2c' ? e(c.community) : null,
+    v3_auth_key_encrypted: c.version === 'v3' ? e(c.v3_auth_key) : null,
+    v3_priv_key_encrypted: c.version === 'v3' ? e(c.v3_priv_key) : null,
+  };
+}
+
+const TIMEOUT_MS = 5_000;
+/** A read stops after this long, whatever the table's size. */
+const READ_BUDGET_MS = 60_000;
+/** ARP tables larger than this are cut off: a /16 of hosts is far past any site. */
+const MAX_ROWS = 50_000;
+
+const AUTH: Record<AuthProtocol, number> = {
+  md5: snmp.AuthProtocols.md5, sha: snmp.AuthProtocols.sha,
+  sha256: snmp.AuthProtocols.sha256, sha512: snmp.AuthProtocols.sha512,
+};
+const PRIV: Record<PrivProtocol, number> = {
+  des: snmp.PrivProtocols.des, aes: snmp.PrivProtocols.aes,
+  aes256b: snmp.PrivProtocols.aes256b, aes256r: snmp.PrivProtocols.aes256r,
+};
+
+function openSession(c: SourceConfig): snmp.Session {
+  const options = { port: c.port, retries: 1, timeout: TIMEOUT_MS, transport: (c.address.includes(':') ? 'udp6' : 'udp4') as 'udp6' | 'udp4' };
+  if (c.version === 'v2c') {
+    return snmp.createSession(c.address, c.community ?? '', { ...options, version: snmp.Version2c });
+  }
+  const level = c.v3_priv_key ? snmp.SecurityLevel.authPriv : c.v3_auth_key ? snmp.SecurityLevel.authNoPriv : snmp.SecurityLevel.noAuthNoPriv;
+  const user: snmp.User = {
+    name: c.v3_user ?? '',
+    level,
+    ...(c.v3_auth_key ? { authProtocol: AUTH[c.v3_auth_protocol ?? 'sha'], authKey: c.v3_auth_key } : {}),
+    ...(c.v3_priv_key ? { privProtocol: PRIV[c.v3_priv_protocol ?? 'aes'], privKey: c.v3_priv_key } : {}),
+  } as snmp.User;
+  return snmp.createV3Session(c.address, user, options);
+}
+
+/** Every row under `oid`; an agent without the table gives none. */
+function walk(session: snmp.Session, oid: string, rows: { oid: string; value: Buffer }[], deadline: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    session.subtree(oid, 50, (varbinds: snmp.Varbind[]) => {
+      for (const vb of varbinds) {
+        if (snmp.isVarbindError(vb)) continue;
+        rows.push({ oid: vb.oid, value: vb.value as Buffer });
+      }
+      // Returning true stops the walk.
+      return rows.length >= MAX_ROWS || Date.now() > deadline;
+    }, (err?: Error | null) => (err ? reject(err) : resolve()));
+  });
+}
+
+/** The gateway's ARP table, MAC → IPv4. Throws when it can't be read at all. */
+export async function readArp(c: SourceConfig): Promise<Map<string, string>> {
+  const session = openSession(c);
+  const rows: { oid: string; value: Buffer }[] = [];
+  const deadline = Date.now() + READ_BUDGET_MS;
+  const errors: string[] = [];
+  try {
+    for (const oid of [IP_NET_TO_PHYSICAL_PHYS, IP_NET_TO_MEDIA_PHYS]) {
+      try { await walk(session, oid, rows, deadline); } catch (e) { errors.push((e as Error).message); }
+    }
+  } finally {
+    session.close();
+  }
+  if (rows.length === 0 && errors.length) {
+    // A v2c agent drops a wrong community without a word, so silence is the usual answer to that too.
+    if (/timed out/i.test(errors[0])) {
+      throw new Error(`no answer: check the address and port, that SNMP is on and allows this manager${c.version === 'v2c' ? ', and the community' : ''}`);
+    }
+    throw new Error(errors[0]);
+  }
+  return arpMap(rows);
+}
+
+/** How many of the site's clients an ARP table would give an address (new, or changed from an earlier SNMP read). */
+export async function wouldFill(siteId: number, map: Map<string, string>): Promise<number> {
+  if (map.size === 0) return 0;
+  const row = await queryOne<{ n: string }>(
+    `SELECT COUNT(DISTINCT LOWER(c.mac_address)) AS n
+       FROM clients c JOIN devices d ON d.id = c.device_id
+       JOIN unnest($2::text[], $3::text[]) AS a(mac, ip) ON a.mac = LOWER(c.mac_address)
+      WHERE d.site_id = $1
+        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source = 'snmp' AND c.ip_address <> a.ip))`,
+    [siteId, [...map.keys()], [...map.values()]]);
+  return Number(row?.n ?? 0);
+}
+
+/** Fill the site's clients from the table; returns how many client MACs got an address. */
+export async function fillClientIps(siteId: number, map: Map<string, string>): Promise<number> {
+  if (map.size === 0) return 0;
+  const rows = await query<{ mac: string }>(
+    `UPDATE clients c SET ip_address = a.ip, ip_source = 'snmp'
+       FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, ip)
+      WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
+        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source = 'snmp' AND c.ip_address <> a.ip))
+      RETURNING LOWER(c.mac_address) AS mac`,
+    [siteId, [...map.keys()], [...map.values()]]);
+  return new Set(rows.map((r) => r.mac)).size;
+}
+
+/** Read one source and fill its site's clients; records the outcome on the source. */
+export async function runSource(r: SourceRow): Promise<{ found: number; filled: number; error?: string }> {
+  try {
+    const map = await readArp(configOf(r));
+    const filled = await fillClientIps(r.site_id, map);
+    await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
+      [r.id, map.size, filled]);
+    if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);
+    return { found: map.size, filled };
+  } catch (err) {
+    const error = (err as Error).message || 'SNMP read failed';
+    await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_error = $2 WHERE id = $1`, [r.id, error.slice(0, 300)]);
+    return { found: 0, filled: 0, error };
+  }
+}
+
+/** Every enabled source; the poller calls this every few minutes. */
+export async function runAllSources(): Promise<void> {
+  const rows = await query<SourceRow>(`SELECT * FROM client_ip_sources WHERE enabled`).catch(() => []);
+  for (const r of rows) await runSource(r);
+}
+
+/**
+ * Addresses worth offering for a site: gateways neighbour discovery reports
+ * as routers the manager doesn't manage (the firewall on the topology map).
+ */
+export async function suggestedAddresses(siteId: number): Promise<{ address: string; name: string | null }[]> {
+  return query<{ address: string; name: string | null }>(
+    `SELECT DISTINCT ON (t.neighbor_address) t.neighbor_address AS address, t.neighbor_identity AS name
+       FROM topology_links t JOIN devices d ON d.id = t.from_device_id
+      WHERE d.site_id = $1 AND t.to_device_id IS NULL AND t.neighbor_address IS NOT NULL
+        AND t.neighbor_caps ~* '(^|,)\\s*router\\s*(,|$)'
+        AND NOT EXISTS (SELECT 1 FROM client_ip_sources s WHERE s.site_id = $1 AND s.address = t.neighbor_address)
+      ORDER BY t.neighbor_address
+      LIMIT 5`, [siteId]).catch(() => []);
+}
+
+/**
+ * Online clients per site, and how many of them no sighting gives an IP
+ * address, for the hint on the Clients page. Network equipment is left out,
+ * as the Clients list leaves it out.
+ */
+export async function missingIpCounts(siteIds: number[] | null): Promise<{ site_id: number; missing: number; total: number; sources: number }[]> {
+  return query<{ site_id: number; missing: number; total: number; sources: number }>(
+    `WITH per AS (
+       SELECT d.site_id, LOWER(c.mac_address) AS mac,
+              BOOL_OR(c.ip_address IS NOT NULL AND c.ip_address <> '') AS has_ip
+         FROM clients c JOIN devices d ON d.id = c.device_id
+        WHERE c.active AND d.site_id IS NOT NULL AND NOT ${INFRA_MAC}
+          ${siteIds ? 'AND d.site_id = ANY($1::int[])' : ''}
+        GROUP BY 1, 2)
+     SELECT site_id,
+            COUNT(*) FILTER (WHERE NOT has_ip)::int AS missing,
+            COUNT(*)::int AS total,
+            (SELECT COUNT(*) FROM client_ip_sources s WHERE s.site_id = per.site_id)::int AS sources
+       FROM per GROUP BY site_id`, siteIds ? [siteIds] : []).catch(() => []);
+}

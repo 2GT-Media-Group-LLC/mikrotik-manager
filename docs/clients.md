@@ -65,6 +65,24 @@ A managed device's own address is heard by every switch around it. Its page says
 the device, and starts the path there; it used to start at a neighbour that heard it, and lead
 back to the device itself.
 
+### Client IPs from a gateway that isn't a MikroTik
+
+Where another firewall routes a site's VLANs, no MikroTik sees those clients' addresses: the
+switches and access points know their MACs only, and the list shows no IP. **Sites → Client IP
+sources** reads that gateway's ARP table over SNMP instead (v2c or v3, read-only) and fills in the
+addresses. Add the gateway's address and SNMP login; **Test** reads the table once and says how
+many clients it would fill, without changing anything. The site's routers that neighbour
+discovery reports, but that MikroTik Manager doesn't manage, are offered as addresses.
+
+Once saved, it is read every five minutes. It fills only clients that have no address, or whose
+address it filled before (so it follows a DHCP change). An address a MikroTik reports always
+wins, and replaces one from the gateway. Only clients in that site are filled. A client's page
+marks an address from the gateway **from the gateway**. The community and SNMPv3 keys are stored
+encrypted and never shown again. Site admins manage their own site's sources.
+
+When many of a site's online clients have no IP and the site has no source, the Clients page
+says where to add one (you can dismiss it for that site).
+
 !!! note "This can be switched off"
     Client tracking is the heaviest collector on most fleets. **Settings → Polling →
     Collectors** can disable it, at the cost of this page and everything fed by it. See
@@ -177,6 +195,25 @@ table is one click away if you want it.
   managed devices (a wireless backhaul in station mode, say), it asks again first, since that
   drops the device and everything reached through it until it reconnects. Each disconnect is in
   the audit log.
+- **Block this client**, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
+  unblocked, with an optional reason. MikroTik Manager writes it in two places:
+    - the router the client goes up through: a raw drop on its MAC, first in
+      `/ip firewall raw` and `/ipv6 firewall raw`, so connections that were fasttracked stop too.
+      Change Guard watches this one;
+    - every access point and CAPsMAN controller in its site: a reject first in the access list
+      (Wi-Fi package, legacy wireless or legacy CAPsMAN). The client is then disconnected, and
+      turned away when it tries to come back.
+
+  Every entry has the comment `mtm-block <mac>`. **Unblock** removes them all; a timed block is
+  lifted by MikroTik Manager when the time is up, since access lists have no expiry (so a block
+  outlasts its time while the manager is down). Blocked clients are listed at the top of the
+  Clients page. **Review changes** shows every write first.
+
+  What it can't do: stop two clients on the same switch or bridge talking to each other (that is
+  switched in hardware and never reaches a firewall), or block a wired client in a site with no
+  MikroTik router. It refuses network equipment (managed devices, routers and access points their
+  neighbours report, VRRP addresses), and on the router it refuses its default gateway or the
+  address the manager reaches it from. For operators and admins in the client's site.
 - **Wake-on-LAN** sends a magic packet from the MikroTik nearest the client, not from the
   manager, so it reaches devices the manager cannot route to.
 - **Notes** are free text kept against the MAC.

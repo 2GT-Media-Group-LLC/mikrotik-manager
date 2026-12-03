@@ -29,6 +29,7 @@ import clsx from 'clsx';
 import { formatRatePair } from '../utils/wifiRate';
 import ClientAddressLists from '../components/clients/ClientAddressLists';
 import ClientLeaseStatus from '../components/clients/ClientLeaseStatus';
+import ClientBlockCard from '../components/clients/ClientBlockCard';
 import { disconnectClient } from '../utils/disconnectClient';
 import { chartTooltip, inDeclaredOrder, pieTooltip } from '../components/common/chartTooltip';
 import { useThemeStore } from '../store/themeStore';
@@ -545,6 +546,9 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
 
         <DetailRow label="IP Address">
           <span className="font-mono">{client.ip_address || '—'}</span>
+          {client.ip_address && client.ip_source === 'snmp' && (
+            <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Read from a gateway's ARP table over SNMP (Sites, Client IP sources)">from the gateway</span>
+          )}
           {client.ip_address && <ClientLeaseStatus client={client} canWrite={canWrite} />}
           {/* Firewall address lists for this address (#145). */}
           {canWrite && client.ip_address && (
@@ -703,6 +707,9 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           </p>
         </div>
       )}
+
+      {/* Block on its router and the site's Wi-Fi, for a while or until unblocked */}
+      {canWrite && <ClientBlockCard mac={client.mac_address} name={client.custom_name || client.hostname || client.mac_address} />}
 
       {/* Limit bandwidth — creates a simple queue on the client's device targeting its IP */}
       {canWrite && client.ip_address && client.device_id && (

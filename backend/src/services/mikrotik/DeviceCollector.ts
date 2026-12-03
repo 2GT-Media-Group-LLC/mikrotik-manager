@@ -280,6 +280,7 @@ const CLIENT_UPSERT_SET = `
   ON CONFLICT (device_id, mac_address) DO UPDATE SET
     hostname=COALESCE(EXCLUDED.hostname, clients.hostname),
     ip_address=COALESCE(NULLIF(EXCLUDED.ip_address,''), clients.ip_address),
+    ip_source=CASE WHEN NULLIF(EXCLUDED.ip_address,'') IS NOT NULL THEN NULL ELSE clients.ip_source END,
     interface_name=COALESCE(EXCLUDED.interface_name, clients.interface_name),
     -- The VLAN of this sighting, not one kept from an earlier sighting on
     -- another port: a client seen by ARP on vrrp20 kept VLAN 98 from the
@@ -1987,7 +1988,10 @@ export class DeviceCollector {
       const logs = await this.client.execute(
         '/log/print', {}, [], { timeoutMs: LOG_READ_TIMEOUT_MS }
       );
-      if (!logs.length) return stored;
+      if (!logs.length) {
+        await this.markLogsRead();
+        return stored;
+      }
 
       // The highest id we hold, taken across recent rows rather than from the
       // single most recently inserted one. Those are usually the same, but when
@@ -2122,7 +2126,9 @@ export class DeviceCollector {
       // Remember how far this read got, whatever was kept (#361).
       const seen = bufferMark(logs as RawLogLine[], (raw) => this.parseLogTime(raw));
       await query(
-        `UPDATE devices SET log_watermark_id = $2, log_watermark_at = COALESCE($3, log_watermark_at) WHERE id = $1`,
+        // logs_read_at: config snapshots trust the log only once it was read
+        // after the last export (#461).
+        `UPDATE devices SET log_watermark_id = $2, log_watermark_at = COALESCE($3, log_watermark_at), logs_read_at = NOW() WHERE id = $1`,
         [this.device.id, seen.lastId || null, seen.latestTime ? seen.latestTime.toISOString() : null],
       );
 
@@ -3001,6 +3007,11 @@ export class DeviceCollector {
    * The dashboard counts this as a fresh backup: an unchanged config stores no
    * new copy, so the newest one can be weeks old and still current (#377).
    */
+  /** The log was read (#461). */
+  private async markLogsRead(): Promise<void> {
+    await query(`UPDATE devices SET logs_read_at = NOW() WHERE id = $1`, [this.device.id]).catch(() => {});
+  }
+
   private async markConfigChecked(): Promise<void> {
     await query(`UPDATE devices SET config_checked_at = NOW() WHERE id = $1`, [this.device.id])
       .catch((e: Error) => console.warn(`[${this.device.name}] couldn't record the config check: ${e.message}`));

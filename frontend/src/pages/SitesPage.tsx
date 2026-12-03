@@ -9,6 +9,7 @@ import { useSiteStore, type Site } from '../store/siteStore';
 import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
 import GroupsCard from '../components/sites/GroupsCard';
 import RomonCard from '../components/sites/RomonCard';
+import ClientIpSourcesCard from '../components/sites/ClientIpSourcesCard';
 import { geocodeAddress, NOT_ON_MAP, parseCoords, formatCoords } from '../utils/geocode';
 import { createOsmMap } from '../utils/osmMap';
 import { escapeHtml } from '../utils/escapeHtml';
@@ -403,6 +404,9 @@ export default function SitesPage() {
 
       {/* RoMON per site or group (#311) */}
       <RomonCard sites={sites} />
+
+      {/* Client IPs from a gateway that isn't a MikroTik, over SNMP */}
+      <ClientIpSourcesCard sites={sites} />
 
       {sites.length > 10 && (
         <input className="input max-w-sm" placeholder="Find a site by name, address or group" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Find a site" />

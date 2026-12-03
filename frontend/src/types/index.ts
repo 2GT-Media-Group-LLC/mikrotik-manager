@@ -290,6 +290,8 @@ export interface DeviceEvent {
 export interface Client {
   id: number;
   device_id: number;
+  /** 'snmp' when the address came from a gateway's ARP table (Client IP sources). */
+  ip_source?: string | null;
   device_name?: string;
   mac_address: string;
   custom_name?: string;

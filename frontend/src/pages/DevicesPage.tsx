@@ -9,13 +9,14 @@ import {
 import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi} from '../services/api';
 import type { Device } from '../types';
 import type { DiscoveredDevice, AdoptionCandidate} from '../services/api';
-import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
+import { useCanWrite, useIsSiteScoped, useAdminIn } from '../hooks/useCanWrite';
 import { useSocket } from '../hooks/useSocket';
 import clsx from 'clsx';
 import AddDeviceModal from '../components/devices/AddDeviceModal';
 import AdoptDeviceModal from '../components/devices/AdoptDeviceModal';
 import EditDeviceModal from '../components/devices/EditDeviceModal';
 import BulkCredentialsModal from '../components/devices/BulkCredentialsModal';
+import DevicePasswordModal from '../components/devices/DevicePasswordModal';
 import TryAllDiscoveredModal from '../components/devices/TryAllDiscoveredModal';
 import CsvImportModal from '../components/devices/CsvImportModal';
 import BulkTagBar from '../components/devices/BulkTagBar';
@@ -114,6 +115,7 @@ export default function DevicesPage() {
   const queryClient = useQueryClient();
   const deviceRefreshTimer = useRef<number | null>(null);
   const canWrite = useCanWrite();
+  const adminIn = useAdminIn();
   // Sweeping adoption leftovers visits every device, so it's for fleet-wide accounts.
   const siteScoped = useIsSiteScoped();
   const [cleanupNote, setCleanupNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -165,6 +167,7 @@ export default function DevicesPage() {
   // Row selection for bulk tagging (#161).
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkLoginOpen, setBulkLoginOpen] = useState(false);
+  const [bulkPasswordOpen, setBulkPasswordOpen] = useState(false);
   const [deviceSort, setDeviceSort] = useState<{ key: DeviceSortKey; dir: SortDir }>({ key: 'name', dir: 'asc' });
   // Physical-placement filters (#107). Both are free-form strings on the device, so
   // the options come from what is actually recorded rather than a fixed list.
@@ -559,6 +562,7 @@ export default function DevicesPage() {
               tags={allTags}
               onClear={() => setSelected(new Set())}
               onChangeLogin={() => setBulkLoginOpen(true)}
+              onChangePassword={selectedVisible.every((d) => adminIn(d.site_id)) ? () => setBulkPasswordOpen(true) : undefined}
             />
           )}
           <div className="overflow-x-auto">
@@ -1062,6 +1066,9 @@ export default function DevicesPage() {
         />
       )}
 
+      {bulkPasswordOpen && (
+        <DevicePasswordModal devices={selectedVisible} onClose={() => setBulkPasswordOpen(false)} />
+      )}
       {bulkLoginOpen && (
         <BulkCredentialsModal devices={selectedVisible} onClose={() => setBulkLoginOpen(false)} />
       )}

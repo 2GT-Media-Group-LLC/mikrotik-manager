@@ -2210,6 +2210,58 @@ CREATE TABLE IF NOT EXISTS ipsec_tunnels (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Config snapshots only after a logged change (#461): when the device's log
+-- was last read, and the newest stored log line when the last export began.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS logs_read_at TIMESTAMPTZ;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS config_log_mark BIGINT;
+
+-- Changing the manager's own device password: the new one, kept while the
+-- change is in flight so a restart can still log in.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS api_password_pending_encrypted TEXT;
+
+-- Blocked clients: one active block per MAC, where it was written, and when
+-- it ends (NULL: until unblocked). The devices carry the entries, commented
+-- "mtm-block <mac>"; this is what the manager lifts and lists.
+CREATE TABLE IF NOT EXISTS client_blocks (
+  id SERIAL PRIMARY KEY,
+  mac VARCHAR(17) NOT NULL,
+  site_id INTEGER,
+  until TIMESTAMPTZ,
+  reason TEXT,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lifted_at TIMESTAMPTZ,
+  lifted_by TEXT,
+  devices JSONB NOT NULL DEFAULT '[]'::jsonb
+);
+CREATE UNIQUE INDEX IF NOT EXISTS client_blocks_active_mac ON client_blocks (mac) WHERE lifted_at IS NULL;
+
+-- Client IPs from a gateway that isn't a MikroTik: its ARP table over SNMP,
+-- per site. Secrets encrypted; the last run's counts for the settings card.
+CREATE TABLE IF NOT EXISTS client_ip_sources (
+  id SERIAL PRIMARY KEY,
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  name TEXT,
+  address TEXT NOT NULL,
+  port INTEGER NOT NULL DEFAULT 161,
+  version VARCHAR(4) NOT NULL CHECK (version IN ('v2c', 'v3')),
+  community_encrypted TEXT,
+  v3_user TEXT,
+  v3_auth_protocol VARCHAR(8),
+  v3_auth_key_encrypted TEXT,
+  v3_priv_protocol VARCHAR(8),
+  v3_priv_key_encrypted TEXT,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  last_run_at TIMESTAMPTZ,
+  last_found INTEGER,
+  last_filled INTEGER,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Where a client's address came from, when not from a MikroTik: 'snmp' may be
+-- replaced by the next SNMP read; a MikroTik's own reading clears it.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ip_source VARCHAR(16);
 `;
 
 const DEFAULT_SETTINGS = [
@@ -2245,6 +2297,8 @@ const DEFAULT_SETTINGS = [
   { key: 'config_snapshot_enabled', value: true },
   { key: 'config_snapshot_interval_min', value: 60 },
   { key: 'config_snapshot_retention', value: 30 },
+  // Export only after the device logs a change, and at least daily (#461).
+  { key: 'config_snapshot_on_change', value: true },
   { key: 'netflow_enabled', value: false },
   { key: 'netflow_collector_address', value: '' },
   { key: 'netflow_collector_port', value: 2055 },

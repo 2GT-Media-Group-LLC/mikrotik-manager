@@ -113,6 +113,23 @@ changed in weeks can have an old newest backup that's still current. The dashboa
 check (hourly by default) keeps finding it unchanged. The warning shows when a device has no
 backup at all, or when neither a backup nor a successful check happened in the last 7 days.
 
+### Only after a logged change
+
+The check is an export, and an export logs in over SSH, so it shows in the device's log
+every interval. RouterOS logs every configuration change (`address added by admin`,
+`filter rule changed by api:...`), and MikroTik Manager already reads that log. With
+**Settings → General → Configuration Snapshots → Only after a logged change** on (the
+default, #461), each interval exports only when:
+
+- the device's log shows a change since the last export, or
+- the log hasn't been read since then (log polling off, or the device unreachable), or
+- the last export is a day old, for changes the log didn't keep (a reboot, a full buffer).
+
+Turn it off to export every interval as before, and turn it off if you've taken the `info`
+topic out of the device's logging (`/system logging`): without those lines no change is seen,
+and only the daily export would catch one. **Capture snapshot** in Config History always
+exports.
+
 ## Reading and comparing
 
 Click any row to read the backup in place. Select exactly two and choose **Compare**
