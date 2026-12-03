@@ -3,6 +3,25 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.9
+
+- **Back To Home.** **Network Services → Back To Home** turns on MikroTik's own remote-access
+  VPN on every device that can run it (ARM, ARM64 or TILE, RouterOS 7.12 or later) and manages
+  its users, with each user's client config and QR for the roles that may see device secrets.
+  Turning it off revokes every user, and the page says so first. WireGuard and Back To Home pages
+  filter devices by status. From [@Lithiuhm](https://github.com/Lithiuhm) ([#554](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/554)).
+- **SSO: when the identity provider moves.** After its address changes, Settings → SSO / OIDC
+  lists the accounts still on the old one and moves them, each keeping its role and sites. A
+  sign-in from a provider that moved says so instead of failing in general or making a second
+  account. From [@hawkinslabdev](https://github.com/hawkinslabdev) ([#559](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/559)).
+- **DHCP leases.** **IPv4 Leases** has **All**, **Static** and **Dynamic** at the top, remembered
+  in your browser, and the IPv6 bindings follow it. A client's page shows its lease next to its
+  address, with **Make static** for a dynamic one. From [@hawkinslabdev](https://github.com/hawkinslabdev) ([#555](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/555)).
+- **Shorter `.env.example` and compose file.** Grouped into required and optional settings, a
+  line or two each, with the details in the docs. The configuration they make is the same as
+  before. From [@hawkinslabdev](https://github.com/hawkinslabdev) ([#557](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/557)).
+- The RouterOS 6 configuration fix: the same as 1.1.8 below.
+
 ## 1.2.0-beta.8
 
 - **Site-to-site IPsec.** **Tunnels & PPP** sets up an IKEv2 tunnel between two sites' networks:
@@ -204,6 +223,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.8
+
+- **No more false "Configuration changed" on RouterOS 6.** RouterOS stamps the time on every
+  export, and only the RouterOS 7 format was ignored, so every snapshot of a RouterOS 6 device
+  (or an early 7) looked changed and raised an alert. Both formats are ignored now, and the
+  last snapshot stored before updating is cleaned too, so there's no last false alert. From
+  [@kamils777](https://github.com/kamils777) ([#558](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/558)).
 
 ## 1.1.7
 
