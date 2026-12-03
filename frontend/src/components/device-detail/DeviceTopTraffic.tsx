@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Users, AppWindow } from 'lucide-react';
+import { Users, Network } from 'lucide-react';
 import { trafficApi, type TrafficTopClient } from '../../services/api';
 import { formatBytes } from '../../utils/formatBytes';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
@@ -28,7 +28,7 @@ function Row({ name, bytes, max, title, to }: { name: string; bytes: number; max
 }
 
 /**
- * Top Clients and Top Apps on a device page (#524), from NetFlow: what is
+ * Top Clients and Top Protocols on a device page (#524), from NetFlow: what is
  * driving the traffic, at a glance. A router shows its site's traffic; a
  * switch or AP the traffic of the clients connected to it. Hidden when there
  * is none (NetFlow off, or no clients of this device in the period).
@@ -76,7 +76,7 @@ export default function DeviceTopTraffic({ deviceId }: { deviceId: number }) {
           </ul>
         </div>
         <div>
-          <div className="flex items-center gap-1.5 mb-2 text-xs font-medium text-gray-500 dark:text-slate-400"><AppWindow className="w-3.5 h-3.5" />Top apps</div>
+          <div className="flex items-center gap-1.5 mb-2 text-xs font-medium text-gray-500 dark:text-slate-400"><Network className="w-3.5 h-3.5" />Top protocols</div>
           <ul className="space-y-2">
             {data.apps.map((a) => <Row key={a.app} name={a.app} bytes={a.bytes} max={topApp} />)}
           </ul>

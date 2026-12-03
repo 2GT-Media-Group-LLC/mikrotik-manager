@@ -229,7 +229,7 @@ export default function TrafficAnalyticsPage() {
   const [clientQuery, setClientQuery] = useState('');
   const [topLimit, setTopLimit] = useState(10);
   // Top Talkers shows five rows and scrolls for the rest, so it stays the
-  // height of Traffic by Application beside it.
+  // height of Traffic by Protocol beside it.
   const [talkerListRef, talkerListPx] = useRowsHeight(5, 64, 1);
   const navigate = useNavigate();
 
@@ -534,10 +534,10 @@ export default function TrafficAnalyticsPage() {
             <div className="card overflow-hidden flex flex-col lg:col-start-2 lg:row-start-1 lg:[contain:size]">
               <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
                 <Activity className="w-4 h-4 text-indigo-500" />
-                <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">Traffic by Application</h2>
+                <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">Traffic by Protocol</h2>
               </div>
               {apps.length === 0
-                ? <div className="p-6 flex-1 flex items-center justify-center text-sm text-gray-400 dark:text-slate-500">No application data recorded.</div>
+                ? <div className="p-6 flex-1 flex items-center justify-center text-sm text-gray-400 dark:text-slate-500">No protocol data recorded.</div>
                 : (
                   <div className="p-5 flex-1 min-h-0 overflow-y-auto flex flex-col sm:flex-row sm:items-center gap-5">
                     {/* Donut — grows to fill the available space */}

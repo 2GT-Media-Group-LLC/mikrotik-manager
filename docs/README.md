@@ -10,7 +10,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Devices](devices.md) | The device list, the tabs on a device, ports and VLANs, and the per-device tools |
 | [Clients](clients.md) | Where client data comes from, identification, history, and per-port clients |
 | [Topology](topology.md) | How links are discovered, spanning-tree resolution, client devices, your own nodes and hand-drawn links |
-| [Traffic analytics](traffic.md) | The NetFlow collector, top talkers, application breakdown, retention |
+| [Traffic analytics](traffic.md) | The NetFlow collector, top talkers, protocol breakdown, retention |
 | [Firewall logs](firewall-events.md) | Structured RouterOS firewall events and per-rule monitoring |
 | [Sessions](sessions.md) | One row per connection from NetFlow: client, server, NAT, bytes each way, how it ended |
 | [Wireless](wireless.md) | Radios and SSIDs, RF health, signal bands, rogue APs, guest WiFi |

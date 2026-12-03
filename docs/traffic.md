@@ -1,6 +1,6 @@
 # Traffic analytics
 
-Per-client and per-application traffic, from a NetFlow collector built into the platform.
+Per-client and per-protocol traffic, from a NetFlow collector built into the platform.
 
 ## The collector
 
@@ -55,7 +55,7 @@ within 10 seconds of each other stay unidentified.
 | View | Answers |
 |---|---|
 | **Top Talkers** | Which clients are using the most, over 1h → 30d |
-| **Application breakdown** | HTTPS, QUIC, DNS, SSH, email, WireGuard and others, by port and protocol; click one to see who's using it |
+| **Protocol breakdown** | HTTPS, QUIC, DNS, SSH, email, WireGuard and others, by port and protocol; click one to see who's using it |
 | **Per-client history** | What one client has been doing over time |
 | **Time series** | Throughput across the selected range |
 
@@ -76,16 +76,16 @@ internet, such as the router's VPN and tunnel packets, isn't counted at all, sin
 client's. Before 1.1.4 and 1.2.0-beta.4 it was counted here when the router's WAN address was
 private, so a VPN user's traffic was counted twice (Discussion #486).
 
-Clicking an application in **Traffic by Application**, on the chart or its list, opens the
+Clicking a protocol in **Traffic by Protocol**, on the chart or its list, opens the
 clients behind it over the same range: each one's download, upload and share of that
-application's traffic, busiest first, up to 50 (from [@azizfayziev](https://github.com/azizfayziev)'s
+protocol's traffic, busiest first, up to 50 (from [@azizfayziev](https://github.com/azizfayziev)'s
 #366). Selecting a client opens its page. The chart's folded **Other** slice is several
-applications together, so it doesn't open a list; the applications in it do, from the list.
+protocols together, so it doesn't open a list; the protocols in it do, from the list.
 
 ### On a device's page
 
 A device's **Overview** tab shows **Top traffic**: its five busiest clients and five busiest
-applications over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
+protocols over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
 records traffic by client and site, not by the router that exported it, so:
 
 - a **router** shows its site's traffic;
@@ -99,8 +99,8 @@ such as with NetFlow off or no clients on the device.
 
 To look into a spike, drag across it on the **Network Traffic** or **Inbound Packets** chart
 (from [@ronchan44](https://github.com/ronchan44)'s #463). The whole page then covers just that
-window: the totals, both charts, Top Talkers, Traffic by Application and the clients behind an
-application, Top Destinations and the names looked up. A bar at the top shows the window, and
+window: the totals, both charts, Top Talkers, Traffic by Protocol and the clients behind a
+protocol, Top Destinations and the names looked up. A bar at the top shows the window, and
 **Back to** returns to the range you were on. Picking another range does the same.
 
 The charts redraw in finer steps for the window, down to a minute, so you can drag again to
@@ -113,10 +113,10 @@ which hours when the window doesn't start and end on the hour.
 
 ### Where traffic goes
 
-Each application's card has a second tab, **Where it goes**: the remote addresses that carried
+Each protocol's card has a second tab, **Where it goes**: the remote addresses that carried
 it, busiest first (#366). Under Top Talkers, **Top Destinations** does the same for all of
 the site's traffic; click one to see which clients used it. On a client's row, **Where to** lists
-that client's destinations for the application, and a client's page has **Where it goes** under
+that client's destinations for the protocol, and a client's page has **Where it goes** under
 its traffic.
 
 Each address is named by the organisation that owns it (Google, Telegram, Cloudflare...), with
@@ -127,7 +127,7 @@ Mode** turns that off. An organisation is who owns the address, not always the s
 such as Cloudflare or Akamai carries many sites. The name the client actually looked up comes from
 the sources under [Names for addresses](#names-for-addresses).
 
-To keep it small, each client keeps its busiest 20 addresses per application in each minute,
+To keep it small, each client keeps its busiest 20 addresses per protocol in each minute,
 counted by the hour; the rest are added together and shown as a total under the list. Only
 traffic between a client and an address outside the network is counted.
 
@@ -144,7 +144,7 @@ sharing the load each see their own part of the lookups, and the counts add up. 
 the address and login first. MikroTik Manager then reads each query log every minute and keeps
 how often each client looked up each name, per hour, and how many of those were blocked.
 
-Then the **DNS** application has a **Names looked up** tab, each client's row under it shows
+Then the **DNS** protocol has a **Names looked up** tab, each client's row under it shows
 that client's lookups, and a client's page has **Names looked up**.
 
 The servers see clients by address, so lookups are matched to clients through the addresses
@@ -192,12 +192,12 @@ multi-site install it appears in the all-sites view only. On a single-site insta
 selection that includes every device, nothing is filtered and all of it shows (0.24.48;
 0.24.47 hid it, and its site filter also made long ranges slow enough to time out).
 
-Application classification is by port and protocol. It identifies what a flow *looks* like, not
+Protocol classification is by port and protocol (MikroTik Manager has no deep packet inspection; RouterOS offers none). It identifies what a flow *looks* like, not
 what it is: anything on 443 reads as HTTPS whether or not it is a browser.
 
 Ports the built-in list doesn't know count as **Other TCP** or **Other UDP**. The port names
 added under **Settings → Firewall Logs** ([Port names](firewall-events.md#application-and-row-colours))
-name those too: add `udp 1198 OpenVPN` and a VPN on that port becomes an application of its own,
+name those too: add `udp 1198 OpenVPN` and a VPN on that port becomes a protocol of its own,
 in the chart, its clients and Where it goes, and its sessions read the right way round. A saved
 name never renames a port the built-in list already names (443 stays HTTPS), so the categories
 and their history don't change. New flows take a change within a minute; traffic already
@@ -214,7 +214,7 @@ Four settings, under **Settings → General → Data Retention**:
 |---|---|---|
 | `netflow_retention_days` | 30 | Per-client time series (one-minute detail) |
 | `netflow_daily_retention_days` | 365 | Daily per-client rollups |
-| `retention_destinations_days` | 7 | Where traffic goes: per client, application and remote address, by hour |
+| `retention_destinations_days` | 7 | Where traffic goes: per client, protocol and remote address, by hour |
 | `retention_dns_days` | 7 | Lookup counts and answers from AdGuard Home and Pi-hole, and names from routers' DNS caches |
 
 Flow records are the bulky ones; the daily rollups are small and are what the longer ranges are

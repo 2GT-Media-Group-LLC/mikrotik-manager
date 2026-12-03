@@ -910,7 +910,7 @@ export default function SettingsPage() {
                 { key: 'netflow_retention_days', label: 'Traffic detail retention', desc: 'Auto-delete per-client NetFlow time-series data older than this many days' },
                 { key: 'netflow_daily_retention_days', label: 'Traffic daily rollup retention', desc: 'Auto-delete per-client daily traffic totals older than this many days' },
                 { key: 'retention_sessions_days', label: 'Session log retention', desc: 'Auto-delete NetFlow sessions that ended more than this many days ago' },
-                { key: 'retention_destinations_days', label: 'Traffic destinations retention', desc: 'Auto-delete where-it-goes traffic (per client, application and remote address, by hour) older than this many days' },
+                { key: 'retention_destinations_days', label: 'Traffic destinations retention', desc: 'Auto-delete where-it-goes traffic (per client, protocol and remote address, by hour) older than this many days' },
                 { key: 'retention_dns_days', label: 'DNS lookup retention', desc: 'Auto-delete lookup counts and answers read from AdGuard Home older than this many days' },
               ].map(({ key, label, desc }) => (
                 <div key={key} className="flex items-center justify-between gap-4">
