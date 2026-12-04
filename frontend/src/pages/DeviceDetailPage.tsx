@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, RefreshCw, Activity, Cpu, MemoryStick, Clock, ExternalLink, TerminalSquare, ShieldCheck, Copy, Check, GitBranch, KeySquare } from 'lucide-react';
+  ArrowLeft, RefreshCw, Activity, Cpu, MemoryStick, Clock, ExternalLink, TerminalSquare, ShieldCheck, Copy, Check, GitBranch, KeySquare, LifeBuoy } from 'lucide-react';
 import { hostPort, winboxAddress } from '../utils/deviceAddress';
 import { devicesApi, metricsApi } from '../services/api';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
@@ -339,6 +339,13 @@ export default function DeviceDetailPage() {
               <KeySquare className="w-4 h-4" />
               <span className="hidden sm:inline">Password</span>
             </button>
+          )}
+          {canTerminal && !device.ssh_only && (
+            <Link to={`/support-files?device=${device.id}`} className="btn-secondary flex items-center gap-2 text-sm"
+              title="Make a support file (supout.rif) on this device and read it here (#483)">
+              <LifeBuoy className="w-4 h-4" />
+              <span className="hidden sm:inline">Support file</span>
+            </Link>
           )}
           {canWrite && (
             <button

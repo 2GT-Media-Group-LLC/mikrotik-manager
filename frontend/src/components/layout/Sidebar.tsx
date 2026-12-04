@@ -8,7 +8,7 @@ import {
   Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
   Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
   LayoutGrid, TerminalSquare, KeyRound, UserCheck,
-  Route, Cable, Link2, HardDriveDownload, Home,
+  Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
@@ -65,6 +65,7 @@ const operationsItems = [
   { to: '/templates', icon: FileText,        label: 'Templates' },
   { to: '/backups',   icon: HardDrive,       label: 'Backups' },
   { to: '/credentials', icon: KeyRound,      label: 'Credentials' },
+  { to: '/support-files', icon: LifeBuoy,    label: 'Support Files' },
   // Fleet admins only (#200).
   { to: '/certificates', icon: ShieldCheck,  label: 'Certificates', fleetAdmin: true },
 ];

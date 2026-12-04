@@ -855,6 +855,21 @@ export interface QuickFirewallPlan {
   bf_defaults?: string[];
 }
 
+/** Support files (#483): make one on a device, follow it, collect it. */
+export interface SupportFileJob {
+  status: 'none' | 'running' | 'ready' | 'failed';
+  step?: string;
+  started_at?: string;
+  finished_at?: string;
+  bytes?: number;
+  error?: string;
+}
+export const supportFilesApi = {
+  start: (deviceId: number) => api.post<SupportFileJob>(`/support-files/devices/${deviceId}`),
+  status: (deviceId: number) => api.get<SupportFileJob>(`/support-files/devices/${deviceId}`),
+  file: (deviceId: number) => api.get<Blob>(`/support-files/devices/${deviceId}/file`, { responseType: 'blob' }),
+};
+
 export const devicesApi = {
   /** Settings this device overrides (#261); null in a PUT clears one. */
   getPollSettings: (id: number) => api.get<PollSettings>(`/devices/${id}/poll-settings`),

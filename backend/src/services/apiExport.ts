@@ -41,14 +41,16 @@ export function apiExportSupported(version: string | null | undefined): boolean 
  * size (the export can grow) and leaves at least 1 MiB, or 5 % of the disk if
  * that's more, free for RouterOS itself.
  */
-export function spaceProblem(freeBytes: number, totalBytes: number, estimateBytes: number): string | null {
+export function spaceProblem(freeBytes: number, totalBytes: number, estimateBytes: number,
+  opts: { factor?: number; what?: string } = {}): string | null {
   if (!Number.isFinite(freeBytes) || freeBytes <= 0) return 'the device did not report its free storage';
+  const factor = opts.factor ?? 2;
   const reserve = Math.max(MiB, Number.isFinite(totalBytes) ? totalBytes * 0.05 : 0);
-  const need = estimateBytes * 2 + reserve;
+  const need = estimateBytes * factor + reserve;
   if (freeBytes >= need) return null;
   const kib = (n: number) => `${Math.round(n / 1024)} KiB`;
-  return `only ${kib(freeBytes)} of storage is free, and exporting over the API needs ${kib(need)} `
-    + `(twice the expected ${kib(estimateBytes)}, plus ${kib(reserve)} kept free)`;
+  return `only ${kib(freeBytes)} of storage is free, and ${opts.what ?? 'exporting over the API'} needs ${kib(need)} `
+    + `(${factor === 2 ? 'twice ' : ''}the expected ${kib(estimateBytes)}, plus ${kib(reserve)} kept free)`;
 }
 
 /**

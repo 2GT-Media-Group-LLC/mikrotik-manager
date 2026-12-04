@@ -78,6 +78,7 @@ nav:
       - Firmware rollouts: firmware.md
       - Backups: backups.md
       - Backing up MikroTik Manager: platform-backup.md
+      - Support files: support-files.md
       - Device certificates: certificates.md
       - Anonymous usage statistics: telemetry.md
   - Devices:

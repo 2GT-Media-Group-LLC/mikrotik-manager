@@ -45,6 +45,7 @@ import NetworkServicesDiscoveryPage from './pages/NetworkServicesDiscoveryPage';
 import TrafficAnalyticsPage from './pages/TrafficAnalyticsPage';
 import SecurityPage from './pages/SecurityPage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
+import SupportFilesPage from './pages/SupportFilesPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -101,6 +102,7 @@ export default function App() {
           <Route path="firmware/history" element={<FirmwareHistoryPage />} />
           <Route path="firmware/mirror" element={<FirmwareMirrorPage />} />
           <Route path="credentials" element={<CredentialsPage />} />
+          <Route path="support-files" element={<SupportFilesPage />} />
           <Route path="certificates" element={<CertificatesPage />} />
           <Route path="commands" element={<CommandsPage />} />
           <Route path="templates" element={<TemplatesPage />} />
