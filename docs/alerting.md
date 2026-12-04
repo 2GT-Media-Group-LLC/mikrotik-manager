@@ -65,6 +65,35 @@ had gone.
 Devices marked as [expected to go offline](devices.md#devices-that-go-offline-on-purpose)
 only send an offline alert once they have been gone longer than their limit.
 
+#### Devices behind one that's down
+
+When a site's core router, a switch, or the far end of a tunnel goes down, every device
+behind it stops answering too. Those don't alert one by one: **Device offline** alerts for the
+device that went down and says how many devices are behind it.
+
+MikroTik Manager knows what's behind what from the [topology](topology.md): each device's
+way up, the managed device it reaches the manager through. It remembers the last way up seen
+while the device was online, since a device's links are cleared when it goes offline.
+
+When a device goes offline:
+
+- **Something above it is offline, or missing polls:** no alert of its own. It comes back
+  quietly with the device above it.
+- **Everything above it looks fine:** the device just above it is polled at once, and the next
+  missed poll decides. So a device that is down on its own still alerts, one poll later.
+- **Still down after the device above it came back:** it alerts then.
+
+Two devices that each see the other as their way up (two core switches below a firewall the
+manager doesn't manage, say) are peers, not parents: neither keeps the other quiet.
+
+### Right after the manager starts
+
+For the first 3 minutes after MikroTik Manager starts, missed polls aren't counted. Tunnels and
+routes on the manager's host often come up a little after it does, and every device behind them
+used to go offline and come back, with an alert for each. A device that is still down after
+that goes offline as usual. Each device keeps its last status across a restart until a poll
+says otherwise.
+
 ### The manager's own sessions
 
 Each poll signs in to the device, and backups, bulk commands and the terminal open SSH

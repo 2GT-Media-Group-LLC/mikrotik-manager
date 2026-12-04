@@ -2052,6 +2052,9 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS reboot_expected_until TIMESTAMPTZ;
 -- 'device', 'site' (one alert for the site), or 'deferred' (down on purpose,
 -- not alerted unless it stays down after the reason has passed).
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS offline_alert VARCHAR(10);
+-- Alert dependencies (D507): the managed device this one reaches the manager
+-- through, kept from when it was last online.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS upstream_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL;
 -- Where clients' traffic goes (#366 step 2): per hour, client and application,
 -- the remote addresses that carried the most (top 20 a minute; the rest summed
 -- under remote ''). site_id 0 is traffic with no site. Organisation names are

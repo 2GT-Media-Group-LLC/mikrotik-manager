@@ -44,9 +44,10 @@ import { certExpiryState, needsAttention, describeCert } from '../utils/certExpi
 import { offlineAction, recoveryAlert, describeDuration } from '../utils/intermittent';
 import {
   failedPollsBeforeOffline, shouldMarkOffline, siteOutageMessage, SAME_MISS_SEC,
-  recoveryKind, siteRecoveryMessage, type OfflineAlert,
+  recoveryKind, siteRecoveryMessage, inStartupGrace, type OfflineAlert,
 } from '../utils/pollFailures';
 import { plannedOutages, siteGoingQuiet } from './offlineAlerts';
+import { upstreamChain, dependencyVerdict, devicesBehind, behindMessage, refreshUpstreams } from './alertDependencies';
 import { runHealthCheck } from './healthCheck';
 import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedulerGate';
 import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
@@ -237,6 +238,7 @@ export class PollerService {
   }
 
   async start(): Promise<void> {
+    this.startedAt = Date.now();
     const disabled = describeDisabled(resolveModules(await this.getAppSettings()));
     if (disabled) console.log(`[Poller] Collectors disabled by settings: ${disabled}`);
     // Worker containers (#301): POLLER_ROLE decides what runs here.
@@ -256,6 +258,10 @@ export class PollerService {
   private liftingBlocks = false;
   /** A run of runAllSources is in progress. */
   private readingIpSources = false;
+  /** A run of refreshUpstreams is in progress. */
+  private refreshingUpstreams = false;
+  /** When start() ran: missed polls just after aren't counted (D507). */
+  private startedAt: number | null = null;
   private relay: ReturnType<typeof createRedisConnection> | null = null;
 
   /**
@@ -814,6 +820,16 @@ export class PollerService {
         runAllSources()
           .catch((e) => console.error('[Poller] Client IP sources error:', e))
           .finally(() => { this.readingIpSources = false; });
+      }
+
+      // Each online device's way up, for alert dependencies (D507).
+      const upstreamKey = 'task:upstream_refresh';
+      if (!this.refreshingUpstreams && now - await this.getTimestamp(upstreamKey) > 295_000) {
+        await this.setTimestamp(upstreamKey, now, 600_000);
+        this.refreshingUpstreams = true;
+        refreshUpstreams()
+          .catch((e) => console.error('[Poller] Upstream refresh error:', e))
+          .finally(() => { this.refreshingUpstreams = false; });
       }
 
       // Timed client blocks that have run out: the devices can't lift them themselves.
@@ -2008,6 +2024,13 @@ export class PollerService {
     if (!device || device.force_add_pending || device.status === 'disabled') return;
     const prevStatus = device.status;
 
+    // Just started: tunnels and routes on the manager's host may not be up yet,
+    // so a miss now says nothing about the device (D507). Not counted.
+    if (prevStatus === 'online' && this.startedAt != null && inStartupGrace((Date.now() - this.startedAt) / 1000)) {
+      console.log(`[Poller] ${device.name} missed a poll while the manager is starting; not counted: ${message}`);
+      return;
+    }
+
     // Count the failure, then decide. An online device stays online until
     // offline_after_failed_polls polls in a row have failed: one failure is
     // too often the manager or the path, not the device (utils/pollFailures).
@@ -2101,8 +2124,36 @@ export class PollerService {
           }).catch(() => {});
           return;
         }
-        await setAlert('device');
-        alertService.dispatch('device_offline', `${name} is offline: ${message}`, { deviceId, deviceName: device?.name }).catch(() => {});
+        // Behind a device that's down (D507): that one's alert covers it.
+        const verdict = dependencyVerdict(await upstreamChain(deviceId));
+        if (verdict.kind === 'behind') {
+          await setAlert('behind');
+          console.log(`[Poller] ${behindMessage(name, verdict.via)}`);
+          return;
+        }
+        if (verdict.kind === 'check') {
+          // The device above looks fine, but may not have been polled since.
+          // Ask it now; this device's next missed poll decides.
+          await setAlert('checking');
+          this.scheduleDeviceSync(verdict.nearest.id, 'fast').catch(() => {});
+          console.log(`[Poller] ${name} is offline; checking ${verdict.nearest.name} above it before alerting`);
+          return;
+        }
+        await this.alertDeviceOffline(deviceId, device, name, message);
+        return;
+      }
+      // Was waiting on the device above it, or was behind one that was down.
+      if (d?.offline_alert === 'checking' || d?.offline_alert === 'behind') {
+        const verdict = dependencyVerdict(await upstreamChain(deviceId));
+        if (verdict.kind === 'behind') {
+          if (d.offline_alert === 'checking') {
+            await setAlert('behind');
+            console.log(`[Poller] ${behindMessage(name, verdict.via)}`);
+          }
+          return;
+        }
+        await this.alertDeviceOffline(deviceId, device, name, d.offline_alert === 'behind'
+          ? `${message} (the device it's behind is answering again)` : message);
         return;
       }
       // Still down once the reboot, rollout or maintenance window is over.
@@ -2142,6 +2193,16 @@ export class PollerService {
         }).catch(() => {});
       await query(`UPDATE devices SET intermittent_alerted_at = NOW() WHERE id = $1`, [deviceId]).catch(() => {});
     }
+  }
+
+  /** A device's own offline alert, saying how many devices are behind it (D507). */
+  private async alertDeviceOffline(deviceId: number, device: DeviceRow | null, name: string, message: string): Promise<void> {
+    await query(`UPDATE devices SET offline_alert = 'device' WHERE id = $1`, [deviceId]).catch(() => {});
+    const behind = await devicesBehind(deviceId);
+    const tail = behind > 0
+      ? ` ${behind} device${behind === 1 ? ' is' : 's are'} behind it and won't be alerted separately.` : '';
+    alertService.dispatch('device_offline', `${name} is offline: ${message}.${tail}`.replace(/\.\./g, '.'),
+      { deviceId, deviceName: device?.name }).catch(() => {});
   }
 
   private async flagMirrorUpdates(): Promise<void> {

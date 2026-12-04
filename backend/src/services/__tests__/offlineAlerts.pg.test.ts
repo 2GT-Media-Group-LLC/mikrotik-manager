@@ -127,4 +127,45 @@ suite('offline alerts and client writes against Postgres (#442)', () => {
       expect(await alerts.siteGoingQuiet(site.id)).toBeNull();
     });
   });
+
+  // Alert dependencies (D507): the chain above a device, and what's behind one.
+  describe('upstream chain', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const deps = () => require('../alertDependencies') as typeof import('../alertDependencies');
+    const up = (child: number, parent: number | null) =>
+      db.query(`UPDATE devices SET upstream_device_id = $2 WHERE id = $1`, [child, parent]);
+
+    it('follows the way up, nearest first, and counts what is behind', async () => {
+      const core = await addDevice('core', null);
+      const sw = await addDevice('sw', null);
+      const ap1 = await addDevice('ap1', null);
+      const ap2 = await addDevice('ap2', null);
+      await up(sw, core); await up(ap1, sw); await up(ap2, sw);
+      expect((await deps().upstreamChain(ap1)).map((u) => u.name)).toEqual(['sw', 'core']);
+      expect(await deps().upstreamChain(core)).toEqual([]);
+      expect(await deps().devicesBehind(core)).toBe(3);
+      expect(await deps().devicesBehind(sw)).toBe(2);
+      expect(await deps().devicesBehind(ap1)).toBe(0);
+
+      // Core down: everything below is behind it.
+      await db.query(`UPDATE devices SET status = 'offline' WHERE id = $1`, [core]);
+      expect(deps().dependencyVerdict(await deps().upstreamChain(ap1))).toMatchObject({ kind: 'behind', via: { name: 'core' } });
+      // Core fine, switch missing polls: behind the switch.
+      await db.query(`UPDATE devices SET status = 'online' WHERE id = $1`, [core]);
+      await fail(sw);
+      expect(deps().dependencyVerdict(await deps().upstreamChain(ap1))).toMatchObject({ kind: 'behind', via: { name: 'sw' } });
+      // All fine: check the one just above first.
+      await db.query(`UPDATE devices SET poll_failures = 0, last_poll_failure_at = NULL WHERE id = $1`, [sw]);
+      expect(deps().dependencyVerdict(await deps().upstreamChain(ap1))).toMatchObject({ kind: 'check', nearest: { name: 'sw' } });
+      expect(deps().dependencyVerdict(await deps().upstreamChain(core))).toEqual({ kind: 'alone' });
+    });
+
+    it('two devices that each name the other as their way up are peers, not parents', async () => {
+      const a = await addDevice('loop-a', null);
+      const b = await addDevice('loop-b', null);
+      await up(a, b); await up(b, a);
+      expect(await deps().upstreamChain(a)).toEqual([]);
+      expect(await deps().devicesBehind(a)).toBe(0);
+    });
+  });
 });

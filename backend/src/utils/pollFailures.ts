@@ -33,6 +33,17 @@ export function shouldMarkOffline(prevStatus: string | null | undefined, failure
   return failures >= needed;
 }
 
+/**
+ * Missed polls right after the manager starts aren't counted (D507): tunnels
+ * and routes on the manager's host often come up a little after it does, and
+ * every device behind them looked like it went down and came back.
+ */
+export const STARTUP_GRACE_SEC = 180;
+
+export function inStartupGrace(uptimeSec: number): boolean {
+  return uptimeSec < STARTUP_GRACE_SEC;
+}
+
 /** How recent a failure counts towards a site going quiet at once. */
 export const SITE_OUTAGE_WINDOW_SEC = 120;
 const SITE_OUTAGE_MIN_DEVICES = 3;
@@ -56,7 +67,11 @@ export function siteOutageMessage(siteName: string | null, failing: number, tota
 }
 
 /** How a device's going offline was announced (devices.offline_alert). */
-export type OfflineAlert = 'device' | 'site' | 'deferred';
+/**
+ * 'behind': offline behind a device that's down, not alerted on its own (D507);
+ * 'checking': waiting one poll to see whether the device above it is down.
+ */
+export type OfflineAlert = 'device' | 'site' | 'deferred' | 'behind' | 'checking';
 
 /**
  * The recovery to announce, matching how the outage was announced: none for
@@ -65,7 +80,7 @@ export type OfflineAlert = 'device' | 'site' | 'deferred';
  * offline before this existed have no record and recover as they always did.
  */
 export function recoveryKind(offlineAlert: string | null | undefined): 'device' | 'site' | 'none' {
-  if (offlineAlert === 'deferred') return 'none';
+  if (offlineAlert === 'deferred' || offlineAlert === 'behind' || offlineAlert === 'checking') return 'none';
   if (offlineAlert === 'site') return 'site';
   return 'device';
 }
