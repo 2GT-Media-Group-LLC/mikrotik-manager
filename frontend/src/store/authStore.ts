@@ -9,7 +9,7 @@ interface AuthState {
   isAuthenticated: boolean;
   setAuth: (token: string, user: User) => void;
   /** Update role and site access from GET /auth/me, without a new sign-in. */
-  applyAccess: (me: { role?: string; siteRoles?: Record<string, string> | null }) => void;
+  applyAccess: (me: { role?: string; siteRoles?: Record<string, string> | null; topologyOnly?: boolean }) => void;
   logout: () => void;
 }
 
@@ -51,7 +51,7 @@ export const useAuthStore = create<AuthState>()(
         // null: fleet-wide. An object, even empty, limits the account (#306).
         const siteRoles = me.siteRoles ? me.siteRoles as Record<string, UserRole> : undefined;
         reconcileSiteSelection(siteRoles);
-        return { user: normalize({ ...state.user, role: (me.role ?? state.user.role) as UserRole, siteRoles }) };
+        return { user: normalize({ ...state.user, role: (me.role ?? state.user.role) as UserRole, siteRoles, topologyOnly: !!me.topologyOnly }) };
       }),
       logout: () => set({ token: null, user: null, isAuthenticated: false }),
     }),

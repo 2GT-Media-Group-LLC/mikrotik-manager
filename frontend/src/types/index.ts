@@ -15,6 +15,10 @@ export interface User {
    * highest site role capped at operator, so fleet-admin controls stay hidden.
    */
   siteRoles?: Record<string, UserRole>;
+  /** This session's account sees only the topology map (D85). */
+  topologyOnly?: boolean;
+  /** In Settings → Users: the account is a topology viewer (D85). */
+  topology_only?: boolean;
 }
 
 export interface IpAddress {

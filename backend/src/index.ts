@@ -208,6 +208,8 @@ io.use((socket, next) => {
     if (!user) return next(new Error('Invalid or expired token'));
     // A session that must change the default password gets nothing else.
     if (user.mustChangePassword) return next(new Error('Change the default password first'));
+    // Live updates carry device details a topology viewer doesn't see (D85); its map refreshes on a timer.
+    if (user.topologyOnly) return next(new Error('Not for topology viewers'));
     socket.data.user = user;
     socket.data.token = token;
     next();

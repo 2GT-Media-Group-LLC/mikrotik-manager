@@ -25,6 +25,8 @@ interface SessionAccount {
   role: string;
   sessionVersion: number;
   mustChangePassword: boolean;
+  /** Topology viewer (D85): the map and nothing else, read-only. */
+  topologyOnly: boolean;
   /** Per-site roles (P1-7); null for a fleet-wide account. */
   siteRoles: Record<number, string> | null;
 }
@@ -43,12 +45,13 @@ function withTimeout<T>(p: Promise<T>): Promise<T> {
 async function loadAccount(userId: number): Promise<SessionAccount | null> {
   const hit = cache.get(userId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.account;
-  const row = await queryOne<{ username: string; role: string; session_version: number; must_change_password: boolean }>(
-    `SELECT username, role, session_version, must_change_password FROM users WHERE id = $1`, [userId]);
+  const row = await queryOne<{ username: string; role: string; session_version: number; must_change_password: boolean; topology_only: boolean }>(
+    `SELECT username, role, session_version, must_change_password, topology_only FROM users WHERE id = $1`, [userId]);
   // Site roles, and those reached through groups (#306).
   const siteRoles = row ? await loadSiteRoles(userId) : null;
   const account = row
-    ? { username: row.username, role: row.role, sessionVersion: row.session_version ?? 0, mustChangePassword: !!row.must_change_password, siteRoles }
+    ? { username: row.username, role: row.role, sessionVersion: row.session_version ?? 0, mustChangePassword: !!row.must_change_password,
+        topologyOnly: !!row.topology_only, siteRoles }
     : null;
   cache.set(userId, { at: Date.now(), account });
   return account;
@@ -112,5 +115,13 @@ export async function validateSession(payload: AuthPayload): Promise<AuthPayload
   else delete current.mustChangePassword;
   if (account.siteRoles) current.siteRoles = account.siteRoles;
   else delete current.siteRoles;
+  // A topology viewer is a viewer everywhere, whatever role is stored (D85).
+  if (account.topologyOnly) {
+    current.topologyOnly = true;
+    current.role = 'viewer';
+    if (current.siteRoles) current.siteRoles = Object.fromEntries(Object.keys(current.siteRoles).map((id) => [id, 'viewer']));
+  } else {
+    delete current.topologyOnly;
+  }
   return current;
 }

@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { Handle, Position } from '@xyflow/react';
 import {
@@ -160,16 +161,20 @@ function Handles({ connectable }: { connectable: boolean }) {
 
 // ─── Node components ──────────────────────────────────────────────────────────
 
+/** A topology viewer's map (D85): nothing opens, so no "Double-click to open". */
+export const ViewOnlyContext = createContext(false);
+
 function DeviceNode({ data }: { data: Record<string, unknown> }) {
   const device = data as unknown as TopologyDevice & {
     isRootBridge: boolean; connectMode: boolean; orphan: boolean; stpNote: string | null; gateway?: boolean; compact?: boolean;
   };
+  const viewOnly = useContext(ViewOnlyContext);
   if (device.compact) {
     const controller = device.wifi_role === 'controller' || device.wifi_role === 'controller_cap';
     const title = [
       device.name, device.ip_address, device.model, device.ros_version ? `RouterOS ${device.ros_version}` : null,
       device.isRootBridge ? 'Spanning-tree root bridge' : null, device.stpNote,
-      device.orphan ? 'No known connections' : null, 'Double-click to open',
+      device.orphan ? 'No known connections' : null, viewOnly ? null : 'Double-click to open',
     ].filter(Boolean).join('\n');
     return (
       <div className={clsx(device.orphan && 'opacity-60')}>
@@ -242,18 +247,20 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
 function ManualNode({ data }: { data: Record<string, unknown> }) {
   const node = data as unknown as TopologyNode & { connectMode: boolean; orphan: boolean; compact?: boolean };
   const { Icon, label } = kindInfo(node.kind);
+  const viewOnly = useContext(ViewOnlyContext);
+  const hint = viewOnly ? null : 'Added by hand. Click to edit';
   if (node.compact) {
-    const title = [node.name, node.address, label, 'Added by hand. Click to edit', node.orphan ? 'Not connected yet' : null].filter(Boolean).join('\n');
+    const title = [node.name, node.address, label, hint, node.orphan ? 'Not connected yet' : null].filter(Boolean).join('\n');
     return (
-      <div className={clsx('cursor-pointer', node.orphan && 'opacity-70')}>
+      <div className={clsx(!viewOnly && 'cursor-pointer', node.orphan && 'opacity-70')}>
         <Handles connectable={!!node.connectMode} />
         <Tile Icon={Icon} name={node.name} sub={node.address || null} title={title} look="manual" />
       </div>
     );
   }
   return (
-    <div className={clsx('px-3 py-2 w-[200px] text-xs rounded-lg bg-white dark:bg-slate-800 shadow-sm select-none cursor-pointer', node.orphan && 'opacity-70')}
-      style={{ border: '1.5px dashed #8b5cf6' }} title="Added by hand. Click to edit">
+    <div className={clsx('px-3 py-2 w-[200px] text-xs rounded-lg bg-white dark:bg-slate-800 shadow-sm select-none', !viewOnly && 'cursor-pointer', node.orphan && 'opacity-70')}
+      style={{ border: '1.5px dashed #8b5cf6' }} title={hint ?? undefined}>
       <Handles connectable={!!node.connectMode} />
       <div className="flex items-start gap-1.5 mb-1">
         <Icon className="w-3.5 h-3.5 mt-px text-violet-500 flex-shrink-0" />

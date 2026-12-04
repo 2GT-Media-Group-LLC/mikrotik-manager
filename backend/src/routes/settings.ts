@@ -180,7 +180,7 @@ async function saveGroupRoles(userId: number, roles: GroupRoleInput[]): Promise<
   forgetSessionAccount(userId);
 }
 
-const USER_COLUMNS = `u.id, u.username, u.email, u.role, u.auth_provider, u.created_at,
+const USER_COLUMNS = `u.id, u.username, u.email, u.role, u.topology_only, u.auth_provider, u.created_at,
   COALESCE(
     (SELECT json_agg(json_build_object('site_id', usr.site_id, 'site_name', s.name, 'role', usr.role) ORDER BY s.name)
        FROM user_site_roles usr JOIN sites s ON s.id = usr.site_id WHERE usr.user_id = u.id),
@@ -197,7 +197,11 @@ router.get('/users', requireSettingsRead, async (_req, res) => {
 
 // POST /api/settings/users
 router.post('/users', requireAdmin, async (req, res) => {
-  const { username, password, role = 'viewer' } = req.body;
+  const { username, password } = req.body;
+  // 'topology' (D85) is a viewer that sees only the topology map.
+  const asked = String(req.body.role ?? 'viewer');
+  const topologyOnly = asked === 'topology';
+  const role = topologyOnly ? 'viewer' : asked;
   if (!username || !password) {
     return res.status(400).json({ error: 'username and password required' });
   }
@@ -207,7 +211,7 @@ router.post('/users', requireAdmin, async (req, res) => {
   }
   const validRoles = ['admin', 'operator', 'viewer'];
   if (!validRoles.includes(role)) {
-    return res.status(400).json({ error: 'Invalid role. Must be admin, operator, or viewer' });
+    return res.status(400).json({ error: 'Invalid role. Must be admin, operator, viewer or topology' });
   }
 
   const siteRoles = await parseSiteRoles(req.body.site_roles);
@@ -220,8 +224,8 @@ router.post('/users', requireAdmin, async (req, res) => {
 
   const hash = await bcrypt.hash(password, 12);
   const rows = await query<{ id: number }>(
-    `INSERT INTO users (username, password_hash, role) VALUES ($1,$2,$3) RETURNING id`,
-    [username, hash, role]
+    `INSERT INTO users (username, password_hash, role, topology_only) VALUES ($1,$2,$3,$4) RETURNING id`,
+    [username, hash, role, topologyOnly]
   );
   if (siteRoles.value && siteRoles.value.length > 0) await saveSiteRoles(rows[0].id, siteRoles.value);
   if (groupRoles.value && groupRoles.value.length > 0) await saveGroupRoles(rows[0].id, groupRoles.value);
@@ -232,10 +236,14 @@ router.post('/users', requireAdmin, async (req, res) => {
 // PUT /api/settings/users/:id - update role and/or reset password
 router.put('/users/:id', requireAdmin, async (req, res) => {
   const userId = parseInt(req.params.id);
-  const { role, password } = req.body;
+  const { password } = req.body;
+  // 'topology' (D85): a viewer that sees only the topology map. Any other role clears it.
+  const asked: string | undefined = req.body.role ? String(req.body.role) : undefined;
+  const topologyOnly = asked === undefined ? undefined : asked === 'topology';
+  const role = topologyOnly ? 'viewer' : asked;
 
-  const existing = await queryOne<{ id: number; role: string }>(
-    `SELECT id, role FROM users WHERE id = $1`,
+  const existing = await queryOne<{ id: number; role: string; topology_only: boolean }>(
+    `SELECT id, role, topology_only FROM users WHERE id = $1`,
     [userId]
   );
   if (!existing) return res.status(404).json({ error: 'User not found' });
@@ -267,7 +275,7 @@ router.put('/users/:id', requireAdmin, async (req, res) => {
     pwHash = await bcrypt.hash(password, 12);
   }
   if (role) {
-    await query(`UPDATE users SET role = $1 WHERE id = $2`, [role, userId]);
+    await query(`UPDATE users SET role = $1, topology_only = $3 WHERE id = $2`, [role, userId, !!topologyOnly]);
   }
   if (pwHash) {
     await query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [pwHash, userId]);
@@ -275,7 +283,7 @@ router.put('/users/:id', requireAdmin, async (req, res) => {
   // A new role or a reset password ends the account's existing sessions, so a
   // demoted or compromised account loses access now rather than within 24
   // hours (outside review P2-1). Changing your own ends yours too.
-  if (pwHash || (role && role !== existing.role)) {
+  if (pwHash || (role && (role !== existing.role || !!topologyOnly !== !!existing.topology_only))) {
     await endAllSessions(userId);
   }
 

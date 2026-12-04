@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuthStore } from './store/authStore';
 import AppLayout from './components/layout/AppLayout';
+import TopologyOnlyLayout from './components/layout/TopologyOnlyLayout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import SitesPage from './pages/SitesPage';
@@ -53,6 +54,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** A topology viewer (D85) gets the map alone; everyone else the full app. */
+function Shell() {
+  const topologyOnly = useAuthStore((s) => !!s.user?.topologyOnly);
+  return topologyOnly ? <TopologyOnlyLayout /> : <AppLayout />;
+}
+
 /**
  * Remount a detail page when its route parameter changes (outside review U2).
  * React Router reuses the component when only the id changes, so a form or a
@@ -75,7 +82,7 @@ export default function App() {
           path="/"
           element={
             <ProtectedRoute>
-              <AppLayout />
+              <Shell />
             </ProtectedRoute>
           }
         >

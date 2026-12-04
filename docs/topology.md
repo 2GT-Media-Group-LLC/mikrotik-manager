@@ -348,6 +348,22 @@ Devices with no known connections are grouped separately with a prompt to link t
 usually means one of three things: discovery is disabled on it, it is connected through
 equipment the platform does not manage, or it genuinely has no neighbours.
 
+## Topology viewer accounts
+
+For a wall screen in a network operations room, or to show customers their network, give an
+account the **Topology viewer** role (**Settings → Users**). After signing in it sees the
+topology map and nothing else: no sidebar or search, only the site to map, the theme and
+**Log out**. Any other address it opens shows the map.
+
+- It's read-only: nothing on the map can be moved, drawn, hidden or edited.
+- Cards show each device's name and status only. Clicking or double-clicking opens nothing,
+  and links have no menu. Clients can't be shown.
+- The server enforces it, not just the interface: the account can read the map, the names of
+  its sites, and its own account, and every other request is refused. The map it receives
+  carries no addresses, MAC addresses, models, versions or notes.
+- The map refreshes every 30 seconds by itself; it gets no live updates.
+- Limit it to particular sites with **Site access**, like any account, and it maps only those.
+
 ## API
 
 | Method | Path | Purpose |

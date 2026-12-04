@@ -30,12 +30,34 @@ export interface AuthPayload {
    * set, `role` is the role that applies to this request (see applySiteAccess).
    */
   siteRoles?: Record<number, string>;
+  /** Topology viewer (D85): only TOPOLOGY_ONLY_ROUTES; loaded from the account, never the token. */
+  topologyOnly?: boolean;
 }
 
 /** All a must-change-password session may call. */
 const PASSWORD_CHANGE_PATHS = new Set([
   '/api/auth/me', '/api/auth/password', '/api/auth/logout', '/api/auth/security-status',
 ]);
+
+/**
+ * All a topology viewer (D85) may call: the map, the names of its sites, the
+ * settings every account reads (maps, time format), and its own account.
+ * Anything else is refused here, so a typed URL gets no further than a click.
+ */
+const TOPOLOGY_ONLY_ROUTES: Array<[string, RegExp]> = [
+  ['GET', /^\/api\/topology$/],
+  ['GET', /^\/api\/sites$/],
+  ['GET', /^\/api\/site-groups$/],
+  ['GET', /^\/api\/settings$/],
+  ['GET', /^\/api\/auth\/(me|security-status)$/],
+  ['POST', /^\/api\/auth\/logout$/],
+  ['PUT', /^\/api\/auth\/password$/],
+];
+
+export function topologyOnlyAllows(method: string, path: string): boolean {
+  const m = method === 'HEAD' ? 'GET' : method;
+  return TOPOLOGY_ONLY_ROUTES.some(([verb, re]) => verb === m && re.test(path));
+}
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -177,6 +199,10 @@ export function requireAuth<P = ParamsDictionary>(req: Request<P>, res: Response
           res.status(403).json({ error: 'Change the default password before continuing.', code: 'password_change_required' });
           return;
         }
+      }
+      if (user.topologyOnly && !topologyOnlyAllows(req.method, (req.originalUrl || req.url || '').split('?')[0])) {
+        res.status(403).json({ error: 'This account can only view the network map.', code: 'topology_only' });
+        return;
       }
       if (!applySiteAccess(req, res, user)) return;
       req.user = user;

@@ -30,7 +30,8 @@ import { spreadCurveEnds, type Rect, type Side } from '../utils/topologyGeometry
 import { downloadTopology, exportFileName, type ExportFormat } from '../utils/topologyExport';
 import { portLabel, PORT_LABELS, type PortLabels } from '../utils/portLabel';
 import { placeNew, makeRoom, estimatedSize } from '../utils/topologyPlace';
-import { nodeTypes, statusColor } from '../components/topology/nodes';
+import { nodeTypes, statusColor, ViewOnlyContext } from '../components/topology/nodes';
+import { useAuthStore } from '../store/authStore';
 import TopoEdge, { CurveEndsContext, type TopoEdgeData } from '../components/topology/TopoEdge';
 import EdgeMenu from '../components/topology/EdgeMenu';
 import NodeEditor from '../components/topology/NodeEditor';
@@ -102,10 +103,13 @@ export default function TopologyPage() {
   const navigate = useNavigate();
   // Discover, links, nodes and the arrangement need write access on the server (U10).
   const canWrite = useCanWrite();
+  // A topology viewer (D85): the map, names and status, nothing to open or change.
+  const viewOnly = useAuthStore((s) => !!s.user?.topologyOnly);
   const [connectMode, setConnectMode] = useState(false);
-  const [showClients, setShowClients] = useState(() => {
+  const [showClientsChosen, setShowClients] = useState(() => {
     try { return localStorage.getItem(SHOW_CLIENTS_KEY) === '1'; } catch { return false; }
   });
+  const showClients = showClientsChosen && !viewOnly;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Open client chips into one chip per VLAN first (#296), remembered in this browser.
   const [byVlan, setByVlan] = useState(() => { try { return localStorage.getItem(BY_VLAN_KEY) === '1'; } catch { return false; } });
@@ -191,6 +195,8 @@ export default function TopologyPage() {
     queryKey: ['topology', showClients, siteOverride],
     queryFn: () => topologyApi.get(showClients, siteOverride).then((r) => r.data),
     enabled: sitesFetched && !pickSite && (!focus || !!focusDevice || focusMissing),
+    // A wall screen has no live updates (D85): refresh status on a timer.
+    refetchInterval: viewOnly ? 30_000 : false,
   });
   const invalidate = useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['topology'] }); }, [queryClient]);
 
@@ -418,12 +424,13 @@ export default function TopologyPage() {
 
   // Clicking a link opens its menu: where it attaches, and removing a hand-drawn one.
   const onEdgeClick = useCallback((ev: React.MouseEvent, edge: Edge) => {
+    if (viewOnly) return;
     setMenu({ x: ev.clientX, y: ev.clientY, edgeId: edge.id });
-  }, []);
+  }, [viewOnly]);
   const menuEdge = menu ? graph?.edges.find((e) => e.id === menu.edgeId) : undefined;
 
   const onNodeClick = useCallback((_: unknown, n: Node) => {
-    if (connectMode) return;
+    if (connectMode || viewOnly) return;
     if (n.type === 'clientGroup') {
       const dev = String((n.data as { deviceId: string }).deviceId);
       setExpanded((s) => { const next = new Set(s); if (next.has(dev)) next.delete(dev); else next.add(dev); return next; });
@@ -435,12 +442,13 @@ export default function TopologyPage() {
       const node = (data?.nodes || []).find((x) => `node-${x.id}` === n.id);
       if (node) setEditing(node);
     }
-  }, [connectMode, navigate, canWrite, data, setEditingNeighbour]);
+  }, [connectMode, viewOnly, navigate, canWrite, data, setEditingNeighbour]);
 
   // Double-click opens a device's page; a single click is for arranging.
   const onNodeDoubleClick = useCallback((_: unknown, n: Node) => {
+    if (viewOnly) return;
     if (n.type === 'device') navigate(`/devices/${n.id}`);
-  }, [navigate]);
+  }, [navigate, viewOnly]);
 
   const exportMap = async (format: ExportFormat) => {
     setExportOpen(false);
@@ -518,7 +526,7 @@ export default function TopologyPage() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white">Network Topology</h1>
         <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
-          <button
+          {!viewOnly && <button
             onClick={toggleClients}
             className={clsx('flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors',
               showClients ? 'bg-sky-600 text-white border-sky-700 hover:bg-sky-500'
@@ -526,7 +534,7 @@ export default function TopologyPage() {
             title="Show client devices under the switch port or access point they connect through"
           >
             <Users className="w-4 h-4" />{showClients ? 'Hide clients' : 'Show clients'}
-          </button>
+          </button>}
           {showClients && (
             <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-300" title="Open a device's clients into one group per VLAN first">
               <input type="checkbox" checked={byVlan} onChange={toggleByVlan} /> By VLAN
@@ -631,7 +639,7 @@ export default function TopologyPage() {
         </div>
       )}
 
-      {graph && graph.orphanCount > 0 && !connectMode && !focus && (
+      {graph && graph.orphanCount > 0 && !connectMode && !focus && !viewOnly && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 text-sm text-orange-700 dark:text-orange-300">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           {graph.orphanCount} device{graph.orphanCount !== 1 ? 's have' : ' has'} no discovered connections.
@@ -659,6 +667,7 @@ export default function TopologyPage() {
             <div className="text-sm text-red-600 dark:text-red-400 flex items-center gap-2"><AlertCircle className="w-4 h-4" />{exportError}</div>
           )}
           <div ref={mapRef} className="card overflow-hidden" style={{ height: 'max(520px, calc(100vh - 260px))' }}>
+            <ViewOnlyContext.Provider value={viewOnly}>
             <CurveEndsContext.Provider value={curveSlots}>
               <ReactFlow
                 nodes={shownNodes}
@@ -669,6 +678,7 @@ export default function TopologyPage() {
                 connectionMode={ConnectionMode.Loose}
                 onEdgeClick={onEdgeClick}
                 onNodeDragStop={onNodeDragStop}
+                nodesDraggable={!viewOnly}
                 onPaneClick={() => setMenu(null)}
                 onNodeClick={onNodeClick}
                 onNodeDoubleClick={onNodeDoubleClick}
@@ -703,6 +713,7 @@ export default function TopologyPage() {
                 <Background variant={BackgroundVariant.Dots} color="#94a3b8" gap={20} />
               </ReactFlow>
             </CurveEndsContext.Provider>
+            </ViewOnlyContext.Provider>
           </div>
 
           {/* Legend */}
@@ -729,27 +740,27 @@ export default function TopologyPage() {
               <div className="flex items-center gap-1.5"><Monitor className="w-3.5 h-3.5 text-slate-500" /><span>Computers that send LLDP (click to show each)</span></div>
             )}
             {showClients && <div className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-sky-500" /><span>Clients (click to show each)</span></div>}
-            <span className="ml-auto text-gray-400">Drag cards to arrange the map (saved for everyone) · click a link to choose where it attaches · hover a device to light up its links</span>
+            {!viewOnly && <span className="ml-auto text-gray-400">Drag cards to arrange the map (saved for everyone) · click a link to choose where it attaches · hover a device to light up its links</span>}
           </div>
         </>
       )}
 
       {/* The spanning trees among the bridges in view, with priorities to set */}
-      {data && (
+      {data && !viewOnly && (
         <SpanningTreeCard devices={(data.devices as TopologyDevice[]) || []} bridges={(data.bridges as BridgeInfo[]) || []}
           domains={data.stpDomains ?? []} canWrite={canWrite} onChanged={invalidate} />
       )}
 
       {/* Links drawn by hand, removable from here as well as on the map */}
-      {(data?.hiddenLinks?.length ?? 0) > 0 && (
+      {!viewOnly && (data?.hiddenLinks?.length ?? 0) > 0 && (
         <HiddenLinksTable links={data!.hiddenLinks!} canWrite={canWrite} onShow={(key) => showMutate(key)} />
       )}
-      {(data?.handLinks?.length ?? 0) > 0 && (
+      {!viewOnly && (data?.handLinks?.length ?? 0) > 0 && (
         <HandLinksTable links={data!.handLinks} graph={graph} canWrite={canWrite} onRemove={(id) => { if (window.confirm('Remove this hand-drawn link?')) deleteMutate(id); }} />
       )}
 
       {/* Discovered links table */}
-      {discovered.length > 0 && (
+      {!viewOnly && discovered.length > 0 && (
         <div className="card overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700">
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Discovered Links ({discovered.length})</h3>

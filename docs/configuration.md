@@ -303,6 +303,8 @@ These are edited in the Settings UI and take effect without a restart:
   1.1. Secrets stay masked.
 - **Viewers**, and any account limited to particular sites, see only their own account:
   time format and password.
+- **Topology viewers** see only the topology map, not Settings
+  ([Topology viewer accounts](topology.md#topology-viewer-accounts)).
 
 ## Network exposure
 

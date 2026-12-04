@@ -1178,6 +1178,8 @@ UPDATE device_configs SET contains_secrets = TRUE WHERE contains_secrets IS NULL
 -- Forced password change (P1-3): the seeded admin/admin must be changed at
 -- first login before anything else works.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+-- Topology viewer (D85): sees the topology map and nothing else, read-only.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS topology_only BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- NULL inherits the fleet default; an explicit value belongs to this account across browsers.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS time_format VARCHAR(10);

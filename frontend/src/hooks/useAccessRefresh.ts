@@ -17,7 +17,7 @@ export function useAccessRefresh(): void {
       authApi.me()
         .then((r) => {
           if (cancelled) return;
-          const me = (r.data as { user?: { role?: string; siteRoles?: Record<string, string> } }).user ?? {};
+          const me = (r.data as { user?: { role?: string; siteRoles?: Record<string, string>; topologyOnly?: boolean } }).user ?? {};
           // Also drops a site selection the account can no longer use.
           useAuthStore.getState().applyAccess(me);
         })

@@ -1,4 +1,5 @@
 import { loadBondMembers } from '../services/topology/bondMembers';
+import { topologyForViewer } from '../utils/topologyViewer';
 import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
 import { CLIENT_SIGHTINGS, INFRA_MAC } from '../utils/clientPorts';
@@ -215,7 +216,7 @@ router.get('/', async (req, res) => {
 
   // Client devices, attached where they really connect (#147). Only when asked:
   // a large site has thousands.
-  const clients = req.query.clients === '1' ? await topologyClients(siteId) : undefined;
+  const clients = req.query.clients === '1' && !req.user?.topologyOnly ? await topologyClients(siteId) : undefined;
 
   // Spanning tree gives a directed, loop-free view that neighbour discovery
   // cannot: which neighbour on an ambiguous port is actually upstream, how deep
@@ -271,7 +272,7 @@ router.get('/', async (req, res) => {
     overrides = Object.fromEntries(Object.entries(neighbourOverrides).filter(([k]) => ext.has(k)));
   }
 
-  res.json({
+  const body = {
     devices,
     bridges,
     upstreams,
@@ -287,7 +288,9 @@ router.get('/', async (req, res) => {
     neighbourOverrides: overrides,
     hiddenLinks: hidden.map((r) => ({ key: r.edge_key, label: r.label, hiddenAt: r.hidden_at, hiddenBy: r.hidden_by_name })),
     ...(clients ? { clients } : {}),
-  });
+  };
+  // A topology viewer (D85) gets the map's shape, names and status only.
+  res.json(req.user?.topologyOnly ? topologyForViewer(body) : body);
 });
 
 interface TopoNodeRow { id: number; site_id: number | null; name: string; kind: string; address: string | null; notes: string | null }

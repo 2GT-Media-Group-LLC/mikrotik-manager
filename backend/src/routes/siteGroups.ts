@@ -7,6 +7,7 @@
  * account limited to particular sites sees the groups its sites are in, with
  * only those sites listed.
  */
+import { siteGroupsForViewer } from '../utils/topologyViewer';
 import { guardIdParams } from '../utils/siteAccess';
 import { Router, Request, Response } from 'express';
 import { query, queryOne, transaction } from '../config/database';
@@ -59,13 +60,14 @@ router.get('/', async (req, res) => {
        LEFT JOIN devices d ON d.site_id = s.id
       GROUP BY g.id
       ORDER BY LOWER(g.name)`, own ? [own] : []);
-  res.json(rows
+  const out = rows
     // A limited account sees only groups holding one of its sites.
     .filter((g) => !own || (g.site_ids?.length ?? 0) > 0)
     .map((g) => ({
       id: g.id, name: g.name, notes: g.notes, site_ids: g.site_ids ?? [],
       device_count: parseInt(g.device_count, 10), online_count: parseInt(g.online_count, 10),
-    })));
+    }));
+  res.json(req.user?.topologyOnly ? siteGroupsForViewer(out) : out);
 });
 
 // POST /api/site-groups { name, notes?, site_ids? }

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { sitesForViewer } from '../utils/topologyViewer';
 import { devicesDenied, strictIdList, guardIdParams } from '../utils/siteAccess';
 import { cleanOverrides, validateOverrides, resolveEffective } from '../utils/pollOverrides';
 import { globalSettings } from '../services/pollSettings';
@@ -150,11 +151,13 @@ router.get('/', async (req, res) => {
      ORDER BY s.is_default DESC, LOWER(s.name) ASC`,
     own ? [own] : []
   );
-  res.json(sites.map((s) => ({
+  const out = sites.map((s) => ({
     ...s,
     device_count: parseInt(s.device_count, 10),
     online_count: parseInt((s as unknown as { online_count: string }).online_count, 10),
-  })));
+  }));
+  // A topology viewer (D85): names for choosing a map, nothing else.
+  res.json(req.user?.topologyOnly ? sitesForViewer(out) : out);
 });
 
 // POST /api/sites — create

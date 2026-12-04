@@ -40,14 +40,19 @@ import AcmeAttemptStatus from '../components/settings/AcmeAttemptStatus';
 import { useIsSiteScoped } from '../hooks/useCanWrite';
 import SiteAccessDialog, { type UserSiteRole, type UserGroupRole } from '../components/settings/SiteAccessDialog';
 
-const ROLE_META: Record<UserRole, { label: string; color: string; desc: string }> = {
+/** The roles offered for an account: the three, plus a viewer that sees only the topology map (D85). */
+type RoleChoice = UserRole | 'topology';
+const roleChoiceOf = (u: User): RoleChoice => ((u as User & { topology_only?: boolean }).topology_only ? 'topology' : u.role);
+
+const ROLE_META: Record<RoleChoice, { label: string; color: string; desc: string }> = {
   admin:    { label: 'Admin',    color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',    desc: 'Full access including user management' },
   operator: { label: 'Operator', color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400', desc: 'Manage devices and configs, no user admin' },
   viewer:   { label: 'Viewer',   color: 'bg-gray-100 text-gray-600 dark:bg-slate-700 dark:text-slate-300',   desc: 'Read-only access' },
+  topology: { label: 'Topology viewer', color: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300', desc: 'The topology map only: names and status, read-only' },
 };
 
 function RoleBadge({ role }: { role: string }) {
-  const meta = ROLE_META[role as UserRole] ?? ROLE_META.viewer;
+  const meta = ROLE_META[role as RoleChoice] ?? ROLE_META.viewer;
   return (
     <span className={clsx('text-xs font-medium px-2 py-0.5 rounded-full', meta.color)}>
       {meta.label}
@@ -58,8 +63,8 @@ function RoleBadge({ role }: { role: string }) {
 interface EditUserState {
   id: number;
   username: string;
-  currentRole: UserRole;
-  role: UserRole;
+  currentRole: RoleChoice;
+  role: RoleChoice;
   password: string;
   confirmPassword: string;
 }
@@ -182,7 +187,7 @@ export default function SettingsPage() {
     enabled: settingsReader,
   });
 
-  const [newUser, setNewUser] = useState({ username: '', password: '', role: 'viewer' as UserRole });
+  const [newUser, setNewUser] = useState({ username: '', password: '', role: 'viewer' as RoleChoice });
   const [userError, setUserError] = useState('');
   const [userSuccess, setUserSuccess] = useState('');
   const [editUser, setEditUser] = useState<EditUserState | null>(null);
@@ -1200,7 +1205,7 @@ export default function SettingsPage() {
               Role Permissions
             </h3>
             <div className="grid grid-cols-3 gap-3">
-              {(Object.entries(ROLE_META) as [UserRole, typeof ROLE_META[UserRole]][]).map(([role, meta]) => (
+              {(Object.entries(ROLE_META) as [RoleChoice, typeof ROLE_META[RoleChoice]][]).map(([role, meta]) => (
                 <div key={role} className="flex items-start gap-2">
                   <RoleBadge role={role} />
                   <span className="text-xs text-gray-500 dark:text-slate-400">{meta.desc}</span>
@@ -1245,7 +1250,8 @@ export default function SettingsPage() {
                     </td>
                     <td className="px-4 py-2.5">
                       {/* A site-limited account's roles are per site; its own role column doesn't apply (P1-7). */}
-                      {isLimited(u) ? <span className="text-xs text-gray-500 dark:text-slate-400">per site</span> : <RoleBadge role={u.role} />}
+                      {roleChoiceOf(u) === 'topology' ? <RoleBadge role="topology" />
+                        : isLimited(u) ? <span className="text-xs text-gray-500 dark:text-slate-400">per site</span> : <RoleBadge role={u.role} />}
                     </td>
                     <td className="px-4 py-2.5 text-xs text-gray-600 dark:text-slate-300">
                       {isLimited(u)
@@ -1264,8 +1270,8 @@ export default function SettingsPage() {
                               setEditUser({
                                 id: u.id,
                                 username: u.username,
-                                currentRole: u.role,
-                                role: u.role,
+                                currentRole: roleChoiceOf(u),
+                                role: roleChoiceOf(u),
                                 password: '',
                                 confirmPassword: '',
                               });
@@ -1323,8 +1329,9 @@ export default function SettingsPage() {
                   <select
                     className="input"
                     value={newUser.role}
-                    onChange={(e) => setNewUser((f) => ({ ...f, role: e.target.value as UserRole }))}
+                    onChange={(e) => setNewUser((f) => ({ ...f, role: e.target.value as RoleChoice }))}
                   >
+                    <option value="topology">Topology viewer (map only)</option>
                     <option value="viewer">Viewer (read-only)</option>
                     <option value="operator">Operator</option>
                     <option value="admin">Admin (full access)</option>
@@ -1890,9 +1897,10 @@ export default function SettingsPage() {
                 <select
                   className="input"
                   value={editUser.role}
-                  onChange={(e) => setEditUser((s) => s && ({ ...s, role: e.target.value as UserRole }))}
+                  onChange={(e) => setEditUser((s) => s && ({ ...s, role: e.target.value as RoleChoice }))}
                   disabled={editUser.id === user?.id}
                 >
+                  <option value="topology">Topology viewer (map only)</option>
                   <option value="viewer">Viewer (read-only)</option>
                   <option value="operator">Operator</option>
                   <option value="admin">Admin (full access)</option>
