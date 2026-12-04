@@ -14,6 +14,14 @@ describe('internetAllowed', () => {
       expect(internetAllowed({ k: v }, 'k')).toBe(true);
     }
   });
+  it('keeps anonymous usage statistics off unless explicitly turned on', () => {
+    expect(internetAllowed({}, 'telemetry_enabled')).toBe(false);
+    for (const v of [false, null, 'true', 1, 'yes']) {
+      expect(internetAllowed({ telemetry_enabled: v }, 'telemetry_enabled')).toBe(false);
+    }
+    expect(internetAllowed({ telemetry_enabled: true }, 'telemetry_enabled')).toBe(true);
+    expect(DARK_SITE_FEATURES.find((f) => f.key === 'telemetry_enabled')?.optIn).toBe(true);
+  });
 });
 
 describe('DARK_SITE_FEATURES', () => {

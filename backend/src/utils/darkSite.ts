@@ -7,8 +7,9 @@
  * the code for every request the platform starts by itself turned up two more
  * nobody had reported.
  *
- * Everything defaults to on. A new install behaves exactly as before; an
- * operator who needs a site to stay dark turns off what they need to.
+ * Everything defaults to on, except anonymous usage statistics (opt-in). A
+ * new install behaves exactly as before; an operator who needs a site to stay
+ * dark turns off what they need to.
  *
  * Deliberately *not* here: alert channels (Telegram, ntfy, Slack, webhooks).
  * Those only send because someone configured a destination, so leaving them
@@ -23,6 +24,12 @@ export interface DarkSiteFeature {
   destination: string;
   /** What stops working when it is off. */
   cost: string;
+  /**
+   * Off unless turned on (anonymous usage statistics). Everything else is on
+   * unless turned off. Enable all leaves these alone: they're only ever a
+   * deliberate choice.
+   */
+  optIn?: boolean;
 }
 
 export const DARK_SITE_FEATURES: DarkSiteFeature[] = [
@@ -69,6 +76,13 @@ export const DARK_SITE_FEATURES: DarkSiteFeature[] = [
     cost: 'The Security page no longer lists known vulnerabilities (CVEs) for the RouterOS versions in the fleet.',
   },
   {
+    key: 'telemetry_enabled',
+    label: 'Anonymous usage statistics',
+    destination: 'mtm-telemetry.2guystek.tv',
+    cost: 'Off: nothing is sent. Turned on, a daily report of the version and the device, site and client counts goes out.',
+    optIn: true,
+  },
+  {
     key: 'docs_link_enabled',
     label: 'Documentation link',
     destination: '2gt-media-group-llc.github.io',
@@ -78,13 +92,16 @@ export const DARK_SITE_FEATURES: DarkSiteFeature[] = [
 
 export const DARK_SITE_KEYS = DARK_SITE_FEATURES.map((f) => f.key);
 
+const OPT_IN_KEYS = new Set(DARK_SITE_FEATURES.filter((f) => f.optIn).map((f) => f.key));
+
 /**
  * Whether one feature may reach the internet.
  *
  * Only an explicit `false` turns it off. A missing or unreadable setting means
  * on, which matches the default and keeps an install that predates a key
- * behaving as it did.
+ * behaving as it did. An opt-in feature is the other way round: only an
+ * explicit `true` turns it on.
  */
 export function internetAllowed(settings: Record<string, unknown>, key: string): boolean {
-  return settings[key] !== false;
+  return OPT_IN_KEYS.has(key) ? settings[key] === true : settings[key] !== false;
 }

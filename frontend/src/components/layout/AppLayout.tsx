@@ -4,6 +4,7 @@ import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import SecurityBanners from '../SecurityBanners';
+import TelemetryPrompt from '../TelemetryPrompt';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
 
 export default function AppLayout() {
@@ -25,6 +26,7 @@ export default function AppLayout() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <TopBar onMenuClick={() => setSidebarOpen((o) => !o)} />
         <SecurityBanners />
+        <TelemetryPrompt />
         <main className="flex-1 overflow-auto" style={{ padding: '22px 28px' }}>
           <Outlet />
           <ActionErrorNotice />

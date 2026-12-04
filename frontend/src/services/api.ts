@@ -1451,7 +1451,21 @@ export const systemApi = {
     api.get<{ current: string; latest: string | null; update_available: boolean; disabled?: boolean }>('/system/version-check'),
   darkSite: () =>
     api.get<{ features: DarkSiteFeature[] }>('/system/dark-site'),
+  /** Anonymous usage statistics (fleet admins). */
+  telemetry: () => api.get<TelemetryView>('/system/telemetry'),
+  setTelemetry: (enabled: boolean) => api.put<TelemetryView>('/system/telemetry', { enabled }),
+  dismissTelemetry: () => api.post<{ ok: boolean }>('/system/telemetry/dismiss'),
 };
+
+/** Anonymous usage statistics: state, the one-time question, and exactly what's sent. */
+export interface TelemetryView {
+  enabled: boolean;
+  ask: boolean;
+  preview: { schema: number; install_id: string; version: string; devices: number; sites: number; clients: number };
+  endpoint: string;
+  last_sent_at: string | null;
+  last_result: string | null;
+}
 
 // ─── Events ───────────────────────────────────────────────────────────────────
 
@@ -3311,6 +3325,8 @@ export interface DarkSiteFeature {
   destination: string;
   cost: string;
   enabled: boolean;
+  /** Off unless turned on (anonymous usage statistics); Enable all leaves it alone. */
+  optIn?: boolean;
 }
 
 export interface ProxyTopRow {

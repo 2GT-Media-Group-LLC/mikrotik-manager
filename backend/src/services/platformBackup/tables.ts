@@ -67,4 +67,9 @@ export const APP_SETTINGS_STATE_KEYS = new Set([
   'proxy_backfill_done',
   'proxy_sources_ready',
   'proxy_usage_ready',
+  // Each install's own: a restored backup neither opts an install in nor makes
+  // two installs share one id.
+  'telemetry_enabled',
+  'telemetry_install_id',
+  'telemetry_state',
 ]);

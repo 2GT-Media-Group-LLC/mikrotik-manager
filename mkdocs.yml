@@ -79,6 +79,7 @@ nav:
       - Backups: backups.md
       - Backing up MikroTik Manager: platform-backup.md
       - Device certificates: certificates.md
+      - Anonymous usage statistics: telemetry.md
   - Devices:
       - Wireless: wireless.md
       - Antenna aligner: antenna-aligner.md

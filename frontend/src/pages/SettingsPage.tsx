@@ -26,6 +26,7 @@ import FirmwareTimeoutCard from '../components/settings/FirmwareTimeoutCard';
 import PollModulesCard from '../components/settings/PollModulesCard';
 import TagRow from '../components/settings/TagRow';
 import DarkSiteCard from '../components/settings/DarkSiteCard';
+import UsageStatsCard from '../components/settings/UsageStatsCard';
 import FirewallLogSettingsCard from '../components/settings/FirewallLogSettingsCard';
 import DnsSourcesCard from '../components/settings/DnsSourcesCard';
 import FleetSshKeysCard from '../components/settings/FleetSshKeysCard';
@@ -605,6 +606,7 @@ export default function SettingsPage() {
           <TimeFormatSetting />
           <fieldset disabled={!isAdmin} className="min-w-0"><EncryptionKeyCard /></fieldset>
           <AppearanceCard />
+          {isAdmin && !(user as { siteRoles?: unknown } | null)?.siteRoles && <UsageStatsCard />}
 
           <div className="card p-5">
             <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Polling Intervals</h3>

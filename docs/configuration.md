@@ -633,7 +633,8 @@ what's built or run until an update is reviewed.
 
 **Settings → Dark Site Mode** lists every feature that makes a request to the
 internet on its own, with where each one goes and what stops working without it. Each can be
-turned off individually. All are **on** by default.
+turned off individually. All are **on** by default, except anonymous usage statistics, which
+is off unless a fleet admin turns it on (**Enable all** leaves it alone).
 
 | Feature | Destination | When off |
 |---|---|---|
@@ -645,6 +646,7 @@ turned off individually. All are **on** by default.
 | IP owner database download | `iptoasn.com` | Traffic destinations are named from the copy built into the release, which ages until the next update |
 | RouterOS vulnerability list | `services.nvd.nist.gov`, `www.cisa.gov` | The Security page doesn't list known CVEs for the fleet's versions |
 | Documentation link | `2gt-media-group-llc.github.io` | The top-bar documentation button is hidden |
+| [Anonymous usage statistics](telemetry.md) (opt-in, off by default) | `mtm-telemetry.2guystek.tv` | Nothing is sent |
 
 Alert channels (Slack, Discord, Telegram, ntfy, webhooks) and AdGuard Home sources are not listed. They send only
 when a destination has been configured, so leaving them unconfigured is already the off switch.

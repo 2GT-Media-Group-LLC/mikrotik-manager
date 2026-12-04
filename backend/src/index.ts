@@ -47,6 +47,7 @@ import { initSecrets, confirmEncryptionKey } from './utils/secrets';
 import { countUnreadable, reencryptAll, sealPlaintextSecrets } from './services/encryptedData';
 import { reconcileStaleGuards } from './services/changeGuard/ChangeGuard';
 import { recoverPendingPasswords } from './services/devicePassword';
+import { startTelemetry } from './services/telemetry';
 import { corsMiddlewareOptions, socketIoCorsOptions } from './utils/corsOrigins';
 
 import authRoutes from './routes/auth';
@@ -625,6 +626,9 @@ async function start(): Promise<void> {
 
   // A device password change that stopped half-way: keep whichever password logs in.
   recoverPendingPasswords().catch(() => {});
+
+  // Anonymous usage statistics: a daily report, only when a fleet admin turned it on.
+  startTelemetry();
 
   // Reset vendor entries that were previously set to '' due to API rate-limiting,
   // so they get re-resolved by the new local OUI database.

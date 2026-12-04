@@ -1,7 +1,7 @@
 import { compareMtmVersions, releaseBranch } from '../utils/mtmVersion';
+import { APP_VERSION } from '../utils/appVersion';
+import { telemetryView, setTelemetryEnabled, dismissTelemetryQuestion } from '../services/telemetry';
 import { Router } from 'express';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { requireAuth, requireAdmin, fleetOnly } from '../middleware/auth';
 import { query } from '../config/database';
 import { DARK_SITE_FEATURES, DARK_SITE_KEYS, internetAllowed } from '../utils/darkSite';
@@ -18,20 +18,7 @@ export function setPollerService(p: PollerService): void {
   pollerService = p;
 }
 
-// The container runs `node dist/index.js` (not via npm), so npm_package_version
-// is unset there — read the bundled package.json instead, falling back to it.
-// Without this, current stays "0.0.0" and every release looks like an update.
-function resolveCurrentVersion(): string {
-  if (process.env.npm_package_version) return process.env.npm_package_version;
-  try {
-    const pkg = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8')) as { version?: string };
-    return pkg.version || '0.0.0';
-  } catch {
-    return '0.0.0';
-  }
-}
-
-const CURRENT_VERSION = resolveCurrentVersion();
+const CURRENT_VERSION = APP_VERSION;
 const RAW_URL = `https://raw.githubusercontent.com/2GT-Media-Group-LLC/mikrotik-manager/${releaseBranch(CURRENT_VERSION)}/frontend/package.json`;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -193,6 +180,42 @@ router.get('/version-check', async (_req, res) => {
   } catch {
     // Fail silently — air-gapped or unreachable GitHub
     return res.json({ current: CURRENT_VERSION, latest: null, update_available: false });
+  }
+});
+
+/**
+ * Anonymous usage statistics (opt-in): GET the state, the one-time question
+ * and exactly what a report sends; PUT { enabled } to turn it on or off; POST
+ * /dismiss for "No thanks". Fleet admins only: it's one switch for the install.
+ */
+router.get('/telemetry', requireAdmin, fleetOnly, async (_req, res) => {
+  try {
+    res.json(await telemetryView());
+  } catch (error) {
+    console.error('Error reading telemetry state:', error);
+    res.status(500).json({ error: 'Failed to read usage statistics settings' });
+  }
+});
+
+router.put('/telemetry', requireAdmin, fleetOnly, async (req, res) => {
+  const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled;
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
+  try {
+    await setTelemetryEnabled(enabled);
+    res.json(await telemetryView());
+  } catch (error) {
+    console.error('Error saving telemetry setting:', error);
+    res.status(500).json({ error: 'Failed to save usage statistics setting' });
+  }
+});
+
+router.post('/telemetry/dismiss', requireAdmin, fleetOnly, async (_req, res) => {
+  try {
+    await dismissTelemetryQuestion();
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Error saving telemetry answer:', error);
+    res.status(500).json({ error: 'Failed to save' });
   }
 });
 

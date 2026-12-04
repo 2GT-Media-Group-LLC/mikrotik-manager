@@ -20,7 +20,11 @@ router.use(requireAuth);
 // client secret and must only be read/written through /api/auth/oidc/config.
 // The AI Connections settings hold an encrypted OAuth client secret the same way
 // (GHSA-qm4w-hmcg-7rq9); they have their own admin-only endpoints too.
-const PROTECTED_SETTING_KEYS = new Set<string>([OIDC_SETTINGS_KEY, AI_SETTINGS_KEY]);
+// Anonymous usage statistics go through /api/system/telemetry, which makes and
+// deletes the install id with the switch.
+const PROTECTED_SETTING_KEYS = new Set<string>([
+  OIDC_SETTINGS_KEY, AI_SETTINGS_KEY, 'telemetry_enabled', 'telemetry_install_id', 'telemetry_state',
+]);
 
 // What a viewer or a site-limited account's pages need from the settings,
 // and nothing else: those accounts see only their own account in Settings,
