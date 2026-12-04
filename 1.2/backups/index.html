@@ -1034,6 +1034,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Finding one">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#only-after-a-logged-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Only after a logged change
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1727,6 +1744,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Finding one">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#only-after-a-logged-change" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Only after a logged change
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1925,6 +1959,21 @@ changed in weeks can have an old newest backup that's still current. The dashboa
 <strong>no recent backup</strong> warning knows this. A device counts as backed up while its configuration
 check (hourly by default) keeps finding it unchanged. The warning shows when a device has no
 backup at all, or when neither a backup nor a successful check happened in the last 7 days.</p>
+<h3 id="only-after-a-logged-change">Only after a logged change<a class="headerlink" href="#only-after-a-logged-change" title="Permanent link">&para;</a></h3>
+<p>The check is an export, and an export logs in over SSH, so it shows in the device's log
+every interval. RouterOS logs every configuration change (<code>address added by admin</code>,
+<code>filter rule changed by api:...</code>), and MikroTik Manager already reads that log. With
+<strong>Settings → General → Configuration Snapshots → Only after a logged change</strong> on (the
+default, #461), each interval exports only when:</p>
+<ul>
+<li>the device's log shows a change since the last export, or</li>
+<li>the log hasn't been read since then (log polling off, or the device unreachable), or</li>
+<li>the last export is a day old, for changes the log didn't keep (a reboot, a full buffer).</li>
+</ul>
+<p>Turn it off to export every interval as before, and turn it off if you've taken the <code>info</code>
+topic out of the device's logging (<code>/system logging</code>): without those lines no change is seen,
+and only the daily export would catch one. <strong>Capture snapshot</strong> in Config History always
+exports.</p>
 <h2 id="reading-and-comparing">Reading and comparing<a class="headerlink" href="#reading-and-comparing" title="Permanent link">&para;</a></h2>
 <p>Click any row to read the backup in place. Select exactly two and choose <strong>Compare</strong>
 for a line diff — the same diff Config History uses for snapshots.</p>

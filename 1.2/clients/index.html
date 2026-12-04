@@ -553,6 +553,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Where the data comes from">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#client-ips-from-a-gateway-that-isnt-a-mikrotik" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Client IPs from a gateway that isn't a MikroTik
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1594,6 +1611,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Where the data comes from">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#client-ips-from-a-gateway-that-isnt-a-mikrotik" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Client IPs from a gateway that isn't a MikroTik
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1724,6 +1758,20 @@ on its way up (its root port, or a link to a device a tier above).</p>
 <p>A managed device's own address is heard by every switch around it. Its page says so, links to
 the device, and starts the path there; it used to start at a neighbour that heard it, and lead
 back to the device itself.</p>
+<h3 id="client-ips-from-a-gateway-that-isnt-a-mikrotik">Client IPs from a gateway that isn't a MikroTik<a class="headerlink" href="#client-ips-from-a-gateway-that-isnt-a-mikrotik" title="Permanent link">&para;</a></h3>
+<p>Where another firewall routes a site's VLANs, no MikroTik sees those clients' addresses: the
+switches and access points know their MACs only, and the list shows no IP. <strong>Sites → Client IP
+sources</strong> reads that gateway's ARP table over SNMP instead (v2c or v3, read-only) and fills in the
+addresses. Add the gateway's address and SNMP login; <strong>Test</strong> reads the table once and says how
+many clients it would fill, without changing anything. The site's routers that neighbour
+discovery reports, but that MikroTik Manager doesn't manage, are offered as addresses.</p>
+<p>Once saved, it is read every five minutes. It fills only clients that have no address, or whose
+address it filled before (so it follows a DHCP change). An address a MikroTik reports always
+wins, and replaces one from the gateway. Only clients in that site are filled. A client's page
+marks an address from the gateway <strong>from the gateway</strong>. The community and SNMPv3 keys are stored
+encrypted and never shown again. Site admins manage their own site's sources.</p>
+<p>When many of a site's online clients have no IP and the site has no source, the Clients page
+says where to add one (you can dismiss it for that site).</p>
 <div class="admonition note">
 <p class="admonition-title">This can be switched off</p>
 <p>Client tracking is the heaviest collector on most fleets. <strong>Settings → Polling →
@@ -1843,10 +1891,29 @@ table is one click away if you want it.</p>
   managed devices (a wireless backhaul in station mode, say), it asks again first, since that
   drops the device and everything reached through it until it reconnects. Each disconnect is in
   the audit log.</li>
-<li><strong>Wake-on-LAN</strong> sends a magic packet from the MikroTik nearest the client, not from the
-  manager, so it reaches devices the manager cannot route to.</li>
-<li><strong>Notes</strong> are free text kept against the MAC.</li>
+<li><strong>Block this client</strong>, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
+  unblocked, with an optional reason. MikroTik Manager writes it in two places:<ul>
+<li>the router the client goes up through: a raw drop on its MAC, first in
+  <code>/ip firewall raw</code> and <code>/ipv6 firewall raw</code>, so connections that were fasttracked stop too.
+  Change Guard watches this one;</li>
+<li>every access point and CAPsMAN controller in its site: a reject first in the access list
+  (Wi-Fi package, legacy wireless or legacy CAPsMAN). The client is then disconnected, and
+  turned away when it tries to come back.</li>
 </ul>
+</li>
+</ul>
+<p>Every entry has the comment <code>mtm-block &lt;mac&gt;</code>. <strong>Unblock</strong> removes them all; a timed block is
+  lifted by MikroTik Manager when the time is up, since access lists have no expiry (so a block
+  outlasts its time while the manager is down). Blocked clients are listed at the top of the
+  Clients page. <strong>Review changes</strong> shows every write first.</p>
+<p>What it can't do: stop two clients on the same switch or bridge talking to each other (that is
+  switched in hardware and never reaches a firewall), or block a wired client in a site with no
+  MikroTik router. It refuses network equipment (managed devices, routers and access points their
+  neighbours report, VRRP addresses), and on the router it refuses its default gateway or the
+  address the manager reaches it from. For operators and admins in the client's site.
+- <strong>Wake-on-LAN</strong> sends a magic packet from the MikroTik nearest the client, not from the
+  manager, so it reaches devices the manager cannot route to.
+- <strong>Notes</strong> are free text kept against the MAC.</p>
 
 
 
