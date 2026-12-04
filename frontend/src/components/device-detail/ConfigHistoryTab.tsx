@@ -1,4 +1,6 @@
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
+import { RestoreOptions, SkippedLines, type RestoreChoice } from '../backups/RestoreOptions';
+import type { RestoreSkippedLine } from '../../services/api';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -26,6 +28,9 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  // What a rollback restores (#560, #561), and what the last one skipped.
+  const [rollbackChoice, setRollbackChoice] = useState<RestoreChoice>({ skip_existing: true });
+  const [rollbackResult, setRollbackResult] = useState<{ text: string; skipped: RestoreSkippedLine[] } | null>(null);
 
   const { data: history = [], isLoading } = useQuery({
     queryKey: ['config-history', deviceId],
@@ -64,10 +69,11 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
   });
 
   const rollbackMutation = useMutation({
-    mutationFn: (id: number) => configHistoryApi.rollback(deviceId, id),
+    mutationFn: (id: number) => configHistoryApi.rollback(deviceId, id, rollbackChoice),
     onSuccess: (r) => {
       setRollbackConfirm(null);
-      flash(r.data.message || 'Rolled back.');
+      if (r.data.skipped?.length) setRollbackResult({ text: r.data.message, skipped: r.data.skipped });
+      else flash(r.data.message || 'Rolled back.');
     },
     onError: (err) => {
       setRollbackConfirm(null);
@@ -133,6 +139,28 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
           <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
         </div>
       )}
+      {rollbackResult && (
+        <div className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg text-sm text-green-800 dark:text-green-300">
+          <div className="flex items-start justify-between gap-3">
+            <span>{rollbackResult.text}</span>
+            <button onClick={() => setRollbackResult(null)} className="text-xs opacity-70 hover:opacity-100">Dismiss</button>
+          </div>
+          <SkippedLines skipped={rollbackResult.skipped} />
+        </div>
+      )}
+
+      {rollbackConfirm !== null && (() => {
+        const snap = history.find((h) => h.id === rollbackConfirm);
+        return snap?.backup_id ? (
+          <div className="p-4 rounded-lg border border-orange-300 dark:border-orange-700 bg-orange-50/50 dark:bg-orange-900/10">
+            <p className="text-sm font-medium text-gray-800 dark:text-slate-100 mb-2">
+              Roll back to this snapshot: choose what to restore, then <span className="text-orange-600">Confirm rollback</span> in its row.
+            </p>
+            <RestoreOptions key={snap.backup_id} backupId={snap.backup_id} onChange={setRollbackChoice} />
+          </div>
+        ) : null;
+      })()}
+
       {success && (
         <div className="flex items-center gap-2 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
           <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400" />
@@ -203,7 +231,7 @@ export default function ConfigHistoryTab({ deviceId }: Props) {
                         <span className="flex items-center gap-1 text-xs">
                           <button
                             onClick={() => rollbackMutation.mutate(s.id)}
-                            disabled={rollbackMutation.isPending}
+                            disabled={rollbackMutation.isPending || rollbackChoice.sections?.length === 0}
                             className="text-orange-600 hover:text-orange-700 font-medium"
                           >
                             {rollbackMutation.isPending ? 'Rolling back…' : 'Confirm rollback'}

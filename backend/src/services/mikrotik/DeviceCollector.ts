@@ -265,6 +265,9 @@ function allEthernetNames(
 /** A log line this poll stored. */
 export interface NewLogEvent { id: number; event_time: Date; severity: string; message: string }
 
+/** The IPsec setup's read: long address lists and routing tables take a while to walk. */
+const IPSEC_READ_TIMEOUT_MS = 120_000;
+
 /** Longest log message kept; RouterOS's own are a few hundred characters at most. */
 const MAX_LOG_MESSAGE = 4096;
 
@@ -446,6 +449,18 @@ export class DeviceCollector {
       throw e;
     }
     this.timings = { connectMs: Date.now() - started, reused: !l.fresh }; this.client.takeDeviceTime();
+  }
+
+  /**
+   * A connection of this poll's own, closed by release(): for a job that
+   * shouldn't share a kept session (a MAC scan streams a command for seconds),
+   * without closing the device's kept sessions as connectPooled(lane, false) does.
+   */
+  async connectOwn(): Promise<void> {
+    const started = Date.now();
+    await this.connect();
+    this.timings = { connectMs: Date.now() - started, reused: false };
+    this.client.takeDeviceTime();
   }
 
   /** The open API session, for a read that takes one rather than opening its own (#461). */
@@ -5245,9 +5260,12 @@ export class DeviceCollector {
       { command: '/ip/address/print' }, { command: '/ip/firewall/filter/print' }, { command: '/ip/firewall/nat/print' },
       { command: '/ip/route/print', queries: [`?comment=${tunnelComment(name)}`] },
       ...subnets.map((s) => ({ command: '/ip/route/print', queries: [`?dst-address=${s}`] })),
-      ...lists.map((l) => ({ command: '/ip/firewall/address-list/print', queries: [`?list=${l}`] })),
+      // Only our lists and the fields the plan uses: RouterOS still walks every
+      // entry to answer, and a router with a 20,000-entry blocklist took longer
+      // than the 30 s a read normally gets (Discussion #85).
+      ...lists.map((l) => ({ command: '/ip/firewall/address-list/print', params: { '.proplist': '.id,list,address,comment,disabled,dynamic' }, queries: [`?list=${l}`] })),
     ];
-    const replies = await this.client.executeMany(reads);
+    const replies = await this.client.executeMany(reads, { timeoutMs: IPSEC_READ_TIMEOUT_MS });
     const rows = (i: number) => {
       const r = replies[i];
       if (r.error) throw r.error;

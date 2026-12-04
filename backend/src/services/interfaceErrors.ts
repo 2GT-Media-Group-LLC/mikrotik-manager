@@ -10,8 +10,8 @@
 import { query } from '../config/database';
 import { alertService } from './AlertService';
 import {
-  readCounters, counterDelta, isEmpty, summarise, describeErrors, totalErrors,
-  DEFAULT_ERRORS_PER_MIN, DEFAULT_FLAPS_PER_HOUR, RATE_WINDOW_MIN,
+  readCounters, counterDelta, isEmpty, summarise, describeErrors, FAULT_KINDS, totalErrors,
+  DEFAULT_ERRORS_PER_MIN, DEFAULT_FLAPS_PER_HOUR, DEFAULT_OVERFLOW_PER_MIN, RATE_WINDOW_MIN,
   type PortCounters, type ErrorEvent, type PortErrorSummary,
 } from '../utils/interfaceErrors';
 
@@ -70,11 +70,14 @@ async function recentEvents(deviceIds?: number[]): Promise<(ErrorEvent & { devic
 }
 
 /** The thresholds in force: the alert rules' own, or the defaults. */
-export async function thresholds(): Promise<{ errorsPerMin: number; flapsPerHour: number }> {
-  const [e, f] = await Promise.all([alertService.getRule('interface_errors'), alertService.getRule('interface_flapping')]);
+export async function thresholds(): Promise<{ errorsPerMin: number; flapsPerHour: number; overflowPerMin: number }> {
+  const [e, f, o] = await Promise.all([
+    alertService.getRule('interface_errors'), alertService.getRule('interface_flapping'), alertService.getRule('interface_overflow'),
+  ]);
   return {
     errorsPerMin: e?.threshold && e.threshold > 0 ? e.threshold : DEFAULT_ERRORS_PER_MIN,
     flapsPerHour: f?.threshold && f.threshold > 0 ? f.threshold : DEFAULT_FLAPS_PER_HOUR,
+    overflowPerMin: o?.threshold && o.threshold > 0 ? o.threshold : DEFAULT_OVERFLOW_PER_MIN,
   };
 }
 
@@ -88,16 +91,16 @@ export async function portErrorSummaries(deviceIds?: number[]): Promise<Map<numb
     byDevice.set(e.device_id, list);
   }
   const out = new Map<number, PortErrorSummary[]>();
-  for (const [id, list] of byDevice) out.set(id, summarise(list, t.errorsPerMin, t.flapsPerHour));
+  for (const [id, list] of byDevice) out.set(id, summarise(list, t.errorsPerMin, t.flapsPerHour, t.overflowPerMin));
   return out;
 }
 
 /** Alert on ports over the error rate, and on flapping ports. Cooldown is per port. */
 export async function checkInterfaceErrors(): Promise<void> {
-  const [errRule, flapRule] = await Promise.all([
-    alertService.getRule('interface_errors'), alertService.getRule('interface_flapping'),
+  const [errRule, flapRule, overflowRule] = await Promise.all([
+    alertService.getRule('interface_errors'), alertService.getRule('interface_flapping'), alertService.getRule('interface_overflow'),
   ]);
-  if (!errRule?.enabled && !flapRule?.enabled) return;
+  if (!errRule?.enabled && !flapRule?.enabled && !overflowRule?.enabled) return;
   const summaries = await portErrorSummaries();
   if (summaries.size === 0) return;
   const t = await thresholds();
@@ -109,13 +112,24 @@ export async function checkInterfaceErrors(): Promise<void> {
     const deviceName = names.get(deviceId) ?? `device ${deviceId}`;
     for (const p of ports) {
       if (errRule?.enabled && p.rate_per_min >= t.errorsPerMin) {
-        const kinds = describeErrors(p.hour);
+        const kinds = describeErrors(p.hour, FAULT_KINDS);
         await alertService.dispatch(
           'interface_errors',
           `${p.interface} on ${deviceName} is receiving ${p.rate_per_min} bad frames a minute ` +
             `(average over ${RATE_WINDOW_MIN} min; alert at ${t.errorsPerMin}). Last hour: ${kinds || `${totalErrors(p.hour)} errors`}` +
             `${p.hour.link_downs === 0 ? '. The link stayed up' : ''}; check the optic, cable and the far end.`,
           { deviceId, deviceName, cooldownKey: `interface_errors:${deviceId}:${p.interface}` },
+        );
+      }
+      // A full receive buffer: congestion, not a bad link (D85).
+      if (overflowRule?.enabled && p.congested) {
+        await alertService.dispatch(
+          'interface_overflow',
+          `${p.interface} on ${deviceName} is dropping ${p.overflow_per_min} frames a minute because its receive buffer is full ` +
+            `(rx-overflow, average over ${RATE_WINDOW_MIN} min; alert at ${t.overflowPerMin}; ${p.hour.overflow} in the last hour). ` +
+            'That is congestion, not a bad link: more traffic arriving than the port or the path behind it can take, '
+            + 'often a faster link feeding a slower one. Look at the traffic on it, flow control, or QoS.',
+          { deviceId, deviceName, cooldownKey: `interface_overflow:${deviceId}:${p.interface}` },
         );
       }
       if (flapRule?.enabled && p.flapping) {

@@ -1,11 +1,12 @@
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
+import { RestoreOptions, SkippedLines, type RestoreChoice } from '../components/backups/RestoreOptions';
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   HardDrive, Plus, Download, RotateCcw, Trash2, AlertCircle, AlertTriangle,
   Loader2, X, GitCompare, FileText, FilterX, Lock, ChevronLeft, ChevronRight,
 } from 'lucide-react';
-import { backupsApi, devicesApi } from '../services/api';
+import { backupsApi, devicesApi, type RestoreSkippedLine } from '../services/api';
 import { useCanWrite } from '../hooks/useCanWrite';
 import { useAuthStore } from '../store/authStore';
 import type { Backup } from '../types';
@@ -46,7 +47,7 @@ export default function BackupsPage() {
   const [snapshotDeleteTarget, setSnapshotDeleteTarget] = useState<Backup | null>(null);
   const [error, setError] = useState('');
   /** Outcome of the last restore, shown above the list (the form's error box is hidden when it's closed). */
-  const [restoreResult, setRestoreResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [restoreResult, setRestoreResult] = useState<{ ok: boolean; text: string; skipped?: RestoreSkippedLine[] } | null>(null);
 
   // Filters (#134). Held together so the query key is a single object.
   const [filters, setFilters] = useState({ deviceId: '', type: '', from: '', to: '', search: '' });
@@ -139,11 +140,12 @@ export default function BackupsPage() {
     },
   });
 
+  const [restoreChoice, setRestoreChoice] = useState<RestoreChoice>({ skip_existing: true });
   const restoreMutation = useMutation({
-    mutationFn: (id: number) => backupsApi.restore(id),
+    mutationFn: (id: number) => backupsApi.restore(id, restoreChoice),
     onSuccess: (r) => {
       setRestoreConfirm(null);
-      setRestoreResult({ ok: true, text: r.data?.message || 'Restored.' });
+      setRestoreResult({ ok: true, text: r.data?.message || 'Restored.', skipped: r.data?.skipped });
     },
     onError: (err: unknown) => {
       setRestoreConfirm(null);
@@ -205,7 +207,7 @@ export default function BackupsPage() {
             ? 'border-green-300 bg-green-50 text-green-800 dark:bg-green-900/20 dark:border-green-800 dark:text-green-300'
             : 'border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-200'
         )}>
-          <span>{restoreResult.text}</span>
+          <span>{restoreResult.text}{restoreResult.skipped && <SkippedLines skipped={restoreResult.skipped} />}</span>
           <button onClick={() => setRestoreResult(null)} className="text-xs opacity-70 hover:opacity-100">Dismiss</button>
         </div>
       )}
@@ -647,6 +649,7 @@ export default function BackupsPage() {
                   <dt className="text-gray-500 dark:text-slate-400">Taken</dt>
                   <dd className="text-gray-700 dark:text-slate-300">{formatDateTime(restoreConfirm.created_at)}</dd>
                 </dl>
+                <RestoreOptions backupId={restoreConfirm.id} onChange={setRestoreChoice} />
                 <label className="block text-sm text-gray-700 dark:text-slate-300">
                   Type <span className="font-mono font-semibold">{target}</span> to confirm
                   <input
@@ -670,7 +673,7 @@ export default function BackupsPage() {
                   <button
                     type="button"
                     onClick={() => restoreMutation.mutate(restoreConfirm.id)}
-                    disabled={!ok || restoreMutation.isPending}
+                    disabled={!ok || restoreMutation.isPending || restoreChoice.sections?.length === 0}
                     className="btn-danger inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {restoreMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}

@@ -12,7 +12,7 @@
  */
 
 export type RscSectionKey =
-  | 'interfaces' | 'wireless' | 'addresses' | 'dhcp-server' | 'dhcp-leases' | 'routing'
+  | 'interfaces' | 'hardware' | 'wireless' | 'addresses' | 'dhcp-server' | 'dhcp-leases' | 'routing'
   | 'address-lists' | 'firewall' | 'users' | 'scripts' | 'other';
 
 export interface RscSectionInfo {
@@ -26,6 +26,7 @@ export interface RscSectionInfo {
 /** In the order a migration would import them. */
 export const RSC_SECTIONS: RscSectionInfo[] = [
   { key: 'interfaces', label: 'Interfaces, bridges and VLANs', file: 'interfaces', description: 'Bridges, ports, VLANs, bonds, interface lists, tunnels' },
+  { key: 'hardware', label: 'Disks and board settings', file: 'hardware', description: 'Disks, partitions and RouterBOOT settings, tied to the hardware they came from' },
   { key: 'wireless', label: 'Wireless', file: 'wireless', description: 'Wi-Fi, legacy wireless and CAPsMAN' },
   { key: 'addresses', label: 'IP addresses', file: 'addresses', description: 'IPv4 and IPv6 addresses' },
   { key: 'dhcp-server', label: 'DHCP server', file: 'dhcp-server', description: 'Servers, networks, options and pools' },
@@ -44,6 +45,9 @@ const PREFIXES: [string, RscSectionKey][] = [
   ['interface wifi', 'wireless'],
   ['interface wifiwave2', 'wireless'],
   ['caps-man', 'wireless'],
+  // Tied to the hardware it was taken from (#560). Kept in step with backend/src/utils/rscRestore.ts.
+  ['disk', 'hardware'],
+  ['system routerboard', 'hardware'],
   ['ip address', 'addresses'],
   ['ipv6 address', 'addresses'],
   ['ip dhcp-server', 'dhcp-server'],

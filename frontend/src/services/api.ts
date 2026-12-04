@@ -1951,6 +1951,10 @@ export interface BackupContent {
   content: string;
 }
 
+/** A command a restore skipped because it failed (#561). */
+export interface RestoreSkippedLine { line: number; command: string; error: string | null }
+export interface RestoreResult { status: string; message: string; skipped?: RestoreSkippedLine[]; commands?: number }
+
 export interface BackupDiffSide {
   id: number;
   filename: string;
@@ -1985,7 +1989,9 @@ export const backupsApi = {
   content: (id: number) => api.get<BackupContent>(`/backups/${id}/content`),
   diff: (fromId: number, toId: number) =>
     api.get<{ from: BackupDiffSide; to: BackupDiffSide }>(`/backups/${fromId}/diff/${toId}`),
-  restore: (id: number) => api.post<{ status: string; message: string }>(`/backups/${id}/restore`, undefined, { timeout: LONG_DEVICE_OP_MS }),
+  /** `sections` (#560) and `skip_existing` (#561); none restores the whole backup, stopping at the first failure. */
+  restore: (id: number, opts?: { sections?: string[]; skip_existing?: boolean }) =>
+    api.post<RestoreResult>(`/backups/${id}/restore`, opts, { timeout: LONG_DEVICE_OP_MS }),
   delete: (id: number) => api.delete(`/backups/${id}`),
   bulkDeletePreview: (ids: number[]) =>
     api.get<{ backups: number; snapshots: number; devices: { name: string; count: number }[] }>(
@@ -2007,8 +2013,8 @@ export const configHistoryApi = {
     api.get<ConfigDiffResponse>(`/config-history/${deviceId}/${fromId}/diff/${toId}`),
   capture: (deviceId: number) =>
     api.post<ConfigCaptureResult>(`/config-history/${deviceId}/capture`),
-  rollback: (deviceId: number, id: number) =>
-    api.post<{ message: string }>(`/config-history/${deviceId}/${id}/rollback`),
+  rollback: (deviceId: number, id: number, opts?: { sections?: string[]; skip_existing?: boolean }) =>
+    api.post<RestoreResult>(`/config-history/${deviceId}/${id}/rollback`, opts),
   delete: (deviceId: number, id: number) =>
     api.delete(`/config-history/${deviceId}/${id}`),
 };
@@ -3410,8 +3416,12 @@ export const proxyApi = {
 export interface PortErrorSummary {
   interface: string;
   hour: { fcs: number; align: number; overflow: number; other: number; link_downs: number };
-  /** Errors a minute, averaged over the last 5 minutes. */
+  /** Bad frames a minute (not overflow), averaged over the last 5 minutes. */
   rate_per_min: number;
+  /** Frames dropped for a full receive buffer a minute, over the same minutes: congestion (D85). */
+  overflow_per_min?: number;
+  /** Overflow at or over the Port congestion threshold. */
+  congested?: boolean;
   last_error_ago_sec: number | null;
   /** 'alert': over a threshold (red). 'errors': errors still arriving, below it (yellow). */
   state: 'alert' | 'errors' | null;

@@ -29,6 +29,7 @@ export type AlertEventType =
   | 'wireguard_stale'
   | 'interface_errors'
   | 'interface_flapping'
+  | 'interface_overflow'
   | 'optic_degraded'
   | 'link_speed_drop'
   | 'routing_peer_down'
@@ -85,6 +86,7 @@ const EVENT_LABELS: Record<string, string> = {
   wireguard_stale:          'WireGuard Peer Stale',
   interface_errors:         'Interface Errors',
   interface_flapping:       'Interface Flapping',
+  interface_overflow:       'Port Congestion',
   optic_degraded:           'Optic Light Level',
   link_speed_drop:          'Link Speed Drop',
   routing_peer_down:        'Routing Peer Down (BGP/OSPF)',
@@ -113,6 +115,7 @@ const EVENT_EMOJI: Record<string, string> = {
   wireguard_stale:          '🔌',
   interface_errors:         '📉',
   interface_flapping:       '🔁',
+  interface_overflow:       '🚦',
   optic_degraded:           '🔦',
   link_speed_drop:          '🐢',
   routing_peer_down:        '🛣️',

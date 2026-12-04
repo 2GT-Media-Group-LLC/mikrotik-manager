@@ -148,17 +148,24 @@ the link up while it corrupts frames, so link state alone misses it (#249). Ever
 poll (30 seconds) reads each Ethernet port's error counters and link-down count, and keeps
 only the intervals in which they grew, for a week.
 
-- **Counted:** FCS errors, alignment errors, receive overflow (a full receive buffer, which
-  is congestion rather than a bad link), and other physical-layer errors (fragments,
-  jabber, code, carrier, runts, late collisions). Oversized frames aren't counted; they
-  point to an MTU mismatch, not a bad link. Not every model reports every counter.
+- **Counted as bad frames:** FCS errors, alignment errors, and other physical-layer errors
+  (fragments, jabber, code, carrier, runts, late collisions). Oversized frames aren't
+  counted; they point to an MTU mismatch, not a bad link. Not every model reports every
+  counter.
+- **Overflow, apart:** receive overflow (`rx-overflow`) is frames dropped because the port's
+  receive buffer was full. That's congestion, typically a faster link feeding a slower one
+  at busy times, not a bad link, so it doesn't count towards the `interface_errors` rate
+  and has its own alert, **Port congestion** (`interface_overflow`, off by default, alert at
+  100 dropped frames a minute averaged over 5 minutes). Its message points at the traffic,
+  flow control or QoS rather than the optic and cable. Before 1.2.0-beta.12 overflow counted as
+  bad frames (Discussion #85).
 - **Rates, not totals:** errors from before the manager started watching, or from a
   problem that has stopped, don't count. A counter that goes backwards (a reboot or a
   reset) only sets a new starting point.
 - **On the Ports tab**, a port with errors in the last 15 minutes gets a yellow outline and
   a **!**. It turns red when it reaches the `interface_errors` rate or the
-  `interface_flapping` count. Hovering gives the counts, and the port's info card shows the
-  last hour broken down by kind.
+  `interface_flapping` count; overflow alone stays yellow. Hovering gives the counts, and the
+  port's info card shows the last hour broken down by kind, with the overflow rate apart.
 - **On the dashboard**, the Operations list names the affected ports per device.
 
 The markers use the alert rules' thresholds even when the alerts themselves are off, so

@@ -247,3 +247,30 @@ describe('SSH-only polling', () => {
     expect(collector.collectFast).toHaveBeenCalled();
   });
 });
+
+describe('MAC scan sessions (#461)', () => {
+  it('connects on its own and leaves the device\'s kept sessions alone', async () => {
+    const switchDevice = { ...device, api_port: 8729, ssh_only: false, force_add_pending: false, device_type: 'switch', status: 'online' };
+    const collector = {
+      connectOwn: jest.fn().mockResolvedValue(undefined),
+      connectPooled: jest.fn().mockResolvedValue(undefined),
+      runMacScan: jest.fn().mockResolvedValue(undefined),
+      release: jest.fn(),
+    };
+    const poller = Object.assign(Object.create(PollerService.prototype) as TestPoller, {
+      getDevice: jest.fn().mockResolvedValue(switchDevice),
+      emitForDevice: jest.fn().mockResolvedValue(undefined),
+      getAppSettings: jest.fn().mockResolvedValue({ poller_persistent_sessions: true }),
+      recordPollOutcome: jest.fn().mockResolvedValue(undefined),
+    });
+    jest.mocked(DeviceCollector).mockImplementation(() => collector as unknown as DeviceCollector);
+
+    await poller.processPollJob({ deviceId: 45, type: 'macscan' as 'fast' });
+
+    expect(collector.connectOwn).toHaveBeenCalled();
+    // connectPooled(lane, false) is what closed every kept session.
+    expect(collector.connectPooled).not.toHaveBeenCalled();
+    expect(collector.runMacScan).toHaveBeenCalled();
+    expect(collector.release).toHaveBeenCalledWith(true);
+  });
+});

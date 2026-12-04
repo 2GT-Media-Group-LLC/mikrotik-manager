@@ -1,4 +1,5 @@
 import { Router, Request } from 'express';
+import { restoreOptions } from '../utils/rscRestore';
 import { deviceSiteAccess, deviceIdParam } from '../utils/siteAccess';
 import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
@@ -155,9 +156,11 @@ router.post('/:deviceId/:id/rollback', requireWrite, async (req, res) => {
   if (!snap.backup_id) {
     return res.status(400).json({ error: 'No restorable backup is linked to this snapshot' });
   }
+  const opts = restoreOptions(req.body);
+  if ('error' in opts) return res.status(400).json({ error: opts.error });
 
   try {
-    const outcome = await backupService.restoreBackup(snap.backup_id, { userId: req.user?.userId ?? null });
+    const outcome = await backupService.restoreBackup(snap.backup_id, { userId: req.user?.userId ?? null, ...opts });
     const message = describeRestore(outcome);
     // Only a complete (or self-reverting) restore is a success; the UI shows the
     // message either way, and a partial one says exactly where it stopped.

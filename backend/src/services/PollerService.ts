@@ -1509,10 +1509,15 @@ export class PollerService {
     collector.pipelineReads = appSettings['poller_pipelined_reads'] !== false;
     // Sessions kept open between polls (#301): fast polls on the fast lane, a
     // full sync on the slow one; a MAC scan keeps its own connection.
-    const pooling = persistentSessions(appSettings) && data.type !== 'macscan' && !device.force_add_pending;
+    const pooling = persistentSessions(appSettings) && !device.force_add_pending;
     let ok = false;
     try {
-      await collector.connectPooled(data.type === 'full' ? 'slow' : 'fast', pooling);
+      // A MAC scan connects on its own and leaves the kept sessions alone.
+      // It used to go through connectPooled with pooling off, which closes
+      // every session the device has (that's for kept sessions being switched
+      // off): every 5 minutes each switch logged in again on all three lanes (#461).
+      if (data.type === 'macscan') await collector.connectOwn();
+      else await collector.connectPooled(data.type === 'full' ? 'slow' : 'fast', pooling);
       if (device.force_add_pending && await this.reconcileUnknownDevice(device, collector.reportedSerial)) return;
       const collectStarted = Date.now();
 

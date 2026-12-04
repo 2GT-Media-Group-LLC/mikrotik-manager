@@ -11,6 +11,7 @@ import { PartialApplyRevertError } from './changeGuard/partialApply';
 import { withSafeApply, type GuardDevice, type GuardOutcome } from './changeGuard/ChangeGuard';
 import { resolveAuth, type SshExecDevice } from './sshExec';
 import { parseImportOutput, type ImportResult } from '../utils/importResult';
+import { filterSections, wrapForSkip, extractSkips, supportsOnError, type RscSectionKey, type SkippedLine } from '../utils/rscRestore';
 import { sshHostCheck, explainSshError } from './sshHostCheck';
 import { deviceValues } from './pollSettings';
 import { sshRoute } from './jumpHosts';
@@ -240,7 +241,13 @@ export class BackupService {
    * `/import` exits 0 whether or not it worked. Uses the device's SSH key when
    * one is deployed; the password alone fails once a key is installed.
    */
-  async restoreBackup(backupId: number, opts: { userId?: number | null } = {}): Promise<RestoreOutcome> {
+  /**
+   * `sections`: restore only those parts of the export (#560). `skipExisting`:
+   * run each command on its own, skipping what fails instead of stopping (#561).
+   */
+  async restoreBackup(backupId: number, opts: {
+    userId?: number | null; sections?: RscSectionKey[]; skipExisting?: boolean;
+  } = {}): Promise<RestoreOutcome> {
     const rows = await query<GuardDevice & SshExecDevice & { file_path: string; encrypted: boolean; backup_filename: string }>(
       `SELECT d.*, b.file_path, b.encrypted, b.filename AS backup_filename
          FROM backups b JOIN devices d ON d.id = b.device_id
@@ -248,7 +255,9 @@ export class BackupService {
     const row = rows[0];
     if (!row) throw new Error('Backup not found');
 
-    const content = BackupService.readContent(row);
+    let content = BackupService.readContent(row);
+    if (opts.sections) content = filterSections(content, opts.sections);
+    const wrapped = opts.skipExisting ? wrapForSkip(content, supportsOnError((row as { ros_version?: string | null }).ros_version)) : null;
 
     try {
       const outcome = await withSafeApply(
@@ -265,13 +274,14 @@ export class BackupService {
           minTimeoutSec: RESTORE_MIN_TIMEOUT_SEC,
         },
         async () => {
-          const result = await this.sshImport(row, content);
+          const result = await this.sshImport(row, wrapped ? wrapped.script : content, wrapped?.commands);
           if (result.status !== 'applied') throw new ImportFailedError({ ...result, status: result.status });
           return result;
         }
       );
       if (outcome.autoReverting) return { status: 'reverting', guard: guardSummary(outcome) };
-      return { status: 'applied', guard: guardSummary(outcome) };
+      const skipped = (outcome.result as ImportResult | undefined)?.skipped;
+      return { status: 'applied', guard: guardSummary(outcome), ...(wrapped ? { skipped: skipped ?? [], commands: wrapped.commands.size } : {}) };
     } catch (err) {
       if (err instanceof PartialApplyRevertError && err.original instanceof ImportFailedError) {
         // The import stopped half-way and the guard left the revert armed.
@@ -377,7 +387,8 @@ export class BackupService {
    * RouterOS's verdict. A shared filename let two restores of one device import
    * each other's backups, and the file (which can hold secrets) was left behind.
    */
-  private async sshImport(device: SshExecDevice, content: string): Promise<ImportResult> {
+  /** `commands`: the restore was wrapped to skip failures (wrapForSkip); its reports are taken out of the output. */
+  private async sshImport(device: SshExecDevice, content: string, commands?: Map<number, string>): Promise<ImportResult> {
     const { username, auth } = await resolveAuth(device);
     const remoteFile = `mtm-restore-${randomBytes(6).toString('hex')}.rsc`;
     const route = await sshRoute(device, device.ssh_port || 22);
@@ -425,7 +436,12 @@ export class BackupService {
                 dispatched = true;
                 const output = await exec(`/import file-name=${remoteFile}`);
                 await exec(`/file remove [find name="${remoteFile}"]`).catch(() => '');
-                finish(() => resolve(parseImportOutput(output, content)));
+                if (commands) {
+                  const { rest, skipped } = extractSkips(output, commands);
+                  finish(() => resolve({ ...parseImportOutput(rest, content), skipped }));
+                } else {
+                  finish(() => resolve(parseImportOutput(output, content)));
+                }
               } catch (e) {
                 finish(() => reject(ambiguous(e as Error)));
               }
@@ -448,7 +464,7 @@ export class BackupService {
 const RESTORE_MIN_TIMEOUT_SEC = 360;
 
 export type RestoreOutcome =
-  | { status: 'applied' | 'reverting'; guard: RestoreGuard }
+  | { status: 'applied' | 'reverting'; guard: RestoreGuard; skipped?: SkippedLine[]; commands?: number }
   | (ImportResult & { status: 'nothing_applied' | 'partial'; guard: null });
 
 interface RestoreGuard {
@@ -481,11 +497,22 @@ class ImportFailedError extends Error {
 /** A plain-language account of a restore, for the API response. */
 export function describeRestore(r: RestoreOutcome): string {
   switch (r.status) {
-    case 'applied':
-      if (!r.guard.protected) {
-        return `Restored: RouterOS ran the whole backup. It ran without auto-revert (${r.guard.unprotected_reason}).`;
+    case 'applied': {
+      const guard = r.guard.protected
+        ? 'and the device was confirmed reachable afterwards'
+        : `without auto-revert (${r.guard.unprotected_reason})`;
+      if (r.skipped) {
+        const n = r.skipped.length;
+        const ran = (r.commands ?? 0) - n;
+        return n === 0
+          ? `Restored: all ${r.commands} commands ran, ${guard}.`
+          : `Restored what could be: ${ran} of ${r.commands} commands ran, ${guard}. ${n} were skipped, `
+            + 'most often because the object already exists (its current settings were kept); they are listed below.';
       }
-      return 'Restored: RouterOS ran the whole backup, and the device was confirmed reachable afterwards.';
+      return r.guard.protected
+        ? 'Restored: RouterOS ran the whole backup, and the device was confirmed reachable afterwards.'
+        : `Restored: RouterOS ran the whole backup. It ran without auto-revert (${r.guard.unprotected_reason}).`;
+    }
     case 'reverting':
       return 'The restore did not complete cleanly (it stopped responding or only partly applied), so the device is putting its previous configuration back. It should return shortly.';
     case 'partial':

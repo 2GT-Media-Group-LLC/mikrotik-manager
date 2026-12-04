@@ -93,7 +93,7 @@ function portErrorLine(e: PortErrorSummary): string {
     e.hour.fcs ? `FCS ${e.hour.fcs}` : '', e.hour.align ? `alignment ${e.hour.align}` : '',
     e.hour.overflow ? `overflow ${e.hour.overflow}` : '', e.hour.other ? `other ${e.hour.other}` : '',
   ].filter(Boolean);
-  const errs = parts.length ? `errors this hour: ${parts.join(', ')} (${e.rate_per_min}/min now)` : '';
+  const errs = parts.length ? `errors this hour: ${parts.join(', ')} (${e.rate_per_min}/min now${e.overflow_per_min ? `, overflow ${e.overflow_per_min}/min` : ''})` : '';
   const flaps = e.hour.link_downs ? `link down ${e.hour.link_downs}× this hour` : '';
   return [errs, flaps].filter(Boolean).join('; ');
 }
@@ -658,11 +658,14 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
             {infoRow('Overflow', errors.hour.overflow ? String(errors.hour.overflow) : undefined)}
             {infoRow('Other', errors.hour.other ? String(errors.hour.other) : undefined)}
             {infoRow('Rate now', `${errors.rate_per_min}/min`, errors.rate_per_min >= errorsPerMin ? 'var(--bad)' : undefined)}
+            {errors.overflow_per_min ? infoRow('Overflow now', `${errors.overflow_per_min}/min`, errors.congested ? 'var(--warn)' : undefined) : null}
             {infoRow('Link drops', errors.hour.link_downs ? String(errors.hour.link_downs) : undefined, errors.flapping ? 'var(--bad)' : undefined)}
           </div>
           <p className="text-[11px] mt-2" style={{ color: 'var(--ink-3)' }}>
             Bad frames on a link that stays up usually mean a failing optic, a dirty or damaged
             cable, or a problem at the far end. Red above {errorsPerMin}/min or {flapsPerHour} link drops an hour.
+            Overflow is different: frames dropped because the port&apos;s receive buffer was full, which is
+            congestion, not a bad link, and doesn&apos;t count towards the rate.
           </p>
         </>
       )}

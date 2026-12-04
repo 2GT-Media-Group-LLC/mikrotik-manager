@@ -78,6 +78,12 @@ them, only logical sightings, get one line for all of them. A link heard over a 
 device's interface list, and for the far end, or another vendor, from its name (`Vlan10`,
 `Po15`, `Tunnel0`). Every cable is still drawn: two cables between two switches are two lines.
 
+Two devices plugged into the same switch that run LLDP on a management VLAN hear each other
+through it: the switch forwards the VLAN, LLDP included. A link between two managed devices heard
+only on a VLAN interface is left off the map when another managed device's MAC table sees the
+two on different ports of its own, since they're both behind that switch, not one cable apart
+(Discussion #85). If the switch heard them itself, its own links to them are drawn as usual.
+
 LLDP isn't always point to point either: RouterOS bridges forward it, so a device can hear an
 unmanaged switch through the rest of the network as if it were cabled to it. A switch says which
 of its own ports each announcement left from. When two managed devices report the *same* port of

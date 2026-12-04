@@ -220,11 +220,29 @@ device that still has them the very first `add` fails. So on a working device, a
 usually changes nothing. It is most useful on a device that has been reset, or for a
 backup trimmed down to the part you want back.
 
+Two choices in the restore dialog (and above the table while you confirm a rollback) get
+round that (#560, #561):
+
+- **What to restore:** the backup's sections, the same ones as the
+  [Export tab](#exporting-a-section) (interfaces, IP addresses, the firewall and so on), each
+  with its number of lines. Untick what you don't want back. **Disks and board settings**
+  (`/disk`, `/system routerboard`) start unticked: they describe the hardware the backup was
+  taken on, and a disk partition RouterOS won't recreate ("partition table modification only
+  possible for guid-partition-table") stops a restore. A backup with passwords and keys is
+  restored whole by a non-admin, who can't read its sections.
+- **Skip what already exists** (ticked by default): every command runs on its own, so one that
+  fails is skipped and the rest still runs. What's missing is added; what's already there
+  keeps its current settings, so it adds back what was deleted rather than undoing every
+  change. The result says how many commands ran and lists the ones skipped, with RouterOS's
+  reason on 7.13 and later (`already have interface list with such name`). Unticked, the
+  restore stops at the first command that fails, as before.
+
 The result tells you exactly what happened:
 
 | Result | Meaning |
 |---|---|
 | **Restored** | RouterOS ran every line, and the device was confirmed reachable afterwards |
+| **Restored what could be** | With **Skip what already exists**: it ran every command it could and lists the ones it skipped |
 | **Nothing was changed** | It stopped before running any command, and the message gives the line and reason |
 | **Partly restored** | With Change Guard off only: it ran some commands, then stopped at the line given. The device now has a mix of the backup and its previous configuration |
 | **Restoring itself** | The device stopped responding, or the import stopped partway, so Change Guard is putting the previous configuration back |

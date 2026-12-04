@@ -1,4 +1,5 @@
 import { Router, Request } from 'express';
+import { restoreOptions } from '../utils/rscRestore';
 import { decodedPath } from '../utils/requestPath';
 import { resourceSiteAccess, guardIdParams } from '../utils/siteAccess';
 import * as fs from 'fs';
@@ -236,9 +237,12 @@ router.get('/:id/download', async (req, res) => {
 router.post('/:id/restore', requireWrite, async (req, res) => {
   const backup = await queryOne(`SELECT id FROM backups WHERE id = $1`, [req.params.id]);
   if (!backup) return res.status(404).json({ error: 'Backup not found' });
+  // Only some sections (#560), and past what already exists (#561).
+  const opts = restoreOptions(req.body);
+  if ('error' in opts) return res.status(400).json({ error: opts.error });
 
   try {
-    const outcome = await backupService.restoreBackup(parseInt(req.params.id), { userId: req.user?.userId ?? null });
+    const outcome = await backupService.restoreBackup(parseInt(req.params.id), { userId: req.user?.userId ?? null, ...opts });
     const message = describeRestore(outcome);
     // Only a complete (or self-reverting) restore is a success; the UI shows the
     // message either way, and a partial one says exactly where it stopped.

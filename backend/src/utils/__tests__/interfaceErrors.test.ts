@@ -1,4 +1,4 @@
-import { readCounters, counterDelta, isEmpty, summarise, describeErrors, type ErrorEvent } from '../interfaceErrors';
+import { readCounters, counterDelta, isEmpty, summarise, describeErrors, FAULT_KINDS, type ErrorEvent } from '../interfaceErrors';
 
 // Field names and shapes as a CRS518 and a wAP ax (RouterOS 7.24.5) report them.
 const crs = (fcs: string, align = '0', extra: Record<string, string> = {}) =>
@@ -73,5 +73,35 @@ describe('summarise', () => {
 
   it('describes only the kinds that grew', () => {
     expect(describeErrors({ fcs: 40, align: 2, overflow: 0, other: 0 })).toBe('FCS 40, alignment 2');
+  });
+});
+
+describe('overflow is congestion, not a bad link (D85)', () => {
+  const ov = (ago: number, overflow: number, fcs = 0): ErrorEvent =>
+    ({ interface: 'ether1', ago_sec: ago, fcs, align: 0, overflow, other: 0, link_downs: 0 });
+
+  it("doesn't count towards the bad-frame rate, and has a rate of its own", () => {
+    // 150 overflow in the last 5 minutes = 30/min; no faults.
+    const [p] = summarise([ov(30, 50), ov(90, 50), ov(250, 50)], 10, 3, 100);
+    expect(p.rate_per_min).toBe(0);
+    expect(p.overflow_per_min).toBe(30);
+    expect(p.congested).toBe(false);
+    // Still shown as errors (yellow), never red from overflow alone.
+    expect(p.state).toBe('errors');
+  });
+
+  it('is congested at its own threshold', () => {
+    const [p] = summarise([ov(30, 300), ov(90, 300)], 10, 3, 100);
+    expect(p).toMatchObject({ overflow_per_min: 120, congested: true, rate_per_min: 0, state: 'errors' });
+  });
+
+  it('faults still alert alongside it', () => {
+    const [p] = summarise([ov(30, 500, 60)], 10, 3, 100);
+    expect(p).toMatchObject({ rate_per_min: 12, overflow_per_min: 100, state: 'alert', congested: true });
+  });
+
+  it("the bad-frame alert's list leaves overflow out", () => {
+    expect(describeErrors({ fcs: 3, overflow: 148 }, FAULT_KINDS)).toBe('FCS 3');
+    expect(describeErrors({ fcs: 3, overflow: 148 })).toBe('FCS 3, overflow 148');
   });
 });

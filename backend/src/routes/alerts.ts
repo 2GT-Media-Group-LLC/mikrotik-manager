@@ -47,6 +47,9 @@ const DEFAULT_RULES = [
   // A port whose link went down this many times in an hour (#249). Off by
   // default; per port.
   { event_type: 'interface_flapping', enabled: false, threshold: 3, cooldown_min: 60 },
+  // Frames dropped for a full receive buffer (rx-overflow): congestion, not a
+  // bad link (D85). The threshold is drops a minute over 5 minutes. Off by default; per port.
+  { event_type: 'interface_overflow', enabled: false, threshold: 100, cooldown_min: 60 },
   // An optic's light this many dB below its usual level (the past week's
   // median), or the module at 70 °C or more. Off by default; per port.
   { event_type: 'optic_degraded', enabled: false, threshold: 3, cooldown_min: 360 },

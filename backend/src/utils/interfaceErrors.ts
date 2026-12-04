@@ -96,13 +96,22 @@ export const RATE_WINDOW_MIN = 5;
 export const RECENT_WINDOW_MIN = 15;
 export const DEFAULT_ERRORS_PER_MIN = 10;
 export const DEFAULT_FLAPS_PER_HOUR = 3;
+/** Port congestion (rx-overflow), a minute: busy links drop some in bursts all the time. */
+export const DEFAULT_OVERFLOW_PER_MIN = 100;
 
 export interface PortErrorSummary {
   interface: string;
   /** Totals over the last hour. */
   hour: Record<ErrorKind, number> & { link_downs: number };
-  /** Errors per minute, averaged over the last RATE_WINDOW_MIN minutes. */
+  /**
+   * Bad frames per minute (FCS, alignment and the rest, not overflow),
+   * averaged over the last RATE_WINDOW_MIN minutes.
+   */
   rate_per_min: number;
+  /** Frames dropped for a full receive buffer (rx-overflow) per minute, over the same minutes: congestion. */
+  overflow_per_min: number;
+  /** Overflow at or over its own threshold. */
+  congested: boolean;
   /** Seconds since errors last grew; null when not in the last hour. */
   last_error_ago_sec: number | null;
   /**
@@ -117,6 +126,7 @@ export interface PortErrorSummary {
 /** Per-port summary of the last hour of events. */
 export function summarise(
   events: ErrorEvent[], errorsPerMin = DEFAULT_ERRORS_PER_MIN, flapsPerHour = DEFAULT_FLAPS_PER_HOUR,
+  overflowPerMin = DEFAULT_OVERFLOW_PER_MIN,
 ): PortErrorSummary[] {
   const byPort = new Map<string, ErrorEvent[]>();
   for (const e of events) {
@@ -129,6 +139,7 @@ export function summarise(
   for (const [name, list] of byPort) {
     const hour = { fcs: 0, align: 0, overflow: 0, other: 0, link_downs: 0 };
     let windowErrors = 0;
+    let windowOverflow = 0;
     let lastErr: number | null = null;
     let recentErrors = 0;
     for (const raw of list) {
@@ -137,22 +148,27 @@ export function summarise(
         ...raw, fcs: Number(raw.fcs) || 0, align: Number(raw.align) || 0,
         overflow: Number(raw.overflow) || 0, other: Number(raw.other) || 0, link_downs: Number(raw.link_downs) || 0,
       };
-      const errs = e.fcs + e.align + e.overflow + e.other;
+      // Overflow is congestion, not a bad link (D85): counted apart from the faults.
+      const faults = e.fcs + e.align + e.other;
+      const errs = faults + e.overflow;
       hour.fcs += e.fcs; hour.align += e.align; hour.overflow += e.overflow; hour.other += e.other;
       hour.link_downs += e.link_downs;
+      if (e.ago_sec <= RATE_WINDOW_MIN * 60) { windowErrors += faults; windowOverflow += e.overflow; }
       if (errs > 0) {
-        if (e.ago_sec <= RATE_WINDOW_MIN * 60) windowErrors += errs;
         if (e.ago_sec <= RECENT_WINDOW_MIN * 60) recentErrors += errs;
         lastErr = lastErr === null ? e.ago_sec : Math.min(lastErr, e.ago_sec);
       }
     }
     const rate = Math.round((windowErrors / RATE_WINDOW_MIN) * 10) / 10;
+    const overflowRate = Math.round((windowOverflow / RATE_WINDOW_MIN) * 10) / 10;
     const flapping = hour.link_downs >= Math.max(1, flapsPerHour);
     const overRate = rate >= Math.max(1, errorsPerMin);
     out.push({
       interface: name,
       hour,
       rate_per_min: rate,
+      overflow_per_min: overflowRate,
+      congested: overflowRate >= Math.max(1, overflowPerMin),
       last_error_ago_sec: lastErr,
       state: overRate || flapping ? 'alert' : recentErrors > 0 ? 'errors' : null,
       flapping,
@@ -162,7 +178,10 @@ export function summarise(
 }
 
 /** "FCS 40, alignment 2" — only the kinds that grew. */
-export function describeErrors(e: Partial<Record<ErrorKind, number>>): string {
+export function describeErrors(e: Partial<Record<ErrorKind, number>>, kinds: ErrorKind[] = KINDS): string {
   const labels: Record<ErrorKind, string> = { fcs: 'FCS', align: 'alignment', overflow: 'overflow', other: 'other' };
-  return KINDS.filter((k) => (e[k] ?? 0) > 0).map((k) => `${labels[k]} ${e[k]}`).join(', ');
+  return kinds.filter((k) => (e[k] ?? 0) > 0).map((k) => `${labels[k]} ${e[k]}`).join(', ');
 }
+
+/** The kinds that mean a bad link: everything but overflow. */
+export const FAULT_KINDS: ErrorKind[] = ['fcs', 'align', 'other'];

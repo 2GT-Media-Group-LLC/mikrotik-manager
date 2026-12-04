@@ -24,6 +24,8 @@ export interface ImportResult {
   /** Commands before that line that ran (comments and section headers don't count). */
   appliedCommands?: number;
   error?: string;
+  /** Commands skipped because they failed, when the restore was run to skip failures (#561). */
+  skipped?: import('./rscRestore').SkippedLine[];
 }
 
 const SUCCESS = 'Script file loaded and executed successfully';

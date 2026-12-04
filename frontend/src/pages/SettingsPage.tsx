@@ -525,6 +525,7 @@ export default function SettingsPage() {
     wireguard_stale: 'WireGuard peer stale: no handshake for longer than the threshold (minutes)',
     interface_errors: 'Interface errors: bad frames on a port, per minute averaged over 5 minutes (threshold)',
     interface_flapping: 'Interface flapping: a port went down this many times in an hour (threshold)',
+    interface_overflow: 'Port congestion: frames dropped because a port\'s receive buffer was full (rx-overflow), per minute averaged over 5 minutes (threshold). Congestion, not a bad link',
     optic_degraded: "Optic light level: this many dB away from the port's usual level either way, past a receive limit below, or the module at 70 °C (threshold, dB)",
     link_speed_drop: 'Link speed drop: a port linked below its usual speed (a 1G uplink at 100M) or at half duplex, usually a bad cable, connector or PoE injector',
     routing_peer_down: 'Routing peer down: a BGP session or OSPF neighbour that was up has been down this long (threshold, minutes)',
@@ -2026,7 +2027,7 @@ export default function SettingsPage() {
                         </button>
                       </td>
                       <td className="py-2.5 pr-4 text-center">
-                        {['high_cpu', 'high_memory', 'cert_expiry', 'wireguard_stale', 'interface_errors', 'interface_flapping', 'optic_degraded', 'routing_peer_down', 'tunnel_down'].includes(rule.event_type) ? (
+                        {['high_cpu', 'high_memory', 'cert_expiry', 'wireguard_stale', 'interface_errors', 'interface_flapping', 'interface_overflow', 'optic_degraded', 'routing_peer_down', 'tunnel_down'].includes(rule.event_type) ? (
                           <NumberSetting
                             className="input w-20 text-center py-1 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
                             value={rule.threshold ?? ''}
