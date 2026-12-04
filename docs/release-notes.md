@@ -3,6 +3,13 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.14
+
+- **Maps keep still.** The dashboard map was rebuilt every time the device list refreshed (every
+  30 seconds, and on each status change), so it reloaded and lost any pan or zoom; the Sites map
+  did the same whenever the page changed. Both are made once now: pins update in place, and
+  the view moves only when a pin does.
+
 ## 1.2.0-beta.13
 
 - **Usage statistics question.** Closing it without answering now asks again at the next
@@ -309,6 +316,13 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.11
+
+- **Maps keep still.** The dashboard map was rebuilt every time the device list refreshed (every
+  30 seconds, and on each status change), so it reloaded and lost any pan or zoom; the Sites map
+  did the same whenever the page changed. Both are made once now: pins update in place, and
+  the view moves only when a pin does.
 
 ## 1.1.10
 
