@@ -1956,6 +1956,8 @@ CREATE TABLE IF NOT EXISTS firewall_bans (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (device_id, address)
 );
+-- Why it was banned (#405 step 2): the entry's comment, e.g. failed logins.
+ALTER TABLE firewall_bans ADD COLUMN IF NOT EXISTS reason TEXT;
 
 -- Reverse proxy (#358): each device's /ip/reverse-proxy rules and the two
 -- services that share port 443, from the slow poll.

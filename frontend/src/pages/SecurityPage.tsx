@@ -15,6 +15,7 @@ import CertificateList from '../components/CertificateList';
 import RouterOsCveCard from '../components/security/RouterOsCveCard';
 import ApiSslCard from '../components/security/ApiSslCard';
 import BannedAddressesCard from '../components/security/BannedAddressesCard';
+import LoginBanCard from '../components/security/LoginBanCard';
 import { useCanWrite } from '../hooks/useCanWrite';
 import { PendingIdentityCard } from '../components/security/IdentityChange';
 
@@ -382,6 +383,7 @@ export default function SecurityPage() {
         </div>
       </div>
 
+      <LoginBanCard />
       <BannedAddressesCard />
 
       {/* Certificates across the fleet (#143): the full width, because it's a

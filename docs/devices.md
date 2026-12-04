@@ -619,6 +619,37 @@ across the fleet, as of each device's last slow poll.
 The Security tab's **No input-chain firewall rule** finding (IPv4 or IPv6) has an **Add input rules**
 button that opens Quick rules on Input basics.
 
+### Ban after failed logins
+
+The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
+log every failed login, with the address it came from, such as
+`login failure for user admin from 203.0.113.9 via ssh`, and MikroTik Manager collects those lines.
+**Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
+
+- **Failed logins … within (minutes):** that many failures from one address within that time
+  (5 within 10 minutes unless changed) bans it. Failures are counted as they arrive, whatever
+  the device's clock says.
+- **Ban for:** an hour, a day or a week. The ban is an `mtm-banned` entry with RouterOS's own
+  timeout, so the device lifts it itself; its comment says why
+  (`mtm login-ban: 5 failed logins (ssh, user admin)`).
+- **On:** the device it failed on, every device in that device's site (failures on any of them
+  count together), or every device.
+- **Private addresses too:** off unless ticked, so someone mistyping a password on the LAN isn't
+  locked out. Loopback addresses are never banned.
+
+A ban only takes effect where something drops `mtm-banned`: the Brute-force protection preset's
+rule, or one of your own in the filter or raw table. Devices without one are skipped, and
+MikroTik Manager doesn't add firewall rules for this. Addresses on the device's `mtm-bf-exempt`
+list (the preset's **Never ban**) and the address the manager reaches the device from are never
+banned.
+
+It covers logins RouterOS logs with an address: SSH, WinBox, WebFig, the API, FTP and Telnet.
+VPN logins (L2TP, PPTP, SSTP, OpenVPN) don't log the address they came from, so for those the
+preset's connection counting is still the way. IPv4 only, like the preset's ban list.
+
+It's off by default, and only a fleet admin can turn it on. Bans show on the **Security** page's
+**Banned Addresses** card with the reason, next to the preset's own.
+
 ## Zones
 
 **Zones** on the Firewall tab (IPv4) builds the whole filter table from a matrix, the way

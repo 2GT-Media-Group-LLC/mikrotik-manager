@@ -2332,7 +2332,9 @@ export interface AlertHistoryEntry {
 }
 
 /** Addresses brute-force protection has banned (#405), from the slow polls. */
-export interface FirewallBan { device_id: number; device_name: string; address: string; time_left: string | null; first_seen: string; updated_at: string }
+export interface FirewallBan { device_id: number; device_name: string; address: string; time_left: string | null; first_seen: string; updated_at: string;
+  /** The entry's comment: what banned it (#405), e.g. failed logins. */
+  reason?: string | null }
 export const firewallBansApi = {
   list: () => api.get<FirewallBan[]>('/firewall-bans'),
 };

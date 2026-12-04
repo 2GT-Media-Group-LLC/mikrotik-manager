@@ -968,15 +968,17 @@ export class DeviceCollector {
    */
   async collectBans(): Promise<void> {
     try {
-      const rows = await this.client.execute('/ip/firewall/address-list/print', { '.proplist': 'address,timeout,disabled' }, ['?list=mtm-banned']);
+      const rows = await this.client.execute('/ip/firewall/address-list/print', { '.proplist': 'address,timeout,disabled,comment' }, ['?list=mtm-banned']);
       const live = rows.filter((r) => r.address && r.disabled !== 'true')
-        .map((r) => ({ address: r.address.slice(0, 64), left: (r.timeout || '').slice(0, 32) || null }));
+        .map((r) => ({ address: r.address.slice(0, 64), left: (r.timeout || '').slice(0, 32) || null,
+          reason: r.comment ? r.comment.slice(0, 200) : null }));
       const payload = JSON.stringify(live);
       if (live.length) {
         await query(
-          `INSERT INTO firewall_bans (device_id, address, time_left, updated_at)
-           SELECT $1, x.address, x.left, NOW() FROM jsonb_to_recordset($2::jsonb) AS x(address text, "left" text)
-           ON CONFLICT (device_id, address) DO UPDATE SET time_left = EXCLUDED.time_left, updated_at = NOW()`,
+          `INSERT INTO firewall_bans (device_id, address, time_left, reason, updated_at)
+           SELECT $1, x.address, x.left, x.reason, NOW() FROM jsonb_to_recordset($2::jsonb) AS x(address text, "left" text, reason text)
+           ON CONFLICT (device_id, address) DO UPDATE SET time_left = EXCLUDED.time_left,
+             reason = COALESCE(EXCLUDED.reason, firewall_bans.reason), updated_at = NOW()`,
           [this.device.id, payload]);
       }
       await query(

@@ -15,7 +15,7 @@ router.use(requireAuth);
 router.get('/', async (req, res) => {
   const scope = siteScopeByDevice(activeSite(req), 'b.device_id');
   const rows = await query(
-    `SELECT b.device_id, d.name AS device_name, b.address, b.time_left, b.first_seen, b.updated_at
+    `SELECT b.device_id, d.name AS device_name, b.address, b.time_left, b.reason, b.first_seen, b.updated_at
        FROM firewall_bans b JOIN devices d ON d.id = b.device_id
       ${scope ? `WHERE ${scope}` : ''}
       ORDER BY b.first_seen DESC LIMIT 1000`);

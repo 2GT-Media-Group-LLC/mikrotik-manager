@@ -47,6 +47,7 @@ import {
   recoveryKind, siteRecoveryMessage, inStartupGrace, type OfflineAlert,
 } from '../utils/pollFailures';
 import { plannedOutages, siteGoingQuiet } from './offlineAlerts';
+import { considerLoginFailures } from './loginBans';
 import { upstreamChain, dependencyVerdict, devicesBehind, behindMessage, refreshUpstreams } from './alertDependencies';
 import { runHealthCheck } from './healthCheck';
 import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedulerGate';
@@ -1981,6 +1982,9 @@ export class PollerService {
       // recent by timestamp: a line dated a day ahead re-alerted every cycle,
       // and one dated behind never alerted (P2-18). The newest error and the
       // newest warning each raise one alert; the alert cooldown does the rest.
+      // Failed logins (#405): enough from one address bans it, when that's turned on.
+      considerLoginFailures({ id: device.id, name: device.name, site_id: (device as { site_id?: number | null }).site_id ?? null }, stored).catch((e) => console.warn('[login-ban]', (e as Error).message));
+
       const recent = logAlertCandidates(stored);
       for (const ev of recent) {
         if (ev.severity === 'error') {

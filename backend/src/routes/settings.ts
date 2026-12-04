@@ -10,6 +10,7 @@ import { validatePassword } from '../utils/passwordPolicy';
 import { OIDC_SETTINGS_KEY } from '../services/oidc/oidcConfig';
 import { AI_SETTINGS_KEY } from '../services/mcp/settings';
 import { isTimeFormat } from '../utils/timeFormat';
+import { LOGIN_BAN_KEY, loginBanProblem, loginBanSettings } from '../utils/loginBans';
 import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servicesError } from '../utils/firewallLogSettings';
 
 const router = Router();
@@ -70,6 +71,12 @@ router.put('/', requireAdmin, async (req, res) => {
   }
   if ('config_snapshot_on_change' in updates && typeof updates['config_snapshot_on_change'] !== 'boolean') {
     return res.status(400).json({ error: 'config_snapshot_on_change must be true or false.' });
+  }
+  // Banning after failed logins (#405).
+  if (LOGIN_BAN_KEY in updates) {
+    const err = loginBanProblem(updates[LOGIN_BAN_KEY]);
+    if (err) return res.status(400).json({ error: err });
+    updates[LOGIN_BAN_KEY] = loginBanSettings(updates[LOGIN_BAN_KEY]);
   }
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });
