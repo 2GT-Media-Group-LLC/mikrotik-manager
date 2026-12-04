@@ -3,6 +3,30 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.10
+
+- **Change a device's password.** **Password** on a device's page, or **Change device password…**
+  for the devices selected in the list, changes the password of the RouterOS user MikroTik
+  Manager logs in as, on the devices themselves, and saves it. Each device is logged in to with
+  the new password before it is saved; if that fails, the device gets its old password back.
+  With **Generate** and **Review changes**. Changing it with Commands used to be undone by
+  Change Guard.
+- **Block a client.** On a client's page, for 1 hour, 1 day, 1 week or until unblocked: a raw
+  drop on its router and a reject in every access point's (or CAPsMAN controller's) access list,
+  then it is disconnected. Timed blocks are lifted by MikroTik Manager; blocked clients are
+  listed at the top of the Clients page.
+- **Client IPs from a gateway that isn't a MikroTik.** **Sites → Client IP sources** reads a
+  firewall's ARP table over SNMP (v2c or v3) every five minutes and fills in the addresses of
+  the site's clients no MikroTik reports. **Test** says how many it would fill first. The Clients
+  page points there when many clients have no address.
+- **Fewer config snapshot logins.** The scheduled snapshot exports over SSH, which showed in the
+  device's log every hour. It now exports only after the device logs a configuration change, and
+  at least once a day; **Settings → General → Only after a logged change** turns that off.
+  From [@prpr19xx](https://github.com/prpr19xx) ([#461](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/461)).
+- **Protocols, not Applications.** Traffic classifies by port and protocol (RouterOS has no
+  deep packet inspection), so the device page's **Top protocols** and the Traffic page's
+  **Traffic by Protocol** say so. From [@hawkinslabdev](https://github.com/hawkinslabdev) ([#524](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/524)).
+
 ## 1.2.0-beta.9
 
 - **Back To Home.** **Network Services → Back To Home** turns on MikroTik's own remote-access
