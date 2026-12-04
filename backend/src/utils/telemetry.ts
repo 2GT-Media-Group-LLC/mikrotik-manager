@@ -28,8 +28,12 @@ export interface TelemetryPayload {
 
 /** Kept in app_settings as `telemetry_state`. */
 export interface TelemetryState {
-  /** The stable release line ("1.2") last asked about; not asked again on it. */
+  /** The stable release line ("1.2") answered on (yes or no thanks); not asked again on it. */
   asked_line?: string;
+  /** The report's schema when last answered: a newer one asks again, yes or no. */
+  answered_schema?: number;
+  /** Closed without answering on this version: asked again at the next update. */
+  later_version?: string;
   last_sent_at?: string;
   /** "ok", or why the last report didn't go through. */
   last_result?: string;
@@ -47,11 +51,30 @@ export function stableLine(version: string): string | null {
   return `${v.nums[0]}.${v.nums[1]}`;
 }
 
-/** Whether a fleet admin should see the one-time question on this version. */
-export function shouldAsk(enabled: boolean, state: TelemetryState, version: string): boolean {
-  if (enabled) return false;
+/** The report changed since this install last answered: ask again, whatever the answer was. */
+export function reportChanged(state: TelemetryState, schema = TELEMETRY_SCHEMA): boolean {
+  // Answered at all: on a stable line, or (a beta, or Settings) with the schema
+  // noted. Installs that answered before the schema was noted had schema 1.
+  const answered = state.asked_line !== undefined || state.answered_schema !== undefined;
+  return answered && (state.answered_schema ?? 1) < schema;
+}
+
+/**
+ * Whether a fleet admin should see the question on this version:
+ *   - sharing already: only when what's sent has changed since they said yes;
+ *   - otherwise on a stable release, unless they said no thanks on this
+ *     release line (and the report hasn't changed since), or closed it
+ *     without answering on this very version (asked again at the next update).
+ * Betas never ask, except to tell someone sharing that the report changed.
+ */
+export function shouldAsk(enabled: boolean, state: TelemetryState, version: string, schema = TELEMETRY_SCHEMA): boolean {
+  // Closed without an answer on this version: not again until the next update.
+  if (state.later_version === version) return false;
+  if (enabled) return reportChanged(state, schema);
   const line = stableLine(version);
-  return !!line && state.asked_line !== line;
+  if (!line) return false;
+  if (reportChanged(state, schema)) return true;
+  return state.asked_line !== line;
 }
 
 /** When the next report is due after one at `sentAt`. */

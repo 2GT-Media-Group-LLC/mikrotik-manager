@@ -209,9 +209,10 @@ router.put('/telemetry', requireAdmin, fleetOnly, async (req, res) => {
   }
 });
 
-router.post('/telemetry/dismiss', requireAdmin, fleetOnly, async (_req, res) => {
+// Body { later: true }: closed without answering, asked again at the next update.
+router.post('/telemetry/dismiss', requireAdmin, fleetOnly, async (req, res) => {
   try {
-    await dismissTelemetryQuestion();
+    await dismissTelemetryQuestion((req.body as { later?: unknown } | undefined)?.later === true);
     res.json({ ok: true });
   } catch (error) {
     console.error('Error saving telemetry answer:', error);

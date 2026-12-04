@@ -9,9 +9,17 @@ versions are in use and how large installs get. It's **off** unless a fleet admi
 [Dark Site Mode](configuration.md#dark-site-mode). Only a fleet admin can change it: it's one
 switch for the whole install.
 
-On a new stable release line (1.2, then 1.3 and so on), a fleet admin is asked once, at the top
-of the page: **Yes, share** or **No thanks**. Closing the question counts as no thanks. Fixes on
-the same line (1.2.1, 1.2.2) and betas never ask. Once it's on, it doesn't ask again.
+On a stable release, a fleet admin is asked at the top of the page: **Yes, share** or **No
+thanks**. Betas never ask.
+
+- **No thanks** holds for the whole release line: not asked again until the next one (1.2,
+  then 1.3).
+- **Closing the question** (the ×) without answering asks again at the next update, fixes
+  included.
+- **Yes** turns it on, and it isn't asked again.
+- **When what's sent changes** (a new field in the report), everyone who answered is asked
+  again, with the new report to look at: **Keep sharing** or **Stop sharing** for installs
+  that share, the usual question for the rest.
 
 ## What's sent
 

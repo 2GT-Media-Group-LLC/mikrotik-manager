@@ -1,4 +1,4 @@
-import { stableLine, shouldAsk, nextDue, isDue, buildPayload, DAY_MS, JITTER_MS } from '../telemetry';
+import { stableLine, shouldAsk, reportChanged, nextDue, isDue, buildPayload, DAY_MS, JITTER_MS } from '../telemetry';
 
 describe('stableLine', () => {
   it('is the major.minor of a stable release', () => {
@@ -27,8 +27,32 @@ describe('shouldAsk', () => {
     expect(shouldAsk(false, {}, '1.2.0-beta.10')).toBe(false);
   });
 
-  it('never asks once it is on', () => {
+  it('never asks once it is on, while what is sent stays the same', () => {
     expect(shouldAsk(true, {}, '1.3.0')).toBe(false);
+    expect(shouldAsk(true, { asked_line: '1.2', answered_schema: 1 }, '1.3.0', 1)).toBe(false);
+  });
+
+  it('closing it without answering asks again at the next update, stable or fix', () => {
+    const later = { later_version: '1.2.0' };
+    expect(shouldAsk(false, later, '1.2.0')).toBe(false);
+    expect(shouldAsk(false, later, '1.2.1')).toBe(true);
+    // An explicit No thanks holds for the line.
+    expect(shouldAsk(false, { asked_line: '1.2', answered_schema: 1 }, '1.2.1')).toBe(false);
+  });
+
+  it('a change to what is sent asks everyone again, yes or no', () => {
+    const yes = { asked_line: '1.2', answered_schema: 1 };
+    expect(shouldAsk(true, yes, '1.2.3', 2)).toBe(true);
+    expect(shouldAsk(false, yes, '1.2.3', 2)).toBe(true);
+    // Answered before the schema was noted: that was schema 1.
+    expect(reportChanged({ asked_line: '1.2' }, 2)).toBe(true);
+    // Turned on from Settings on a beta (no line): still told.
+    expect(shouldAsk(true, { answered_schema: 1 }, '1.3.0-beta.2', 2)).toBe(true);
+    // Never answered: nothing changed for them.
+    expect(reportChanged({}, 2)).toBe(false);
+    // Closed without answering: not until the next update, sharing or not.
+    expect(shouldAsk(true, { ...yes, later_version: '1.2.3' }, '1.2.3', 2)).toBe(false);
+    expect(shouldAsk(true, { ...yes, later_version: '1.2.3' }, '1.2.4', 2)).toBe(true);
   });
 });
 

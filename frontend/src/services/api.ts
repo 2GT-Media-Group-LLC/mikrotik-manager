@@ -1469,13 +1469,16 @@ export const systemApi = {
   /** Anonymous usage statistics (fleet admins). */
   telemetry: () => api.get<TelemetryView>('/system/telemetry'),
   setTelemetry: (enabled: boolean) => api.put<TelemetryView>('/system/telemetry', { enabled }),
-  dismissTelemetry: () => api.post<{ ok: boolean }>('/system/telemetry/dismiss'),
+  /** No thanks; `later`: closed without answering, asked again at the next update. */
+  dismissTelemetry: (later = false) => api.post<{ ok: boolean }>('/system/telemetry/dismiss', { later }),
 };
 
 /** Anonymous usage statistics: state, the one-time question, and exactly what's sent. */
 export interface TelemetryView {
   enabled: boolean;
   ask: boolean;
+  /** Sharing, and asked again because what's sent has changed. */
+  changed?: boolean;
   preview: { schema: number; install_id: string; version: string; devices: number; sites: number; clients: number };
   endpoint: string;
   last_sent_at: string | null;

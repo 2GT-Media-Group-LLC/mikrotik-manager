@@ -94,3 +94,12 @@ it('a failed report is noted and not retried until the next day', async () => {
   await sendTelemetryIfDue();
   expect(sent).toHaveLength(1);
 });
+
+it('closing the question asks again on the next version; No thanks holds', async () => {
+  await dismissTelemetryQuestion(true);
+  expect(settings.get('telemetry_state')).toMatchObject({ later_version: '1.2.0' });
+  expect((await telemetryView()).ask).toBe(false);
+  await dismissTelemetryQuestion();
+  expect(settings.get('telemetry_state')).toMatchObject({ asked_line: '1.2', answered_schema: 1 });
+  expect(settings.get('telemetry_state')).not.toHaveProperty('later_version');
+});

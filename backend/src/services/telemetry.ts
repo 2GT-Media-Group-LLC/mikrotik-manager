@@ -5,7 +5,7 @@
  * Settings (app_settings):
  *   telemetry_enabled     true only when a fleet admin turned it on
  *   telemetry_install_id  random UUID, made when turned on, deleted when turned off
- *   telemetry_state       asked_line, last_sent_at, last_result, next_due_at
+ *   telemetry_state       asked_line, answered_schema, later_version, last_sent_at, last_result, next_due_at
  *
  * The API container runs this; poll workers don't. A report that fails isn't
  * retried until the next day, so an isolated network never sees an error.
@@ -16,7 +16,7 @@ import { APP_VERSION } from '../utils/appVersion';
 import { INFRA_MAC } from '../utils/clientPorts';
 import { logSafe } from '../utils/logSafe';
 import {
-  TELEMETRY_URL, buildPayload, isDue, nextDue, shouldAsk, stableLine,
+  TELEMETRY_URL, TELEMETRY_SCHEMA, buildPayload, isDue, nextDue, shouldAsk, stableLine, reportChanged,
   type TelemetryPayload, type TelemetryState,
 } from '../utils/telemetry';
 
@@ -76,6 +76,8 @@ export interface TelemetryView {
   enabled: boolean;
   /** Ask this fleet admin the one-time question now. */
   ask: boolean;
+  /** Sharing, and asked because what's sent has changed since they said yes. */
+  changed: boolean;
   /** Exactly what the next report sends. Before it's turned on, the id is a placeholder. */
   preview: TelemetryPayload;
   endpoint: string;
@@ -90,6 +92,7 @@ export async function telemetryView(): Promise<TelemetryView> {
   return {
     enabled: s.enabled,
     ask: shouldAsk(s.enabled, s.state, APP_VERSION),
+    changed: s.enabled && reportChanged(s.state),
     preview: buildPayload(s.installId ?? PLACEHOLDER_ID, APP_VERSION, await currentCounts()),
     endpoint: TELEMETRY_URL,
     last_sent_at: s.state.last_sent_at ?? null,
@@ -108,21 +111,26 @@ export async function setTelemetryEnabled(on: boolean): Promise<void> {
     const { installId } = await readStored();
     if (!installId) await put('telemetry_install_id', randomUUID());
     await put('telemetry_enabled', true);
-    await patchState({ ...(line ? { asked_line: line } : {}), next_due_at: undefined });
+    await patchState({ ...(line ? { asked_line: line } : {}), answered_schema: TELEMETRY_SCHEMA, later_version: undefined, next_due_at: undefined });
     console.log('[telemetry] anonymous usage statistics turned on');
     sendTelemetryIfDue().catch(() => {});
   } else {
     await put('telemetry_enabled', false);
     await query(`DELETE FROM app_settings WHERE key = 'telemetry_install_id'`);
-    await patchState({ ...(line ? { asked_line: line } : {}), next_due_at: undefined });
+    await patchState({ ...(line ? { asked_line: line } : {}), answered_schema: TELEMETRY_SCHEMA, later_version: undefined, next_due_at: undefined });
     console.log('[telemetry] anonymous usage statistics turned off; install id deleted');
   }
 }
 
-/** "No thanks" (or closing the question): not asked again until the next stable line. */
-export async function dismissTelemetryQuestion(): Promise<void> {
+/**
+ * "No thanks": not asked again on this stable release line (unless what's
+ * sent changes). `later` (the question closed without an answer): asked again
+ * at the next update.
+ */
+export async function dismissTelemetryQuestion(later = false): Promise<void> {
+  if (later) { await patchState({ later_version: APP_VERSION }); return; }
   const line = stableLine(APP_VERSION);
-  if (line) await patchState({ asked_line: line });
+  await patchState({ ...(line ? { asked_line: line } : {}), answered_schema: TELEMETRY_SCHEMA, later_version: undefined });
 }
 
 let sending = false;
