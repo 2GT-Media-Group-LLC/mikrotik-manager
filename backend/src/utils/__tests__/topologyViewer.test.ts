@@ -6,6 +6,7 @@ describe('topologyOnlyAllows (D85)', () => {
     for (const [m, p] of [
       ['GET', '/api/topology'], ['GET', '/api/sites'], ['GET', '/api/site-groups'], ['GET', '/api/settings'],
       ['GET', '/api/auth/me'], ['HEAD', '/api/auth/me'], ['POST', '/api/auth/logout'], ['PUT', '/api/auth/password'],
+      ['GET', '/api/system/version'],
     ]) expect(topologyOnlyAllows(m, p)).toBe(true);
   });
 

@@ -1466,6 +1466,8 @@ export const systemApi = {
     api.get<{ current: string; latest: string | null; update_available: boolean; disabled?: boolean }>('/system/version-check'),
   darkSite: () =>
     api.get<{ features: DarkSiteFeature[] }>('/system/dark-site'),
+  /** The version the server runs; differs from this page's after an upgrade. */
+  version: () => api.get<{ version: string }>('/system/version'),
   /** Anonymous usage statistics (fleet admins). */
   telemetry: () => api.get<TelemetryView>('/system/telemetry'),
   setTelemetry: (enabled: boolean) => api.put<TelemetryView>('/system/telemetry', { enabled }),

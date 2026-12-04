@@ -7,6 +7,7 @@ import { signOut } from '../../services/api';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
 import SiteSelector from './SiteSelector';
 import TopologyPage from '../../pages/TopologyPage';
+import { AutoReloadOnUpdate } from '../UpdatedBanner';
 
 /**
  * What a topology viewer (D85) sees: the network map, the site to map, and
@@ -31,6 +32,7 @@ export default function TopologyOnlyLayout() {
 
   return (
     <div className="flex flex-col h-screen overflow-hidden" style={{ background: 'var(--bg)' }}>
+      <AutoReloadOnUpdate />
       <header className="flex flex-wrap items-center gap-3 px-4 py-2 border-b" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
         <img src="/logo-light.svg" alt="" className="w-8 h-8 block dark:hidden" />
         <img src="/logo-dark.svg" alt="" className="w-8 h-8 hidden dark:block" />

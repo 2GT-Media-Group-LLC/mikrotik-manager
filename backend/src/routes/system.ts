@@ -118,6 +118,12 @@ router.get('/dark-site', async (_req, res) => {
   });
 });
 
+// GET /api/system/version — the version this server runs, so a page loaded
+// before an upgrade can tell it's out of date and offer a reload. No GitHub.
+router.get('/version', (_req, res) => {
+  res.json({ version: APP_VERSION });
+});
+
 router.get('/version-check', async (_req, res) => {
   try {
     // Dark Site Mode. Answered without contacting GitHub, and flagged so the

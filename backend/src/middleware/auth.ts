@@ -50,6 +50,8 @@ const TOPOLOGY_ONLY_ROUTES: Array<[string, RegExp]> = [
   ['GET', /^\/api\/site-groups$/],
   ['GET', /^\/api\/settings$/],
   ['GET', /^\/api\/auth\/(me|security-status)$/],
+  // A wall screen reloads itself after an upgrade.
+  ['GET', /^\/api\/system\/version$/],
   ['POST', /^\/api\/auth\/logout$/],
   ['PUT', /^\/api\/auth\/password$/],
 ];
