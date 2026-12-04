@@ -841,6 +841,14 @@ router.put('/:id', requireWrite, async (req, res) => {
   // when the preset has none (C1). Merging kept the old password with a new
   // username, a pair that matches no account.
   const replaceSsh = !!preset;
+  // An emptied SSH username clears the separate SSH login, so SSH uses the API
+  // login again; its password belonged to that user and goes with it (unless a
+  // new one is given now). An empty field used to read as "unchanged", so the
+  // old login could never be removed. Not for an SSH-only device: there the
+  // SSH login is the only one.
+  const clearSsh = !preset && !existing.ssh_only && !!existing.ssh_username
+    && Object.prototype.hasOwnProperty.call(req.body, 'ssh_username')
+    && (req.body.ssh_username === null || (typeof req.body.ssh_username === 'string' && req.body.ssh_username.trim() === ''));
 
   await query(
     `UPDATE devices SET
@@ -852,15 +860,15 @@ router.put('/:id', requireWrite, async (req, res) => {
        api_port=COALESCE($4,api_port),
        api_username=COALESCE($5,api_username), api_password_encrypted=$6,
        ssh_port=COALESCE($7,ssh_port),
-       ssh_username=CASE WHEN $13 THEN $8 ELSE COALESCE($8,ssh_username) END,
-       ssh_password_encrypted=CASE WHEN $13 OR $15 THEN $9 ELSE COALESCE($9,ssh_password_encrypted) END,
+       ssh_username=CASE WHEN $13 THEN $8 WHEN $17 THEN NULL ELSE COALESCE($8,ssh_username) END,
+       ssh_password_encrypted=CASE WHEN $13 OR $15 OR $17 THEN $9 ELSE COALESCE($9,ssh_password_encrypted) END,
        device_type=COALESCE($10,device_type), notes=COALESCE($11,notes),
        api_tls=$14,
        jump_host_id=$16,
        updated_at=NOW()
      WHERE id = $12`,
     [name, nameLockedUpdate, ip_address, api_port, api_username, encPass, ssh_port, ssh_username, encSshPass, device_type, notes, req.params.id, replaceSsh, api_tls, !keepSavedSshPassword,
-     jump_host_id]
+     jump_host_id, clearSsh]
   );
 
   // Unlocking asks to follow the router's identity again — resync promptly

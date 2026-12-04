@@ -432,7 +432,13 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
                   className="input"
                   value={form.ssh_username}
                   onChange={(e) => set('ssh_username', e.target.value)}
+                  placeholder={device.ssh_only ? undefined : 'Same as the API login'}
                 />
+                {!device.ssh_only && device.ssh_username && !form.ssh_username.trim() && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">
+                    Saving removes the separate SSH login and its password: SSH uses the API login.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="label">SSH Port</label>
