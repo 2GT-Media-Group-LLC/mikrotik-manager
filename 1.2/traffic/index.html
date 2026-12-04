@@ -1068,6 +1068,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous usage statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1677,6 +1705,10 @@ within 10 seconds of each other stay unidentified.</p>
 <td>HTTPS, QUIC, DNS, SSH, email, WireGuard and others, by port and protocol; click one to see who's using it</td>
 </tr>
 <tr>
+<td><strong>Traffic by Application</strong></td>
+<td>YouTube, Netflix, Zoom, Steam, Microsoft 365 and others, named from where the traffic went; click one to see who's using it and where it goes</td>
+</tr>
+<tr>
 <td><strong>Per-client history</strong></td>
 <td>What one client has been doing over time</td>
 </tr>
@@ -1705,9 +1737,28 @@ clients behind it over the same range: each one's download, upload and share of 
 protocol's traffic, busiest first, up to 50 (from <a href="https://github.com/azizfayziev">@azizfayziev</a>'s</p>
 <h1 id="366-selecting-a-client-opens-its-page-the-charts-folded-other-slice-is-several">366). Selecting a client opens its page. The chart's folded <strong>Other</strong> slice is several<a class="headerlink" href="#366-selecting-a-client-opens-its-page-the-charts-folded-other-slice-is-several" title="Permanent link">&para;</a></h1>
 <p>protocols together, so it doesn't open a list; the protocols in it do, from the list.</p>
+<h3 id="applications">Applications<a class="headerlink" href="#applications" title="Permanent link">&para;</a></h3>
+<p><strong>Traffic by Application</strong> names the service behind the traffic: YouTube, Netflix, Zoom,
+Steam, Microsoft 365, Windows Update and over 50 others (#524). RouterOS can't look inside a
+connection, so this is best effort, from where the traffic went:</p>
+<ol>
+<li><strong>The names clients looked up</strong> for the address, from an
+   <a href="#names-looked-up-adguard-home-and-pi-hole">AdGuard Home or Pi-hole source</a> or the routers'
+   DNS caches. <code>rr3---sn-abc.googlevideo.com</code> is YouTube; <code>docs.google.com</code> is Google
+   Workspace; the most specific name wins.</li>
+<li><strong>Who owns the address</strong>, for companies whose networks carry only their own service:
+   Netflix, Meta, Valve's Steam, Zoom, Roblox and a few others.</li>
+<li><strong>Otherwise the owner itself</strong> (Cloudflare, Amazon, Akamai), marked <strong>owner</strong>: clouds and
+   content networks carry everyone's traffic, so their name isn't an application.</li>
+</ol>
+<p>Each has an icon for its kind (video, music, games, calls and so on). Clicking one opens who's
+using it and the addresses it was named from. With no DNS source, fewer things are named and
+more is listed by owner; the card says so.</p>
+<p>The busiest 2,000 destinations in view are named; traffic beyond those, and to addresses each
+client used too little to keep one by one, shows as a total at the bottom.</p>
 <h3 id="on-a-devices-page">On a device's page<a class="headerlink" href="#on-a-devices-page" title="Permanent link">&para;</a></h3>
-<p>A device's <strong>Overview</strong> tab shows <strong>Top traffic</strong>: its five busiest clients and five busiest
-protocols over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
+<p>A device's <strong>Overview</strong> tab shows <strong>Top traffic</strong>: its five busiest clients, protocols and
+<a href="#applications">applications</a> over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
 records traffic by client and site, not by the router that exported it, so:</p>
 <ul>
 <li>a <strong>router</strong> shows its site's traffic;</li>

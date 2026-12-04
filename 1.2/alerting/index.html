@@ -845,6 +845,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="When a device counts as offline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#devices-behind-one-thats-down" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Devices behind one that's down
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#right-after-the-manager-starts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Right after the manager starts
+      
+    </span>
+  </a>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1182,6 +1210,34 @@
     
   
     Device certificates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous usage statistics
   
 
     
@@ -1706,6 +1762,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="When a device counts as offline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#devices-behind-one-thats-down" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Devices behind one that's down
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#right-after-the-manager-starts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Right after the manager starts
+      
+    </span>
+  </a>
+  
 </li>
         
           <li class="md-nav__item">
@@ -1995,6 +2079,29 @@ back. A device that comes back in time sends no <strong>Device online</strong> e
 had gone.</p>
 <p>Devices marked as <a href="../devices/#devices-that-go-offline-on-purpose">expected to go offline</a>
 only send an offline alert once they have been gone longer than their limit.</p>
+<h4 id="devices-behind-one-thats-down">Devices behind one that's down<a class="headerlink" href="#devices-behind-one-thats-down" title="Permanent link">&para;</a></h4>
+<p>When a site's core router, a switch, or the far end of a tunnel goes down, every device
+behind it stops answering too. Those don't alert one by one: <strong>Device offline</strong> alerts for the
+device that went down and says how many devices are behind it.</p>
+<p>MikroTik Manager knows what's behind what from the <a href="../topology/">topology</a>: each device's
+way up, the managed device it reaches the manager through. It remembers the last way up seen
+while the device was online, since a device's links are cleared when it goes offline.</p>
+<p>When a device goes offline:</p>
+<ul>
+<li><strong>Something above it is offline, or missing polls:</strong> no alert of its own. It comes back
+  quietly with the device above it.</li>
+<li><strong>Everything above it looks fine:</strong> the device just above it is polled at once, and the next
+  missed poll decides. So a device that is down on its own still alerts, one poll later.</li>
+<li><strong>Still down after the device above it came back:</strong> it alerts then.</li>
+</ul>
+<p>Two devices that each see the other as their way up (two core switches below a firewall the
+manager doesn't manage, say) are peers, not parents: neither keeps the other quiet.</p>
+<h3 id="right-after-the-manager-starts">Right after the manager starts<a class="headerlink" href="#right-after-the-manager-starts" title="Permanent link">&para;</a></h3>
+<p>For the first 3 minutes after MikroTik Manager starts, missed polls aren't counted. Tunnels and
+routes on the manager's host often come up a little after it does, and every device behind them
+used to go offline and come back, with an alert for each. A device that is still down after
+that goes offline as usual. Each device keeps its last status across a restart until a poll
+says otherwise.</p>
 <h3 id="the-managers-own-sessions">The manager's own sessions<a class="headerlink" href="#the-managers-own-sessions" title="Permanent link">&para;</a></h3>
 <p>Each poll signs in to the device, and backups, bulk commands and the terminal open SSH
 sessions. RouterOS logs every one, so the manager would otherwise store and alert on its

@@ -1312,6 +1312,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous usage statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2485,6 +2513,8 @@ if you'd rather back up by hand.</p>
   1.1. Secrets stay masked.</li>
 <li><strong>Viewers</strong>, and any account limited to particular sites, see only their own account:
   time format and password.</li>
+<li><strong>Topology viewers</strong> see only the topology map, not Settings
+  (<a href="../topology/#topology-viewer-accounts">Topology viewer accounts</a>).</li>
 </ul>
 <h2 id="network-exposure">Network exposure<a class="headerlink" href="#network-exposure" title="Permanent link">&para;</a></h2>
 <p>The manager holds the admin credentials for every device it manages, so keep it off the
@@ -2783,7 +2813,8 @@ what's built or run until an update is reviewed.</p>
 <h2 id="dark-site-mode">Dark Site Mode<a class="headerlink" href="#dark-site-mode" title="Permanent link">&para;</a></h2>
 <p><strong>Settings → Dark Site Mode</strong> lists every feature that makes a request to the
 internet on its own, with where each one goes and what stops working without it. Each can be
-turned off individually. All are <strong>on</strong> by default.</p>
+turned off individually. All are <strong>on</strong> by default, except anonymous usage statistics, which
+is off unless a fleet admin turns it on (<strong>Enable all</strong> leaves it alone).</p>
 <table>
 <thead>
 <tr>
@@ -2832,6 +2863,11 @@ turned off individually. All are <strong>on</strong> by default.</p>
 <td>Documentation link</td>
 <td><code>2gt-media-group-llc.github.io</code></td>
 <td>The top-bar documentation button is hidden</td>
+</tr>
+<tr>
+<td><a href="../telemetry/">Anonymous usage statistics</a> (opt-in, off by default)</td>
+<td><code>mtm-telemetry.2guystek.tv</code></td>
+<td>Nothing is sent</td>
 </tr>
 </tbody>
 </table>
