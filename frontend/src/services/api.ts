@@ -2926,6 +2926,45 @@ export interface DeviceTrafficSummary {
   totalBytes: number;
   clients: TrafficTopClient[];
   apps: { app: string; bytes: number }[];
+  /** The busiest applications (#524 step 2); absent before 1.2.0-beta.11. */
+  applications?: { id: string; name: string; category: AppCategory | null; kind: AppKind; bytes: number }[];
+}
+
+/** What an application is, for its icon (#524 step 2). Categories, not brand logos. */
+export type AppCategory = 'video' | 'music' | 'social' | 'messaging' | 'calls' | 'gaming' | 'cloud' | 'productivity'
+  | 'search' | 'shopping' | 'updates' | 'ads' | 'ai' | 'developer' | 'other';
+/** A named service, an address owner when no service matched, local addresses, or unidentified. */
+export type AppKind = 'service' | 'owner' | 'local' | 'unknown';
+export interface TrafficApplication {
+  id: string;
+  name: string;
+  category: AppCategory | null;
+  kind: AppKind;
+  upload_bytes: number;
+  download_bytes: number;
+  total_bytes: number;
+  share: number;
+  client_count: number;
+  remote_count: number;
+}
+export interface TrafficApplications {
+  total_bytes: number;
+  /** Traffic to addresses not kept or named one by one. */
+  other_bytes: number;
+  applications: TrafficApplication[];
+  /** An AdGuard Home or Pi-hole source covers a site in view: more names, so more applications. */
+  dns_configured: boolean;
+  names_available: boolean;
+}
+export interface TrafficApplicationDetail {
+  id: string;
+  name: string | null;
+  category?: AppCategory | null;
+  kind?: AppKind;
+  total_bytes: number;
+  client_count: number;
+  clients: (TrafficTopClient & { share: number })[];
+  destinations: (RemoteOwner & { remote: string; upload_bytes: number; download_bytes: number; total_bytes: number; client_count: number })[];
 }
 
 export const trafficApi = {
@@ -2942,6 +2981,11 @@ export const trafficApi = {
    */
   device: (deviceId: number, range = '24h') =>
     api.get<DeviceTrafficSummary>(`/traffic/device/${deviceId}`, { params: trafficWindowParams(range) }),
+  /** Traffic by the service behind its destinations (#524 step 2). */
+  applications: (range = '24h', mac?: string) =>
+    api.get<TrafficApplications>('/traffic/applications', { params: { ...trafficWindowParams(range), mac } }),
+  application: (id: string, range = '24h') =>
+    api.get<TrafficApplicationDetail>(`/traffic/applications/${encodeURIComponent(id)}`, { params: trafficWindowParams(range) }),
   /** Who generates one application's traffic (#366). */
   appClients: (app: string, range = '24h') =>
     api.get<TrafficAppClients>(`/traffic/apps/${encodeURIComponent(app)}/clients`, { params: trafficWindowParams(range) }),

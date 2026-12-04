@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Users, Network } from 'lucide-react';
+import { Users, Network, AppWindow } from 'lucide-react';
 import { trafficApi, type TrafficTopClient } from '../../services/api';
 import { formatBytes } from '../../utils/formatBytes';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
@@ -28,7 +28,7 @@ function Row({ name, bytes, max, title, to }: { name: string; bytes: number; max
 }
 
 /**
- * Top Clients and Top Protocols on a device page (#524), from NetFlow: what is
+ * Top Clients, Top Protocols and Top Applications on a device page (#524), from NetFlow: what is
  * driving the traffic, at a glance. A router shows its site's traffic; a
  * switch or AP the traffic of the clients connected to it. Hidden when there
  * is none (NetFlow off, or no clients of this device in the period).
@@ -44,6 +44,8 @@ export default function DeviceTopTraffic({ deviceId }: { deviceId: number }) {
   if (isError || !data || data.totalBytes === 0) return null;
   const topClient = data.clients[0]?.total_bytes ?? 0;
   const topApp = data.apps[0]?.bytes ?? 0;
+  const applications = data.applications ?? [];
+  const topApplication = applications[0]?.bytes ?? 0;
   return (
     <div className="card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
@@ -64,7 +66,7 @@ export default function DeviceTopTraffic({ deviceId }: { deviceId: number }) {
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+      <div className={applications.length ? 'grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-4' : 'grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4'}>
         <div>
           <div className="flex items-center gap-1.5 mb-2 text-xs font-medium text-gray-500 dark:text-slate-400"><Users className="w-3.5 h-3.5" />Top clients</div>
           <ul className="space-y-2">
@@ -81,6 +83,18 @@ export default function DeviceTopTraffic({ deviceId }: { deviceId: number }) {
             {data.apps.map((a) => <Row key={a.app} name={a.app} bytes={a.bytes} max={topApp} />)}
           </ul>
         </div>
+        {/* The services behind the destinations (#524 step 2), best effort. */}
+        {applications.length > 0 && (
+          <div>
+            <div className="flex items-center gap-1.5 mb-2 text-xs font-medium text-gray-500 dark:text-slate-400"><AppWindow className="w-3.5 h-3.5" />Top applications</div>
+            <ul className="space-y-2">
+              {applications.map((a) => (
+                <Row key={a.id} name={a.name} bytes={a.bytes} max={topApplication} to="/traffic"
+                  title={a.kind === 'owner' ? `${a.name} (who owns the addresses; no application matched)` : a.name} />
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

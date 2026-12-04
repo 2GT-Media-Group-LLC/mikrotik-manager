@@ -16,6 +16,7 @@ import { format, parseISO, formatDistanceToNow } from 'date-fns';
 import type { DateTimeFormatters } from '../utils/dateTimeFormat';
 import clsx from 'clsx';
 import { trafficApi, type TrafficApp } from '../services/api';
+import ApplicationsCard from '../components/traffic/ApplicationsCard';
 import DestinationsList from '../components/traffic/DestinationsList';
 import DnsNamesList from '../components/traffic/DnsNamesList';
 import { useThemeStore } from '../store/themeStore';
@@ -676,14 +677,17 @@ export default function TrafficAnalyticsPage() {
             </div>
             </div>
 
-            {/* Where the site's traffic goes (#366 step 2), under Top Talkers */}
-            <div className="card overflow-hidden self-start lg:col-start-1 lg:row-start-2">
+            {/* Applications (#524 step 2) and where the site's traffic goes (#366 step 2), under Top Talkers */}
+            <div className="space-y-6 self-start lg:col-start-1 lg:row-start-2">
+            <ApplicationsCard range={view} />
+            <div className="card overflow-hidden">
               <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
                 <Globe className="w-4 h-4 text-teal-500" />
                 <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">Top Destinations</h2>
                 <span className="text-xs text-gray-400 dark:text-slate-500 ml-auto">Click one to see who used it</span>
               </div>
               <DestinationsList range={view} limit={15} className="max-h-[32rem] overflow-y-auto" />
+            </div>
             </div>
           </div>
         </>

@@ -56,6 +56,7 @@ within 10 seconds of each other stay unidentified.
 |---|---|
 | **Top Talkers** | Which clients are using the most, over 1h → 30d |
 | **Protocol breakdown** | HTTPS, QUIC, DNS, SSH, email, WireGuard and others, by port and protocol; click one to see who's using it |
+| **Traffic by Application** | YouTube, Netflix, Zoom, Steam, Microsoft 365 and others, named from where the traffic went; click one to see who's using it and where it goes |
 | **Per-client history** | What one client has been doing over time |
 | **Time series** | Throughput across the selected range |
 
@@ -82,10 +83,32 @@ protocol's traffic, busiest first, up to 50 (from [@azizfayziev](https://github.
 #366). Selecting a client opens its page. The chart's folded **Other** slice is several
 protocols together, so it doesn't open a list; the protocols in it do, from the list.
 
+### Applications
+
+**Traffic by Application** names the service behind the traffic: YouTube, Netflix, Zoom,
+Steam, Microsoft 365, Windows Update and over 50 others (#524). RouterOS can't look inside a
+connection, so this is best effort, from where the traffic went:
+
+1. **The names clients looked up** for the address, from an
+   [AdGuard Home or Pi-hole source](#names-looked-up-adguard-home-and-pi-hole) or the routers'
+   DNS caches. `rr3---sn-abc.googlevideo.com` is YouTube; `docs.google.com` is Google
+   Workspace; the most specific name wins.
+2. **Who owns the address**, for companies whose networks carry only their own service:
+   Netflix, Meta, Valve's Steam, Zoom, Roblox and a few others.
+3. **Otherwise the owner itself** (Cloudflare, Amazon, Akamai), marked **owner**: clouds and
+   content networks carry everyone's traffic, so their name isn't an application.
+
+Each has an icon for its kind (video, music, games, calls and so on). Clicking one opens who's
+using it and the addresses it was named from. With no DNS source, fewer things are named and
+more is listed by owner; the card says so.
+
+The busiest 2,000 destinations in view are named; traffic beyond those, and to addresses each
+client used too little to keep one by one, shows as a total at the bottom.
+
 ### On a device's page
 
-A device's **Overview** tab shows **Top traffic**: its five busiest clients and five busiest
-protocols over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
+A device's **Overview** tab shows **Top traffic**: its five busiest clients, protocols and
+[applications](#applications) over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
 records traffic by client and site, not by the router that exported it, so:
 
 - a **router** shows its site's traffic;

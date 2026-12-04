@@ -15,6 +15,7 @@ import { timeWindow, pointSeconds, BAD_WINDOW, type TimeWindow } from '../utils/
 import { queryLimit } from '../utils/queryLimit';
 import { roleOnDevice } from '../utils/siteAccess';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER } from '../utils/clientPorts';
+import { identifyRemote, validAppId, type AppIdentity } from '../utils/appSignatures';
 
 const router = Router();
 router.use(requireAuth);
@@ -215,6 +216,7 @@ router.get('/device/:id', async (req, res) => {
   let scope: 'site' | 'clients';
   let filter: string;
   let clientCount: number | null = null;
+  let deviceMacs: string[] | undefined;
   if (type === 'router') {
     scope = 'site';
     // Site ids are integers; a device in no site has its traffic tagged ''.
@@ -234,7 +236,8 @@ router.get('/device/:id', async (req, res) => {
        SELECT mac FROM best WHERE device_id = $1 LIMIT ${DEVICE_CLIENTS_MAX}`, [id]);
     const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && m !== 'unknown' && m !== 'other');
     clientCount = macs.length;
-    if (macs.length === 0) return res.json({ scope, clientCount, totalBytes: 0, clients: [], apps: [] });
+    if (macs.length === 0) return res.json({ scope, clientCount, totalBytes: 0, clients: [], apps: [], applications: [] });
+    deviceMacs = macs;
     // `==` joined by `or` is pushed down to storage; contains() isn't.
     filter = `|> filter(fn: (r) => ${macs.map((m) => `r.mac == ${fluxString(m)}`).join(' or ')})`;
   }
@@ -270,7 +273,15 @@ router.get('/device/:id', async (req, res) => {
     .slice(0, 5);
   const apps = [...perApp.entries()].map(([app, bytes]) => ({ app, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
   const totalBytes = [...perApp.values()].reduce((a, b) => a + b, 0);
-  res.json({ scope, clientCount, totalBytes, clients: await withClientNames(req, clients), apps });
+  // Applications (#524 step 2): the same clients' destinations, named.
+  const applications = await applicationTotals(req, w, deviceMacs
+    ? { macs: deviceMacs, sites: siteId == null ? null : [siteId] }
+    : { sites: siteId == null ? [0] : [siteId] })
+    // Broadcast and multicast aren't applications; the Traffic page still lists them.
+    .then((a) => a.applications.filter((x) => x.kind !== 'local').slice(0, 5)
+      .map(({ id, name, category, kind, total_bytes }) => ({ id, name, category, kind, bytes: total_bytes })))
+    .catch(() => []);
+  res.json({ scope, clientCount, totalBytes, clients: await withClientNames(req, clients), apps, applications });
 });
 
 // GET /api/traffic/apps?range=24h&mac=xx:xx:.. — app-category byte totals
@@ -447,7 +458,9 @@ router.get('/client/:mac', async (req, res) => {
  * one application, client or remote address. Traffic with no site (site_id 0)
  * is only in a fleet-wide view.
  */
-function destinationScope(req: Request, w: TimeWindow, extra: { app?: string; mac?: string; remote?: string }): { where: string; params: unknown[] } {
+function destinationScope(req: Request, w: TimeWindow, extra: {
+  app?: string; mac?: string; remote?: string; macs?: string[]; remotes?: string[]; sites?: number[] | null;
+}): { where: string; params: unknown[] } {
   const params: unknown[] = [];
   const where: string[] = [];
   const add = (sql: (n: number) => string, value: unknown) => { params.push(value); where.push(sql(params.length)); };
@@ -457,8 +470,10 @@ function destinationScope(req: Request, w: TimeWindow, extra: { app?: string; ma
   } else {
     add((n) => `hour >= date_trunc('hour', NOW()) - make_interval(hours => $${n}::int)`, w.hours);
   }
-  const sites = siteList(activeSite(req));
+  const sites = extra.sites !== undefined ? extra.sites : siteList(activeSite(req));
   if (sites) add((n) => `site_id = ANY($${n}::int[])`, sites);
+  if (extra.macs) add((n) => `mac = ANY($${n}::text[])`, extra.macs);
+  if (extra.remotes) add((n) => `remote = ANY($${n}::text[])`, extra.remotes);
   if (extra.app) add((n) => `app = $${n}`, extra.app);
   if (extra.mac) add((n) => `mac = $${n}`, extra.mac);
   if (extra.remote !== undefined) add((n) => `remote = $${n}`, extra.remote);
@@ -692,6 +707,129 @@ router.get('/destinations/:remote/clients', async (req, res) => {
   } catch (e) {
     console.error('[Traffic] destination clients:', (e as Error).message);
     res.status(503).json({ error: 'Destinations could not be read right now.' });
+  }
+});
+
+// ─── Applications (#524 step 2) ──────────────────────────────────────────────
+
+/** Destinations named per window: the busiest this many; the rest count as other. */
+const APP_REMOTES = 2000;
+
+interface NamedRemote { remote: string; up: number; down: number; macs: string[]; app: AppIdentity }
+
+/**
+ * The busiest destinations in view, each named: the service behind it (from
+ * the names clients looked up, then its owner), or its owner, or local.
+ */
+async function namedRemotes(req: Request, w: TimeWindow, scope: { mac?: string; macs?: string[]; sites?: number[] | null }):
+  Promise<{ remotes: NamedRemote[]; total: number }> {
+  const { where, params } = destinationScope(req, w, scope);
+  const [rows, totals] = await Promise.all([
+    query<{ remote: string; upload: string; download: string; macs: string[] }>(
+      `SELECT remote, SUM(upload_bytes)::text AS upload, SUM(download_bytes)::text AS download, ARRAY_AGG(DISTINCT mac) AS macs
+         FROM client_destinations WHERE ${where} AND remote <> ''
+        GROUP BY remote ORDER BY SUM(upload_bytes + download_bytes) DESC LIMIT ${APP_REMOTES}`, params),
+    query<{ total: string | null }>(
+      `SELECT SUM(upload_bytes + download_bytes)::text AS total FROM client_destinations WHERE ${where}`, params),
+  ]);
+  const ips = scope.mac ? await clientIps(req, scope.mac) : undefined;
+  const domains = await namesForAddresses(rows.map((r) => r.remote),
+    { sites: scope.sites !== undefined ? scope.sites : siteList(activeSite(req)), since: hourStart(w), clientIps: ips });
+  const remotes = rows.map((r) => {
+    const special = specialKind(r.remote);
+    const asn = special ? null : lookupAsn(r.remote);
+    return {
+      remote: r.remote, up: Number(r.upload), down: Number(r.download), macs: r.macs ?? [],
+      app: identifyRemote(domains.get(r.remote) ?? [], asn, special),
+    };
+  });
+  return { remotes, total: Number(totals[0]?.total ?? 0) };
+}
+
+interface AppTotal extends AppIdentity {
+  upload_bytes: number; download_bytes: number; total_bytes: number; share: number; client_count: number; remote_count: number;
+}
+
+async function applicationTotals(req: Request, w: TimeWindow, scope: { mac?: string; macs?: string[]; sites?: number[] | null }):
+  Promise<{ applications: AppTotal[]; total_bytes: number; other_bytes: number }> {
+  const { remotes, total } = await namedRemotes(req, w, scope);
+  const byApp = new Map<string, { app: AppIdentity; up: number; down: number; macs: Set<string>; remotes: number }>();
+  for (const r of remotes) {
+    const e = byApp.get(r.app.id) ?? { app: r.app, up: 0, down: 0, macs: new Set<string>(), remotes: 0 };
+    e.up += r.up; e.down += r.down; e.remotes++;
+    for (const m of r.macs) e.macs.add(m);
+    byApp.set(r.app.id, e);
+  }
+  const named = remotes.reduce((s, r) => s + r.up + r.down, 0);
+  const applications = [...byApp.values()].map((e) => ({
+    ...e.app, upload_bytes: e.up, download_bytes: e.down, total_bytes: e.up + e.down,
+    share: total > 0 ? (e.up + e.down) / total : 0, client_count: e.macs.size, remote_count: e.remotes,
+  })).sort((a, b) => b.total_bytes - a.total_bytes);
+  return { applications, total_bytes: total, other_bytes: Math.max(0, total - named) };
+}
+
+// GET /api/traffic/applications?range=24h&mac=..&limit=30 — traffic by the
+// service behind its destinations: named from DNS lookups and address owners,
+// best effort (no deep packet inspection). Unmatched destinations are listed
+// under their owner; `other_bytes` is traffic to addresses not kept by name.
+router.get('/applications', async (req, res) => {
+  const w = timeWindow(req.query);
+  if (!w) return res.status(400).json({ error: BAD_WINDOW });
+  let mac: string | undefined;
+  if (req.query.mac !== undefined) {
+    const m = sanitizeMac(String(req.query.mac));
+    if (!m) return res.status(400).json({ error: 'Invalid mac' });
+    mac = m;
+  }
+  const limit = queryLimit(req.query.limit, 30, 200);
+  try {
+    const out = await applicationTotals(req, w, { mac });
+    res.json({
+      ...out, applications: out.applications.slice(0, limit),
+      dns_configured: await dnsConfigured(req), names_available: asnStatus().loaded,
+    });
+  } catch (e) {
+    console.error('[Traffic] applications:', (e as Error).message);
+    res.status(503).json({ error: 'Applications could not be read right now.' });
+  }
+});
+
+// GET /api/traffic/applications/:id?range=24h — one application: who uses it
+// and the destinations it was named from.
+router.get('/applications/:id', async (req, res) => {
+  const id = String(req.params.id);
+  if (!validAppId(id)) return res.status(400).json({ error: 'Invalid application' });
+  const w = timeWindow(req.query);
+  if (!w) return res.status(400).json({ error: BAD_WINDOW });
+  try {
+    const { remotes } = await namedRemotes(req, w, {});
+    const mine = remotes.filter((r) => r.app.id === id);
+    if (mine.length === 0) return res.json({ id, name: null, clients: [], destinations: [], total_bytes: 0, client_count: 0 });
+    const { where, params } = destinationScope(req, w, { remotes: mine.map((r) => r.remote) });
+    const rows = await query<{ mac: string; upload: string; download: string }>(
+      `SELECT mac, SUM(upload_bytes)::text AS upload, SUM(download_bytes)::text AS download
+         FROM client_destinations WHERE ${where}
+        GROUP BY mac ORDER BY SUM(upload_bytes + download_bytes) DESC`, params);
+    const total = mine.reduce((s, r) => s + r.up + r.down, 0);
+    const clients = rows.slice(0, 100).map((r) => {
+      const up = Number(r.upload), down = Number(r.download);
+      return { mac: r.mac, upload_bytes: up, download_bytes: down, total_bytes: up + down, share: total > 0 ? (up + down) / total : 0 };
+    });
+    const top = mine.slice(0, 50);
+    const [names, domains] = await Promise.all([reverseNames(top.map((r) => r.remote)), domainsFor(req, w, top.map((r) => r.remote))]);
+    res.json({
+      ...mine[0].app,
+      total_bytes: total,
+      client_count: rows.length,
+      clients: await withClientNames(req, clients),
+      destinations: top.map((r) => ({
+        remote: r.remote, ...describeRemote(r.remote), name: names.get(r.remote) ?? null, domains: domains.get(r.remote) ?? [],
+        upload_bytes: r.up, download_bytes: r.down, total_bytes: r.up + r.down, client_count: r.macs.length,
+      })),
+    });
+  } catch (e) {
+    console.error('[Traffic] application:', (e as Error).message);
+    res.status(503).json({ error: 'Applications could not be read right now.' });
   }
 });
 

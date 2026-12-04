@@ -68,7 +68,7 @@ describe('GET /api/traffic/device/:id (#524)', () => {
   it('answers empty without asking InfluxDB when the device has no clients', async () => {
     db({ device_type: 'switch', site_id: 3 }, []);
     const res = await request(app).get('/api/traffic/device/2');
-    expect(res.body).toEqual({ scope: 'clients', clientCount: 0, totalBytes: 0, clients: [], apps: [] });
+    expect(res.body).toEqual({ scope: 'clients', clientCount: 0, totalBytes: 0, clients: [], apps: [], applications: [] });
     expect(flux).toHaveLength(0);
   });
 
