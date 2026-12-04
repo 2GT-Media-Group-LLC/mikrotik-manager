@@ -7,6 +7,12 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.10
+
+- **Fewer logins on switches.** With **Keep sessions open** on, each switch's MAC scan (every
+  5 minutes) closed the switch's kept sessions, so it logged in again on every lane every few
+  minutes. The scan now uses its own connection and leaves them open (#461).
+
 ## 1.1.9
 
 - **Edit device** can remove a separate SSH login: emptying the SSH username now clears it and
