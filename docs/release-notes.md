@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.13
+
+- **Usage statistics question.** Closing it without answering now asks again at the next
+  update; only **No thanks** holds for the release line. If what's sent ever changes, everyone
+  who answered is asked again, with the new report to look at. [Details](telemetry.md).
+- **IPsec setup on slow routers.** The plan reads both routers at the same time, and the page
+  now waits up to almost five minutes for it instead of one. From Stanley (Discussion #85).
+- **"MikroTik Manager was updated" notice.** A page loaded before an upgrade now says so, with a
+  **Reload** button, instead of quietly running the old version against the new server (which
+  showed the new Port congestion alert as a raw key). If reloading doesn't help, it says the web
+  container wasn't updated. Topology viewer screens reload themselves. From Chillwifi-dev
+  (Discussion #85).
+
 ## 1.2.0-beta.12
 
 - **Support files.** **Operations → Support Files** reads a RouterOS support file (supout.rif)
