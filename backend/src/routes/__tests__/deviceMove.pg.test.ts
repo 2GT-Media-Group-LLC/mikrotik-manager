@@ -200,6 +200,35 @@ suite('moving a device keeps its saved passwords at the old address (GHSA-63v6-w
     expect(await sshPassword(id.dev)).toBe('SSH-SECRET');
   });
 
+  // Emptying the SSH username used to keep the old login: an empty field read as "unchanged".
+  const sshUser = async (deviceId: number) =>
+    (await db.query<{ u: string | null }>(`SELECT ssh_username AS u FROM devices WHERE id = $1`, [deviceId]))[0].u;
+
+  it('an emptied SSH username removes the separate SSH login and its password', async () => {
+    currentUser = operator();
+    for (const empty of [null, '', '  ']) {
+      await db.query(`UPDATE devices SET ssh_username = 'backup', ssh_password_encrypted = $2 WHERE id = $1`, [id.dev, crypto.encrypt('SSH-SECRET')]);
+      const res = await request(app).put(`/api/devices/${id.dev}`).send({ ssh_username: empty, notes: 'x' });
+      expect(res.status).toBe(200);
+      expect(await sshUser(id.dev)).toBeNull();
+      expect(await sshPassword(id.dev)).toBeNull();
+    }
+  });
+
+  it('a body without ssh_username leaves the SSH login alone', async () => {
+    currentUser = operator();
+    await request(app).put(`/api/devices/${id.dev}`).send({ notes: 'x' });
+    expect(await sshUser(id.dev)).toBe('admin');
+  });
+
+  it("an SSH-only device's SSH login isn't cleared by an empty field", async () => {
+    currentUser = operator();
+    const res = await request(app).put(`/api/devices/${id.sshOnly}`).send({ ssh_username: null });
+    expect(res.status).toBe(200);
+    expect(await sshUser(id.sshOnly)).toBe('admin');
+    expect(await sshPassword(id.sshOnly)).toBe('SSH-SECRET');
+  });
+
   // Jump hosts: the same address behind another jump host can be another
   // router, so a new route is a move too, and the same rules apply.
   describe('moving a device behind a jump host', () => {
