@@ -7,6 +7,13 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.11
+
+- **Maps keep still.** The dashboard map was rebuilt every time the device list refreshed (every
+  30 seconds, and on each status change), so it reloaded and lost any pan or zoom; the Sites map
+  did the same whenever the page changed. Both are made once now: pins update in place, and
+  the view moves only when a pin does.
+
 ## 1.1.10
 
 - **Fewer logins on switches.** With **Keep sessions open** on, each switch's MAC scan (every
