@@ -90,6 +90,9 @@ else
   printf '  %-34s%s\n' "backend: Postgres tests" "skipped (no Docker)"
   printf '  %-34s%s\n' "nginx: ACME entrypoint" "skipped (no Docker)"
 fi
+
+# The opt-in usage endpoint (Cloudflare Worker); Node's test runner, no installs.
+run "telemetry: Worker tests"      telemetry  npm test --silent
 run "frontend: lint"       frontend npm run lint
 run "frontend: type-check" frontend npx tsc --noEmit
 run "frontend: tests"      frontend npm test

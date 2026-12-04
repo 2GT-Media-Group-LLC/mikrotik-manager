@@ -1,0 +1,12 @@
+{
+  "name": "mtm-telemetry",
+  "private": true,
+  "description": "MikroTik Manager's anonymous usage endpoint (Cloudflare Worker + D1)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "npx --yes wrangler@4.165.0 dev",
+    "migrate": "npx --yes wrangler@4.165.0 d1 migrations apply mtm-telemetry --remote",
+    "deploy": "npx --yes wrangler@4.165.0 deploy"
+  }
+}

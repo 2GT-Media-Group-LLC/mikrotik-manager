@@ -1,0 +1,29 @@
+# MikroTik Manager telemetry endpoint. Setup: see README.md in this folder.
+name = "mtm-telemetry"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Only the custom domain: no *.workers.dev address and no preview URLs, so
+# there's one way in and it's the one Cloudflare Access protects.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "mtm-telemetry.2guystek.tv", custom_domain = true }]
+
+# Workers Logs would record every request, sender IP included. Keep it off.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mtm-telemetry"
+# From `wrangler d1 create mtm-telemetry` (not a secret).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Cloudflare Access, for /summary. The team domain is under Zero Trust >
+# Settings (e.g. "2guystek.cloudflareaccess.com"); the audience tag (AUD) is on
+# the Access application's Overview. Until both are set, /summary
+# answers 404.
+ACCESS_TEAM_DOMAIN = ""
+ACCESS_AUD = ""

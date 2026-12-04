@@ -36,6 +36,22 @@ jobs:
       - name: ACME entrypoint tests
         run: sh nginx/tests/run-acme-tests.sh
 
+  # The opt-in usage endpoint (a Cloudflare Worker, not part of the images).
+  # No dependencies: the tests use Node's test runner and built-in SQLite.
+  telemetry:
+    name: Telemetry Worker — Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: telemetry
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+      - name: Tests
+        run: npm test
+
   frontend:
     name: Frontend — Lint, Type-check, Test & Build
     runs-on: ubuntu-latest

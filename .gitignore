@@ -145,3 +145,6 @@ vite.config.ts.timestamp-*
 # macOS
 .DS_Store
 site/
+
+# Telemetry Worker: wrangler's local state (local D1)
+telemetry/.wrangler/
