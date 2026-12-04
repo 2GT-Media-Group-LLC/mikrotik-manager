@@ -7,6 +7,11 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.9
+
+- **Edit device** can remove a separate SSH login: emptying the SSH username now clears it and
+  its password, and SSH uses the API login. An empty field used to keep the old one.
+
 ## 1.1.8
 
 - **No more false "Configuration changed" on RouterOS 6.** RouterOS stamps the time on every
