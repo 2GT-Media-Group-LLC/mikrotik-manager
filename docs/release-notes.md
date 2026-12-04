@@ -3,6 +3,33 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.12
+
+- **Support files.** **Operations → Support Files** reads a RouterOS support file (supout.rif)
+  in your browser, without sending it anywhere: its sections, with search across all of them. Or
+  make one on a device (RouterOS 7.13 or later) and open it in one step; it's removed from the
+  device once read. [Details](support-files.md) (#483).
+- **Ban after failed logins.** **Security → Ban after failed logins** works like fail2ban from
+  the failed logins RouterOS logs (SSH, WinBox, WebFig, API, FTP, Telnet): enough from one address
+  bans it on the device, its site or every device, through the Brute-force protection preset's
+  list. Off by default. [Details](devices.md#ban-after-failed-logins) (#405).
+- **Restore part of a backup, past what already exists.** Restoring (Backups, or rollback in
+  Config History) can now restore only the sections you tick, with disks and board settings
+  unticked by default, and **Skip what already exists**: each command runs on its own, so what's
+  already there (or a disk partition the hardware won't take) is skipped and listed, and the
+  rest still runs. It adds back what was deleted without adding a second copy of a firewall rule
+  or route. From [@pglusenko](https://github.com/pglusenko) ([#560](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/560), [#561](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/561)). [Details](backups.md#restoring).
+- **Port congestion apart from bad frames.** Receive overflow (a full receive buffer) no longer
+  counts as bad frames in **Interface errors**; a new **Port congestion** alert (off by default)
+  covers it, with advice about traffic rather than the optic and cable. From Chillwifi-dev
+  (Discussion #85).
+- **No LLDP link between siblings.** Two devices on the same switch that hear each other's LLDP
+  over a management VLAN are no longer drawn as cabled to each other, when a managed switch sees
+  them on two of its ports. From Chillwifi-dev (Discussion #85).
+- **IPsec setup on routers with long address lists.** Its read of the router gets two minutes
+  instead of 30 seconds; a 20,000-entry list timed it out. From Stanley (Discussion #85).
+- **Fewer logins on switches** (#461), as in 1.1.10.
+
 ## 1.2.0-beta.11
 
 - **Anonymous usage statistics (opt-in).** **Settings → General → Anonymous usage statistics**
@@ -269,6 +296,12 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.10
+
+- **Fewer logins on switches.** With **Keep sessions open** on, each switch's MAC scan (every
+  5 minutes) closed the switch's kept sessions, so it logged in again on every lane every few
+  minutes. The scan now uses its own connection and leaves them open (#461).
 
 ## 1.1.9
 
