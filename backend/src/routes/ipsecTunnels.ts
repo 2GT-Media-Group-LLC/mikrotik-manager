@@ -4,6 +4,7 @@
  * Guard and previewable (Review changes). The table keeps which devices a
  * tunnel joins and the form's settings, never the pre-shared key.
  */
+import { logSafe } from '../utils/logSafe';
 import { Router, type Request, type Response } from 'express';
 import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
@@ -82,11 +83,15 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: Ipsec
 
 async function readEnd(d: DeviceRow, input: IpsecTunnelInput, end: IpsecEndKey) {
   const c = new DeviceCollector(d);
+  const started = Date.now();
   try {
     await c.connect();
     return await c.readIpsec(input.name, input[end].subnets);
   } finally {
     c.disconnect();
+    // How long a router took, for the slow ones (Discussion #85).
+    const ms = Date.now() - started;
+    if (ms > 10_000) console.log(`[ipsec] reading ${logSafe(d.name)} took ${Math.round(ms / 1000)} s`);
   }
 }
 
@@ -172,9 +177,11 @@ router.post('/plan', requireWrite, async (req, res) => {
   const { input } = parsed;
   const ends: Partial<Record<IpsecEndKey, IpsecEndPlan & { device_id: number; name: string }>> = {};
   const mgmt: Partial<Record<IpsecEndKey, string | null>> = {};
-  for (const e of ENDS) {
+  // Both ends read at once: a router with long address lists or routing
+  // tables can take a minute or two to answer (Discussion #85).
+  await Promise.all(ENDS.map(async (e) => {
     const id = input[e].deviceId;
-    if (id === null) continue;
+    if (id === null) return;
     const d = (await device(id))!;
     mgmt[e] = d.ip_address;
     try {
@@ -182,7 +189,7 @@ router.post('/plan', requireWrite, async (req, res) => {
     } catch (err) {
       ends[e] = { device_id: id, name: d.name, steps: [], warnings: [], problems: [`Couldn't read ${d.name}: ${errText(err)}`] };
     }
-  }
+  }));
   const { order, warnings } = applyOrder(input, mgmt);
   const external = ENDS.find((e) => input[e].deviceId === null) ?? null;
   return res.json({

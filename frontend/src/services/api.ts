@@ -3725,7 +3725,8 @@ export interface IpsecTunnelView {
 export const ipsecTunnelsApi = {
   list: () => api.get<IpsecTunnelView[]>('/ipsec-tunnels'),
   facts: (deviceId: number) => api.get<IpsecFacts>('/ipsec-tunnels/facts', { params: { deviceId }, timeout: 30_000 }),
-  plan: (body: IpsecTunnelRequest) => api.post<IpsecPlanView>('/ipsec-tunnels/plan', body, { timeout: 60_000 }),
+  /** Reads both routers; one with long address lists or routing tables can take minutes (Discussion #85). */
+  plan: (body: IpsecTunnelRequest) => api.post<IpsecPlanView>('/ipsec-tunnels/plan', body, { timeout: 290_000 }),
   apply: (deviceId: number, body: IpsecTunnelRequest, confirmLockout = false) =>
     api.post<{ id: number | null; message: string; warnings?: string[]; steps?: string[] }>('/ipsec-tunnels/apply',
       { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
