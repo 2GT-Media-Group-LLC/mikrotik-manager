@@ -55,19 +55,18 @@ export async function storeReport(db, r, now = new Date()) {
   ]);
 }
 
-const json = (status, obj) => new Response(JSON.stringify(obj), {
-  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-});
+/** Refused: the status only, no reason (the app's tests know the rules). */
+const refuse = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
 
 export async function handleReport(request, env) {
   const declared = Number(request.headers.get('content-length'));
-  if (declared > MAX_BODY) return json(413, { error: 'too large' });
+  if (declared > MAX_BODY) return refuse(413);
   const text = await request.text();
-  if (text.length > MAX_BODY) return json(413, { error: 'too large' });
+  if (text.length > MAX_BODY) return refuse(413);
   let body;
-  try { body = JSON.parse(text); } catch { return json(400, { error: 'body must be JSON' }); }
+  try { body = JSON.parse(text); } catch { return refuse(400); }
   const parsed = parseReport(body);
-  if ('error' in parsed) return json(400, { error: parsed.error });
+  if ('error' in parsed) return refuse(400);
   await storeReport(env.DB, parsed.report);
   return new Response(null, { status: 204 });
 }

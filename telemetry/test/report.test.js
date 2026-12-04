@@ -63,7 +63,11 @@ test('bad requests are refused and store nothing', async () => {
   assert.equal((await post(env, 'x'.repeat(MAX_BODY + 1))).status, 413);
   assert.equal((await post(env, good, { 'content-length': String(MAX_BODY + 10) })).status, 413);
   const get = await worker.fetch(new Request('https://t.example/v1/report'), env);
-  assert.equal(get.status, 405);
+  assert.equal(get.status, 404);
+  // No reason given: a refusal says nothing about what's expected.
+  const bad = await post(env, { ...good, schema: 9 });
+  assert.equal(bad.status, 400);
+  assert.equal(await bad.text(), '');
   assert.equal(env.DB.sqlite.prepare('SELECT COUNT(*) AS n FROM installs').get().n, 0);
 });
 
@@ -78,10 +82,12 @@ test('nothing about the sender is stored', async () => {
   assert.ok(!dump.includes('MikroTikManager'));
 });
 
-test('other paths', async () => {
+test('the root and every other path are an empty 404', async () => {
   const env = { DB: memoryD1() };
-  const root = await worker.fetch(new Request('https://t.example/'), env);
-  assert.equal(root.status, 200);
-  assert.match(await root.text(), /no IP address is stored/);
-  assert.equal((await worker.fetch(new Request('https://t.example/nope'), env)).status, 404);
+  for (const [path, method] of [['/', 'GET'], ['/', 'POST'], ['/nope', 'GET'], ['/v1', 'GET'], ['/summary', 'POST']]) {
+    const res = await worker.fetch(new Request(`https://t.example${path}`, { method }), env);
+    assert.equal(res.status, 404, `${method} ${path}`);
+    assert.equal(await res.text(), '', `${method} ${path}`);
+    assert.equal(res.headers.get('content-type'), null);
+  }
 });

@@ -8,22 +8,16 @@
  *
  * No IP address is read or stored: the Worker never looks at the sender's
  * address, and Workers Logs stays off in wrangler.toml.
+ *
+ * Anything else, the root included, is an empty 404, and a refused report an
+ * empty 400: nothing tells a passer-by what this is or what it expects.
  */
 import { handleReport } from './report.js';
 import { verifyAccess } from './access.js';
 import { buildSummary, renderSummary, thresholdsFrom } from './summary.js';
 
-const text = (status, body, extra = {}) => new Response(body, {
-  status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...extra },
-});
-
-const ABOUT = `MikroTik Manager telemetry endpoint.
-
-Installs that turn on Settings > General > Anonymous usage statistics send their
-version and their device, site and client counts here once a day, with a random
-install id. Nothing else, and no IP address is stored.
-Source: https://github.com/2GT-Media-Group-LLC/mikrotik-manager/tree/dev/telemetry
-`;
+/** Everything that isn't a real request gets an empty 404: nothing about what this is. */
+const notFound = () => new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } });
 
 export default {
   async fetch(request, env) {
@@ -31,15 +25,15 @@ export default {
     const { pathname } = url;
 
     if (pathname === '/v1/report') {
-      if (request.method !== 'POST') return text(405, 'Method not allowed', { allow: 'POST' });
+      if (request.method !== 'POST') return notFound();
       return handleReport(request, env);
     }
 
     if (pathname === '/summary' || pathname === '/summary.json') {
-      if (request.method !== 'GET') return text(405, 'Method not allowed', { allow: 'GET' });
+      if (request.method !== 'GET') return notFound();
       // Closed unless Access let this request through: a 404, so the page's
       // existence isn't advertised either.
-      if (!(await verifyAccess(request, env))) return text(404, 'Not found');
+      if (!(await verifyAccess(request, env))) return notFound();
       const summary = await buildSummary(env.DB, thresholdsFrom(url));
       if (pathname === '/summary.json') {
         return new Response(JSON.stringify(summary, null, 2), {
@@ -56,7 +50,6 @@ export default {
       });
     }
 
-    if (pathname === '/' && request.method === 'GET') return text(200, ABOUT);
-    return text(404, 'Not found');
+    return notFound();
   },
 };

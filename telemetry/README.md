@@ -56,8 +56,9 @@ npm run dev        # http://localhost:8787
 7. Security → WAF → Rate limiting rules: one rule, URI path equals `/v1/report`,
    for example 10 requests per minute per IP, action Block.
 
-Check: `curl https://mtm-telemetry.2guystek.tv/` answers with a short
-description, and `/summary` asks you to sign in.
+Check: `/summary` asks you to sign in. Everything else, the root included,
+is an empty 404, and a refused report an empty 400, so the address says
+nothing about what it is.
 
 ## Changes later
 
