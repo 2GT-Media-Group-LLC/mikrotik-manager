@@ -25,5 +25,5 @@ migrations_dir = "migrations"
 # Settings (e.g. "2guystek.cloudflareaccess.com"); the audience tag (AUD) is on
 # the Access application's Overview. Until both are set, /summary
 # answers 404.
-ACCESS_TEAM_DOMAIN = ""
-ACCESS_AUD = ""
+ACCESS_TEAM_DOMAIN = "2gt.cloudflareaccess.com"
+ACCESS_AUD = "9dec20eacf3d2ce8449e7a2a3d3b52c2fcca1b962ff2a6d87072a01a93b7f062"
