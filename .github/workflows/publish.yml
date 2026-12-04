@@ -66,6 +66,7 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "short=${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           # The moving tag follows the branch: main -> :latest, dev -> :beta.
           # Only the tip of that branch moves it, so a slow run can't go back.
           TIP=$(git ls-remote "https://github.com/${{ github.repository }}" "refs/heads/$BRANCH" | cut -f1)
@@ -100,6 +101,13 @@ jobs:
             type=raw,value=beta,enable=${{ steps.tags.outputs.beta }}
             type=raw,value=${{ steps.tags.outputs.version }},enable=${{ steps.tags.outputs.version_tag }}
             type=raw,value=sha-${{ steps.tags.outputs.short }}
+          # The commit and version this job built. Left to itself the action
+          # labels the image with the run's own commit, which for a run
+          # started by CI is main's tip even when it built dev, and with the
+          # first tag ("latest", "beta") as the version.
+          labels: |
+            org.opencontainers.image.revision=${{ steps.tags.outputs.sha }}
+            org.opencontainers.image.version=${{ steps.tags.outputs.version }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
@@ -177,6 +185,7 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "short=${SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           # The moving tag follows the branch: main -> :latest, dev -> :beta.
           # Only the tip of that branch moves it, so a slow run can't go back.
           TIP=$(git ls-remote "https://github.com/${{ github.repository }}" "refs/heads/$BRANCH" | cut -f1)
@@ -211,6 +220,13 @@ jobs:
             type=raw,value=beta,enable=${{ steps.tags.outputs.beta }}
             type=raw,value=${{ steps.tags.outputs.version }},enable=${{ steps.tags.outputs.version_tag }}
             type=raw,value=sha-${{ steps.tags.outputs.short }}
+          # The commit and version this job built. Left to itself the action
+          # labels the image with the run's own commit, which for a run
+          # started by CI is main's tip even when it built dev, and with the
+          # first tag ("latest", "beta") as the version.
+          labels: |
+            org.opencontainers.image.revision=${{ steps.tags.outputs.sha }}
+            org.opencontainers.image.version=${{ steps.tags.outputs.version }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
