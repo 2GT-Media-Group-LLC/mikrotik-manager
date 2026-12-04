@@ -3,6 +3,28 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.11
+
+- **Anonymous usage statistics (opt-in).** **Settings → General → Anonymous usage statistics**
+  sends a daily report of the version and how many devices, sites and clients the install has,
+  with a random id, so we can see how MikroTik Manager is used. Off unless a fleet admin turns it
+  on; **Show what's sent** displays the report exactly. Stable releases ask once per release
+  line; betas never ask. [Details](telemetry.md).
+- **Traffic by Application.** The Traffic page names the service behind the traffic (YouTube,
+  Netflix, Zoom, Steam, Microsoft 365 and over 50 others) from the names clients looked up and
+  who owns each address, with who's using each and where it goes. What doesn't match is listed
+  by owner. Device pages show their top applications too. Best effort: RouterOS can't see inside
+  connections. From [@hawkinslabdev](https://github.com/hawkinslabdev) ([#524](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/524)). [Details](traffic.md#applications).
+- **Topology viewer role.** An account that sees the topology map and nothing else: names and
+  status only, read-only, nothing to open, enforced by the server. For NOC screens and showing
+  customers their network. From Chillwifi-dev (Discussion #85). [Details](topology.md#topology-viewer-accounts).
+- **Alert dependencies.** A device behind one that's down (the site's router, a switch, a
+  tunnel's far end) isn't alerted on its own; the device that went down says how many are behind
+  it. Missed polls in the first 3 minutes after the manager starts aren't counted. From
+  Chillwifi-dev (Discussion #507). [Details](alerting.md#devices-behind-one-thats-down).
+- **Edit device** can remove a separate SSH login again: emptying the SSH username now clears it
+  and its password, and SSH uses the API login. Also in 1.1.9.
+
 ## 1.2.0-beta.10
 
 - **Change a device's password.** **Password** on a device's page, or **Change device password…**
@@ -247,6 +269,11 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.9
+
+- **Edit device** can remove a separate SSH login: emptying the SSH username now clears it and
+  its password, and SSH uses the API login. An empty field used to keep the old one.
 
 ## 1.1.8
 
