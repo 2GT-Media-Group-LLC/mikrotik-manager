@@ -24,6 +24,7 @@ import type { Device, DeviceEvent } from '../types';
 import { fleetStatus } from '../utils/fleetStatus';
 import { fleetActionSummary, type FleetActionSummary } from '../utils/fleetAction';
 import { escapeHtml } from '../utils/escapeHtml';
+import { useOsmMap } from '../hooks/useOsmMap';
 import { siteMapView } from '../utils/siteMapView';
 import DeviceTypePill from '../components/devices/DeviceTypePill';
 import { byAttention, CARD_ROWS } from '../utils/deviceCards';
@@ -117,6 +118,9 @@ function CpuTrend({ points = [], w = 96, h = 22 }: { points?: (number | null)[];
 // ─── Device Locations Map ─────────────────────────────────────────────────────
 
 
+/** What a pin on the dashboard map shows. */
+interface DevicePin { name: string; status: string; lat: number; lng: number; address: string | null }
+
 function DeviceLocationsMap({ devices }: { devices: Device[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Devices without their own location sit at their site's (#167).
@@ -131,24 +135,38 @@ function DeviceLocationsMap({ devices }: { devices: Device[] }) {
   const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.list().then((r) => r.data), staleTime: 300_000 });
   const siteView = useMemo(() => siteMapView(mapped, sites), [mapped, sites]);
 
-  useEffect(() => {
-    if (!containerRef.current || mapped.length === 0) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+  // The device list comes again every 30 s and on every live status change,
+  // as new objects with mostly the same content. The map is made once; the
+  // pins are redrawn only when what they show changes, and the view is fitted
+  // only when where they are changes, so a refresh doesn't reload the map or
+  // undo the reader's pan and zoom.
+  const pinsKey = JSON.stringify(mapped.map((d): DevicePin => ({
+    name: d.name, status: d.status,
+    lat: Number(d.effective_location!.lat), lng: Number(d.effective_location!.lng),
+    address: d.effective_location?.address ?? null,
+  })));
+  const placesKey = JSON.stringify({
+    at: mapped.map((d) => [Number(d.effective_location!.lat), Number(d.effective_location!.lng)]),
+    siteView,
+  });
+  const map = useOsmMap(containerRef, mapped.length > 0);
+  const fitted = useRef<{ map: L.Map; places: string } | null>(null);
 
-    const groups = new Map<string, Device[]>();
-    for (const d of mapped) {
-      const key = `${Number(d.effective_location!.lat).toFixed(6)},${Number(d.effective_location!.lng).toFixed(6)}`;
+  useEffect(() => {
+    if (!map) return;
+    const pins = JSON.parse(pinsKey) as DevicePin[];
+    const layer = L.layerGroup().addTo(map);
+
+    const groups = new Map<string, DevicePin[]>();
+    for (const d of pins) {
+      const key = `${d.lat.toFixed(6)},${d.lng.toFixed(6)}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(d);
     }
 
     const markers: L.Layer[] = [];
     groups.forEach((groupDevices) => {
-      const lat = Number(groupDevices[0].effective_location!.lat);
-      const lng = Number(groupDevices[0].effective_location!.lng);
+      const { lat, lng } = groupDevices[0];
       const count = groupDevices.length;
       const hasOffline = groupDevices.some(d => d.status === 'offline');
       const colorHex = hasOffline ? '#f08a8a' : '#c1f17e';
@@ -157,7 +175,7 @@ function DeviceLocationsMap({ devices }: { devices: Device[] }) {
         const c = d.status === 'online' ? '#8de08a' : '#f08a8a';
         return `<b>${escapeHtml(d.name)}</b>&nbsp;<span style="color:${c};font-size:11px">● ${escapeHtml(d.status)}</span>`;
       }).join('<br/>');
-      const addr = groupDevices[0].effective_location?.address;
+      const addr = groupDevices[0].address;
       const address = addr
         ? `<br/><span style="color:#8a877e;font-size:11px">${escapeHtml(addr)}</span>`
         : '';
@@ -180,19 +198,23 @@ function DeviceLocationsMap({ devices }: { devices: Device[] }) {
         marker = L.marker([lat, lng], { icon })
           .bindPopup(deviceRows + address).bindTooltip(tooltipHtml, { direction: 'top' });
       }
-      marker.addTo(map);
+      marker.addTo(layer);
       markers.push(marker);
     });
 
-    if (siteView) {
-      map.setView(siteView.center ?? L.featureGroup(markers).getBounds().getCenter(), siteView.zoom);
-    } else if (markers.length === 1) {
-      map.setView([Number(mapped[0].effective_location!.lat), Number(mapped[0].effective_location!.lng)], 13);
-    } else {
-      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [40, 40] });
+    if (fitted.current?.map !== map || fitted.current.places !== placesKey) {
+      fitted.current = { map, places: placesKey };
+      const { siteView: view } = JSON.parse(placesKey) as { siteView: ReturnType<typeof siteMapView> };
+      if (view) {
+        map.setView(view.center ?? L.featureGroup(markers).getBounds().getCenter(), view.zoom);
+      } else if (markers.length === 1) {
+        map.setView([pins[0].lat, pins[0].lng], 13);
+      } else {
+        map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [40, 40] });
+      }
     }
-    return () => { map.remove(); };
-  }, [mapped, siteView]);
+    return () => { layer.remove(); };
+  }, [map, pinsKey, placesKey]);
 
   if (mapped.length === 0) {
     return (

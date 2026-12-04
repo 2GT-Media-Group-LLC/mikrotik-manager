@@ -11,48 +11,66 @@ import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
 import GroupsCard from '../components/sites/GroupsCard';
 import RomonCard from '../components/sites/RomonCard';
 import { geocodeAddress, NOT_ON_MAP, OSM_TILE_URL, OSM_ATTRIBUTION, parseCoords, formatCoords } from '../utils/geocode';
+import { useOsmMap } from '../hooks/useOsmMap';
 import { escapeHtml } from '../utils/escapeHtml';
 import PollOverridesCard from '../components/common/PollOverridesCard';
+
+/** What a pin on the sites map shows. */
+interface SitePin { id: number; name: string; address: string; lat: number; lng: number; devices: number; online: number; zoom: number | null; home: boolean }
 
 /** World map with one pin per site that has coordinates. */
 function SitesMap({ sites, onSelect }: { sites: Site[]; onSelect: (id: number) => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pinned = sites.filter((s) => s.location_lat != null && s.location_lng != null);
+  // A click opens the site; the page hands a new function each render, which
+  // mustn't make the map again.
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
+
+  // The map is made once. The pins are redrawn when what they show changes
+  // (a site's device counts move with every poll), and the view is set only
+  // when where they are changes, so a refresh keeps the reader's pan and zoom.
+  const pinsKey = JSON.stringify(pinned.map((s): SitePin => ({
+    id: s.id, name: s.name, address: s.address ?? '', lat: Number(s.location_lat), lng: Number(s.location_lng),
+    devices: s.device_count, online: s.online_count, zoom: s.map_zoom ?? null, home: !!s.is_default,
+  })));
+  const placesKey = JSON.stringify(pinned.map((s) => [s.location_lat, s.location_lng, s.map_zoom, s.is_default]));
+  const map = useOsmMap(containerRef, true, { worldCopyJump: true });
+  const fitted = useRef<{ map: L.Map; places: string } | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    const map = L.map(containerRef.current, { scrollWheelZoom: false, worldCopyJump: true });
-    L.tileLayer(OSM_TILE_URL, { attribution: OSM_ATTRIBUTION }).addTo(map);
+    if (!map) return;
+    const pins = JSON.parse(pinsKey) as SitePin[];
+    const layer = L.layerGroup().addTo(map);
 
-    const points: [number, number][] = [];
-    for (const s of pinned) {
-      const lat = Number(s.location_lat);
-      const lng = Number(s.location_lng);
-      points.push([lat, lng]);
-      const marker = L.circleMarker([lat, lng], {
+    for (const s of pins) {
+      const marker = L.circleMarker([s.lat, s.lng], {
         radius: 10, color: '#fff', weight: 2,
-        fillColor: s.online_count > 0 ? '#3b82f6' : '#94a3b8',
+        fillColor: s.online > 0 ? '#3b82f6' : '#94a3b8',
         fillOpacity: 0.9,
-      }).addTo(map);
+      }).addTo(layer);
       marker.bindPopup(
-        `<b>${escapeHtml(s.name)}</b><br/>${escapeHtml(s.address ?? '')}<br/>` +
-        `${s.device_count} device${s.device_count === 1 ? '' : 's'}` +
-        `${s.device_count ? ` &middot; ${s.online_count} online` : ''}`
+        `<b>${escapeHtml(s.name)}</b><br/>${escapeHtml(s.address)}<br/>` +
+        `${s.devices} device${s.devices === 1 ? '' : 's'}` +
+        `${s.devices ? ` &middot; ${s.online} online` : ''}`
       );
-      marker.on('click', () => onSelect(s.id));
+      marker.on('click', () => onSelectRef.current(s.id));
     }
 
     // The default site, when it has a pin, is where the map opens (Ron, #362).
     // Otherwise fit to the sites we have; fall back to a whole-world view when
     // none are geocoded yet, so the map is never a blank grey box.
-    const home = pinned.find((s) => s.is_default);
-    if (home) map.setView([Number(home.location_lat), Number(home.location_lng)], home.map_zoom ?? 11);
-    else if (points.length === 1) map.setView(points[0], pinned[0].map_zoom ?? 11);
-    else if (points.length > 1) map.fitBounds(L.latLngBounds(points).pad(0.25));
-    else map.setView([20, 0], 2);
-
-    return () => { map.remove(); };
-  }, [JSON.stringify(pinned.map((s) => [s.id, s.location_lat, s.location_lng, s.map_zoom, s.online_count, s.is_default])), onSelect]);
+    if (fitted.current?.map !== map || fitted.current.places !== placesKey) {
+      fitted.current = { map, places: placesKey };
+      const points = pins.map((s): [number, number] => [s.lat, s.lng]);
+      const home = pins.find((s) => s.home);
+      if (home) map.setView([home.lat, home.lng], home.zoom ?? 11);
+      else if (points.length === 1) map.setView(points[0], pins[0].zoom ?? 11);
+      else if (points.length > 1) map.fitBounds(L.latLngBounds(points).pad(0.25));
+      else map.setView([20, 0], 2);
+    }
+    return () => { layer.remove(); };
+  }, [map, pinsKey, placesKey]);
 
   return (
     <div className="card overflow-hidden">
