@@ -17,7 +17,7 @@ enabled = false
 binding = "DB"
 database_name = "mtm-telemetry"
 # From `wrangler d1 create mtm-telemetry` (not a secret).
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f182eea5-91f2-4ee1-af28-ab1941bf474b"
 migrations_dir = "migrations"
 
 [vars]
