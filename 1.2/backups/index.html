@@ -1163,6 +1163,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../support-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Support files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../certificates/" class="md-nav__link">
         
   
@@ -2073,6 +2101,23 @@ A full backup starts by creating things (<code>/interface bridge add name=bridge
 device that still has them the very first <code>add</code> fails. So on a working device, a restore
 usually changes nothing. It is most useful on a device that has been reset, or for a
 backup trimmed down to the part you want back.</p>
+<p>Two choices in the restore dialog (and above the table while you confirm a rollback) get
+round that (#560, #561):</p>
+<ul>
+<li><strong>What to restore:</strong> the backup's sections, the same ones as the
+  <a href="#exporting-a-section">Export tab</a> (interfaces, IP addresses, the firewall and so on), each
+  with its number of lines. Untick what you don't want back. <strong>Disks and board settings</strong>
+  (<code>/disk</code>, <code>/system routerboard</code>) start unticked: they describe the hardware the backup was
+  taken on, and a disk partition RouterOS won't recreate ("partition table modification only
+  possible for guid-partition-table") stops a restore. A backup with passwords and keys is
+  restored whole by a non-admin, who can't read its sections.</li>
+<li><strong>Skip what already exists</strong> (ticked by default): every command runs on its own, so one that
+  fails is skipped and the rest still runs. What's missing is added; what's already there
+  keeps its current settings, so it adds back what was deleted rather than undoing every
+  change. The result says how many commands ran and lists the ones skipped, with RouterOS's
+  reason on 7.13 and later (<code>already have interface list with such name</code>). Unticked, the
+  restore stops at the first command that fails, as before.</li>
+</ul>
 <p>The result tells you exactly what happened:</p>
 <table>
 <thead>
@@ -2085,6 +2130,10 @@ backup trimmed down to the part you want back.</p>
 <tr>
 <td><strong>Restored</strong></td>
 <td>RouterOS ran every line, and the device was confirmed reachable afterwards</td>
+</tr>
+<tr>
+<td><strong>Restored what could be</strong></td>
+<td>With <strong>Skip what already exists</strong>: it ran every command it could and lists the ones it skipped</td>
 </tr>
 <tr>
 <td><strong>Nothing was changed</strong></td>
