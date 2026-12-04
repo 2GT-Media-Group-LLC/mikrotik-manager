@@ -53,8 +53,10 @@ npm run dev        # http://localhost:8787
    and the application's audience tag (its Overview, "Application Audience (AUD)
    Tag") into `[vars]` in `wrangler.toml`, then `npm run deploy` again. Until
    both are set, `/summary` answers 404 even through Access.
-7. Security → WAF → Rate limiting rules: one rule, URI path equals `/v1/report`,
-   for example 10 requests per minute per IP, action Block.
+7. Security → Security rules → Create rule → Rate limiting rules (not a custom
+   rule, which would block every report): expression
+   `(http.request.uri.path eq "/v1/report")` (the Free plan allows only the
+   path), same characteristics IP, 5 requests per 10 seconds, action Block.
 
 Check: `/summary` asks you to sign in. Everything else, the root included,
 is an empty 404, and a refused report an empty 400, so the address says
