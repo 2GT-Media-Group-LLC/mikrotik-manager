@@ -393,6 +393,18 @@ export class DeviceCollector {
   private leaseHandle: Lease | null = null;
 
   /**
+   * A connection of this poll's own, closed by release(): for a job that
+   * shouldn't share a kept session (a MAC scan streams a command for seconds),
+   * without closing the device's kept sessions as connectPooled(lane, false) does.
+   */
+  async connectOwn(): Promise<void> {
+    const started = Date.now();
+    await this.connect();
+    this.timings = { connectMs: Date.now() - started, reused: false };
+    this.client.takeDeviceTime();
+  }
+
+  /**
    * Connect for a poll through the session pool (#301): an open session for
    * this device and lane is reused, a new one is opened and kept otherwise.
    * When the pooled session is busy, or pooling is off, connects on its own.
