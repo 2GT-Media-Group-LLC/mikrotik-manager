@@ -62,6 +62,8 @@ export interface LinkRow {
   from_interface_type?: string | null;
   /** The bond the reporting port is a member of on its own device (#367). */
   from_interface_bond?: string | null;
+  /** The reporting port's own MAC: the one its LLDP frames go out from (Discussion #85). */
+  from_interface_mac?: string | null;
   /** The unmanaged node at the far end, when the link names it (OSPF, #373). */
   external_id?: string | null;
   /** OSPF adjacency state (#373): a lost one stays on the map, marked down. */

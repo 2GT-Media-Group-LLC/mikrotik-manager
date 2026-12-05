@@ -104,6 +104,7 @@ async function mapGraph(siteId: SiteScope) {
               fd.name AS from_device_name,
               td.name AS to_device_name,
               fi.type AS from_interface_type,
+              fi.mac_address AS from_interface_mac,
               -- The bond the reporting port is in, from the device's own bonds:
               -- LLDP names the far end's bond, never this one's (#367).
               (SELECT b.name FROM interfaces b
@@ -158,31 +159,23 @@ async function mapGraph(siteId: SiteScope) {
 
   // Two devices heard over a VLAN that a managed switch sees on two of its
   // ports are siblings behind that switch, not one cable apart (Discussion #85).
-  const siblings = await siblingLinksIn(allLinks, deviceMacs);
+  const siblings = await siblingLinksIn(allLinks);
   const graph = buildTopology(devices, siblings.size ? allLinks.filter((l) => !siblings.has(l.id)) : allLinks, [], deviceMacs);
   return { devices, allLinks, deviceMacs, bridges, graph };
 }
 
 /** The links that are siblings heard through a managed switch (utils/topologySiblings). */
-async function siblingLinksIn(links: LinkRow[], deviceMacs: { device_id: number; mac_address: string }[]): Promise<Set<number>> {
-  const candidates = links.filter((l) => l.from_interface_type === 'vlan' && l.to_device_id != null && l.from_device_id != null);
+async function siblingLinksIn(links: LinkRow[]): Promise<Set<number>> {
+  const candidates = links.filter((l) => l.from_interface_type === 'vlan' && l.to_device_id != null && l.from_device_id != null
+    && l.from_interface_mac && l.neighbor_mac);
   if (candidates.length === 0) return new Set();
-  const involved = new Set(candidates.flatMap((l) => [l.from_device_id!, l.to_device_id!]));
-  const macsOf = new Map<number, Set<string>>();
-  for (const m of deviceMacs) {
-    if (!involved.has(m.device_id)) continue;
-    const set = macsOf.get(m.device_id) ?? new Set<string>();
-    set.add(m.mac_address.toUpperCase());
-    macsOf.set(m.device_id, set);
-  }
-  const macs = [...new Set([...macsOf.values()].flatMap((s) => [...s]))];
-  if (macs.length === 0) return new Set();
+  const macs = [...new Set(candidates.flatMap((l) => [l.from_interface_mac!.toUpperCase(), l.neighbor_mac!.toUpperCase()]))];
   // Wired sightings only: a MAC heard over Wi-Fi isn't behind a switch port,
   // and counting it hid a real cable to a router-mode AP (Discussion #85).
   const sightings = await query<{ device_id: number; mac: string; port: string | null }>(
     `SELECT c.device_id, UPPER(c.mac_address) AS mac, c.interface_name AS port
        FROM clients c WHERE c.active AND c.client_type = 'wired' AND UPPER(c.mac_address) = ANY($1::text[])`, [macs]).catch(() => []);
-  return siblingLinkIds(candidates, macsOf, sightings);
+  return siblingLinkIds(candidates, sightings);
 }
 
 /** OSPF adjacencies in scope, which cross tunnels discovery can't (#373). */
