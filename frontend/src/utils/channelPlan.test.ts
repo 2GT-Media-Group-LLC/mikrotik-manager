@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandOfFreq, coveredChannels, isDfs, planChannels } from './channelPlan';
+import { bandOfFreq, coveredChannels, isDfs, planBlocks, planChannels, planWidths } from './channelPlan';
 
 describe('channel plan', () => {
   it('knows the band from the frequency', () => {
@@ -28,5 +28,20 @@ describe('channel plan', () => {
     expect(isDfs('5', 52)).toBe(true);
     expect(isDfs('5', 149)).toBe(false);
     expect(isDfs('2.4', 6)).toBe(false);
+  });
+
+  it('lays out the bonded channels of each width, as UniFi does', () => {
+    const ch5 = planChannels('5', []);
+    expect(planBlocks('5', ch5, 40).slice(0, 3)).toEqual([[36, 40], [44, 48], [52, 56]]);
+    expect(planBlocks('5', ch5, 80).map((b) => b[0])).toEqual([36, 52, 100, 116, 132, 149]);
+    expect(planBlocks('5', ch5, 160)).toEqual([[36, 40, 44, 48, 52, 56, 60, 64], [100, 104, 108, 112, 116, 120, 124, 128]]);
+    // With UNII-4 shown, 165–177 bond too.
+    const unii4 = planChannels('5', [{ low: 5815, high: 5895 }]);
+    expect(planBlocks('5', unii4, 80).map((b) => b[0])).toContain(165);
+    expect(planBlocks('5', unii4, 160).map((b) => b[0])).toEqual([36, 100, 149]);
+    expect(planBlocks('2.4', planChannels('2.4', []), 40)).toEqual([]);
+    expect(planBlocks('6', planChannels('6', []), 160)[1][0]).toBe(33);
+    expect(planWidths('2.4', [40])).toEqual([20, 40]);
+    expect(planWidths('5', [80])).toEqual([20, 40, 80, 160]);
   });
 });

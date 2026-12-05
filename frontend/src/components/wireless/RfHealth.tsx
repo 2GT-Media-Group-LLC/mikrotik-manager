@@ -9,7 +9,7 @@ import {
   BAND_LABEL, RfBand,
   RSSI_ZONES, rssiColor, RETRY_BUCKETS, retryBucketIndex, retryColor,
 } from '../../utils/wifiChannels';
-import { bandOfFreq, coveredChannels, isDfs, planChannels, type PlanBand } from '../../utils/channelPlan';
+import { bandOfFreq, coveredChannels, isDfs, planBlocks, planChannels, planWidths, type PlanBand } from '../../utils/channelPlan';
 import { textOn } from '../../theme/palette';
 
 const ALL_BANDS: RfBand[] = ['2.4', '5', '6'];
@@ -30,7 +30,7 @@ const shortName = (name: string) => name.replace(/^[A-Za-z0-9]+-NW-/, '');
 /** A cell's fill by how many radios use it: one shade of blue, darker as they stack. */
 function cellFill(count: number): string | undefined {
   if (count === 0) return undefined;
-  return count === 1 ? 'rgba(59,130,246,0.55)' : count === 2 ? 'rgba(37,99,235,0.8)' : 'rgba(29,78,216,1)';
+  return count === 1 ? '#60a5fa' : count === 2 ? '#2563eb' : '#1d4ed8';
 }
 
 const DFS_HATCH = 'repeating-linear-gradient(135deg, transparent 0 3px, rgba(100,116,139,0.28) 3px 4px)';
@@ -42,47 +42,89 @@ const planGridMaxWidth = (channels: number) => channels * 48 + 56;
 
 function PlanGrid({ band, radios, focus }: { band: PlanBand; radios: RfChannelRow[]; focus: string | null }) {
   const channels = planChannels(band, radios.map((r) => ({ low: r.low_mhz, high: r.high_mhz })));
-  const widths = [...new Set([20, ...radios.map((r) => r.width_mhz)])].sort((a, b) => a - b);
-  const cover = new Map(radios.map((r) => [radioKey(r), new Set(coveredChannels(band, channels, r.low_mhz, r.high_mhz))]));
+  const colOf = new Map(channels.map((c, i) => [c, i + 2])); // column 1 holds the width labels
+  const covered = new Map(radios.map((r) => [radioKey(r), coveredChannels(band, channels, r.low_mhz, r.high_mhz)]));
+  const isFocused = (r: RfChannelRow) => focus != null && (radioKey(r) === focus || String(r.device_id) === focus);
+  const tip = (rs: RfChannelRow[]) => rs.map((r) => `${r.device_name} ${r.name}: ch ${r.channel ?? '?'}, ${r.width_mhz} MHz`).join('\n');
+  const cellCls = 'h-6 rounded border border-gray-200 dark:border-slate-700 min-w-0';
+  const items: React.ReactNode[] = [];
+  let row = 2;
+
+  /** Empty channel cells for one row, hatched where radar rules apply. */
+  const background = (r: number) => channels.forEach((c) => items.push(
+    <div key={`bg-${r}-${c}`} className={cellCls} title={`ch ${c}${isDfs(band, c) ? ' (DFS)' : ''}`}
+      style={{ gridRow: r, gridColumn: colOf.get(c), background: isDfs(band, c) ? DFS_HATCH : undefined }} />));
+
+  /** A radio's own bar over the channels it covers (2.4 GHz, or off the standard grid). */
+  const bar = (r: RfChannelRow, at: number) => {
+    const chs = covered.get(radioKey(r)) ?? [];
+    if (chs.length === 0) return;
+    items.push(
+      <div key={`bar-${radioKey(r)}`} title={tip([r])}
+        className={clsx('h-6 rounded px-1 flex items-center text-[10px] font-semibold truncate z-10',
+          isFocused(r) && 'ring-2 ring-offset-1 ring-blue-400 dark:ring-offset-slate-800')}
+        style={{ gridRow: at, gridColumn: `${colOf.get(chs[0])} / ${colOf.get(chs[chs.length - 1])! + 1}`, background: cellFill(1), color: textOn(cellFill(1)!) }}>
+        <span className="truncate">{shortName(r.device_name)} · {r.channel ?? '?'}</span>
+      </div>);
+  };
+
+  /** Spread radios over as few rows as keep their bars apart; returns the rows used. */
+  const lanes = (rs: RfChannelRow[], first: number): number => {
+    const ends: number[] = [];
+    for (const r of [...rs].sort((a, b) => a.low_mhz - b.low_mhz)) {
+      let lane = ends.findIndex((end) => end <= r.low_mhz);
+      if (lane < 0) { lane = ends.length; ends.push(0); if (lane > 0) background(first + lane); }
+      ends[lane] = r.high_mhz;
+      bar(r, first + lane);
+    }
+    return Math.max(1, ends.length);
+  };
+
+  for (const w of planWidths(band, radios.map((r) => r.width_mhz))) {
+    const here = radios.filter((r) => r.width_mhz === w);
+    const blocks = planBlocks(band, channels, w);
+    let rows = 1;
+    if (blocks.length) {
+      // The standard channels of this width, each as wide as the spectrum it
+      // takes; the one a radio uses is filled, by the radio's control channel.
+      const placed = new Set<string>();
+      for (const b of blocks) {
+        const on = here.filter((r) => r.channel != null && b.includes(r.channel));
+        on.forEach((r) => placed.add(radioKey(r)));
+        const dfs = b.some((c) => isDfs(band, c));
+        items.push(
+          <div key={`blk-${w}-${b[0]}`} title={on.length ? tip(on) : `${w} MHz: ch ${b[0]}${b.length > 1 ? `–${b[b.length - 1]}` : ''}${dfs ? ' (DFS)' : ''}`}
+            className={clsx(cellCls, 'flex items-center justify-center px-1 text-[10px] font-semibold',
+              on.some(isFocused) && 'ring-2 ring-offset-1 ring-blue-400 dark:ring-offset-slate-800')}
+            style={{ gridRow: row, gridColumn: `${colOf.get(b[0])} / ${colOf.get(b[b.length - 1])! + 1}`, background: cellFill(on.length) ?? (dfs ? DFS_HATCH : undefined), color: on.length ? textOn(cellFill(on.length)!) : undefined }}>
+            <span className="truncate">{on.length > 1 ? on.length : on.length === 1 && b.length >= 3 ? shortName(on[0].device_name) : ''}</span>
+          </div>);
+      }
+      const loose = here.filter((r) => !placed.has(radioKey(r)));
+      if (loose.length) { background(row + 1); rows += lanes(loose, row + 1); }
+    } else {
+      background(row);
+      rows = lanes(here, row);
+    }
+    items.push(<div key={`w-${w}`} className="text-[10px] text-gray-400 dark:text-slate-500 whitespace-nowrap self-center"
+      style={{ gridRow: `${row} / span ${rows}`, gridColumn: 1 }}>{w} MHz</div>);
+    row += rows;
+  }
+
   return (
     <div>
       <div className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">
         {PLAN_LABEL[band]} <span className="font-normal text-gray-400">· {radios.length} radio{radios.length !== 1 ? 's' : ''}</span>
       </div>
+      {/* Cells stretch to the card; below a usable size the grid scrolls instead. */}
       <div className="overflow-x-auto">
-        {/* Cells stretch to the card; below a usable size the grid scrolls instead. */}
-        <table className="w-full table-fixed border-separate" style={{ borderSpacing: 3, minWidth: planGridMinWidth(channels.length) }}>
-          <colgroup><col style={{ width: 52 }} />{channels.map((c) => <col key={c} />)}</colgroup>
-          <thead>
-            <tr>
-              <th className="pr-1 text-left text-[10px] font-normal text-gray-400">Channel</th>
-              {channels.map((c) => <th key={c} className="text-[10px] font-normal text-gray-400 dark:text-slate-500">{c}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {widths.map((w) => {
-              const here = radios.filter((r) => r.width_mhz === w);
-              return (
-                <tr key={w}>
-                  <td className="pr-1 text-[10px] text-gray-400 dark:text-slate-500 whitespace-nowrap">{w} MHz</td>
-                  {channels.map((c) => {
-                    const on = here.filter((r) => cover.get(radioKey(r))!.has(c));
-                    const focused = focus != null && on.some((r) => radioKey(r) === focus || String(r.device_id) === focus);
-                    return (
-                      <td key={c}
-                        title={on.length ? on.map((r) => `${r.device_name} ${r.name}: ch ${r.channel ?? '?'}, ${r.width_mhz} MHz`).join('\n') : `ch ${c}${isDfs(band, c) ? ' (DFS)' : ''}`}
-                        className={clsx('h-6 rounded border border-gray-200 dark:border-slate-700 text-center text-[10px] font-semibold text-white',
-                          focused && 'ring-2 ring-offset-1 ring-blue-400 dark:ring-offset-slate-800')}
-                        style={{ background: cellFill(on.length) ?? (isDfs(band, c) ? DFS_HATCH : undefined) }}>
-                        {on.length > 1 ? on.length : ''}
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="grid gap-[3px]" style={{ gridTemplateColumns: `52px repeat(${channels.length}, minmax(0, 1fr))`, minWidth: planGridMinWidth(channels.length) }}>
+          <div className="text-[10px] text-gray-400" style={{ gridRow: 1, gridColumn: 1 }}>Channel</div>
+          {channels.map((c) => (
+            <div key={c} className="text-[10px] text-center text-gray-400 dark:text-slate-500" style={{ gridRow: 1, gridColumn: colOf.get(c) }}>{c}</div>
+          ))}
+          {items}
+        </div>
       </div>
     </div>
   );
