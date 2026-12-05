@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.12
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1111" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2723,6 +2734,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1112" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.12
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1111" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3953,6 +3975,16 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1112">1.1.12<a class="headerlink" href="#1112" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>CAPsMAN wizard country.</strong> The wizard sent the country in lower case ("united states"), which
+  the wifi CAPsMAN refuses, so setup failed whenever a country was given. It's now spelled the
+  way each CAPsMAN takes it: capitalised for wifi, lower case for legacy.</li>
+<li><strong>Rogue APs: your own AP isn't a spoof.</strong> One of your radios heard on a different channel from
+  the one it's on counted as a spoofed copy, but the channel was compared with today's even for an
+  old scan, so an AP that auto channel had since moved showed up red. Only a scan taken within
+  15 minutes of the radio's channel reading is compared now.</li>
+</ul>
 <h2 id="1111">1.1.11<a class="headerlink" href="#1111" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Maps keep still.</strong> The dashboard map was rebuilt every time the device list refreshed (every
