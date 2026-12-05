@@ -83,6 +83,7 @@ nav:
       - Anonymous usage statistics: telemetry.md
   - Devices:
       - Wireless: wireless.md
+      - Site Wi-Fi: site-wifi.md
       - Antenna aligner: antenna-aligner.md
       - Network services: network-services.md
       - User Manager (RADIUS): user-manager.md

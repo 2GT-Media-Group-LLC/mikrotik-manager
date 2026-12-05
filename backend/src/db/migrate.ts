@@ -2269,6 +2269,22 @@ CREATE TABLE IF NOT EXISTS client_ip_sources (
 -- Where a client's address came from, when not from a MikroTik: 'snmp' may be
 -- replaced by the next SNMP read; a MikroTik's own reading clears it.
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS ip_source VARCHAR(16);
+
+-- Site Wi-Fi (1.2): the SSIDs MTM writes onto every access point in a site.
+-- The password is encrypted like a device password.
+CREATE TABLE IF NOT EXISTS site_wifi_networks (
+  id SERIAL PRIMARY KEY,
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  ssid TEXT NOT NULL,
+  passphrase_encrypted TEXT NOT NULL,
+  band VARCHAR(8) NOT NULL DEFAULT 'both' CHECK (band IN ('both', '2ghz', '5ghz')),
+  vlan_id INTEGER CHECK (vlan_id BETWEEN 1 AND 4094),
+  security VARCHAR(12) NOT NULL DEFAULT 'wpa2-wpa3' CHECK (security IN ('wpa2', 'wpa2-wpa3')),
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (site_id, ssid)
+);
 `;
 
 const DEFAULT_SETTINGS = [

@@ -3779,6 +3779,41 @@ export const zerotierApi = {
   members: (id: number) => api.get<{ members: ZtLiveMember[] }>(`/zerotier/${id}/members`, { timeout: 30_000 }),
 };
 
+/** Site Wi-Fi (1.2): the site's SSIDs, written onto every AP's own radios. */
+export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
+export type SiteWifiSecurity = 'wpa2' | 'wpa2-wpa3';
+export interface SiteWifiNetworkView {
+  id: number; ssid: string; band: SiteWifiBand; vlan_id: number | null; security: SiteWifiSecurity;
+  /** Operators only. */
+  passphrase?: string;
+}
+export interface SiteWifiRequest { site_id?: number; ssid: string; passphrase: string; band: SiteWifiBand; vlan_id: number | null; security: SiteWifiSecurity }
+export interface SiteWifiCellView {
+  networkId: number; radio: string; band: '2ghz' | '5ghz';
+  state: 'ok' | 'add' | 'update' | 'adopt' | 'blocked';
+  iface: string | null; notes: string[];
+}
+export interface SiteWifiApView {
+  id: number; name: string; model?: string | null; status?: string;
+  /** Couldn't be read (offline, no Wi-Fi, an error). */
+  error?: string;
+  pkg?: 'wifi' | 'wireless'; qcom_ac?: boolean;
+  bridge?: string | null; filtering?: boolean; blocked?: string | null;
+  cells?: SiteWifiCellView[];
+  removals?: { iface: string; ssid: string; radio: string }[];
+  steps?: string[]; cautions?: string[];
+}
+export const siteWifiApi = {
+  list: (siteId: number) => api.get<{ site_id: number; can_write: boolean; networks: SiteWifiNetworkView[] }>('/site-wifi', { params: { site_id: siteId } }),
+  create: (body: SiteWifiRequest) => api.post<{ id: number }>('/site-wifi', body),
+  update: (id: number, body: SiteWifiRequest) => api.put(`/site-wifi/${id}`, body),
+  remove: (id: number) => api.delete(`/site-wifi/${id}`),
+  aps: (siteId: number) => api.get<{ aps: SiteWifiApView[] }>('/site-wifi/aps', { params: { site_id: siteId }, timeout: 120_000 }),
+  apply: (deviceId: number, confirmLockout = false) =>
+    api.post<{ message: string; steps?: string[]; warnings?: string[] }>('/site-wifi/apply',
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+};
+
 /** VRFs on a router (#484). */
 export interface VrfView { id: string; name: string; interfaces: string[]; disabled: boolean; builtin: boolean; shadowed: boolean }
 export interface VrfState {

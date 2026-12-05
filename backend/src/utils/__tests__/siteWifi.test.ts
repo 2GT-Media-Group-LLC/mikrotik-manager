@@ -1,0 +1,191 @@
+import { planSiteWifi, parseSiteWifiNetwork, siteWifiTag, taggedNetwork, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork } from '../siteWifi';
+
+type Row = Record<string, string>;
+
+/** Shaped like the wAP ax it was designed on: VLAN filtering on, trunks ether1 and ether2. */
+function ap(over: Partial<SiteWifiLive> = {}): SiteWifiLive {
+  const w = (name: string, master: string | null, ssid: string, extra: Row = {}): Row => ({
+    '.id': `*${name}`, name, ...(master ? { 'master-interface': master } : { 'configuration.mode': 'ap' }),
+    'configuration.ssid': ssid, 'security.passphrase': 'Secret123', 'security.authentication-types': 'wpa-psk,wpa2-psk', disabled: 'false', ...extra,
+  });
+  return {
+    pkg: 'wifi', qcomAc: false,
+    interfaces: [w('wifi1', null, 'home', { 'channel.band': '2ghz-ax' }), w('wifi2', null, 'home', { 'channel.band': '5ghz-ax' }),
+      w('wifi5', 'wifi1', 'IoT'), w('wifi7', 'wifi2', 'IoT')],
+    radios: [{ interface: 'wifi1', bands: '2ghz-g:20mhz,2ghz-ax:20mhz', 'max-interfaces': '9' }, { interface: 'wifi2', bands: '5ghz-a:20mhz,5ghz-ax:20mhz', 'max-interfaces': '9' }],
+    capsmanOwned: [],
+    bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'true' }],
+    bridgePorts: [
+      { '.id': '*P1', interface: 'ether1', bridge: 'bridge', pvid: '1' }, { '.id': '*P2', interface: 'ether2', bridge: 'bridge', pvid: '1' },
+      { '.id': '*P3', interface: 'wifi1', bridge: 'bridge', pvid: '1212' }, { '.id': '*P4', interface: 'wifi2', bridge: 'bridge', pvid: '1212' },
+      { '.id': '*P5', interface: 'wifi5', bridge: 'bridge', pvid: '666' }, { '.id': '*P6', interface: 'wifi7', bridge: 'bridge', pvid: '666' },
+    ],
+    bridgeVlans: [
+      { '.id': '*V1', bridge: 'bridge', 'vlan-ids': '666', tagged: 'ether1,ether2', untagged: 'wifi5,wifi7' },
+      { '.id': '*V2', bridge: 'bridge', 'vlan-ids': '1212', tagged: 'ether1,ether2', untagged: 'wifi1,wifi2' },
+      { '.id': '*V3', bridge: 'bridge', 'vlan-ids': '1', tagged: '', untagged: 'ether2', dynamic: 'true' },
+    ],
+    securityProfiles: [],
+    ...over,
+  };
+}
+const net = (over: Partial<SiteWifiNetwork> = {}): SiteWifiNetwork =>
+  ({ id: 7, ssid: 'Office', passphrase: 'Password1', band: 'both', vlanId: 30, security: 'wpa2-wpa3', ...over });
+
+describe('planSiteWifi, VLAN filtering on', () => {
+  it('adds the SSID to both radios, ports on the VLAN, and a new VLAN row tagged on the trunks', () => {
+    const p = planSiteWifi([net()], ap());
+    expect(p.blocked).toBeNull();
+    expect(p.cells.map((c) => [c.radio, c.state, c.iface])).toEqual([['wifi1', 'add', 'wifi3'], ['wifi2', 'add', 'wifi4']]);
+    expect(p.steps.map((s) => s.command)).toEqual([
+      '/interface/wifi/add', '/interface/wifi/add', '/interface/bridge/port/add', '/interface/bridge/port/add', '/interface/bridge/vlan/add',
+    ]);
+    expect(p.steps[0].params).toEqual({
+      name: 'wifi3', 'master-interface': 'wifi1', 'configuration.ssid': 'Office', 'security.authentication-types': 'wpa2-psk,wpa3-psk',
+      'security.passphrase': 'Password1', comment: 'mtm-site-wifi:7', disabled: 'no',
+    });
+    expect(p.steps[2].params).toEqual({ bridge: 'bridge', interface: 'wifi3', pvid: '30' });
+    expect(p.steps[4].params).toEqual({ bridge: 'bridge', 'vlan-ids': '30', tagged: 'ether1,ether2', untagged: 'wifi3,wifi4' });
+    expect(p.cautions.join(' ')).toMatch(/"bridge" gets VLAN 30, tagged on ether1, ether2/);
+    expect(p.steps.every((s) => SITE_WIFI_WRITE_COMMANDS.has(s.command))).toBe(true);
+  });
+
+  it('takes over an SSID already there by name, and changes only what differs', () => {
+    const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], ap());
+    expect(p.cells.map((c) => [c.iface, c.state])).toEqual([['wifi5', 'adopt'], ['wifi7', 'adopt']]);
+    expect(p.steps.map((s) => s.command)).toEqual(['/interface/wifi/set', '/interface/wifi/set']);
+    expect(p.steps[0].params).toEqual({ '.id': '*wifi5', 'security.authentication-types': 'wpa2-psk', comment: 'mtm-site-wifi:7' });
+    expect(p.cautions[0]).toMatch(/wifi5 on wifi1 already broadcasts IoT: MTM takes it over and changes security/);
+  });
+
+  it('is done once applied: its own SSIDs, matching, need nothing', () => {
+    const live = ap();
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) {
+      Object.assign(i, { comment: siteWifiTag(7), 'security.authentication-types': 'wpa2-psk' });
+    }
+    const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], live);
+    expect(p.cells.every((c) => c.state === 'ok')).toBe(true);
+    expect(p.steps).toEqual([]);
+  });
+
+  it('moves an SSID to another VLAN: PVID, the new row, and out of the old one', () => {
+    const live = ap();
+    live.interfaces[2].comment = siteWifiTag(7);
+    const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 1212, passphrase: 'Secret123', security: 'wpa2', band: '2ghz' })], live);
+    const cmds = p.steps.map((s) => [s.command, s.params]);
+    expect(cmds).toContainEqual(['/interface/bridge/port/set', { '.id': '*P5', pvid: '1212' }]);
+    expect(cmds).toContainEqual(['/interface/bridge/vlan/set', { '.id': '*V1', tagged: 'ether1,ether2', untagged: 'wifi7' }]);
+    expect(cmds).toContainEqual(['/interface/bridge/vlan/set', { '.id': '*V2', tagged: 'ether1,ether2', untagged: 'wifi1,wifi2,wifi5' }]);
+  });
+
+  it('refuses a VLAN in a range row, or with no trunk to tell the uplink by', () => {
+    const ranged = ap({ bridgeVlans: [{ '.id': '*V9', bridge: 'bridge', 'vlan-ids': '20-40', tagged: 'ether1', untagged: '' }] });
+    expect(planSiteWifi([net()], ranged).cells[0].notes[0]).toMatch(/shares a row with other VLANs.*20-40/);
+    const bare = ap({ bridgeVlans: [] });
+    const p = planSiteWifi([net()], bare);
+    expect(p.cells.every((c) => c.state === 'blocked')).toBe(true);
+    expect(p.cells[0].notes[0]).toMatch(/can't tell which is the uplink/);
+    expect(p.steps).toEqual([]);
+  });
+
+  it('removes its own SSID once the network is gone, leaving the VLAN row first', () => {
+    const live = ap();
+    live.interfaces.push({ '.id': '*wifi8', name: 'wifi8', 'master-interface': 'wifi2', 'configuration.ssid': 'Old', comment: siteWifiTag(99) });
+    live.bridgePorts.push({ '.id': '*P8', interface: 'wifi8', bridge: 'bridge', pvid: '666' });
+    live.bridgeVlans[0].untagged = 'wifi5,wifi7,wifi8';
+    const p = planSiteWifi([], live);
+    expect(p.removals).toEqual([{ iface: 'wifi8', ssid: 'Old', radio: 'wifi2' }]);
+    expect(p.steps.map((s) => [s.command, s.params])).toEqual([
+      ['/interface/bridge/vlan/set', { '.id': '*V1', tagged: 'ether1,ether2', untagged: 'wifi5,wifi7' }],
+      ['/interface/bridge/port/remove', { '.id': '*P8' }],
+      ['/interface/wifi/remove', { '.id': '*wifi8' }],
+    ]);
+  });
+
+  it('never removes a radio\'s own SSID, and leaves SSIDs it didn\'t make alone', () => {
+    const live = ap();
+    live.interfaces[0].comment = siteWifiTag(99);
+    const p = planSiteWifi([], live);
+    expect(p.steps).toEqual([]);
+    expect(p.cautions[0]).toMatch(/wifi1 keeps home/);
+  });
+
+  it('one band only, and a full radio is refused', () => {
+    expect(planSiteWifi([net({ band: '5ghz' })], ap()).cells.map((c) => c.radio)).toEqual(['wifi2']);
+    const full = ap();
+    full.radios[0]['max-interfaces'] = '2';
+    expect(planSiteWifi([net()], full).cells[0]).toMatchObject({ radio: 'wifi1', state: 'blocked' });
+  });
+
+  it('refuses a radio CAPsMAN provisions, or one that is a station', () => {
+    const p = planSiteWifi([net()], ap({ capsmanOwned: ['wifi1'] }));
+    expect(p.cells[0]).toMatchObject({ radio: 'wifi1', state: 'blocked' });
+    expect(p.cells[1].state).toBe('add');
+    const st = ap();
+    st.interfaces[1]['configuration.mode'] = 'station';
+    expect(planSiteWifi([net()], st).cells[1].notes[0]).toMatch(/station/);
+  });
+});
+
+describe('planSiteWifi, VLAN filtering off', () => {
+  const off = (over: Partial<SiteWifiLive> = {}) => ap({ bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], ...over });
+
+  it('wifi: the SSID tags its own VLAN; the bridge VLAN table is left alone', () => {
+    const p = planSiteWifi([net({ band: '2ghz' })], off());
+    expect(p.steps.map((s) => s.command)).toEqual(['/interface/wifi/add', '/interface/bridge/port/add']);
+    expect(p.steps[0].params['datapath.vlan-id']).toBe('30');
+    expect(p.steps[1].params).toEqual({ bridge: 'bridge', interface: 'wifi3' });
+  });
+
+  it('wifi-qcom-ac can\'t: refused, and MTM doesn\'t turn filtering on', () => {
+    const p = planSiteWifi([net()], off({ qcomAc: true }));
+    expect(p.cells.every((c) => c.state === 'blocked')).toBe(true);
+    expect(p.cells[0].notes[0]).toMatch(/wifi-qcom-ac.*Turn it on.*doesn't turn it on by itself/);
+    expect(planSiteWifi([net({ vlanId: null })], off({ qcomAc: true })).cells.every((c) => c.state === 'add')).toBe(true);
+  });
+
+  it('legacy wireless: a security profile, then the SSID on it with its VLAN tag', () => {
+    const live = off({
+      pkg: 'wireless', radios: [],
+      interfaces: [{ '.id': '*1', name: 'wlan1', band: '2ghz-b/g/n', mode: 'ap-bridge', ssid: 'home', disabled: 'false' }],
+      bridgePorts: [{ '.id': '*P1', interface: 'wlan1', bridge: 'bridge' }], bridgeVlans: [],
+    });
+    const p = planSiteWifi([net()], live);
+    expect(p.cells).toHaveLength(1);
+    expect(p.cells[0].notes).toContain('Legacy wireless has no WPA3: WPA2 only.');
+    expect(p.steps.map((s) => s.command)).toEqual([
+      '/interface/wireless/security-profiles/add', '/interface/wireless/add', '/interface/bridge/port/add',
+    ]);
+    expect(p.steps[0].params).toMatchObject({ name: 'mtm-site-wifi-7', 'authentication-types': 'wpa2-psk', 'wpa2-pre-shared-key': 'Password1' });
+    expect(p.steps[1].params).toMatchObject({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', 'security-profile': 'mtm-site-wifi-7', 'vlan-mode': 'use-tag', 'vlan-id': '30' });
+  });
+});
+
+describe('planSiteWifi, the AP itself', () => {
+  it('needs a bridge it can tell', () => {
+    expect(planSiteWifi([net()], ap({ bridges: [], bridgePorts: [] })).blocked).toMatch(/no bridge/);
+    expect(planSiteWifi([net()], ap({ bridges: [{ name: 'a' }, { name: 'b' }], bridgePorts: [] })).blocked).toMatch(/which bridge/);
+  });
+});
+
+describe('parseSiteWifiNetwork', () => {
+  it('checks the form, and an empty password keeps the stored one', () => {
+    const err = (b: Record<string, unknown>, stored?: { passphrase: string }) => { const r = parseSiteWifiNetwork(b, stored); return 'error' in r ? r.error : null; };
+    const ok = { ssid: 'Office', passphrase: 'Password1' };
+    expect(err(ok)).toBeNull();
+    expect(err({ ...ok, ssid: '' })).toMatch(/SSID/);
+    expect(err({ ...ok, ssid: ' Office' })).toMatch(/space/);
+    expect(err({ ...ok, passphrase: 'short' })).toMatch(/8 to 63/);
+    expect(err({ ...ok, passphrase: '' })).toMatch(/password/);
+    expect(err({ ...ok, vlan_id: 4095 })).toMatch(/4094/);
+    expect(err({ ...ok, band: '6ghz' })).toMatch(/band/);
+    const kept = parseSiteWifiNetwork({ ssid: 'Office', passphrase: '', vlan_id: '30' }, { passphrase: 'Stored123' });
+    expect('network' in kept && kept.network).toEqual({ ssid: 'Office', passphrase: 'Stored123', band: 'both', vlanId: 30, security: 'wpa2-wpa3' });
+  });
+
+  it('knows its own SSIDs by their comment', () => {
+    expect(taggedNetwork('mtm-site-wifi:12')).toBe(12);
+    expect(taggedNetwork('mtm-site-wifi:x')).toBeNull();
+    expect(taggedNetwork(undefined)).toBeNull();
+  });
+});

@@ -2,6 +2,10 @@
 
 [← Documentation index](README.md)
 
+!!! tip "The same SSIDs on every AP, without a controller"
+    [Site Wi-Fi](site-wifi.md) writes a site's SSIDs, VLANs included, onto every access
+    point's own radios. It works where CAPsMAN's VLANs don't, such as APs whose bridge filters VLANs.
+
 An access point provisioned by CAPsMAN holds none of its own wireless configuration —
 the controller owns it. Reading the AP directly returns blank SSID, security and band,
 which makes a perfectly healthy access point look broken.

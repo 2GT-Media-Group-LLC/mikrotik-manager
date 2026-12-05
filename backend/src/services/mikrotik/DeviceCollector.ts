@@ -150,6 +150,7 @@ import { inheritClientOverrides } from '../../utils/clientOverrides';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
+import { SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive } from '../../utils/siteWifi';
 import { PORTAL_WRITE_COMMANDS } from '../../utils/hotspotPortal';
 
 /** The device tables the bridge-port checks read (#258). */
@@ -5343,6 +5344,42 @@ export class DeviceCollector {
       instances: maybe(3), interfaces: maybe(4), controllers: maybe(5), members: maybe(6),
       filter: rows(7),
     };
+  }
+
+  /**
+   * What Site Wi-Fi plans from (utils/siteWifi): the radios and their SSIDs,
+   * the bridges, and, on legacy wireless, the security profiles. Null when the
+   * device has no Wi-Fi.
+   */
+  async readSiteWifi(): Promise<SiteWifiLive | null> {
+    const pkg = await this.detectWifiPackage();
+    if (pkg === 'none') return null;
+    const { capsmanOwned } = await this.partitionRadios();
+    const wifi = pkg === 'wifi';
+    const replies = await this.client.executeMany([
+      { command: wifi ? '/interface/wifi/print' : '/interface/wireless/print' },
+      { command: wifi ? '/interface/wifi/radio/print' : '/interface/wireless/security-profiles/print' },
+      { command: '/interface/bridge/print', params: { '.proplist': '.id,name,vlan-filtering,pvid' } },
+      { command: '/interface/bridge/port/print', params: { '.proplist': '.id,interface,bridge,pvid,dynamic' } },
+      { command: '/interface/bridge/vlan/print', params: { '.proplist': '.id,bridge,vlan-ids,tagged,untagged,dynamic' } },
+      { command: '/system/package/print', params: { '.proplist': 'name,disabled' } },
+    ]);
+    const rows = (i: number) => { const r = replies[i]; if (r.error) throw r.error; return r.rows ?? []; };
+    const packages = replies[5].rows ?? [];
+    return {
+      pkg, capsmanOwned,
+      qcomAc: packages.some((p) => p['name'] === 'wifi-qcom-ac' && p['disabled'] !== 'true'),
+      interfaces: rows(0),
+      radios: wifi ? (replies[1].rows ?? []) : [],
+      securityProfiles: wifi ? [] : rows(1),
+      bridges: rows(2), bridgePorts: rows(3), bridgeVlans: rows(4),
+    };
+  }
+
+  /** One write from utils/siteWifi's plan. */
+  async writeSiteWifi(command: string, params: Record<string, string>): Promise<void> {
+    if (!SITE_WIFI_WRITE_COMMANDS.has(command)) throw new Error(`Not a Site Wi-Fi write: ${command}`);
+    await this.client.execute(command, params);
   }
 
   /** One write from utils/zerotierSetup's plan. */

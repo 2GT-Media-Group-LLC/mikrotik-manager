@@ -40,6 +40,7 @@ const securitySubItems = [
 const wirelessSubItems = [
   { to: '/wireless',          icon: Wifi,              label: 'Overview' },
   { to: '/wireless/settings', icon: SlidersHorizontal, label: 'Radios & SSIDs' },
+  { to: '/wireless/site',     icon: Network,           label: 'Site Wi-Fi' },
   { to: '/wireless/guest',    icon: Ticket,            label: 'Guest WiFi' },
 ];
 

@@ -236,6 +236,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST|DELETE', /^\/api\/clients\/[0-9A-Fa-f:.-]{12,17}\/block$/],
   // The manager's own device password, one or many devices
   ['POST', /^\/api\/devices\/password$/],
+  // Site Wi-Fi, one access point at a time (device in ?deviceId=)
+  ['POST', /^\/api\/site-wifi\/apply$/],
   // CAPsMAN quick set (#438)
   ['POST', /^\/api\/wireless\/\d+\/capsman\/setup$/],
 ];
