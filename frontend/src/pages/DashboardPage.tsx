@@ -223,7 +223,7 @@ function DeviceLocationsMap({ devices }: { devices: Device[] }) {
       </div>
     );
   }
-  return <div ref={containerRef} style={{ height: 220, width: '100%', borderRadius: 8 }} />;
+  return <div ref={containerRef} style={{ height: 300, width: '100%', borderRadius: 8 }} />;
 }
 
 // ─── Health Bar ───────────────────────────────────────────────────────────────
