@@ -3,6 +3,15 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.16
+
+- **Topology: a router-mode AP's cable to its core router, again.** The rule for devices heard
+  through a switch counted every MAC of both devices, so an AP's EoIP tunnel or other port seen
+  on a third device could still hide its real cable. Only the two MACs the LLDP frames came from
+  count now. From Chillwifi-dev (Discussion #85).
+- **Firewall Logs: an interface with "proto" in its name.** A line from an interface called,
+  say, `vlan.proto` read the wrong word as the protocol. Found by the fuzz tests.
+
 ## 1.2.0-beta.15
 
 - **Site Wi-Fi.** **Wireless → Site Wi-Fi** keeps a list of SSIDs per site (password, band,
