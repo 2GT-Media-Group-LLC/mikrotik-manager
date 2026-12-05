@@ -2210,6 +2210,8 @@ export interface ZoneConfig {
   quietZones?: string[];
   /** The manager reaches only its API, API-SSL and SSH ports on the router; missing means everything (#369). */
   managerAccess?: 'management';
+  /** The zones write the IPv6 filter table too (#565); missing means IPv4 only. */
+  ipv6?: boolean;
 }
 export interface ZoneRequest { config: ZoneConfig; members: Record<string, string[]> }
 export interface ZonesData {
@@ -2225,14 +2227,22 @@ export interface ZonesData {
   drift: { missing: string[]; extra: string[] } | null;
   /** MTM writes these rules differently now; Apply updates them (#369 log limit). */
   outdated?: string[];
+  /** IPv6 (#565): the device has an IPv6 firewall, the zones can take it over, and whether it still matches. */
+  ipv6_available?: boolean;
+  eligible_v6?: boolean;
+  foreign_rules_v6?: number;
+  drift_v6?: { missing: string[]; extra: string[] } | null;
   services: { forward: { key: string; label: string }[]; router: { key: string; label: string }[] };
 }
 export interface ZonePlan {
   errors: Record<string, string>;
   warnings: string[];
   rules: (Record<string, string> & { hidden: boolean; description: string })[];
+  /** The IPv6 table, when the zones cover it (#565). */
+  rules_v6?: (Record<string, string> & { hidden: boolean; description: string })[] | null;
   changes: {
     add: number; remove: number; keep: number; lists: string[];
+    v6?: { add: number; remove: number; keep: number };
     members_added: { list: string; interface: string }[]; members_removed: { list: string; interface: string }[];
     /** Address lists kept for hostnames in rules (#369). */
     host_lists_added?: string[]; host_lists_removed?: string[];

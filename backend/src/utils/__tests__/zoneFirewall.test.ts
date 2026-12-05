@@ -533,3 +533,67 @@ describe('Change Guard on a zone apply', () => {
     expect(analyzeChange(snap(DEFCONF), device, moved).severity).toBe('critical');
   });
 });
+
+describe('IPv6 zones (#565)', () => {
+  const v6config = (over: Partial<ZoneConfig> = {}) => {
+    const { input } = parseZoneInput(body({ ipv6: true, ...over } as Partial<ZoneConfig>), live);
+    return input!.config;
+  };
+
+  it('keeps the choice, and leaves a config without it as it was', () => {
+    expect(v6config().ipv6).toBe(true);
+    expect(parseZoneInput(body(), live).input!.config).not.toHaveProperty('ipv6');
+  });
+
+  it('compiles the same matrix for IPv6: ICMPv6 and DHCPv6 in, no FastTrack, ping as ICMPv6', () => {
+    const rules = compileZones(v6config(), { ...ctx, family: 'ipv6', managerIp: '2001:db8::5' }).map((r) => r.params);
+    const input = rules.filter((r) => r.chain === 'input');
+    expect(input.slice(0, 4).map((r) => [r.action, r.protocol ?? r['connection-state']])).toEqual([
+      ['accept', 'established,related,untracked'], ['drop', 'invalid'], ['accept', 'icmpv6'], ['accept', 'udp'],
+    ]);
+    expect(input.find((r) => r['dst-port'] === '546')?.['src-address']).toBe('fe80::/10');
+    expect(input.find((r) => r['dst-address'] === '::1/128')).toBeTruthy();
+    expect(input.find((r) => r['src-address'] === '2001:db8::5')?.action).toBe('accept');
+    expect(rules.some((r) => r.action === 'fasttrack-connection')).toBe(false);
+    expect(rules.find((r) => r.chain === 'forward' && r.protocol === 'icmpv6')?.action).toBe('accept');
+    // The LAN's ping to the router.
+    expect(rules.find((r) => r.chain === pairChain('LAN', ROUTER) && r.comment?.endsWith('ping'))?.protocol).toBe('icmpv6');
+    expect(rules.some((r) => r.protocol === 'icmp')).toBe(false);
+  });
+
+  it("puts the manager's address only in its own family's table", () => {
+    const v4 = compileZones(v6config(), { ...ctx, managerIp: '2001:db8::5' }).map((r) => r.params);
+    expect(v4.some((r) => r['src-address'] === '2001:db8::5')).toBe(false);
+    const v6 = compileZones(v6config(), { ...ctx, family: 'ipv6', managerIp: '10.9.0.5' }).map((r) => r.params);
+    expect(v6.some((r) => r['src-address'] === '10.9.0.5')).toBe(false);
+  });
+
+  it('a custom rule with an address goes in its own family only; one without, in both', () => {
+    const policies = { ...POLICIES, 'LAN>@router': { action: 'services' as const, services: [], custom: [
+      { protocol: 'tcp' as const, ports: '8080', src: '10.0.0.0/24' },
+      { protocol: 'tcp' as const, ports: '8081', src: '2001:db8:10::/48' },
+      { protocol: 'tcp' as const, ports: '8082' },
+      { protocol: 'icmp' as const, ports: '', icmp: '128' },
+    ] } };
+    const { input, errors } = parseZoneInput(body({ policies, ipv6: true } as Partial<ZoneConfig>), live);
+    expect(errors).toEqual({});
+    const ports = (family: 'ip' | 'ipv6') => compileZones(input!.config, { ...ctx, family })
+      .map((r) => r.params).filter((r) => r.chain === pairChain('LAN', ROUTER) && r.action === 'accept').map((r) => r['dst-port'] ?? r.protocol);
+    expect(ports('ip')).toEqual(['8080', '8082', 'icmp']);
+    expect(ports('ipv6')).toEqual(['8081', '8082', 'icmpv6']);
+  });
+
+  it('takes IPv6 addresses, prefixes and ranges in custom rules', () => {
+    expect(endpointError('2001:db8::5')).toBeNull();
+    expect(endpointError('2001:db8:10::/48')).toBeNull();
+    expect(endpointError('2001:db8::10-2001:db8::20')).toBeNull();
+    expect(endpointError('2001:db8::/129')).toMatch(/0 to 128/);
+    expect(endpointError('2001:db8::zz')).toMatch(/isn't an IPv6 address/);
+    expect(addressError('10.0.0.0/24')).toBeNull();
+  });
+
+  it('an IPv6 table of defaults or zone rules can start zones; hand-made rules block it', () => {
+    expect(zoneEligibility([{ '.id': '*1', chain: 'input', action: 'accept', protocol: 'icmpv6', comment: 'defconf: accept ICMPv6' }]).ok).toBe(true);
+    expect(zoneEligibility([{ '.id': '*1', chain: 'input', action: 'accept', protocol: 'tcp', 'dst-port': '22' }]).foreign).toBe(1);
+  });
+});

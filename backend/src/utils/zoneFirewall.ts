@@ -11,6 +11,11 @@
  *            per open pair to "<from>-to-<to>", then drop (logged)
  *   chains   each pair's accepts, then a return
  *
+ * With "Also IPv6" on (#565), the same matrix is compiled into the IPv6 filter
+ * table too: ICMPv6 and DHCPv6 prefix delegation are let in (IPv6 doesn't
+ * work without neighbour discovery and path MTU), there's no FastTrack, and a
+ * custom rule with an address only goes in the table of its family.
+ *
  * RouterOS has no notion of zones, so the matrix lives in MTM; the device only
  * has the compiled rules. In zone mode MTM owns the filter table: an apply
  * makes the table match the compiled list, keeping rules that are already
@@ -19,6 +24,7 @@
  *
  * Pure, so the compiler, the diff and the validation are tested without a device.
  */
+import { isIPv6 } from 'net';
 import { withTag, newTag, tagsIn } from './ruleTags';
 
 type Ros = Record<string, string>;
@@ -97,10 +103,14 @@ export interface ZoneConfig {
    * and SSH, on the ports /ip/service has.
    */
   managerAccess?: 'management';
+  /** Compile the IPv6 filter table from the same matrix too (#565). Missing means IPv4 only, as before. */
+  ipv6?: boolean;
 }
 
 /** What the compiler needs from the device. */
 export interface ZoneContext {
+  /** Which filter table: IPv4 (missing) or IPv6 (#565). */
+  family?: 'ip' | 'ipv6';
   /** /ip/service rows: name, port. */
   services: Ros[];
   rosMajor: number;
@@ -187,9 +197,22 @@ const OCTETS = (a: string) => {
 };
 const ipNum = (o: number[]) => ((o[0] << 24) >>> 0) + (o[1] << 16) + (o[2] << 8) + o[3];
 
-/** An IPv4 address, subnet (10.0.0.0/24) or range (10.0.0.10-10.0.0.20), as RouterOS takes in src-address. */
+/** An IPv6 address, prefix (2001:db8::/48) or range (a-b), as RouterOS's IPv6 firewall takes in src-address. */
+function ipv6AddressError(v: string): string | null {
+  const range = v.split('-');
+  if (range.length === 2) {
+    return range.every((x) => isIPv6(x.trim())) ? null : `"${v}" isn't an address range. Use two addresses, such as 2001:db8::10-2001:db8::20.`;
+  }
+  const [addr, prefix, extra] = v.split('/');
+  if (extra !== undefined || !isIPv6(addr)) return `"${v}" isn't an IPv6 address. Use an address, a prefix such as 2001:db8:10::/48, or a range.`;
+  if (prefix !== undefined && !(/^\d{1,3}$/.test(prefix) && Number(prefix) <= 128)) return `/${prefix} isn't a prefix length (0 to 128).`;
+  return null;
+}
+
+/** An IPv4 or IPv6 address, subnet (10.0.0.0/24) or range (10.0.0.10-10.0.0.20), as RouterOS takes in src-address. */
 export function addressError(value: string): string | null {
   const v = value.trim();
+  if (v.includes(':')) return ipv6AddressError(v);
   const range = v.split('-');
   if (range.length === 2) {
     const [a, b] = range.map((x) => OCTETS(x.trim()));
@@ -239,10 +262,14 @@ export const hostList = (host: string): string => `mtm-zone-${host.toLowerCase()
 /** An address, subnet, range or hostname, as a custom rule takes it. */
 export function endpointError(value: string): string | null {
   const v = value.trim();
-  if (/^[\d./-]+$/.test(v)) return addressError(v);
+  if (/^[\d./-]+$/.test(v) || v.includes(':')) return addressError(v);
   return isHostname(v) ? null
-    : `"${v}" isn't an IPv4 address or a hostname. Use an address, a subnet such as 10.0.0.0/24, a range, or a name such as smtp.office365.com.`;
+    : `"${v}" isn't an address or a hostname. Use an address, a subnet such as 10.0.0.0/24, a range, or a name such as smtp.office365.com.`;
 }
+
+/** The family of a custom rule's address: 'ipv6', 'ip', or null for a hostname (both families resolve it). */
+const endpointFamily = (v: string | undefined): 'ip' | 'ipv6' | null =>
+  !v || isHostname(v) ? null : v.includes(':') ? 'ipv6' : 'ip';
 
 /** Every hostname the config's custom rules use, each once. */
 export function zoneHosts(config: ZoneConfig): string[] {
@@ -398,6 +425,8 @@ export function parseZoneInput(body: unknown, live: ZoneLive): { input: ZoneInpu
     ...(logDrops && quiet.length ? { quietZones: quiet } : {}),
     // Only written when chosen, so a setup saved before the choice existed is unchanged.
     ...(c.managerAccess === 'management' ? { managerAccess: 'management' as const } : {}),
+    // Only written when chosen, likewise (#565).
+    ...(c.ipv6 === true ? { ipv6: true } : {}),
   };
   return { input: Object.keys(errors).length ? null : { config, members }, errors };
 }
@@ -417,12 +446,15 @@ export interface CompiledRule {
  * pair that allows everything only the log rule is written (`accept` false):
  * the pair's own accept follows.
  */
-function customRules(cs: CustomService, chain: string, label: string, accept: boolean): CompiledRule[] {
+function customRules(cs: CustomService, chain: string, label: string, accept: boolean, family: 'ip' | 'ipv6' = 'ip'): CompiledRule[] {
   const rules: CompiledRule[] = [];
+  // An address belongs to one family's table; the rule isn't written in the other.
+  for (const e of [cs.src, cs.dst]) { const f = endpointFamily(e); if (f && f !== family) return rules; }
   // A protocol and ports alone write the same rule and comment as before
   // addresses existed, so a saved setup doesn't show as drifted.
   const text = customText(cs);
-  const protocol = customProtocol(cs);
+  const named = customProtocol(cs);
+  const protocol = family === 'ipv6' && named === 'icmp' ? 'icmpv6' : named;
   const match: Ros = {
     ...(protocol ? { protocol } : {}),
     ...(cs.ports ? { 'dst-port': cs.ports } : {}),
@@ -452,10 +484,11 @@ function customRules(cs: CustomService, chain: string, label: string, accept: bo
 function serviceRules(key: string, p: ZonePolicy, to: string, ctx: ZoneContext): CompiledRule[] {
   const chain = pairChain(key.split('>')[0], to);
   const label = key.replace('>', ' to ').replace(ROUTER, 'router');
+  const family = ctx.family ?? 'ip';
   const out: CompiledRule[] = [];
   if (p.action === 'allow') {
     // Rules that log some of it go first, then everything is accepted (#369).
-    for (const cs of p.custom) if (cs.log) out.push(...customRules(cs, chain, label, false));
+    for (const cs of p.custom) if (cs.log) out.push(...customRules(cs, chain, label, false, family));
     out.push({ params: { chain, action: 'accept', comment: COMMENT(`${label}: everything`) }, hidden: false, description: `${label}: everything` });
     return out;
   }
@@ -464,12 +497,16 @@ function serviceRules(key: string, p: ZonePolicy, to: string, ctx: ZoneContext):
     const def = catalog[s];
     if (!def) continue;
     for (const r of def.rules) {
-      const port = r.ros ? servicePorts(r.ros, ctx.services, r.port ?? '') : r.port;
-      const params: Ros = { chain, action: 'accept', protocol: r.protocol, ...(port ? { 'dst-port': port } : {}), comment: COMMENT(`${label}: ${s}`) };
+      let port = r.ros ? servicePorts(r.ros, ctx.services, r.port ?? '') : r.port;
+      let protocol = r.protocol;
+      // On IPv6, ping is ICMPv6 and the router's DHCP server is DHCPv6.
+      if (family === 'ipv6' && protocol === 'icmp') protocol = 'icmpv6';
+      if (family === 'ipv6' && to === ROUTER && s === 'dhcp') port = '547';
+      const params: Ros = { chain, action: 'accept', protocol, ...(port ? { 'dst-port': port } : {}), comment: COMMENT(`${label}: ${s}`) };
       out.push({ params, hidden: false, description: `${label}: ${def.label}${def.rules.length > 1 ? ` (${r.protocol})` : ''}` });
     }
   }
-  for (const cs of p.custom) out.push(...customRules(cs, chain, label, true));
+  for (const cs of p.custom) out.push(...customRules(cs, chain, label, true, family));
   return out;
 }
 
@@ -485,8 +522,11 @@ export const DROP_LOG_LIMIT = '5,10';
  */
 export const ACCEPT_LOG_LIMIT = '20,40';
 
-/** The whole IPv4 filter table for a zone config, in order. */
+/** The whole IPv4 filter table for a zone config, in order; or the IPv6 one, with ctx.family 'ipv6' (#565). */
 export function compileZones(config: ZoneConfig, ctx: ZoneContext): CompiledRule[] {
+  const v6 = ctx.family === 'ipv6';
+  // The manager's own address only belongs in its family's table.
+  const managerIp = ctx.managerIp && isIPv6(ctx.managerIp) === v6 ? ctx.managerIp : null;
   const rules: CompiledRule[] = [];
   const add = (params: Ros, description: string, hidden = false) => rules.push({ params: { ...params, comment: COMMENT(description) }, hidden, description });
   const open = (from: string, to: string) => {
@@ -511,27 +551,36 @@ export function compileZones(config: ZoneConfig, ctx: ZoneContext): CompiledRule
   // Input: the router itself.
   add({ chain: 'input', action: 'accept', 'connection-state': 'established,related,untracked' }, 'accept established, related, untracked to the router');
   add({ chain: 'input', action: 'drop', 'connection-state': 'invalid' }, 'drop invalid to the router');
+  if (v6) {
+    // Neighbour discovery, router advertisements and path MTU are ICMPv6:
+    // without them IPv6 stops working, so they come before any zone's rules.
+    add({ chain: 'input', action: 'accept', protocol: 'icmpv6' }, 'accept ICMPv6 to the router (neighbour discovery, path MTU)');
+    add({ chain: 'input', action: 'accept', protocol: 'udp', 'dst-port': '546', 'src-address': 'fe80::/10' }, 'accept DHCPv6 replies (prefix delegation)');
+  }
   if (ctx.hasLoopback) add({ chain: 'input', action: 'accept', 'in-interface': 'lo' }, 'accept from the router itself (loopback, CAPsMAN)');
+  else if (v6) add({ chain: 'input', action: 'accept', 'dst-address': '::1/128' }, 'accept loopback');
   else add({ chain: 'input', action: 'accept', 'dst-address': '127.0.0.1' }, 'accept loopback (CAPsMAN)');
-  if (ctx.managerIp && config.managerAccess === 'management') {
+  if (managerIp && config.managerAccess === 'management') {
     // All the manager connects to: the API (8728 or 8729) and SSH (terminal,
     // SSH-only devices, keys). It doesn't ping or poll SNMP.
     const ports = servicePorts(['api', 'api-ssl', 'ssh'], ctx.services, '8728,8729,22');
-    add({ chain: 'input', action: 'accept', protocol: 'tcp', 'src-address': ctx.managerIp, 'dst-port': ports }, `accept the manager on ${ports}`);
-  } else if (ctx.managerIp) {
-    add({ chain: 'input', action: 'accept', 'src-address': ctx.managerIp }, 'accept the manager');
+    add({ chain: 'input', action: 'accept', protocol: 'tcp', 'src-address': managerIp, 'dst-port': ports }, `accept the manager on ${ports}`);
+  } else if (managerIp) {
+    add({ chain: 'input', action: 'accept', 'src-address': managerIp }, 'accept the manager');
   }
   for (const z of config.zones) {
     if (open(z, ROUTER)) add({ chain: 'input', action: 'jump', 'jump-target': pairChain(z, ROUTER), 'in-interface-list': z }, `${z} to router`);
   }
   finalDrop('input', 'in', 'drop everything else to the router');
 
-  // Forward: between zones.
-  if (config.fasttrack) {
+  // Forward: between zones. FastTrack is IPv4's.
+  if (config.fasttrack && !v6) {
     add({ chain: 'forward', action: 'fasttrack-connection', 'connection-state': 'established,related', ...(ctx.rosMajor >= 7 && ctx.fasttrackHwOffload ? { 'hw-offload': 'yes' } : {}) }, 'fasttrack established, related');
   }
   add({ chain: 'forward', action: 'accept', 'connection-state': 'established,related,untracked' }, 'accept established, related, untracked');
   add({ chain: 'forward', action: 'drop', 'connection-state': 'invalid' }, 'drop invalid');
+  // ICMPv6 errors (packet too big above all) must cross zones, or path MTU fails.
+  if (v6) add({ chain: 'forward', action: 'accept', protocol: 'icmpv6' }, 'accept ICMPv6 (path MTU, errors)');
   for (const z of config.zones) {
     if (config.intra[z] !== false) add({ chain: 'forward', action: 'accept', 'in-interface-list': z, 'out-interface-list': z }, `${z} to ${z}`);
   }

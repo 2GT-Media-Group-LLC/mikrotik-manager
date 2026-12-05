@@ -37,7 +37,7 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
   const editing = !!data && !!current && canWrite && (data.enabled || setup);
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(base);
   const outdated = data?.outdated ?? [];
-  const pending = dirty || setup || !!data?.drift || outdated.length > 0;
+  const pending = dirty || setup || !!data?.drift || !!data?.drift_v6 || outdated.length > 0;
 
   const localErrors = current ? draftErrors(current) : {};
   const clean = Object.keys(localErrors).length === 0;
@@ -124,6 +124,14 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
             <div>Apply puts the rules back. To keep the hand edits, turn zones off.</div>
           </div>
         )}
+        {data.drift_v6 && !dirty && (
+          <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+            <div className="flex items-center gap-1.5 font-medium"><AlertTriangle className="w-3.5 h-3.5" /> The IPv6 firewall has changed since the zones were applied</div>
+            {data.drift_v6.extra.length > 0 && <div>Not from the zones: {data.drift_v6.extra.join('; ')}</div>}
+            {data.drift_v6.missing.length > 0 && <div>Missing or changed: {data.drift_v6.missing.join('; ')}</div>}
+            <div>Apply puts the rules back. To keep the hand edits, untick IPv6 or turn zones off.</div>
+          </div>
+        )}
 
         {editing && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -157,6 +165,22 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
             <input type="checkbox" disabled={!editing} checked={d.config.logDrops} onChange={(e) => update({ ...d, config: { ...d.config, logDrops: e.target.checked } })} />
             Log what&rsquo;s dropped (shows on Firewall Logs)
           </label>
+          {data.ipv6_available && (
+            <label className="flex items-center gap-1.5" title="The same zones and matrix, written to the IPv6 filter table. ICMPv6 and DHCPv6 prefix delegation are let in, since IPv6 needs them.">
+              <input type="checkbox" disabled={!editing || (!d.config.ipv6 && !data.eligible_v6 && !(data.enabled && data.config?.ipv6))} checked={!!d.config.ipv6}
+                onChange={(e) => {
+                  const { ipv6: _drop, ...rest } = d.config;
+                  void _drop;
+                  update({ ...d, config: e.target.checked ? { ...rest, ipv6: true } : rest });
+                }} />
+              Also the IPv6 firewall
+              {!d.config.ipv6 && !data.eligible_v6 && (
+                <span className="text-amber-700 dark:text-amber-400">
+                  (it has {data.foreign_rules_v6} rule{data.foreign_rules_v6 === 1 ? '' : 's'} that {data.foreign_rules_v6 === 1 ? "isn't" : "aren't"} MikroTik&rsquo;s defaults)
+                </span>
+              )}
+            </label>
+          )}
           {data.manager_ip && (
             <label className="flex items-center gap-1.5">
               The manager ({data.manager_ip}) can reach
@@ -173,13 +197,14 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
           )}
         </div>
 
-        {!dirty && !data.drift && outdated.map((n) => (
+        {!dirty && !data.drift && !data.drift_v6 && outdated.map((n) => (
           <p key={n} className="text-xs text-blue-700 dark:text-blue-300 p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20">{n}</p>
         ))}
 
         {editing && pending && (
           <div className="space-y-2">
             {errors.eligibility && <p className="text-xs text-red-600 dark:text-red-400">{errors.eligibility}</p>}
+            {errors.ipv6 && <p className="text-xs text-red-600 dark:text-red-400">{errors.ipv6}</p>}
             {errors.zones && <p className="text-xs text-red-600 dark:text-red-400">{errors.zones}</p>}
             {errors.members && <p className="text-xs text-red-600 dark:text-red-400">{errors.members}</p>}
             {clean && plan.data?.warnings.map((w) => (
@@ -511,7 +536,9 @@ function PlanSummary({ plan, fetching }: { plan: ZonePlan; fetching: boolean }) 
     ...(c.host_lists_added ?? []).map((l) => `create the address list ${l}`),
     ...(c.host_lists_removed ?? []).map((l) => `remove the address list ${l}`),
     `add ${c.add} rule${c.add === 1 ? '' : 's'}`, `remove ${c.remove}`, `keep ${c.keep}`,
+    ...(c.v6 ? [`and in the IPv6 table add ${c.v6.add}, remove ${c.v6.remove}, keep ${c.v6.keep}`] : []),
   ];
+  const [showV6, setShowV6] = useState(false);
   return (
     <div className={clsx('text-xs text-gray-600 dark:text-slate-300 space-y-1', fetching && 'opacity-60')}>
       <div>Applying will {parts.join(', ')}.{' '}
@@ -525,6 +552,20 @@ function PlanSummary({ plan, fetching }: { plan: ZonePlan; fetching: boolean }) 
             </li>
           ))}
         </ol>
+      )}
+      {plan.rules_v6 && (
+        <div>
+          <button className="text-blue-600 hover:underline" onClick={() => setShowV6(!showV6)}>{showV6 ? 'Hide the IPv6 rules' : `Show the ${plan.rules_v6.length} IPv6 rules`}</button>
+          {showV6 && (
+            <ol className="font-mono text-[11px] space-y-0.5 pl-5 list-decimal mt-1">
+              {plan.rules_v6.map((r, i) => (
+                <li key={i} className={clsx(r.hidden && 'text-gray-400 dark:text-slate-500')}>
+                  <span className="text-gray-400">{r.chain}</span> {r.action}{r['jump-target'] ? ` → ${r['jump-target']}` : ''} · {r.description}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       )}
     </div>
   );

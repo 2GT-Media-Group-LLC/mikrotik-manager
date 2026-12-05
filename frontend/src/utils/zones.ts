@@ -3,6 +3,7 @@
  * The server checks the same things; these keep the form honest as you type.
  */
 import type { ZoneRequest, ZonePolicy, ZonesData, ZoneCustomService, ZoneAction } from '../services/api';
+import { isValidIPv6 } from './deviceAddress';
 
 export const ROUTER = '@router';
 export const pairKey = (from: string, to: string) => `${from}>${to}`;
@@ -42,13 +43,24 @@ export const isHostname = (v: string): boolean => !/^[\d./-]+$/.test(v) && hostS
 /** An address, subnet, range or hostname, as the server checks a rule's source or destination. */
 export function endpointError(value: string): string | null {
   const v = value.trim();
-  if (/^[\d./-]+$/.test(v)) return addressError(v);
-  return isHostname(v) ? null : 'An IPv4 address, a subnet such as 10.0.0.0/24, a range, or a hostname such as smtp.office365.com.';
+  if (/^[\d./-]+$/.test(v) || v.includes(':')) return addressError(v);
+  return isHostname(v) ? null : 'An address, a subnet such as 10.0.0.0/24 or 2001:db8::/48, a range, or a hostname such as smtp.office365.com.';
 }
 
-/** An IPv4 address, subnet or range, as the server checks it. */
+/** An IPv6 address, prefix or range (#565), as the server checks it. */
+function ipv6AddressError(v: string): string | null {
+  const range = v.split('-');
+  if (range.length === 2) return range.every((x) => isValidIPv6(x.trim())) ? null : 'Two addresses for a range, such as 2001:db8::10-2001:db8::20.';
+  const [addr, prefix, extra] = v.split('/');
+  if (extra !== undefined || !isValidIPv6(addr)) return 'An IPv6 address, a prefix such as 2001:db8:10::/48, or a range.';
+  if (prefix !== undefined && !(/^\d{1,3}$/.test(prefix) && Number(prefix) <= 128)) return 'An IPv6 prefix length is 0 to 128.';
+  return null;
+}
+
+/** An IPv4 or IPv6 address, subnet or range, as the server checks it. A rule with one goes only in its family's table. */
 export function addressError(value: string): string | null {
   const v = value.trim();
+  if (v.includes(':')) return ipv6AddressError(v);
   const range = v.split('-');
   if (range.length === 2) {
     const [a, b] = range.map((x) => OCTETS(x.trim()));

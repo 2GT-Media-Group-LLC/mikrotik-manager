@@ -914,12 +914,13 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
     queryKey: fwKey('nat', deviceId, family), queryFn: () => devicesApi.getNat(deviceId, family).then(r => r.data as Row[]),
     retry: false,
   });
-  // Zones (#369) own the IPv4 filter table when they're on: the rules are shown but not edited here.
+  // Zones (#369) own the IPv4 filter table when they're on, and the IPv6 one
+  // when they cover it too (#565): the rules are shown but not edited here.
   const { data: zones } = useQuery({
     queryKey: ['firewall-zones', deviceId], queryFn: () => zonesApi.get(deviceId).then(r => r.data),
-    retry: false, enabled: !v6,
+    retry: false,
   });
-  const zoned = !v6 && !!zones?.enabled;
+  const zoned = !!zones?.enabled && (!v6 || zones.config?.ipv6 === true);
   const canEdit = canWrite && !zoned;
   // With zones on, the chains, jumps and returns behind them are detail most
   // people don't need (#369): they're folded away unless asked for, and the
@@ -1014,7 +1015,7 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
       {!showRules && (
         <div className="flex items-center gap-3 flex-wrap">
           <p className="flex-1 min-w-[16rem] text-xs text-gray-500 dark:text-slate-400">
-            Zones above decide what is allowed. The {rules.length} RouterOS rules that carry them out (chains, jumps and returns) are
+            {v6 ? "The zones (set on the IPv4 side) decide what is allowed." : "Zones above decide what is allowed."} The {rules.length} RouterOS rules that carry them out (chains, jumps and returns) are
             hidden; <button onClick={toggleAdvanced} className="underline hover:text-gray-900 dark:hover:text-white">show them</button> to see
             exactly what is on the router.
           </p>
@@ -1057,7 +1058,9 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
       <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={anyPending} />
       {zoned && (
         <p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1.5">
-          <AlertCircle className="w-3.5 h-3.5" /> Zones manage these rules: change them under Zones above, or turn zones off to edit them here.
+          <AlertCircle className="w-3.5 h-3.5" /> {v6
+            ? 'Zones manage these rules too: change them under Zones on the IPv4 side, or untick IPv6 there to edit them here.'
+            : 'Zones manage these rules: change them under Zones above, or turn zones off to edit them here.'}
         </p>
       )}
       {untagged > 0 && !zoned && (

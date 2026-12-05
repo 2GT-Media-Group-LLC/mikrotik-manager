@@ -959,17 +959,18 @@ export function auditConfig(snap: DeviceSnapshot, device: GuardDevice): ConfigFi
 }
 
 /** The firewall no longer matches its zones: a hand edit, or rules added outside MTM. */
-export function zoneDriftFinding(d: ZoneDrift): ConfigFinding {
+export function zoneDriftFinding(d: ZoneDrift, family: 'ip' | 'ipv6' = 'ip'): ConfigFinding {
   const parts = [
     ...(d.extra.length ? [`${d.extra.length} rule${d.extra.length === 1 ? ' is' : 's are'} on the device that the zones didn't write (${d.extra.slice(0, 3).join('; ')}${d.extra.length > 3 ? '; …' : ''})`] : []),
     ...(d.missing.length ? [`${d.missing.length} rule${d.missing.length === 1 ? ' the zones wrote is' : 's the zones wrote are'} missing or changed (${d.missing.slice(0, 3).join('; ')}${d.missing.length > 3 ? '; …' : ''})`] : []),
   ];
   return {
     rule: 'zone-firewall-drift',
-    fingerprint: 'zone-firewall-drift',
+    // One finding per table, so the IPv4 one keeps its history.
+    fingerprint: family === 'ipv6' ? 'zone-firewall-drift:ipv6' : 'zone-firewall-drift',
     severity: 'warning',
-    title: 'Firewall differs from its zones',
-    detail: `Zones manage this device's IPv4 filter table, but it has changed since the last apply: ${parts.join(', and ')}.`,
+    title: family === 'ipv6' ? 'IPv6 firewall differs from its zones' : 'Firewall differs from its zones',
+    detail: `Zones manage this device's ${family === 'ipv6' ? 'IPv6' : 'IPv4'} filter table, but it has changed since the last apply: ${parts.join(', and ')}.`,
     remediation: 'Open the Firewall tab and apply the zones to put the rules back, or turn zones off to keep the hand edits.',
     docUrl: 'https://2gt-media-group-llc.github.io/mikrotik-manager/1.1/devices/#zones',
     objects: [...d.extra, ...d.missing].slice(0, 20),
@@ -991,10 +992,17 @@ export async function runConfigHealth(device: GuardDevice, session?: RouterOSCli
   let findings = auditConfig(snap, device);
   // Zones (#369): the filter table should still be what the last apply wrote.
   try {
-    const zone = await queryOne<{ desired: CompiledRule[]; config: ZoneConfig }>(
-      `SELECT desired, config FROM firewall_zone_configs WHERE device_id = $1 AND enabled`, [device.id]);
+    const zone = await queryOne<{ desired: CompiledRule[]; desired_v6: CompiledRule[] | null; config: ZoneConfig }>(
+      `SELECT desired, desired_v6, config FROM firewall_zone_configs WHERE device_id = $1 AND enabled`, [device.id]);
     const drift = zone && snap.firewallFilter.length ? zoneDrift(snap.firewallFilter, zone.desired) : null;
     if (drift) findings.push(zoneDriftFinding(drift));
+    // The IPv6 table too, when the zones cover it (#565). The snapshot has
+    // only IPv4's, so it's read here, on the poll's own session.
+    if (zone?.config?.ipv6 && zone.desired_v6 && session) {
+      const filter6 = await session.execute('/ipv6/firewall/filter/print').catch(() => null);
+      const drift6 = filter6 ? zoneDrift(filter6, zone.desired_v6) : null;
+      if (drift6) findings.push(zoneDriftFinding(drift6, 'ipv6'));
+    }
     // Firewall Logs' zone columns (#415) follow membership changes made on the device.
     if (zone?.config?.zones && snap.interfaceListMembers) {
       await query(`UPDATE firewall_zone_configs SET interface_zones = $2 WHERE device_id = $1`,

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ZonesData } from '../services/api';
-import { initialDraft, draftErrors, policySummary, addZone, removeZone, setPolicy, zoneNameError, portsError, customError, customLabel, pairKey, ROUTER, logsDrops, setLogsDrops, applyPreset, ZONE_PRESETS } from './zones';
+import { initialDraft, draftErrors, policySummary, addZone, removeZone, setPolicy, zoneNameError, portsError, customError, customLabel, pairKey, ROUTER, logsDrops, setLogsDrops, applyPreset, ZONE_PRESETS, endpointError } from './zones';
 
 const data = (over: Partial<ZonesData> = {}): ZonesData => ({
   enabled: false, config: null, applied_at: null, applied_by: null, eligible: true, foreign_rules: 0,
@@ -167,5 +167,16 @@ describe('logging accepted traffic (Ron, #369)', () => {
   it('still checks a logging row', () => {
     const d = setPolicy(draft, pairKey('LAN', 'WAN'), { action: 'allow', services: [], custom: [{ protocol: 'tcp', ports: '', log: true }] });
     expect(draftErrors(d)['pair:LAN>WAN']).toMatch(/port, or an address/);
+  });
+});
+
+describe('IPv6 addresses in custom rules (#565)', () => {
+  it('takes addresses, prefixes and ranges, as the server does', () => {
+    expect(endpointError('2001:db8::5')).toBeNull();
+    expect(endpointError('2001:db8:10::/48')).toBeNull();
+    expect(endpointError('2001:db8::10-2001:db8::20')).toBeNull();
+    expect(endpointError('2001:db8::/129')).toMatch(/0 to 128/);
+    expect(endpointError('2001:db8::zz')).toMatch(/IPv6 address/);
+    expect(endpointError('10.0.0.0/24')).toBeNull();
   });
 });

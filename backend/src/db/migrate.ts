@@ -1025,6 +1025,8 @@ CREATE TABLE IF NOT EXISTS firewall_zone_configs (
 -- zones instead of interfaces. Refreshed on apply, on opening the Zones tab
 -- and by the hourly config-health read.
 ALTER TABLE firewall_zone_configs ADD COLUMN IF NOT EXISTS interface_zones JSONB;
+-- The IPv6 filter table the last apply wrote, when the zones cover IPv6 too (#565).
+ALTER TABLE firewall_zone_configs ADD COLUMN IF NOT EXISTS desired_v6 JSONB;
 
 CREATE TABLE IF NOT EXISTS device_ssh_keys (
   device_id        INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,

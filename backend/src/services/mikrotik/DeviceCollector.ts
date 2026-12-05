@@ -4651,6 +4651,9 @@ export class DeviceCollector {
     fasttrackHwOffload: boolean;
     /** The address-list entries zones keep for hostnames in rules (#369), found by their comment. */
     hostEntries: Record<string, string>[];
+    /** The IPv6 filter table and host entries (#565); null when the device has no IPv6. */
+    filter6: Record<string, string>[] | null;
+    hostEntries6: Record<string, string>[];
   }> {
     const res = await this.client.executeMany([
       { command: '/ip/firewall/filter/print' },
@@ -4664,6 +4667,9 @@ export class DeviceCollector {
       // By the comment only zones write, so a device with a large blocklist
       // isn't read whole.
       { command: '/ip/firewall/address-list/print', params: { '.proplist': '.id,list,address,comment,dynamic' }, queries: [`?comment=${ZONE_HOST_COMMENT}`] },
+      // IPv6 (#565): a device without the ipv6 package answers with an error.
+      { command: '/ipv6/firewall/filter/print' },
+      { command: '/ipv6/firewall/address-list/print', params: { '.proplist': '.id,list,address,comment,dynamic' }, queries: [`?comment=${ZONE_HOST_COMMENT}`] },
     ]);
     for (const r of res.slice(0, 3)) if (r.error) throw r.error;
     const rows = (i: number) => res[i]?.rows ?? [];
@@ -4672,6 +4678,8 @@ export class DeviceCollector {
       rosMajor: Number((rows(6)[0]?.version ?? '7').split('.')[0]) || 7,
       fasttrackHwOffload: hasArg(rows(7), 'hw-offload'),
       hostEntries: rows(8).filter((r) => r['dynamic'] !== 'true'),
+      filter6: res[9]?.error ? null : rows(9),
+      hostEntries6: rows(10).filter((r) => r['dynamic'] !== 'true'),
     };
   }
 

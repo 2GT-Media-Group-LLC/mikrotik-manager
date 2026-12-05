@@ -1421,18 +1421,20 @@ async function withRuleTag(c: DeviceCollector, params: Record<string, string>, f
 // ─── Zone-based firewall (#369 phase 2) ──────────────────────────────────────
 // A zone is an interface list; the matrix (deny, allow, or some services from
 // each zone to each other zone and to the router) is kept here and compiled
-// into the whole IPv4 filter table. See utils/zoneFirewall.ts.
+// into the whole IPv4 filter table, and the IPv6 one too when chosen (#565).
+// See utils/zoneFirewall.ts.
 
-interface ZoneRow { config: ZoneConfig; desired: CompiledRule[]; enabled: boolean; applied_at: string | null; applied_by: string | null }
+interface ZoneRow { config: ZoneConfig; desired: CompiledRule[]; desired_v6: CompiledRule[] | null; enabled: boolean; applied_at: string | null; applied_by: string | null }
 const zoneRow = (id: string) => queryOne<ZoneRow>(
-  `SELECT config, desired, enabled, applied_at, applied_by FROM firewall_zone_configs WHERE device_id = $1`, [id]);
+  `SELECT config, desired, desired_v6, enabled, applied_at, applied_by FROM firewall_zone_configs WHERE device_id = $1`, [id]);
+/** The zones manage the IPv6 table too. */
+const zonesCoverV6 = (row: ZoneRow | null | undefined) => !!row?.enabled && row.config?.ipv6 === true;
 const isYes = (v: string | undefined) => v === 'true' || v === 'yes';
 
-/** Refuse a hand edit to the IPv4 filter table while zones manage it. */
+/** Refuse a hand edit to a filter table while zones manage it: IPv4, or IPv6 when they cover it (#565). */
 async function zoneManaged(req: Request, res: Response, family: FirewallFamily): Promise<boolean> {
-  if (family !== 'ip') return false;
   const row = await zoneRow(String(req.params.id));
-  if (!row?.enabled) return false;
+  if (!row?.enabled || (family === 'ipv6' && !zonesCoverV6(row))) return false;
   res.status(409).json({
     error: 'Zones manage this firewall, so its rules change from the Zones card. Turn zones off to edit rules by hand.',
     zone_managed: true,
@@ -1446,14 +1448,26 @@ const zoneLists = (live: ZoneLiveContext) => live.lists
   .map((l) => l.name);
 
 /** Errors, warnings and the compiled rules for a zone request, against what the device has now. */
-function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null, enabled: boolean) {
+function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null, row: ZoneRow | null | undefined) {
+  const enabled = !!row?.enabled;
   const { input, errors } = parseZoneInput(body, { lists: zoneLists(live), interfaces: live.interfaces.map((i) => i.name).filter(Boolean) });
   const elig = zoneEligibility(live.filter);
   if (!enabled && !elig.ok) {
     errors.eligibility = `This device has ${elig.foreign} filter rule${elig.foreign === 1 ? '' : 's'} that ${elig.foreign === 1 ? "isn't" : "aren't"} MikroTik's defaults. `
       + 'Zones replace the whole filter table, so they can only start from an empty table or the defaults.';
   }
-  if (!input || errors.eligibility) return { input: null, errors, warnings: [] as string[] };
+  // IPv6 (#565): the same, for the IPv6 table, the first time it's included.
+  if (input?.config.ipv6) {
+    if (live.filter6 === null) errors.ipv6 = "This device has no IPv6 firewall (the ipv6 package is off), so the zones can't cover IPv6.";
+    else if (!zonesCoverV6(row)) {
+      const e6 = zoneEligibility(live.filter6);
+      if (!e6.ok) {
+        errors.eligibility = `The IPv6 firewall has ${e6.foreign} filter rule${e6.foreign === 1 ? '' : 's'} that ${e6.foreign === 1 ? "isn't" : "aren't"} MikroTik's defaults. `
+          + 'Zones replace the whole IPv6 filter table too, so it can only start from an empty table or the defaults. Untick IPv6, or clear those rules first.';
+      }
+    }
+  }
+  if (!input || errors.eligibility || errors.ipv6) return { input: null, errors, warnings: [] as string[] };
   const warnings: string[] = [];
   const loose = unzoned(live.addresses, input.members);
   if (loose.length) {
@@ -1481,8 +1495,11 @@ function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null
     warnings.push('No zone can reach the router. Only the manager and replies to the router\'s own connections get in.');
   }
   const hasLoopback = live.interfaces.some((i) => i.name === 'lo' && i.type === 'loopback');
-  const desired = compileZones(input.config, { services: live.services, rosMajor: live.rosMajor, fasttrackHwOffload: live.fasttrackHwOffload, managerIp, hasLoopback });
-  return { input, errors, warnings, desired };
+  const zctx = { services: live.services, rosMajor: live.rosMajor, fasttrackHwOffload: live.fasttrackHwOffload, managerIp, hasLoopback };
+  const desired = compileZones(input.config, zctx);
+  const desired6 = input.config.ipv6 ? compileZones(input.config, { ...zctx, family: 'ipv6' }) : null;
+  if (desired6 && enabled && !zonesCoverV6(row)) warnings.push('The IPv6 filter table will be replaced by the zones\' rules, as the IPv4 one was.');
+  return { input, errors, warnings, desired, desired6 };
 }
 
 // GET /api/devices/:id/firewall/zones — the zone setup, what the device has
@@ -1519,6 +1536,11 @@ router.get('/:id/firewall/zones', async (req, res) => {
       })),
       manager_ip: managerIp,
       drift: row?.enabled ? zoneDrift(live.filter, row.desired) : null,
+      // IPv6 (#565): whether the device has it, can start, and still matches.
+      ipv6_available: live.filter6 !== null,
+      eligible_v6: live.filter6 ? zonesCoverV6(row) || zoneEligibility(live.filter6).ok : false,
+      foreign_rules_v6: live.filter6 ? zoneEligibility(live.filter6).foreign : 0,
+      drift_v6: zonesCoverV6(row) && row?.desired_v6 && live.filter6 ? zoneDrift(live.filter6, row.desired_v6) : null,
       outdated: row?.enabled ? zoneRulesOutdated(row.desired, live.interfaces.some((i) => i.name === 'lo' && i.type === 'loopback')) : [],
       services: { forward: Object.entries(FORWARD_SERVICES).map(([key, s]) => ({ key, label: s.label })), router: Object.entries(ROUTER_SERVICES).map(([key, s]) => ({ key, label: s.label })) },
     });
@@ -1538,16 +1560,19 @@ router.post('/:id/firewall/zones/plan', requireWrite, async (req, res) => {
     await c.connect();
     const live = await c.getZoneContext();
     const managerIp = await managerAddressOf(c, deviceRow);
-    const p = zonePlan(req.body, live, managerIp, !!row?.enabled);
+    const p = zonePlan(req.body, live, managerIp, row);
     if (!p.input || !p.desired) return res.json({ errors: p.errors, warnings: p.warnings, rules: [], changes: null });
     const rules = planApply(live.filter, p.desired);
+    const rules6 = p.desired6 && live.filter6 ? planApply(live.filter6, p.desired6) : null;
     const members = planMembers(zoneLists(live), live.members, p.input.members);
     const hostLists = planHostLists(live.hostEntries, zoneHosts(p.input.config));
     return res.json({
       errors: p.errors, warnings: p.warnings,
       rules: p.desired.map((r) => ({ ...r.params, hidden: r.hidden, description: r.description })),
+      rules_v6: p.desired6 ? p.desired6.map((r) => ({ ...r.params, hidden: r.hidden, description: r.description })) : null,
       changes: {
         add: rules.add.length, remove: rules.remove.length, keep: rules.keep,
+        ...(rules6 ? { v6: { add: rules6.add.length, remove: rules6.remove.length, keep: rules6.keep } } : {}),
         host_lists_added: hostLists.add.map((e) => e.list), host_lists_removed: hostLists.remove.map((e) => e.list),
         lists: members.createLists, members_added: members.addMembers, members_removed: members.removeMembers.map(({ list, interface: i }) => ({ list, interface: i })),
       },
@@ -1574,7 +1599,7 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
   } finally {
     reader.disconnect();
   }
-  const p = zonePlan(req.body, live, managerIp, !!row?.enabled);
+  const p = zonePlan(req.body, live, managerIp, row);
   if (!p.input || !p.desired) return res.status(400).json({ error: Object.values(p.errors)[0], errors: p.errors });
   const { config } = p.input;
   const desired = p.desired;
@@ -1583,6 +1608,10 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
   // Hostnames in rules (#369): their address lists go in before the rules
   // that match them, and lists no rule uses any more go after.
   const hostLists = planHostLists(live.hostEntries, zoneHosts(config));
+  // IPv6 (#565): the same for the IPv6 table and its host lists.
+  const desired6 = p.desired6 ?? null;
+  const rules6 = desired6 && live.filter6 ? planApply(live.filter6, desired6) : null;
+  const hostLists6 = desired6 ? planHostLists(live.hostEntries6, zoneHosts(config)) : null;
   const changes: PlannedChange[] = [
     ...members.createLists.map((name): PlannedChange => ({ kind: 'interface-list.add', name })),
     ...members.addMembers.map((m): PlannedChange => ({ kind: 'interface-list.member.add', list: m.list, interface: m.interface })),
@@ -1594,8 +1623,12 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
     ...hostLists.remove.map((e): PlannedChange => ({ kind: 'address-list.remove', entryId: e.id })),
   ];
   const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
-  const summary = `Zones: ${n(config.zones.length, 'zone')}; ${n(rules.add.length, 'rule')} added, ${rules.remove.length} removed`;
-  await withGuardedChange(req.params.id, req, res, { kind: 'firewall.zones', summary, change: { kind: 'batch', changes } }, async (c) => {
+  const summary = `Zones: ${n(config.zones.length, 'zone')}; ${n(rules.add.length, 'rule')} added, ${rules.remove.length} removed`
+    + (rules6 ? `; IPv6 ${rules6.add.length} added, ${rules6.remove.length} removed` : '');
+  // Change Guard doesn't simulate the IPv6 firewall: a device it manages over
+  // IPv6 needs auto-revert armed, as for any IPv6 firewall change.
+  const requireProtection = !!rules6 && !managedOverIpv4(deviceRow.ip_address);
+  await withGuardedChange(req.params.id, req, res, { kind: 'firewall.zones', summary, change: { kind: 'batch', changes }, ...(requireProtection ? { requireProtection } : {}) }, async (c) => {
     let wrote = false;
     try {
       for (const name of members.createLists) { await c.addInterfaceList(name); wrote = true; }
@@ -1620,6 +1653,23 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
         for (const r of [...added.filter((r) => !drop(r)), ...added.filter(drop)]) await c.updateFirewallRule(r['.id'], { disabled: 'no' });
       }
       for (const r of rules.remove) { await c.deleteFirewallRule(r.id); wrote = true; }
+      // The IPv6 table the same way (#565): host lists, rules in disabled and
+      // turned on with the drops last, then what's no longer wanted.
+      if (rules6 && hostLists6 && live.filter6) {
+        for (const e of hostLists6.add) { await c.addAddressListEntry(e, 'ipv6'); wrote = true; }
+        for (const a of rules6.add) {
+          await c.addFirewallRule({ ...a.params, ...(preview ? {} : { disabled: 'yes' }), ...(a.placeBefore ? { 'place-before': a.placeBefore } : {}) }, 'ipv6');
+          wrote = true;
+        }
+        if (!preview && rules6.add.length) {
+          const before6 = new Set(live.filter6.map((r) => r['.id']));
+          const added6 = (await c.getFirewallRules('ipv6')).filter((r) => !before6.has(r['.id']) && isYes(r.disabled) && !isYes(r.dynamic));
+          const drop = (r: Record<string, string>) => ['drop', 'reject', 'tarpit'].includes(r.action);
+          for (const r of [...added6.filter((r) => !drop(r)), ...added6.filter(drop)]) await c.updateFirewallRule(r['.id'], { disabled: 'no' }, 'ipv6');
+        }
+        for (const r of rules6.remove) { await c.deleteFirewallRule(r.id, 'ipv6'); wrote = true; }
+        for (const e of hostLists6.remove) { await c.removeAddressListEntry(e.id, 'ipv6'); wrote = true; }
+      }
       for (const m of members.removeMembers) { await c.removeInterfaceListMember(m.id); wrote = true; }
       for (const e of hostLists.remove) { await c.removeAddressListEntry(e.id); wrote = true; }
     } catch (err) {
@@ -1627,20 +1677,23 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
     }
     if (!previewContext()) {
       await query(
-        `INSERT INTO firewall_zone_configs (device_id, config, desired, enabled, applied_at, applied_by, updated_at, interface_zones)
-         VALUES ($1, $2, $3, TRUE, NOW(), $4, NOW(), $5)
+        `INSERT INTO firewall_zone_configs (device_id, config, desired, enabled, applied_at, applied_by, updated_at, interface_zones, desired_v6)
+         VALUES ($1, $2, $3, TRUE, NOW(), $4, NOW(), $5, $6)
          ON CONFLICT (device_id) DO UPDATE SET config = $2, desired = $3, enabled = TRUE, applied_at = NOW(), applied_by = $4, updated_at = NOW(),
-           interface_zones = $5`,
+           interface_zones = $5, desired_v6 = $6`,
         [req.params.id, JSON.stringify(config), JSON.stringify(desired), req.user?.username ?? null,
           // The members as this apply leaves them: its static ones, plus the dynamic ones it doesn't touch.
           JSON.stringify(interfaceZones(config.zones, [
             ...live.members.filter((m) => isYes(m.dynamic)),
             ...Object.entries(p.input.members).flatMap(([list, ifaces]) => ifaces.map((i) => ({ list, interface: i }))),
-          ]))]);
+          ])),
+          // Unticking IPv6 stops managing that table; its rules stay as they are.
+          desired6 ? JSON.stringify(desired6) : null]);
     }
-    const nothing = !rules.add.length && !rules.remove.length && !changes.length;
+    const nothing = !rules.add.length && !rules.remove.length && !changes.length && !rules6?.add.length && !rules6?.remove.length;
+    const v6text = rules6 ? ` IPv6: ${n(rules6.add.length, 'rule')} added, ${rules6.remove.length} removed, ${rules6.keep} kept.` : '';
     return {
-      message: nothing ? 'The firewall already matches the zones.' : `Applied: ${n(rules.add.length, 'rule')} added, ${rules.remove.length} removed, ${rules.keep} kept.`,
+      message: nothing ? 'The firewall already matches the zones.' : `Applied: ${n(rules.add.length, 'rule')} added, ${rules.remove.length} removed, ${rules.keep} kept.${v6text}`,
       added: rules.add.length, removed: rules.remove.length, kept: rules.keep,
     };
   });
