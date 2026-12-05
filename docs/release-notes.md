@@ -3,6 +3,16 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.18
+
+- **Bonds: VLANs on the bond, not its members.** The bond is the bridge port, so that's where its
+  VLANs go. On the faceplate each bond has its own colour, shading its member ports (SFP and QSFP
+  too, not only copper), the bond tile and its tags in the port table, with a legend above.
+  Configuring a member port says which bond it's in and opens the bond instead of offering VLAN
+  settings. The bond's own dialogs, edit and create, have the same access and trunk settings as a
+  port; a new bond shows the bridge and VLANs it takes over from its members. The server and the
+  VLANs tab refuse a bond member in a VLAN change, naming the bond. [Details](devices.md#bonds).
+
 ## 1.2.0-beta.17
 
 - **VPN users as clients.** People connected to a router's VPN server (L2TP, SSTP, OpenVPN,
