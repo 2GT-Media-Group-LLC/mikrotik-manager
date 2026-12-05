@@ -9,7 +9,7 @@
  */
 import { query } from '../config/database';
 import { siteScopeByDevice, type SiteScope } from '../utils/siteScope';
-import { classifyScans, type ScannedNetwork } from '../utils/rogueAp';
+import { classifyScans, type OwnRadioChannel, type ScannedNetwork } from '../utils/rogueAp';
 
 export async function classifyLatestScans(scope: SiteScope) {
   const scanFilter = siteScopeByDevice(scope, 'a.device_id');
@@ -19,8 +19,8 @@ export async function classifyLatestScans(scope: SiteScope) {
       FROM ap_scan_data a JOIN devices d ON d.id = a.device_id
       ${scanFilter ? `WHERE ${scanFilter}` : ''}
       ORDER BY a.device_id, a.scanned_at DESC`),
-    query<{ ssid: string | null; mac_address: string | null; frequency: number | null; site_id: number | null }>(
-      `SELECT wi.ssid, wi.mac_address, wi.frequency, d.site_id
+    query<{ ssid: string | null; mac_address: string | null; frequency: number | null; site_id: number | null; updated_at: string | Date | null }>(
+      `SELECT wi.ssid, wi.mac_address, wi.frequency, d.site_id, wi.updated_at
          FROM wireless_interfaces wi JOIN devices d ON d.id = wi.device_id`),
     query<{ mac_address: string }>(`SELECT mac_address FROM interfaces WHERE mac_address IS NOT NULL`),
   ]);
@@ -36,9 +36,11 @@ export async function classifyLatestScans(scope: SiteScope) {
     ...radios.map((r) => (r.mac_address || '').toLowerCase()).filter(Boolean),
     ...ifaceMacs.map((r) => r.mac_address.toLowerCase()),
   ]);
-  const ownRadioFreqs = new Map<string, number>();
+  const ownRadioFreqs = new Map<string, OwnRadioChannel>();
   for (const r of radios) {
-    if (r.mac_address && r.frequency) ownRadioFreqs.set(r.mac_address.toLowerCase(), Number(r.frequency));
+    if (r.mac_address && r.frequency && r.updated_at) {
+      ownRadioFreqs.set(r.mac_address.toLowerCase(), { freq: Number(r.frequency), at: new Date(r.updated_at).toISOString() });
+    }
   }
 
   const records = scans.map((s) => ({
