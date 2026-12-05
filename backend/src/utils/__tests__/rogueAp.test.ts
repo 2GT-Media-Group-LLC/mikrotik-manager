@@ -74,8 +74,16 @@ describe('classifyScans per site and spoofed BSSIDs', () => {
 
   it('flags our own BSSID heard on a channel that radio is not on', () => {
     const ours = new Set(['bb:bb:bb:00:00:01']);
-    const freqs = new Map([['bb:bb:bb:00:00:01', 5180]]);
+    const freqs = new Map([['bb:bb:bb:00:00:01', { freq: 5180, at: '2026-10-01T00:05:00Z' }]]);
     expect(classifyScans([scan(1, 'Office', 'BB:BB:BB:00:00:01', 5500)], new Set(['Office']), ours, freqs).rogues[0].reason).toBe('bssid');
     expect(classifyScans([scan(1, 'Office', 'bb:bb:bb:00:00:01', 5180)], new Set(['Office']), ours, freqs).rogues).toHaveLength(0);
+  });
+
+  it('not from an old scan: the radio may have changed channel since (auto channel)', () => {
+    const ours = new Set(['bb:bb:bb:00:00:01']);
+    const freqs = new Map([['bb:bb:bb:00:00:01', { freq: 5240, at: '2026-10-08T00:00:00Z' }]]);
+    const { rogues, neighbors } = classifyScans([scan(1, 'Office', 'bb:bb:bb:00:00:01', 5580)], new Set(['Office']), ours, freqs);
+    expect(rogues).toHaveLength(0);
+    expect(neighbors).toHaveLength(0);
   });
 });

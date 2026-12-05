@@ -36,6 +36,18 @@ export interface NeighborAp {
   security: string; seenBy: string; scannedAt: string;
 }
 
+/** Where one of our radios is, and when that was read. */
+export interface OwnRadioChannel { freq: number; at: string }
+
+/** How far apart a scan and a radio's channel reading may be to compare them. */
+export const CHANNEL_COMPARE_WINDOW_MS = 15 * 60_000;
+
+function sameMoment(a: string, b: string): boolean {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) <= CHANNEL_COMPARE_WINDOW_MS;
+}
+
 export function classifyScans(
   scans: ScanRecord[],
   // SSIDs our managed radios broadcast: one set for everything, or one per
@@ -43,9 +55,10 @@ export function classifyScans(
   // customer happens to use the same name.
   ownSsids: Set<string> | Map<number | null, Set<string>>,
   ownBssids: Set<string>,  // every MAC we own (radio + interface MACs, lowercase)
-  // Where each of our radios operates (MHz), by BSSID. Our own BSSID heard
-  // elsewhere is a spoofed copy, not our radio (J7).
-  ownRadioFreqs: Map<string, number> = new Map(),
+  // Where each of our radios operates (MHz), by BSSID, and when that was
+  // read. Our own BSSID heard elsewhere at about the same time is a spoofed
+  // copy, not our radio (J7).
+  ownRadioFreqs: Map<string, OwnRadioChannel> = new Map(),
 ): { rogues: RogueAp[]; neighbors: NeighborAp[] } {
   const rogueByBssid = new Map<string, RogueAp>();
   const neighborByBssid = new Map<string, NeighborAp>();
@@ -58,8 +71,11 @@ export function classifyScans(
         if (!bssid) continue;
         if (ownBssids.has(bssid)) {
           const ours = ownRadioFreqs.get(bssid);
-          // More than 20 MHz from where our radio is: a different channel.
-          if (ours && e.freq && Math.abs(e.freq - ours) > 20) {
+          // More than 20 MHz from where our radio is: a different channel. But
+          // only when the scan and the radio's channel were read at about the
+          // same time: radios on auto change channel, and an old scan heard
+          // our own AP where it was then (Rich, 2026-12-04).
+          if (ours && e.freq && Math.abs(e.freq - ours.freq) > 20 && sameMoment(scan.scannedAt, ours.at)) {
             const prev = rogueByBssid.get(bssid);
             if (!prev || e.signal > prev.signal) {
               rogueByBssid.set(bssid, {
