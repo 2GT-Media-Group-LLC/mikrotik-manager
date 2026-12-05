@@ -7,6 +7,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.12
+
+- **CAPsMAN wizard country.** The wizard sent the country in lower case ("united states"), which
+  the wifi CAPsMAN refuses, so setup failed whenever a country was given. It's now spelled the
+  way each CAPsMAN takes it: capitalised for wifi, lower case for legacy.
+- **Rogue APs: your own AP isn't a spoof.** One of your radios heard on a different channel from
+  the one it's on counted as a spoofed copy, but the channel was compared with today's even for an
+  old scan, so an AP that auto channel had since moved showed up red. Only a scan taken within
+  15 minutes of the radio's channel reading is compared now.
+
 ## 1.1.11
 
 - **Maps keep still.** The dashboard map was rebuilt every time the device list refreshed (every
