@@ -3674,6 +3674,8 @@ export class DeviceCollector {
           ? freq
           : (!isNaN(statusFreq) && statusFreq > 0 ? statusFreq : freq);
         const bandStr = wlan['band']
+          // A virtual AP made without a band of its own uses its radio's (Site Wi-Fi makes them so).
+          || (master ? wlans.find((w) => w['name'] === master)?.['band'] : null)
           || (liveF ? bandPrefix(liveF) : null)
           || (!isNaN(statusFreq) && statusFreq > 0 ? bandPrefix(statusFreq) : null);
         const widthStr = wlan['channel-width'] || liveW || null;
@@ -4148,9 +4150,17 @@ export class DeviceCollector {
         : Promise.resolve([] as Record<string, string>[]),
     ]);
 
-    const rawNormalized = pkg === 'wifi'
+    const normalized = pkg === 'wifi'
       ? rawIfaces.map(r => this.normalizeWifiInterface(r))
       : rawIfaces;
+    // A virtual AP made without a band of its own (as Site Wi-Fi makes them)
+    // uses its radio's: show that rather than none.
+    const rawNormalized = normalized.map((iface) => {
+      const master = iface['master-interface'];
+      if (iface['band'] || !master) return iface;
+      const band = normalized.find((m) => m['name'] === master)?.['band'];
+      return band ? { ...iface, band } : iface;
+    });
 
     // This endpoint reads the device live rather than the cache, so the CAPsMAN
     // annotation has to be applied here too — otherwise the Radios tab shows blank

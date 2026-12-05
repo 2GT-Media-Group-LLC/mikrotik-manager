@@ -953,6 +953,39 @@ describe('a recorded wireless role isn\'t dropped on one bad read (#365)', () =>
   });
 });
 
+describe('a virtual AP without a band of its own shows its radio\'s (Site Wi-Fi)', () => {
+  const missing = () => { throw new RouterOSTrapError('no such command or directory (wireless)', '0'); };
+  const wifiPrint = [
+    { name: 'wifi1', 'channel.band': '2ghz-ax', 'configuration.ssid': 'home' },
+    { name: 'wifi3', 'master-interface': 'wifi1', 'configuration.ssid': 'Office', comment: 'mtm-site-wifi:6' },
+    { name: 'wifi5', 'master-interface': 'wifi1', 'configuration.ssid': 'IoT', 'channel.band': '2ghz-n' },
+  ];
+  const make = () => {
+    const collector = new DeviceCollector({ ...testDevice, wifi_role: 'standalone' } as DeviceRow);
+    (collector as unknown as { client: { execute: jest.Mock } }).client = {
+      execute: jest.fn(async (cmd: string) => {
+        if (cmd === '/interface/wireless/print' || cmd === '/caps-man/manager/print') return missing();
+        if (cmd === '/interface/wifi/print') return wifiPrint;
+        return [];
+      }),
+    };
+    return collector;
+  };
+
+  beforeEach(() => { (query as jest.Mock).mockReset(); (query as jest.Mock).mockResolvedValue([]); });
+
+  it('on the live read', async () => {
+    const bands = Object.fromEntries((await make().getWirelessInterfaces()).map((i) => [i['name'], i['band']]));
+    expect(bands).toEqual({ wifi1: '2ghz-ax', wifi3: '2ghz-ax', wifi5: '2ghz-n' });
+  });
+
+  it('in the cache', async () => {
+    await make().collectWirelessInterfaces();
+    const rows = (query as jest.Mock).mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO wireless_interfaces'));
+    expect(Object.fromEntries(rows.map(([, p]) => [p[1], p[4]]))).toEqual({ wifi1: '2ghz-ax', wifi3: '2ghz-ax', wifi5: '2ghz-n' });
+  });
+});
+
 // ── RouterBOOT upgrade pending (#372) ─────────────────────────────────────────
 
 describe('checkRouterboardUpgrade', () => {
