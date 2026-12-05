@@ -111,7 +111,7 @@ or one, from Ron's request in #438. Choose the device, then enter:
 - the **SSID** and **password** (WPA2, plus WPA3 on wifi);
 - the **bridge** Wi-Fi clients join, on the controller and on every AP, so each AP needs a
   bridge with this name;
-- the **country**, optional, as RouterOS names it (`united states`);
+- the **country**, optional, as RouterOS names it (`United States`; MTM sets the case each CAPsMAN wants);
 - the **radios**: **2.4 GHz and 5 GHz**, **2.4 GHz only** or **5 GHz only**. With both, tick
   **A different SSID on 5 GHz** to give 5 GHz radios a name of their own, with the same password;
 - the **role**: **Controller and AP**, where its own radios broadcast the SSID too (legacy

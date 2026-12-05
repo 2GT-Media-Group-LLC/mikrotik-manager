@@ -15,7 +15,7 @@ export function capsmanPassphraseError(passphrase: string, canKeep: boolean): st
 }
 
 export function capsmanCountryError(country: string): string | null {
-  const c = country.trim().toLowerCase();
-  if (c && !/^[a-z0-9 .()-]{2,40}$/.test(c)) return 'Enter the country as RouterOS names it, e.g. "united states", or leave it empty.';
+  const c = country.trim();
+  if (c && !/^[A-Za-z0-9 .,()-]{2,40}$/.test(c)) return 'Enter the country as RouterOS names it, e.g. "United States", or leave it empty.';
   return null;
 }

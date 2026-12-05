@@ -199,7 +199,7 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
               </div>
               <div>
                 <label className="label">Country (optional)</label>
-                <input className="input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. united states" />
+                <input className="input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. United States" />
                 {field(errors.country)}
               </div>
               <div>

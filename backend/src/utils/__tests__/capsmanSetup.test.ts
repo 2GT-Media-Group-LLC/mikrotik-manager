@@ -1,6 +1,6 @@
 import {
   parseCapsmanSetup, planCapsman, defaultFlavor, capIsLocal, ruleBand, MTM_CAPSMAN, MTM_CAPSMAN_COMMENT, type CapsmanLive,
-  MTM_CAPSMAN_5G, MTM_CAPSMAN_5G_COMMENT,
+  MTM_CAPSMAN_5G, MTM_CAPSMAN_5G_COMMENT, routerosCountry,
 } from '../capsmanSetup';
 
 const live = (over: Partial<CapsmanLive> = {}): CapsmanLive => ({
@@ -103,6 +103,15 @@ describe('CAPsMAN quick set (#438)', () => {
     expect(err({ ...body, country: 'x;y' })).toMatch(/country/);
     expect(err(local, live({ flavor: 'legacy', radios: [] }))).toMatch(/Choose controller only/);
     expect(err({ ...body, localRadios: false }, live({ radios: [] }))).toBeNull();
+  });
+
+  it('spells the country the way each CAPsMAN takes it: wifi capitalised, legacy lower case', () => {
+    expect(routerosCountry('united states', 'wifi')).toBe('United States');
+    expect(routerosCountry('  bosnia and  herzegovina ', 'wifi')).toBe('Bosnia and Herzegovina');
+    expect(routerosCountry('Korea Republic', 'wifi')).toBe('Korea Republic');
+    expect(routerosCountry('United States', 'legacy')).toBe('united states');
+    const r = parseCapsmanSetup({ ...body, country: 'united states' }, live());
+    expect('input' in r && r.input.country).toBe('United States');
   });
 
   it('offers the CAPsMAN the device\'s own radios use first', () => {

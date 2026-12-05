@@ -139,13 +139,28 @@ export function capIsLocal(cap: Row | null): boolean {
   return !!cap && yes(cap.enabled) && (cap['caps-man-addresses'] ?? '').split(',').map((s) => s.trim()).includes(LOOPBACK);
 }
 
+const COUNTRY_SMALL_WORDS = new Set(['and', 'of', 'the']);
+
+/**
+ * The country as each CAPsMAN spells it: legacy names are lower case
+ * ("united states"), and wifi refuses those and wants them capitalised
+ * ("United States"). Typed all in lower case on wifi, each word gets its
+ * capital; typed with capitals, it's kept as typed.
+ */
+export function routerosCountry(raw: string, flavor: CapsmanFlavor): string {
+  const c = raw.trim().replace(/\s+/g, ' ');
+  if (flavor === 'legacy') return c.toLowerCase();
+  if (c !== c.toLowerCase()) return c;
+  return c.split(' ').map((w, i) => (i > 0 && COUNTRY_SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+
 /** Checks a request the way the UI does; returns the input or the first problem. */
 export function parseCapsmanSetup(body: unknown, live: CapsmanLive): { input: CapsmanSetupInput } | { error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
   const ssid = typeof b.ssid === 'string' ? b.ssid : '';
   const passphrase = typeof b.passphrase === 'string' ? b.passphrase : '';
   const bridge = typeof b.bridge === 'string' ? b.bridge : '';
-  const country = typeof b.country === 'string' && b.country.trim() ? b.country.trim().toLowerCase() : null;
+  const country = typeof b.country === 'string' && b.country.trim() ? routerosCountry(b.country, live.flavor) : null;
   const localRadios = b.localRadios === true;
   const band: CapsmanBand = b.band === '2ghz' || b.band === '5ghz' ? b.band : 'both';
   const existing = ownItems(live).configuration;
@@ -156,7 +171,7 @@ export function parseCapsmanSetup(body: unknown, live: CapsmanLive): { input: Ca
   if (passError) return { error: passError };
   if (!bridge) return { error: 'Choose the bridge the Wi-Fi clients join.' };
   if (!live.bridges.includes(bridge)) return { error: `${bridge} isn't a bridge on this device.` };
-  if (country && !/^[a-z0-9 .()-]{2,40}$/.test(country)) return { error: 'Enter the country as RouterOS names it, e.g. "united states", or leave it empty.' };
+  if (country && !/^[A-Za-z0-9 .,()-]{2,40}$/.test(country)) return { error: 'Enter the country as RouterOS names it, e.g. "United States", or leave it empty.' };
   // wifi: a controller can't serve its own radios through its own CAP
   // (MikroTik's wifi docs), and provisioning them from /interface/wifi/radio
   // replaces their own SSIDs and virtual APs for good (tested on a wAP ax).
