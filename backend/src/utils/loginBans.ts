@@ -10,7 +10,7 @@
  */
 import net from 'net';
 import { BAN_TIMES, type BanTime } from './firewallPresets';
-import { specialKind } from './asnDatabase';
+import { specialKind, ipv6ToHalves } from './asnDatabase';
 
 export const LOGIN_BAN_KEY = 'login_ban';
 
@@ -69,11 +69,17 @@ export interface LoginFailure { user: string; address: string; via: string }
 
 const LINE = /login failure for user (.{1,64}?) from ([0-9a-fA-F:.]{3,45}) via ([\w-]{1,20})/i;
 
-/** A RouterOS failed-login line, IPv4 only (the ban list is), or null. */
+/** A RouterOS failed-login line, IPv4 or IPv6, or null. */
 export function parseLoginFailure(message: string): LoginFailure | null {
   const m = LINE.exec(message);
-  if (!m || net.isIPv4(m[2]) === false) return null;
-  return { user: m[1], address: m[2], via: m[3].toLowerCase() };
+  if (!m || net.isIP(m[2]) === 0) return null;
+  // One spelling per IPv6 address, so its failures are counted together.
+  return { user: m[1], address: net.isIPv6(m[2]) ? m[2].toLowerCase() : m[2], via: m[3].toLowerCase() };
+}
+
+/** Where an address's ban list lives: /ip/firewall or /ipv6/firewall. */
+export function firewallPathFor(address: string): '/ip/firewall' | '/ipv6/firewall' {
+  return net.isIPv6(address) ? '/ipv6/firewall' : '/ip/firewall';
 }
 
 /** SQL LIKE pattern for one address's failure lines; the address is checked IPv4 first. */
@@ -83,13 +89,41 @@ export function failureLikePattern(address: string): string {
 
 /** Whether an address may be banned at all, before any device is asked. */
 export function bannable(address: string, s: LoginBanSettings, managerAddresses: ReadonlySet<string>): boolean {
-  if (!net.isIPv4(address) || managerAddresses.has(address)) return false;
-  if (address === '0.0.0.0' || address.startsWith('127.')) return false;
-  return s.includePrivate || specialKind(address) == null;
+  if (net.isIP(address) === 0 || managerAddresses.has(address)) return false;
+  if (address === '0.0.0.0' || address.startsWith('127.') || /^::$/.test(address)) return false;
+  const kind = specialKind(address);
+  // Loopback and multicast never log in from anywhere real.
+  if (kind === 'loopback' || kind === 'multicast') return false;
+  return s.includePrivate || kind == null;
 }
 
-/** IPv4 address in a RouterOS list entry (an address, a range a-b, or a CIDR). */
+/** An IPv6 address as one 128-bit number. */
+const v6 = (ip: string): bigint | null => {
+  const h = ipv6ToHalves(ip);
+  return h ? (h[0] << 64n) | h[1] : null;
+};
+
+/** IPv6 address in a list entry: an address, a range a-b, or a prefix. */
+function entryCoversV6(e: string, address: string): boolean {
+  const ip = v6(address);
+  if (ip === null) return false;
+  const range = /^([0-9a-f:.]+)-([0-9a-f:.]+)$/i.exec(e);
+  if (range) {
+    const [a, b] = [v6(range[1]), v6(range[2])];
+    return a !== null && b !== null && ip >= a && ip <= b;
+  }
+  const [base, len] = e.split('/');
+  const n = v6(base);
+  if (n === null) return false;
+  const bits = len === undefined ? 128 : Number(len);
+  if (!Number.isInteger(bits) || bits < 0 || bits > 128) return false;
+  const mask = bits === 0 ? 0n : ((1n << 128n) - 1n) ^ ((1n << BigInt(128 - bits)) - 1n);
+  return (ip & mask) === (n & mask);
+}
+
+/** The address in a RouterOS list entry (an address, a range a-b, or a CIDR); IPv4 or IPv6. */
 export function entryCovers(entry: string, address: string): boolean {
+  if (net.isIPv6(address)) return entryCoversV6(entry.trim(), address);
   const toInt = (ip: string) => ip.split('.').reduce((a, o) => (a << 8) + Number(o), 0) >>> 0;
   if (!net.isIPv4(address)) return false;
   const ip = toInt(address);

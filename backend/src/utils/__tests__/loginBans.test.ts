@@ -1,4 +1,4 @@
-import { parseLoginFailure, bannable, entryCovers, loginBanSettings, loginBanProblem, banComment, LOGIN_BAN_DEFAULTS } from '../loginBans';
+import { parseLoginFailure, bannable, entryCovers, loginBanSettings, loginBanProblem, banComment, firewallPathFor, LOGIN_BAN_DEFAULTS } from '../loginBans';
 
 describe('parseLoginFailure (#405)', () => {
   it('reads RouterOS failed-login lines', () => {
@@ -8,10 +8,16 @@ describe('parseLoginFailure (#405)', () => {
       .toEqual({ user: 'support desk', address: '198.51.100.4', via: 'winbox' });
     expect(parseLoginFailure('login failure for user x from 198.51.100.4 via WebFig')?.via).toBe('webfig');
   });
-  it('ignores other lines, and IPv6 (the ban list is IPv4)', () => {
+  it('reads IPv6 too, in one spelling', () => {
+    expect(parseLoginFailure('login failure for user admin from 2001:DB8::1 via ssh'))
+      .toEqual({ user: 'admin', address: '2001:db8::1', via: 'ssh' });
+    expect(firewallPathFor('2001:db8::1')).toBe('/ipv6/firewall');
+    expect(firewallPathFor('203.0.113.9')).toBe('/ip/firewall');
+  });
+  it('ignores other lines and addresses that are not', () => {
     expect(parseLoginFailure('user admin logged in from 203.0.113.9 via ssh')).toBeNull();
-    expect(parseLoginFailure('login failure for user admin from 2001:db8::1 via ssh')).toBeNull();
     expect(parseLoginFailure('login failure for user admin from 999.1.1.1 via ssh')).toBeNull();
+    expect(parseLoginFailure('login failure for user admin from 2001:db8::zz via ssh')).toBeNull();
   });
 });
 
@@ -25,6 +31,15 @@ describe('bannable', () => {
     expect(bannable('192.168.1.20', { ...s, includePrivate: true }, new Set())).toBe(true);
     expect(bannable('127.0.0.1', { ...s, includePrivate: true }, new Set())).toBe(false);
   });
+  it('IPv6: global yes; ULA and link-local only when asked; loopback never', () => {
+    expect(bannable('2001:db8:1::9', s, new Set())).toBe(true);
+    expect(bannable('2001:db8:1::9', s, new Set(['2001:db8:1::9']))).toBe(false);
+    expect(bannable('fd00:1::5', s, new Set())).toBe(false);
+    expect(bannable('fe80::1', s, new Set())).toBe(false);
+    expect(bannable('fd00:1::5', { ...s, includePrivate: true }, new Set())).toBe(true);
+    expect(bannable('::1', { ...s, includePrivate: true }, new Set())).toBe(false);
+    expect(bannable('::', { ...s, includePrivate: true }, new Set())).toBe(false);
+  });
 });
 
 describe('entryCovers', () => {
@@ -36,6 +51,17 @@ describe('entryCovers', () => {
     expect(entryCovers('203.0.113.1-203.0.113.10', '203.0.113.9')).toBe(true);
     expect(entryCovers('203.0.113.10-203.0.113.20', '203.0.113.9')).toBe(false);
     expect(entryCovers('example.com', '203.0.113.9')).toBe(false);
+  });
+  it('IPv6 address, prefix and range entries', () => {
+    expect(entryCovers('2001:db8::9', '2001:db8::9')).toBe(true);
+    expect(entryCovers('2001:db8::9/128', '2001:db8::9')).toBe(true);
+    expect(entryCovers('2001:db8::/32', '2001:db8:ffff::1')).toBe(true);
+    expect(entryCovers('2001:db9::/32', '2001:db8::1')).toBe(false);
+    expect(entryCovers('::/0', '2001:db8::1')).toBe(true);
+    expect(entryCovers('2001:db8::1-2001:db8::10', '2001:db8::9')).toBe(true);
+    // An IPv4 entry never covers an IPv6 address, and the other way round.
+    expect(entryCovers('0.0.0.0/0', '2001:db8::1')).toBe(false);
+    expect(entryCovers('::/0', '203.0.113.9')).toBe(false);
   });
 });
 

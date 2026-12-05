@@ -1034,12 +1034,18 @@ export class DeviceCollector {
   }
 
   /**
-   * Addresses brute-force protection (#405) has banned: the mtm-banned list,
-   * stored for the Security page. A device without the list clears what it had.
+   * Addresses brute-force protection (#405) has banned: the mtm-banned lists,
+   * IPv4 and IPv6, stored for the Security page. A device without the list
+   * clears what it had.
    */
   async collectBans(): Promise<void> {
     try {
-      const rows = await this.client.execute('/ip/firewall/address-list/print', { '.proplist': 'address,timeout,disabled,comment' }, ['?list=mtm-banned']);
+      const proplist = { '.proplist': 'address,timeout,disabled,comment' };
+      const rows = [
+        ...await this.client.execute('/ip/firewall/address-list/print', proplist, ['?list=mtm-banned']),
+        // A device without IPv6 has no such menu.
+        ...await this.client.execute('/ipv6/firewall/address-list/print', proplist, ['?list=mtm-banned']).catch(() => [] as Record<string, string>[]),
+      ];
       const live = rows.filter((r) => r.address && r.disabled !== 'true')
         .map((r) => ({ address: r.address.slice(0, 64), left: (r.timeout || '').slice(0, 32) || null,
           reason: r.comment ? r.comment.slice(0, 200) : null }));

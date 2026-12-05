@@ -22,7 +22,7 @@ import { logSafe } from '../utils/logSafe';
 import { managerAddressesFor } from '../utils/managerAddresses';
 import { BANNED_LIST, BF_EXEMPT } from '../utils/firewallPresets';
 import {
-  LOGIN_BAN_KEY, loginBanSettings, parseLoginFailure, bannable, entryCovers, banComment,
+  LOGIN_BAN_KEY, loginBanSettings, parseLoginFailure, bannable, entryCovers, banComment, firewallPathFor,
   type LoginBanSettings, type LoginFailure,
 } from '../utils/loginBans';
 import { RouterOSClient } from './mikrotik/RouterOSClient';
@@ -68,18 +68,22 @@ export async function banOn(deviceId: number, address: string, banTime: string, 
   if (!d) return 'unreachable';
   if (managerAddressesFor(deviceId).has(address)) return 'exempt';
   const c = new RouterOSClient(d.ip_address, d.api_port, d.api_username, decrypt(d.api_password_encrypted), 10_000, 20_000, usesApiTls(d), routeOf(d));
+  // IPv6 addresses go on the IPv6 firewall's list of the same name, dropped by
+  // the IPv6 Brute-force protection preset's rule.
+  const fw = firewallPathFor(address);
   try {
     await c.connect();
-    const exempt = await c.execute('/ip/firewall/address-list/print', { '.proplist': 'address,disabled' }, [`?list=${BF_EXEMPT}`]);
+    const exempt = await c.execute(`${fw}/address-list/print`, { '.proplist': 'address,disabled' }, [`?list=${BF_EXEMPT}`]);
     if (exempt.some((e) => e.disabled !== 'true' && entryCovers(e.address ?? '', address))) return 'exempt';
     const rules = [
-      ...await c.execute('/ip/firewall/filter/print', { '.proplist': 'action,disabled' }, [`?src-address-list=${BANNED_LIST}`]),
-      ...await c.execute('/ip/firewall/raw/print', { '.proplist': 'action,disabled' }, [`?src-address-list=${BANNED_LIST}`]).catch(() => []),
+      ...await c.execute(`${fw}/filter/print`, { '.proplist': 'action,disabled' }, [`?src-address-list=${BANNED_LIST}`]),
+      ...await c.execute(`${fw}/raw/print`, { '.proplist': 'action,disabled' }, [`?src-address-list=${BANNED_LIST}`]).catch(() => []),
     ];
     if (!rules.some((r) => r.action === 'drop' && r.disabled !== 'true')) return 'no-rule';
-    const existing = await c.execute('/ip/firewall/address-list/print', { '.proplist': '.id' }, [`?list=${BANNED_LIST}`, `?address=${address}`]);
-    if (existing.length) return 'already';
-    await c.execute('/ip/firewall/address-list/add', { list: BANNED_LIST, address, timeout: banTime, comment });
+    // RouterOS keeps an IPv6 entry as "addr/128", so compare rather than query by address.
+    const listed = await c.execute(`${fw}/address-list/print`, { '.proplist': 'address' }, [`?list=${BANNED_LIST}`]);
+    if (listed.some((e) => (e.address ?? '').split('/')[0].toLowerCase() === address.toLowerCase())) return 'already';
+    await c.execute(`${fw}/address-list/add`, { list: BANNED_LIST, address, timeout: banTime, comment });
     await query(
       `INSERT INTO firewall_bans (device_id, address, time_left, reason, updated_at) VALUES ($1, $2, $3, $4, NOW())
        ON CONFLICT (device_id, address) DO UPDATE SET time_left = EXCLUDED.time_left, reason = EXCLUDED.reason, updated_at = NOW()`,
