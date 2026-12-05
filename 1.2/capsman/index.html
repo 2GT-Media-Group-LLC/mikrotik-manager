@@ -1132,6 +1132,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../site-wifi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Site Wi-Fi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../antenna-aligner/" class="md-nav__link">
         
   
@@ -1773,6 +1801,11 @@
 
 <h1 id="capsman">CAPsMAN<a class="headerlink" href="#capsman" title="Permanent link">&para;</a></h1>
 <p><a href="../">← Documentation index</a></p>
+<div class="admonition tip">
+<p class="admonition-title">The same SSIDs on every AP, without a controller</p>
+<p><a href="../site-wifi/">Site Wi-Fi</a> writes a site's SSIDs, VLANs included, onto every access
+point's own radios. It works where CAPsMAN's VLANs don't, such as APs whose bridge filters VLANs.</p>
+</div>
 <p>An access point provisioned by CAPsMAN holds none of its own wireless configuration —
 the controller owns it. Reading the AP directly returns blank SSID, security and band,
 which makes a perfectly healthy access point look broken.</p>
@@ -1884,7 +1917,7 @@ or one, from Ron's request in #438. Choose the device, then enter:</p>
 <li>the <strong>SSID</strong> and <strong>password</strong> (WPA2, plus WPA3 on wifi);</li>
 <li>the <strong>bridge</strong> Wi-Fi clients join, on the controller and on every AP, so each AP needs a
   bridge with this name;</li>
-<li>the <strong>country</strong>, optional, as RouterOS names it (<code>united states</code>);</li>
+<li>the <strong>country</strong>, optional, as RouterOS names it (<code>United States</code>; MTM sets the case each CAPsMAN wants);</li>
 <li>the <strong>radios</strong>: <strong>2.4 GHz and 5 GHz</strong>, <strong>2.4 GHz only</strong> or <strong>5 GHz only</strong>. With both, tick
   <strong>A different SSID on 5 GHz</strong> to give 5 GHz radios a name of their own, with the same password;</li>
 <li>the <strong>role</strong>: <strong>Controller and AP</strong>, where its own radios broadcast the SSID too (legacy
