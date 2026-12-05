@@ -11,7 +11,7 @@ import VrfSubTab from './VrfSubTab';
 import IsisSubTab from './IsisSubTab';
 import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
-import { routeInputProblem } from '../../utils/ipPrefix';
+import { routeInputProblem, ipv6RouteInputProblem } from '../../utils/ipPrefix';
 
 // ─── Extended devicesApi type (routing protocol methods added at runtime) ──────
 const dApi = devicesApi as typeof devicesApi & {
@@ -320,17 +320,60 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
   );
 }
 
-// ─── IPv6 Routes sub-tab (#312), read-only ───────────────────────────────────
-function Ipv6RoutesSubTab({ deviceId }: { deviceId: number }) {
+// ─── IPv6 Routes sub-tab (#312; static routes editable for #565 parity) ─────
+function Ipv6RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?: string }) {
+  const queryClient = useQueryClient();
+  const canWrite = useCanWrite();
   const { data, isLoading, refetch, isFetching, error } = useQuery({
     queryKey: ['routing-ipv6', deviceId],
     queryFn: () => devicesApi.getIpv6Routes(deviceId).then(r => r.data),
   });
+  const { data: tableRows = [] } = useQuery({
+    queryKey: ['routing-tables', deviceId],
+    queryFn: () => dApi.getRoutingTables(deviceId).then(r => r.data),
+  });
   const [tableFilter, setTableFilter] = useState('all');
   const routes = data?.routes ?? [];
-  const tableNames = Array.from(new Set(['main', ...routes.map(r => r.table)]))
+  const tableNames = Array.from(new Set(['main', ...tableRows.map(t => t['name']).filter(Boolean), ...routes.map(r => r.table)]))
     .sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a.localeCompare(b)));
   const shown = routes.filter(r => tableFilter === 'all' || r.table === tableFilter);
+
+  const blank = { dst_address: '', gateway: '', distance: '1', comment: '', routing_table: '' };
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState(blank);
+  const [addError, setAddError] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [lockout, setLockout] = useState<{ verdict: LockoutVerdict; retry: () => void } | null>(null);
+  const routeProblem = form.dst_address.trim() ? ipv6RouteInputProblem(form.dst_address, form.gateway) : null;
+  const addRequest = (confirm: boolean) => devicesApi.addIpv6Route(deviceId, {
+    dst_address: form.dst_address.trim(), gateway: form.gateway.trim(),
+    distance: form.distance ? parseInt(form.distance, 10) : undefined,
+    comment: form.comment || undefined,
+    ...(form.routing_table ? { routing_table: form.routing_table } : {}),
+    ...(confirm ? { confirm_lockout: true } : {}),
+  });
+  const addMutation = useMutation({
+    mutationFn: addRequest,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['routing-ipv6', deviceId] });
+      setForm(blank); setShowAdd(false); setAddError(''); setLockout(null);
+    },
+    onError: (err: unknown) => {
+      const verdict = lockoutVerdictOf(err);
+      if (verdict) { setLockout({ verdict, retry: () => addMutation.mutate(true) }); return; }
+      setAddError(errMsg(err));
+    },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: ({ routeId, confirm = false }: { routeId: string; confirm?: boolean }) => devicesApi.deleteIpv6Route(deviceId, routeId, confirm),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['routing-ipv6', deviceId] }); setDeleteError(''); setLockout(null); },
+    onError: (err: unknown, vars) => {
+      const verdict = lockoutVerdictOf(err);
+      if (verdict) { setLockout({ verdict, retry: () => deleteMutation.mutate({ routeId: vars.routeId, confirm: true }) }); return; }
+      setDeleteError(errMsg(err));
+    },
+  });
+  const editable = canWrite && !!data?.supported;
 
   if (isLoading) return <div className="text-center py-8 text-gray-400">Loading...</div>;
 
@@ -344,12 +387,50 @@ function Ipv6RoutesSubTab({ deviceId }: { deviceId: number }) {
               {tableNames.map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           )}
-          <span className="text-xs text-gray-400 dark:text-slate-500">Read-only</span>
+          {deleteError && <span className="text-sm text-red-500 flex items-center gap-1"><AlertCircle className="w-4 h-4" />{deleteError}</span>}
         </div>
-        <button onClick={() => refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2 text-sm">
-          <RefreshCw className={clsx('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2 text-sm">
+            <RefreshCw className={clsx('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Refresh
+          </button>
+          {editable && (
+            <button onClick={() => { setShowAdd(!showAdd); setAddError(''); }} className="btn-primary flex items-center gap-2 text-sm">
+              <Plus className="w-4 h-4" /> Add Route
+            </button>
+          )}
+        </div>
       </div>
+
+      {editable && showAdd && (
+        <div className="card p-4 space-y-3">
+          <h4 className="text-sm font-semibold text-gray-900 dark:text-white">New Static IPv6 Route</h4>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div><label className="label">Routing table</label>
+              <select className="input" value={form.routing_table} onChange={e => setForm(f => ({ ...f, routing_table: e.target.value }))}>
+                <option value="">main (default)</option>
+                {tableNames.filter(t => t !== 'main').map(t => <option key={t} value={t}>{t}</option>)}
+              </select></div>
+            <div><label className="label">Destination (prefix)</label>
+              <input className="input font-mono" value={form.dst_address} onChange={e => setForm(f => ({ ...f, dst_address: e.target.value }))} placeholder="::/0" /></div>
+            <div><label className="label">Gateway</label>
+              <input className="input font-mono" value={form.gateway} onChange={e => setForm(f => ({ ...f, gateway: e.target.value }))} placeholder="fe80::1%ether1" /></div>
+            <div><label className="label">Distance</label>
+              <input type="number" className="input" value={form.distance} onChange={e => setForm(f => ({ ...f, distance: e.target.value }))} min={1} max={255} /></div>
+            <div><label className="label">Comment</label>
+              <input className="input" value={form.comment} onChange={e => setForm(f => ({ ...f, comment: e.target.value }))} placeholder="Optional" /></div>
+          </div>
+          <p className="text-xs text-gray-400 dark:text-slate-500">The gateway is an IPv6 address or an interface. A link-local address names its interface: fe80::1%ether1.</p>
+          {(routeProblem || addError) && <div className="flex items-center gap-2 text-sm text-red-500"><AlertCircle className="w-4 h-4 shrink-0" />{routeProblem || addError}</div>}
+          <div className="flex gap-2">
+            <button onClick={() => addMutation.mutate(false)} disabled={!form.dst_address || !form.gateway || !!routeProblem || addMutation.isPending} className="btn-primary flex items-center gap-2 text-sm">
+              {addMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Add Route
+            </button>
+            <ReviewChangesButton request={() => addRequest(false)} onApply={() => addMutation.mutate(false)} applyLabel="Add Route"
+              deviceName={deviceName} disabled={!form.dst_address || !form.gateway || !!routeProblem || addMutation.isPending} />
+            <button onClick={() => setShowAdd(false)} className="btn-secondary text-sm">Cancel</button>
+          </div>
+        </div>
+      )}
       <div className="card overflow-hidden">
         {error ? (
           <Empty text={`Could not read IPv6 routes: ${errMsg(error)}`} />
@@ -367,6 +448,7 @@ function Ipv6RoutesSubTab({ deviceId }: { deviceId: number }) {
                 <th className="table-header px-4 py-2.5 text-left">Dist.</th>
                 <th className="table-header px-4 py-2.5 text-left">Status</th>
                 <th className="table-header px-4 py-2.5 text-left">Comment</th>
+                {editable && <th className="table-header px-4 py-2.5 w-10" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
@@ -386,12 +468,36 @@ function Ipv6RoutesSubTab({ deviceId }: { deviceId: number }) {
                     </div>
                   </td>
                   <td className="px-4 py-2.5 text-gray-400 dark:text-slate-500 text-xs">{r.comment}</td>
+                  {editable && (
+                    <td className="px-4 py-2.5">
+                      {!r.dynamic && r.id && (
+                        <button
+                          onClick={() => { if (confirm(`Remove IPv6 route to ${r.dst}?`)) deleteMutation.mutate({ routeId: r.id }); }}
+                          disabled={deleteMutation.isPending}
+                          className="p-1 rounded text-gray-400 hover:text-red-500 transition-colors" aria-label={`Remove route to ${r.dst}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
-        )}
+                )}
       </div>
+
+      {lockout && (
+        <LockoutVerdictDialog
+          deviceId={deviceId}
+          verdict={lockout.verdict}
+          confirmPhrase={deviceName || 'confirm'}
+          pending={addMutation.isPending || deleteMutation.isPending}
+          onConfirm={lockout.retry}
+          onCancel={() => setLockout(null)}
+        />
+      )}
     </div>
   );
 }
@@ -914,7 +1020,7 @@ export default function RoutingTab({ deviceId, deviceName }: { deviceId: number;
 
       {/* Sub-tab content */}
       {activeSubTab === 'IPv4 Routes'   && <RoutesSubTab deviceId={deviceId} deviceName={deviceName} />}
-      {activeSubTab === 'IPv6 Routes'   && <Ipv6RoutesSubTab deviceId={deviceId} />}
+      {activeSubTab === 'IPv6 Routes'   && <Ipv6RoutesSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'Rules'         && <RoutingRulesSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'VRFs'          && <VrfSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'OSPF'          && <OspfSubTab deviceId={deviceId} />}

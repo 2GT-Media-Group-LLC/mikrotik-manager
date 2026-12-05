@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isIpOrPrefix, splitList, hostAddressProblem, routeInputProblem } from './ipPrefix';
+import { isIpOrPrefix, splitList, hostAddressProblem, routeInputProblem, ipv6RouteInputProblem } from './ipPrefix';
 
 describe('isIpOrPrefix / splitList (#207)', () => {
   it('accepts addresses and prefixes', () => {
@@ -40,5 +40,18 @@ describe('routeInputProblem (#505)', () => {
     expect(routeInputProblem('10.100.32.0/33', '192.168.1.1')).not.toBeNull();
     expect(routeInputProblem('10.100.32/24', '192.168.1.1')).not.toBeNull();
     expect(routeInputProblem('0.0.0.0/0', '192.168.1.256')).toMatch(/not a valid gateway/);
+  });
+});
+
+describe('ipv6RouteInputProblem (#565 parity)', () => {
+  it('takes IPv6 prefixes with an address or interface gateway', () => {
+    expect(ipv6RouteInputProblem('::/0', 'fe80::1%ether1')).toBeNull();
+    expect(ipv6RouteInputProblem('2001:db8:10::/48', '2001:db8::1')).toBeNull();
+    expect(ipv6RouteInputProblem('2001:db8:10::/48', 'wg-users')).toBeNull();
+  });
+  it('says what is wrong, as the server does', () => {
+    expect(ipv6RouteInputProblem('0.0.0.0/0', 'ether1')).toMatch(/IPv6 prefix/);
+    expect(ipv6RouteInputProblem('::/0', 'fe80::1')).toMatch(/link-local/);
+    expect(ipv6RouteInputProblem('::/0', '2001:db8::zz')).toMatch(/not a valid IPv6 gateway/);
   });
 });

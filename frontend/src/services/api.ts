@@ -1103,6 +1103,11 @@ export const devicesApi = {
     api.delete<{ message: string }>(`/devices/${id}/vlan-interfaces/${encodeURIComponent(entryId)}`,
       { params: { name, ...(confirmLockout ? { confirm_lockout: 'true' } : {}) } }),
   getIpv6Routes: (id: number) => api.get<{ supported: boolean; disabled?: boolean; routes: Ipv6Route[] }>(`/devices/${id}/routing/ipv6`),
+  addIpv6Route: (id: number, data: { dst_address: string; gateway: string; distance?: number; comment?: string; routing_table?: string; confirm_lockout?: boolean }) =>
+    api.post<{ message: string }>(`/devices/${id}/routing/ipv6`, data),
+  deleteIpv6Route: (id: number, routeId: string, confirmLockout = false) =>
+    api.delete<{ message: string }>(`/devices/${id}/routing/ipv6/${encodeURIComponent(routeId)}`,
+      confirmLockout ? { data: { confirm_lockout: true } } : undefined),
   /** Switch chip VLAN edits (#278); each requires Change Guard's auto-revert. */
   addSwitchVlan: (id: number, data: { switch: string; vlan_id: number; ports: string[]; disabled?: boolean }) =>
     api.post(`/devices/${id}/switch-vlans`, data, { timeout: 120_000 }),

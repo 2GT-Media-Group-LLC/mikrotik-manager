@@ -58,3 +58,24 @@ export function routeInputProblem(dstAddress: string, gateway: string): string |
   }
   return null;
 }
+
+/**
+ * The same for an IPv6 route (#565 parity): a prefix, and a gateway that is an
+ * address or an interface; a link-local gateway names its interface
+ * (fe80::1%ether1). The server refuses the same.
+ */
+export function ipv6RouteInputProblem(dstAddress: string, gateway: string): string | null {
+  const dst = dstAddress.trim();
+  const [ip, len, ...rest] = dst.split('/');
+  if (rest.length || !isValidIPv6(ip) || (len !== undefined && !(/^\d{1,3}$/.test(len) && Number(len) <= 128))) {
+    return `${dst} is not a valid destination. Use an IPv6 prefix, such as 2001:db8:10::/48, or ::/0 for the default route.`;
+  }
+  const gw = gateway.trim();
+  if (!gw) return null;
+  const [addr, iface] = gw.split('%');
+  if (addr.includes(':')) {
+    if (!isValidIPv6(addr)) return `${gw} is not a valid IPv6 gateway address.`;
+    if (/^fe[89ab]/i.test(addr) && !iface) return `${addr} is link-local, so name its interface too: ${addr}%ether1, say.`;
+  }
+  return null;
+}

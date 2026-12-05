@@ -97,7 +97,7 @@ import { firewallFamily, managedOverIpv4, type FirewallFamily } from '../utils/f
 import { ipv6RoutesView } from '../utils/ipv6Routes';
 import { switchVlanEntry, switchPortVlan, validPortName } from '../utils/switchVlanEdit';
 import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
-import { routeInputProblem } from '../utils/routeInput';
+import { routeInputProblem, ipv6RouteInputProblem } from '../utils/routeInput';
 import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
 import { parseBgpConnection } from '../utils/bgpConnection';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
@@ -2294,6 +2294,42 @@ router.get('/:id/routing/ipv6', async (req, res) => {
     // disable-ipv6=yes (RouterOS 7) leaves an empty table that isn't "no routes".
     const off = settings[0]?.['disable-ipv6'] === 'true' || settings[0]?.['disable-ipv6'] === 'yes';
     return rows ? { supported: true, disabled: off, routes: ipv6RoutesView(rows) } : { supported: false, disabled: false, routes: [] };
+  });
+});
+
+// POST /api/devices/:id/routing/ipv6 { dst_address, gateway, distance?, comment?, routing_table? }
+// DELETE /api/devices/:id/routing/ipv6/:routeId
+// Static IPv6 routes, like IPv4's (#565 parity). Guarded as every IPv6 write
+// is: Change Guard doesn't simulate IPv6, so a device managed over IPv6 needs
+// auto-revert armed before anything changes.
+router.post('/:id/routing/ipv6', requireWrite, async (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const dst = String(body.dst_address ?? '').trim();
+  const gateway = String(body.gateway ?? '').trim();
+  const problem = ipv6RouteInputProblem(dst, gateway);
+  if (problem) return res.status(400).json({ error: problem });
+  const table = typeof body.routing_table === 'string' ? body.routing_table.trim() : '';
+  if (table && !ROUTING_TABLE_NAME.test(table)) return res.status(400).json({ error: 'routing_table contains characters that are not allowed' });
+  const distance = body.distance === undefined || body.distance === null || body.distance === '' ? undefined : Number(body.distance);
+  if (distance !== undefined && !(Number.isInteger(distance) && distance >= 1 && distance <= 255)) {
+    return res.status(400).json({ error: 'Distance must be a whole number from 1 to 255.' });
+  }
+  const comment = typeof body.comment === 'string' ? body.comment.slice(0, 255) : undefined;
+  const meta = await ipv6WriteMeta(req.params.id, 'route.add', `Add IPv6 route ${dst} via ${gateway}${table && table !== 'main' ? ` in table ${table}` : ''}`);
+  await withGuardedChange(req.params.id, req, res, meta, async (c) => {
+    if (table && table !== 'main' && !(await c.routingTableExists(table))) throw new Error(`Routing table "${table}" does not exist on this device`);
+    await c.addIpv6Route({ dst, gateway, distance, comment, table: table && table !== 'main' ? table : undefined });
+    return { message: 'IPv6 route added' };
+  });
+});
+
+router.delete('/:id/routing/ipv6/:routeId', requireWrite, async (req, res) => {
+  const routeId = req.params.routeId;
+  if (!ROS_ID.test(routeId)) return res.status(400).json({ error: 'Not a route id' });
+  const meta = await ipv6WriteMeta(req.params.id, 'route.remove', `Remove IPv6 route ${routeId}`);
+  await withGuardedChange(req.params.id, req, res, meta, async (c) => {
+    await c.removeIpv6Route(routeId);
+    return { message: 'IPv6 route removed' };
   });
 });
 

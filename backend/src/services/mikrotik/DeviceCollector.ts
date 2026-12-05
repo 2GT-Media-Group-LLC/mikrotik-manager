@@ -6593,6 +6593,20 @@ export class DeviceCollector {
     await this.client.execute('/ip/route/remove', { numbers: routeId });
   }
 
+  /** A static IPv6 route (#565 parity). */
+  async addIpv6Route(params: { dst: string; gateway: string; distance?: number; comment?: string; table?: string }): Promise<void> {
+    await this.client.execute('/ipv6/route/add', {
+      'dst-address': params.dst, gateway: params.gateway,
+      ...(params.table ? { 'routing-table': params.table } : {}),
+      ...(params.distance !== undefined ? { distance: String(params.distance) } : {}),
+      ...(params.comment ? { comment: params.comment } : {}),
+    });
+  }
+
+  async removeIpv6Route(routeId: string): Promise<void> {
+    await this.client.execute('/ipv6/route/remove', { numbers: routeId });
+  }
+
   // ─── VLAN management ──────────────────────────────────────────────────────
 
   /**

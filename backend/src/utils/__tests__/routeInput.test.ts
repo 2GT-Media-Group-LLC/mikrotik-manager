@@ -1,4 +1,4 @@
-import { routeInputProblem } from '../routeInput';
+import { routeInputProblem, ipv6RouteInputProblem } from '../routeInput';
 
 describe('routeInputProblem', () => {
   it('accepts networks, hosts and the default route', () => {
@@ -22,5 +22,21 @@ describe('routeInputProblem', () => {
     expect(routeInputProblem('0.0.0.0/0', '192.168.1.256')).toMatch(/192\.168\.1\.256 is not a valid gateway/);
     expect(routeInputProblem('0.0.0.0/0', '192.168.1')).not.toBeNull();
     expect(routeInputProblem('0.0.0.0/0', '10.0.0.300%ether1')).not.toBeNull();
+  });
+});
+
+describe('ipv6RouteInputProblem (#565 parity)', () => {
+  it('takes prefixes and addresses or interfaces as gateways', () => {
+    expect(ipv6RouteInputProblem('::/0', '2001:db8::1')).toBeNull();
+    expect(ipv6RouteInputProblem('2001:db8:10::/48', 'ether1')).toBeNull();
+    expect(ipv6RouteInputProblem('2001:db8:10::/48', 'fe80::1%ether1')).toBeNull();
+    expect(ipv6RouteInputProblem('2001:db8::5', 'wg-users')).toBeNull();
+  });
+  it('refuses what RouterOS would', () => {
+    expect(ipv6RouteInputProblem('10.0.0.0/8', 'ether1')).toMatch(/IPv6 prefix/);
+    expect(ipv6RouteInputProblem('2001:db8::/129', 'ether1')).toMatch(/not a valid destination/);
+    expect(ipv6RouteInputProblem('::/0', '2001:db8::zz')).toMatch(/not a valid IPv6 gateway/);
+    expect(ipv6RouteInputProblem('::/0', 'fe80::1')).toMatch(/link-local, so name its interface/);
+    expect(ipv6RouteInputProblem('::/0', '')).toMatch(/Enter a gateway/);
   });
 });
