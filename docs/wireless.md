@@ -74,7 +74,14 @@ and will read Poor here. One scale cannot serve both jobs.
 ## Rogue and neighbour APs
 
 Scan results are stored and cross-referenced against your own SSIDs and radio MACs. A foreign
-BSSID broadcasting one of your SSIDs is flagged as an evil twin.
+BSSID broadcasting one of your SSIDs is flagged as an evil twin. The flags are grouped by SSID,
+since one access point often broadcasts an SSID from several BSSIDs.
+
+If you broadcast the same SSIDs from access points MikroTik Manager doesn't manage (UniFi next to
+your MikroTiks, say), an operator can click **Trust SSID** on that group. Foreign access points on
+that SSID are then listed under **trusted SSIDs**, in that site only, instead of as rogues.
+**Untrust** flags them again. Trusting an SSID means a real evil twin on it isn't flagged either,
+but a copy of one of your MikroTik access points' own addresses always is.
 
 Scans run on demand or on a schedule; spectral scans are configured per radio.
 

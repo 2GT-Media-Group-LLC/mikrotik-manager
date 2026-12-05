@@ -2285,6 +2285,16 @@ CREATE TABLE IF NOT EXISTS site_wifi_networks (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (site_id, ssid)
 );
+
+-- SSIDs a site also broadcasts from APs MTM doesn't manage (UniFi next to
+-- MikroTik, say): foreign APs on them are listed as trusted, not rogue.
+CREATE TABLE IF NOT EXISTS rogue_trusted_ssids (
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  ssid TEXT NOT NULL,
+  trusted_by TEXT,
+  trusted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (site_id, ssid)
+);
 `;
 
 const DEFAULT_SETTINGS = [

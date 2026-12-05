@@ -1,7 +1,7 @@
 import { Router, Request } from 'express';
 import { wirelessDeviceSql, radioDeviceSql, REMOTE_RADIO } from '../services/mikrotik/capsman';
 import { channelUsage } from '../services/channelUsage';
-import { deviceSiteAccess, deviceIdParam, deviceIdQuery, devicesDenied, strictIdList, fluxDeviceFilter } from '../utils/siteAccess';
+import { deviceSiteAccess, deviceIdParam, deviceIdQuery, devicesDenied, strictIdList, fluxDeviceFilter, roleAtLeast, roleInSite, strictId } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromPath } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
 import { query } from '../config/database';
@@ -1089,12 +1089,59 @@ router.get('/rf/tx-quality', async (req, res) => {
 router.get('/rf/rogue', async (req, res) => {
   // Our hardware is matched fleet-wide, our SSIDs per site (J7).
   const { classifyLatestScans } = await import('../services/rogueScan');
-  const { rogues, neighbors, scans } = await classifyLatestScans(activeSite(req));
+  const { rogues, neighbors, trusted, scans } = await classifyLatestScans(activeSite(req));
+  const user = req.user;
+  // The sites whose trusted SSIDs this account may change.
+  const sites = [...new Set(scans.map((s) => s.site_id).filter((id): id is number => id != null))];
+  const trustedSsids = sites.length
+    ? await query<{ site_id: number; ssid: string; trusted_by: string | null; trusted_at: string }>(
+      `SELECT site_id, ssid, trusted_by, trusted_at FROM rogue_trusted_ssids WHERE site_id = ANY($1::int[]) ORDER BY ssid`, [sites])
+    : [];
   res.json({
-    rogues, neighbors,
+    rogues, neighbors, trusted, trustedSsids,
+    canTrust: user ? sites.filter((id) => roleAtLeast(roleInSite(user, id), 'operator')) : [],
     lastScanAt: scans.length ? scans.map(s => String(s.scanned_at)).sort().pop() : null,
     scannedDevices: scans.length,
   });
+});
+
+/** The site and SSID in a trust request, when the account is an operator there. */
+async function trustTarget(req: Request, res: import('express').Response): Promise<{ siteId: number; ssid: string } | null> {
+  const src = (req.method === 'DELETE' ? req.query : req.body) as { site_id?: unknown; ssid?: unknown } | undefined;
+  const siteId = strictId(src?.site_id);
+  const ssid = typeof src?.ssid === 'string' ? src.ssid : '';
+  if (!siteId || !(await query(`SELECT 1 FROM sites WHERE id = $1`, [siteId])).length || !req.user || !roleInSite(req.user, siteId)) {
+    res.status(404).json({ error: 'Site not found' });
+    return null;
+  }
+  if (!roleAtLeast(roleInSite(req.user, siteId), 'operator')) {
+    res.status(403).json({ error: 'Trusting an SSID needs operator access to the site' });
+    return null;
+  }
+  if (!ssid || ssid.length > 32) {
+    res.status(400).json({ error: 'An SSID of 1 to 32 characters is needed' });
+    return null;
+  }
+  return { siteId, ssid };
+}
+
+// POST /api/wireless/rf/rogue/trust { site_id, ssid } — foreign APs on this
+// SSID are the site's own (UniFi next to MikroTik, say): list them as trusted.
+router.post('/rf/rogue/trust', requireWrite, async (req, res) => {
+  const t = await trustTarget(req, res);
+  if (!t) return;
+  await query(
+    `INSERT INTO rogue_trusted_ssids (site_id, ssid, trusted_by) VALUES ($1, $2, $3) ON CONFLICT (site_id, ssid) DO NOTHING`,
+    [t.siteId, t.ssid, req.user?.username ?? null]);
+  res.json({ ok: true });
+});
+
+// DELETE /api/wireless/rf/rogue/trust?site_id=&ssid= — flag them again.
+router.delete('/rf/rogue/trust', requireWrite, async (req, res) => {
+  const t = await trustTarget(req, res);
+  if (!t) return;
+  await query(`DELETE FROM rogue_trusted_ssids WHERE site_id = $1 AND ssid = $2`, [t.siteId, t.ssid]);
+  res.json({ ok: true });
 });
 
 export default router;

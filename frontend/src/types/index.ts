@@ -565,11 +565,21 @@ export interface WirelessMetricPoint {
 export interface RogueAp {
   ssid: string; bssid: string; vendor: string; signal: number; band: string;
   seenBy: string; scannedAt: string;
+  /** Site of the AP that heard it. */
+  siteId?: number | null;
+  /** 'ssid': a foreign AP on the site's SSID; 'bssid': a copy of one of ours. */
+  reason?: 'ssid' | 'bssid';
 }
 export interface NeighborAp extends RogueAp { security: string }
+export interface RogueTrustedSsid { site_id: number; ssid: string; trusted_by: string | null; trusted_at: string }
 export interface RogueApReport {
   rogues: RogueAp[];
   neighbors: NeighborAp[];
+  /** Foreign APs on SSIDs the site trusts (its own non-MikroTik APs). */
+  trusted?: RogueAp[];
+  trustedSsids?: RogueTrustedSsid[];
+  /** Sites whose trusted SSIDs this account may change. */
+  canTrust?: number[];
   lastScanAt: string | null;
   scannedDevices: number;
 }

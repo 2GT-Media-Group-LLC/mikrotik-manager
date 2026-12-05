@@ -87,3 +87,34 @@ describe('classifyScans per site and spoofed BSSIDs', () => {
     expect(neighbors).toHaveLength(0);
   });
 });
+
+describe('classifyScans with trusted SSIDs (UniFi next to MikroTik)', () => {
+  const scan = (siteId: number, ssid: string, bssid: string, freq = 5180) => ({
+    deviceName: `ap-${siteId}`, siteId, scannedAt: '2026-10-01T00:00:00Z',
+    networks: [{ ssid, entries: [{ bssid, signal: -60, freq }] }],
+  });
+  const bySite = new Map([[1, new Set(['Guest'])], [2, new Set(['Guest'])]]);
+
+  it('lists a foreign AP on a trusted SSID as trusted, not rogue', () => {
+    const trusted = new Map([[1, new Set(['Guest'])]]);
+    const r = classifyScans([scan(1, 'Guest', 'aa:aa:aa:00:00:01')], bySite, new Set(), new Map(), trusted);
+    expect(r.rogues).toHaveLength(0);
+    expect(r.trusted).toEqual([expect.objectContaining({ ssid: 'Guest', bssid: 'aa:aa:aa:00:00:01', siteId: 1 })]);
+  });
+
+  it('trusts per site: the same SSID elsewhere is still flagged', () => {
+    const trusted = new Map([[1, new Set(['Guest'])]]);
+    const r = classifyScans([scan(2, 'Guest', 'aa:aa:aa:00:00:01')], bySite, new Set(), new Map(), trusted);
+    expect(r.rogues).toHaveLength(1);
+    expect(r.trusted).toHaveLength(0);
+  });
+
+  it('still flags a copy of our own BSSID on a trusted SSID', () => {
+    const ours = new Set(['bb:bb:bb:00:00:01']);
+    const freqs = new Map([['bb:bb:bb:00:00:01', { freq: 5180, at: '2026-10-01T00:05:00Z' }]]);
+    const trusted = new Map([[1, new Set(['Guest'])]]);
+    const r = classifyScans([scan(1, 'Guest', 'bb:bb:bb:00:00:01', 5500)], bySite, ours, freqs, trusted);
+    expect(r.rogues[0].reason).toBe('bssid');
+    expect(r.trusted).toHaveLength(0);
+  });
+});

@@ -24,6 +24,8 @@ export interface ScanRecord {
 export interface RogueAp {
   ssid: string; bssid: string; vendor: string; signal: number; band: string;
   seenBy: string; scannedAt: string;
+  /** Site of the AP that heard it: where the SSID is trusted or not. */
+  siteId?: number | null;
   /**
    * 'ssid': a foreign BSSID broadcasting one of the site's SSIDs.
    * 'bssid': one of our own BSSIDs heard on a channel that radio isn't on, so
@@ -59,8 +61,13 @@ export function classifyScans(
   // read. Our own BSSID heard elsewhere at about the same time is a spoofed
   // copy, not our radio (J7).
   ownRadioFreqs: Map<string, OwnRadioChannel> = new Map(),
-): { rogues: RogueAp[]; neighbors: NeighborAp[] } {
+  // SSIDs a site also broadcasts from APs MTM doesn't manage: a foreign AP on
+  // one is listed as trusted instead of rogue. A copy of our own BSSID is
+  // still a rogue: trusting a name doesn't trust a spoofed address.
+  trustedSsids: Map<number | null, Set<string>> = new Map(),
+): { rogues: RogueAp[]; neighbors: NeighborAp[]; trusted: RogueAp[] } {
   const rogueByBssid = new Map<string, RogueAp>();
+  const trustedByBssid = new Map<string, RogueAp>();
   const neighborByBssid = new Map<string, NeighborAp>();
 
   for (const scan of scans) {
@@ -81,6 +88,7 @@ export function classifyScans(
               rogueByBssid.set(bssid, {
                 ssid: net.ssid || '(hidden)', bssid, vendor: e.vendor || '', signal: e.signal,
                 band: e.band || '', seenBy: scan.deviceName, scannedAt: scan.scannedAt, reason: 'bssid',
+                siteId: scan.siteId ?? null,
               });
             }
           }
@@ -88,11 +96,13 @@ export function classifyScans(
         }
 
         if (net.ssid && siteSsids.has(net.ssid)) {
-          const prev = rogueByBssid.get(bssid);
+          const into = trustedSsids.get(scan.siteId ?? null)?.has(net.ssid) ? trustedByBssid : rogueByBssid;
+          const prev = into.get(bssid);
           if (!prev || e.signal > prev.signal) {
-            rogueByBssid.set(bssid, {
+            into.set(bssid, {
               ssid: net.ssid, bssid, vendor: e.vendor || '', signal: e.signal,
               band: e.band || '', seenBy: scan.deviceName, scannedAt: scan.scannedAt, reason: 'ssid',
+              siteId: scan.siteId ?? null,
             });
           }
         } else {
@@ -109,8 +119,11 @@ export function classifyScans(
     }
   }
 
+  // A BSSID heard both on a trusted SSID and as a spoof stays a rogue.
+  for (const bssid of rogueByBssid.keys()) trustedByBssid.delete(bssid);
   return {
     rogues: [...rogueByBssid.values()].sort((a, b) => b.signal - a.signal),
+    trusted: [...trustedByBssid.values()].sort((a, b) => a.ssid.localeCompare(b.ssid) || b.signal - a.signal),
     neighbors: [...neighborByBssid.values()].sort((a, b) => b.signal - a.signal),
   };
 }

@@ -2631,6 +2631,10 @@ export const wirelessApi = {
   // Rogue / neighbor AP detection (classified from stored AP scans)
   getRogueAps: () =>
     api.get<import('../types').RogueApReport>('/wireless/rf/rogue'),
+  trustRogueSsid: (siteId: number, ssid: string) =>
+    api.post('/wireless/rf/rogue/trust', { site_id: siteId, ssid }),
+  untrustRogueSsid: (siteId: number, ssid: string) =>
+    api.delete('/wireless/rf/rogue/trust', { params: { site_id: siteId, ssid } }),
 
   // RF Health (fleet-wide, or scoped to one AP via deviceId)
   getChannelUsage: (deviceId?: number) =>
