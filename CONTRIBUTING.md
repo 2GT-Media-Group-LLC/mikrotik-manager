@@ -74,6 +74,20 @@ Test against lab equipment, never a network people depend on. A
 - **One change per pull request.** Two unrelated changes are easier to review, and to ship, as
   two pull requests.
 
+## Commit messages
+
+Keep the first line short, so the history reads well in `git log --oneline` and on GitHub:
+
+- **A prefix for the kind of change**, in lower case: `feat:`, `fix:`, `refactor:`, `docs:`,
+  `chore:` or `test:`.
+- **Under 50 characters if you can, 72 at most.**
+- **Written as a command**, with no full stop: `fix: keep the map pin on save`, not
+  `Fixed the map pin.`
+- **The why goes below**, after a blank line, when it isn't obvious: what was wrong, and the
+  issue or discussion it came from. A one-line commit is fine when the title says it all.
+
+Release commits keep their own form: `Release 1.2.0-beta.16`.
+
 ## What happens next
 
 We read every line of a pull request before running it, then try it on a test install and, where
