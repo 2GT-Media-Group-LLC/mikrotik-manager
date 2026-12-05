@@ -3,6 +3,27 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.15
+
+- **Site Wi-Fi.** **Wireless → Site Wi-Fi** keeps a list of SSIDs per site (password, band,
+  security, optional VLAN) and writes them onto every access point's own radios as ordinary local
+  SSIDs, one AP at a time under Change Guard, with **Review changes**. No controller, so Wi-Fi keeps
+  working when MikroTik Manager is down, and VLANs work on APs whose bridge filters VLANs, which
+  CAPsMAN can't do. [Details](site-wifi.md).
+- **Channel Usage, without the red.** Overlap between neighbouring APs was drawn in red as if
+  something were broken. The card now lists each AP's channels per band, and shows the channel
+  plan as a grid of channels by width, each block as wide as its channel (as UniFi draws it),
+  DFS channels hatched. Overlap is said in plain words, with a tip for 2.4 GHz at 40 MHz.
+- **Band of a virtual SSID.** An SSID made without a band of its own (as Site Wi-Fi makes them)
+  showed no band on Radios & SSIDs; it shows its radio's now.
+- **IPsec setup on a big address list.** The plan read its three address lists with three
+  queries, so a router with a 20,000-entry blocklist went through it three times. One query now,
+  and the log says how long the lists took apart from the rest. From Stanley (Discussion #85).
+- **Topology: a router-mode AP's cable to its core router.** beta.12's rule for devices heard
+  through a switch could count a MAC heard over Wi-Fi as a switch port, and hide a real cable.
+  Only wired sightings count now. From Chillwifi-dev (Discussion #85).
+- Also everything in 1.1.12: the CAPsMAN wizard's country, and rogue APs from old scans.
+
 ## 1.2.0-beta.14
 
 - **Maps keep still.** The dashboard map was rebuilt every time the device list refreshed (every
@@ -316,6 +337,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.12
+
+- **CAPsMAN wizard country.** The wizard sent the country in lower case ("united states"), which
+  the wifi CAPsMAN refuses, so setup failed whenever a country was given. It's now spelled the
+  way each CAPsMAN takes it: capitalised for wifi, lower case for legacy.
+- **Rogue APs: your own AP isn't a spoof.** One of your radios heard on a different channel from
+  the one it's on counted as a spoofed copy, but the channel was compared with today's even for an
+  old scan, so an AP that auto channel had since moved showed up red. Only a scan taken within
+  15 minutes of the radio's channel reading is compared now.
 
 ## 1.1.11
 
