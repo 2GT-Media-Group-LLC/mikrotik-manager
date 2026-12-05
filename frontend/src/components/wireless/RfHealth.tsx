@@ -1,117 +1,104 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Radio, Signal, Activity, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { Radio, Signal, Activity, ShieldCheck, AlertTriangle, Info } from 'lucide-react';
 import clsx from 'clsx';
 import { wirelessApi, networkServicesApi } from '../../services/api';
-import type {
-  RfChannelRow, RfSignalRow, RfTxQualityRow,
-  RfOverlapKind, RfBandRange,
-} from '../../types';
+import type { RfChannelRow, RfSignalRow, RfTxQualityRow } from '../../types';
 import {
   BAND_LABEL, RfBand,
   RSSI_ZONES, rssiColor, RETRY_BUCKETS, retryBucketIndex, retryColor,
 } from '../../utils/wifiChannels';
-import { barGeometry } from '../../utils/spectrumGeometry';
+import { bandOfFreq, coveredChannels, isDfs, planChannels, type PlanBand } from '../../utils/channelPlan';
 import { textOn } from '../../theme/palette';
 
 const ALL_BANDS: RfBand[] = ['2.4', '5', '6'];
 
-// ─── Channel Map ──────────────────────────────────────────────────────────────
+// ─── Channel Usage ────────────────────────────────────────────────────────────
 //
-// Drawn as real spectrum rather than a row of channel cells. Channel centres in
-// 2.4 GHz are 5 MHz apart while a channel is 20 MHz wide, so a cell-per-channel
-// model shows overlapping channels as free — bad advice for anyone planning a
-// deployment. Occupancy and interference are computed and tested server-side
-// (backend/src/utils/rfSpectrum.ts); this only positions the result.
+// Each AP's channels in a table (as Meraki shows them) and the site's channel
+// plan as a grid of channels by width (as UniFi does). Overlap is computed
+// server-side (backend/src/utils/rfSpectrum.ts) and told in plain words, not
+// in red: neighbouring APs at wide channels can't help overlapping, so it isn't
+// a fault (Rich, 2026-12-05).
 
-const OVERLAP_STYLE: Record<RfOverlapKind, { fill: string; label: string }> = {
-  clear:         { fill: 'var(--ok, #22c55e)',   label: 'Clear' },
-  'co-channel':  { fill: 'var(--warn, #f59e0b)', label: 'Shares a channel' },
-  partial:       { fill: 'var(--bad, #ef4444)',  label: 'Overlapping carriers' },
-};
+const PLAN_BANDS: PlanBand[] = ['2.4', '5', '6'];
+const PLAN_LABEL: Record<PlanBand, string> = { '2.4': '2.4 GHz', '5': '5 GHz', '6': '6 GHz' };
+const radioKey = (r: RfChannelRow) => `${r.device_id}:${r.name}`;
+const shortName = (name: string) => name.replace(/^[A-Za-z0-9]+-NW-/, '');
 
-function SpectrumBandRow({ band, radios }: { band: RfBandRange; radios: RfChannelRow[] }) {
-  const span = band.endMhz - band.startMhz;
-  const pct = (mhz: number) => ((mhz - band.startMhz) / span) * 100;
+/** A cell's fill by how many radios use it: one shade of blue, darker as they stack. */
+function cellFill(count: number): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1 ? 'rgba(59,130,246,0.55)' : count === 2 ? 'rgba(37,99,235,0.8)' : 'rgba(29,78,216,1)';
+}
 
-  // Stack radios so overlapping blocks stay individually visible.
-  const lanes: RfChannelRow[][] = [];
-  for (const r of [...radios].sort((a, b) => a.low_mhz - b.low_mhz)) {
-    const lane = lanes.find((l) => l[l.length - 1].high_mhz <= r.low_mhz);
-    if (lane) lane.push(r); else lanes.push([r]);
-  }
+const DFS_HATCH = 'repeating-linear-gradient(135deg, transparent 0 3px, rgba(100,116,139,0.28) 3px 4px)';
 
-  // Ticks every 20 MHz in 2.4 GHz, every 100 elsewhere — enough to orient without clutter.
-  const step = band.band === '2.4' ? 20 : 100;
-  const ticks: number[] = [];
-  for (let f = Math.ceil(band.startMhz / step) * step; f < band.endMhz; f += step) ticks.push(f);
-
-  // The 2.4 GHz axis is labelled by channel, so a tick outside the channel plan
-  // (2400 and 2480 both fall there) would print a bare frequency and break the
-  // sequence — reading "2400, 3, 7, 11, 2480" rather than as channels.
-  const labelledTicks = band.band === '2.4' ? ticks.filter((f) => channelOf(f) != null) : ticks;
-
+function PlanGrid({ band, radios, focus }: { band: PlanBand; radios: RfChannelRow[]; focus: string | null }) {
+  const channels = planChannels(band, radios.map((r) => ({ low: r.low_mhz, high: r.high_mhz })));
+  const widths = [...new Set([20, ...radios.map((r) => r.width_mhz)])].sort((a, b) => a - b);
+  const cover = new Map(radios.map((r) => [radioKey(r), new Set(coveredChannels(band, channels, r.low_mhz, r.high_mhz))]));
   return (
     <div>
-      <div className="flex items-baseline justify-between mb-1">
-        <div className="text-xs font-medium text-gray-500 dark:text-slate-400">{band.label}</div>
-        <div className="text-[10px] text-gray-400">
-          {radios.length === 0 ? 'no radios' : `${radios.length} radio${radios.length !== 1 ? 's' : ''}`}
-        </div>
+      <div className="text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">
+        {PLAN_LABEL[band]} <span className="font-normal text-gray-400">· {radios.length} radio{radios.length !== 1 ? 's' : ''}</span>
       </div>
-
-      <div className="relative rounded" style={{ background: 'var(--surface-3, #e5e7eb)', minHeight: lanes.length ? lanes.length * 16 + 4 : 12 }}>
-        {lanes.map((lane, li) => lane.map((r) => {
-          const { leftPct, widthPct } = barGeometry(
-            r.low_mhz, r.high_mhz, band.startMhz, band.endMhz,
-          );
-          return (
-          <div
-            key={`${r.device_id}:${r.name}`}
-            title={[
-              `${r.device_name} · ${r.name}${r.ssid ? ` (${r.ssid})` : ''}`,
-              `ch ${r.channel ?? '?'} — ${r.low_mhz}–${r.high_mhz} MHz, ${r.width_mhz} MHz wide`,
-              `${r.registered_clients ?? 0} clients`,
-              OVERLAP_STYLE[r.overlap].label,
-              ...r.clashes.map((c) => `  ${c.kind === 'partial' ? 'overlaps' : 'shares with'} ${c.device_name} ch ${c.channel} (${c.overlap_mhz} MHz)`),
-            ].join('\n')}
-            className="absolute rounded-sm border border-black/10 dark:border-white/10"
-            style={{
-              left: `${leftPct}%`,
-              width: `${widthPct}%`,
-              top: li * 16 + 2,
-              height: 12,
-              background: OVERLAP_STYLE[r.overlap].fill,
-              opacity: 0.85,
-            }}
-          />
-          );
-        }))}
-      </div>
-
-      <div className="relative h-3 mt-0.5">
-        {labelledTicks.map((f) => {
-          const at = pct(f);
-          // A centred label on a tick at either extreme hangs half its width past
-          // the card. Anchor the outermost labels inward instead of centring them.
-          const anchor = at <= 3 ? 'translateX(0)' : at >= 97 ? 'translateX(-100%)' : 'translateX(-50%)';
-          return (
-            <span key={f} className="absolute text-[9px] leading-none text-gray-400 dark:text-slate-500"
-                  style={{ left: `${at}%`, transform: anchor }}>
-              {band.band === '2.4' ? (channelOf(f) ?? f) : f}
-            </span>
-          );
-        })}
+      <div className="overflow-x-auto">
+        <table className="border-separate" style={{ borderSpacing: 3 }}>
+          <thead>
+            <tr>
+              <th className="pr-2 text-left text-[10px] font-normal text-gray-400">Channel</th>
+              {channels.map((c) => <th key={c} className="text-[9px] font-normal text-gray-400 dark:text-slate-500 min-w-[1.4rem]">{c}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {widths.map((w) => {
+              const here = radios.filter((r) => r.width_mhz === w);
+              return (
+                <tr key={w}>
+                  <td className="pr-2 text-[10px] text-gray-400 dark:text-slate-500 whitespace-nowrap">{w} MHz</td>
+                  {channels.map((c) => {
+                    const on = here.filter((r) => cover.get(radioKey(r))!.has(c));
+                    const focused = focus != null && on.some((r) => radioKey(r) === focus || String(r.device_id) === focus);
+                    return (
+                      <td key={c}
+                        title={on.length ? on.map((r) => `${r.device_name} ${r.name}: ch ${r.channel ?? '?'}, ${r.width_mhz} MHz`).join('\n') : `ch ${c}${isDfs(band, c) ? ' (DFS)' : ''}`}
+                        className={clsx('h-4 rounded-sm border border-gray-200 dark:border-slate-700 text-center text-[9px] font-semibold text-white',
+                          focused && 'ring-2 ring-offset-1 ring-blue-400 dark:ring-offset-slate-800')}
+                        style={{ background: cellFill(on.length) ?? (isDfs(band, c) ? DFS_HATCH : undefined) }}>
+                        {on.length > 1 ? on.length : ''}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );
 }
 
-/** 2.4 GHz tick labels read better as channel numbers than as megahertz. */
-function channelOf(freq: number): number | null {
-  const n = Math.round((freq - 2407) / 5);
-  return n >= 1 && n <= 14 ? n : null;
+function RadioCell({ radios }: { radios: RfChannelRow[] }) {
+  if (radios.length === 0) return <span className="text-gray-300 dark:text-slate-600">—</span>;
+  return (
+    <div className="space-y-1">
+      {radios.map((r) => (
+        <div key={radioKey(r)}>
+          <span className="font-medium text-gray-800 dark:text-slate-200">{r.channel ?? '?'}</span>
+          <span className="text-gray-500 dark:text-slate-400"> ({r.width_mhz} MHz)</span>
+          <span className="text-gray-400 dark:text-slate-500"> · {r.registered_clients ?? 0} client{r.registered_clients === 1 ? '' : 's'}</span>
+          {r.clashes.length > 0 && (
+            <div className="text-[11px] text-gray-500 dark:text-slate-400">
+              {r.clashes.map((c) => `${c.kind === 'partial' ? 'overlaps' : 'shares with'} ${shortName(c.device_name ?? "another AP")} ch ${c.channel}`).join(', ')}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function ChannelMap({ deviceId }: { deviceId?: number }) {
@@ -123,14 +110,15 @@ export function ChannelMap({ deviceId }: { deviceId?: number }) {
 
   const locations = data?.locations ?? [];
   const [location, setLocation] = useState<string>('all');
+  const [focus, setFocus] = useState<string | null>(null);
 
   const radios = (data?.radios ?? []).filter(
     r => location === 'all' || r.location_key === location
   );
-  const bands = (data?.bands ?? []).filter(b => b.band !== '6' || radios.some(r => r.low_mhz >= 5925));
-
-  const partial = radios.filter(r => r.overlap === 'partial').length;
-  const coChannel = radios.filter(r => r.overlap === 'co-channel').length;
+  const byBand = (b: PlanBand) => radios.filter((r) => bandOfFreq(r.frequency || r.low_mhz) === b);
+  const bands = PLAN_BANDS.filter((b) => b !== '6' || byBand('6').length > 0);
+  const aps = [...new Map(radios.map((r) => [r.device_id, r.device_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const wide24 = byBand('2.4').filter((r) => r.width_mhz > 20 && r.clashes.length > 0).length;
 
   return (
     <div className="card p-4">
@@ -155,31 +143,44 @@ export function ChannelMap({ deviceId }: { deviceId?: number }) {
       {radios.length === 0 ? (
         <div className="py-6 text-center text-xs text-gray-400">No active radios reporting a channel.</div>
       ) : (
-        <>
+        <div className="space-y-4">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-[11px] text-gray-500 dark:text-slate-400 border-b border-gray-100 dark:border-slate-700">
+                  <th className="py-1.5 pr-3 font-medium">Access point</th>
+                  {bands.map((b) => <th key={b} className="py-1.5 pr-3 font-medium">{PLAN_LABEL[b]}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {aps.map(([id, name]) => (
+                  <tr key={id} className="border-b border-gray-50 dark:border-slate-700/40 last:border-0 align-top"
+                      onMouseEnter={() => setFocus(String(id))} onMouseLeave={() => setFocus(null)}>
+                    <td className="py-1.5 pr-3 font-medium text-gray-800 dark:text-slate-200 whitespace-nowrap">{name}</td>
+                    {bands.map((b) => <td key={b} className="py-1.5 pr-3"><RadioCell radios={byBand(b).filter((r) => r.device_id === id)} /></td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
           <div className="space-y-3">
-            {bands.map(b => (
-              <SpectrumBandRow key={b.band} band={b}
-                radios={radios.filter(r => r.low_mhz < b.endMhz && r.high_mhz > b.startMhz)} />
-            ))}
+            {bands.map((b) => <PlanGrid key={b} band={b} radios={byBand(b)} focus={focus} />)}
           </div>
 
-          <div className="mt-3 flex items-center gap-4 flex-wrap text-[11px] text-gray-500 dark:text-slate-400">
-            {(['clear', 'co-channel', 'partial'] as RfOverlapKind[]).map(k => (
-              <span key={k} className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm" style={{ background: OVERLAP_STYLE[k].fill }} />
-                {OVERLAP_STYLE[k].label}
-              </span>
-            ))}
+          <div className="flex items-center gap-4 flex-wrap text-[11px] text-gray-500 dark:text-slate-400">
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: cellFill(1) }} />One radio</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: cellFill(2) }} />More (the number says how many)</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-gray-200 dark:border-slate-700" style={{ background: DFS_HATCH }} />DFS (radar) channel</span>
           </div>
-
-          <p className="mt-2 text-[11px] text-gray-500 dark:text-slate-400">
-            {partial > 0
-              ? `${partial} radio${partial !== 1 ? 's' : ''} overlap the edge of a neighbour's channel — the carriers collide rather than taking turns, which costs more than sharing a channel outright.`
-              : coChannel > 0
-                ? `${coChannel} radio${coChannel !== 1 ? 's' : ''} share a channel exactly. They hear each other and take turns, so this is airtime cost rather than interference.`
-                : 'No overlapping carriers. Radios either sit clear of each other or share a channel cleanly.'}
-          </p>
-        </>
+          {wide24 > 0 && (
+            <p className="text-[11px] text-gray-500 dark:text-slate-400 flex items-start gap-1.5">
+              <Info className="w-3.5 h-3.5 shrink-0 mt-px text-blue-500" />
+              On 2.4 GHz a 40 MHz channel takes most of the band, so neighbouring APs at 40 MHz always overlap. At 20 MHz,
+              channels 1, 6 and 11 don&rsquo;t.
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
