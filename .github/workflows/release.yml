@@ -78,7 +78,10 @@ jobs:
           # Betas are marked pre-release so nobody is pointed at one by accident.
           PRERELEASE=""
           case "$TAG" in *beta*|*alpha*|*rc*) PRERELEASE="--prerelease" ;; esac
+          # --target: without it GitHub tags the default branch (main), so
+          # every beta was tagged on a main commit.
           gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
             --title "$TAG" \
             --notes-file /tmp/release-notes.md \
             $PRERELEASE
