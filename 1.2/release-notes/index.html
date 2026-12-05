@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.17
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta16" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1778,6 +1789,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.17
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta16" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1976,6 +1998,26 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta17">1.2.0-beta.17<a class="headerlink" href="#120-beta17" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>VPN users as clients.</strong> People connected to a router's VPN server (L2TP, SSTP, OpenVPN,
+  PPTP, IPsec road warriors, WireGuard peers on single host addresses) are listed on the Clients
+  page with a key icon, named by their VPN user name, with the address the VPN gave them. Their
+  traffic is booked to them in Top Talkers instead of to <strong>Unattributed (local)</strong>. The client page
+  shows the protocol, where they connected from and since when. Asked for by godlessmind
+  (Discussion #486). <a href="../clients/#vpn-users">Details</a>.</li>
+<li><strong>Trust SSID on the rogue AP card.</strong> If you broadcast your SSIDs from other access points too
+  (UniFi next to MikroTik, say), <strong>Trust SSID</strong> lists them as trusted in that site instead of as
+  evil twins. The rogue list is grouped by SSID now. <a href="../wireless/#rogue-and-neighbour-aps">Details</a>.</li>
+<li><strong>Shorter <code>.env.example</code> and compose comments</strong>, one line each. Nothing about how they run
+  changes. From hawkinslabdev (#557).</li>
+<li><strong>Commit message conventions</strong> in CONTRIBUTING.md and a new AGENTS.md. From hawkinslabdev (#563).</li>
+<li><strong>Beta tags on the right commit.</strong> Every beta's git tag pointed at a commit on main, so a
+  checkout of a beta tag got the stable code. They're fixed, and new ones are tagged where they
+  were built.</li>
+<li>glob 14.0.6 for the test tools (Dependabot).</li>
+<li>Also everything in 1.1.13.</li>
+</ul>
 <h2 id="120-beta16">1.2.0-beta.16<a class="headerlink" href="#120-beta16" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Topology: a router-mode AP's cable to its core router, again.</strong> The rule for devices heard
@@ -2315,6 +2357,11 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1113">1.1.13<a class="headerlink" href="#1113" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Firewall Logs: an interface with "proto" in its name.</strong> A line from an interface called,
+  say, <code>vlan.proto</code> read the wrong word as the protocol. Found by the fuzz tests.</li>
+</ul>
 <h2 id="1112">1.1.12<a class="headerlink" href="#1112" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>CAPsMAN wizard country.</strong> The wizard sent the country in lower case ("united states"), which

@@ -567,6 +567,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#vpn-users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VPN users
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1709,6 +1720,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#vpn-users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VPN users
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1856,6 +1878,25 @@ marks an address from the gateway <strong>from the gateway</strong>. The communi
 encrypted and never shown again. Site admins manage their own site's sources.</p>
 <p>When many of a site's online clients have no IP and the site has no source, the Clients page
 says where to add one (you can dismiss it for that site).</p>
+<h3 id="vpn-users">VPN users<a class="headerlink" href="#vpn-users" title="Permanent link">&para;</a></h3>
+<p>People connected to a router's VPN server are clients too, with a key icon and the type
+<strong>VPN</strong>. They come from the five-minute poll, from what the router already reports:</p>
+<ul>
+<li><strong>L2TP, SSTP, OpenVPN and PPTP</strong>: each user in <strong>PPP → Active Connections</strong>, by user name. The
+  same user over L2TP one day and SSTP the next is one client. PPPoE subscribers aren't VPN users
+  and aren't listed; they're under PPP on the device page.</li>
+<li><strong>IPsec</strong>: a road warrior given an address by mode-config, by its XAuth user or identity.
+  Site-to-site peers aren't users.</li>
+<li><strong>WireGuard</strong>: a peer whose allowed addresses are all single hosts (<code>/32</code> or <code>/128</code>) and which
+  handshook in the last three minutes, by the peer's name or comment. A peer that routes networks
+  is another site, not a user.</li>
+</ul>
+<p>A VPN user has no MAC address, so in its place it gets a key of <code>vpn-</code> and 13 characters, which
+appears in its page's URL. Its IP address is the one the VPN gave it, so its traffic is booked
+to it in Top Talkers rather than to <strong>Unattributed (local)</strong>. The detail page shows the protocol,
+where the user connected from, and when the session started (or, for WireGuard, the last
+handshake). Actions that need a MAC address (Wake-on-LAN, Block, Disconnect, Make static) aren't
+offered; <strong>Limit this client</strong> and <strong>Address lists</strong>, which work by IP address, are.</p>
 <div class="admonition note">
 <p class="admonition-title">This can be switched off</p>
 <p>Client tracking is the heaviest collector on most fleets. <strong>Settings → Polling →

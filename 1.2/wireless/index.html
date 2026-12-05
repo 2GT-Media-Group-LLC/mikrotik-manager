@@ -1892,7 +1892,13 @@ the Poor band is genuinely poor rather than merely unimpressive.</p>
 and will read Poor here. One scale cannot serve both jobs.</p>
 <h2 id="rogue-and-neighbour-aps">Rogue and neighbour APs<a class="headerlink" href="#rogue-and-neighbour-aps" title="Permanent link">&para;</a></h2>
 <p>Scan results are stored and cross-referenced against your own SSIDs and radio MACs. A foreign
-BSSID broadcasting one of your SSIDs is flagged as an evil twin.</p>
+BSSID broadcasting one of your SSIDs is flagged as an evil twin. The flags are grouped by SSID,
+since one access point often broadcasts an SSID from several BSSIDs.</p>
+<p>If you broadcast the same SSIDs from access points MikroTik Manager doesn't manage (UniFi next to
+your MikroTiks, say), an operator can click <strong>Trust SSID</strong> on that group. Foreign access points on
+that SSID are then listed under <strong>trusted SSIDs</strong>, in that site only, instead of as rogues.
+<strong>Untrust</strong> flags them again. Trusting an SSID means a real evil twin on it isn't flagged either,
+but a copy of one of your MikroTik access points' own addresses always is.</p>
 <p>Scans run on demand or on a schedule; spectral scans are configured per radio.</p>
 <p>With the newer <strong>wifi</strong> package a network's security shows its authentication types (for example
 <code>wpa2-psk,wpa3-psk</code>). The older <strong>wireless</strong> package only says whether a network is encrypted,
