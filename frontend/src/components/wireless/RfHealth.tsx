@@ -35,6 +35,11 @@ function cellFill(count: number): string | undefined {
 
 const DFS_HATCH = 'repeating-linear-gradient(135deg, transparent 0 3px, rgba(100,116,139,0.28) 3px 4px)';
 
+/** The narrowest a band's grid gets before it wraps (or, alone, scrolls): the width label and 20 px a channel. */
+const planGridMinWidth = (channels: number) => channels * 20 + 56;
+/** And the widest, alone on its row, before its cells turn into long bars. */
+const planGridMaxWidth = (channels: number) => channels * 48 + 56;
+
 function PlanGrid({ band, radios, focus }: { band: PlanBand; radios: RfChannelRow[]; focus: string | null }) {
   const channels = planChannels(band, radios.map((r) => ({ low: r.low_mhz, high: r.high_mhz })));
   const widths = [...new Set([20, ...radios.map((r) => r.width_mhz)])].sort((a, b) => a - b);
@@ -46,7 +51,7 @@ function PlanGrid({ band, radios, focus }: { band: PlanBand; radios: RfChannelRo
       </div>
       <div className="overflow-x-auto">
         {/* Cells stretch to the card; below a usable size the grid scrolls instead. */}
-        <table className="w-full table-fixed border-separate" style={{ borderSpacing: 3, minWidth: channels.length * 24 + 56 }}>
+        <table className="w-full table-fixed border-separate" style={{ borderSpacing: 3, minWidth: planGridMinWidth(channels.length) }}>
           <colgroup><col style={{ width: 52 }} />{channels.map((c) => <col key={c} />)}</colgroup>
           <thead>
             <tr>
@@ -166,15 +171,17 @@ export function ChannelMap({ deviceId }: { deviceId?: number }) {
             </table>
           </div>
 
-          {/* Side by side on a wide screen, each band as wide as its channel count,
-              so a cell is the same size in both. */}
-          <div className="grid grid-cols-1 lg:[grid-template-columns:var(--plan-cols)] gap-x-6 gap-y-4"
-               style={{ '--plan-cols': `${planChannels('2.4', []).length + 2}fr ${planChannels('5', byBand('5').map((r) => ({ low: r.low_mhz, high: r.high_mhz }))).length + 2}fr` } as React.CSSProperties}>
-            {bands.map((b) => (
-              <div key={b} className={clsx('min-w-0', b === '6' && 'lg:col-span-2')}>
-                <PlanGrid band={b} radios={byBand(b)} focus={focus} />
-              </div>
-            ))}
+          {/* Side by side while both fit, each band growing by its channel count so
+              a cell is the same size in both; narrower, the 5 GHz grid wraps below. */}
+          <div className="flex flex-wrap gap-x-6 gap-y-4">
+            {bands.map((b) => {
+              const n = planChannels(b, byBand(b).map((r) => ({ low: r.low_mhz, high: r.high_mhz }))).length;
+              return (
+                <div key={b} className="min-w-0" style={{ flex: `${n} 0 ${planGridMinWidth(n)}px`, maxWidth: `min(100%, ${planGridMaxWidth(n)}px)` }}>
+                  <PlanGrid band={b} radios={byBand(b)} focus={focus} />
+                </div>
+              );
+            })}
           </div>
 
           <div className="flex items-center gap-4 flex-wrap text-[11px] text-gray-500 dark:text-slate-400">
