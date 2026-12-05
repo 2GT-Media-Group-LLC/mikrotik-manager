@@ -45,11 +45,13 @@ function PlanGrid({ band, radios, focus }: { band: PlanBand; radios: RfChannelRo
         {PLAN_LABEL[band]} <span className="font-normal text-gray-400">· {radios.length} radio{radios.length !== 1 ? 's' : ''}</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="border-separate" style={{ borderSpacing: 3 }}>
+        {/* Cells stretch to the card; below a usable size the grid scrolls instead. */}
+        <table className="w-full table-fixed border-separate" style={{ borderSpacing: 3, minWidth: channels.length * 24 + 56 }}>
+          <colgroup><col style={{ width: 52 }} />{channels.map((c) => <col key={c} />)}</colgroup>
           <thead>
             <tr>
-              <th className="pr-2 text-left text-[10px] font-normal text-gray-400">Channel</th>
-              {channels.map((c) => <th key={c} className="text-[9px] font-normal text-gray-400 dark:text-slate-500 min-w-[1.4rem]">{c}</th>)}
+              <th className="pr-1 text-left text-[10px] font-normal text-gray-400">Channel</th>
+              {channels.map((c) => <th key={c} className="text-[10px] font-normal text-gray-400 dark:text-slate-500">{c}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -57,14 +59,14 @@ function PlanGrid({ band, radios, focus }: { band: PlanBand; radios: RfChannelRo
               const here = radios.filter((r) => r.width_mhz === w);
               return (
                 <tr key={w}>
-                  <td className="pr-2 text-[10px] text-gray-400 dark:text-slate-500 whitespace-nowrap">{w} MHz</td>
+                  <td className="pr-1 text-[10px] text-gray-400 dark:text-slate-500 whitespace-nowrap">{w} MHz</td>
                   {channels.map((c) => {
                     const on = here.filter((r) => cover.get(radioKey(r))!.has(c));
                     const focused = focus != null && on.some((r) => radioKey(r) === focus || String(r.device_id) === focus);
                     return (
                       <td key={c}
                         title={on.length ? on.map((r) => `${r.device_name} ${r.name}: ch ${r.channel ?? '?'}, ${r.width_mhz} MHz`).join('\n') : `ch ${c}${isDfs(band, c) ? ' (DFS)' : ''}`}
-                        className={clsx('h-4 rounded-sm border border-gray-200 dark:border-slate-700 text-center text-[9px] font-semibold text-white',
+                        className={clsx('h-6 rounded border border-gray-200 dark:border-slate-700 text-center text-[10px] font-semibold text-white',
                           focused && 'ring-2 ring-offset-1 ring-blue-400 dark:ring-offset-slate-800')}
                         style={{ background: cellFill(on.length) ?? (isDfs(band, c) ? DFS_HATCH : undefined) }}>
                         {on.length > 1 ? on.length : ''}
@@ -164,8 +166,15 @@ export function ChannelMap({ deviceId }: { deviceId?: number }) {
             </table>
           </div>
 
-          <div className="space-y-3">
-            {bands.map((b) => <PlanGrid key={b} band={b} radios={byBand(b)} focus={focus} />)}
+          {/* Side by side on a wide screen, each band as wide as its channel count,
+              so a cell is the same size in both. */}
+          <div className="grid grid-cols-1 lg:[grid-template-columns:var(--plan-cols)] gap-x-6 gap-y-4"
+               style={{ '--plan-cols': `${planChannels('2.4', []).length + 2}fr ${planChannels('5', byBand('5').map((r) => ({ low: r.low_mhz, high: r.high_mhz }))).length + 2}fr` } as React.CSSProperties}>
+            {bands.map((b) => (
+              <div key={b} className={clsx('min-w-0', b === '6' && 'lg:col-span-2')}>
+                <PlanGrid band={b} radios={byBand(b)} focus={focus} />
+              </div>
+            ))}
           </div>
 
           <div className="flex items-center gap-4 flex-wrap text-[11px] text-gray-500 dark:text-slate-400">
