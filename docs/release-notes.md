@@ -3,6 +3,26 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.17
+
+- **VPN users as clients.** People connected to a router's VPN server (L2TP, SSTP, OpenVPN,
+  PPTP, IPsec road warriors, WireGuard peers on single host addresses) are listed on the Clients
+  page with a key icon, named by their VPN user name, with the address the VPN gave them. Their
+  traffic is booked to them in Top Talkers instead of to **Unattributed (local)**. The client page
+  shows the protocol, where they connected from and since when. Asked for by godlessmind
+  (Discussion #486). [Details](clients.md#vpn-users).
+- **Trust SSID on the rogue AP card.** If you broadcast your SSIDs from other access points too
+  (UniFi next to MikroTik, say), **Trust SSID** lists them as trusted in that site instead of as
+  evil twins. The rogue list is grouped by SSID now. [Details](wireless.md#rogue-and-neighbour-aps).
+- **Shorter `.env.example` and compose comments**, one line each. Nothing about how they run
+  changes. From hawkinslabdev (#557).
+- **Commit message conventions** in CONTRIBUTING.md and a new AGENTS.md. From hawkinslabdev (#563).
+- **Beta tags on the right commit.** Every beta's git tag pointed at a commit on main, so a
+  checkout of a beta tag got the stable code. They're fixed, and new ones are tagged where they
+  were built.
+- glob 14.0.6 for the test tools (Dependabot).
+- Also everything in 1.1.13.
+
 ## 1.2.0-beta.16
 
 - **Topology: a router-mode AP's cable to its core router, again.** The rule for devices heard
@@ -346,6 +366,11 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.13
+
+- **Firewall Logs: an interface with "proto" in its name.** A line from an interface called,
+  say, `vlan.proto` read the wrong word as the protocol. Found by the fuzz tests.
 
 ## 1.1.12
 
