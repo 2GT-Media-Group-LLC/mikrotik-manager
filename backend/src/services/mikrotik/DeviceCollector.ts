@@ -147,6 +147,7 @@ import { firewallMenu, type FirewallFamily } from '../../utils/firewallFamily';
 import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/lteSms';
 import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
 import { inheritClientOverrides } from '../../utils/clientOverrides';
+import { vpnClientsFrom, type WireguardPeerRow } from '../../utils/vpnClients';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
@@ -891,6 +892,7 @@ export class DeviceCollector {
       return;
     }
     const [ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip, zerotier] = lists;
+    if (this.modules.clients) await this.storeVpnClients(pppActive ?? [], ipsecActive ?? []);
     const rows = tunnelsFrom({ ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip, zerotier });
     try {
       if (rows.length === 0) {
@@ -922,6 +924,51 @@ export class DeviceCollector {
         [this.device.id, payload]);
     } catch (err) {
       console.error(`[${this.device.name}] Failed to store tunnels:`, (err as Error).message);
+    }
+  }
+
+  /**
+   * VPN users as clients (utils/vpnClients, Discussion #486), from the PPP
+   * and IPsec reads collectTunnels just made and the WireGuard peers stored
+   * just before it. Only reached when those reads succeeded, so a user who
+   * isn't listed has really gone.
+   */
+  private async storeVpnClients(pppActive: Record<string, string>[], ipsecActive: Record<string, string>[]): Promise<void> {
+    try {
+      // Peers stored by this poll; an older row (a failed read) says nothing about now.
+      const wgPeers = await query<WireguardPeerRow>(
+        `SELECT peer_id, interface, name, public_key, endpoint, allowed_address, last_handshake_sec, disabled, interface_disabled
+           FROM wireguard_peers WHERE device_id = $1 AND updated_at > NOW() - INTERVAL '10 minutes'`, [this.device.id]);
+      const users = vpnClientsFrom({ pppActive, ipsecActive, wgPeers });
+      const payload = JSON.stringify(users.map((u) => ({
+        key: u.key, name: fit(u.user, 255), ip: fit(u.address, 45), iface: fit(u.iface, 50),
+        vpn: { service: u.service, user: u.user, remote: u.remote, since: u.since, handshake_at: u.handshakeAt, detail: u.detail },
+      })));
+      const res = users.length ? await query<{ mac_address: string; inserted: boolean }>(
+        `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, client_type, vpn, vendor,
+                              active, last_seen, first_seen)
+         SELECT $1, x.key, x.name, x.ip, x.iface, 'vpn', x.vpn, '', TRUE, NOW(), NOW()
+           FROM jsonb_to_recordset($2::jsonb) AS x(key text, name text, ip text, iface text, vpn jsonb)
+         ON CONFLICT (device_id, mac_address) DO UPDATE SET
+           hostname = EXCLUDED.hostname, ip_address = COALESCE(EXCLUDED.ip_address, clients.ip_address),
+           interface_name = EXCLUDED.interface_name, client_type = 'vpn', vpn = EXCLUDED.vpn,
+           active = TRUE, last_seen = NOW(), first_seen = COALESCE(clients.first_seen, NOW())
+         RETURNING mac_address, (xmax = 0) AS inserted`,
+        [this.device.id, payload]) : [];
+      await query(
+        `UPDATE clients SET active = FALSE WHERE device_id = $1 AND active AND client_type = 'vpn' AND NOT (mac_address = ANY($2::text[]))`,
+        [this.device.id, users.map((u) => u.key)]);
+      await inheritNew(this.device.id, this.device.name, res);
+      if (users.length) {
+        const writeApi = getWriteApi();
+        for (const u of users) {
+          writeApi.writePoint(new Point('client_presence').tag('mac_address', u.key).tag('device_id', String(this.device.id))
+            .intField('online', 1).timestamp(new Date()));
+        }
+        await writeApi.flush().catch(() => {});
+      }
+    } catch (err) {
+      console.error(`[${this.device.name}] Failed to store VPN users:`, (err as Error).message);
     }
   }
 
@@ -1929,7 +1976,8 @@ export class DeviceCollector {
             [this.device.id, staleOnly, ARP_STALE_GRACE_MINUTES])).map((r) => r.mac_address)
           : [];
         await query(
-          `UPDATE clients SET active = FALSE WHERE device_id = $1 AND active AND NOT (mac_address = ANY($2::text[]))`,
+          // VPN users come from the slow poll's tunnel reads (storeVpnClients).
+          `UPDATE clients SET active = FALSE WHERE device_id = $1 AND active AND client_type <> 'vpn' AND NOT (mac_address = ANY($2::text[]))`,
           [this.device.id, [...seenMacs, ...held]]);
       }
 
@@ -1938,6 +1986,14 @@ export class DeviceCollector {
 
       // Write per-client presence points so the detail page can show a timeline
       const writeApi = getWriteApi();
+      // VPN users are read on the slow poll; while they're connected they're
+      // online on every fast poll too, or their timeline is mostly gaps.
+      const vpnOnline = await query<{ mac_address: string }>(
+        `SELECT mac_address FROM clients WHERE device_id = $1 AND active AND client_type = 'vpn'`, [this.device.id]).catch(() => []);
+      for (const v of vpnOnline) {
+        writeApi.writePoint(new Point('client_presence').tag('mac_address', v.mac_address).tag('device_id', String(this.device.id))
+          .intField('online', 1).timestamp(new Date()));
+      }
       for (const mac of allMacs) {
         if (!mac) continue;
         const presencePoint = new Point('client_presence')

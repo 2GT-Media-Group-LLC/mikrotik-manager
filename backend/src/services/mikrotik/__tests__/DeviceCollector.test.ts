@@ -1067,7 +1067,24 @@ describe('collecting tunnels', () => {
     const replies = empty();
     replies[0] = { error: new RouterOSTrapError('no such command or directory (ipsec)', '0') };
     const { calls } = await run(replies);
-    expect(calls.map((c) => c.sql.trim())).toEqual(['DELETE FROM device_tunnels WHERE device_id = $1']);
+    expect(calls.map((c) => c.sql.trim()).filter((sql) => sql.includes('device_tunnels')))
+      .toEqual(['DELETE FROM device_tunnels WHERE device_id = $1']);
+    // No VPN users either: any stored ones go offline (Discussion #486).
+    const off = calls.find((c) => c.sql.includes("client_type = 'vpn'") && c.sql.includes('active = FALSE'))!;
+    expect(off.params).toEqual([9310, []]);
+  });
+
+  it('stores VPN users from the PPP sessions it read, not PPPoE subscribers (Discussion #486)', async () => {
+    const replies = empty();
+    replies[3] = { rows: [
+      { '.id': '*1', name: 'cust1', service: 'pppoe', address: '100.64.0.10' },
+      { '.id': '*2', name: 'anna', service: 'l2tp', address: '10.9.0.10', 'caller-id': '198.51.100.7', uptime: '5m' },
+    ] };
+    const { calls } = await run(replies);
+    const insert = calls.find((c) => c.sql.includes('INSERT INTO clients'))!;
+    const rows = JSON.parse(insert.params[1] as string) as { key: string; name: string; ip: string; vpn: { service: string } }[];
+    expect(rows.map((r) => [r.name, r.ip, r.vpn.service])).toEqual([['anna', '10.9.0.10', 'l2tp']]);
+    expect(rows[0].key).toMatch(/^vpn-[0-9a-f]{13}$/);
   });
 
   it('keeps what was stored when a read fails for another reason', async () => {

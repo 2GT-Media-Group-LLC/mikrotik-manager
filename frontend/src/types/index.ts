@@ -316,11 +316,26 @@ export interface Client {
   /** Link rates from the access point's side, bits per second (#252); wireless only. */
   tx_rate_bps?: number | string | null;
   rx_rate_bps?: number | string | null;
-  client_type: 'wired' | 'wireless';
+  client_type: 'wired' | 'wireless' | 'vpn';
+  /** A VPN user (client_type 'vpn'): what the VPN server says about the session. */
+  vpn?: ClientVpnInfo | null;
   active: boolean;
   last_seen?: string;
   /** Today's NetFlow upload+download total (0 when NetFlow is not collecting). */
   traffic_today_bytes?: number;
+}
+
+export interface ClientVpnInfo {
+  service: 'l2tp' | 'sstp' | 'ovpn' | 'pptp' | 'wireguard' | 'ipsec';
+  user: string;
+  /** Where the user connected from. */
+  remote: string | null;
+  /** When the session started, ISO (PPP and IPsec). */
+  since?: string | null;
+  /** WireGuard: when the peer last handshook, ISO. */
+  handshake_at?: string | null;
+  /** PPP encryption, or the IPsec state. */
+  detail: string | null;
 }
 
 export interface Backup {

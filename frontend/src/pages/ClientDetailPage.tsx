@@ -8,7 +8,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, Wifi, Network, Router, Layers, Activity,
   Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box, Pin,
+  KeyRound,
 } from 'lucide-react';
+import { isVpnKey, vpnServiceLabel } from '../utils/vpnClient';
 import { useCanWrite } from '../hooks/useCanWrite';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -224,7 +226,7 @@ function PathArrow({ port, title }: { port?: string | null; title?: string }) {
  * neighbour discovery. A managed device's own address starts at the device.
  */
 function ConnectionDiagram({ client }: { client: ClientDetail }) {
-  const ClientIcon = client.client_type === 'wireless' ? Wifi : Network;
+  const ClientIcon = client.client_type === 'wireless' ? Wifi : client.client_type === 'vpn' ? KeyRound : Network;
   const clientName = client.custom_name || client.hostname || client.mac_address;
   const own = client.own_device ?? null;
   // Older servers sent only the first step.
@@ -549,7 +551,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           {client.ip_address && client.ip_source === 'snmp' && (
             <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Read from a gateway's ARP table over SNMP (Sites, Client IP sources)">from the gateway</span>
           )}
-          {client.ip_address && <ClientLeaseStatus client={client} canWrite={canWrite} />}
+          {client.ip_address && client.client_type !== 'vpn' && <ClientLeaseStatus client={client} canWrite={canWrite} />}
           {/* Firewall address lists for this address (#145). */}
           {canWrite && client.ip_address && (
             <button type="button" onClick={() => setListsOpen(true)}
@@ -561,9 +563,29 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           )}
         </DetailRow>
 
-        <DetailRow label="MAC Address">
-          <span className="font-mono">{client.mac_address}</span>
-        </DetailRow>
+        {client.client_type === 'vpn' ? (<>
+          {/* A VPN user has no MAC: what the VPN server says about the session. */}
+          <DetailRow label="VPN user"><span className="font-mono">{client.vpn?.user ?? client.hostname ?? '—'}</span></DetailRow>
+          <DetailRow label="Protocol">{client.vpn ? vpnServiceLabel(client.vpn.service) : '—'}</DetailRow>
+          <DetailRow label="Connected from"><span className="font-mono">{client.vpn?.remote || '—'}</span></DetailRow>
+          {client.vpn?.since && (
+            <DetailRow label="Connected since">
+              <span title={new Date(client.vpn.since).toLocaleString()}>{formatDistanceToNow(new Date(client.vpn.since), { addSuffix: true })}</span>
+            </DetailRow>
+          )}
+          {client.vpn?.handshake_at && (
+            <DetailRow label="Last handshake">
+              <span title={new Date(client.vpn.handshake_at).toLocaleString()}>{formatDistanceToNow(new Date(client.vpn.handshake_at), { addSuffix: true })}</span>
+            </DetailRow>
+          )}
+          {client.vpn?.detail && (
+            <DetailRow label={client.vpn.service === 'ipsec' ? 'State' : 'Encryption'}>{client.vpn.detail}</DetailRow>
+          )}
+        </>) : (
+          <DetailRow label="MAC Address">
+            <span className="font-mono">{client.mac_address}</span>
+          </DetailRow>
+        )}
 
         {client.vendor && (
           <DetailRow label="Vendor">{client.vendor}</DetailRow>
@@ -602,9 +624,10 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
         <DetailRow label="Type">
           <span className={clsx(
             'capitalize',
-            client.client_type === 'wireless' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400'
+            client.client_type === 'wireless' ? 'text-purple-600 dark:text-purple-400'
+              : client.client_type === 'vpn' ? 'text-teal-600 dark:text-teal-400' : 'text-blue-600 dark:text-blue-400'
           )}>
-            {client.client_type || '—'}
+            {client.client_type === 'vpn' ? 'VPN' : client.client_type || '—'}
           </span>
         </DetailRow>
 
@@ -661,8 +684,8 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
         </DetailRow>
       </div>
 
-      {/* Wake-on-LAN */}
-      {canWrite && (
+      {/* Wake-on-LAN: not for a VPN user, who has no MAC */}
+      {canWrite && client.client_type !== 'vpn' && (
         <div className="pt-1">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-gray-700 dark:text-slate-300">Wake on LAN</span>
@@ -709,7 +732,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
       )}
 
       {/* Block on its router and the site's Wi-Fi, for a while or until unblocked */}
-      {canWrite && <ClientBlockCard mac={client.mac_address} name={client.custom_name || client.hostname || client.mac_address} />}
+      {canWrite && client.client_type !== 'vpn' && <ClientBlockCard mac={client.mac_address} name={client.custom_name || client.hostname || client.mac_address} />}
 
       {/* Limit bandwidth — creates a simple queue on the client's device targeting its IP */}
       {canWrite && client.ip_address && client.device_id && (
@@ -1135,7 +1158,8 @@ export default function ClientDetailPage() {
   // Only a MAC address is used from the URL (outside review U13): anything
   // else, such as an encoded path, never reaches an API call.
   const macParts = (rawMac ?? '').split(/[:-]/);
-  const mac = macParts.length === 6 && macParts.every((p) => /^[0-9A-Fa-f]{2}$/.test(p)) ? rawMac : undefined;
+  // Or a VPN user's key (vpn- and 13 hex characters): they have no MAC.
+  const mac = (macParts.length === 6 && macParts.every((p) => /^[0-9A-Fa-f]{2}$/.test(p))) || isVpnKey(rawMac) ? rawMac : undefined;
   const navigate = useNavigate();
   const canWrite = useCanWrite();
 
@@ -1194,12 +1218,16 @@ export default function ClientDetailPage() {
         )}>
           {client.client_type === 'wireless'
             ? <Wifi className={clsx('w-5 h-5', client.active ? 'text-green-600 dark:text-green-400' : 'text-gray-400')} />
-            : <Network className={clsx('w-5 h-5', client.active ? 'text-green-600 dark:text-green-400' : 'text-gray-400')} />
+            : client.client_type === 'vpn'
+              ? <KeyRound className={clsx('w-5 h-5', client.active ? 'text-green-600 dark:text-green-400' : 'text-gray-400')} />
+              : <Network className={clsx('w-5 h-5', client.active ? 'text-green-600 dark:text-green-400' : 'text-gray-400')} />
           }
         </div>
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">{displayName}</h1>
-          <p className="text-sm text-gray-500 dark:text-slate-400 font-mono">{client.mac_address}</p>
+          {client.client_type === 'vpn'
+            ? <p className="text-sm text-gray-500 dark:text-slate-400">VPN user{client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}</p>
+            : <p className="text-sm text-gray-500 dark:text-slate-400 font-mono">{client.mac_address}</p>}
         </div>
         <span className={clsx(
           'ml-auto px-2.5 py-1 rounded-full text-xs font-semibold',

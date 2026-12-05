@@ -82,6 +82,26 @@ encrypted and never shown again. Site admins manage their own site's sources.
 
 When many of a site's online clients have no IP and the site has no source, the Clients page
 says where to add one (you can dismiss it for that site).
+### VPN users
+
+People connected to a router's VPN server are clients too, with a key icon and the type
+**VPN**. They come from the five-minute poll, from what the router already reports:
+
+- **L2TP, SSTP, OpenVPN and PPTP**: each user in **PPP → Active Connections**, by user name. The
+  same user over L2TP one day and SSTP the next is one client. PPPoE subscribers aren't VPN users
+  and aren't listed; they're under PPP on the device page.
+- **IPsec**: a road warrior given an address by mode-config, by its XAuth user or identity.
+  Site-to-site peers aren't users.
+- **WireGuard**: a peer whose allowed addresses are all single hosts (`/32` or `/128`) and which
+  handshook in the last three minutes, by the peer's name or comment. A peer that routes networks
+  is another site, not a user.
+
+A VPN user has no MAC address, so in its place it gets a key of `vpn-` and 13 characters, which
+appears in its page's URL. Its IP address is the one the VPN gave it, so its traffic is booked
+to it in Top Talkers rather than to **Unattributed (local)**. The detail page shows the protocol,
+where the user connected from, and when the session started (or, for WireGuard, the last
+handshake). Actions that need a MAC address (Wake-on-LAN, Block, Disconnect, Make static) aren't
+offered; **Limit this client** and **Address lists**, which work by IP address, are.
 
 !!! note "This can be switched off"
     Client tracking is the heaviest collector on most fleets. **Settings → Polling →

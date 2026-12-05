@@ -7,8 +7,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFleetRefresh } from '../hooks/useFleetRefresh';
 import {
   Wifi, Network, Users, X, Pencil, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ListChecks,
-  ChevronLeft, ChevronRight, RefreshCw, WifiOff,
+  ChevronLeft, ChevronRight, RefreshCw, WifiOff, KeyRound,
 } from 'lucide-react';
+import { vpnServiceLabel } from '../utils/vpnClient';
 import { disconnectClient } from '../utils/disconnectClient';
 import { CATEGORY_META } from '../utils/clientCategories';
 import { RSSI_ZONES } from '../utils/wifiChannels';
@@ -225,9 +226,9 @@ export default function ClientsPage() {
   // the legacy /wireless/clients route can deep-link to a pre-filtered view.
   const [searchParams, setSearchParams] = useSearchParams();
   const rawType = searchParams.get('type');
-  const typeFilter: 'wired' | 'wireless' | null =
-    rawType === 'wired' || rawType === 'wireless' ? rawType : null;
-  const setTypeFilter = (t: 'wired' | 'wireless' | null) => {
+  const typeFilter: 'wired' | 'wireless' | 'vpn' | null =
+    rawType === 'wired' || rawType === 'wireless' || rawType === 'vpn' ? rawType : null;
+  const setTypeFilter = (t: 'wired' | 'wireless' | 'vpn' | null) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       if (t) next.set('type', t); else next.delete('type');
@@ -472,9 +473,9 @@ export default function ClientsPage() {
         />
         <FilterDivider />
         <FilterSegment
-          options={[{ value: '', label: 'any type' }, { value: 'wired', label: 'wired' }, { value: 'wireless', label: 'wireless' }]}
+          options={[{ value: '', label: 'any type' }, { value: 'wired', label: 'wired' }, { value: 'wireless', label: 'wireless' }, { value: 'vpn', label: 'VPN' }]}
           value={typeFilter ?? ''}
-          onChange={(v) => setTypeFilter((v || null) as 'wired' | 'wireless' | null)}
+          onChange={(v) => setTypeFilter((v || null) as 'wired' | 'wireless' | 'vpn' | null)}
         />
         <DevicePicker
           variant="filter" title="Connected to" emptyLabel="All devices" devices={deviceOptions}
@@ -580,7 +581,9 @@ export default function ClientsPage() {
                   const cell: Record<ClientColumnId, React.ReactNode> = {
                     host: (<>
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <CategoryIcon category={client.device_category} />
+                        {client.client_type === 'vpn'
+                          ? <span title="VPN user" className="flex-shrink-0"><KeyRound className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" /></span>
+                          : <CategoryIcon category={client.device_category} />}
                         <button
                           onClick={() => navigate(`/clients/${encodeURIComponent(client.mac_address)}`)}
                           className="font-medium text-blue-600 dark:text-blue-400 hover:underline text-left truncate"
@@ -622,7 +625,12 @@ export default function ClientsPage() {
                           </button>
                         )}
                       </div>
-                      {compact ? (
+                      {client.client_type === 'vpn' ? (
+                        // A VPN user has no MAC: what the VPN server says instead.
+                        <div className="text-xs text-gray-400 dark:text-slate-500 truncate">
+                          VPN user{client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}{client.vpn?.remote ? ` from ${client.vpn.remote}` : ''}
+                        </div>
+                      ) : compact ? (
                         // Compact rows: MAC and vendor share one line, the vendor cut short.
                         <div className="text-xs text-gray-400 dark:text-slate-500 truncate" title={client.vendor ?? undefined}>
                           <span className="font-mono">{client.mac_address}</span>
@@ -659,15 +667,19 @@ export default function ClientsPage() {
                           'inline-flex items-center gap-1 text-xs font-medium',
                           client.client_type === 'wireless'
                             ? 'text-purple-600 dark:text-purple-400'
-                            : 'text-blue-600 dark:text-blue-400'
+                            : client.client_type === 'vpn'
+                              ? 'text-teal-600 dark:text-teal-400'
+                              : 'text-blue-600 dark:text-blue-400'
                         )}
                       >
                         {client.client_type === 'wireless' ? (
                           <Wifi className="w-3 h-3" />
+                        ) : client.client_type === 'vpn' ? (
+                          <KeyRound className="w-3 h-3" />
                         ) : (
                           <Network className="w-3 h-3" />
                         )}
-                        {client.client_type}
+                        {client.client_type === 'vpn' ? `VPN${client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}` : client.client_type}
                         {client.signal_strength != null && (
                           <span className="text-gray-400 ml-1 whitespace-nowrap">({client.signal_strength} dBm)</span>
                         )}

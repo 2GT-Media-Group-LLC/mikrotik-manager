@@ -325,7 +325,7 @@ async function topologyClients(siteId: ReturnType<typeof activeSite>) {
       `SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
               c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id
          FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
-        WHERE c.active AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
+        WHERE c.active AND c.client_type <> 'vpn' AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
     ),
     // Ports with a neighbour: facing another managed device (the client is
     // further along) or an unmanaged one (the client is behind it).

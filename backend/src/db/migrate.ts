@@ -2286,6 +2286,10 @@ CREATE TABLE IF NOT EXISTS site_wifi_networks (
   UNIQUE (site_id, ssid)
 );
 
+-- VPN users as clients (Discussion #486): client_type 'vpn', keyed
+-- vpn-<hash> instead of a MAC; what the VPN server says about the session.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS vpn JSONB;
+
 -- SSIDs a site also broadcasts from APs MTM doesn't manage (UniFi next to
 -- MikroTik, say): foreign APs on them are listed as trusted, not rogue.
 CREATE TABLE IF NOT EXISTS rogue_trusted_ssids (
