@@ -5271,25 +5271,37 @@ export class DeviceCollector {
       { command: '/ip/address/print' }, { command: '/ip/firewall/filter/print' }, { command: '/ip/firewall/nat/print' },
       { command: '/ip/route/print', queries: [`?comment=${tunnelComment(name)}`] },
       ...subnets.map((s) => ({ command: '/ip/route/print', queries: [`?dst-address=${s}`] })),
-      // Only our lists and the fields the plan uses: RouterOS still walks every
-      // entry to answer, and a router with a 20,000-entry blocklist took longer
-      // than the 30 s a read normally gets (Discussion #85).
-      ...lists.map((l) => ({ command: '/ip/firewall/address-list/print', params: { '.proplist': '.id,list,address,comment,disabled,dynamic' }, queries: [`?list=${l}`] })),
     ];
+    const started = Date.now();
     const replies = await this.client.executeMany(reads, { timeoutMs: IPSEC_READ_TIMEOUT_MS });
+    const settingsMs = Date.now() - started;
     const rows = (i: number) => {
       const r = replies[i];
       if (r.error) throw r.error;
       return r.rows ?? [];
     };
-    // Indexes: 0-4 IPsec, 5 GRE, 6 addresses, 7 filter, 8 NAT, 9.. routes, then address lists.
+    // Our three lists in one query (list=a OR list=b OR list=c), and only the
+    // fields the plan uses: RouterOS walks every entry to answer, and on an
+    // RB750Gr3 with a 20,000-entry blocklist three queries took most of a
+    // minute (Discussion #85). Read after the rest, so the log can say which
+    // part was slow.
+    const listsStarted = Date.now();
+    const [listReply] = await this.client.executeMany([{
+      command: '/ip/firewall/address-list/print',
+      params: { '.proplist': '.id,list,address,comment,disabled,dynamic' },
+      queries: [...lists.map((l) => `?list=${l}`), '?#|', '?#|'],
+    }], { timeoutMs: IPSEC_READ_TIMEOUT_MS });
+    if (listReply.error) throw listReply.error;
+    // Indexes: 0-4 IPsec, 5 GRE, 6 addresses, 7 filter, 8 NAT, 9.. routes.
     const routeRows = replies.slice(9, 10 + subnets.length).flatMap((_, i) => rows(9 + i));
     const seen = new Set<string>();
     return {
       profiles: rows(0), proposals: rows(1), peers: rows(2), identities: rows(3), policies: rows(4), gre: rows(5),
       addresses: rows(6), filter: rows(7), nat: rows(8),
       routes: routeRows.filter((r) => !seen.has(r['.id']) && !!seen.add(r['.id'])),
-      addressLists: lists.flatMap((_, i) => rows(10 + subnets.length + i)),
+      // The router already filtered; this only guards against a reply that didn't.
+      addressLists: (listReply.rows ?? []).filter((r) => lists.includes(r['list'])),
+      readMs: { settings: settingsMs, addressLists: Date.now() - listsStarted },
     };
   }
 

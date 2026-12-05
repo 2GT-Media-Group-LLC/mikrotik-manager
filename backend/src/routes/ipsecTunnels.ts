@@ -84,14 +84,20 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: Ipsec
 async function readEnd(d: DeviceRow, input: IpsecTunnelInput, end: IpsecEndKey) {
   const c = new DeviceCollector(d);
   const started = Date.now();
+  let readMs: { settings: number; addressLists: number } | undefined;
   try {
     await c.connect();
-    return await c.readIpsec(input.name, input[end].subnets);
+    const live = await c.readIpsec(input.name, input[end].subnets);
+    readMs = live.readMs;
+    return live;
   } finally {
     c.disconnect();
-    // How long a router took, for the slow ones (Discussion #85).
+    // How long a router took, and which part, for the slow ones (Discussion #85).
     const ms = Date.now() - started;
-    if (ms > 10_000) console.log(`[ipsec] reading ${logSafe(d.name)} took ${Math.round(ms / 1000)} s`);
+    if (ms > 10_000) {
+      const parts = readMs ? ` (settings ${Math.round(readMs.settings / 1000)} s, address lists ${Math.round(readMs.addressLists / 1000)} s)` : '';
+      console.log(`[ipsec] reading ${logSafe(d.name)} took ${Math.round(ms / 1000)} s${parts}`);
+    }
   }
 }
 

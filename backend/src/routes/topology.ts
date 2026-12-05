@@ -177,9 +177,11 @@ async function siblingLinksIn(links: LinkRow[], deviceMacs: { device_id: number;
   }
   const macs = [...new Set([...macsOf.values()].flatMap((s) => [...s]))];
   if (macs.length === 0) return new Set();
+  // Wired sightings only: a MAC heard over Wi-Fi isn't behind a switch port,
+  // and counting it hid a real cable to a router-mode AP (Discussion #85).
   const sightings = await query<{ device_id: number; mac: string; port: string | null }>(
     `SELECT c.device_id, UPPER(c.mac_address) AS mac, c.interface_name AS port
-       FROM clients c WHERE c.active AND UPPER(c.mac_address) = ANY($1::text[])`, [macs]).catch(() => []);
+       FROM clients c WHERE c.active AND c.client_type = 'wired' AND UPPER(c.mac_address) = ANY($1::text[])`, [macs]).catch(() => []);
   return siblingLinkIds(candidates, macsOf, sightings);
 }
 

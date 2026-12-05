@@ -97,6 +97,8 @@ export interface IpsecLive {
   filter: Row[];
   nat: Row[];
   addressLists: Row[];
+  /** How long the read took, in ms: the address lists apart, as the slow part on a big blocklist (Discussion #85). */
+  readMs?: { settings: number; addressLists: number };
 }
 
 export interface IpsecStep {
