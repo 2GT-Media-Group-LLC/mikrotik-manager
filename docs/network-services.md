@@ -141,7 +141,7 @@ is involved.
 
 ## Routing
 
-**Network Services → Routing** lists every BGP peer and OSPF neighbour across the fleet, or the
+**Network Services → Routing** lists every BGP peer, OSPF neighbour and IS-IS adjacency across the fleet, or the
 selected site (#279): the device, the peer's address, AS or router ID, whether it's up, how long
 for, and when it last changed. Down peers are listed first. They're read with each device's slow
 poll, so a change shows up within that interval. Configure BGP and OSPF on a device's **Routing**
@@ -162,6 +162,16 @@ connection failed on 7.20 and later with *missing =instance=*.
   manager keeps the last row and marks it *down*. A neighbour gone for a week is dropped from the
   list. *2-Way* counts as up: on a LAN, two routers that are neither DR nor BDR stop there by
   design.
+- **IS-IS** (RouterOS 7.13 and later, #564): one row per adjacency and level, named by the
+  neighbour's system ID. A neighbour that is a managed device is named and linked, matched by its
+  MAC on the link. RouterOS gives no adjacency uptime, so **Up for** is blank. Like OSPF, a lost
+  adjacency is kept and marked *down* for a week.
+
+A device's **Routing** tab has an **IS-IS** sub-tab, read from the device when opened: its
+instances (system ID, areas, address families, what's redistributed), the interfaces IS-IS runs
+on, its neighbours, and the link-state database. Each LSP opens to the neighbours and IPv4 and IPv6
+prefixes it advertises, with their metrics; an LSP ID ending in a pseudonode number other than `00`
+is the designated router speaking for a LAN. IS-IS is set up in WinBox or the terminal.
 
 ## Tunnels and PPP
 

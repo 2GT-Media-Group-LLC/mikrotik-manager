@@ -31,6 +31,11 @@ one OSPF neighbour is a shared segment rather than a link and is left out, as is
 discovery already draws on the same port. The neighbour's router ID or address has to be one of
 a managed device's addresses for the two to be matched.
 
+**IS-IS** adjacencies are links the same way (#564). IS-IS carries no addresses, so the neighbour
+is matched to a managed device by its MAC on the link, and an unmanaged one is a node named by its
+system ID. IS-IS runs over layer 2, so discovery usually draws that cable already, and then the
+adjacency adds nothing. Where OSPF and IS-IS both run between two routers, they're one link.
+
 Neighbours are matched to managed devices **by MAC before IP**, because a MAC is unique across
 the fleet and an address is not. Bidirectional pairs — where each device reports the other —
 are merged into one edge showing both port names.

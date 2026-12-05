@@ -433,7 +433,7 @@ history, uptime figures and reports keep every outage. **Snooze** instead hides 
 | **Bridges** | Every bridge, its ports, VLAN filtering and spanning tree; create, rename, edit, delete |
 | **VLANs** | The bridge VLAN table, copying VLANs between switches, and VLAN interfaces (`/interface vlan`) with their parent and addresses, which you can add, edit and remove |
 | **802.1X** | Port authentication on switches and routers, with RADIUS from User Manager or your own server. See [802.1X](#8021x) |
-| **Routing** | IPv4 routes, IPv6 routes (read-only), routing rules, OSPF, BGP, routing tables and filters |
+| **Routing** | IPv4 and IPv6 routes, routing rules, OSPF, IS-IS, BGP, routing tables and filters |
 | **Firewall** | Filter and NAT rules and address lists, for IPv4 and IPv6 (the **IPv4** / **IPv6** switch at the top), with reordering and counters, and [Quick rules](#quick-firewall-rules). IPv6 NAT needs RouterOS 7 |
 | **Security** | Baseline hardening checks and the posture score |
 | **Bandwidth** | Queues (traffic shaping) and FastTrack. See [Bandwidth queues and FastTrack](#bandwidth-queues-and-fasttrack) |
@@ -558,10 +558,10 @@ own default configuration (#330). Pick a preset:
 | Preset | Adds |
 |---|---|
 | **Input basics** | Accept established, related and untracked; drop invalid; accept ping (ICMP, or ICMPv6 with traceroute and DHCPv6 prefix delegation for IPv6); accept to the loopback (IPv4, for CAPsMAN); then drop everything else not coming from the LAN |
-| **Management access** (IPv4) | An address list (`mtm-management` unless you name another) holding the manager's own address and any you add, an accept for WinBox, SSH, the API and WebFig from that list, and a drop for those ports from anywhere else. Only services that are enabled are covered, on their configured ports |
+| **Management access** | An address list (`mtm-management` unless you name another) holding the manager's own address and any you add, an accept for WinBox, SSH, the API and WebFig from that list, and a drop for those ports from anywhere else. Only services that are enabled are covered, on their configured ports |
 | **Forward basics** | For the traffic passing through: accept established, related and untracked; drop invalid; drop new connections from the WAN that aren't port forwards (IPv6: drop everything not from the LAN). **FastTrack** is optional; with it, IPsec traffic is accepted first so it isn't FastTracked |
 | **Masquerade** (IPv4) | NAT out of the WAN, for a WAN address that changes |
-| **Brute-force protection** (IPv4) | Bans an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. See [Brute-force protection](#brute-force-protection) |
+| **Brute-force protection** | Bans an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. See [Brute-force protection](#brute-force-protection) |
 
 You choose what the LAN and WAN are: an interface list (the form starts on `LAN` and `WAN` when the
 device has them, as defconf makes) or a single interface. Before anything is added, the dialog shows
@@ -582,6 +582,11 @@ The manager adds its own address to the management list when it can see it on th
 connection tracking, or, where that isn't running (most switches), from its own API session in
 **System > Users > Active**. When neither shows it, the form asks for the addresses that manage the
 router, the manager's included.
+
+On the **IPv6** side, Management access and Brute-force protection write the same rules to the IPv6
+firewall and take IPv6 addresses and prefixes (#565). The manager's own address goes on the list only
+when it reaches the device over IPv6: over IPv4, IPv6 rules can't cut it off, and the dialog says so.
+Masquerade is IPv4 only.
 
 ### Brute-force protection
 
@@ -645,14 +650,16 @@ banned.
 
 It covers logins RouterOS logs with an address: SSH, WinBox, WebFig, the API, FTP and Telnet.
 VPN logins (L2TP, PPTP, SSTP, OpenVPN) don't log the address they came from, so for those the
-preset's connection counting is still the way. IPv4 only, like the preset's ban list.
+preset's connection counting is still the way. An IPv6 address is banned on the IPv6 firewall's
+`mtm-banned` list, which the IPv6 Brute-force protection preset drops (#565); unique local
+(`fd00::/8`) and link-local addresses count as private.
 
 It's off by default, and only a fleet admin can turn it on. Bans show on the **Security** page's
 **Banned Addresses** card with the reason, next to the preset's own.
 
 ## Zones
 
-**Zones** on the Firewall tab (IPv4) builds the whole filter table from a matrix, the way
+**Zones** on the Firewall tab (IPv4 side) builds the whole filter table from a matrix, the way
 zone-based firewalls work (#369). A zone is an interface list (`LAN`, `WAN`, `DMZ`…). For each pair
 of zones, and from each zone to the router itself, you choose **Deny**, **Allow everything**, or
 **Only these services**:
@@ -779,12 +786,33 @@ drops anything the old table let through.
 
 ### While zones are on
 
-Zones own the IPv4 filter table. The RouterOS rules that carry them out (one chain per zone,
-with its jumps and returns) are folded away on the Firewall tab, so the tab reads as zones and
-what each can reach. **Show RouterOS rules** opens them, with their counters, and the browser
-remembers the choice; following a log line's rule link opens them too. They can't be edited,
-moved or deleted there, and Quick rules other than masquerade are refused. NAT, address lists and
-IPv6 are unchanged.
+Zones own the IPv4 filter table, and the IPv6 one too when **Also the IPv6 firewall** is ticked.
+The RouterOS rules that carry them out (one chain per zone, with its jumps and returns) are folded
+away on the Firewall tab, so the tab reads as zones and what each can reach. **Show RouterOS rules**
+opens them, with their counters, and the browser remembers the choice; following a log line's rule
+link opens them too. They can't be edited, moved or deleted there, and Quick rules other than
+masquerade are refused. NAT and address lists are unchanged.
+
+### IPv6
+
+Tick **Also the IPv6 firewall** and the same zones and matrix are written to the IPv6 filter table
+as well, in the same Apply (#565). It can be ticked when the IPv6 table is empty or holds only
+MikroTik's defaults, as for IPv4. The IPv6 rules differ where IPv6 needs them to:
+
+- ICMPv6 is accepted to the router and between zones, before any zone's rules: neighbour
+  discovery, router advertisements and path MTU discovery are ICMPv6, and IPv6 stops working
+  without them.
+- DHCPv6 replies from a link-local address (UDP 546) are accepted, for prefix delegation.
+- Loopback is `::1`, or the `lo` interface on RouterOS 7.
+- There's no FastTrack.
+- **Ping** is ICMPv6, and the router's **DHCP** service is DHCPv6 (UDP 547).
+- A custom rule with an IPv4 address only goes in the IPv4 table, and one with an IPv6 address
+  (or prefix, or range) only in the IPv6 table. Rules without an address, and hostnames, go in both.
+- The manager's own address is accepted in the table of its family only.
+
+Drift is reported for each table separately (**IPv6 firewall differs from its zones** in Config
+Health). Unticking IPv6 stops managing that table; its rules stay as they are and can be edited by
+hand again.
 
 If the table is changed outside MTM (in WinBox, say), the Zones card says what differs, and
 [Config Health](change-guard.md#config-health) reports **Firewall differs from its zones**.
@@ -1201,7 +1229,11 @@ The **Routing** tab's **IPv4 Routes** lists the device's routes with their routi
 and adds or removes static routes through [Change Guard](change-guard.md); a route can be put in
 any routing table the device has (#328). **IPv6 Routes** lists the IPv6 routing table (#312):
 destination, gateway, table, distance, whether it's active and how it was learned (static,
-connected, OSPF, BGP and so on), and blackhole or unreachable routes. It's read-only for now.
+connected, OSPF, BGP and so on), and blackhole or unreachable routes. Static IPv6 routes can be added
+and removed as on IPv4 (#565): a prefix (`::/0` for the default route), and a gateway that's an IPv6
+address or an interface. A link-local gateway names its interface, `fe80::1%ether1`, since every
+interface has the same `fe80::/64`. Like other IPv6 changes, these run with Change Guard's
+auto-revert.
 Devices with IPv6 turned off, or without the ipv6 package, say so rather than showing an empty table.
 
 ### Routing rules
