@@ -7,6 +7,11 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.13
+
+- **Firewall Logs: an interface with "proto" in its name.** A line from an interface called,
+  say, `vlan.proto` read the wrong word as the protocol. Found by the fuzz tests.
+
 ## 1.1.12
 
 - **CAPsMAN wizard country.** The wizard sent the country in lower case ("united states"), which
