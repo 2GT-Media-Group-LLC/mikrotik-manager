@@ -93,8 +93,9 @@ export function parseFirewallLog(message: string): FirewallLogEvent | null {
   const printed = header[2];
   const body = header[3];
 
+  // "proto" as its own word: an interface called "a.proto" isn't it.
   const protocolMatch = body.match(
-    /\bproto\s+([A-Za-z0-9_-]+)(?:\s+\(([^)]+)\))?/i
+    /(?:^|[\s,])proto\s+([A-Za-z0-9_-]+)(?:\s+\(([^)]+)\))?/i
   );
   if (!protocolMatch) return null;
 

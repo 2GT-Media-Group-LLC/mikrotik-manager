@@ -122,4 +122,10 @@ describe('parseFirewallLog', () => {
     expect(plain?.chain).toBe('forward');
     expect(plain && 'ruleChain' in plain).toBe(false);
   });
+
+  it('does not take "proto" inside an interface name for the protocol (fuzz find)', () => {
+    const e = parseFirewallLog('input: in:a.proto out:(unknown 0), connection-state:new proto TCP (SYN), 0.0.0.0:0->0.0.0.0:0, len 20');
+    expect(e?.protocol).toBe('tcp');
+    expect(e?.inInterface).toBe('a.proto');
+  });
 });
