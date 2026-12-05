@@ -1,5 +1,6 @@
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
-import { portVlanMode } from '../../utils/portVlanMode';
+import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
+import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
 import { useState, useEffect } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
 import ReviewChangesButton from '../common/ReviewChangesButton';
@@ -98,11 +99,14 @@ function portErrorLine(e: PortErrorSummary): string {
   return [errs, flaps].filter(Boolean).join('; ');
 }
 
+/** The bond a faceplate tile belongs to: a member port, or the bond itself. */
+interface TileBond { name: string; color: string; member: boolean }
+
 function PortTile({
-  port, selected, hovered, isMember, watts, errors, optic, wholeCage,
+  port, selected, hovered, bond, watts, errors, optic, wholeCage,
   onClick, onMouseEnter, onMouseLeave, onDoubleClick,
 }: {
-  port: SwitchPort; selected: boolean; hovered: boolean; isMember?: boolean; watts?: number;
+  port: SwitchPort; selected: boolean; hovered: boolean; bond?: TileBond; watts?: number;
   errors?: PortErrorSummary; optic?: OpticStatus;
   /** A QSFP cage shown as one port: drawn as the whole cage, not a lane. */
   wholeCage?: boolean;
@@ -117,11 +121,13 @@ function PortTile({
   const problems = [errors?.state ? portErrorLine(errors) : '', optic?.state && optic.reason ? `optic: ${optic.reason}` : '']
     .filter(Boolean).join('; ');
   const bg = selected ? 'var(--accent)' : state === 'up' ? 'var(--port-up-bg)' : state === 'down' ? 'var(--port-down-bg)' : 'var(--surface-3)';
-  const border = isMember && !selected ? 'var(--warn)' : selected ? 'var(--accent)' : state === 'up' ? 'var(--port-up-border)' : state === 'down' ? 'var(--port-down-border)' : 'var(--line)';
+  const border = bond && !selected ? bond.color : selected ? 'var(--accent)' : state === 'up' ? 'var(--port-up-border)' : state === 'down' ? 'var(--port-down-border)' : 'var(--line)';
   const textColor = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : state === 'down' ? 'var(--bad)' : 'var(--ink-4)';
   const ledBg = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : 'transparent';
   const portStyle = useThemeStore((s) => s.portStyle);
-  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : ''}${problems ? ` · ${problems}` : ''}`;
+  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
+  // A bond's ports sit in a box shaded in the bond's colour, so they read as one link.
+  const bondShade = bond && !selected ? `color-mix(in srgb, ${bond.color} 18%, transparent)` : undefined;
   if (portStyle === 'ports') {
     // Drawn ports (#412): the jack or cage, with its label under it. Selection
     // tints the whole tile, so it stays distinct from "up", which is also the accent.
@@ -133,8 +139,8 @@ function PortTile({
         style={{
           minWidth: Math.round(GLYPH_WIDTH[kind] * GLYPH_SCALE) + 6, padding: '3px 3px 4px', borderRadius: 6, flexShrink: 0, cursor: 'pointer',
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3,
-          background: selected ? 'color-mix(in srgb, var(--accent) 22%, transparent)' : undefined,
-          boxShadow: selected ? '0 0 0 1.5px var(--accent)' : isMember ? '0 0 0 1.5px var(--warn)' : undefined,
+          background: selected ? 'color-mix(in srgb, var(--accent) 22%, transparent)' : bondShade,
+          boxShadow: selected ? '0 0 0 1.5px var(--accent)' : bond ? `0 0 0 1.5px ${bond.color}` : undefined,
           opacity: hovered ? 0.8 : 1, transition: 'opacity 0.1s',
         }}
       >
@@ -155,7 +161,8 @@ function PortTile({
       title={title}
       style={{
         width: 46, height: 46, borderRadius: 4, position: 'relative', flexShrink: 0,
-        background: bg, border: errTone && !selected ? `2px solid ${errTone}` : `1px solid ${border}`,
+        background: bg, border: errTone && !selected ? `2px solid ${errTone}` : `${bond && !selected ? 2 : 1}px solid ${border}`,
+        boxShadow: bondShade ? `0 0 0 3px ${bondShade}` : undefined,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         cursor: 'pointer', color: textColor,
         fontFamily: 'Geist Mono, monospace', fontSize: 10, fontWeight: 600,
@@ -187,6 +194,212 @@ function PortTile({
   );
 }
 
+
+/**
+ * Shown when configuring a bond's member port. RouterOS treats the bond as the
+ * interface for everything above the link: it's the bridge port, it carries the
+ * VLANs, and VLAN interfaces and addresses go on it. The member keeps only its
+ * physical settings.
+ */
+function BondMemberNote({ port, bond, color, onOpenBond }: { port: string; bond: string; color: string; onOpenBond: () => void }) {
+  return (
+    <div className="flex items-start gap-2 p-3 rounded-lg" style={{ background: `color-mix(in srgb, ${color} 12%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 45%, transparent)` }}>
+      <Link2 className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color }} />
+      <div className="text-sm text-gray-700 dark:text-slate-300 space-y-2">
+        <p>
+          <span className="font-mono">{port}</span> is a member of bond <span className="font-mono font-semibold">{bond}</span>.
+          Its VLANs, bridge settings and addresses belong on the bond, not here. Only the link settings below apply to this port.
+        </p>
+        <button type="button" className="btn-secondary text-xs" onClick={onOpenBond}>Configure {bond}</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A bond's VLANs, in the bond dialogs. The bond is the bridge port, so this is
+ * where its VLANs are set, never on the members. A new bond takes over its
+ * members' bridge and VLANs; a bond in no bridge has none to set.
+ */
+function BondVlanSection({ bridge, form, setForm, vlans, creating = false }: {
+  bridge: string | null;
+  form: VlanRoleForm;
+  setForm: (fn: (f: VlanRoleForm) => VlanRoleForm) => void;
+  vlans: Vlan[];
+  creating?: boolean;
+}) {
+  return (
+    <div>
+      <h4 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+        VLAN Configuration
+      </h4>
+      {!bridge ? (
+        <p className="text-sm text-gray-500 dark:text-slate-400">
+          {creating
+            ? "None of these ports is in a bridge, so the bond won't be either. To give it VLANs, select it after creating it and use Move to bridge."
+            : "This bond isn't in a bridge, so it has no VLANs. Select it on the faceplate and use Move to bridge first."}
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-gray-400 dark:text-slate-500 mb-3">
+            {creating
+              ? <>The bond joins bridge <span className="font-mono">{bridge}</span> in its members&apos; place and takes over their VLANs. Leave it at No change to keep those.</>
+              : <>On bridge <span className="font-mono">{bridge}</span>. VLANs are set here, on the bond, not on its member ports.</>}
+          </p>
+          <VlanRoleFields form={form} set={setForm} vlans={vlans} what="bond" />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A bridge port's VLAN role: access, trunk or left alone. Shared by ports and bonds. */
+function VlanRoleFields({ form, set, vlans, what = 'port' }: {
+  form: VlanRoleForm;
+  set: (fn: (f: VlanRoleForm) => VlanRoleForm) => void;
+  vlans: Vlan[];
+  what?: 'port' | 'bond';
+}) {
+  return (
+    <>
+    {vlans.length === 0 ? (
+      <p className="text-sm text-gray-400 dark:text-slate-500">
+        No VLANs configured on this device. Create VLANs in the VLANs tab first.
+      </p>
+    ) : (
+      <div className="space-y-3">
+        <div>
+          <label className="label">Mode</label>
+          <select
+            className="input"
+            value={form.vlan_mode}
+            onChange={(e) =>
+              set((f) => ({
+                ...f,
+                vlan_mode: e.target.value as VlanRoleForm['vlan_mode'],
+              }))
+            }
+          >
+            <option value="none">— No change —</option>
+            <option value="access">Access (single untagged VLAN)</option>
+            <option value="trunk">Trunk (tagged VLANs, plus a native VLAN)</option>
+          </select>
+        </div>
+
+        {form.vlan_mode === 'access' && (
+          <div>
+            <label className="label">Access VLAN (PVID)</label>
+            <select
+              className="input"
+              value={form.pvid}
+              onChange={(e) =>
+                set((f) => ({ ...f, pvid: parseInt(e.target.value) }))
+              }
+            >
+              {vlans.map((v) => (
+                <option key={v.vlan_id} value={v.vlan_id}>
+                  {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-gray-400 mt-1">
+              {what === 'bond' ? 'The bond' : 'The port'} will be an untagged member of this VLAN
+            </p>
+          </div>
+        )}
+
+        {form.vlan_mode === 'trunk' && (
+          <>
+            <div>
+              <label className="label">Native VLAN (PVID — untagged)</label>
+              <select
+                className="input"
+                disabled={form.tagged_only}
+                value={form.pvid}
+                onChange={(e) =>
+                  set((f) => ({ ...f, pvid: parseInt(e.target.value) }))
+                }
+              >
+                <option value={1}>1 (default)</option>
+                {vlans.filter((v) => v.vlan_id !== 1).map((v) => (
+                  <option key={v.vlan_id} value={v.vlan_id}>
+                    {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-400 mt-1">
+                {form.tagged_only
+                  ? 'Untagged devices on this {what} are dropped. Untick "Tagged only" to put them in the native VLAN.'
+                  : "Untagged devices on this {what} (anything that doesn't use VLANs) join this VLAN."}
+              </p>
+              <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-3.5 h-3.5"
+                  checked={form.tagged_only}
+                  onChange={(e) => set((f) => ({ ...f, tagged_only: e.target.checked }))}
+                />
+                Tagged only (drop untagged frames)
+              </label>
+            </div>
+            <div>
+              <label className="label">Tagged VLANs</label>
+              {/* Checkboxes for the VLANs this device knows (#165). The
+                  native VLAN is greyed out: it is carried untagged, so
+                  tagging it too would be a misconfiguration. */}
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {[...vlans].sort((a, b) => a.vlan_id - b.vlan_id).map((v) => {
+                  // A tagged-only trunk has no native VLAN, so any VLAN can be tagged.
+                  const native = !form.tagged_only && v.vlan_id === form.pvid;
+                  // RouterOS-generated names ("VLAN 100") only repeat the number.
+                  const label = v.name && v.name.trim() !== `VLAN ${v.vlan_id}` ? v.name : '';
+                  const on = !native && parseVlanList(form.tagged_vlans).includes(v.vlan_id);
+                  return (
+                    <label
+                      key={v.vlan_id}
+                      title={native ? 'Native VLAN (PVID), carried untagged' : v.name || `VLAN ${v.vlan_id}`}
+                      className={clsx(
+                        'flex items-center gap-1.5 px-2 py-1 rounded border text-xs select-none',
+                        native ? 'opacity-40 cursor-not-allowed border-gray-200 dark:border-slate-700'
+                          : on ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 cursor-pointer'
+                          : 'border-gray-200 dark:border-slate-700 cursor-pointer'
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="w-3.5 h-3.5"
+                        checked={on}
+                        disabled={native}
+                        onChange={() =>
+                          set((f) => ({ ...f, tagged_vlans: toggleVlan(f.tagged_vlans, v.vlan_id) }))
+                        }
+                      />
+                      <span className="mono">{v.vlan_id}</span>
+                      {label && <span className="text-gray-500 dark:text-slate-400">{label}</span>}
+                    </label>
+                  );
+                })}
+              </div>
+              <input
+                className="input font-mono"
+                value={form.tagged_vlans}
+                onChange={(e) =>
+                  set((f) => ({ ...f, tagged_vlans: e.target.value }))
+                }
+                placeholder="e.g. 10,20,100-110"
+              />
+              <div className="text-xs text-gray-400 mt-1">
+                The same list as text, for copying between switches. Ranges like 100-110
+                are accepted. VLANs not listed above are created on the bridge when saved.
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    )}
+    </>
+  );
+}
 
 interface QsfpCage {
   key: string;
@@ -946,6 +1159,15 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     min_links: '',
     members: [],
   });
+  // A bond's VLAN role (it's the bridge port, not its members), and what it was
+  // when the dialog opened: only a change is sent.
+  const NO_VLAN_ROLE: VlanRoleForm = { vlan_mode: 'none', pvid: 1, tagged_vlans: '', tagged_only: false };
+  const [bondVlanForm, setBondVlanForm] = useState<VlanRoleForm>(NO_VLAN_ROLE);
+  const [bondVlanBefore, setBondVlanBefore] = useState<VlanRoleForm>(NO_VLAN_ROLE);
+  // Creating: the bridge the bond will join (read when the dialog opens, since
+  // the members leave it), and the bond's name once it exists.
+  const [createBridge, setCreateBridge] = useState<string | null>(null);
+  const [bondCreated, setBondCreated] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['ports', deviceId],
@@ -1051,15 +1273,14 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
       devicesApi.createBond(deviceId, d),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ports', deviceId] });
-      setShowCreateTrunkModal(false);
-      setSelectedPorts(new Set());
       setBondError('');
       setLockout(null);
     },
-    onError: (err: unknown, vars) => {
+    onError: (err: unknown) => {
       const verdict = lockoutVerdictOf(err);
       if (verdict) {
-        setLockout({ verdict, retry: () => createBondMutation.mutate({ ...vars, confirm_lockout: true }) });
+        // The whole create again, so the VLAN step that follows still happens.
+        setLockout({ verdict, retry: () => { setLockout(null); void createBond(true); } });
         return;
       }
       setBondError(changeErrorText(err, 'Failed to create bond'));
@@ -1071,17 +1292,37 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
       devicesApi.updateBond(deviceId, name, d),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ports', deviceId] });
-      setEditingBond(null);
       setBondError('');
       setLockout(null);
+    },
+    onError: (err: unknown) => {
+      const verdict = lockoutVerdictOf(err);
+      if (verdict) {
+        setLockout({ verdict, retry: () => { setLockout(null); void saveBond(true); } });
+        return;
+      }
+      setBondError(changeErrorText(err, 'Failed to update bond'));
+    },
+  });
+
+  // A bond's VLAN role, after the bond itself is saved or created.
+  const bondVlanMutation = useMutation({
+    meta: { inlineError: true },
+    mutationFn: ({ name, data, confirm }: { name: string; data: PortVlanData; confirm?: boolean; fromCreate?: boolean }) =>
+      devicesApi.configurePortVlan(deviceId, name, confirm ? { ...data, confirm_lockout: true } : data),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['ports', deviceId] });
+      setLockout(null);
+      if (vars.fromCreate) finishCreate();
+      else setEditingBond(null);
     },
     onError: (err: unknown, vars) => {
       const verdict = lockoutVerdictOf(err);
       if (verdict) {
-        setLockout({ verdict, retry: () => updateBondMutation.mutate({ name: vars.name, d: { ...vars.d, confirm_lockout: true } }) });
+        setLockout({ verdict, retry: () => bondVlanMutation.mutate({ ...vars, confirm: true }) });
         return;
       }
-      setBondError(changeErrorText(err, 'Failed to update bond'));
+      setBondError(`${vars.name} was saved, but its VLAN settings weren't: ${changeErrorText(err, 'the device refused them.')}`);
     },
   });
 
@@ -1240,12 +1481,19 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const bridgePorts   = sortedPorts.filter((p) => isBridge(p));
   const bondPorts     = sortedPorts.filter((p) => isBond(p));
 
-  // Map each slave port name → its bond interface name
-  const bondMemberMap = new Map<string, string>();
-  bondPorts.forEach(b => {
-    const slaves = (b.config_json?.slaves ?? '').split(',').map((s: string) => s.trim()).filter(Boolean);
-    slaves.forEach((s: string) => bondMemberMap.set(s, b.name));
+  // Each member port → its bond, and each bond's colour.
+  const bondMemberMap = bondMembers(bondPorts);
+  const bondColorMap = bondColors(bondPorts);
+  const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
+  // The port list's bond tag, in the bond's colour, readable in both themes.
+  const bondChip = (bond: string): React.CSSProperties => ({
+    background: `color-mix(in srgb, ${bondColor(bond)} 16%, transparent)`,
+    color: `color-mix(in srgb, ${bondColor(bond)} 70%, var(--ink))`,
   });
+  const tileBond = (p: SwitchPort): TileBond | undefined => {
+    const name = isBond(p) ? p.name : bondMemberMap.get(p.name);
+    return name ? { name, color: bondColor(name), member: !isBond(p) } : undefined;
+  };
 
   // By what the port *is*, not what it has been renamed to. The old rule was
   // `startsWith('ether')` with everything else counted as SFP, so a port renamed
@@ -1285,6 +1533,9 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
         min_links: port.config_json?.['min-links'] ? String(port.config_json['min-links']) : '',
         members: slaves,
       });
+      const role = vlanRoleFormFrom(port.bridgeInfo);
+      setBondVlanForm(role);
+      setBondVlanBefore(role);
       setBondError('');
       setLockout(null);
       setEditingBond(port);
@@ -1292,7 +1543,6 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     }
     setSaveError('');
     setSaveNotice('');
-    const bridgePvid = port.bridgeInfo?.pvid ?? 1;
     setEditingPort(port);
     setEditForm({
       disabled: port.disabled,
@@ -1304,15 +1554,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
       rx_flow_control: '',
       auto_negotiation: null,
       speed: '',
-      // From frame admission first: leftover tagged rows made an access port read as a trunk.
-      vlan_mode: portVlanMode(port.bridgeInfo),
-      pvid: bridgePvid,
-      // Prefill from the port's actual tagged membership so opening the dialog and
-      // saving does not silently strip the trunk's VLANs.
-      tagged_vlans: formatVlanList((port.bridgeInfo?.tagged_vlan_ids ?? []).map(Number).filter((n) => n > 0)),
-      // What the port does now, so opening and saving changes nothing. Trunks
-      // MTM set before 1.0.11 were all tagged-only.
-      tagged_only: port.bridgeInfo?.config_json?.['frame-types'] === 'admit-only-vlan-tagged',
+      // What the port does now, so opening and saving changes nothing.
+      ...vlanRoleFormFrom(port.bridgeInfo),
     });
   };
 
@@ -1340,29 +1583,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
 
     if (confirmLockout) ifaceUpdates.confirm_lockout = true;
 
-    let vlanData: { pvid?: number; tagged_vlans?: number[]; untagged_vlans?: number[]; mode?: 'access' | 'trunk'; replace_tagged?: boolean; tagged_only?: boolean } | null = null;
-    if (editForm.vlan_mode !== 'none') {
-      // parseVlanList understands ranges. The previous split-and-parseInt read
-      // "10-12" as 10 and saved the wrong VLANs without complaint. The native
-      // VLAN is untagged by definition, so it is never also sent as tagged.
-      const taggedList = parseVlanList(editForm.tagged_vlans).filter((n) => editForm.tagged_only || n !== editForm.pvid);
-
-      // mode is sent explicitly so the server sets frame-types and
-      // ingress-filtering to match, rather than only the PVID (#151).
-      vlanData = editForm.vlan_mode === 'access'
-        ? { pvid: editForm.pvid, untagged_vlans: [editForm.pvid], tagged_vlans: [], mode: 'access' as const }
-        // replace_tagged: the list is the port's whole tagged set, so an
-        // unticked VLAN is removed rather than quietly left in place (#165).
-        // The native VLAN goes out untagged, unless the trunk is tagged-only.
-        : {
-          pvid: editForm.pvid,
-          tagged_vlans: taggedList,
-          untagged_vlans: editForm.tagged_only ? [] : [editForm.pvid],
-          mode: 'trunk' as const,
-          replace_tagged: true,
-          tagged_only: editForm.tagged_only,
-        };
-    }
+    // A bond member has no VLAN role of its own: that's the bond's.
+    const vlanData: PortVlanData | null = editingMemberOf ? null : vlanRoleData(editForm);
     return { ifaceUpdates, vlanData };
   };
 
@@ -1401,6 +1623,66 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   };
 
   const isPending = updateInterfaceMutation.isPending || updateVlanMutation.isPending;
+  // The bond the port being configured belongs to, if any.
+  const editingMemberOf = editingPort ? bondMemberMap.get(editingPort.name) ?? null : null;
+
+  /** The bond settings a save or create sends. */
+  const bondSettings = (f: CreateTrunkForm | BondEditForm) => {
+    const d: { lacp_rate?: string; transmit_hash_policy?: string; mtu?: number; min_links?: number } = {};
+    if (f.mode === '802.3ad' && f.lacp_rate) d.lacp_rate = f.lacp_rate;
+    if (f.transmit_hash_policy) d.transmit_hash_policy = f.transmit_hash_policy;
+    if (f.mtu) d.mtu = parseInt(f.mtu);
+    if (f.min_links) d.min_links = parseInt(f.min_links);
+    return d;
+  };
+  // A bond's VLANs can be set only once it's a bridge port: when editing, if it
+  // is one; when creating, if a member is in a bridge (the bond takes its place).
+  const bondVlanRequest = (): PortVlanData | null => {
+    const bridged = editingBond ? !!editingBond.bridgeInfo?.bridge : !!createBridge;
+    return bridged && vlanRoleChanged(bondVlanBefore, bondVlanForm) ? vlanRoleData(bondVlanForm) : null;
+  };
+  const finishCreate = () => {
+    setShowCreateTrunkModal(false);
+    setSelectedPorts(new Set());
+    setBondCreated(null);
+  };
+
+  const saveBond = async (confirmLockout = false) => {
+    if (!editingBond) return;
+    setBondError('');
+    const name = editingBond.name;
+    const vlanData = bondVlanRequest();
+    try {
+      await updateBondMutation.mutateAsync({ name, d: {
+        mode: bondEditForm.mode, slaves: bondEditForm.members, ...bondSettings(bondEditForm),
+        ...(confirmLockout ? { confirm_lockout: true } : {}),
+      } });
+    } catch {
+      return; // onError has shown it, or opened the lockout dialog
+    }
+    if (!vlanData) { setEditingBond(null); return; }
+    await bondVlanMutation.mutateAsync({ name, data: vlanData }).catch(() => undefined);
+  };
+
+  const createBond = async (confirmLockout = false) => {
+    setBondError('');
+    // Once the bond exists, only its VLAN step is left to retry.
+    const name = bondCreated ?? createTrunkForm.name;
+    const vlanData = bondCreated ? vlanRoleData(bondVlanForm) : bondVlanRequest();
+    if (!bondCreated) {
+      try {
+        await createBondMutation.mutateAsync({
+          name, mode: createTrunkForm.mode, slaves: Array.from(selectedPorts), ...bondSettings(createTrunkForm),
+          ...(confirmLockout ? { confirm_lockout: true } : {}),
+        });
+      } catch {
+        return;
+      }
+      setBondCreated(name);
+    }
+    if (!vlanData) { finishCreate(); return; }
+    await bondVlanMutation.mutateAsync({ name, data: vlanData, fromCreate: true }).catch(() => undefined);
+  };
 
   // Faceplate density. Every group wraps to the available width now; before,
   // only ETH wrapped and only ever to two rows, so a device with many ports and
@@ -1541,8 +1823,14 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 style={{ padding: '5px 10px' }}
                 onClick={() => {
                   setCreateTrunkForm({ name: `bond${bondPorts.length + 1}`, mode: '802.3ad', lacp_rate: 'slow', transmit_hash_policy: '', mtu: '', min_links: '' });
+                  // The bond takes over the members' bridge and VLANs.
+                  const inherit = inheritedVlanRole(selArr.map((p) => p.bridgeInfo));
+                  setCreateBridge(inherit.bridge);
+                  setBondVlanForm(inherit.form);
+                  setBondVlanBefore(inherit.form);
+                  setBondCreated(null);
                   setBondError('');
-      setLockout(null);
+                  setLockout(null);
                   setShowCreateTrunkModal(true);
                 }}
               >
@@ -1617,6 +1905,14 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {l} <span className="num-tab" style={{ color: 'var(--ink-2)' }}>{n}</span>
                 </span>
               ))}
+              {/* Each bond's colour, as its member ports are shaded on the faceplate. */}
+              {bondPorts.map((b) => (
+                <span key={b.name} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}
+                  title={`Bond ${b.name}: ${(b.config_json?.slaves ?? '').split(',').map((x: string) => x.trim()).filter(Boolean).join(', ') || 'no members'}`}>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, background: `color-mix(in srgb, ${bondColor(b.name)} 30%, transparent)`, border: `1.5px solid ${bondColor(b.name)}` }} />
+                  {b.name}
+                </span>
+              ))}
               {/* Requested alongside wrapping: "maybe put them in multiple rows,
                   or make it user customizable". Fit-to-width is the default and
                   answers the complaint on its own; the fixed densities are for
@@ -1680,13 +1976,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     <div key={bi} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ display: 'flex', gap: 4 }}>
                         {bank.top.map(port => (
-                          <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} isMember={bondMemberMap.has(port.name)} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                       {bank.bottom.length > 0 && (
                         <div style={{ display: 'flex', gap: 4 }}>
                           {bank.bottom.map(port => (
-                            <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} isMember={bondMemberMap.has(port.name)} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                           ))}
                         </div>
                       )}
@@ -1710,7 +2006,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {sfpArrangement.rows.map((row, ri) => (
                       <div key={ri} style={{ display: 'flex', gap: 4 }}>
                         {row.map(port => (
-                          <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                     ))}
@@ -1722,13 +2018,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                       <div key={bi} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         <div style={{ display: 'flex', gap: 4 }}>
                           {bank.top.map(port => (
-                            <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                           ))}
                         </div>
                         {bank.bottom.length > 0 && (
                           <div style={{ display: 'flex', gap: 4 }}>
                             {bank.bottom.map(port => (
-                              <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                              <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                             ))}
                           </div>
                         )}
@@ -1760,7 +2056,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   }}>
                     {tiles.map((lane) => {
                       return (
-                        <PortTile key={lane.name} port={lane} wholeCage={tiles.length === 1} selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
+                        <PortTile key={lane.name} port={lane} bond={tileBond(lane)} wholeCage={tiles.length === 1} selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
                       );
                     })}
                   </div>
@@ -1792,7 +2088,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {bridgeRows.map((row, ri) => (
                       <div key={ri} style={{ display: 'flex', gap: 4 }}>
                         {row.map(port => (
-                          <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                     ))}
@@ -1808,7 +2104,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {bondRows.map((row, ri) => (
                       <div key={ri} style={{ display: 'flex', gap: 4 }}>
                         {row.map(port => (
-                          <PortTile key={port.name} port={port} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                     ))}
@@ -1893,12 +2189,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                           </span>
                         )}
                         {bondMemberMap.has(port.name) && (
-                          <span className="mono text-[9.5px] px-[5px] py-[2px] rounded" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>
+                          <span className="mono text-[9.5px] px-[5px] py-[2px] rounded" style={bondChip(bondMemberMap.get(port.name)!)}>
                             {bondMemberMap.get(port.name)}
                           </span>
                         )}
                         {isBond(port) && (
-                          <span className="mono text-[9.5px] px-[5px] py-[2px] rounded" style={{ background: 'var(--warn-bg)', color: 'var(--warn)' }}>BOND</span>
+                          <span className="mono text-[9.5px] px-[5px] py-[2px] rounded" style={bondChip(port.name)}>BOND</span>
                         )}
                       </div>
                     </td>
@@ -1998,6 +2294,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
             </div>
 
             <div className="p-5 space-y-5">
+              {editingMemberOf && (
+                <BondMemberNote port={editingPort.name} bond={editingMemberOf} color={bondColor(editingMemberOf)}
+                  onOpenBond={() => {
+                    const b = ports.find((p) => p.name === editingMemberOf);
+                    if (b) { setEditingPort(null); openEditPanel(b); }
+                  }} />
+              )}
               {/* Basic settings */}
               <div>
                 <h4 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-3">
@@ -2173,140 +2476,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 <h4 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-3">
                   VLAN Configuration
                 </h4>
-                {vlans.length === 0 ? (
-                  <p className="text-sm text-gray-400 dark:text-slate-500">
-                    No VLANs configured on this device. Create VLANs in the VLANs tab first.
+                {editingMemberOf ? (
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    Set on the bond, <span className="font-mono">{editingMemberOf}</span>: a bond member doesn&apos;t take part in the bridge itself.
                   </p>
                 ) : (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="label">Mode</label>
-                      <select
-                        className="input"
-                        value={editForm.vlan_mode}
-                        onChange={(e) =>
-                          setEditForm((f) => ({
-                            ...f,
-                            vlan_mode: e.target.value as PortEditForm['vlan_mode'],
-                          }))
-                        }
-                      >
-                        <option value="none">— No change —</option>
-                        <option value="access">Access (single untagged VLAN)</option>
-                        <option value="trunk">Trunk (tagged VLANs, plus a native VLAN)</option>
-                      </select>
-                    </div>
-
-                    {editForm.vlan_mode === 'access' && (
-                      <div>
-                        <label className="label">Access VLAN (PVID)</label>
-                        <select
-                          className="input"
-                          value={editForm.pvid}
-                          onChange={(e) =>
-                            setEditForm((f) => ({ ...f, pvid: parseInt(e.target.value) }))
-                          }
-                        >
-                          {vlans.map((v) => (
-                            <option key={v.vlan_id} value={v.vlan_id}>
-                              {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
-                            </option>
-                          ))}
-                        </select>
-                        <p className="text-xs text-gray-400 mt-1">
-                          Port will be untagged member of this VLAN
-                        </p>
-                      </div>
-                    )}
-
-                    {editForm.vlan_mode === 'trunk' && (
-                      <>
-                        <div>
-                          <label className="label">Native VLAN (PVID — untagged)</label>
-                          <select
-                            className="input"
-                            disabled={editForm.tagged_only}
-                            value={editForm.pvid}
-                            onChange={(e) =>
-                              setEditForm((f) => ({ ...f, pvid: parseInt(e.target.value) }))
-                            }
-                          >
-                            <option value={1}>1 (default)</option>
-                            {vlans.filter((v) => v.vlan_id !== 1).map((v) => (
-                              <option key={v.vlan_id} value={v.vlan_id}>
-                                {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
-                              </option>
-                            ))}
-                          </select>
-                          <p className="text-xs text-gray-400 mt-1">
-                            {editForm.tagged_only
-                              ? 'Untagged devices on this port are dropped. Untick "Tagged only" to put them in the native VLAN.'
-                              : "Untagged devices on this port (anything that doesn't use VLANs) join this VLAN."}
-                          </p>
-                          <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
-                            <input
-                              type="checkbox"
-                              className="w-3.5 h-3.5"
-                              checked={editForm.tagged_only}
-                              onChange={(e) => setEditForm((f) => ({ ...f, tagged_only: e.target.checked }))}
-                            />
-                            Tagged only (drop untagged frames)
-                          </label>
-                        </div>
-                        <div>
-                          <label className="label">Tagged VLANs</label>
-                          {/* Checkboxes for the VLANs this device knows (#165). The
-                              native VLAN is greyed out: it is carried untagged, so
-                              tagging it too would be a misconfiguration. */}
-                          <div className="flex flex-wrap gap-1.5 mb-2">
-                            {[...vlans].sort((a, b) => a.vlan_id - b.vlan_id).map((v) => {
-                              // A tagged-only trunk has no native VLAN, so any VLAN can be tagged.
-                              const native = !editForm.tagged_only && v.vlan_id === editForm.pvid;
-                              // RouterOS-generated names ("VLAN 100") only repeat the number.
-                              const label = v.name && v.name.trim() !== `VLAN ${v.vlan_id}` ? v.name : '';
-                              const on = !native && parseVlanList(editForm.tagged_vlans).includes(v.vlan_id);
-                              return (
-                                <label
-                                  key={v.vlan_id}
-                                  title={native ? 'Native VLAN (PVID), carried untagged' : v.name || `VLAN ${v.vlan_id}`}
-                                  className={clsx(
-                                    'flex items-center gap-1.5 px-2 py-1 rounded border text-xs select-none',
-                                    native ? 'opacity-40 cursor-not-allowed border-gray-200 dark:border-slate-700'
-                                      : on ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 cursor-pointer'
-                                      : 'border-gray-200 dark:border-slate-700 cursor-pointer'
-                                  )}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    className="w-3.5 h-3.5"
-                                    checked={on}
-                                    disabled={native}
-                                    onChange={() =>
-                                      setEditForm((f) => ({ ...f, tagged_vlans: toggleVlan(f.tagged_vlans, v.vlan_id) }))
-                                    }
-                                  />
-                                  <span className="mono">{v.vlan_id}</span>
-                                  {label && <span className="text-gray-500 dark:text-slate-400">{label}</span>}
-                                </label>
-                              );
-                            })}
-                          </div>
-                          <input
-                            className="input font-mono"
-                            value={editForm.tagged_vlans}
-                            onChange={(e) =>
-                              setEditForm((f) => ({ ...f, tagged_vlans: e.target.value }))
-                            }
-                            placeholder="e.g. 10,20,100-110"
-                          />
-                          <div className="text-xs text-gray-400 mt-1">
-                            The same list as text, for copying between switches. Ranges like 100-110
-                            are accepted. VLANs not listed above are created on the bridge when saved.
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                  <VlanRoleFields form={editForm} set={(fn) => setEditForm((f) => ({ ...f, ...fn(f) }))} vlans={vlans} />
                 )}
               </div>
 
@@ -2461,6 +2636,11 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 </div>
               </div>
 
+              <BondVlanSection
+                bridge={createBridge} form={bondVlanForm} setForm={setBondVlanForm} vlans={vlans}
+                creating
+              />
+
               {bondError && (
                 <div className="flex items-start gap-2 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
                   <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
@@ -2471,24 +2651,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button onClick={() => setShowCreateTrunkModal(false)} className="btn-secondary">Cancel</button>
                 <button
-                  disabled={createBondMutation.isPending || !createTrunkForm.name}
+                  disabled={createBondMutation.isPending || bondVlanMutation.isPending || !createTrunkForm.name}
                   className="btn-primary flex items-center gap-2"
-                  onClick={() => {
-                    const slaves = Array.from(selectedPorts);
-                    const payload: { name: string; mode: string; slaves: string[]; lacp_rate?: string; transmit_hash_policy?: string; mtu?: number; min_links?: number } = {
-                      name: createTrunkForm.name,
-                      mode: createTrunkForm.mode,
-                      slaves,
-                    };
-                    if (createTrunkForm.mode === '802.3ad' && createTrunkForm.lacp_rate) payload.lacp_rate = createTrunkForm.lacp_rate;
-                    if (createTrunkForm.transmit_hash_policy) payload.transmit_hash_policy = createTrunkForm.transmit_hash_policy;
-                    if (createTrunkForm.mtu) payload.mtu = parseInt(createTrunkForm.mtu);
-                    if (createTrunkForm.min_links) payload.min_links = parseInt(createTrunkForm.min_links);
-                    createBondMutation.mutate(payload);
-                  }}
+                  onClick={() => { void createBond(); }}
                 >
-                  {createBondMutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                  Create Bond
+                  {createBondMutation.isPending || bondVlanMutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  {bondCreated ? 'Apply VLAN settings' : 'Create Bond'}
                 </button>
               </div>
             </div>
@@ -2624,6 +2792,10 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 </div>
               </div>
 
+              <BondVlanSection
+                bridge={editingBond.bridgeInfo?.bridge ?? null} form={bondVlanForm} setForm={setBondVlanForm} vlans={vlans}
+              />
+
               {bondError && (
                 <div className="flex items-start gap-2 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
                   <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
@@ -2643,21 +2815,11 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 <div className="flex items-center gap-3">
                   <button onClick={() => setEditingBond(null)} className="btn-secondary">Cancel</button>
                   <button
-                    disabled={updateBondMutation.isPending}
+                    disabled={updateBondMutation.isPending || bondVlanMutation.isPending}
                     className="btn-primary flex items-center gap-2"
-                    onClick={() => {
-                      const payload: { mode: string; slaves: string[]; lacp_rate?: string; transmit_hash_policy?: string; mtu?: number; min_links?: number } = {
-                        mode: bondEditForm.mode,
-                        slaves: bondEditForm.members,
-                      };
-                      if (bondEditForm.mode === '802.3ad' && bondEditForm.lacp_rate) payload.lacp_rate = bondEditForm.lacp_rate;
-                      if (bondEditForm.transmit_hash_policy) payload.transmit_hash_policy = bondEditForm.transmit_hash_policy;
-                      if (bondEditForm.mtu) payload.mtu = parseInt(bondEditForm.mtu);
-                      if (bondEditForm.min_links) payload.min_links = parseInt(bondEditForm.min_links);
-                      updateBondMutation.mutate({ name: editingBond.name, d: payload });
-                    }}
+                    onClick={() => { void saveBond(); }}
                   >
-                    {updateBondMutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    {updateBondMutation.isPending || bondVlanMutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                     Save
                   </button>
                 </div>

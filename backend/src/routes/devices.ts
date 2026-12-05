@@ -51,6 +51,7 @@ import { runConfigHealth } from '../services/changeGuard/configHealth';
 import { fixFor, noFixReason } from '../utils/configHealthFixes';
 import { expandVlanIds } from '../utils/vlan';
 import { isMultiVlanSpec } from '../utils/vlan';
+import { bondMemberIn, bondMemberRefusal, type BondRow } from '../utils/bondMembers';
 import { redis } from '../config/redis';
 import { enqueueBulkAddJob, getBulkAddJobState } from '../services/DeviceBulkAddWorker';
 import { logSafe } from '../utils/logSafe';
@@ -1117,11 +1118,23 @@ router.put('/:id/interfaces/:name', requireWrite, async (req, res) => {
 // PUT /api/devices/:id/ports/:name/vlan - configure VLAN for a switch port
 // Guarded: changing a port's PVID or its tagged/untagged membership is one of the
 // most common ways to strand the management VLAN on a switch.
+const asArray = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Refusal text when a VLAN change names a bond member: VLANs go on the bond (utils/bondMembers). */
+async function bondMemberHit(deviceId: string, ports: unknown[]): Promise<string | null> {
+  const bonds = await query<BondRow>(
+    `SELECT name, config_json->>'slaves' AS slaves FROM interfaces WHERE device_id = $1 AND type = 'bond'`, [deviceId]);
+  const hit = bondMemberIn(bonds, ports);
+  return hit ? bondMemberRefusal(hit) : null;
+}
+
 router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
   const { pvid, tagged_vlans = [], untagged_vlans = [], mode, replace_tagged, tagged_only } = req.body;
   if (pvid !== undefined && (typeof pvid !== 'number' || pvid < 1 || pvid > 4094)) {
     return res.status(400).json({ error: 'pvid must be 1-4094' });
   }
+  const member = await bondMemberHit(req.params.id, [req.params.name]);
+  if (member) return res.status(400).json({ error: member });
   // Optional and explicit. Without it only the PVID and membership change and
   // frame admission is left alone, which is the pre-0.24.20 behaviour and what
   // an existing API caller expects.
@@ -3854,6 +3867,8 @@ router.post('/:id/vlans', requireWrite, async (req, res) => {
   }
   const forbidden = mvrpForbiddenOf(req.body.mvrp_forbidden);
   if (forbidden.error) return res.status(400).json({ error: forbidden.error });
+  const memberPort = await bondMemberHit(req.params.id, [...asArray(tagged_ports), ...asArray(untagged_ports)]);
+  if (memberPort) return res.status(400).json({ error: memberPort });
 
   await withGuardedChange(
     req.params.id,
@@ -3885,6 +3900,8 @@ router.put('/:id/vlans/:vlanDbId', requireWrite, async (req, res) => {
   const { tagged_ports = [], untagged_ports = [] } = req.body;
   const forbidden = mvrpForbiddenOf(req.body.mvrp_forbidden);
   if (forbidden.error) return res.status(400).json({ error: forbidden.error });
+  const memberPort = await bondMemberHit(req.params.id, [...asArray(tagged_ports), ...asArray(untagged_ports)]);
+  if (memberPort) return res.status(400).json({ error: memberPort });
 
   await withGuardedChange(
     req.params.id,
@@ -3954,6 +3971,9 @@ router.post('/:id/vlans/copy', requireWrite, async (req, res) => {
   if (!Array.isArray(operations) || operations.length === 0) {
     return res.status(400).json({ error: 'operations array is required and must not be empty' });
   }
+  const memberPort = await bondMemberHit(req.params.id,
+    operations.flatMap((op) => [...asArray(op?.tagged_ports), ...asArray(op?.untagged_ports)]));
+  if (memberPort) return res.status(400).json({ error: memberPort });
 
   const changes: PlannedChange[] = operations.map((op) => ({
     kind: op.action === 'add' ? 'vlan.add' : 'vlan.update',

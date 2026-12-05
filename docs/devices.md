@@ -898,6 +898,26 @@ frames shows as access, one that only admits tagged frames as a tagged-only trun
     out of itself. Every VLAN change runs through [Change Guard](change-guard.md), which
     predicts lockout before applying and lets the device restore itself if contact is lost.
 
+### Bonds
+
+A bond's member ports don't take part in the bridge: the bond is the bridge port, so its PVID,
+VLANs, VLAN interfaces and addresses all go on the bond. The members keep only their link
+settings (speed, flow control, FEC). On the faceplate, each bond has its own colour: its member
+ports are shaded in it, the bond tile and its tags in the port table use it, and the legend above
+the faceplate names each bond.
+
+Configuring a member port says which bond it's in and has a button to open the bond instead; it
+has no VLAN settings. The bond's own dialog has the same VLAN settings as a port, once the bond is
+in a bridge (select it and use **Move to bridge** if it isn't). Only a change is sent.
+
+Creating a bond from ports that are in a bridge puts the bond in their place: it joins the same
+bridge with the first member's port settings and takes over every VLAN its members were on. Leave
+the VLAN mode at **No change** to keep that, or set access or trunk to change it as the bond is
+created.
+
+The VLANs tab and the server refuse a bond member in a VLAN's port list, naming the bond to use
+instead.
+
 ### Moving ports between bridges
 
 Select one or more ports on the faceplate (shift-click for several) and choose **Move to

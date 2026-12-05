@@ -12,6 +12,7 @@ import L3HwCard from './L3HwCard';
 import SwitchVlanCard from './SwitchVlanCard';
 import { invalidateDevice } from '../../utils/invalidateDevice';
 import VlanInterfacesCard from './VlanInterfacesCard';
+import { bondMembers } from '../../utils/bondColors';
 
 interface PortForm {
   tagged_ports: string;
@@ -51,6 +52,13 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
     queryFn: () => devicesApi.getPorts(deviceId).then((r) => r.data),
   });
   const ports: SwitchPort[] = portsData?.ports ?? [];
+  // A bond member isn't a bridge port: its VLANs go on the bond, and the server
+  // refuses a member here. Said before saving, naming the bond.
+  const bondOf = bondMembers(ports);
+  const memberNote = (f: { tagged_ports: string; untagged_ports: string }): string | null => {
+    const hit = [...splitPorts(f.tagged_ports), ...splitPorts(f.untagged_ports)].find((p) => bondOf.has(p));
+    return hit ? `${hit} is a member of bond ${bondOf.get(hit)}. Use ${bondOf.get(hit)} instead.` : null;
+  };
   // Older switch chips keep VLANs in their own table (#278). There, bridge VLAN
   // filtering moves switching to the CPU, so the nudge to turn it on is wrong.
   const { data: switchVlans } = useQuery({
@@ -362,22 +370,22 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
             </div>
             )}
           </div>
-          {addError && (
+          {(addError || memberNote(addForm)) && (
             <div className="flex items-center gap-2 text-sm text-red-500">
-              <AlertCircle className="w-4 h-4" /> {addError}
+              <AlertCircle className="w-4 h-4" /> {memberNote(addForm) ?? addError}
             </div>
           )}
           <div className="flex gap-2">
             <button
               onClick={submitAdd}
-              disabled={!addForm.vlan_id || !addForm.bridge || addMutation.isPending}
+              disabled={!addForm.vlan_id || !addForm.bridge || addMutation.isPending || !!memberNote(addForm)}
               className="btn-primary flex items-center gap-2 text-sm"
             >
               {addMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
               Add VLAN
             </button>
             <ReviewChangesButton request={() => addRequest(false)} onApply={submitAdd} applyLabel="Add VLAN"
-              deviceName={deviceName} disabled={!addForm.vlan_id || !addForm.bridge || addMutation.isPending} />
+              deviceName={deviceName} disabled={!addForm.vlan_id || !addForm.bridge || addMutation.isPending || !!memberNote(addForm)} />
             <button onClick={() => setShowAdd(false)} className="btn-secondary text-sm">Cancel</button>
           </div>
         </div>
@@ -435,16 +443,16 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
             )}
           </div>
 
-          {editError && (
+          {(editError || memberNote(editForm)) && (
             <div className="flex items-center gap-2 text-sm text-red-500">
-              <AlertCircle className="w-4 h-4" /> {editError}
+              <AlertCircle className="w-4 h-4" /> {memberNote(editForm) ?? editError}
             </div>
           )}
 
           <div className="flex gap-2">
             <button
               onClick={() => updateMutation.mutate(false)}
-              disabled={updateMutation.isPending}
+              disabled={updateMutation.isPending || !!memberNote(editForm)}
               className="btn-primary flex items-center gap-2 text-sm"
             >
               {updateMutation.isPending
@@ -453,7 +461,7 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
               Save Changes
             </button>
             <ReviewChangesButton request={() => updateRequest(false)} onApply={() => updateMutation.mutate(false)}
-              applyLabel="Save changes" deviceName={deviceName} disabled={updateMutation.isPending} />
+              applyLabel="Save changes" deviceName={deviceName} disabled={updateMutation.isPending || !!memberNote(editForm)} />
             <button onClick={() => setEditingVlan(null)} className="btn-secondary text-sm">Cancel</button>
           </div>
         </div>
