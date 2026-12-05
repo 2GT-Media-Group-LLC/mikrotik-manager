@@ -1765,8 +1765,11 @@ async function managerAddressOf(collector: DeviceCollector, device: DeviceRow): 
 async function quickPlanFor(collector: DeviceCollector, device: DeviceRow, family: FirewallFamily, preset: QuickPreset, options: QuickOptions) {
   const live = await collector.getQuickRuleContext(family);
   const managerIp = preset === 'management-access' || preset === 'brute-force' ? await managerAddressOf(collector, device) : null;
-  const plan = planPreset(preset, options, { family, ...live, managerIp });
-  return { live, managerIp, plan };
+  // How the manager reaches the device: IPv6 rules can't cut off a manager on IPv4.
+  const managerFamily = net.isIP(collector.apiRemoteAddress() || device.ip_address) === 6 ? 'ipv6' as const : 'ip' as const;
+  const plan = planPreset(preset, options, { family, ...live, managerIp, managerFamily });
+  // Only an address of this family is added for it, so only that one is named.
+  return { live, managerIp: managerIp && net.isIP(managerIp) === (family === 'ipv6' ? 6 : 4) ? managerIp : null, plan };
 }
 
 // GET /api/devices/:id/firewall/quick?family=&preset=&lan=&lan_kind=&wan=&wan_kind=&fasttrack=&list=&addresses=&services=

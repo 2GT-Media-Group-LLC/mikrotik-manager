@@ -110,7 +110,28 @@ describe('brute-force protection (#405)', () => {
     expect(p.steps.filter((s) => s.params.action === 'jump')).toHaveLength(1);
     expect(planPreset('brute-force', { services: ['api'] }, ctx()).errors.services).toMatch(/api/);
     expect(planPreset('brute-force', { services: ['ftp'] }, ctx()).errors.services).toMatch(/enabled/);
-    expect(planPreset('brute-force', {}, ctx({ family: 'ipv6' })).errors.preset).toMatch(/IPv4/);
+  });
+
+  it('IPv6: the same chain and ban list, with IPv6 never-ban addresses only', () => {
+    // The manager reaches the device over IPv4, so its address isn't for this list.
+    const p = planPreset('brute-force', { addresses: ['2001:db8::5'] }, ctx({ family: 'ipv6', managerFamily: 'ip' }));
+    expect(p.errors).toEqual({});
+    expect(p.steps.filter((st) => st.table === 'address-list').map((st) => st.params.address)).toEqual(['2001:db8::5']);
+    expect(p.steps.some((st) => st.params['address-list'] === 'mtm-banned')).toBe(true);
+    expect(p.notes.join(' ')).toMatch(/over IPv4, so these IPv6 rules can't ban it/);
+    expect(planPreset('brute-force', { addresses: ['192.168.0.9'] }, ctx({ family: 'ipv6', managerFamily: 'ip' })).errors.addresses)
+      .toMatch(/Not an IPv6 address/);
+    // Over IPv6, the manager's own IPv6 address is exempted, as on IPv4.
+    const over6 = planPreset('brute-force', {}, ctx({ family: 'ipv6', managerFamily: 'ipv6', managerIp: '2001:db8::10' }));
+    expect(over6.steps.find((st) => st.table === 'address-list')?.params.address).toBe('2001:db8::10');
+    expect(planPreset('brute-force', {}, ctx({ family: 'ipv6', managerFamily: 'ipv6', managerIp: null })).errors.addresses).toMatch(/Never ban/);
+  });
+
+  it('IPv6 management access, and masquerade still refused', () => {
+    const p = planPreset('management-access', { addresses: ['2001:db8:10::/64'] }, ctx({ family: 'ipv6', managerFamily: 'ip' }));
+    expect(p.errors).toEqual({});
+    expect(p.steps.map((st) => st.params.address ?? st.params.action)).toEqual(['2001:db8:10::/64', 'accept', 'drop']);
+    expect(planPreset('masquerade', { wan: { kind: 'list', name: 'WAN' } }, ctx({ family: 'ipv6' })).errors.preset).toMatch(/IPv4/);
   });
 
   it('skips the stage rules already there, telling them apart by their target list', () => {

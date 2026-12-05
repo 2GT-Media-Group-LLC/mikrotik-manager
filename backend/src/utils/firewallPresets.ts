@@ -55,6 +55,8 @@ export interface QuickContext {
   services: Ros[];
   /** The manager's address as the device sees it, when known. */
   managerIp: string | null;
+  /** How the manager reaches the device, IPv4 ('ip') or IPv6. IPv6 rules can't cut off a manager on IPv4. */
+  managerFamily?: QuickFamily;
   /** RouterOS major version; 6 has no hw-offload on FastTrack. */
   rosMajor?: number;
   /** The device takes hw-offload on a FastTrack rule (some RouterOS 7 builds don't, #369). */
@@ -117,10 +119,11 @@ function refError(ref: IfaceRef | undefined, what: 'WAN' | 'LAN', ctx: QuickCont
   return `Choose the ${what}.`;
 }
 
-const ADDRESS = (s: string) => {
+/** An address or prefix of the family the rules are for. */
+const ADDRESS = (s: string, v6 = false) => {
   const [ip, len] = s.split('/');
-  if (isIP(ip) !== 4) return false;
-  return len === undefined || (/^\d{1,2}$/.test(len) && Number(len) <= 32);
+  if (isIP(ip) !== (v6 ? 6 : 4)) return false;
+  return len === undefined || (/^\d{1,3}$/.test(len) && Number(len) <= (v6 ? 128 : 32));
 };
 const LIST_NAME = /^[A-Za-z0-9._-]{1,63}$/;
 
@@ -293,14 +296,20 @@ export function presetNeeds(preset: QuickPreset, family: QuickFamily): { wan: bo
   return { wan: false, lan: false };
 }
 
-export function planPreset(preset: QuickPreset, o: QuickOptions, ctx: QuickContext): QuickPlan {
+export function planPreset(preset: QuickPreset, o: QuickOptions, given: QuickContext): QuickPlan {
   const errors: Record<string, string> = {};
   const notes: string[] = [];
-  const v6 = ctx.family === 'ipv6';
+  const v6 = given.family === 'ipv6';
   if (!QUICK_PRESETS.includes(preset)) return { steps: [], errors: { preset: 'Choose a preset.' }, notes };
-  if (v6 && (preset === 'management-access' || preset === 'masquerade' || preset === 'brute-force')) {
-    return { steps: [], errors: { preset: preset === 'masquerade' ? 'Masquerade is for IPv4.' : 'This preset is for IPv4 for now.' }, notes };
-  }
+  if (v6 && preset === 'masquerade') return { steps: [], errors: { preset: 'Masquerade is for IPv4.' }, notes };
+  // The manager's own address only belongs on a list of its family. IPv6
+  // rules can't cut off a manager that reaches the device over IPv4, so then
+  // there's nothing of its to keep in.
+  const managerOtherFamily = v6 ? given.managerFamily === 'ip' : given.managerFamily === 'ipv6';
+  const sameFamily = !!given.managerIp && isIP(given.managerIp) === (v6 ? 6 : 4);
+  const ctx: QuickContext = { ...given, managerIp: sameFamily ? given.managerIp : null };
+  const needManager = !managerOtherFamily;
+  const fam = v6 ? 'IPv6' : 'IPv4';
   const needs = presetNeeds(preset, ctx.family);
   if (needs.wan) { const e = refError(o.wan, 'WAN', ctx); if (e) errors.wan = e; }
   if (needs.lan) { const e = refError(o.lan, 'LAN', ctx); if (e) errors.lan = e; }
@@ -308,21 +317,22 @@ export function planPreset(preset: QuickPreset, o: QuickOptions, ctx: QuickConte
   if (preset === 'management-access') {
     const list = o.list || DEFAULT_MGMT_LIST;
     if (!LIST_NAME.test(list)) errors.list = 'Use letters, digits, dots, dashes and underscores for the list name.';
-    const bad = (o.addresses ?? []).filter((a) => !ADDRESS(a));
-    if (bad.length) errors.addresses = `Not an IPv4 address or prefix: ${bad.join(', ')}.`;
+    const bad = (o.addresses ?? []).filter((a) => !ADDRESS(a, v6));
+    if (bad.length) errors.addresses = `Not an ${fam} address or prefix: ${bad.join(', ')}.`;
     const unknown = (o.services ?? []).filter((s) => !MGMT_SERVICES.includes(s));
     if (unknown.length) errors.services = `Not a management service: ${unknown.join(', ')}.`;
     const wanted = o.services && o.services.length ? o.services : DEFAULT_MGMT_SERVICES;
     const enabled = ctx.services.filter((s) => wanted.includes(s.name) && !yes(s.disabled) && s.port);
     if (!enabled.length && !errors.services) errors.services = 'None of the chosen services is enabled on this device.';
-    if (!ctx.managerIp && !(o.addresses ?? []).length && !errors.addresses) {
+    if (needManager && !ctx.managerIp && !(o.addresses ?? []).length && !errors.addresses) {
       errors.addresses = 'The manager couldn\'t see its own address on this device. Add the addresses that manage it, including the manager\'s.';
     }
-    if (!ctx.managerIp) notes.push('The manager couldn\'t see its own address as this device sees it, so it isn\'t added for you. Make sure it\'s in the list.');
+    if (needManager && !ctx.managerIp) notes.push('The manager couldn\'t see its own address as this device sees it, so it isn\'t added for you. Make sure it\'s in the list.');
+    if (!needManager) notes.push(`MikroTik Manager reaches this device over ${v6 ? 'IPv4' : 'IPv6'}, so these ${fam} rules can't cut it off.`);
   }
   if (preset === 'brute-force') {
-    const bad = (o.addresses ?? []).filter((a) => !ADDRESS(a));
-    if (bad.length) errors.addresses = `Not an IPv4 address or prefix: ${bad.join(', ')}.`;
+    const bad = (o.addresses ?? []).filter((a) => !ADDRESS(a, v6));
+    if (bad.length) errors.addresses = `Not an ${fam} address or prefix: ${bad.join(', ')}.`;
     const unknown = (o.services ?? []).filter((s) => !(BF_TARGETS as readonly string[]).includes(s));
     if (unknown.length) errors.services = `Can't protect: ${unknown.join(', ')}.`;
     const targets = (o.services && o.services.length ? o.services : bfDefaults(ctx)) as BfTarget[];
@@ -332,10 +342,12 @@ export function planPreset(preset: QuickPreset, o: QuickOptions, ctx: QuickConte
     if (o.banTime && !BAN_TIMES.includes(o.banTime)) errors.banTime = 'Choose 1h, 1d or 1w.';
     // A ban drops everything from the address, the API included, and the
     // manager opens SSH sessions too: never plan this without exempting it.
-    if (!ctx.managerIp && !(o.addresses ?? []).length && !errors.addresses) {
+    if (needManager && !ctx.managerIp && !(o.addresses ?? []).length && !errors.addresses) {
       errors.addresses = 'The manager couldn\'t see its own address on this device. Add it under Never ban, so the manager is never banned.';
     }
-    if (!ctx.managerIp) notes.push('The manager couldn\'t see its own address as this device sees it, so it isn\'t exempted for you. Make sure it\'s under Never ban.');
+    if (needManager && !ctx.managerIp) notes.push('The manager couldn\'t see its own address as this device sees it, so it isn\'t exempted for you. Make sure it\'s under Never ban.');
+    if (!needManager) notes.push(`MikroTik Manager reaches this device over ${v6 ? 'IPv4' : 'IPv6'}, so these ${fam} rules can't ban it.`);
+    if (v6) notes.push('Failed logins from IPv6 addresses are banned on this IPv6 list too, when Security → Ban after failed logins is on.');
     if (targets.includes('sstp')) notes.push('SSTP shares TCP 443 with WebFig HTTPS and the reverse proxy, so busy web clients could be counted too.');
     notes.push('RouterOS can\'t see failed logins, so this counts new connections: four from one address within a few minutes bans it. Banned addresses show on the Firewall tab, where you can unban them.');
   }

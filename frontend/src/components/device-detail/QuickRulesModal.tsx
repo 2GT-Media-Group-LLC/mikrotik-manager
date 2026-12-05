@@ -16,13 +16,13 @@ import { apiErrorMessage } from '../../utils/apiError';
 const PRESETS: { id: QuickPreset; title: string; text: string; v6: boolean }[] = [
   { id: 'input-basics', title: 'Input basics', v6: true,
     text: 'Protect the router itself: accept established and related, drop invalid, accept ping, drop everything else not from the LAN.' },
-  { id: 'management-access', title: 'Management access', v6: false,
+  { id: 'management-access', title: 'Management access', v6: true,
     text: 'Allow WinBox, SSH, the API and WebFig only from addresses you choose (the manager\'s own is added for you).' },
   { id: 'forward-basics', title: 'Forward basics', v6: true,
     text: 'Protect what\'s behind the router: accept established and related, drop invalid, drop new connections from the WAN that aren\'t port forwards. FastTrack optional.' },
   { id: 'masquerade', title: 'Masquerade', v6: false,
     text: 'NAT the LAN out of the WAN interface, for a WAN address that changes.' },
-  { id: 'brute-force', title: 'Brute-force protection', v6: false,
+  { id: 'brute-force', title: 'Brute-force protection', v6: true,
     text: 'Ban an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. The manager is never banned.' },
 ];
 
@@ -192,7 +192,7 @@ export default function QuickRulesModal({ deviceId, deviceName, family, initial,
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Also allow (addresses or prefixes)</label>
-                  <input className="input w-full font-mono" value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder="192.168.88.0/24, 10.0.0.5" />
+                  <input className="input w-full font-mono" value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder={v6 ? '2001:db8:10::/64, 2001:db8::5' : '192.168.88.0/24, 10.0.0.5'} />
                   {errors.addresses && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{errors.addresses}</p>}
                   {plan?.manager_ip && <p className="mt-0.5 text-xs text-gray-500">MikroTik Manager ({plan.manager_ip}) is added for you.</p>}
                 </div>
@@ -247,7 +247,7 @@ export default function QuickRulesModal({ deviceId, deviceName, family, initial,
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Never ban (addresses or prefixes)</label>
-                  <input className="input w-full font-mono" value={neverBan} onChange={(e) => setNeverBan(e.target.value)} placeholder="192.168.88.0/24, 10.0.0.5" />
+                  <input className="input w-full font-mono" value={neverBan} onChange={(e) => setNeverBan(e.target.value)} placeholder={v6 ? '2001:db8:10::/64, 2001:db8::5' : '192.168.88.0/24, 10.0.0.5'} />
                   {errors.addresses && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{errors.addresses}</p>}
                   {plan?.manager_ip && <p className="mt-0.5 text-xs text-gray-500">MikroTik Manager ({plan.manager_ip}) is never banned.</p>}
                 </div>
