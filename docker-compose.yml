@@ -124,8 +124,7 @@ services:
       retries: 5
       start_period: 30s
 
-  # Extra poll workers for a large fleet, off unless asked for (docs/scaling.md):
-  #   docker compose --profile workers up -d --scale poller=3
+  # Extra poll workers, off by default: docker compose --profile workers up -d --scale poller=3 (docs/scaling.md)
   poller:
     build:
       context: ./backend
@@ -178,8 +177,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
     logging: *default-logging
-    # No service sets no-new-privileges: with AppArmor (Ubuntu) the containers
-    # then fail to start.
+    # No no-new-privileges anywhere: with AppArmor (Ubuntu) the containers fail to start.
     networks:
       - data-network
     healthcheck:
@@ -191,10 +189,7 @@ services:
 
   redis:
     image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
-    # A memory ceiling with eviction off: BullMQ's locks carry expiries and must
-    # never be evicted (docs/scaling.md). Before starting, a damaged append-only
-    # file is repaired (a copy of the damaged one is kept); Redis holds only the
-    # job queue, which refills itself.
+    # Memory ceiling with eviction off (docs/scaling.md); a damaged append-only file is repaired before start.
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-512mb}
@@ -270,8 +265,7 @@ networks:
   data-network:
     driver: bridge
     internal: true
-  # IPv6 to devices, only with ENABLE_IPV6=true (docs/devices.md). Only the
-  # backend joins it; app-network is left alone.
+  # IPv6 to devices, only with ENABLE_IPV6=true (docs/devices.md); only the backend joins it.
   device-ipv6:
     driver: bridge
     enable_ipv6: ${ENABLE_IPV6:-false}

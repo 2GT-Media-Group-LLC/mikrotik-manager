@@ -16,7 +16,7 @@
  * survive — the reasoning about Redis eviction is worth more than the two lines
  * of config it explains.
  *
- * Run `npm run compose:generate`. CI regenerates and fails if the result differs
+ * Run `node scripts/generate-ghcr-compose.mjs`. CI regenerates and fails if the result differs
  * from what is committed, so the two cannot diverge again.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -44,16 +44,8 @@ const IMAGE_SWAPS = [
 ];
 
 const BANNER = `
-# ─────────────────────────────────────────────────────────────────────────────
-# GENERATED FILE — DO NOT EDIT.
-#
-# Produced from docker-compose.yml by scripts/generate-ghcr-compose.mjs.
-# Edit that file and run \`npm run compose:generate\`; CI fails if this one is
-# out of date.
-#
-# Pre-built image deployment — no source code or build toolchain required.
-# For development or building from source, use docker-compose.yml instead.
-# ─────────────────────────────────────────────────────────────────────────────
+# Generated from docker-compose.yml by scripts/generate-ghcr-compose.mjs (don't edit; run it again).
+# Pre-built images; use docker-compose.yml to build from source.
 `;
 
 function generate(source) {
@@ -85,7 +77,7 @@ if (check) {
   if (current !== generated) {
     console.error(
       'docker-compose.ghcr.yml is out of date.\n' +
-      'Run `npm run compose:generate` and commit the result.\n\n' +
+      'Run `node scripts/generate-ghcr-compose.mjs` and commit the result.\n\n' +
       'This guard exists because the published deployment silently lost the NetFlow\n' +
       'port, the poller tunables and the Redis memory ceiling when they were added\n' +
       'to docker-compose.yml alone (#121).'
