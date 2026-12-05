@@ -3626,12 +3626,12 @@ export interface BridgeView {
   addresses: string[];
 }
 
-/** A BGP peer or OSPF neighbour, as the slow polls last found it (#279). */
+/** A BGP peer, OSPF neighbour or IS-IS adjacency, as the slow polls last found it (#279, #564). */
 export interface RoutingPeerRow {
   device_id: number;
   device_name: string;
   device_status: string;
-  protocol: 'bgp' | 'ospf';
+  protocol: 'bgp' | 'ospf' | 'isis';
   peer_key: string;
   name: string | null;
   remote_address: string | null;
@@ -3648,9 +3648,30 @@ export interface RoutingPeerRow {
   last_change_at: string;
   last_seen_at: string;
   updated_at: string;
+  /** IS-IS: the neighbour's MAC on the link, and the managed device it belongs to. */
+  remote_mac?: string | null;
+  neighbor_device_id?: number | null;
+  neighbor_device_name?: string | null;
+}
+
+/** One LSP in an IS-IS link-state database (#564), parsed by the server. */
+export interface IsisReach { target: string; metric: number | null }
+export interface IsisLsp {
+  instance: string | null; level: string | null; lspId: string; systemId: string;
+  pseudonode: boolean; fragment: number; sequence: string | null; age: number | null; checksum: string | null;
+  protocols: string[]; neighbors: IsisReach[]; ipv4: IsisReach[]; ipv6: IsisReach[];
+}
+export interface IsisData {
+  /** False on RouterOS before 7.13, which has no IS-IS. */
+  supported: boolean;
+  instances: Record<string, string>[];
+  interfaces: Record<string, string>[];
+  neighbors: Record<string, string>[];
+  lsps: IsisLsp[];
 }
 
 export const routingApi = {
+  isis: (deviceId: number) => api.get<IsisData>(`/devices/${deviceId}/routing/isis`),
   peers: (deviceId?: number) => api.get<RoutingPeerRow[]>('/routing/peers', { params: deviceId ? { deviceId } : undefined }),
 };
 

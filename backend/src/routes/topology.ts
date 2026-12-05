@@ -178,21 +178,33 @@ async function siblingLinksIn(links: LinkRow[]): Promise<Set<number>> {
   return siblingLinkIds(candidates, sightings);
 }
 
-/** OSPF adjacencies in scope, which cross tunnels discovery can't (#373). */
+/** OSPF and IS-IS adjacencies in scope, which cross tunnels discovery can't (#373, #564). */
 async function ospfPeersIn(siteId: SiteScope): Promise<OspfPeerRow[]> {
   const fromFilter = siteScopeByDevice(siteId, 'tl.from_device_id');
   return query<OspfPeerRow>(
-    `SELECT r.device_id, r.remote_id, r.remote_address, r.local_interface, i.type AS local_interface_type, r.state, r.up
+    `SELECT r.device_id, r.protocol, r.remote_id, r.remote_address, r.remote_mac, r.local_interface,
+            i.type AS local_interface_type, r.state, r.up
        FROM routing_peers r
        LEFT JOIN interfaces i ON i.device_id = r.device_id AND i.name = r.local_interface
-      WHERE r.protocol = 'ospf' ${fromFilter ? `AND ${siteScopeByDevice(siteId, 'r.device_id')}` : ''}`
+      WHERE r.protocol IN ('ospf', 'isis') ${fromFilter ? `AND ${siteScopeByDevice(siteId, 'r.device_id')}` : ''}`
   ).catch(() => [] as OspfPeerRow[]);
+}
+
+/** Interface MAC → device, for IS-IS neighbours, which are named by MAC (#564). A MAC two devices share names neither. */
+async function macIndex(peers: OspfPeerRow[]): Promise<Map<string, number>> {
+  const macs = [...new Set(peers.map((p) => p.remote_mac?.toUpperCase()).filter((m): m is string => !!m))];
+  if (macs.length === 0) return new Map();
+  const rows = await query<{ mac: string; device_ids: number[] }>(
+    `SELECT UPPER(mac_address) AS mac, ARRAY_AGG(DISTINCT device_id) AS device_ids
+       FROM interfaces WHERE UPPER(mac_address) = ANY($1::text[]) GROUP BY UPPER(mac_address)`, [macs]).catch(() => []);
+  return new Map(rows.filter((r) => r.device_ids.length === 1).map((r) => [r.mac, r.device_ids[0]]));
 }
 
 /** The neighbours (ext- ids) on the map of these sites. */
 async function neighboursIn(siteId: SiteScope): Promise<Set<string>> {
   const { devices, graph } = await mapGraph(siteId);
-  const ospf = ospfTopologyLinks(await ospfPeersIn(siteId), devices, graph.links, graph.externalNodes);
+  const peers = await ospfPeersIn(siteId);
+  const ospf = ospfTopologyLinks(peers, devices, graph.links, graph.externalNodes, await macIndex(peers));
   return new Set([...graph.externalNodes, ...ospf.externalNodes].map((n) => n.id));
 }
 
@@ -263,9 +275,9 @@ router.get('/', async (req, res) => {
     });
   }
 
-  // Links from OSPF adjacencies, which cross tunnels discovery can't (#373).
+  // Links from OSPF and IS-IS adjacencies, which cross tunnels discovery can't (#373, #564).
   const ospfPeers = await ospfPeersIn(siteId);
-  const ospf = ospfTopologyLinks(ospfPeers, devices, [...graph.links, ...stpLinks], graph.externalNodes);
+  const ospf = ospfTopologyLinks(ospfPeers, devices, [...graph.links, ...stpLinks], graph.externalNodes, await macIndex(ospfPeers));
 
   // Each device's way up, for the tiered layout (#367): the gateway on top.
   // Best-effort; without it the map falls back to the spanning-tree tree.

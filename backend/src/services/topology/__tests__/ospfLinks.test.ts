@@ -52,3 +52,38 @@ describe('ospfTopologyLinks (#373)', () => {
     expect(links[0].external_id).toBe('ext-ospf10001');
   });
 });
+
+describe('IS-IS adjacencies on the map (#564)', () => {
+  const isis = (over: Partial<OspfPeerRow>): OspfPeerRow => peer({
+    protocol: 'isis', remote_id: '0010.0000.0002', remote_address: null, remote_mac: '52:54:00:BB:00:03',
+    local_interface: 'ether3', local_interface_type: 'ether', state: 'up', ...over,
+  });
+  const byMac = new Map([['52:54:00:BB:00:03', 2], ['52:54:00:AA:00:03', 1]]);
+
+  it('finds the managed neighbour by its MAC and joins the two once, across both levels', () => {
+    const { links, externalNodes } = ospfTopologyLinks([
+      isis({}),
+      isis({ remote_mac: '52:54:00:bb:00:03' }), // the other level, same link
+      isis({ device_id: 2, remote_id: '0010.0000.0001', remote_mac: '52:54:00:AA:00:03' }),
+    ], devices, [], [], byMac);
+    expect(externalNodes).toEqual([]);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ from_device_id: 1, to_device_id: 2, from_interface: 'ether3', to_interface: 'ether3', link_type: 'isis', neighbor_platform: 'IS-IS' });
+  });
+
+  it('draws an unmanaged IS-IS router as one node named by system ID', () => {
+    const { links, externalNodes } = ospfTopologyLinks([isis({ remote_mac: '04:F4:1C:04:BA:D8' }), isis({ remote_mac: '04:F4:1C:04:BA:D8' })], devices, [], []);
+    expect(externalNodes).toEqual([expect.objectContaining({ id: 'ext-isis001000000002', name: '0010.0000.0002', platform: 'IS-IS router', mac: '04:F4:1C:04:BA:D8' })]);
+    expect(links).toHaveLength(1);
+  });
+
+  it('adds nothing where discovery already sees that MAC on the port', () => {
+    const seen = { from_device_id: 1, from_interface: 'ether3', neighbor_mac: '04:f4:1c:04:ba:d8' } as LinkRow;
+    expect(ospfTopologyLinks([isis({ remote_mac: '04:F4:1C:04:BA:D8' })], devices, [seen], []).links).toEqual([]);
+  });
+
+  it("draws one link when OSPF and IS-IS both run between the pair, and doesn't call that a shared segment", () => {
+    const { links } = ospfTopologyLinks([isis({}), peer({ local_interface: 'ether3' })], devices, [], [], byMac);
+    expect(links.map((l) => [l.link_type, l.from_device_id, l.to_device_id])).toEqual([['isis', 1, 2]]);
+  });
+});

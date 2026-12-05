@@ -1,5 +1,5 @@
 /**
- * Routing peer down (#279): a BGP session or OSPF neighbour that has been up
+ * Routing peer down (#279): a BGP session, OSPF neighbour or IS-IS adjacency that has been up
  * and has now been down for the rule's threshold, in minutes. A peer that has
  * never come up (a standby, or one still being set up) is left out, as are
  * disabled BGP connections, so a quiet one doesn't alert forever.
@@ -12,7 +12,7 @@ export const DEFAULT_DOWN_MINUTES = 2;
 export interface DownPeerRow {
   device_id: number;
   device_name: string;
-  protocol: 'bgp' | 'ospf';
+  protocol: 'bgp' | 'ospf' | 'isis';
   peer_key: string;
   name: string | null;
   remote_address: string | null;
@@ -27,6 +27,7 @@ export function peerDescription(p: Pick<DownPeerRow, 'protocol' | 'name' | 'remo
     const remote = [p.remote_address, p.remote_as ? `AS ${p.remote_as}` : null].filter(Boolean).join(', ');
     return `BGP peer "${p.name ?? p.remote_address ?? 'unnamed'}"${remote ? ` (${remote})` : ''}`;
   }
+  if (p.protocol === 'isis') return `IS-IS neighbour ${p.name ?? 'unknown'}${p.instance ? ` in ${p.instance}` : ''}`;
   return `OSPF neighbour ${p.name ?? p.remote_address ?? 'unknown'}${p.instance ? ` in ${p.instance}` : ''}`;
 }
 

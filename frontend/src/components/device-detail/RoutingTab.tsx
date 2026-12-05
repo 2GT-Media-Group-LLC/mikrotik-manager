@@ -8,6 +8,7 @@ import clsx from 'clsx';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import RoutingRulesSubTab from './RoutingRulesSubTab';
 import VrfSubTab from './VrfSubTab';
+import IsisSubTab from './IsisSubTab';
 import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
 import { routeInputProblem } from '../../utils/ipPrefix';
@@ -31,7 +32,7 @@ const dApi = devicesApi as typeof devicesApi & {
   removeFilterRule: (id: number, itemId: string) => Promise<unknown>;
 };
 
-const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'VRFs', 'OSPF', 'BGP', 'Route Filters', 'Tables'] as const;
+const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'VRFs', 'OSPF', 'IS-IS', 'BGP', 'Route Filters', 'Tables'] as const;
 type SubTab = (typeof SUB_TABS)[number];
 
 // ─── Reusable helpers ─────────────────────────────────────────────────────────
@@ -917,6 +918,7 @@ export default function RoutingTab({ deviceId, deviceName }: { deviceId: number;
       {activeSubTab === 'Rules'         && <RoutingRulesSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'VRFs'          && <VrfSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'OSPF'          && <OspfSubTab deviceId={deviceId} />}
+      {activeSubTab === 'IS-IS'         && <IsisSubTab deviceId={deviceId} />}
       {activeSubTab === 'BGP'           && <BgpSubTab deviceId={deviceId} />}
       {activeSubTab === 'Route Filters' && <RouteFilterEditor deviceId={deviceId} deviceName={deviceName} fallback={<RouteFiltersSubTab deviceId={deviceId} />} />}
       {activeSubTab === 'Tables'        && <TablesSubTab deviceId={deviceId} />}

@@ -390,9 +390,9 @@ export interface TopologyLink {
   from_interface_type?: string | null;
   /** The bond the reporting port is in, from the device's own bonds (#367). */
   from_interface_bond?: string | null;
-  /** The unmanaged node at the far end, when the link names it (OSPF, #373). */
+  /** The unmanaged node at the far end, when the link names it (OSPF #373, IS-IS #564). */
   external_id?: string | null;
-  /** OSPF adjacency state (#373). */
+  /** OSPF or IS-IS adjacency state (#373, #564). */
   link_state?: 'up' | 'down' | null;
   discovered_at: string;
 }

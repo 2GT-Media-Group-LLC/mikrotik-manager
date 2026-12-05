@@ -73,7 +73,7 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
   if (e.kind === 'client') {
     return { id: e.id, source: e.source, target: e.target, type: 'topo', data: { ...data, label: undefined }, style: { stroke: '#7dd3fc', strokeWidth: 1 } };
   }
-  // A lost OSPF adjacency (#373) is drawn like a blocked cable.
+  // A lost OSPF or IS-IS adjacency (#373, #564) is drawn like a blocked cable.
   const look = e.down ? { stroke: '#ef4444', strokeDasharray: '6,3' }
     : e.role === 'root' ? { stroke: '#3b82f6' }
     : e.role === 'designated' ? { stroke: '#22c55e' }
@@ -89,7 +89,7 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
     data: {
       ...data,
       label: shown ? `${shown}${blocked}` : (blocked ? blocked.trim().slice(1, -1) : undefined),
-      fullLabel: e.label ? `${e.label}${blocked}${e.ospf ? ' (OSPF)' : ''}` : undefined,
+      fullLabel: e.label ? `${e.label}${blocked}${e.ospf ? ` (${e.ospf})` : ''}` : undefined,
     },
     className: 'topology-edge',
     style: { strokeWidth: 2, ...look, ...tunnel, ...custom },

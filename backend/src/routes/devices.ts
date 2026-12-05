@@ -3646,6 +3646,17 @@ router.get('/:id/routing/ospf', async (req, res) => {
   } finally { collector.disconnect(); }
 });
 
+// IS-IS (#564), read-only: instances, interfaces, adjacencies and LSPs.
+router.get('/:id/routing/isis', async (req, res) => {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [req.params.id]);
+  if (!deviceRow) return res.status(404).json({ error: 'Device not found' });
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    return res.json(await collector.getIsisData());
+  } finally { collector.disconnect(); }
+});
+
 // OSPF, BGP, routing tables and filters run under Change Guard. None of it is
 // simulated, but deleting the instance that carries the route back to the
 // manager is undone automatically instead of stranding the device (P2-8).

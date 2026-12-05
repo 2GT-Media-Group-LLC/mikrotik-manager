@@ -2,6 +2,7 @@ import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
 import type { BgpConnectionInput } from '../../utils/bgpConnection';
 import { routingPeersFrom } from '../../utils/routingPeers';
+import { isisLspsFrom, type IsisLsp } from '../../utils/isisLsp';
 import { tunnelsFrom } from '../../utils/tunnels';
 import { rulesFrom, serviceFrom } from '../../utils/reverseProxy';
 import { unifiedDiff, capText, normalizeExport } from '../../utils/configDiff';
@@ -802,71 +803,78 @@ export class DeviceCollector {
   }
 
   /**
-   * BGP peers and OSPF neighbours (#279). Two cheap reads on a device without
-   * either; the sessions and neighbours only where something is configured. A
-   * failed read keeps what was stored, as for WireGuard.
+   * BGP peers, OSPF neighbours and IS-IS adjacencies (#279, #564). Three cheap
+   * reads on a device without any; the sessions and neighbours only where
+   * something is configured. A failed read keeps what was stored, as for WireGuard.
    */
   async collectRoutingPeers(): Promise<void> {
     const none = () => [] as Record<string, string>[];
+    const absent = (e: unknown) => (e instanceof RouterOSTrapError ? none() : Promise.reject(e));
     let bgpConnections: Record<string, string>[];
     let ospfInstances: Record<string, string>[];
+    let isisInstances: Record<string, string>[];
     try {
-      [bgpConnections, ospfInstances] = await Promise.all([
+      [bgpConnections, ospfInstances, isisInstances] = await Promise.all([
         // RouterOS 7: connection; 6: peer. A device without either answers with a trap.
         this.client.execute('/routing/bgp/connection/print', { detail: '' })
           .catch((e) => (e instanceof RouterOSTrapError
-            ? this.client.execute('/routing/bgp/peer/print', { detail: '' }).catch((e2) => (e2 instanceof RouterOSTrapError ? none() : Promise.reject(e2)))
+            ? this.client.execute('/routing/bgp/peer/print', { detail: '' }).catch(absent)
             : Promise.reject(e))),
-        this.client.execute('/routing/ospf/instance/print').catch((e) => (e instanceof RouterOSTrapError ? none() : Promise.reject(e))),
+        this.client.execute('/routing/ospf/instance/print').catch(absent),
+        // IS-IS is RouterOS 7.13 and later; older versions have no such menu.
+        this.client.execute('/routing/isis/instance/print').catch(absent),
       ]);
     } catch {
       return;
     }
-    if (bgpConnections.length === 0 && ospfInstances.length === 0) {
+    if (bgpConnections.length === 0 && ospfInstances.length === 0 && isisInstances.length === 0) {
       await query(`DELETE FROM routing_peers WHERE device_id = $1`, [this.device.id]).catch(() => {});
       return;
     }
     try {
-      const [bgpSessions, ospfNeighbors] = await Promise.all([
+      const [bgpSessions, ospfNeighbors, isisNeighbors] = await Promise.all([
         bgpConnections.length ? this.client.execute('/routing/bgp/session/print', { detail: '' }).catch(none) : none(),
         ospfInstances.length ? this.client.execute('/routing/ospf/neighbor/print', { detail: '' }) : none(),
+        isisInstances.length ? this.client.execute('/routing/isis/neighbor/print', { detail: '' }) : none(),
       ]);
-      const peers = routingPeersFrom({ bgpConnections, bgpSessions, ospfNeighbors });
+      const peers = routingPeersFrom({ bgpConnections, bgpSessions, ospfNeighbors, isisNeighbors });
       for (const p of peers) {
         await query(
           `INSERT INTO routing_peers (device_id, protocol, peer_key, name, remote_address, remote_as, remote_id, instance,
-                                      detail, state, up, disabled, uptime, prefix_count, local_interface, last_up_at, last_change_at, last_seen_at, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, CASE WHEN $11 THEN NOW() END, NOW(), NOW(), NOW())
+                                      detail, state, up, disabled, uptime, prefix_count, local_interface, remote_mac, last_up_at, last_change_at, last_seen_at, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, CASE WHEN $11 THEN NOW() END, NOW(), NOW(), NOW())
            ON CONFLICT (device_id, protocol, peer_key) DO UPDATE SET
              name = EXCLUDED.name, remote_address = EXCLUDED.remote_address, remote_as = EXCLUDED.remote_as,
              remote_id = EXCLUDED.remote_id, instance = EXCLUDED.instance, detail = EXCLUDED.detail,
              state = EXCLUDED.state, disabled = EXCLUDED.disabled, uptime = EXCLUDED.uptime,
-             prefix_count = EXCLUDED.prefix_count, local_interface = EXCLUDED.local_interface,
+             prefix_count = EXCLUDED.prefix_count, local_interface = EXCLUDED.local_interface, remote_mac = EXCLUDED.remote_mac,
              last_change_at = CASE WHEN routing_peers.up <> EXCLUDED.up THEN NOW() ELSE routing_peers.last_change_at END,
              last_up_at = CASE WHEN EXCLUDED.up THEN NOW() ELSE routing_peers.last_up_at END,
              up = EXCLUDED.up, last_seen_at = NOW(), updated_at = NOW()`,
           [this.device.id, p.protocol, fit(p.key, 160), fit(p.name, 128), fit(p.remoteAddress, 64), fit(p.remoteAs, 16),
            fit(p.remoteId, 64), fit(p.instance, 64), fit(p.detail, 160), fit(p.state, 32), p.up, p.disabled,
-           fit(p.uptime, 32), p.prefixCount, fit(p.localInterface ?? null, 64)]
+           fit(p.uptime, 32), p.prefixCount, fit(p.localInterface ?? null, 64), p.remoteMac ?? null]
         );
       }
       const bgpKeys = peers.filter((p) => p.protocol === 'bgp').map((p) => fit(p.key, 160));
-      const ospfKeys = peers.filter((p) => p.protocol === 'ospf').map((p) => fit(p.key, 160));
       // A BGP connection that's gone was removed on purpose.
       await query(`DELETE FROM routing_peers WHERE device_id = $1 AND protocol = 'bgp' AND NOT (peer_key = ANY($2::text[]))`, [this.device.id, bgpKeys]);
-      if (ospfInstances.length === 0) {
-        await query(`DELETE FROM routing_peers WHERE device_id = $1 AND protocol = 'ospf'`, [this.device.id]);
-      } else {
-        // An OSPF neighbour that vanished has gone down: keep it, marked down,
-        // for a week, then forget it (a neighbour removed for good).
+      for (const [protocol, instances] of [['ospf', ospfInstances], ['isis', isisInstances]] as const) {
+        const keys = peers.filter((p) => p.protocol === protocol).map((p) => fit(p.key, 160));
+        if (instances.length === 0) {
+          await query(`DELETE FROM routing_peers WHERE device_id = $1 AND protocol = $2`, [this.device.id, protocol]);
+          continue;
+        }
+        // A neighbour that vanished has gone down: keep it, marked down, for a
+        // week, then forget it (a neighbour removed for good).
         await query(
           `UPDATE routing_peers SET up = FALSE, state = 'down', uptime = NULL,
                   last_change_at = CASE WHEN up THEN NOW() ELSE last_change_at END, updated_at = NOW()
-            WHERE device_id = $1 AND protocol = 'ospf' AND NOT (peer_key = ANY($2::text[]))`,
-          [this.device.id, ospfKeys]);
+            WHERE device_id = $1 AND protocol = $2 AND NOT (peer_key = ANY($3::text[]))`,
+          [this.device.id, protocol, keys]);
         await query(
-          `DELETE FROM routing_peers WHERE device_id = $1 AND protocol = 'ospf' AND last_seen_at < NOW() - INTERVAL '7 days'`,
-          [this.device.id]);
+          `DELETE FROM routing_peers WHERE device_id = $1 AND protocol = $2 AND last_seen_at < NOW() - INTERVAL '7 days'`,
+          [this.device.id, protocol]);
       }
     } catch (err) {
       console.error(`[${this.device.name}] Failed to store routing peers:`, (err as Error).message);
@@ -7313,6 +7321,24 @@ export class DeviceCollector {
       this.client.execute('/routing/ospf/neighbor/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
     ]);
     return { instances, areas, interfaceTemplates, neighbors };
+  }
+
+  /** IS-IS on one device (#564): instances, interfaces, adjacencies and the link-state database. */
+  async getIsisData(): Promise<{
+    instances: Record<string, string>[]; interfaces: Record<string, string>[];
+    neighbors: Record<string, string>[]; lsps: IsisLsp[]; supported: boolean;
+  }> {
+    const absent = (e: unknown) => (e instanceof RouterOSTrapError ? null : Promise.reject(e));
+    const instances = await this.client.execute('/routing/isis/instance/print', { detail: '' }).catch(absent);
+    // RouterOS before 7.13 has no IS-IS menu at all.
+    if (instances === null) return { instances: [], interfaces: [], neighbors: [], lsps: [], supported: false };
+    if (instances.length === 0) return { instances, interfaces: [], neighbors: [], lsps: [], supported: true };
+    const [interfaces, neighbors, lsps] = await Promise.all([
+      this.client.execute('/routing/isis/interface/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
+      this.client.execute('/routing/isis/neighbor/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
+      this.client.execute('/routing/isis/lsp/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
+    ]);
+    return { instances, interfaces, neighbors, lsps: isisLspsFrom(lsps), supported: true };
   }
 
   async addOspfInstance(params: Record<string, string>): Promise<void> {

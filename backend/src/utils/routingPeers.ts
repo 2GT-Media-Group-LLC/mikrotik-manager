@@ -1,19 +1,20 @@
 /**
- * BGP peers and OSPF neighbours across the fleet (#279): what one device's
+ * BGP peers, OSPF neighbours and IS-IS adjacencies across the fleet (#279, #564): what one device's
  * RouterOS output says about each, in one shape. Pure, so the real output
  * captured from a lab pair is the test fixture.
  *
  * BGP: one row per configured connection (RouterOS 7) or peer (6), up when a
  * session for it is established. OSPF: neighbours exist only while RouterOS
  * hears them, so one that drops simply vanishes; the store keeps the last row
- * and marks it down (see DeviceCollector.collectRoutingPeers).
+ * and marks it down (see DeviceCollector.collectRoutingPeers). IS-IS is the
+ * same: one row per adjacency, per level, while RouterOS lists it.
  */
 type Row = Record<string, string>;
 const isTrue = (v: string | undefined) => v === 'true' || v === 'yes';
 
 export interface RoutingPeer {
-  protocol: 'bgp' | 'ospf';
-  /** Stable per device: the connection name, or instance + neighbour router id. */
+  protocol: 'bgp' | 'ospf' | 'isis';
+  /** Stable per device: the connection name, or instance + neighbour router id (IS-IS: system ID, level, interface). */
   key: string;
   name: string;
   remoteAddress: string | null;
@@ -22,8 +23,10 @@ export interface RoutingPeer {
   instance: string | null;
   /** OSPF area and interface; for BGP, the local role (ibgp, ebgp…). */
   detail: string | null;
-  /** OSPF: the device's own interface the neighbour is on, for topology links (#373). */
+  /** OSPF and IS-IS: the device's own interface the neighbour is on, for topology links (#373). */
   localInterface?: string | null;
+  /** IS-IS: the neighbour's MAC on that link (RouterOS's `snpa`), which names a managed device on the map. */
+  remoteMac?: string | null;
   state: string;
   up: boolean;
   disabled: boolean;
@@ -38,7 +41,7 @@ const num = (v: string | undefined): number | null => {
 };
 
 export function routingPeersFrom(input: {
-  bgpConnections: Row[]; bgpSessions: Row[]; ospfNeighbors: Row[];
+  bgpConnections: Row[]; bgpSessions: Row[]; ospfNeighbors: Row[]; isisNeighbors?: Row[];
 }): RoutingPeer[] {
   const out: RoutingPeer[] = [];
 
@@ -91,6 +94,24 @@ export function routingPeersFrom(input: {
       // Full is a complete adjacency; 2-Way is normal between two non-DR routers on a LAN.
       state, up: /^full$/i.test(state) || /^2-?way$/i.test(state), disabled: false,
       uptime: n['adjacency'] || null, prefixCount: null,
+    });
+  }
+
+  // IS-IS (RouterOS 7.13+): instance, interface, level-type, snpa (the
+  // neighbour's MAC), srcid (its system ID) and state. No address and no uptime.
+  for (const n of input.isisNeighbors ?? []) {
+    const sysId = n['srcid'] || n['system-id'];
+    if (!sysId) continue;
+    const instance = n['instance'] || null;
+    const level = n['level-type'] || n['level'] || null;
+    const state = n['state'] || 'unknown';
+    const mac = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(n['snpa'] ?? '') ? n['snpa'].toUpperCase() : null;
+    out.push({
+      protocol: 'isis', key: [instance ?? '', sysId, level ?? '', n['interface'] ?? ''].join('|'),
+      name: n['hostname'] || sysId, remoteAddress: null, remoteAs: null, remoteId: sysId, instance,
+      detail: [level?.toUpperCase(), n['interface']].filter(Boolean).join(' · ') || null,
+      localInterface: n['interface'] || null, remoteMac: mac,
+      state, up: /^up$/i.test(state), disabled: false, uptime: null, prefixCount: null,
     });
   }
   return out;

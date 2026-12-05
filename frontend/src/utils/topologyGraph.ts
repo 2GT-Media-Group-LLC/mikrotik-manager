@@ -103,10 +103,10 @@ export interface GraphEdge {
    * label order. LLDP names the far end's bond; this gives the near end's (#367).
    */
   bonds?: [string | undefined, string | undefined];
-  /** From OSPF (#373), and the adjacency is down. */
+  /** From OSPF or IS-IS (#373, #564), and the adjacency is down. */
   down?: boolean;
-  /** Found by OSPF rather than neighbour discovery (#373). */
-  ospf?: boolean;
+  /** Found by a routing protocol rather than neighbour discovery: 'OSPF' (#373) or 'IS-IS' (#564). */
+  ospf?: 'OSPF' | 'IS-IS';
 }
 
 export interface GraphOutput {
@@ -652,6 +652,10 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   return { nodes: outNodes, edges, orphanCount };
 }
 
+/** The protocol a link came from, when a routing adjacency drew it (#373, #564). */
+const routingLink = (t: string | null | undefined): 'OSPF' | 'IS-IS' | undefined =>
+  t === 'ospf' ? 'OSPF' : t === 'isis' ? 'IS-IS' : undefined;
+
 /**
  * One edge per cable. Each end of a cable reports it (A sees B on ether5, B sees
  * A on sfp1), and a pair of switches can be joined by two cables, one of them
@@ -662,7 +666,7 @@ export function mergeCables(
   discovered: TopologyLink[],
   farEnd: Map<number, string>,
 ): Omit<GraphEdge, 'parallel'>[] {
-  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; ids: number[]; ospf?: boolean; down?: boolean }
+  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; ids: number[]; ospf?: 'OSPF' | 'IS-IS'; down?: boolean }
   const cables: Cable[] = [];
   for (const l of discovered) {
     const dst = farEnd.get(l.id);
@@ -688,10 +692,10 @@ export function mergeCables(
       if (same.a === src) { same.aPort ??= fromPort; same.bPort ??= toPort; same.aType ??= fromType; same.aBond ??= fromBond; } else { same.bPort ??= fromPort; same.aPort ??= toPort; same.bType ??= fromType; same.bBond ??= fromBond; }
       if (l.stp_role) same.roles.push(l.stp_role);
       same.ids.push(l.id);
-      if (l.link_type === 'ospf' && l.link_state === 'down') same.down = true;
+      if (routingLink(l.link_type) && l.link_state === 'down') same.down = true;
     } else {
       cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], ids: [l.id],
-        ...(l.link_type === 'ospf' ? { ospf: true, down: l.link_state === 'down' } : {}) });
+        ...(routingLink(l.link_type) ? { ospf: routingLink(l.link_type), down: l.link_state === 'down' } : {}) });
     }
   }
   const used = new Map<string, number>();
@@ -712,7 +716,7 @@ export function mergeCables(
     return {
       id, kind: 'discovered' as const, source: c.a, target: c.b, label: ports || undefined, role,
       ...(kind !== 'physical' ? { logical: kind } : {}),
-      ...(c.ospf ? { ospf: true, ...(c.down ? { down: true } : {}) } : {}),
+      ...(c.ospf ? { ospf: c.ospf, ...(c.down ? { down: true } : {}) } : {}),
       ...(c.aBond || c.bBond ? { bonds: (c.aPort && c.bPort ? [c.aBond, c.bBond] : [c.aPort ? c.aBond : c.bBond, undefined]) as [string | undefined, string | undefined] } : {}),
     };
   });

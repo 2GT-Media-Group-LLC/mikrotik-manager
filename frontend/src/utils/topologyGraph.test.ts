@@ -380,6 +380,6 @@ describe('OSPF links (#373)', () => {
     }));
     const edge = g.edges.find((e) => e.kind === 'discovered')!;
     expect([edge.source, edge.target].sort()).toEqual(['1', 'ext-ospf10999'].sort());
-    expect(edge).toMatchObject({ ospf: true, down: true });
+    expect(edge).toMatchObject({ ospf: 'OSPF', down: true });
   });
 });

@@ -1907,6 +1907,8 @@ CREATE TABLE IF NOT EXISTS device_tunnels (
 CREATE INDEX IF NOT EXISTS idx_device_tunnels_status ON device_tunnels(status, kind);
 -- The interface an OSPF neighbour is on, so the map can draw it as a link (#373).
 ALTER TABLE routing_peers ADD COLUMN IF NOT EXISTS local_interface VARCHAR(64);
+-- IS-IS (#564): the neighbour's MAC on the link (RouterOS's snpa), for topology links.
+ALTER TABLE routing_peers ADD COLUMN IF NOT EXISTS remote_mac VARCHAR(17);
 -- MLAG (#376): each bridge's MLAG settings and live state, from the slow poll.
 ALTER TABLE device_bridges ADD COLUMN IF NOT EXISTS mlag_peer_port VARCHAR(64);
 ALTER TABLE device_bridges ADD COLUMN IF NOT EXISTS mlag_priority INTEGER;
