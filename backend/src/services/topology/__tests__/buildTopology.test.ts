@@ -315,6 +315,14 @@ describe('spanning-tree role of a merged cable (#147)', () => {
     ], [], []);
     expect(g.links.filter((l) => l.link_type === 'lldp')[0].stp_role).toBe('root');
   });
+  it('says which end the root port is on, since the row keeps the lower id as from', () => {
+    const merged = (rootFrom: number) => buildTopology(devices, [
+      link({ link_type: 'lldp', from_device_id: 1, to_device_id: 2, from_interface: 'sfp2', to_interface: 'sfp1', stp_role: rootFrom === 1 ? 'root' : 'designated' }),
+      link({ link_type: 'lldp', from_device_id: 2, to_device_id: 1, from_interface: 'sfp1', to_interface: 'sfp2', stp_role: rootFrom === 2 ? 'root' : 'designated' }),
+    ], [], []).links.filter((l) => l.link_type === 'lldp')[0];
+    expect(merged(2)).toMatchObject({ from_device_id: 1, stp_role: 'root', root_end: 'to' });
+    expect(merged(1)).toMatchObject({ from_device_id: 1, stp_role: 'root', root_end: 'from' });
+  });
 });
 
 describe('no shared segments (#147)', () => {

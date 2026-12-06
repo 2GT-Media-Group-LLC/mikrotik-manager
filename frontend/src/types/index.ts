@@ -379,6 +379,8 @@ export interface TopologyLink {
   neighbor_platform?: string;
   neighbor_mac?: string;
   stp_role?: string;
+  /** With stp_role root on a cable both ends reported: which end's root port it is. */
+  root_end?: 'from' | 'to' | 'both';
   stp_state?: string;
   bridge_name?: string;
   neighbor_caps?: string;

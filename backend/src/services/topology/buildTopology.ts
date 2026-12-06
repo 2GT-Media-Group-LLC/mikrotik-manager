@@ -45,6 +45,12 @@ export interface LinkRow {
   neighbor_platform: string | null;
   neighbor_mac: string | null;
   stp_role: string | null;
+  /**
+   * On a merged cable whose role is root, which end's root port it is: the
+   * canonical row keeps the lower device id as "from", whichever end that is,
+   * so the role alone doesn't say which way the cable leads to the root.
+   */
+  root_end?: 'from' | 'to' | 'both';
   stp_state: string | null;
   bridge_name: string | null;
   neighbor_caps: string | null;
@@ -377,8 +383,12 @@ export function buildTopology(
     const roles = [forward.stp_role, other?.stp_role];
     const blocked = roles.find((r) => r === 'alternate' || r === 'backup');
     if (blocked) { canonical.stp_role = blocked; canonical.stp_state = 'blocking'; }
-    else if (roles.includes('root')) canonical.stp_role = 'root';
-    else canonical.stp_role = canonical.stp_role ?? other?.stp_role ?? null;
+    else if (roles.includes('root')) {
+      canonical.stp_role = 'root';
+      const fromRoot = forward.stp_role === 'root';
+      const toRoot = other?.stp_role === 'root';
+      canonical.root_end = fromRoot && toRoot ? 'both' : fromRoot ? 'from' : 'to';
+    } else canonical.stp_role = canonical.stp_role ?? other?.stp_role ?? null;
     canonicalLldp.push(canonical);
   }
 

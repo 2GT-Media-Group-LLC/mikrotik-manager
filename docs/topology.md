@@ -133,9 +133,10 @@ neighbour discovery saw has a MAC address that fits it.
 When several bridges claim to be root (an access point running a bridge of its own, say), the one
 the other switches point at wins, and it is marked with a ★.
 
-Each cable is drawn once, with the more telling role of its two ends. **Blocked** cables (a
-redundant path spanning tree has switched off) are drawn red and dashed, and a second cable
-between the same two switches gets its own edge. A redundant path you would otherwise never see
+Each cable is drawn once, with the more telling role of its two ends. A **root port** cable (a
+switch's uplink) is blue, and its moving dashes flow from the switch towards the root bridge.
+**Blocked** cables (a redundant path spanning tree has switched off) are drawn red and dashed,
+and a second cable between the same two switches gets its own edge. A redundant path you would otherwise never see
 is exactly what you want to know about before unplugging something.
 
 [Config Health](change-guard.md) separately flags:

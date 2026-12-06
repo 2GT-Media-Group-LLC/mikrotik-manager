@@ -379,6 +379,13 @@
   }
 }
 
+/* An animated line flows source to target; a root cable reported from its upper
+   end runs the other way, so its flow still goes up to the root. Outside the
+   layers, like React Flow's own rule, or that rule would win. */
+.topology-reactflow .react-flow__edge.animated.flow-reverse path {
+  animation-direction: reverse;
+}
+
 /* Recharts 3 makes charts keyboard-focusable. Keep the focus ring for keyboard
    users, but not after a mouse click, which recharts 2 never showed. */
 .recharts-surface:focus:not(:focus-visible) {

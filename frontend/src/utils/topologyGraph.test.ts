@@ -29,6 +29,26 @@ describe('mergeCables', () => {
     const c = mergeCables(links, far);
     expect(c.map((x) => x.role)).toEqual(['root', 'blocked']);
   });
+
+  it('marks the end whose root port the cable is, whichever end reported first', () => {
+    // 2 goes up to 1 through sfp1: the flow runs from 2 to 1 either way round.
+    const upFirst = mergeCables([link(1, 1, 2, 'ether1', 'sfp1', 'designated'), link(2, 2, 1, 'sfp1', 'ether1', 'root')], new Map([[1, '2'], [2, '1']]));
+    expect(upFirst[0]).toMatchObject({ source: '1', target: '2', rootPortAt: 'target' });
+    const downFirst = mergeCables([link(2, 2, 1, 'sfp1', 'ether1', 'root'), link(1, 1, 2, 'ether1', 'sfp1', 'designated')], new Map([[1, '2'], [2, '1']]));
+    expect(downFirst[0]).toMatchObject({ source: '2', target: '1', rootPortAt: 'source' });
+  });
+
+  it('follows the server when it merged both ends into one row', () => {
+    // The server keeps the lower id as from: 1's row, root because of 2's port.
+    const row = { ...link(1, 1, 2, 'ether1', 'sfp1', 'root'), root_end: 'to' as const };
+    expect(mergeCables([row], new Map([[1, '2']]))[0]).toMatchObject({ source: '1', target: '2', rootPortAt: 'target' });
+  });
+
+  it('gives no direction when both ends call the cable their root port', () => {
+    const c = mergeCables([link(1, 1, 2, 'ether1', 'sfp1', 'root'), link(2, 2, 1, 'sfp1', 'ether1', 'root')], new Map([[1, '2'], [2, '1']]));
+    expect(c[0].role).toBe('root');
+    expect(c[0].rootPortAt).toBeUndefined();
+  });
 });
 
 describe('buildTopologyGraph', () => {

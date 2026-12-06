@@ -92,7 +92,9 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
       label: shown ? `${shown}${blocked}` : (blocked ? blocked.trim().slice(1, -1) : undefined),
       fullLabel: e.label ? `${e.label}${blocked}${e.ospf ? ` (${e.ospf})` : ''}` : undefined,
     },
-    className: 'topology-edge',
+    // A root cable flows from the root port up to its designated bridge,
+    // whichever end discovery happened to report first.
+    className: e.rootPortAt === 'target' ? 'topology-edge flow-reverse' : 'topology-edge',
     style: { strokeWidth: 2, ...look, ...tunnel, ...custom },
     animated: e.role === 'root',
   };

@@ -98,6 +98,11 @@ export interface GraphEdge {
   label?: string;
   /** Spanning-tree role of a discovered cable, the more telling of its two ends. */
   role?: 'root' | 'designated' | 'blocked';
+  /**
+   * On a root cable, the end whose root port it is: the way up runs from there
+   * to the other end, so the line's flow is drawn that way, towards the root.
+   */
+  rootPortAt?: 'source' | 'target';
   /** For deleting: the hand-drawn link's id. */
   deleteId?: number;
   /** Not a cable: heard on a VLAN, VRRP, bridge or bond interface, or over a tunnel (#367). */
@@ -712,8 +717,12 @@ export function mergeCables(
   discovered: TopologyLink[],
   farEnd: Map<number, string>,
 ): Omit<GraphEdge, 'parallel'>[] {
-  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; ids: number[]; ospf?: 'OSPF' | 'IS-IS'; down?: boolean }
+  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; rootAt?: 'a' | 'b' | 'both'; ids: number[]; ospf?: 'OSPF' | 'IS-IS'; down?: boolean }
   const cables: Cable[] = [];
+  // A root report is the reporting port's role, unless the server merged both
+  // ends' reports into this row: then root_end says which end it was.
+  const rootSide = (l: TopologyLink, fromSide: 'a' | 'b'): 'a' | 'b' | 'both' =>
+    l.root_end === 'both' ? 'both' : l.root_end === 'to' ? (fromSide === 'a' ? 'b' : 'a') : fromSide;
   for (const l of discovered) {
     const dst = farEnd.get(l.id);
     if (!l.from_device_id || !dst) continue;
@@ -737,10 +746,15 @@ export function mergeCables(
     if (same) {
       if (same.a === src) { same.aPort ??= fromPort; same.bPort ??= toPort; same.aType ??= fromType; same.aBond ??= fromBond; } else { same.bPort ??= fromPort; same.aPort ??= toPort; same.bType ??= fromType; same.bBond ??= fromBond; }
       if (l.stp_role) same.roles.push(l.stp_role);
+      if (l.stp_role === 'root') {
+        const side = rootSide(l, same.a === src ? 'a' : 'b');
+        same.rootAt = same.rootAt && same.rootAt !== side ? 'both' : side;
+      }
       same.ids.push(l.id);
       if (routingLink(l.link_type) && l.link_state === 'down') same.down = true;
     } else {
       cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], ids: [l.id],
+        ...(l.stp_role === 'root' ? { rootAt: rootSide(l, 'a') } : {}),
         ...(routingLink(l.link_type) ? { ospf: routingLink(l.link_type), down: l.link_state === 'down' } : {}) });
     }
   }
@@ -761,6 +775,8 @@ export function mergeCables(
     const kind: PortKind = linkKind(portKind(c.aPort, c.aType), portKind(c.bPort, c.bType));
     return {
       id, kind: 'discovered' as const, source: c.a, target: c.b, label: ports || undefined, role,
+      // Both ends calling it their root port can't be told apart: no direction.
+      ...(role === 'root' && (c.rootAt === 'a' || c.rootAt === 'b') ? { rootPortAt: c.rootAt === 'a' ? 'source' as const : 'target' as const } : {}),
       ...(kind !== 'physical' ? { logical: kind } : {}),
       ...(c.ospf ? { ospf: c.ospf, ...(c.down ? { down: true } : {}) } : {}),
       ...(c.aBond || c.bBond ? { bonds: (c.aPort && c.bPort ? [c.aBond, c.bBond] : [c.aPort ? c.aBond : c.bBond, undefined]) as [string | undefined, string | undefined] } : {}),
