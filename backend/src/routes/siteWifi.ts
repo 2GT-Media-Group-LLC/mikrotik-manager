@@ -18,6 +18,7 @@ import { encrypt, decrypt } from '../utils/crypto';
 import { maskSecretsForReadOnly } from '../utils/redactSecrets';
 import { settleWithConcurrency, FLEET_ACTION_CONCURRENCY } from '../utils/concurrency';
 import { parseSiteWifiNetwork, planSiteWifi, type SiteWifiNetwork, type SiteWifiPlan } from '../utils/siteWifi';
+import { siteWifiInstall } from '../services/siteWifiInstall';
 
 const router = Router();
 router.use(requireAuth);
@@ -130,7 +131,7 @@ async function readPlan(ap: DeviceRow, networks: SiteWifiNetwork[]): Promise<{ p
     await c.connect();
     const live = await c.readSiteWifi();
     if (!live) return { error: 'It has no Wi-Fi.' };
-    return { plan: planSiteWifi(networks, live), pkg: live.pkg, qcomAc: live.qcomAc };
+    return { plan: planSiteWifi(networks, live, await siteWifiInstall()), pkg: live.pkg, qcomAc: live.qcomAc };
   } catch (err) {
     return { error: (err as Error).message };
   } finally {

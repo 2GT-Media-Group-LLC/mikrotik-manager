@@ -91,14 +91,30 @@ export interface SiteWifiPlan {
 }
 
 export const SITE_WIFI_TAG_PREFIX = 'mtm-site-wifi:';
-export const siteWifiTag = (id: number): string => `${SITE_WIFI_TAG_PREFIX}${id}`;
-/** The network a comment marks, or null. */
-export function taggedNetwork(comment: string | undefined): number | null {
-  const m = /^mtm-site-wifi:(\d{1,9})$/.exec(comment ?? '');
-  return m ? Number(m[1]) : null;
+/**
+ * The comment on an SSID MTM made: `mtm-site-wifi:<install>:<network>`. The
+ * install (8 hex, one per MikroTik Manager) is there because two managers can
+ * share an AP, and network numbers are each one's own: without it, one's
+ * Apply took the other's SSIDs for its own deleted networks and removed them.
+ */
+export const siteWifiTag = (install: string, id: number): string => `${SITE_WIFI_TAG_PREFIX}${install}:${id}`;
+export interface SiteWifiTag {
+  /** null: written before 1.2.0-beta.21, which didn't say which install. */
+  install: string | null;
+  id: number;
+}
+/** What a comment marks, or null. */
+export function parseSiteWifiTag(comment: string | undefined): SiteWifiTag | null {
+  const c = comment ?? '';
+  if (!c.startsWith(SITE_WIFI_TAG_PREFIX)) return null;
+  const parts = c.slice(SITE_WIFI_TAG_PREFIX.length).split(':');
+  const id = parts[parts.length - 1];
+  if (!/^\d{1,9}$/.test(id)) return null;
+  if (parts.length === 1) return { install: null, id: Number(id) };
+  return parts.length === 2 && /^[0-9a-f]{8}$/.test(parts[0]) ? { install: parts[0], id: Number(id) } : null;
 }
 /** The legacy security profile shared by one network's SSIDs on an AP. */
-export const siteWifiProfile = (id: number): string => `mtm-site-wifi-${id}`;
+export const siteWifiProfile = (install: string, id: number): string => `mtm-site-wifi-${install}-${id}`;
 
 /** Only these writes; DeviceCollector.writeSiteWifi refuses anything else. */
 export const SITE_WIFI_WRITE_COMMANDS = new Set([
@@ -191,7 +207,7 @@ function chooseBridge(live: SiteWifiLive, radios: Radio[]): string | null {
 interface VlanRow { id: string | null; vlanIds: string; tagged: string[]; untagged: string[]; was: string }
 const rowKey = (r: VlanRow) => JSON.stringify([r.tagged, r.untagged]);
 
-export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): SiteWifiPlan {
+export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, install: string): SiteWifiPlan {
   const radios = radiosOf(live);
   const bridge = chooseBridge(live, radios);
   const bridgeRow = live.bridges.find((b) => b['name'] === bridge);
@@ -233,12 +249,27 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
   const authFor = (n: SiteWifiNetwork) => (wifi && n.security === 'wpa2-wpa3' ? ['wpa2-psk', 'wpa3-psk'] : ['wpa2-psk']);
   const counts = new Map(radios.map((r) => [r.name, live.interfaces.filter((i) => i['name'] === r.name || i['master-interface'] === r.name).length]));
 
+  // Whose an SSID is. This install's tag, or an old tag (no install) with one
+  // of this site's network numbers, is ours. Another install's tag, or an old
+  // tag with a number this site doesn't have, belongs to another MikroTik
+  // Manager (or to a network deleted before the tag said whose it was): never
+  // changed, taken over or removed here.
+  const ids = new Set(networks.map((n) => n.id));
+  const tagOf = (i: Row) => parseSiteWifiTag(i['comment']);
+  const ownedId = (i: Row): number | null => {
+    const t = tagOf(i);
+    if (!t) return null;
+    if (t.install === install || (t.install === null && ids.has(t.id))) return t.id;
+    return null;
+  };
+  const foreign = (i: Row): boolean => { const t = tagOf(i); return !!t && ownedId(i) === null; };
+
   // Legacy: one security profile per network, made or brought in line once.
   const profileReady = new Set<number>();
   const ensureProfile = (n: SiteWifiNetwork) => {
     if (wifi || profileReady.has(n.id)) return;
     profileReady.add(n.id);
-    const name = siteWifiProfile(n.id);
+    const name = siteWifiProfile(install, n.id);
     const want = legacyProfileParams(n.passphrase, 'wpa2-psk');
     const have = live.securityProfiles.find((p) => p['name'] === name);
     if (!have) {
@@ -274,17 +305,25 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
   };
 
   const kept = new Set<string>();
+  /** Legacy SSIDs this plan moves to another security profile. */
+  const profileMoves = new Map<string, string>();
   for (const n of networks) {
     const want = radios.filter((r) => (r.band === '2ghz' || r.band === '5ghz') && (n.band === 'both' || n.band === r.band));
     for (const radio of want) {
       const band = radio.band as '2ghz' | '5ghz';
       const on = live.interfaces.filter((i) => i['name'] === radio.name || i['master-interface'] === radio.name);
-      const mine = on.find((i) => taggedNetwork(i['comment']) === n.id);
-      const found = mine ?? on.find((i) => taggedNetwork(i['comment']) === null && ssidOf(live, i) === n.ssid);
-      const cell: SiteWifiCell = { networkId: n.id, radio: radio.name, band, state: 'ok', iface: found?.['name'] ?? null, notes: [] };
+      const mine = on.find((i) => ownedId(i) === n.id);
+      const found = mine ?? on.find((i) => !tagOf(i) && ssidOf(live, i) === n.ssid);
+      // The same SSID run by another MikroTik Manager: not taken over, and not doubled.
+      const theirs = found ? undefined : on.find((i) => foreign(i) && ssidOf(live, i) === n.ssid);
+      const cell: SiteWifiCell = { networkId: n.id, radio: radio.name, band, state: 'ok', iface: (found ?? theirs)?.['name'] ?? null, notes: [] };
       cells.push(cell);
       if (found) kept.add(found['name']);
       const blocked = (why: string) => { cell.state = 'blocked'; cell.notes = [why]; };
+      if (theirs) {
+        blocked(`${theirs['name']} already broadcasts ${n.ssid} for another MikroTik Manager (its comment is ${theirs['comment']}). Remove it there, or clear that comment to let this one take it over.`);
+        continue;
+      }
       if (radio.capsman) { blocked(`${radio.name} is provisioned by CAPsMAN.`); continue; }
       if (radio.station) { blocked(`${radio.name} is a station (an uplink), not an access point.`); continue; }
       const vp = vlanProblem(n);
@@ -311,12 +350,12 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
             name, 'master-interface': radio.name, 'configuration.ssid': n.ssid,
             'security.authentication-types': authFor(n).join(','), 'security.passphrase': n.passphrase,
             ...(tagOwn ? { 'datapath.vlan-id': String(n.vlanId) } : {}),
-            comment: siteWifiTag(n.id), disabled: 'no',
+            comment: siteWifiTag(install, n.id), disabled: 'no',
           }
           : {
-            name, 'master-interface': radio.name, ssid: n.ssid, mode: 'ap-bridge', 'security-profile': siteWifiProfile(n.id),
+            name, 'master-interface': radio.name, ssid: n.ssid, mode: 'ap-bridge', 'security-profile': siteWifiProfile(install, n.id),
             ...(tagOwn ? { 'vlan-mode': 'use-tag', 'vlan-id': String(n.vlanId) } : {}),
-            comment: siteWifiTag(n.id), disabled: 'no',
+            comment: siteWifiTag(install, n.id), disabled: 'no',
           };
         ifaceSteps.push({ command: `${menu}/add`, params, description: `Add SSID ${n.ssid} on ${radio.name} (${bandLabel(band)}) as ${name}${tagOwn ? `, tagging VLAN ${n.vlanId}` : ''}` });
         const pvid: Row = n.vlanId && filtering ? { pvid: String(n.vlanId) } : {};
@@ -336,10 +375,11 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
           diffs.push(`security ${found['security.authentication-types'] || '(none)'} → ${authFor(n).join(',')}`);
           set['security.authentication-types'] = authFor(n).join(',');
         }
-      } else if (found['security-profile'] !== siteWifiProfile(n.id)) {
+      } else if (found['security-profile'] !== siteWifiProfile(install, n.id)) {
         ensureProfile(n);
-        diffs.push(`security profile ${found['security-profile'] || '(none)'} → ${siteWifiProfile(n.id)}`);
-        set['security-profile'] = siteWifiProfile(n.id);
+        diffs.push(`security profile ${found['security-profile'] || '(none)'} → ${siteWifiProfile(install, n.id)}`);
+        set['security-profile'] = siteWifiProfile(install, n.id);
+        profileMoves.set(iface, siteWifiProfile(install, n.id));
       } else {
         const before = profileSteps.length;
         ensureProfile(n);
@@ -380,11 +420,13 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
       }
       if (vlanRowChanged && !diffs.some((d) => d.startsWith('VLAN'))) diffs.push(`VLAN ${n.vlanId} untagged in the bridge VLAN table`);
       if (n.vlanId && filtering && diffs.length) changes.push({ kind: 'port.vlan', port: iface, pvid: n.vlanId, tagged: [], untagged: [n.vlanId] });
-      const adopt = taggedNetwork(found['comment']) !== n.id;
-      if (adopt) set['comment'] = siteWifiTag(n.id);
-      if (diffs.length === 0 && !adopt) continue;
+      // Untagged: taken over. Ours under an old tag: the tag brought up to date.
+      const adopt = !tagOf(found);
+      const retag = !adopt && tagOf(found)?.install !== install;
+      if (adopt || retag) set['comment'] = siteWifiTag(install, n.id);
+      if (diffs.length === 0 && !adopt && !retag) continue;
       cell.state = adopt ? 'adopt' : 'update';
-      cell.notes = [...cell.notes, ...diffs];
+      cell.notes = [...cell.notes, ...diffs, ...(retag && diffs.length === 0 ? ['Site Wi-Fi tag brought up to date'] : [])];
       if (adopt) cautions.push(`${iface}${radio.name === iface ? ' (the radio itself)' : ` on ${radio.name}`} already broadcasts ${ssidOf(live, found) || n.ssid}: MTM takes it over${diffs.length ? ` and changes ${diffs.join(', ')}` : ''}.`);
       if (Object.keys(set).length) {
         ifaceSteps.push({ command: `${menu}/set`, params: { '.id': found['.id'] ?? iface, ...set }, description: `${adopt ? 'Take over' : 'Change'} ${iface} (${n.ssid})${diffs.length ? `: ${diffs.join(', ')}` : ''}` });
@@ -393,13 +435,21 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
     }
   }
 
-  // MTM's SSIDs nobody wants now: removed. A radio's own SSID can't be.
+  // This install's SSIDs nobody wants now: removed. A radio's own SSID can't
+  // be. Another MikroTik Manager's are left alone, and said so.
   const removals: SiteWifiPlan['removals'] = [];
-  const ids = new Set(networks.map((n) => n.id));
   const removedNames = new Set<string>();
   for (const i of live.interfaces) {
-    const id = taggedNetwork(i['comment']);
-    if (id === null || kept.has(i['name'])) continue;
+    if (kept.has(i['name'])) continue;
+    if (foreign(i)) {
+      const t = tagOf(i)!;
+      cautions.push(t.install
+        ? `${i['name']} (${ssidOf(live, i)}) belongs to another MikroTik Manager: left alone.`
+        : `${i['name']} (${ssidOf(live, i)}) carries an older Site Wi-Fi tag (${i['comment']}) for a network this site doesn't have: left alone, as it may be another MikroTik Manager's. Remove it by hand if it's left over.`);
+      continue;
+    }
+    const id = ownedId(i);
+    if (id === null) continue;
     if (!i['master-interface']) {
       cautions.push(`${i['name']} keeps ${ssidOf(live, i)}: MTM doesn't remove a radio's own SSID.`);
       continue;
@@ -416,10 +466,16 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive): S
     changes.push({ kind: 'interface.disable', name: i['name'], disabled: true });
   }
   if (!wifi) {
-    const stillUsed = new Set(live.interfaces.filter((i) => !removedNames.has(i['name'])).map((i) => i['security-profile']));
+    // In use once this plan has run: SSIDs moved to a new profile no longer hold the old one.
+    const stillUsed = new Set(live.interfaces.filter((i) => !removedNames.has(i['name'])).map((i) => profileMoves.get(i['name']) ?? i['security-profile']));
     for (const p of live.securityProfiles) {
-      const m = /^mtm-site-wifi-(\d+)$/.exec(p['name'] ?? '');
-      if (m && !ids.has(Number(m[1])) && !stillUsed.has(p['name'])) {
+      // This install's, for a network gone; or an older name for one of ours, replaced.
+      const name = p['name'] ?? '';
+      const ownPrefix = `mtm-site-wifi-${install}-`;
+      const own = name.startsWith(ownPrefix) && /^\d{1,9}$/.test(name.slice(ownPrefix.length)) ? Number(name.slice(ownPrefix.length)) : null;
+      const old = /^mtm-site-wifi-(\d{1,9})$/.exec(name);
+      const unwanted = (own !== null && !ids.has(own)) || (old && ids.has(Number(old[1])));
+      if (unwanted && !stillUsed.has(p['name'])) {
         lateSteps.push({ command: '/interface/wireless/security-profiles/remove', params: { '.id': p['.id'] }, description: `Remove security profile ${p['name']}` });
       }
     }

@@ -957,7 +957,7 @@ describe('a virtual AP without a band of its own shows its radio\'s (Site Wi-Fi)
   const missing = () => { throw new RouterOSTrapError('no such command or directory (wireless)', '0'); };
   const wifiPrint = [
     { name: 'wifi1', 'channel.band': '2ghz-ax', 'configuration.ssid': 'home' },
-    { name: 'wifi3', 'master-interface': 'wifi1', 'configuration.ssid': 'Office', comment: 'mtm-site-wifi:6' },
+    { name: 'wifi3', 'master-interface': 'wifi1', 'configuration.ssid': 'Office', comment: 'mtm-site-wifi:a1b2c3d4:6' },
     { name: 'wifi5', 'master-interface': 'wifi1', 'configuration.ssid': 'IoT', 'channel.band': '2ghz-n' },
   ];
   const make = () => {

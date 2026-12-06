@@ -1,4 +1,9 @@
-import { planSiteWifi, parseSiteWifiNetwork, siteWifiTag, taggedNetwork, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork } from '../siteWifi';
+import { planSiteWifi as planFor, parseSiteWifiNetwork, siteWifiTag, parseSiteWifiTag, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork } from '../siteWifi';
+
+/** This install's mark, and another MikroTik Manager's on the same APs. */
+const I = 'a1b2c3d4';
+const OTHER = 'ffee0011';
+const planSiteWifi = (networks: SiteWifiNetwork[], live: SiteWifiLive) => planFor(networks, live, I);
 
 type Row = Record<string, string>;
 
@@ -42,7 +47,7 @@ describe('planSiteWifi, VLAN filtering on', () => {
     ]);
     expect(p.steps[0].params).toEqual({
       name: 'wifi3', 'master-interface': 'wifi1', 'configuration.ssid': 'Office', 'security.authentication-types': 'wpa2-psk,wpa3-psk',
-      'security.passphrase': 'Password1', comment: 'mtm-site-wifi:7', disabled: 'no',
+      'security.passphrase': 'Password1', comment: `mtm-site-wifi:${I}:7`, disabled: 'no',
     });
     expect(p.steps[2].params).toEqual({ bridge: 'bridge', interface: 'wifi3', pvid: '30' });
     expect(p.steps[4].params).toEqual({ bridge: 'bridge', 'vlan-ids': '30', tagged: 'ether1,ether2', untagged: 'wifi3,wifi4' });
@@ -54,14 +59,14 @@ describe('planSiteWifi, VLAN filtering on', () => {
     const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], ap());
     expect(p.cells.map((c) => [c.iface, c.state])).toEqual([['wifi5', 'adopt'], ['wifi7', 'adopt']]);
     expect(p.steps.map((s) => s.command)).toEqual(['/interface/wifi/set', '/interface/wifi/set']);
-    expect(p.steps[0].params).toEqual({ '.id': '*wifi5', 'security.authentication-types': 'wpa2-psk', comment: 'mtm-site-wifi:7' });
+    expect(p.steps[0].params).toEqual({ '.id': '*wifi5', 'security.authentication-types': 'wpa2-psk', comment: `mtm-site-wifi:${I}:7` });
     expect(p.cautions[0]).toMatch(/wifi5 on wifi1 already broadcasts IoT: MTM takes it over and changes security/);
   });
 
   it('is done once applied: its own SSIDs, matching, need nothing', () => {
     const live = ap();
     for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) {
-      Object.assign(i, { comment: siteWifiTag(7), 'security.authentication-types': 'wpa2-psk' });
+      Object.assign(i, { comment: siteWifiTag(I, 7), 'security.authentication-types': 'wpa2-psk' });
     }
     const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], live);
     expect(p.cells.every((c) => c.state === 'ok')).toBe(true);
@@ -70,7 +75,7 @@ describe('planSiteWifi, VLAN filtering on', () => {
 
   it('moves an SSID to another VLAN: PVID, the new row, and out of the old one', () => {
     const live = ap();
-    live.interfaces[2].comment = siteWifiTag(7);
+    live.interfaces[2].comment = siteWifiTag(I, 7);
     const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 1212, passphrase: 'Secret123', security: 'wpa2', band: '2ghz' })], live);
     const cmds = p.steps.map((s) => [s.command, s.params]);
     expect(cmds).toContainEqual(['/interface/bridge/port/set', { '.id': '*P5', pvid: '1212' }]);
@@ -90,7 +95,7 @@ describe('planSiteWifi, VLAN filtering on', () => {
 
   it('removes its own SSID once the network is gone, leaving the VLAN row first', () => {
     const live = ap();
-    live.interfaces.push({ '.id': '*wifi8', name: 'wifi8', 'master-interface': 'wifi2', 'configuration.ssid': 'Old', comment: siteWifiTag(99) });
+    live.interfaces.push({ '.id': '*wifi8', name: 'wifi8', 'master-interface': 'wifi2', 'configuration.ssid': 'Old', comment: siteWifiTag(I, 99) });
     live.bridgePorts.push({ '.id': '*P8', interface: 'wifi8', bridge: 'bridge', pvid: '666' });
     live.bridgeVlans[0].untagged = 'wifi5,wifi7,wifi8';
     const p = planSiteWifi([], live);
@@ -104,7 +109,7 @@ describe('planSiteWifi, VLAN filtering on', () => {
 
   it('never removes a radio\'s own SSID, and leaves SSIDs it didn\'t make alone', () => {
     const live = ap();
-    live.interfaces[0].comment = siteWifiTag(99);
+    live.interfaces[0].comment = siteWifiTag(I, 99);
     const p = planSiteWifi([], live);
     expect(p.steps).toEqual([]);
     expect(p.cautions[0]).toMatch(/wifi1 keeps home/);
@@ -156,8 +161,8 @@ describe('planSiteWifi, VLAN filtering off', () => {
     expect(p.steps.map((s) => s.command)).toEqual([
       '/interface/wireless/security-profiles/add', '/interface/wireless/add', '/interface/bridge/port/add',
     ]);
-    expect(p.steps[0].params).toMatchObject({ name: 'mtm-site-wifi-7', 'authentication-types': 'wpa2-psk', 'wpa2-pre-shared-key': 'Password1' });
-    expect(p.steps[1].params).toMatchObject({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', 'security-profile': 'mtm-site-wifi-7', 'vlan-mode': 'use-tag', 'vlan-id': '30' });
+    expect(p.steps[0].params).toMatchObject({ name: `mtm-site-wifi-${I}-7`, 'authentication-types': 'wpa2-psk', 'wpa2-pre-shared-key': 'Password1' });
+    expect(p.steps[1].params).toMatchObject({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', 'security-profile': `mtm-site-wifi-${I}-7`, 'vlan-mode': 'use-tag', 'vlan-id': '30' });
   });
 });
 
@@ -183,9 +188,79 @@ describe('parseSiteWifiNetwork', () => {
     expect('network' in kept && kept.network).toEqual({ ssid: 'Office', passphrase: 'Stored123', band: 'both', vlanId: 30, security: 'wpa2-wpa3' });
   });
 
-  it('knows its own SSIDs by their comment', () => {
-    expect(taggedNetwork('mtm-site-wifi:12')).toBe(12);
-    expect(taggedNetwork('mtm-site-wifi:x')).toBeNull();
-    expect(taggedNetwork(undefined)).toBeNull();
+  it('knows its own SSIDs by their comment, with or without the install', () => {
+    expect(parseSiteWifiTag(`mtm-site-wifi:${I}:12`)).toEqual({ install: I, id: 12 });
+    expect(parseSiteWifiTag('mtm-site-wifi:12')).toEqual({ install: null, id: 12 });
+    expect(parseSiteWifiTag('mtm-site-wifi:x')).toBeNull();
+    expect(parseSiteWifiTag('mtm-site-wifi:A1B2C3D4:1')).toBeNull();
+    expect(parseSiteWifiTag(undefined)).toBeNull();
+  });
+});
+
+describe('planSiteWifi, two MikroTik Managers on the same APs', () => {
+  // The lab, 2026-12-06: production made IoT its network 2 on three APs. The
+  // local stack, with no networks left, then removed them on Apply.
+  const shared = () => {
+    const live = ap();
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) i.comment = siteWifiTag(OTHER, 2);
+    return live;
+  };
+
+  it("leaves another install's SSIDs alone, and says so", () => {
+    const p = planSiteWifi([], shared());
+    expect(p.steps).toEqual([]);
+    expect(p.removals).toEqual([]);
+    expect(p.cautions.join(' ')).toMatch(/wifi5 \(IoT\) belongs to another MikroTik Manager: left alone/);
+  });
+
+  it("won't take over or double the same SSID another install runs", () => {
+    const p = planSiteWifi([net({ id: 2, ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], shared());
+    expect(p.cells.map((c) => [c.iface, c.state])).toEqual([['wifi5', 'blocked'], ['wifi7', 'blocked']]);
+    expect(p.cells[0].notes[0]).toMatch(/wifi5 already broadcasts IoT for another MikroTik Manager.*clear that comment/);
+    expect(p.steps).toEqual([]);
+  });
+
+  it('an older tag with one of its network numbers is its own: kept and brought up to date', () => {
+    const live = ap();
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) Object.assign(i, { comment: 'mtm-site-wifi:7', 'security.authentication-types': 'wpa2-psk' });
+    const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], live);
+    expect(p.cells.map((c) => [c.iface, c.state])).toEqual([['wifi5', 'update'], ['wifi7', 'update']]);
+    expect(p.steps.map((s) => s.params)).toEqual([{ '.id': '*wifi5', comment: siteWifiTag(I, 7) }, { '.id': '*wifi7', comment: siteWifiTag(I, 7) }]);
+    expect(p.cautions).toEqual([]);
+  });
+
+  it('an older tag with a number the site lacks is left alone, with a note', () => {
+    const live = ap();
+    live.interfaces[2].comment = 'mtm-site-wifi:6';
+    const p = planSiteWifi([], live);
+    expect(p.steps).toEqual([]);
+    expect(p.cautions[0]).toMatch(/wifi5 \(IoT\) carries an older Site Wi-Fi tag \(mtm-site-wifi:6\).*left alone/);
+  });
+
+  it('still removes its own once the network is gone', () => {
+    const live = shared();
+    live.interfaces.push({ '.id': '*wifi8', name: 'wifi8', 'master-interface': 'wifi2', 'configuration.ssid': 'Old', comment: siteWifiTag(I, 99) });
+    const p = planSiteWifi([], live);
+    expect(p.removals.map((r) => r.iface)).toEqual(['wifi8']);
+  });
+
+  it('legacy: moves its SSID off the older profile name and removes that profile', () => {
+    const live = ap({
+      pkg: 'wireless', radios: [], bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [],
+      interfaces: [
+        { '.id': '*1', name: 'wlan1', band: '2ghz-b/g/n', mode: 'ap-bridge', ssid: 'home', disabled: 'false' },
+        { '.id': '*2', name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', 'security-profile': 'mtm-site-wifi-7', 'vlan-mode': 'use-tag', 'vlan-id': '30', comment: 'mtm-site-wifi:7', disabled: 'false' },
+      ],
+      bridgePorts: [{ '.id': '*P1', interface: 'wlan1', bridge: 'bridge' }, { '.id': '*P2', interface: 'wlan2', bridge: 'bridge' }],
+      securityProfiles: [{ '.id': '*S1', name: 'mtm-site-wifi-7', 'authentication-types': 'wpa2-psk', 'wpa2-pre-shared-key': 'Password1' }],
+    });
+    const p = planSiteWifi([net()], live);
+    const cmds = p.steps.map((s) => [s.command, s.params['.id'] ?? s.params.name]);
+    expect(cmds).toEqual([
+      ['/interface/wireless/security-profiles/add', `mtm-site-wifi-${I}-7`],
+      ['/interface/wireless/set', '*2'],
+      ['/interface/wireless/security-profiles/remove', '*S1'],
+    ]);
+    expect(p.steps[1].params).toMatchObject({ 'security-profile': `mtm-site-wifi-${I}-7`, comment: siteWifiTag(I, 7) });
   });
 });

@@ -8,6 +8,7 @@ import { requireAuth, requireAdmin, requireSettingsRead, canReadSettings } from 
 import { netflowCollector } from '../services/netflow/NetflowCollector';
 import { validatePassword } from '../utils/passwordPolicy';
 import { OIDC_SETTINGS_KEY } from '../services/oidc/oidcConfig';
+import { SITE_WIFI_INSTALL_KEY } from '../services/siteWifiInstall';
 import { AI_SETTINGS_KEY } from '../services/mcp/settings';
 import { isTimeFormat } from '../utils/timeFormat';
 import { LOGIN_BAN_KEY, loginBanProblem, loginBanSettings } from '../utils/loginBans';
@@ -22,9 +23,11 @@ router.use(requireAuth);
 // The AI Connections settings hold an encrypted OAuth client secret the same way
 // (GHSA-qm4w-hmcg-7rq9); they have their own admin-only endpoints too.
 // Anonymous usage statistics go through /api/system/telemetry, which makes and
-// deletes the install id with the switch.
+// deletes the install id with the switch. The Site Wi-Fi mark names this
+// install's SSIDs on the APs: changed, it would disown every one of them.
 const PROTECTED_SETTING_KEYS = new Set<string>([
   OIDC_SETTINGS_KEY, AI_SETTINGS_KEY, 'telemetry_enabled', 'telemetry_install_id', 'telemetry_state',
+  SITE_WIFI_INSTALL_KEY,
 ]);
 
 // What a viewer or a site-limited account's pages need from the settings,
