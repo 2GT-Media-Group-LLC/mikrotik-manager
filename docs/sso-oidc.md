@@ -102,8 +102,8 @@ variables set, an `OIDC_CLIENT_SECRET` of only spaces (`Invalid OIDC_CLIENT_SECR
 blank`), or a secret file that is empty or can't be read. `OIDC_DEFAULT_ROLE=admin` is
 refused, as in the UI: admin comes from a group mapping, not the fallback for everyone.
 
-**Locked fields in the UI.** On **Settings → SSO / OIDC**, a field set by a variable is greyed
-out with a note under it naming the variable in use, for example *Set by the server's
+**Locked fields in the UI.** On **Settings → SSO / OIDC**, a field set by a variable is locked:
+no fill, a dashed edge and muted text, with a note under it naming the variable in use, for example *Set by the server's
 environment (OIDC_ISSUER_URL).*, or `OIDC_CLIENT_SECRET_FILE` for a secret read from a file. A
 secret from the environment shows as **(configured)**. The other fields save as usual, and
 **Test discovery** still works. A request that tries to change a locked field, through the API
