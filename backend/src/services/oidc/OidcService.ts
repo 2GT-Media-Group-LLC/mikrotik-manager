@@ -88,22 +88,19 @@ export async function discoverProvider(
   throw new Error(`The provider says its issuer is ${stated}. Use that as the Issuer URL.`);
 }
 
-// Cache the discovered configuration; rebuild when the provider or client changes.
-let clientCache: { key: string; config: oidc.Configuration } | null = null;
-
-function configFingerprint(config: OidcConfig): string {
-  return createHash('sha256')
-    .update([config.issuer_url, config.client_id, config.client_secret_encrypted ?? ''].join('|'))
-    .digest('hex');
-}
+// Cache the discovered configuration; rebuild when the provider or client
+// changes. The secret in effect, stored or from the environment (#508), is
+// compared too, so a new one builds a new client. Never log it.
+let clientCache: { issuer: string; clientId: string; secret: string | null; config: oidc.Configuration } | null = null;
 
 async function getClient(config: OidcConfig): Promise<oidc.Configuration> {
   if (!config.issuer_url || !config.client_id) throw new Error('OIDC is not fully configured');
-  const key = configFingerprint(config);
-  if (clientCache && clientCache.key === key) return clientCache.config;
+  const secret = getClientSecret(config);
+  if (clientCache && clientCache.issuer === config.issuer_url && clientCache.clientId === config.client_id
+    && clientCache.secret === secret) return clientCache.config;
   // A public client (no secret) authenticates to the token endpoint by PKCE alone.
-  const client = await discoverProvider(config.issuer_url, config.client_id, getClientSecret(config));
-  clientCache = { key, config: client };
+  const client = await discoverProvider(config.issuer_url, config.client_id, secret);
+  clientCache = { issuer: config.issuer_url, clientId: config.client_id, secret, config: client };
   return client;
 }
 

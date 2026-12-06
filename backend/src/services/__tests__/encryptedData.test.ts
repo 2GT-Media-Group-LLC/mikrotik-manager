@@ -69,6 +69,21 @@ describe('reencryptAll', () => {
     expect(byName['Encrypted backups']).toMatchObject({ current: 1, old: 1 });
     expect(byName['Credential preset API passwords']).toBeUndefined(); // nothing stored there
   });
+
+  // #508 S3: a client secret from the environment is never stored, so key
+  // rotation neither counts nor writes it.
+  it('leaves a client secret from the environment alone', async () => {
+    const saved = process.env.OIDC_CLIENT_SECRET;
+    process.env.OIDC_CLIENT_SECRET = 'from-env';
+    try {
+      expect(await reencryptAll()).toEqual({ rewritten: 4, unreadable: 1 });
+      expect(JSON.stringify(mockQuery.mock.calls)).not.toContain('from-env');
+      const status = await encryptionStatus(false);
+      expect(status.find((l) => l.location === 'SSO client secret')).toMatchObject({ current: 0, old: 1, unreadable: 0 });
+    } finally {
+      if (saved === undefined) delete process.env.OIDC_CLIENT_SECRET; else process.env.OIDC_CLIENT_SECRET = saved;
+    }
+  });
 });
 
 // Outside review S7: alert channel and webhook secrets.
