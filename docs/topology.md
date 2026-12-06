@@ -308,6 +308,28 @@ ignored. One heard by more than one device keeps its own card. So does one
 you've named, typed or linked by hand: name a host to keep it on the map. Clients learned behind
 a grouped host hang from its switch.
 
+A neighbour that RouterOS reports as **station-only** is labelled a computer, whatever else it
+claims: some PCs and UPS network cards announce bridge, access point and router as well. So is
+one whose platform is a desktop operating system (macOS reports **Darwin**), though a Mac sharing
+its connection advertises bridge and access point. Before 1.2.0-beta.21 these showed as access
+points or switches.
+
+### Network gear only
+
+**Display → Discovered neighbours → Network gear only** leaves out the computers, servers,
+phones, printers and UPSes discovery found, with their links and the **N hosts** chips, so the
+map shows only what carries the network: switches, routers, access points and modems. It's
+remembered in this browser, and the menu says how many it's hiding.
+
+What counts as network gear:
+
+- Anything whose platform is MikroTik (MNDP sends no capabilities).
+- Anything labelled a switch, router or access point, by the rules above.
+- A repeater or cable modem, by its capabilities.
+
+A neighbour you've given a type by hand follows that type: type a server as a firewall and it
+stays, type a switch as a server and it goes. One you've linked by hand always stays.
+
 Opening a hosts or clients chip makes room for what it shows (#522): cards already on the map
 that the opened cards would land on move sideways, those on the right further right and those
 on the left further left, together with the rest of their row so it keeps its spacing. The

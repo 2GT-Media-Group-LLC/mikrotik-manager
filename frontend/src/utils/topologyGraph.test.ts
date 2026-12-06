@@ -357,6 +357,46 @@ describe('computers that speak LLDP (#367)', () => {
   });
 });
 
+describe('network gear only', () => {
+  const mac = { id: 'ext-mac', name: 'RichTeslowMBP', address: '', platform: 'Darwin', mac: 'MB', caps: 'bridge,wlan-ap' };
+  const vx = { id: 'ext-vx', name: 'VxRail', address: '', platform: 'Integrated', mac: 'VX', caps: 'station-only' };
+  const usw = { id: 'ext-usw', name: 'CORE', address: '', platform: 'USW-Pro-Aggregation,', mac: 'US', caps: 'bridge,router' };
+  const pcs = [1, 2].map((n) => ({ id: `ext-pc${n}`, name: 'Unknown', address: '', platform: '', mac: `PC${n}`, caps: '', host: true }));
+  const l = (id: number, port: string, m: string): TopologyLink => ({ id, from_device_id: 1, from_interface: port, neighbor_mac: m, link_type: 'lldp', discovered_at: '' });
+  const input = (over: Partial<GraphInput> = {}) => base({
+    devices: [dev(1, 'TOR')],
+    externalNodes: [mac, vx, usw, ...pcs],
+    links: [l(1, 'ether8', 'MB'), l(2, 'ether13', 'VX'), l(3, 'sfp1', 'US'), l(4, 'ether20', 'PC1'), l(5, 'ether21', 'PC2')],
+    ...over,
+  });
+  const externals = (g: ReturnType<typeof buildTopologyGraph>) => g.nodes.filter((n) => n.kind === 'external').map((n) => n.id);
+
+  it('is off unless asked for', () => {
+    const g = buildTopologyGraph(input());
+    expect(externals(g)).toEqual(expect.arrayContaining(['ext-mac', 'ext-vx', 'ext-usw']));
+    expect(g.nodes.some((n) => n.id === 'hosts-1')).toBe(true);
+    expect(g.hiddenNeighbours).toBe(0);
+  });
+
+  it('leaves out the computers, their cables and the hosts chip, and counts them', () => {
+    const g = buildTopologyGraph(input({ networkGearOnly: true }));
+    expect(externals(g)).toEqual(['ext-usw']);
+    expect(g.nodes.some((n) => n.id === 'hosts-1')).toBe(false);
+    expect(g.edges.map((e) => e.target)).toEqual(['ext-usw']);
+    expect(g.hiddenNeighbours).toBe(4);
+  });
+
+  it('keeps one linked by hand, and one typed as gear by hand', () => {
+    const g = buildTopologyGraph(input({
+      networkGearOnly: true,
+      handLinks: [{ id: 7, label: null, a: { kind: 'external', ref: 'ext-mac', name: 'RichTeslowMBP' }, b: { kind: 'device', ref: 1 } }],
+      neighbourOverrides: { 'ext-vx': { name: null, kind: 'firewall' } },
+    }));
+    expect(externals(g).sort()).toEqual(['ext-mac', 'ext-usw', 'ext-vx']);
+    expect(g.hiddenNeighbours).toBe(2);
+  });
+});
+
 describe('mergeCables: the near end\'s bond (#367)', () => {
   it('carries each end\'s own bond in label order', () => {
     const far = new Map([[1, '2'], [2, '1']]);

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import type { TopologyDevice, ExternalTopologyNode, TopologyNode, TopologyClient } from '../../types';
+import { capsLabel, neighbourType } from '../../utils/neighbourType';
 
 /** The node cards on the topology map (#147). */
 
@@ -44,45 +45,8 @@ export const NODE_KINDS: { kind: string; label: string; Icon: typeof Globe }[] =
 ];
 export const kindInfo = (kind: string) => NODE_KINDS.find((k) => k.kind === kind) ?? NODE_KINDS[NODE_KINDS.length - 1];
 
-/**
- * What a neighbour's LLDP capabilities say it is. A computer with a software
- * bridge (Hyper-V, a Linux bridge) advertises "bridge" as well as "station",
- * and was labelled a switch (#260); an access point advertises "bridge" and
- * "wlan-ap". Those win over "bridge". "bridge" stays ahead of "router",
- * because a layer-3 switch advertises both.
- */
-export function capsLabel(caps: string | undefined): string {
-  if (!caps) return '';
-  const c = caps.toLowerCase().split(/[\s,]+/);
-  if (c.includes('station'))   return 'Computer';
-  if (c.includes('wlan-ap'))   return 'AP';
-  if (c.includes('telephone')) return 'Phone';
-  if (c.includes('bridge'))    return 'Switch';
-  if (c.includes('router'))    return 'Router';
-  return '';
-}
-
-/**
- * Access points that advertise only "bridge" in LLDP, told apart by what they
- * call themselves: a Cisco 9120 was labelled a switch (#367). Model codes are
- * matched as written; the words in any case.
- */
-const AP_WORDS = /\b(access[- ]?point|ap software|aironet)\b/i;
-const AP_MODELS = /\b(AIR-[A-Z]*AP[0-9A-Z-]*|C91[0-9]{2}AX[A-Z0-9-]*|CW91[0-9]{2}[A-Z0-9-]*|UAP(-[A-Za-z0-9]+)*|U6(-[A-Za-z0-9]+)*|U7(-[A-Za-z0-9]+)*|AP-[0-9]{3}[A-Z]*|MR[0-9]{2}[A-Z]?|EAP[0-9]{3}|cAP|wAP)\b/;
-
-/**
- * What a neighbour is, from its LLDP capabilities and, failing a clear answer,
- * its platform or system description. A Cisco 9120's platform is only "Cisco";
- * its description says "Cisco AP Software, C9120AXI..." (#367).
- */
-export function neighbourType(caps: string | undefined, platform: string | undefined, description?: string): string {
-  const byCaps = capsLabel(caps);
-  if (byCaps === 'AP' || byCaps === 'Computer' || byCaps === 'Phone') return byCaps;
-  for (const said of [platform, description]) {
-    if (said && (AP_WORDS.test(said) || AP_MODELS.test(said))) return 'AP';
-  }
-  return byCaps;
-}
+// Pure, so the map builder can use them too; kept importable from here.
+export { capsLabel, neighbourType };
 
 /** Icons for the compact view (#367): by device type, and for a neighbour by what it is. */
 const DEVICE_ICONS: Record<string, typeof Globe> = { router: Router, switch: Network, wireless_ap: Wifi, wisp: RadioTower, other: Box };

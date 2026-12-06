@@ -48,6 +48,7 @@ const LINKS_KEY = 'topology.links';
 const CARDS_KEY = 'topology.cards';
 const PORTS_KEY = 'topology.ports';
 const DIRECTION_KEY = 'topology.direction';
+const NEIGHBOURS_KEY = 'topology.neighbours';
 /**
  * Past this many devices across several sites, the all-sites view asks for a
  * site first rather than draw everything at once (#305).
@@ -138,6 +139,12 @@ export default function TopologyPage() {
     if (!PORT_LABELS.includes(value as PortLabels)) return;
     setPorts(value as PortLabels);
     try { localStorage.setItem(PORTS_KEY, value); } catch { /* private mode */ }
+  };
+  // Every discovered neighbour, or network gear only, remembered in this browser.
+  const [gearOnly, setGearOnly] = useState(() => { try { return localStorage.getItem(NEIGHBOURS_KEY) === 'gear'; } catch { return false; } });
+  const chooseNeighbours = (value: string) => {
+    setGearOnly(value === 'gear');
+    try { localStorage.setItem(NEIGHBOURS_KEY, value === 'gear' ? 'gear' : 'all'); } catch { /* private mode */ }
   };
   const [hover, setHover] = useState<string | null>(null);
   const [editing, setEditing] = useState<TopologyNode | 'new' | null>(null);
@@ -250,8 +257,9 @@ export default function TopologyPage() {
       hidden: new Set((data.hiddenLinks ?? []).map((h) => h.key)),
       neighbourOverrides: data.neighbourOverrides ?? {},
       direction,
+      networkGearOnly: gearOnly,
     });
-  }, [data, showClients, expanded, byVlan, direction]);
+  }, [data, showClients, expanded, byVlan, direction, gearOnly]);
 
   // The device's view keeps what's within `hops` of it (#305).
   const view = useMemo(() => {
@@ -546,7 +554,8 @@ export default function TopologyPage() {
             </button>
           )}
           <DisplaySettings compact={compact} curved={curved} ports={ports} direction={direction}
-            onCards={chooseCards} onLinks={chooseLinks} onPorts={choosePorts} onDirection={chooseDirection} />
+            neighbours={gearOnly ? 'gear' : 'all'} hiddenNeighbours={graph?.hiddenNeighbours ?? 0}
+            onCards={chooseCards} onLinks={chooseLinks} onPorts={choosePorts} onDirection={chooseDirection} onNeighbours={chooseNeighbours} />
           <div className="relative">
             <button className="btn-secondary flex items-center gap-2" onClick={() => setExportOpen((v) => !v)} disabled={exporting || !hasData}
               title="Save the whole map, as it's shown now, as an image">

@@ -30,9 +30,14 @@ function Segmented({ label, help, value, choices, onChange }: {
  * How the map is drawn, in one popup rather than a row of selects in the
  * header. Kept in this browser only.
  */
-export default function DisplaySettings({ compact, curved, ports, direction, onCards, onLinks, onPorts, onDirection }: {
+export default function DisplaySettings({ compact, curved, ports, direction, neighbours, hiddenNeighbours, onCards, onLinks, onPorts, onDirection, onNeighbours }: {
   compact: boolean; curved: boolean; ports: string; direction: string;
+  /** 'all', or 'gear' for network gear only. */
+  neighbours: string;
+  /** How many discovered neighbours 'gear' leaves out now. */
+  hiddenNeighbours: number;
   onCards: (v: string) => void; onLinks: (v: string) => void; onPorts: (v: string) => void; onDirection: (v: string) => void;
+  onNeighbours: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -50,7 +55,7 @@ export default function DisplaySettings({ compact, curved, ports, direction, onC
   return (
     <div className="relative" ref={ref}>
       <button className="btn-secondary flex items-center gap-2" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-        title="How cards, links and port labels are drawn">
+        title="How cards, links and port labels are drawn, and which discovered neighbours show">
         <SlidersHorizontal className="w-4 h-4" />Display
       </button>
       {open && (
@@ -68,6 +73,9 @@ export default function DisplaySettings({ compact, curved, ports, direction, onC
           <Segmented label="Port labels" value={ports} onChange={onPorts}
             choices={[{ value: 'bond', label: 'Short + bond' }, { value: 'short', label: 'Short' }, { value: 'full', label: 'Full' }, { value: 'off', label: 'Off' }]}
             help="Short + bond keeps the LAG a port is in (Po1·sfp1). Full is the name RouterOS reports. Off draws none; hover a link to see it." />
+          <Segmented label="Discovered neighbours" value={neighbours} onChange={onNeighbours}
+            choices={[{ value: 'all', label: 'All' }, { value: 'gear', label: 'Network gear only' }]}
+            help={`Network gear only leaves out computers, servers, phones, printers and UPSes that discovery found over LLDP or CDP. One you've linked by hand stays; one you've given a type follows that type.${neighbours === 'gear' && hiddenNeighbours > 0 ? ` ${hiddenNeighbours} hidden now.` : ''}`} />
           <p className="text-[11px] text-gray-400 dark:text-slate-500 border-t border-gray-100 dark:border-slate-700 pt-2">Saved in this browser only.</p>
         </div>
       )}

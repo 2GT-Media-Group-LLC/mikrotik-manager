@@ -11,6 +11,7 @@ import { resolveStpRoot, type BridgeInfo, type RootVerdict } from './stpRoot';
 import { layoutForest, DEFAULT_LAYOUT, type LayoutOptions } from './topologyLayout';
 import { portKind, linkKind, type PortKind } from './topologyPorts';
 import { wayUpParents, pickTops, deviceTier, type WayUp } from './topologyTiers';
+import { isNetworkGear } from './neighbourType';
 
 /** Upstream verdict as returned by /api/topology; resolved server-side. */
 export interface StpUpstream {
@@ -61,6 +62,11 @@ export interface GraphInput {
   neighbourOverrides?: Record<string, { name: string | null; kind: string | null }>;
   /** Which way the automatic layout grows: down from the top (the default), or right from the left. */
   direction?: LayoutDirection;
+  /**
+   * Leave out discovered neighbours that aren't network gear: computers,
+   * servers, phones and the like that speak LLDP. One linked by hand stays.
+   */
+  networkGearOnly?: boolean;
 }
 
 export type LayoutDirection = 'down' | 'right';
@@ -114,6 +120,8 @@ export interface GraphOutput {
   edges: GraphEdge[];
   /** Managed devices with no connection of any kind. */
   orphanCount: number;
+  /** Discovered neighbours left out because they aren't network gear. */
+  hiddenNeighbours?: number;
 }
 
 /** Pixel size of one layout slot and row. */
@@ -179,6 +187,17 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
         externalNodes.push({ id: String(end.ref), name: end.name || 'Neighbour', address: '', platform: '', mac: '', caps: 'gone' });
       }
     }
+  }
+  // Network gear only: computers, servers, phones and UPSes that speak LLDP
+  // are left out before anything is linked to them, so their cables go too.
+  // One linked by hand is someone's interest and stays; one typed by hand
+  // follows that type.
+  let hiddenNeighbours = 0;
+  if (input.networkGearOnly) {
+    const handEnds = new Set(handLinks.flatMap((hl) => [endId(hl.a), endId(hl.b)]));
+    const before = externalNodes.length;
+    externalNodes = externalNodes.filter((e) => handEnds.has(e.id) || isNetworkGear(e, input.neighbourOverrides?.[e.id]?.kind));
+    hiddenNeighbours = before - externalNodes.length;
   }
   const manualById = new Map(nodes.map((n) => [nodeId.manual(n.id), n]));
   const adj = new Map<string, Set<string>>();
@@ -649,7 +668,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   for (const e of hostChipEdges) edges.push(e);
 
   const orphanCount = devices.filter((d) => !hasEdge.has(nodeId.device(d.id)) && loose.includes(nodeId.device(d.id))).length;
-  return { nodes: outNodes, edges, orphanCount };
+  return { nodes: outNodes, edges, orphanCount, hiddenNeighbours };
 }
 
 /** The protocol a link came from, when a routing adjacency drew it (#373, #564). */
