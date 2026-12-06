@@ -4,6 +4,9 @@ import type { DeviceRow } from '../mikrotik/DeviceCollector';
 
 const pgUrl = process.env.PG_E2E_URL;
 const suite = pgUrl ? describe : describe.skip;
+// As the other Postgres suites: dropping the test database at the end ran
+// past Jest's default 5 s on a slower machine (WSL2, #566).
+jest.setTimeout(120_000);
 
 suite('force-added serial reconciliation (PostgreSQL)', () => {
   const database = `mtm_e2e_force_serial_${randomBytes(6).toString('hex')}`;
