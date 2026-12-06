@@ -7,8 +7,11 @@ import type { UserRole } from '../../types';
 const ROLES: UserRole[] = ['viewer', 'operator', 'admin'];
 type GroupRow = { group: string; role: UserRole };
 
-/** The variable that sets each field from the server's environment (#508). */
-const ENV_VARIABLES = new Map<string, string>(Object.entries({
+/**
+ * The variable that sets each field from the server's environment (#508),
+ * for a server that reports `env_managed` without `env_variables`.
+ */
+const FALLBACK_ENV_VARIABLES = new Map<string, string>(Object.entries({
   enabled: 'OIDC_ENABLED',
   issuer_url: 'OIDC_ISSUER_URL',
   client_id: 'OIDC_CLIENT_ID',
@@ -26,10 +29,12 @@ const ENV_VARIABLES = new Map<string, string>(Object.entries({
   public_base_url: 'OIDC_PUBLIC_BASE_URL',
 }));
 
+type EnvFields = { locked: (field: string) => boolean; variable: (field: string) => string };
+
 /** Says which variable sets a field the page can't change. */
-function EnvNote({ field, locked }: { field: string; locked: (field: string) => boolean }) {
-  if (!locked(field)) return null;
-  return <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{`Set by the server's environment (${ENV_VARIABLES.get(field) ?? field}).`}</p>;
+function EnvNote({ field, env }: { field: string; env: EnvFields }) {
+  if (!env.locked(field)) return null;
+  return <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{`Set by the server's environment (${env.variable(field)}).`}</p>;
 }
 
 /** Fleet operators see the setup read-only; only an admin changes it. */
@@ -69,7 +74,14 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
   const [saved, setSaved] = useState(false);
   // Fields the server's environment sets can't be changed here (#508).
   const envManaged = initial.env_managed ?? [];
+  const envVariables = initial.env_variables;
+  const serverVariables = new Map(Object.entries(envVariables ?? {}));
   const locked = (field: string) => envManaged.includes(field);
+  // The server names the variable in use; the page's own table is for a server that doesn't.
+  const env: EnvFields = {
+    locked,
+    variable: (field) => serverVariables.get(field) ?? FALLBACK_ENV_VARIABLES.get(field) ?? field,
+  };
   const secretFromEnv = locked('client_secret');
 
   const save = useMutation({
@@ -86,6 +98,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
       delete (payload as Record<string, unknown>).redirect_uri;
       delete (payload as Record<string, unknown>).has_secret;
       delete (payload as Record<string, unknown>).env_managed;
+      delete (payload as Record<string, unknown>).env_variables;
       // A secret from the environment is never replaced from here.
       if (secret && !secretFromEnv) payload.client_secret = secret;
       return oidcApi.updateConfig(payload);
@@ -94,7 +107,9 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
       setSecret('');
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
-      qc.setQueryData(['oidc-config'], { ...r.data, env_managed: r.data.env_managed ?? envManaged });
+      qc.setQueryData(['oidc-config'], {
+        ...r.data, env_managed: r.data.env_managed ?? envManaged, env_variables: r.data.env_variables ?? envVariables,
+      });
     },
   });
 
@@ -121,7 +136,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
             <input type="checkbox" checked={form.enabled} disabled={locked('enabled')} onChange={(e) => set('enabled', e.target.checked)} />
             Enabled
           </label>
-          <EnvNote field="enabled" locked={locked} />
+          <EnvNote field="enabled" env={env} />
         </div>
       </div>
 
@@ -142,27 +157,27 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           <div className="sm:col-span-2">
             <label className="label">Issuer URL</label>
             <input className="input w-full" value={form.issuer_url} placeholder="https://login.example.com/realms/main" disabled={locked('issuer_url')} onChange={(e) => set('issuer_url', e.target.value)} />
-            <EnvNote field="issuer_url" locked={locked} />
+            <EnvNote field="issuer_url" env={env} />
           </div>
           <div>
             <label className="label">Client ID</label>
             <input className="input w-full" value={form.client_id} disabled={locked('client_id')} onChange={(e) => set('client_id', e.target.value)} />
-            <EnvNote field="client_id" locked={locked} />
+            <EnvNote field="client_id" env={env} />
           </div>
           <div>
             <label className="label">Client Secret {(form.has_secret || secretFromEnv) && <span className="text-green-600 dark:text-green-400">(configured)</span>}</label>
             <input className="input w-full" type="password" value={secret} disabled={secretFromEnv} placeholder={secretFromEnv ? '••••••••' : form.has_secret ? '•••••••• (leave blank to keep)' : 'none — public client'} onChange={(e) => setSecret(e.target.value)} />
-            <EnvNote field="client_secret" locked={locked} />
+            <EnvNote field="client_secret" env={env} />
           </div>
           <div>
             <label className="label">Scopes</label>
             <input className="input w-full" value={form.scopes} disabled={locked('scopes')} onChange={(e) => set('scopes', e.target.value)} />
-            <EnvNote field="scopes" locked={locked} />
+            <EnvNote field="scopes" env={env} />
           </div>
           <div>
             <label className="label">Button label</label>
             <input className="input w-full" value={form.button_label} disabled={locked('button_label')} onChange={(e) => set('button_label', e.target.value)} />
-            <EnvNote field="button_label" locked={locked} />
+            <EnvNote field="button_label" env={env} />
           </div>
         </div>
 
@@ -182,17 +197,17 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           <div>
             <label className="label">Username claim</label>
             <input className="input w-full" value={form.username_claim} disabled={locked('username_claim')} onChange={(e) => set('username_claim', e.target.value)} />
-            <EnvNote field="username_claim" locked={locked} />
+            <EnvNote field="username_claim" env={env} />
           </div>
           <div>
             <label className="label">Email claim</label>
             <input className="input w-full" value={form.email_claim} disabled={locked('email_claim')} onChange={(e) => set('email_claim', e.target.value)} />
-            <EnvNote field="email_claim" locked={locked} />
+            <EnvNote field="email_claim" env={env} />
           </div>
           <div>
             <label className="label">Groups claim</label>
             <input className="input w-full" value={form.groups_claim} disabled={locked('groups_claim')} onChange={(e) => set('groups_claim', e.target.value)} />
-            <EnvNote field="groups_claim" locked={locked} />
+            <EnvNote field="groups_claim" env={env} />
           </div>
         </div>
 
@@ -213,7 +228,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
             <button className="btn-secondary flex items-center gap-1.5" disabled={locked('group_role_map')} onClick={() => setGroupRows([...groupRows, { group: '', role: 'viewer' }])}>
               <Plus className="w-4 h-4" />Add mapping
             </button>
-            <EnvNote field="group_role_map" locked={locked} />
+            <EnvNote field="group_role_map" env={env} />
           </div>
           <div className="mt-2 flex items-center gap-2">
             <label className="label mb-0">Default role (no group match)</label>
@@ -221,7 +236,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
               {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
           </div>
-          <EnvNote field="default_role" locked={locked} />
+          <EnvNote field="default_role" env={env} />
         </div>
 
         {/* Provisioning */}
@@ -231,24 +246,24 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
               <input type="checkbox" checked={form.auto_provision} disabled={locked('auto_provision')} onChange={(e) => set('auto_provision', e.target.checked)} />
               Auto-provision new users on first sign-in
             </label>
-            <EnvNote field="auto_provision" locked={locked} />
+            <EnvNote field="auto_provision" env={env} />
           </div>
           <div>
             <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
               <input type="checkbox" checked={form.link_by_verified_email} disabled={locked('link_by_verified_email')} onChange={(e) => set('link_by_verified_email', e.target.checked)} />
               Link to existing accounts by verified email
             </label>
-            <EnvNote field="link_by_verified_email" locked={locked} />
+            <EnvNote field="link_by_verified_email" env={env} />
           </div>
           <div>
             <label className="label">Allowed email domains (comma-separated, blank = any)</label>
             <input className="input w-full" value={domains} placeholder="example.com, corp.example.com" disabled={locked('allowed_email_domains')} onChange={(e) => setDomains(e.target.value)} />
-            <EnvNote field="allowed_email_domains" locked={locked} />
+            <EnvNote field="allowed_email_domains" env={env} />
           </div>
           <div>
             <label className="label">Public base URL (optional — overrides the redirect URI host)</label>
             <input className="input w-full" value={form.public_base_url} placeholder="https://manager.example.com" disabled={locked('public_base_url')} onChange={(e) => set('public_base_url', e.target.value)} />
-            <EnvNote field="public_base_url" locked={locked} />
+            <EnvNote field="public_base_url" env={env} />
           </div>
         </div>
 

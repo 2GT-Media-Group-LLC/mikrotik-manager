@@ -17,7 +17,7 @@ jest.mock('../../../config/database', () => ({
 import { encrypt } from '../../../utils/crypto';
 import {
   loadOidcConfig, saveOidcConfig, getClientSecret, maskedConfig, validateOidcEnv, oidcEnvManaged,
-  DEFAULT_OIDC_CONFIG, type OidcConfig,
+  oidcEnvVariables, checkOidcEnvAtStart, DEFAULT_OIDC_CONFIG, type OidcConfig,
 } from '../oidcConfig';
 
 const savedEnv = { ...process.env };
@@ -238,7 +238,7 @@ describe('S4: invalid values stop the backend at start', () => {
   });
 
   // The file itself is read at start and for the secret only, so a read that
-  // fails later can't take the settings page or sign-in down (F1).
+  // fails later can't take the settings page or sign-in down.
   it('stops at start on a secret file it cannot read', () => {
     process.env.OIDC_CLIENT_SECRET_FILE = path.join(dir, 'missing');
     expect(() => validateOidcEnv()).toThrow(new Error('Could not read the file specified by OIDC_CLIENT_SECRET_FILE'));
@@ -253,5 +253,64 @@ describe('S4: invalid values stop the backend at start', () => {
     process.env.OIDC_CLIENT_ID = 'mtm';
     process.env.OIDC_CLIENT_SECRET_FILE = secretFile('s3cret\n');
     expect(validateOidcEnv()).toEqual(['OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET_FILE']);
+  });
+
+  it.each([' ', '   ', '\t \n'])('stops at start on an OIDC_CLIENT_SECRET of only whitespace (%j)', (blank) => {
+    process.env.OIDC_CLIENT_SECRET = blank;
+    expect(() => validateOidcEnv()).toThrow(new Error('Invalid OIDC_CLIENT_SECRET: it is blank'));
+  });
+
+  it('keeps the spaces around a secret that is not blank', async () => {
+    process.env.OIDC_CLIENT_SECRET = ' s3cret ';
+    expect(validateOidcEnv()).toEqual(['OIDC_CLIENT_SECRET']);
+    expect(getClientSecret(await loadOidcConfig())).toBe(' s3cret ');
+  });
+});
+
+describe('the check at start', () => {
+  let log: jest.SpyInstance;
+  beforeEach(() => { log = jest.spyOn(console, 'log').mockImplementation(() => {}); });
+  afterEach(() => log.mockRestore());
+
+  it.each(['all', 'api'] as const)('stops the %s role on an invalid variable', (role) => {
+    process.env.OIDC_ENABLED = 'maybe';
+    expect(() => checkOidcEnvAtStart(role)).toThrow(new Error('Invalid OIDC_ENABLED: use true or false (or 1/0, yes/no, on/off)'));
+    process.env.OIDC_ENABLED = 'true';
+    process.env.OIDC_CLIENT_SECRET = '  ';
+    expect(() => checkOidcEnvAtStart(role)).toThrow(new Error('Invalid OIDC_CLIENT_SECRET: it is blank'));
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('logs the variables in use for the API, by name only', () => {
+    process.env.OIDC_ISSUER_URL = 'https://idp.example';
+    process.env.OIDC_CLIENT_SECRET = 's3cret';
+    expect(checkOidcEnvAtStart('api')).toBeUndefined();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith('[oidc] SSO settings from the environment: OIDC_ISSUER_URL, OIDC_CLIENT_SECRET');
+  });
+
+  it('logs nothing without any OIDC_* variable', () => {
+    expect(checkOidcEnvAtStart('all')).toBeUndefined();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it('skips the check on a poll worker, which signs nobody in', () => {
+    process.env.OIDC_ENABLED = 'maybe';
+    process.env.OIDC_CLIENT_SECRET_FILE = path.join(dir, 'missing');
+    expect(() => checkOidcEnvAtStart('worker')).not.toThrow();
+    expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe('the variable in use for each field', () => {
+  it('names each variable, and the _FILE form when the secret comes from a file', () => {
+    expect(oidcEnvVariables()).toEqual({});
+    process.env.OIDC_ISSUER_URL = 'https://idp.example';
+    process.env.OIDC_CLIENT_SECRET = 's3cret';
+    expect(oidcEnvVariables()).toEqual({ issuer_url: 'OIDC_ISSUER_URL', client_secret: 'OIDC_CLIENT_SECRET' });
+    delete process.env.OIDC_CLIENT_SECRET;
+    process.env.OIDC_CLIENT_SECRET_FILE = secretFile('s3cret\n');
+    expect(oidcEnvVariables()).toEqual({ issuer_url: 'OIDC_ISSUER_URL', client_secret: 'OIDC_CLIENT_SECRET_FILE' });
+    expect(Object.keys(oidcEnvVariables())).toEqual(oidcEnvManaged());
   });
 });

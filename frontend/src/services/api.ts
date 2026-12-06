@@ -223,7 +223,13 @@ export interface OidcConfigView {
    * page shows locked; `client_secret` stands for the secret. An older server
    * leaves it out, so read a missing list as none.
    */
-  env_managed: string[];
+  env_managed?: string[];
+  /**
+   * The variable in use for each field in `env_managed`, e.g. `client_secret`
+   * → `OIDC_CLIENT_SECRET_FILE` when the secret comes from a file. An older
+   * server leaves it out.
+   */
+  env_variables?: Record<string, string>;
 }
 
 export const oidcApi = {

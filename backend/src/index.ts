@@ -19,7 +19,7 @@ import { initOuiDatabase } from './utils/oui';
 import { startAsnDatabase } from './utils/asnDatabase';
 import { readyLimiterRedis, redis, waitForRedis } from './config/redis';
 import { runMigrations } from './db/migrate';
-import { validateOidcEnv } from './services/oidc/oidcConfig';
+import { checkOidcEnvAtStart } from './services/oidc/oidcConfig';
 import { buildEventIndexes } from './db/eventIndexes';
 import { startProxyBackfillsInBackground } from './services/ProxyBackfillService';
 import { errorHandler } from './middleware/errorHandler';
@@ -584,10 +584,7 @@ async function start(): Promise<void> {
   // start, as an invalid INITIAL_ADMIN_PASSWORD does, and before the wait for
   // the database so it fails fast. Names only, never values. Poll workers
   // don't sign anyone in, so they don't check.
-  if (POLLER_ROLE !== 'worker') {
-    const oidcFromEnv = validateOidcEnv();
-    if (oidcFromEnv.length) console.log(`[oidc] SSO settings from the environment: ${oidcFromEnv.join(', ')}`);
-  }
+  checkOidcEnvAtStart(POLLER_ROLE);
 
   // Wait for DB to be ready
   for (let i = 0; i < 10; i++) {

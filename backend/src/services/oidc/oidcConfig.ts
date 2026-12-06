@@ -9,6 +9,7 @@
 import { query, queryOne } from '../../config/database';
 import { encrypt, decrypt } from '../../utils/crypto';
 import { readEnvOrFile, envOrFileVariable } from '../../utils/envOrFile';
+import type { PollerRole } from '../pollerRole';
 
 export const OIDC_SETTINGS_KEY = 'oidc_config';
 
@@ -125,8 +126,8 @@ function parseEnvValue(kind: EnvKind, raw: string, variable: string): unknown {
       const pairs: Array<[string, AppRole]> = [];
       for (const entry of listEntries(raw, invalid)) {
         const at = entry.lastIndexOf('=');
-        const group = entry.slice(0, at).trim();
-        if (at < 0 || !group) throw invalid(`"${entry}" is not group=role (use group=role,group2=role)`);
+        const group = at < 0 ? '' : entry.slice(0, at).trim();
+        if (!group) throw invalid(`"${entry}" is not group=role (use group=role,group2=role)`);
         const role = entry.slice(at + 1).trim();
         if (!isAppRole(role.toLowerCase())) throw invalid(`"${role}" is not a role for group "${group}" (use admin, operator or viewer)`);
         if (pairs.some(([g]) => g === group)) throw invalid(`group "${group}" is listed twice`);
@@ -174,8 +175,19 @@ function readOidcEnv(env: NodeJS.ProcessEnv = process.env): OidcEnv {
  */
 export function validateOidcEnv(): string[] {
   const env = readOidcEnv();
-  readEnvSecret();
+  primeEnvSecret();
   return [...env.managed.values()];
+}
+
+/**
+ * The check at start (index.ts): an invalid OIDC_* variable throws, which
+ * stops the backend before it waits for the database. Poll workers (#301)
+ * sign nobody in, so they skip it. Logs the variables in use, names only.
+ */
+export function checkOidcEnvAtStart(role: PollerRole): void {
+  if (role === 'worker') return;
+  const variables = validateOidcEnv();
+  if (variables.length) console.log(`[oidc] SSO settings from the environment: ${variables.join(', ')}`);
 }
 
 // The secret file is read again for each use, so a rotated Kubernetes secret
@@ -184,16 +196,31 @@ export function validateOidcEnv(): string[] {
 let lastFileSecret: { file: string; value: string } | null = null;
 let warnedFileSecret = false;
 
-/** The secret from OIDC_CLIENT_SECRET(_FILE), if set; an unreadable or empty file throws. */
+/**
+ * The secret from OIDC_CLIENT_SECRET(_FILE), if set; a blank variable, or an
+ * unreadable or empty file, throws. A secret that isn't blank is kept as it
+ * is, spaces included.
+ */
 function readEnvSecret(): string | undefined {
   const secret = readEnvOrFile(SECRET_VARIABLE);
   if (!secret) return undefined;
-  if (secret.variable !== SECRET_VARIABLE) {
+  if (secret.variable === SECRET_VARIABLE) {
+    if (!secret.value.trim()) throw new Error(`Invalid ${SECRET_VARIABLE}: it is blank`);
+  } else {
     if (!secret.value) throw new Error(`Invalid ${secret.variable}: the file is empty`);
     lastFileSecret = { file: process.env[secret.variable] as string, value: secret.value };
     warnedFileSecret = false;
   }
   return secret.value;
+}
+
+/**
+ * Read the secret once at start, for two effects: a bad value or a file that
+ * can't be read throws there, and a secret file read then becomes the
+ * last-good secret envSecret() falls back on if the file goes away later.
+ */
+function primeEnvSecret(): void {
+  readEnvSecret();
 }
 
 function envSecret(): string | undefined {
@@ -212,6 +239,15 @@ function envSecret(): string | undefined {
 /** The fields the environment sets, as GET /config reports them. */
 export function oidcEnvManaged(): OidcEnvField[] {
   return [...readOidcEnv().managed.keys()];
+}
+
+/**
+ * Each field the environment sets and the variable in use, as GET /config
+ * reports them, in the order of oidcEnvManaged(): `client_secret` names
+ * OIDC_CLIENT_SECRET_FILE when the secret comes from a file.
+ */
+export function oidcEnvVariables(): Partial<Record<OidcEnvField, string>> {
+  return Object.fromEntries(readOidcEnv().managed);
 }
 
 /** Equal as JSON values, ignoring the order of object keys. */

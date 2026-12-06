@@ -19,7 +19,7 @@ import { sessionResponse } from '../utils/sessionResponse';
 import { requireAuth, requireAdmin, requireSettingsRead } from '../middleware/auth';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 import {
-  loadOidcConfig, saveOidcConfig, maskedConfig, oidcEnvManaged, envManagedChange, APP_ROLES, type AppRole, type OidcConfig,
+  loadOidcConfig, saveOidcConfig, maskedConfig, oidcEnvVariables, envManagedChange, APP_ROLES, type AppRole, type OidcConfig,
 } from '../services/oidc/oidcConfig';
 import {
   beginLogin, completeLogin, resetOidcClientCache, bindingHash, discoverProvider, oidcErrorMessage,
@@ -165,8 +165,12 @@ router.post(
 // ─── Admin: read config (secret masked) ─────────────────────────────────────────
 // `env_managed` lists the fields set by OIDC_* environment variables (#508),
 // with `client_secret` standing for the secret; the page shows them locked.
+// `env_variables` names the variable in use for each, for the page's note.
 function configResponse(req: Request, config: OidcConfig) {
-  return { ...maskedConfig(config), env_managed: oidcEnvManaged(), redirect_uri: redirectUriFor(req, config) };
+  const env_variables = oidcEnvVariables();
+  return {
+    ...maskedConfig(config), env_managed: Object.keys(env_variables), env_variables, redirect_uri: redirectUriFor(req, config),
+  };
 }
 
 router.get('/config', requireAuth, requireSettingsRead, async (req, res) => {
@@ -239,6 +243,7 @@ router.put('/config', requireAuth, requireAdmin, async (req, res) => {
   delete (patch as Record<string, unknown>).client_secret_encrypted; // never accept ciphertext from the client
   delete (patch as Record<string, unknown>).has_secret;
   delete (patch as Record<string, unknown>).env_managed;
+  delete (patch as Record<string, unknown>).env_variables;
 
   // Fields the environment sets are left as stored (saveOidcConfig).
   const saved = await saveOidcConfig(patch, client_secret);

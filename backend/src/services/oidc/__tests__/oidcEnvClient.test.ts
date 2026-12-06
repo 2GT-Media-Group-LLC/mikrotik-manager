@@ -1,6 +1,7 @@
 /**
  * The discovered client is cached; a new secret from the environment must
- * build a new one (#508 S3), with the secret only ever hashed into the key.
+ * build a new one (#508 S3). The cached client already holds the secret, so
+ * the cache compares it in memory; it is never logged or stored.
  */
 jest.mock('../../../config/redis', () => ({ redis: { set: jest.fn(async () => 'OK') } }));
 const mockQueryOne = jest.fn();

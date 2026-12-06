@@ -53,14 +53,24 @@ const ALL_FIELDS = [
   'allowed_email_domains', 'button_label', 'public_base_url',
 ];
 
-const VARIABLES = [
+/** The variable GET /config names for each field, the secret read from a file. */
+const SERVER_VARIABLES: Record<string, string> = {
+  enabled: 'OIDC_ENABLED', issuer_url: 'OIDC_ISSUER_URL', client_id: 'OIDC_CLIENT_ID', client_secret: 'OIDC_CLIENT_SECRET_FILE',
+  scopes: 'OIDC_SCOPES', username_claim: 'OIDC_USERNAME_CLAIM', email_claim: 'OIDC_EMAIL_CLAIM', groups_claim: 'OIDC_GROUPS_CLAIM',
+  group_role_map: 'OIDC_GROUP_ROLE_MAP', default_role: 'OIDC_DEFAULT_ROLE', auto_provision: 'OIDC_AUTO_PROVISION',
+  link_by_verified_email: 'OIDC_LINK_BY_VERIFIED_EMAIL', allowed_email_domains: 'OIDC_ALLOWED_EMAIL_DOMAINS',
+  button_label: 'OIDC_BUTTON_LABEL', public_base_url: 'OIDC_PUBLIC_BASE_URL',
+};
+
+/** The page's own names, for a server that sends env_managed without env_variables. */
+const FALLBACK_VARIABLES = [
   'OIDC_ENABLED', 'OIDC_ISSUER_URL', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET or OIDC_CLIENT_SECRET_FILE',
   'OIDC_SCOPES', 'OIDC_USERNAME_CLAIM', 'OIDC_EMAIL_CLAIM', 'OIDC_GROUPS_CLAIM', 'OIDC_GROUP_ROLE_MAP',
   'OIDC_DEFAULT_ROLE', 'OIDC_AUTO_PROVISION', 'OIDC_LINK_BY_VERIFIED_EMAIL', 'OIDC_ALLOWED_EMAIL_DOMAINS',
   'OIDC_BUTTON_LABEL', 'OIDC_PUBLIC_BASE_URL',
 ];
 
-function config(overrides: Partial<OidcConfigView> & { env_managed?: string[] } = {}): OidcConfigView {
+function config(overrides: Partial<OidcConfigView> = {}): OidcConfigView {
   const base = {
     enabled: true,
     issuer_url: 'https://idp.example.com/realms/main',
@@ -116,7 +126,7 @@ describe('SSO settings with fields from the environment', () => {
   });
 
   it('locks a field set by the environment and names its variable', () => {
-    state.config = config({ env_managed: ['issuer_url'] });
+    state.config = config({ env_managed: ['issuer_url'], env_variables: { issuer_url: 'OIDC_ISSUER_URL' } });
     const markup = render();
     expect(control(markup, 'value="https://idp.example.com/realms/main"')).toContain('disabled=""');
     expect(markup).toContain(note('OIDC_ISSUER_URL'));
@@ -126,10 +136,12 @@ describe('SSO settings with fields from the environment', () => {
     expect(markup).not.toContain(note('OIDC_CLIENT_ID'));
   });
 
-  it('locks every field the environment sets, each with its own variable', () => {
-    state.config = config({ env_managed: ALL_FIELDS, has_secret: true });
+  it('locks every field the environment sets, each with the variable the server names', () => {
+    state.config = config({ env_managed: ALL_FIELDS, env_variables: SERVER_VARIABLES, has_secret: true });
     const markup = render();
-    for (const variable of VARIABLES) expect(markup).toContain(note(variable));
+    expect(Object.keys(SERVER_VARIABLES)).toEqual(ALL_FIELDS);
+    for (const variable of Object.values(SERVER_VARIABLES)) expect(markup).toContain(note(variable));
+    expect(markup).not.toContain('OIDC_CLIENT_SECRET or');
     for (const attr of [
       'value="https://idp.example.com/realms/main"', 'value="mikrotik-manager"', 'type="password"',
       'value="openid profile email"', 'value="Sign in with SSO"', 'value="preferred_username"', 'value="email"',
@@ -146,17 +158,33 @@ describe('SSO settings with fields from the environment', () => {
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*?Add mapping/);
   });
 
+  it('names the one secret variable in use', () => {
+    for (const variable of ['OIDC_CLIENT_SECRET', 'OIDC_CLIENT_SECRET_FILE']) {
+      state.config = config({ env_managed: ['client_secret'], env_variables: { client_secret: variable } });
+      const markup = render();
+      expect(markup).toContain(note(variable));
+      expect(markup.match(/Set by the server's environment/g)).toHaveLength(1);
+    }
+  });
+
+  it('falls back to its own names when the server leaves env_variables out', () => {
+    state.config = config({ env_managed: ALL_FIELDS, has_secret: true });
+    const markup = render();
+    for (const variable of FALLBACK_VARIABLES) expect(markup).toContain(note(variable));
+  });
+
   it('shows a secret from the environment as configured and never sends one', async () => {
-    state.config = config({ env_managed: ['client_secret'], has_secret: false });
+    state.config = config({ env_managed: ['client_secret'], env_variables: { client_secret: 'OIDC_CLIENT_SECRET' }, has_secret: false });
     const markup = render();
     expect(markup).toContain('(configured)');
     expect(control(markup, 'type="password"')).toContain('disabled=""');
-    expect(markup).toContain(note('OIDC_CLIENT_SECRET or OIDC_CLIENT_SECRET_FILE'));
+    expect(markup).toContain(note('OIDC_CLIENT_SECRET'));
     state.typedSecret = 'typed-before-the-lock';
     render();
     const payload = await savedPayload();
     expect(payload).not.toHaveProperty('client_secret');
     expect(payload).not.toHaveProperty('env_managed');
+    expect(payload).not.toHaveProperty('env_variables');
     // The rest of the form is still sent as it is.
     expect(payload.issuer_url).toBe('https://idp.example.com/realms/main');
     expect(payload.group_role_map).toEqual({ 'net-admins': 'operator' });
@@ -176,7 +204,7 @@ describe('SSO settings with fields from the environment', () => {
   });
 
   it('behaves as before when the server reports no fields from the environment', async () => {
-    for (const cfg of [config(), config({ env_managed: [] })]) {
+    for (const cfg of [config(), config({ env_managed: [] }), config({ env_managed: [], env_variables: {} })]) {
       state.config = cfg;
       const markup = render();
       expect(markup).not.toContain("Set by the server's environment");
@@ -187,6 +215,7 @@ describe('SSO settings with fields from the environment', () => {
       expect(payload).not.toHaveProperty('client_secret');
       expect(payload).not.toHaveProperty('redirect_uri');
       expect(payload).not.toHaveProperty('has_secret');
+      expect(payload).not.toHaveProperty('env_variables');
       expect(payload).toMatchObject({
         enabled: true, issuer_url: 'https://idp.example.com/realms/main', client_id: 'mikrotik-manager',
         default_role: 'viewer', allowed_email_domains: ['example.com'], group_role_map: { 'net-admins': 'operator' },

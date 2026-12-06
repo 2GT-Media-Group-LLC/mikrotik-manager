@@ -98,11 +98,13 @@ of the two variables, not both.
 naming the variable in the backend log, such as `Invalid OIDC_ISSUER_URL: ...`. That covers
 an issuer or public base URL that isn't a URL, a boolean or role it doesn't know, a malformed
 `OIDC_GROUP_ROLE_MAP`, a group map or domain list with no entries (only commas), both secret
-variables set, or a secret file that is empty or can't be read. `OIDC_DEFAULT_ROLE=admin` is
+variables set, an `OIDC_CLIENT_SECRET` of only spaces (`Invalid OIDC_CLIENT_SECRET: it is
+blank`), or a secret file that is empty or can't be read. `OIDC_DEFAULT_ROLE=admin` is
 refused, as in the UI: admin comes from a group mapping, not the fallback for everyone.
 
 **Locked fields in the UI.** On **Settings → SSO / OIDC**, a field set by a variable is greyed
-out with a note under it, for example *Set by the server's environment (OIDC_ISSUER_URL).* A
+out with a note under it naming the variable in use, for example *Set by the server's
+environment (OIDC_ISSUER_URL).*, or `OIDC_CLIENT_SECRET_FILE` for a secret read from a file. A
 secret from the environment shows as **(configured)**. The other fields save as usual, and
 **Test discovery** still works. A request that tries to change a locked field, through the API
 say, is refused with `409` and a message such as `issuer_url is set by the OIDC_ISSUER_URL

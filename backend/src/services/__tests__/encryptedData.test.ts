@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { reencryptAll, encryptionStatus } from '../encryptedData';
 import { query } from '../../config/database';
+import { decrypt } from '../../utils/crypto';
 
 jest.mock('../../config/database', () => ({ query: jest.fn() }));
 // Two known keys: "C:" values are under the current one, "O:" under an older
@@ -71,12 +72,17 @@ describe('reencryptAll', () => {
   });
 
   // #508 S3: a client secret from the environment is never stored, so key
-  // rotation neither counts nor writes it.
+  // rotation neither counts nor writes it: it moves the stored secret forward.
   it('leaves a client secret from the environment alone', async () => {
     const saved = process.env.OIDC_CLIENT_SECRET;
     process.env.OIDC_CLIENT_SECRET = 'from-env';
     try {
       expect(await reencryptAll()).toEqual({ rewritten: 4, unreadable: 1 });
+      const sso = mockQuery.mock.calls.filter((c) => /^UPDATE app_settings/.test(String(c[0])));
+      expect(sso).toHaveLength(1);
+      const row = (sso[0][1] as unknown[])[0] as { client_secret_encrypted: string };
+      expect(row.client_secret_encrypted).toMatch(/^C:/); // now under the current key
+      expect(decrypt(row.client_secret_encrypted)).toBe('oidc'); // the stored secret, not the environment's
       expect(JSON.stringify(mockQuery.mock.calls)).not.toContain('from-env');
       const status = await encryptionStatus(false);
       expect(status.find((l) => l.location === 'SSO client secret')).toMatchObject({ current: 0, old: 1, unreadable: 0 });

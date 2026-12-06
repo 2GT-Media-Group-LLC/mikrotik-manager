@@ -53,8 +53,10 @@ beforeAll(() => {
   app.use('/api/auth/oidc', require('../oidc').default);
 });
 
+const clearOidcEnv = () => { for (const k of Object.keys(process.env)) if (k.startsWith('OIDC_')) delete process.env[k]; };
+
 beforeEach(() => {
-  for (const k of Object.keys(process.env)) if (k.startsWith('OIDC_')) delete process.env[k];
+  clearOidcEnv();
   currentUser = admin;
   stored = { enabled: true, issuer_url: 'https://db.example', client_id: 'db', client_secret_encrypted: encrypt('stored') };
   me = { auth_provider: 'local', oidc_issuer: null, has_password: true };
@@ -68,7 +70,6 @@ beforeEach(() => {
 });
 afterEach(() => { process.env = { ...savedEnv }; });
 
-const clearOidcEnv = () => { for (const k of Object.keys(process.env)) if (k.startsWith('OIDC_')) delete process.env[k]; };
 const inserts = () => mockQuery.mock.calls.filter((c) => /INSERT INTO app_settings/.test(String(c[0])));
 const writtenRow = () => JSON.parse(String(inserts()[0][1][1]));
 const getConfig = () => request(app).get('/api/auth/oidc/config');
@@ -79,6 +80,7 @@ describe('without any OIDC_* variable', () => {
     const res = await getConfig();
     expect(res.status).toBe(200);
     expect(res.body.env_managed).toEqual([]);
+    expect(res.body.env_variables).toEqual({});
     expect(res.body).toMatchObject({ enabled: true, issuer_url: 'https://db.example', client_id: 'db', has_secret: true });
     expect(res.body.redirect_uri).toMatch(/\/api\/auth\/oidc\/callback$/);
     expect('client_secret_encrypted' in res.body).toBe(false);
@@ -90,7 +92,7 @@ describe('without any OIDC_* variable', () => {
     const row = writtenRow();
     expect(row).toMatchObject({ issuer_url: 'https://new.example', client_id: 'new' });
     expect(row.client_secret_encrypted).not.toBe(stored.client_secret_encrypted);
-    expect(res.body).toMatchObject({ issuer_url: 'https://new.example', client_id: 'new', has_secret: true, env_managed: [] });
+    expect(res.body).toMatchObject({ issuer_url: 'https://new.example', client_id: 'new', has_secret: true, env_managed: [], env_variables: {} });
     expect(mockReset).toHaveBeenCalled();
   });
 
@@ -102,7 +104,7 @@ describe('without any OIDC_* variable', () => {
     expect(inserts()).toHaveLength(0);
   });
 
-  // The verifier's differential run against the base, as assertions.
+  // GET and PUT behave as they did before the OIDC_* variables existed.
   const sso = { auth_provider: 'oidc', oidc_issuer: 'https://db.example', has_password: false };
   const effectiveStored = () => ({ ...DEFAULT_OIDC_CONFIG, ...stored });
   const publicDefaults: Record<string, unknown> = { ...DEFAULT_OIDC_CONFIG };
@@ -113,12 +115,12 @@ describe('without any OIDC_* variable', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       ...publicDefaults, enabled: true, issuer_url: 'https://db.example', client_id: 'db',
-      has_secret: true, env_managed: [], redirect_uri: expect.stringMatching(/\/api\/auth\/oidc\/callback$/),
+      has_secret: true, env_managed: [], env_variables: {}, redirect_uri: expect.stringMatching(/\/api\/auth\/oidc\/callback$/),
     });
     mockQueryOne.mockImplementation(async (sql: string) => (/FROM users WHERE id/.test(sql) ? me : null));
     res = await getConfig();
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ...publicDefaults, has_secret: false, env_managed: [], redirect_uri: expect.any(String) });
+    expect(res.body).toEqual({ ...publicDefaults, has_secret: false, env_managed: [], env_variables: {}, redirect_uri: expect.any(String) });
   });
 
   it('PUT sets, keeps and clears the secret as before', async () => {
@@ -201,6 +203,9 @@ describe('with OIDC_* variables', () => {
     const res = await getConfig();
     expect(res.status).toBe(200);
     expect(res.body.env_managed).toEqual(['issuer_url', 'client_secret', 'group_role_map']);
+    expect(res.body.env_variables).toEqual({
+      issuer_url: 'OIDC_ISSUER_URL', client_secret: 'OIDC_CLIENT_SECRET', group_role_map: 'OIDC_GROUP_ROLE_MAP',
+    });
     expect(res.body).toMatchObject({ issuer_url: 'https://env.example', client_id: 'db', group_role_map: { noc: 'operator', net: 'admin' }, has_secret: true });
     expect(JSON.stringify(res.body)).not.toContain('from-env');
   });
@@ -221,6 +226,11 @@ describe('with OIDC_* variables', () => {
   it('names the _FILE variable when the secret comes from a file', async () => {
     delete process.env.OIDC_CLIENT_SECRET;
     process.env.OIDC_CLIENT_SECRET_FILE = __filename;
+    const get = await getConfig();
+    expect(get.status).toBe(200);
+    expect(get.body.env_variables).toEqual({
+      issuer_url: 'OIDC_ISSUER_URL', client_secret: 'OIDC_CLIENT_SECRET_FILE', group_role_map: 'OIDC_GROUP_ROLE_MAP',
+    });
     const res = await putConfig({ client_secret: 'new' });
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: "client_secret is set by the OIDC_CLIENT_SECRET_FILE environment variable and can't be changed here." });
@@ -235,9 +245,14 @@ describe('with OIDC_* variables', () => {
     expect(row.issuer_url).toBe('https://db.example');
     expect(row.group_role_map).toEqual({});
     expect(row.client_secret_encrypted).toBe(stored.client_secret_encrypted);
+    expect(form.env_variables).toBeDefined();
     expect('env_managed' in row).toBe(false);
+    expect('env_variables' in row).toBe(false);
     expect(JSON.stringify(mockQuery.mock.calls)).not.toContain('from-env');
-    expect(res.body).toMatchObject({ issuer_url: 'https://env.example', client_id: 'changed', env_managed: ['issuer_url', 'client_secret', 'group_role_map'] });
+    expect(res.body).toMatchObject({
+      issuer_url: 'https://env.example', client_id: 'changed', env_managed: ['issuer_url', 'client_secret', 'group_role_map'],
+      env_variables: { issuer_url: 'OIDC_ISSUER_URL', client_secret: 'OIDC_CLIENT_SECRET', group_role_map: 'OIDC_GROUP_ROLE_MAP' },
+    });
   });
 
   it('keeps the lockout guard on the fields the environment leaves alone', async () => {
@@ -296,6 +311,7 @@ describe('every field from the environment', () => {
     delete payload.redirect_uri;
     delete payload.has_secret;
     delete payload.env_managed;
+    delete payload.env_variables;
     return payload;
   }
 
@@ -312,6 +328,8 @@ describe('every field from the environment', () => {
     const put = await putConfig(pagePayload(get.body));
     expect(put.status).toBe(200);
     expect(put.body.env_managed).toHaveLength(15);
+    expect(Object.keys(put.body.env_variables)).toEqual(put.body.env_managed);
+    expect(put.body.env_variables.client_secret).toBe('OIDC_CLIENT_SECRET');
     expect(writtenRow()).toEqual({ ...DEFAULT_OIDC_CONFIG, ...stored });
     for (const text of [JSON.stringify(get.body), JSON.stringify(put.body), JSON.stringify(mockQuery.mock.calls)]) {
       expect(text).not.toContain(SECRET);
@@ -339,7 +357,7 @@ describe('every field from the environment', () => {
   });
 });
 
-// F1: a secret file that goes away after start doesn't take the page down.
+// A secret file that goes away after start doesn't take the page down.
 describe('a secret file removed after start', () => {
   let dir: string;
   beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mtm-oidc-route-')); });
@@ -353,6 +371,6 @@ describe('a secret file removed after start', () => {
     fs.rmSync(file);
     const res = await getConfig();
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ has_secret: true, env_managed: ['client_secret'] });
+    expect(res.body).toMatchObject({ has_secret: true, env_managed: ['client_secret'], env_variables: { client_secret: 'OIDC_CLIENT_SECRET_FILE' } });
   });
 });
