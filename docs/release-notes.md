@@ -3,6 +3,16 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.22
+
+- **Fields you can't change look it.** A locked or disabled field had the same fill as one you
+  can type in, so the SSO fields set by `OIDC_*` variables looked editable. It now has no fill, a
+  dashed edge and muted text, everywhere in the app; a disabled secondary button fades too and
+  no longer lights up on hover.
+- A Postgres test's clean-up ran past Jest's 5-second default on slower machines (seen on WSL2
+  in [#566](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/566)); it gets the same
+  limit as the other Postgres suites.
+
 ## 1.2.0-beta.21
 
 - **Site Wi-Fi leaves another MikroTik Manager's SSIDs alone.** With two installs reaching the
