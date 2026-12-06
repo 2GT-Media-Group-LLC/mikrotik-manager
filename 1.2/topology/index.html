@@ -748,6 +748,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Neighbours discovery found">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#network-gear-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network gear only
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1911,6 +1928,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Neighbours discovery found">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#network-gear-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network gear only
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2283,6 +2317,24 @@ chip to move them. Where they go isn't saved, and a place saved for a host befor
 ignored. One heard by more than one device keeps its own card. So does one
 you've named, typed or linked by hand: name a host to keep it on the map. Clients learned behind
 a grouped host hang from its switch.</p>
+<p>A neighbour that RouterOS reports as <strong>station-only</strong> is labelled a computer, whatever else it
+claims: some PCs and UPS network cards announce bridge, access point and router as well. So is
+one whose platform is a desktop operating system (macOS reports <strong>Darwin</strong>), though a Mac sharing
+its connection advertises bridge and access point. Before 1.2.0-beta.21 these showed as access
+points or switches.</p>
+<h3 id="network-gear-only">Network gear only<a class="headerlink" href="#network-gear-only" title="Permanent link">&para;</a></h3>
+<p><strong>Display → Discovered neighbours → Network gear only</strong> leaves out the computers, servers,
+phones, printers and UPSes discovery found, with their links and the <strong>N hosts</strong> chips, so the
+map shows only what carries the network: switches, routers, access points and modems. It's
+remembered in this browser, and the menu says how many it's hiding.</p>
+<p>What counts as network gear:</p>
+<ul>
+<li>Anything whose platform is MikroTik (MNDP sends no capabilities).</li>
+<li>Anything labelled a switch, router or access point, by the rules above.</li>
+<li>A repeater or cable modem, by its capabilities.</li>
+</ul>
+<p>A neighbour you've given a type by hand follows that type: type a server as a firewall and it
+stays, type a switch as a server and it goes. One you've linked by hand always stays.</p>
 <p>Opening a hosts or clients chip makes room for what it shows (#522): cards already on the map
 that the opened cards would land on move sideways, those on the right further right and those
 on the left further left, together with the rest of their row so it keeps its spacing. The
