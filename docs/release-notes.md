@@ -3,6 +3,26 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.21
+
+- **Site Wi-Fi leaves another MikroTik Manager's SSIDs alone.** With two installs reaching the
+  same access points, one's **Apply** took the other's SSIDs for its own deleted networks and
+  removed them. The comment on an SSID now carries a mark of the install that made it
+  (`mtm-site-wifi:<install>:<id>`), and each install changes, takes over and removes only its own.
+  The same SSID run by another install shows **can't** rather than being taken over or doubled.
+  SSIDs tagged by earlier betas are claimed when their number is one of the site's networks, and
+  their comment is brought up to date on the next apply; others are left alone with a note.
+  Apply once in the install that owns the SSIDs to stamp them.
+  [Details](site-wifi.md#more-than-one-mikrotik-manager).
+- **Topology: network gear only.** **Display → Discovered neighbours → Network gear only** leaves
+  out the computers, servers, phones, printers and UPSes discovery found over LLDP or CDP, with
+  their links, so the map shows switches, routers, access points and modems. One you've linked
+  by hand stays; one you've given a type follows it. [Details](topology.md#network-gear-only).
+- **Topology: computers that claim more.** A neighbour RouterOS reports as `station-only` is
+  labelled a computer, though some PCs and UPS cards announce bridge, access point and router
+  too, and a Mac (platform Darwin) is a computer though it advertises bridge and access point.
+  They showed as access points or switches.
+
 ## 1.2.0-beta.20
 
 - **SSO settings from the environment.** Each SSO setting can come from an `OIDC_*` variable on
