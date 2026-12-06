@@ -1497,6 +1497,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#settings-from-the-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings from the environment
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings from the environment">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker Compose
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kubernetes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kubernetes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#behaviour-and-safety" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1659,6 +1698,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#settings-from-the-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings from the environment
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings from the environment">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker Compose
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kubernetes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kubernetes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#behaviour-and-safety" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1696,8 +1774,10 @@ Okta, Google Workspace, Keycloak, Authentik and others.</p>
 <p>Authorization Code flow with PKCE. The server validates the ID token (JWKS signature plus
 <code>iss</code>, <code>aud</code>, <code>exp</code> and <code>nonce</code>) and then issues the platform's normal session, so SSO
 users get the same experience as local ones.</p>
-<p><strong>No environment variables and no redeploy</strong> — everything is configured in the UI, with
-the client secret encrypted at rest.</p>
+<p><strong>Configured in the UI by default</strong>, with the client secret encrypted at rest: no environment
+variables and no redeploy. Each setting can instead come from an <code>OIDC_*</code> environment
+variable, so the setup can live in Git with the rest of your deployment. See
+<a href="#settings-from-the-environment">Settings from the environment</a>.</p>
 <h2 id="1-register-the-application-with-your-provider">1. Register the application with your provider<a class="headerlink" href="#1-register-the-application-with-your-provider" title="Permanent link">&para;</a></h2>
 <p>Create an OIDC/OAuth <strong>web application</strong> and note:</p>
 <ul>
@@ -1775,6 +1855,223 @@ typing.</p>
 </tbody>
 </table>
 <p>Enable it and save. A <strong>Sign in with SSO</strong> button appears on the login page.</p>
+<h2 id="settings-from-the-environment">Settings from the environment<a class="headerlink" href="#settings-from-the-environment" title="Permanent link">&para;</a></h2>
+<p>Any of the settings above can come from an environment variable on the backend instead of
+the UI. Set only the ones you want; the rest stay in the UI.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Field in the UI</th>
+<th>Format</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OIDC_ENABLED</code></td>
+<td><strong>Enabled</strong></td>
+<td>Boolean</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>OIDC_ISSUER_URL</code></td>
+<td><strong>Issuer URL</strong></td>
+<td>URL</td>
+<td><code>https://login.example.com/realms/main</code></td>
+</tr>
+<tr>
+<td><code>OIDC_CLIENT_ID</code></td>
+<td><strong>Client ID</strong></td>
+<td>Text</td>
+<td><code>mikrotik-manager</code></td>
+</tr>
+<tr>
+<td><code>OIDC_CLIENT_SECRET</code></td>
+<td><strong>Client Secret</strong></td>
+<td>Text</td>
+<td><code>&lt;secret from your provider&gt;</code></td>
+</tr>
+<tr>
+<td><code>OIDC_CLIENT_SECRET_FILE</code></td>
+<td><strong>Client Secret</strong></td>
+<td>Path to a file holding the secret</td>
+<td><code>/run/secrets/oidc_client_secret</code></td>
+</tr>
+<tr>
+<td><code>OIDC_SCOPES</code></td>
+<td><strong>Scopes</strong></td>
+<td>Scopes separated by spaces</td>
+<td><code>openid profile email groups</code></td>
+</tr>
+<tr>
+<td><code>OIDC_USERNAME_CLAIM</code></td>
+<td><strong>Username claim</strong></td>
+<td>Claim name</td>
+<td><code>preferred_username</code></td>
+</tr>
+<tr>
+<td><code>OIDC_EMAIL_CLAIM</code></td>
+<td><strong>Email claim</strong></td>
+<td>Claim name</td>
+<td><code>email</code></td>
+</tr>
+<tr>
+<td><code>OIDC_GROUPS_CLAIM</code></td>
+<td><strong>Groups claim</strong></td>
+<td>Claim name</td>
+<td><code>groups</code></td>
+</tr>
+<tr>
+<td><code>OIDC_GROUP_ROLE_MAP</code></td>
+<td><strong>Group → role mapping</strong></td>
+<td><code>group=role</code> pairs separated by commas; roles are <code>admin</code>, <code>operator</code>, <code>viewer</code></td>
+<td><code>net-admins=admin,noc=operator</code></td>
+</tr>
+<tr>
+<td><code>OIDC_DEFAULT_ROLE</code></td>
+<td><strong>Default role</strong></td>
+<td><code>operator</code> or <code>viewer</code></td>
+<td><code>viewer</code></td>
+</tr>
+<tr>
+<td><code>OIDC_AUTO_PROVISION</code></td>
+<td><strong>Auto-provision</strong></td>
+<td>Boolean</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>OIDC_LINK_BY_VERIFIED_EMAIL</code></td>
+<td><strong>Link by verified email</strong></td>
+<td>Boolean</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>OIDC_ALLOWED_EMAIL_DOMAINS</code></td>
+<td><strong>Allowed email domains</strong></td>
+<td>Domains separated by commas</td>
+<td><code>example.com,corp.example.com</code></td>
+</tr>
+<tr>
+<td><code>OIDC_BUTTON_LABEL</code></td>
+<td><strong>Button label</strong></td>
+<td>Text</td>
+<td><code>Sign in with Okta</code></td>
+</tr>
+<tr>
+<td><code>OIDC_PUBLIC_BASE_URL</code></td>
+<td><strong>Public base URL</strong></td>
+<td>URL</td>
+<td><code>https://manager.example.com</code></td>
+</tr>
+</tbody>
+</table>
+<p>Booleans take <code>true</code>/<code>false</code>, <code>1</code>/<code>0</code>, <code>yes</code>/<code>no</code> or <code>on</code>/<code>off</code>, in any case.</p>
+<p><strong>A set variable wins, every time.</strong> The backend reads the variables each time it reads the
+SSO settings, rather than copying them into the database once. So the values in your Compose
+file or manifest stay the source of truth: change one and restart the backend. A variable that
+is unset or empty leaves its field to the UI, where it stays editable. Remove a variable and
+the field goes back to the value saved in the UI, or the default.</p>
+<p><strong>The secret stays out of the database.</strong> A secret from <code>OIDC_CLIENT_SECRET</code> or
+<code>OIDC_CLIENT_SECRET_FILE</code> is kept in memory only. It is never written to the database, so it
+isn't in <a href="../platform-backup/">platform backups</a> either. For Docker and Kubernetes secrets, set
+<code>OIDC_CLIENT_SECRET_FILE</code> to the path of the mounted file. The backend reads it as UTF-8 and
+removes one final LF or CRLF; everything else, spaces included, is kept. It reads the file
+again at each sign-in, so a rotated secret takes effect without a restart; if the file goes
+missing later, the last secret it read keeps working and the backend logs a warning. Set one
+of the two variables, not both.</p>
+<p><strong>Invalid values stop the backend at start</strong>, as <code>INITIAL_ADMIN_PASSWORD</code> does, with an error
+naming the variable in the backend log, such as <code>Invalid OIDC_ISSUER_URL: ...</code>. That covers
+an issuer or public base URL that isn't a URL, a boolean or role it doesn't know, a malformed
+<code>OIDC_GROUP_ROLE_MAP</code>, a group map or domain list with no entries (only commas), both secret
+variables set, an <code>OIDC_CLIENT_SECRET</code> of only spaces (<code>Invalid OIDC_CLIENT_SECRET: it is
+blank</code>), or a secret file that is empty or can't be read. <code>OIDC_DEFAULT_ROLE=admin</code> is
+refused, as in the UI: admin comes from a group mapping, not the fallback for everyone.</p>
+<p><strong>Locked fields in the UI.</strong> On <strong>Settings → SSO / OIDC</strong>, a field set by a variable is greyed
+out with a note under it naming the variable in use, for example <em>Set by the server's
+environment (OIDC_ISSUER_URL).</em>, or <code>OIDC_CLIENT_SECRET_FILE</code> for a secret read from a file. A
+secret from the environment shows as <strong>(configured)</strong>. The other fields save as usual, and
+<strong>Test discovery</strong> still works. A request that tries to change a locked field, through the API
+say, is refused with <code>409</code> and a message such as <code>issuer_url is set by the OIDC_ISSUER_URL
+environment variable and can't be changed here.</code>, and nothing is saved.</p>
+<p><strong>SSO-only from the first start.</strong> With <code>OIDC_ENABLED</code>, <code>OIDC_ISSUER_URL</code> and <code>OIDC_CLIENT_ID</code>
+set, SSO is configured before anyone signs in, so <code>PASSWORD_LOGIN=false</code> (see
+<a href="#behaviour-and-safety">SSO-only sign-in</a>) makes a new install SSO-only from its first start.
+Nobody signs in with the local admin then, so make sure your provider can create an admin:
+<code>OIDC_AUTO_PROVISION=true</code> and a group mapped to <code>admin</code> in <code>OIDC_GROUP_ROLE_MAP</code>. The
+break-glass is unchanged: <code>PASSWORD_LOGIN=true</code> and a restart. To turn SSO off while
+<code>OIDC_ENABLED</code> is set, change the variable, not the checkbox.</p>
+<h3 id="docker-compose">Docker Compose<a class="headerlink" href="#docker-compose" title="Permanent link">&para;</a></h3>
+<p><code>docker-compose.yml</code> doesn't pass the <code>OIDC_*</code> variables, since SSO is optional. Add them with an
+override file, as for <a href="../configuration/#first-login"><code>INITIAL_ADMIN_PASSWORD</code></a>. Put the values in
+<code>.env</code>, between single quotes if they contain <code>$</code>:</p>
+<div class="highlight"><pre><span></span><code>OIDC_ENABLED=true
+OIDC_ISSUER_URL=https://login.example.com/realms/main
+OIDC_CLIENT_ID=mikrotik-manager
+OIDC_GROUP_ROLE_MAP=net-admins=admin,noc=operator
+</code></pre></div>
+<p>and pass them to the backend in an override file such as <code>compose.oidc.yml</code>, with the secret
+as a Compose secret:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">backend</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">OIDC_ENABLED</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${OIDC_ENABLED:-}</span>
+<span class="w">      </span><span class="nt">OIDC_ISSUER_URL</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${OIDC_ISSUER_URL:-}</span>
+<span class="w">      </span><span class="nt">OIDC_CLIENT_ID</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${OIDC_CLIENT_ID:-}</span>
+<span class="w">      </span><span class="nt">OIDC_GROUP_ROLE_MAP</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${OIDC_GROUP_ROLE_MAP:-}</span>
+<span class="w">      </span><span class="nt">OIDC_CLIENT_SECRET_FILE</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/run/secrets/oidc_client_secret</span>
+<span class="w">    </span><span class="nt">secrets</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oidc_client_secret</span>
+
+<span class="nt">secrets</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">oidc_client_secret</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">file</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./oidc_client_secret.txt</span>
+</code></pre></div>
+<p>The backend runs as UID 100, so that user has to be able to read the file
+(<code>sudo chown 100 oidc_client_secret.txt</code>, then <code>chmod 600 oidc_client_secret.txt</code>). Or skip the
+file: put <code>OIDC_CLIENT_SECRET</code> in <code>.env</code> and pass it like the others.</p>
+<p>Start with <code>docker compose -f docker-compose.yml -f compose.oidc.yml up -d</code> (use
+<code>docker-compose.ghcr.yml</code> in place of <code>docker-compose.yml</code> for prebuilt images). Every later
+<code>docker compose</code> command needs both files too; <code>COMPOSE_FILE=docker-compose.yml:compose.oidc.yml</code>
+in <code>.env</code> does that for you.</p>
+<h3 id="kubernetes">Kubernetes<a class="headerlink" href="#kubernetes" title="Permanent link">&para;</a></h3>
+<p>Put the settings in a ConfigMap and load it with <code>envFrom</code>, and mount the secret as a file:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ConfigMap</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mikrotik-manager-oidc</span>
+<span class="nt">data</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">OIDC_ENABLED</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
+<span class="w">  </span><span class="nt">OIDC_ISSUER_URL</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://login.example.com/realms/main</span>
+<span class="w">  </span><span class="nt">OIDC_CLIENT_ID</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mikrotik-manager</span>
+<span class="w">  </span><span class="nt">OIDC_GROUP_ROLE_MAP</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">net-admins=admin,noc=operator</span>
+<span class="w">  </span><span class="nt">OIDC_CLIENT_SECRET_FILE</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/run/secrets/oidc/client-secret</span>
+<span class="nn">---</span>
+<span class="nt">apiVersion</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v1</span>
+<span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Secret</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mikrotik-manager-oidc</span>
+<span class="nt">stringData</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">client-secret</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;secret from your provider&gt;</span>
+</code></pre></div>
+<p>In the backend's Deployment:</p>
+<div class="highlight"><pre><span></span><code><span class="w">    </span><span class="nt">spec</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">containers</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">backend</span>
+<span class="w">          </span><span class="nt">envFrom</span><span class="p">:</span>
+<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">configMapRef</span><span class="p">:</span>
+<span class="w">                </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mikrotik-manager-oidc</span>
+<span class="w">          </span><span class="nt">volumeMounts</span><span class="p">:</span>
+<span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oidc</span>
+<span class="w">              </span><span class="nt">mountPath</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/run/secrets/oidc</span>
+<span class="w">              </span><span class="nt">readOnly</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">      </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oidc</span>
+<span class="w">          </span><span class="nt">secret</span><span class="p">:</span>
+<span class="w">            </span><span class="nt">secretName</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mikrotik-manager-oidc</span>
+</code></pre></div>
+<p>An <code>env</code> entry with <code>valueFrom.secretKeyRef</code> setting <code>OIDC_CLIENT_SECRET</code> works too, in place of
+the file.</p>
 <h2 id="behaviour-and-safety">Behaviour and safety<a class="headerlink" href="#behaviour-and-safety" title="Permanent link">&para;</a></h2>
 <p><strong>Provisioning and linking.</strong> First sign-in creates a user when auto-provision is on, or
 links to an existing local account when <code>email_verified</code> matches — no duplicate account.
