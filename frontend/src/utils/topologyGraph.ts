@@ -135,6 +135,9 @@ export const ROW_H = 150;
  */
 export const LR_COL_W = 340;
 export const LR_SLOT_H = 150;
+/** Room a card needs: two cards nearer than this overlap. */
+const CARD_W = SLOT_W - 24;
+const CARD_H = 110;
 const LR_LAYOUT: LayoutOptions = { ...DEFAULT_LAYOUT, maxRow: 12, leafRow: 8, shelfGap: 0.3, aspect: 0.5, slotToRow: LR_SLOT_H / LR_COL_W };
 
 export const nodeId = {
@@ -590,6 +593,28 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     const ys = [...adj.keys()].filter((id) => !saved[id]).map((id) => auto(id).y);
     return ys.length ? Math.min(...ys) : 0;
   })();
+  // Cards an unsaved card mustn't land on: every saved card, and each card
+  // placed before it. Saved places are kept from an older map, so the layout's
+  // offsets no longer fit around them once the map changes (a neighbour hidden,
+  // a device added), and a card could sit exactly on one arranged by hand.
+  const cardIds = new Set([
+    ...deviceIds, ...externalNodes.filter((e) => !chipHosts.has(e.id)).map((e) => e.id), ...nodes.map((n) => nodeId.manual(n.id)),
+  ]);
+  const takenCards = new Map(Object.entries(saved).filter(([id]) => cardIds.has(id)));
+  const overlaps = (id: string, at: { x: number; y: number }) => [...takenCards].some(([other, q]) =>
+    other !== id && Math.abs(q.x - at.x) < CARD_W && Math.abs(q.y - at.y) < CARD_H);
+  /** The nearest free place along the card's row: sideways down the map, down it left to right. */
+  const freeSpot = (id: string, at: { x: number; y: number }) => {
+    if (!cardIds.has(id) || !overlaps(id, at)) return at;
+    const step = lr ? { x: 0, y: LR_SLOT_H } : { x: SLOT_W, y: 0 };
+    for (let k = 1; k <= 24; k++) {
+      for (const dir of [1, -1]) {
+        const tryAt = { x: at.x + dir * k * step.x, y: at.y + dir * k * step.y };
+        if (!overlaps(id, tryAt)) return tryAt;
+      }
+    }
+    return at;
+  };
   const resolve = (id: string, depth = 0): { x: number; y: number } => {
     const hit = placed.get(id);
     if (hit) return hit;
@@ -605,8 +630,10 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
         const a = auto(id);
         out = { x: a.x, y: belowY + (a.y - unsavedTop) };
       } else out = auto(id);
+      if (anySaved) out = freeSpot(id, out);
     }
     placed.set(id, out);
+    if (cardIds.has(id)) takenCards.set(id, out);
     return out;
   };
   function hasSavedAncestor(id: string): boolean {

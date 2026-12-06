@@ -232,7 +232,8 @@ but their changes aren't saved.
 
 Once arranged, the map holds still. A new link, a new node or a refresh doesn't move anything,
 and the view isn't refitted. A new device, or a client list you open, appears next to what it
-connects to. **Arrange** lays the cards in view out automatically again, each under its uplink,
+connects to; if a card you arranged is already in that spot, it takes the nearest free place
+along the same row instead. **Arrange** lays the cards in view out automatically again, each under its uplink,
 and keeps the sides you chose for links to attach at. **Reset layout** forgets both: where
 cards were moved to and which sides links attach at. Either one changes the shared drawing, for
 everyone.

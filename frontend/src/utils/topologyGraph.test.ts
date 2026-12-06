@@ -155,6 +155,22 @@ describe('positions arranged by hand', () => {
     expect(g.nodes.find((n) => n.id === '9')!.y).toBeGreaterThan(400);
   });
 
+  it('moves a new card along its row rather than onto one arranged by hand', () => {
+    // 2 was arranged by hand where the layout now wants 3, as when hiding
+    // neighbours shrinks the row: 3 must not cover it.
+    const tree = () => base({ devices: [dev(1), dev(2), dev(3)], links: [link(1, 1, 2, 'e1', 'e2'), link(2, 1, 3, 'e3', 'e4')] });
+    const plain = buildTopologyGraph(tree());
+    const at = (g: typeof plain, id: string) => g.nodes.find((n) => n.id === id)!;
+    const want = { x: at(plain, '3').x - at(plain, '1').x, y: at(plain, '3').y - at(plain, '1').y };
+    for (const direction of ['down', 'right'] as const) {
+      const g = buildTopologyGraph({ ...tree(), direction, saved: { '1': { x: 0, y: 0 }, '2': want } });
+      expect(at(g, '2')).toMatchObject({ ...want, pinned: true });
+      const three = at(g, '3');
+      const apart = Math.abs(three.x - want.x) >= 200 || Math.abs(three.y - want.y) >= 110;
+      expect(apart).toBe(true);
+    }
+  });
+
   it('gives a cable an id that survives discovery rewriting its rows', () => {
     const a = buildTopologyGraph(base({ devices: [dev(1), dev(2)], links: [link(1, 1, 2, 'e1', 'e2')] }));
     const b = buildTopologyGraph(base({ devices: [dev(1), dev(2)], links: [link(777, 1, 2, 'e1', 'e2')] }));
