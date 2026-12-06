@@ -19,7 +19,7 @@ import { sessionResponse } from '../utils/sessionResponse';
 import { requireAuth, requireAdmin, requireSettingsRead } from '../middleware/auth';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 import {
-  loadOidcConfig, saveOidcConfig, maskedConfig, APP_ROLES, type AppRole, type OidcConfig,
+  loadOidcConfig, saveOidcConfig, maskedConfig, oidcEnvVariables, envManagedChange, APP_ROLES, type AppRole, type OidcConfig,
 } from '../services/oidc/oidcConfig';
 import {
   beginLogin, completeLogin, resetOidcClientCache, bindingHash, discoverProvider, oidcErrorMessage,
@@ -163,14 +163,29 @@ router.post(
 );
 
 // ─── Admin: read config (secret masked) ─────────────────────────────────────────
+// `env_managed` lists the fields set by OIDC_* environment variables (#508),
+// with `client_secret` standing for the secret; the page shows them locked.
+// `env_variables` names the variable in use for each, for the page's note.
+function configResponse(req: Request, config: OidcConfig) {
+  const env_variables = oidcEnvVariables();
+  return {
+    ...maskedConfig(config), env_managed: Object.keys(env_variables), env_variables, redirect_uri: redirectUriFor(req, config),
+  };
+}
+
 router.get('/config', requireAuth, requireSettingsRead, async (req, res) => {
-  const config = await loadOidcConfig();
-  res.json({ ...maskedConfig(config), redirect_uri: redirectUriFor(req, config) });
+  res.json(configResponse(req, await loadOidcConfig()));
 });
 
 // ─── Admin: update config ───────────────────────────────────────────────────────
 router.put('/config', requireAuth, requireAdmin, async (req, res) => {
   const body = req.body as Partial<OidcConfig> & { client_secret?: string };
+  const current = await loadOidcConfig();
+
+  // A field set in the environment can't be changed here; the form echoing
+  // its value back unchanged is fine (#508).
+  const envChange = envManagedChange(body as Record<string, unknown>, current);
+  if (envChange) return res.status(409).json({ error: envChange });
 
   const validRole = (r: unknown): r is AppRole => APP_ROLES.includes(r as AppRole);
   if (body.default_role !== undefined) {
@@ -203,7 +218,6 @@ router.put('/config', requireAuth, requireAdmin, async (req, res) => {
     [req.user!.userId]
   );
   if (me && me.auth_provider === 'oidc' && !me.has_password) {
-    const current = await loadOidcConfig();
     const disabling = body.enabled === false && current.enabled;
     // Trailing slashes trimmed by a loop: a regex here ran in polynomial time
     // on a crafted run of slashes (CodeQL #114).
@@ -228,10 +242,13 @@ router.put('/config', requireAuth, requireAdmin, async (req, res) => {
   const { client_secret, ...patch } = body;
   delete (patch as Record<string, unknown>).client_secret_encrypted; // never accept ciphertext from the client
   delete (patch as Record<string, unknown>).has_secret;
+  delete (patch as Record<string, unknown>).env_managed;
+  delete (patch as Record<string, unknown>).env_variables;
 
+  // Fields the environment sets are left as stored (saveOidcConfig).
   const saved = await saveOidcConfig(patch, client_secret);
   resetOidcClientCache();
-  res.json({ ...maskedConfig(saved), redirect_uri: redirectUriFor(req, saved) });
+  res.json(configResponse(req, saved));
 });
 
 // ─── Admin: validate discovery against the configured issuer ────────────────────
