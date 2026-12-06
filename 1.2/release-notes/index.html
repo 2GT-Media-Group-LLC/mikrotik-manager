@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta19" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.19
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta18" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1800,6 +1811,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta19" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.19
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta18" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2020,6 +2042,23 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta19">1.2.0-beta.19<a class="headerlink" href="#120-beta19" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>IS-IS.</strong> IS-IS adjacencies are listed with BGP and OSPF on <strong>Network Services → Routing</strong>,
+  raise the <strong>Routing peer down</strong> alert, and are links on the topology map, matched to managed
+  devices by MAC. A device's Routing tab has an <strong>IS-IS</strong> sub-tab: instances, interfaces,
+  neighbours and the link-state database, each LSP opening to the neighbours and prefixes it
+  advertises. Asked for by revellion (#564). <a href="../network-services/#routing">Details</a>.</li>
+<li><strong>Zones on IPv6 too.</strong> <strong>Also the IPv6 firewall</strong> writes the same zones and matrix to the IPv6
+  filter table, with ICMPv6 and DHCPv6 prefix delegation let in and no FastTrack. From revellion
+  (#565). <a href="../devices/#ipv6">Details</a>.</li>
+<li><strong>IPv6 Quick Rules:</strong> Management access and Brute-force protection now work on IPv6.</li>
+<li><strong>IPv6 login bans:</strong> Ban after failed logins bans IPv6 addresses too, on the IPv6 <code>mtm-banned</code> list.</li>
+<li><strong>Static IPv6 routes</strong> can be added and removed on the Routing tab.</li>
+<li>Zones no longer write the manager's IPv6 address into an IPv4 rule when MTM reaches a device
+  over IPv6.</li>
+<li>The Dashboard's Locations map is taller.</li>
+</ul>
 <h2 id="120-beta18">1.2.0-beta.18<a class="headerlink" href="#120-beta18" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Bonds: VLANs on the bond, not its members.</strong> The bond is the bridge port, so that's where its
