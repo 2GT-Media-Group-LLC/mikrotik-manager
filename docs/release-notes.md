@@ -3,6 +3,23 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.19
+
+- **IS-IS.** IS-IS adjacencies are listed with BGP and OSPF on **Network Services → Routing**,
+  raise the **Routing peer down** alert, and are links on the topology map, matched to managed
+  devices by MAC. A device's Routing tab has an **IS-IS** sub-tab: instances, interfaces,
+  neighbours and the link-state database, each LSP opening to the neighbours and prefixes it
+  advertises. Asked for by revellion (#564). [Details](network-services.md#routing).
+- **Zones on IPv6 too.** **Also the IPv6 firewall** writes the same zones and matrix to the IPv6
+  filter table, with ICMPv6 and DHCPv6 prefix delegation let in and no FastTrack. From revellion
+  (#565). [Details](devices.md#ipv6).
+- **IPv6 Quick Rules:** Management access and Brute-force protection now work on IPv6.
+- **IPv6 login bans:** Ban after failed logins bans IPv6 addresses too, on the IPv6 `mtm-banned` list.
+- **Static IPv6 routes** can be added and removed on the Routing tab.
+- Zones no longer write the manager's IPv6 address into an IPv4 rule when MTM reaches a device
+  over IPv6.
+- The Dashboard's Locations map is taller.
+
 ## 1.2.0-beta.18
 
 - **Bonds: VLANs on the bond, not its members.** The bond is the bridge port, so that's where its
