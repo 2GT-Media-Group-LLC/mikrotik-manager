@@ -1987,8 +1987,8 @@ an issuer or public base URL that isn't a URL, a boolean or role it doesn't know
 variables set, an <code>OIDC_CLIENT_SECRET</code> of only spaces (<code>Invalid OIDC_CLIENT_SECRET: it is
 blank</code>), or a secret file that is empty or can't be read. <code>OIDC_DEFAULT_ROLE=admin</code> is
 refused, as in the UI: admin comes from a group mapping, not the fallback for everyone.</p>
-<p><strong>Locked fields in the UI.</strong> On <strong>Settings → SSO / OIDC</strong>, a field set by a variable is greyed
-out with a note under it naming the variable in use, for example <em>Set by the server's
+<p><strong>Locked fields in the UI.</strong> On <strong>Settings → SSO / OIDC</strong>, a field set by a variable is locked:
+no fill, a dashed edge and muted text, with a note under it naming the variable in use, for example <em>Set by the server's
 environment (OIDC_ISSUER_URL).</em>, or <code>OIDC_CLIENT_SECRET_FILE</code> for a secret read from a file. A
 secret from the environment shows as <strong>(configured)</strong>. The other fields save as usual, and
 <strong>Test discovery</strong> still works. A request that tries to change a locked field, through the API
