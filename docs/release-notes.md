@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.23
+
+- **Topology cards no longer land on top of each other.** A card without a place saved by hand
+  goes where the layout puts it next to its parent, but nothing checked whether a card arranged
+  by hand was already there. Once the map changed (neighbours hidden by **Network gear only**, or
+  shown again, or a device added) a card could cover another one exactly, so an access point
+  looked missing. Such a card now moves along its row to the nearest free place; cards you
+  arranged stay where you put them.
+- **Root port lines all flow up.** The moving dashes on a switch's uplink ran from whichever end
+  happened to be stored first, so some flowed down, away from the root bridge. They now all
+  flow from the switch with the root port towards the root.
+
 ## 1.2.0-beta.22
 
 - **Fields you can't change look it.** A locked or disabled field had the same fill as one you
