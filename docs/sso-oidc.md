@@ -9,8 +9,10 @@ Authorization Code flow with PKCE. The server validates the ID token (JWKS signa
 `iss`, `aud`, `exp` and `nonce`) and then issues the platform's normal session, so SSO
 users get the same experience as local ones.
 
-**No environment variables and no redeploy** — everything is configured in the UI, with
-the client secret encrypted at rest.
+**Configured in the UI by default**, with the client secret encrypted at rest: no environment
+variables and no redeploy. Each setting can instead come from an `OIDC_*` environment
+variable, so the setup can live in Git with the rest of your deployment. See
+[Settings from the environment](#settings-from-the-environment).
 
 ## 1. Register the application with your provider
 
@@ -50,6 +52,157 @@ As an admin, go to **Settings → SSO / OIDC**.
 | **Button label** | Text on the login button, e.g. "Sign in with Okta". |
 
 Enable it and save. A **Sign in with SSO** button appears on the login page.
+
+## Settings from the environment
+
+Any of the settings above can come from an environment variable on the backend instead of
+the UI. Set only the ones you want; the rest stay in the UI.
+
+| Variable | Field in the UI | Format | Example |
+|---|---|---|---|
+| `OIDC_ENABLED` | **Enabled** | Boolean | `true` |
+| `OIDC_ISSUER_URL` | **Issuer URL** | URL | `https://login.example.com/realms/main` |
+| `OIDC_CLIENT_ID` | **Client ID** | Text | `mikrotik-manager` |
+| `OIDC_CLIENT_SECRET` | **Client Secret** | Text | `<secret from your provider>` |
+| `OIDC_CLIENT_SECRET_FILE` | **Client Secret** | Path to a file holding the secret | `/run/secrets/oidc_client_secret` |
+| `OIDC_SCOPES` | **Scopes** | Scopes separated by spaces | `openid profile email groups` |
+| `OIDC_USERNAME_CLAIM` | **Username claim** | Claim name | `preferred_username` |
+| `OIDC_EMAIL_CLAIM` | **Email claim** | Claim name | `email` |
+| `OIDC_GROUPS_CLAIM` | **Groups claim** | Claim name | `groups` |
+| `OIDC_GROUP_ROLE_MAP` | **Group → role mapping** | `group=role` pairs separated by commas; roles are `admin`, `operator`, `viewer` | `net-admins=admin,noc=operator` |
+| `OIDC_DEFAULT_ROLE` | **Default role** | `operator` or `viewer` | `viewer` |
+| `OIDC_AUTO_PROVISION` | **Auto-provision** | Boolean | `true` |
+| `OIDC_LINK_BY_VERIFIED_EMAIL` | **Link by verified email** | Boolean | `false` |
+| `OIDC_ALLOWED_EMAIL_DOMAINS` | **Allowed email domains** | Domains separated by commas | `example.com,corp.example.com` |
+| `OIDC_BUTTON_LABEL` | **Button label** | Text | `Sign in with Okta` |
+| `OIDC_PUBLIC_BASE_URL` | **Public base URL** | URL | `https://manager.example.com` |
+
+Booleans take `true`/`false`, `1`/`0`, `yes`/`no` or `on`/`off`, in any case.
+
+**A set variable wins, every time.** The backend reads the variables each time it reads the
+SSO settings, rather than copying them into the database once. So the values in your Compose
+file or manifest stay the source of truth: change one and restart the backend. A variable that
+is unset or empty leaves its field to the UI, where it stays editable. Remove a variable and
+the field goes back to the value saved in the UI, or the default.
+
+**The secret stays out of the database.** A secret from `OIDC_CLIENT_SECRET` or
+`OIDC_CLIENT_SECRET_FILE` is kept in memory only. It is never written to the database, so it
+isn't in [platform backups](platform-backup.md) either. For Docker and Kubernetes secrets, set
+`OIDC_CLIENT_SECRET_FILE` to the path of the mounted file. The backend reads it as UTF-8 and
+removes one final LF or CRLF; everything else, spaces included, is kept. It reads the file
+again at each sign-in, so a rotated secret takes effect without a restart; if the file goes
+missing later, the last secret it read keeps working and the backend logs a warning. Set one
+of the two variables, not both.
+
+**Invalid values stop the backend at start**, as `INITIAL_ADMIN_PASSWORD` does, with an error
+naming the variable in the backend log, such as `Invalid OIDC_ISSUER_URL: ...`. That covers
+an issuer or public base URL that isn't a URL, a boolean or role it doesn't know, a malformed
+`OIDC_GROUP_ROLE_MAP`, a group map or domain list with no entries (only commas), both secret
+variables set, or a secret file that is empty or can't be read. `OIDC_DEFAULT_ROLE=admin` is
+refused, as in the UI: admin comes from a group mapping, not the fallback for everyone.
+
+**Locked fields in the UI.** On **Settings → SSO / OIDC**, a field set by a variable is greyed
+out with a note under it, for example *Set by the server's environment (OIDC_ISSUER_URL).* A
+secret from the environment shows as **(configured)**. The other fields save as usual, and
+**Test discovery** still works. A request that tries to change a locked field, through the API
+say, is refused with `409` and a message such as `issuer_url is set by the OIDC_ISSUER_URL
+environment variable and can't be changed here.`, and nothing is saved.
+
+**SSO-only from the first start.** With `OIDC_ENABLED`, `OIDC_ISSUER_URL` and `OIDC_CLIENT_ID`
+set, SSO is configured before anyone signs in, so `PASSWORD_LOGIN=false` (see
+[SSO-only sign-in](#behaviour-and-safety)) makes a new install SSO-only from its first start.
+Nobody signs in with the local admin then, so make sure your provider can create an admin:
+`OIDC_AUTO_PROVISION=true` and a group mapped to `admin` in `OIDC_GROUP_ROLE_MAP`. The
+break-glass is unchanged: `PASSWORD_LOGIN=true` and a restart. To turn SSO off while
+`OIDC_ENABLED` is set, change the variable, not the checkbox.
+
+### Docker Compose
+
+`docker-compose.yml` doesn't pass the `OIDC_*` variables, since SSO is optional. Add them with an
+override file, as for [`INITIAL_ADMIN_PASSWORD`](configuration.md#first-login). Put the values in
+`.env`, between single quotes if they contain `$`:
+
+```dotenv
+OIDC_ENABLED=true
+OIDC_ISSUER_URL=https://login.example.com/realms/main
+OIDC_CLIENT_ID=mikrotik-manager
+OIDC_GROUP_ROLE_MAP=net-admins=admin,noc=operator
+```
+
+and pass them to the backend in an override file such as `compose.oidc.yml`, with the secret
+as a Compose secret:
+
+```yaml
+services:
+  backend:
+    environment:
+      OIDC_ENABLED: ${OIDC_ENABLED:-}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_GROUP_ROLE_MAP: ${OIDC_GROUP_ROLE_MAP:-}
+      OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+    secrets:
+      - oidc_client_secret
+
+secrets:
+  oidc_client_secret:
+    file: ./oidc_client_secret.txt
+```
+
+The backend runs as UID 100, so that user has to be able to read the file
+(`sudo chown 100 oidc_client_secret.txt`, then `chmod 600 oidc_client_secret.txt`). Or skip the
+file: put `OIDC_CLIENT_SECRET` in `.env` and pass it like the others.
+
+Start with `docker compose -f docker-compose.yml -f compose.oidc.yml up -d` (use
+`docker-compose.ghcr.yml` in place of `docker-compose.yml` for prebuilt images). Every later
+`docker compose` command needs both files too; `COMPOSE_FILE=docker-compose.yml:compose.oidc.yml`
+in `.env` does that for you.
+
+### Kubernetes
+
+Put the settings in a ConfigMap and load it with `envFrom`, and mount the secret as a file:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mikrotik-manager-oidc
+data:
+  OIDC_ENABLED: "true"
+  OIDC_ISSUER_URL: https://login.example.com/realms/main
+  OIDC_CLIENT_ID: mikrotik-manager
+  OIDC_GROUP_ROLE_MAP: net-admins=admin,noc=operator
+  OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc/client-secret
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mikrotik-manager-oidc
+stringData:
+  client-secret: <secret from your provider>
+```
+
+In the backend's Deployment:
+
+```yaml
+    spec:
+      containers:
+        - name: backend
+          envFrom:
+            - configMapRef:
+                name: mikrotik-manager-oidc
+          volumeMounts:
+            - name: oidc
+              mountPath: /run/secrets/oidc
+              readOnly: true
+      volumes:
+        - name: oidc
+          secret:
+            secretName: mikrotik-manager-oidc
+```
+
+An `env` entry with `valueFrom.secretKeyRef` setting `OIDC_CLIENT_SECRET` works too, in place of
+the file.
 
 ## Behaviour and safety
 

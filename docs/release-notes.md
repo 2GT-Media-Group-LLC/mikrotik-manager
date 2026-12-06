@@ -3,6 +3,16 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.20
+
+- **SSO settings from the environment.** Each SSO setting can come from an `OIDC_*` variable on
+  the backend (`OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` or
+  `OIDC_CLIENT_SECRET_FILE`, `OIDC_GROUP_ROLE_MAP` and so on), so the setup can live in Git. A set
+  variable wins over the UI every time, and its field is locked on the settings page; the secret
+  is never written to the database. Invalid values stop the backend at start. With
+  `PASSWORD_LOGIN=false`, a new install can be SSO-only from its first start (#508).
+  [Details](sso-oidc.md#settings-from-the-environment).
+
 ## 1.2.0-beta.19
 
 - **IS-IS.** IS-IS adjacencies are listed with BGP and OSPF on **Network Services → Routing**,
