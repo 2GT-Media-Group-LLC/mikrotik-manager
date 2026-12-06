@@ -218,6 +218,12 @@ export interface OidcConfigView {
   button_label: string;
   public_base_url: string;
   redirect_uri: string;
+  /**
+   * Fields set by the server's OIDC_* environment variables (#508), which the
+   * page shows locked; `client_secret` stands for the secret. An older server
+   * leaves it out, so read a missing list as none.
+   */
+  env_managed: string[];
 }
 
 export const oidcApi = {
