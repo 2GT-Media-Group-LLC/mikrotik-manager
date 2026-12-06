@@ -10,7 +10,9 @@
   `OIDC_CLIENT_SECRET_FILE`, `OIDC_GROUP_ROLE_MAP` and so on), so the setup can live in Git. A set
   variable wins over the UI every time, and its field is locked on the settings page; the secret
   is never written to the database. Invalid values stop the backend at start. With
-  `PASSWORD_LOGIN=false`, a new install can be SSO-only from its first start (#508).
+  `PASSWORD_LOGIN=false`, a new install can be SSO-only from its first start. From
+  [@ninjoan](https://github.com/ninjoan) ([#508](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/508),
+  [#566](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/566)).
   [Details](sso-oidc.md#settings-from-the-environment).
 
 ## 1.2.0-beta.19
