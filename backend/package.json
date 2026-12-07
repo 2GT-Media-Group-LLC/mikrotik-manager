@@ -29,7 +29,7 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.12.1",
     "net-snmp": "3.29.3",
-    "nodemailer": "^10.6.1",
+    "nodemailer": "^10.6.3",
     "openid-client": "^6.9.1",
     "otpauth": "^9.6.0",
     "pg": "^8.23.1",
