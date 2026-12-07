@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.23
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta22" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1844,6 +1855,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.23
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta22" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2108,6 +2130,18 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta23">1.2.0-beta.23<a class="headerlink" href="#120-beta23" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Topology cards no longer land on top of each other.</strong> A card without a place saved by hand
+  goes where the layout puts it next to its parent, but nothing checked whether a card arranged
+  by hand was already there. Once the map changed (neighbours hidden by <strong>Network gear only</strong>, or
+  shown again, or a device added) a card could cover another one exactly, so an access point
+  looked missing. Such a card now moves along its row to the nearest free place; cards you
+  arranged stay where you put them.</li>
+<li><strong>Root port lines all flow up.</strong> The moving dashes on a switch's uplink ran from whichever end
+  happened to be stored first, so some flowed down, away from the root bridge. They now all
+  flow from the switch with the root port towards the root.</li>
+</ul>
 <h2 id="120-beta22">1.2.0-beta.22<a class="headerlink" href="#120-beta22" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Fields you can't change look it.</strong> A locked or disabled field had the same fill as one you

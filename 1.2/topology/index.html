@@ -2169,9 +2169,10 @@ the map says so, with the root's bridge id, and with a name ("probably 2GT-NW-CO
 neighbour discovery saw has a MAC address that fits it.</p>
 <p>When several bridges claim to be root (an access point running a bridge of its own, say), the one
 the other switches point at wins, and it is marked with a ★.</p>
-<p>Each cable is drawn once, with the more telling role of its two ends. <strong>Blocked</strong> cables (a
-redundant path spanning tree has switched off) are drawn red and dashed, and a second cable
-between the same two switches gets its own edge. A redundant path you would otherwise never see
+<p>Each cable is drawn once, with the more telling role of its two ends. A <strong>root port</strong> cable (a
+switch's uplink) is blue, and its moving dashes flow from the switch towards the root bridge.
+<strong>Blocked</strong> cables (a redundant path spanning tree has switched off) are drawn red and dashed,
+and a second cable between the same two switches gets its own edge. A redundant path you would otherwise never see
 is exactly what you want to know about before unplugging something.</p>
 <p><a href="../change-guard/">Config Health</a> separately flags:</p>
 <ul>
@@ -2253,7 +2254,8 @@ a node), and it's shared: everyone sees the same drawing. Viewers can move cards
 but their changes aren't saved.</p>
 <p>Once arranged, the map holds still. A new link, a new node or a refresh doesn't move anything,
 and the view isn't refitted. A new device, or a client list you open, appears next to what it
-connects to. <strong>Arrange</strong> lays the cards in view out automatically again, each under its uplink,
+connects to; if a card you arranged is already in that spot, it takes the nearest free place
+along the same row instead. <strong>Arrange</strong> lays the cards in view out automatically again, each under its uplink,
 and keeps the sides you chose for links to attach at. <strong>Reset layout</strong> forgets both: where
 cards were moved to and which sides links attach at. Either one changes the shared drawing, for
 everyone.</p>
