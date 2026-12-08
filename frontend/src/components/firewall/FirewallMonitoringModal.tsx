@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 
-import { devicesApi } from '../../services/api';
+import { devicesApi, type FirewallFamily } from '../../services/api';
 import type { Device } from '../../types';
 import DevicePicker from '../common/DevicePicker';
 import { ruleSummary } from '../../utils/firewallSummary';
@@ -151,6 +151,8 @@ export default function FirewallMonitoringModal({
   const [allowRisky, setAllowRisky] = useState(false);
   const [error, setError] = useState('');
   const [activityGeneration, setActivityGeneration] = useState(0);
+  // The IPv6 filter table has its own rules to log (#565).
+  const [family, setFamily] = useState<FirewallFamily>('ipv4');
 
   const selectedDevice = devices.find((d) => d.id === deviceId);
 
@@ -160,9 +162,9 @@ export default function FirewallMonitoringModal({
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['firewall-monitor-rules', deviceId],
+    queryKey: ['firewall-monitor-rules', deviceId, family],
     queryFn: () =>
-      devicesApi.getFirewall(deviceId!).then((r) => r.data as Rule[]),
+      devicesApi.getFirewall(deviceId!, family).then((r) => r.data as Rule[]),
     enabled: open && deviceId != null,
     staleTime: 10_000,
   });
@@ -173,10 +175,10 @@ export default function FirewallMonitoringModal({
     data: ruleActivity = {},
     isLoading: isActivityLoading,
   } = useQuery({
-    queryKey: ['firewall-monitor-activity', deviceId, activityGeneration],
+    queryKey: ['firewall-monitor-activity', deviceId, family, activityGeneration],
     queryFn: async () => {
       const before = await devicesApi
-        .getFirewall(deviceId!)
+        .getFirewall(deviceId!, family)
         .then((r) => r.data as Rule[]);
 
       const startedAt = Date.now();
@@ -192,7 +194,7 @@ export default function FirewallMonitoringModal({
       );
 
       const after = await devicesApi
-        .getFirewall(deviceId!)
+        .getFirewall(deviceId!, family)
         .then((r) => r.data as Rule[]);
 
       return estimateFirewallActivity(
@@ -226,12 +228,12 @@ export default function FirewallMonitoringModal({
       devicesApi.updateFirewallRule(deviceId!, ruleId, {
         ...data,
         ...(confirm ? { confirm_lockout: true } : {}),
-      }),
+      }, family),
 
     onSuccess: (response) => {
       setError('');
       queryClient.invalidateQueries({
-        queryKey: ['firewall-monitor-rules', deviceId],
+        queryKey: ['firewall-monitor-rules', deviceId, family],
       });
       guard.onSuccess(response);
     },
@@ -316,6 +318,29 @@ export default function FirewallMonitoringModal({
 
             {deviceId != null && (
               <>
+                <div className="inline-flex bg-gray-100 dark:bg-slate-800 p-1 rounded-lg" role="tablist" aria-label="IP version">
+                  {(['ipv4', 'ipv6'] as FirewallFamily[]).map((f) => (
+                    <button
+                      key={f}
+                      role="tab"
+                      aria-selected={family === f}
+                      onClick={() => {
+                        setFamily(f);
+                        setAllowRisky(false);
+                        setError('');
+                      }}
+                      className={clsx(
+                        'px-4 py-1 text-xs font-semibold rounded-md transition-colors',
+                        family === f
+                          ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-sm'
+                          : 'text-gray-500 dark:text-slate-400'
+                      )}
+                    >
+                      {f === 'ipv4' ? 'IPv4' : 'IPv6'}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   onClick={async () => {
                     await refetch();
@@ -390,7 +415,7 @@ export default function FirewallMonitoringModal({
             </div>
           ) : rules.length === 0 ? (
             <div className="p-12 text-center text-gray-500 dark:text-slate-400">
-              No firewall filter rules found.
+              No {family === 'ipv6' ? 'IPv6 ' : ''}firewall filter rules found.
             </div>
           ) : (
             <table className="w-full text-sm">

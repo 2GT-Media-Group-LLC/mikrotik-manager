@@ -145,7 +145,8 @@ Users with write access can select **Configure monitoring** on the Firewall
 Logs page.
 
 The dialog shows firewall filter rules for the selected device and allows
-logging to be enabled per rule. MikroTik Manager changes only the rule's
+logging to be enabled per rule. The **IPv4 / IPv6** switch at the top picks the
+`/ip/firewall` or `/ipv6/firewall` filter rules. MikroTik Manager changes only the rule's
 logging settings; it does not change the rule action, match conditions, or
 order.
 
