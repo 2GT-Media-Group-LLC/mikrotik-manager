@@ -3,6 +3,31 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.24
+
+- **Sign in a TV or wall screen without typing a password**
+  ([#581](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/581)). On the screen,
+  choose **Sign in a TV or wall screen** on the sign-in page; it shows a code. In **Settings →
+  Users & Roles**, **Pair a display**, enter the code and pick a viewer account. The screen signs
+  in read-only, whatever the account's role, and renews its session itself, so it stays signed in.
+  The new **Sign out everywhere** button on an account ends every session it has, displays
+  included. See [Displays](configuration.md#displays-tv-and-wall-screens).
+- **IPv6 rules in Configure Firewall Monitoring**
+  ([#565](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/565)). The dialog on
+  Firewall Logs only listed the IPv4 filter rules; an **IPv4 / IPv6** switch now picks the table,
+  so logging can be turned on for IPv6 rules too.
+- **VLANs RouterOS added itself are marked**
+  ([#579](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/579)). The **VLANs** tab
+  labels a dynamic VLAN with what added it, as WinBox does: **MVRP** for one a neighbour
+  registered, **PVID** for one made for a port's PVID.
+- **A port can take a VLAN the switch doesn't have yet**
+  ([#579](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/579)). With MVRP a VLAN
+  only reaches a switch once some port uses it, so the Access and Native VLAN lists couldn't offer
+  it. Both now have **Other VLAN ID…**; saving adds the VLAN to the bridge. The port editor also
+  showed "{what}" in its native VLAN hint instead of "port" or "bond".
+- Dependencies: axios 1.22.0, vite 8.4.1, bullmq 6.7.12, nodemailer 10.6.3, eslint 10.16.0 and
+  other small updates (Dependabot #568–#578).
+
 ## 1.2.0-beta.23
 
 - **Topology cards no longer land on top of each other.** A card without a place saved by hand
