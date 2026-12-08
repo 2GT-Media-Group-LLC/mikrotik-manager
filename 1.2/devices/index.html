@@ -4087,6 +4087,13 @@ auto-revert required; turning that bridge off is predicted as a lockout and asks
   VLAN has some.</li>
 <li>A <strong>VLAN interface</strong> can declare its VLAN over MVRP too: tick <strong>MVRP</strong> on it in the VLAN
   Interfaces card (see <a href="#vlan-interfaces">VLAN interfaces</a>).</li>
+<li>The <strong>VLANs</strong> tab marks a VLAN RouterOS added by itself with a <strong>Dynamic</strong> label and what
+  added it, as RouterOS reports it: <strong>MVRP</strong> for one a neighbour registered, <strong>PVID</strong> for one
+  made for a port's PVID (#579). It goes away when nothing needs it any more. <strong>+ dynamic</strong> means
+  a configured VLAN that RouterOS also added ports to.</li>
+<li>A port's <strong>Access VLAN</strong> and <strong>Native VLAN</strong> take a VLAN the switch doesn't have yet: pick
+  <strong>Other VLAN ID…</strong> and type it. With MVRP, a VLAN only reaches a switch once a port somewhere
+  uses it, so it may not be in the list. Saving adds it to the bridge.</li>
 </ul>
 <p>On the bridge or port the manager connects through, these run with auto-revert required.</p>
 <p>Editing a VLAN on the <strong>VLANs</strong> tab keeps the parts of the entry the form doesn't show: its

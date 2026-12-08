@@ -493,6 +493,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Sessions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#displays-tv-and-wall-screens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Displays (TV and wall screens)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1950,6 +1967,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Sessions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#displays-tv-and-wall-screens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Displays (TV and wall screens)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2446,6 +2480,8 @@ session ends straight away when:</p>
   sessions, in every browser);</li>
 <li>the user <strong>changes their own password</strong> (all their other sessions; the browser they
   changed it in stays signed in);</li>
+<li>an admin uses <strong>Sign out everywhere</strong> on the account in <strong>Settings → Users &amp; Roles</strong> (all of its
+  sessions, displays included);</li>
 <li>the account is <strong>deleted</strong>.</li>
 </ul>
 <p>The role in effect is always the account's current one. Open live-update and terminal
@@ -2455,6 +2491,31 @@ original role and access for its full 24 hours, whatever happened to the account
 <p>An admin who resets their <em>own</em> password from <strong>Settings → Users &amp; Roles</strong> is signed out and
 signs in again with the new one. API tokens are separate and unaffected: revoke those
 under <strong>Settings → Automation → API Tokens</strong>.</p>
+<h3 id="displays-tv-and-wall-screens">Displays (TV and wall screens)<a class="headerlink" href="#displays-tv-and-wall-screens" title="Permanent link">&para;</a></h3>
+<p>A TV, projector or wall screen can sign in without anyone typing a password on it (#581):</p>
+<ol>
+<li>In <strong>Settings → Users &amp; Roles</strong>, add a <strong>Viewer</strong> (or <strong>Topology viewer</strong>) account for the screen,
+   for example <code>lobby-tv</code>. One account per screen lets you sign one out without the others.</li>
+<li>On the screen, open the manager and choose <strong>Sign in a TV or wall screen</strong> on the sign-in
+   page (or go straight to <code>/display</code>). It shows an 8-character code.</li>
+<li>On your own computer, in <strong>Settings → Users &amp; Roles</strong>, choose <strong>Pair a display</strong>, enter the code
+   and pick the account. The screen signs in by itself within a few seconds.</li>
+</ol>
+<p>A display session:</p>
+<ul>
+<li>is <strong>read-only</strong>, whatever the account's role: the server refuses everything but reads
+  from it, so it can't change a setting or its own password;</li>
+<li>sees what its account sees: the account's sites, or only the map for a Topology viewer;</li>
+<li>lasts 30 days and renews itself while the screen is on, so it doesn't need signing in
+  again;</li>
+<li>ends with <strong>Sign out everywhere</strong> on its account, a password reset or role change, or
+  deleting the account.</li>
+</ul>
+<p>A code lasts 10 minutes; the screen shows a new one when it runs out. Only a fleet admin
+can approve a code, and the screen collects its session with a secret that never leaves it,
+so someone who only sees the code can't use it.</p>
+<p>There's no way to skip signing in by IP address: behind a reverse proxy or NAT every client
+can look like the same address.</p>
 <h2 id="secret-management-self-healing">Secret management (self-healing)<a class="headerlink" href="#secret-management-self-healing" title="Permanent link">&para;</a></h2>
 <p><code>JWT_SECRET</code> and <code>ENCRYPTION_KEY</code> are managed automatically so that a fresh install is
 secure by default and an upgrade never strands existing data.</p>

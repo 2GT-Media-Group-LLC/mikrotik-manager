@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.24
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta23" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1855,6 +1866,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.24
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta23" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2130,6 +2152,31 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta24">1.2.0-beta.24<a class="headerlink" href="#120-beta24" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Sign in a TV or wall screen without typing a password</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/581">#581</a>). On the screen,
+  choose <strong>Sign in a TV or wall screen</strong> on the sign-in page; it shows a code. In <strong>Settings →
+  Users &amp; Roles</strong>, <strong>Pair a display</strong>, enter the code and pick a viewer account. The screen signs
+  in read-only, whatever the account's role, and renews its session itself, so it stays signed in.
+  The new <strong>Sign out everywhere</strong> button on an account ends every session it has, displays
+  included. See <a href="../configuration/#displays-tv-and-wall-screens">Displays</a>.</li>
+<li><strong>IPv6 rules in Configure Firewall Monitoring</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/565">#565</a>). The dialog on
+  Firewall Logs only listed the IPv4 filter rules; an <strong>IPv4 / IPv6</strong> switch now picks the table,
+  so logging can be turned on for IPv6 rules too.</li>
+<li><strong>VLANs RouterOS added itself are marked</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/579">#579</a>). The <strong>VLANs</strong> tab
+  labels a dynamic VLAN with what added it, as WinBox does: <strong>MVRP</strong> for one a neighbour
+  registered, <strong>PVID</strong> for one made for a port's PVID.</li>
+<li><strong>A port can take a VLAN the switch doesn't have yet</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/579">#579</a>). With MVRP a VLAN
+  only reaches a switch once some port uses it, so the Access and Native VLAN lists couldn't offer
+  it. Both now have <strong>Other VLAN ID…</strong>; saving adds the VLAN to the bridge. The port editor also
+  showed "{what}" in its native VLAN hint instead of "port" or "bond".</li>
+<li>Dependencies: axios 1.22.0, vite 8.4.1, bullmq 6.7.12, nodemailer 10.6.3, eslint 10.16.0 and
+  other small updates (Dependabot #568–#578).</li>
+</ul>
 <h2 id="120-beta23">1.2.0-beta.23<a class="headerlink" href="#120-beta23" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Topology cards no longer land on top of each other.</strong> A card without a place saved by hand
