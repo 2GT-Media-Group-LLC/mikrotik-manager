@@ -1127,6 +1127,13 @@ The bridge's **Edit** form and its ports cover 802.1ad Q-in-Q, tag stacking and 
   VLAN has some.
 - A **VLAN interface** can declare its VLAN over MVRP too: tick **MVRP** on it in the VLAN
   Interfaces card (see [VLAN interfaces](#vlan-interfaces)).
+- The **VLANs** tab marks a VLAN RouterOS added by itself with a **Dynamic** label and what
+  added it, as RouterOS reports it: **MVRP** for one a neighbour registered, **PVID** for one
+  made for a port's PVID (#579). It goes away when nothing needs it any more. **+ dynamic** means
+  a configured VLAN that RouterOS also added ports to.
+- A port's **Access VLAN** and **Native VLAN** take a VLAN the switch doesn't have yet: pick
+  **Other VLAN ID…** and type it. With MVRP, a VLAN only reaches a switch once a port somewhere
+  uses it, so it may not be in the list. Saving adds it to the bridge.
 
 On the bridge or port the manager connects through, these run with auto-revert required.
 

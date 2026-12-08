@@ -1,5 +1,5 @@
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
-import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
+import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
 import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
 import { useState, useEffect } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
@@ -253,6 +253,71 @@ function BondVlanSection({ bridge, form, setForm, vlans, creating = false }: {
   );
 }
 
+/**
+ * A VLAN ID: one the switch has, or any other typed in (#579). With MVRP a
+ * VLAN only exists on a switch once some port uses it, so the list can't be
+ * the only choice. A VLAN that isn't there yet is added to the bridge on save.
+ */
+function VlanIdPicker({ value, onChange, vlans, disabled, withDefault = false, label }: {
+  value: number;
+  onChange: (id: number) => void;
+  vlans: Vlan[];
+  disabled?: boolean;
+  /** List 1 as "1 (default)" even when the switch has no row for it. */
+  withDefault?: boolean;
+  label: string;
+}) {
+  const known = vlans.filter((v) => !withDefault || v.vlan_id !== 1);
+  const listed = (withDefault && value === 1) || known.some((v) => v.vlan_id === value);
+  const [other, setOther] = useState(!listed);
+  const bad = other && !(Number.isInteger(value) && value >= 1 && value <= 4094);
+  return (
+    <>
+      <select
+        className="input"
+        aria-label={label}
+        disabled={disabled}
+        value={other ? 'other' : String(value)}
+        onChange={(e) => {
+          if (e.target.value === 'other') { setOther(true); return; }
+          setOther(false);
+          onChange(parseInt(e.target.value));
+        }}
+      >
+        {withDefault && <option value="1">1 (default)</option>}
+        {known.map((v) => (
+          <option key={v.vlan_id} value={String(v.vlan_id)}>
+            {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
+          </option>
+        ))}
+        <option value="other">Other VLAN ID…</option>
+      </select>
+      {other && (
+        <>
+          <input
+            className={clsx('input font-mono mt-2', bad && 'border-red-400')}
+            type="number"
+            min={1}
+            max={4094}
+            disabled={disabled}
+            aria-label={`${label}, VLAN ID`}
+            placeholder="1-4094"
+            value={Number.isNaN(value) ? '' : value}
+            onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
+          />
+          <p className={clsx('text-xs mt-1', bad ? 'text-red-600 dark:text-red-400' : 'text-gray-400')}>
+            {bad
+              ? 'Enter a VLAN ID from 1 to 4094.'
+              : known.some((v) => v.vlan_id === value) || value === 1
+                ? 'This VLAN is on the switch.'
+                : 'Not on this switch yet: it is added to the bridge when saved.'}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
 /** A bridge port's VLAN role: access, trunk or left alone. Shared by ports and bonds. */
 function VlanRoleFields({ form, set, vlans, what = 'port' }: {
   form: VlanRoleForm;
@@ -262,11 +327,6 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
 }) {
   return (
     <>
-    {vlans.length === 0 ? (
-      <p className="text-sm text-gray-400 dark:text-slate-500">
-        No VLANs configured on this device. Create VLANs in the VLANs tab first.
-      </p>
-    ) : (
       <div className="space-y-3">
         <div>
           <label className="label">Mode</label>
@@ -289,19 +349,12 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
         {form.vlan_mode === 'access' && (
           <div>
             <label className="label">Access VLAN (PVID)</label>
-            <select
-              className="input"
+            <VlanIdPicker
+              label="Access VLAN"
               value={form.pvid}
-              onChange={(e) =>
-                set((f) => ({ ...f, pvid: parseInt(e.target.value) }))
-              }
-            >
-              {vlans.map((v) => (
-                <option key={v.vlan_id} value={v.vlan_id}>
-                  {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
-                </option>
-              ))}
-            </select>
+              vlans={vlans}
+              onChange={(pvid) => set((f) => ({ ...f, pvid }))}
+            />
             <p className="text-xs text-gray-400 mt-1">
               {what === 'bond' ? 'The bond' : 'The port'} will be an untagged member of this VLAN
             </p>
@@ -312,25 +365,18 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
           <>
             <div>
               <label className="label">Native VLAN (PVID — untagged)</label>
-              <select
-                className="input"
+              <VlanIdPicker
+                label="Native VLAN"
+                withDefault
                 disabled={form.tagged_only}
                 value={form.pvid}
-                onChange={(e) =>
-                  set((f) => ({ ...f, pvid: parseInt(e.target.value) }))
-                }
-              >
-                <option value={1}>1 (default)</option>
-                {vlans.filter((v) => v.vlan_id !== 1).map((v) => (
-                  <option key={v.vlan_id} value={v.vlan_id}>
-                    {v.vlan_id} — {v.name || `VLAN ${v.vlan_id}`}
-                  </option>
-                ))}
-              </select>
+                vlans={vlans}
+                onChange={(pvid) => set((f) => ({ ...f, pvid }))}
+              />
               <p className="text-xs text-gray-400 mt-1">
                 {form.tagged_only
-                  ? 'Untagged devices on this {what} are dropped. Untick "Tagged only" to put them in the native VLAN.'
-                  : "Untagged devices on this {what} (anything that doesn't use VLANs) join this VLAN."}
+                  ? `Untagged devices on this ${what} are dropped. Untick "Tagged only" to put them in the native VLAN.`
+                  : `Untagged devices on this ${what} (anything that doesn't use VLANs) join this VLAN.`}
               </p>
               <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
                 <input
@@ -396,7 +442,6 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
           </>
         )}
       </div>
-    )}
     </>
   );
 }
@@ -1625,6 +1670,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const isPending = updateInterfaceMutation.isPending || updateVlanMutation.isPending;
   // The bond the port being configured belongs to, if any.
   const editingMemberOf = editingPort ? bondMemberMap.get(editingPort.name) ?? null : null;
+  // A bond member's VLAN role is the bond's, so its form isn't checked.
+  const portVlanError = editingPort && !editingMemberOf ? vlanRoleError(editForm) : null;
 
   /** The bond settings a save or create sends. */
   const bondSettings = (f: CreateTrunkForm | BondEditForm) => {
@@ -2502,7 +2549,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button onClick={() => setEditingPort(null)} className="btn-secondary">Cancel</button>
                 <ReviewChangesButton
-                  deviceName={deviceName} disabled={isPending || !!mtuError} applyLabel="Apply"
+                  deviceName={deviceName} disabled={isPending || !!mtuError || !!portVlanError} applyLabel="Apply"
                   onApply={() => { void handleSave(); }}
                   requests={() => {
                     const name = editingPort.name;
@@ -2515,7 +2562,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 />
                 <button
                   onClick={() => { void handleSave(); }}
-                  disabled={isPending || !!mtuError}
+                  disabled={isPending || !!mtuError || !!portVlanError}
                   className="btn-primary flex items-center gap-2"
                 >
                   {isPending ? (
@@ -2651,7 +2698,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button onClick={() => setShowCreateTrunkModal(false)} className="btn-secondary">Cancel</button>
                 <button
-                  disabled={createBondMutation.isPending || bondVlanMutation.isPending || !createTrunkForm.name}
+                  disabled={createBondMutation.isPending || bondVlanMutation.isPending || !createTrunkForm.name || !!vlanRoleError(bondVlanForm)}
                   className="btn-primary flex items-center gap-2"
                   onClick={() => { void createBond(); }}
                 >
@@ -2815,7 +2862,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 <div className="flex items-center gap-3">
                   <button onClick={() => setEditingBond(null)} className="btn-secondary">Cancel</button>
                   <button
-                    disabled={updateBondMutation.isPending || bondVlanMutation.isPending}
+                    disabled={updateBondMutation.isPending || bondVlanMutation.isPending || !!vlanRoleError(bondVlanForm)}
                     className="btn-primary flex items-center gap-2"
                     onClick={() => { void saveBond(); }}
                   >

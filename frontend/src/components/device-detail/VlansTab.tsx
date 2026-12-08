@@ -13,6 +13,7 @@ import SwitchVlanCard from './SwitchVlanCard';
 import { invalidateDevice } from '../../utils/invalidateDevice';
 import VlanInterfacesCard from './VlanInterfacesCard';
 import { bondMembers } from '../../utils/bondColors';
+import { dynamicVlanSource } from '../../utils/bridgeVlanSource';
 
 interface PortForm {
   tagged_ports: string;
@@ -502,7 +503,7 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
-              {(vlans as Vlan[]).map((vlan) => (
+              {(vlans as Vlan[]).map((vlan) => { const dyn = dynamicVlanSource(vlan); return (
                 <tr
                   key={vlan.id}
                   className={clsx(
@@ -515,6 +516,16 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
                   </td>
                   <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">
                     {vlan.name || `VLAN ${vlan.vlan_id}`}
+                    {dyn && (
+                      <span
+                        className="ml-2 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-xs font-normal"
+                        title={dyn.only
+                          ? `RouterOS added this VLAN (${dyn.label}). It goes away when nothing needs it.`
+                          : `RouterOS also added ports to this VLAN dynamically (${dyn.label}).`}
+                      >
+                        {dyn.only ? 'Dynamic' : '+ dynamic'} · {dyn.label}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">
                     {vlan.bridge || '—'}
@@ -582,7 +593,7 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
                     </td>
                   )}
                 </tr>
-              ))}
+              ); })}
             </tbody>
           </table>
         )}

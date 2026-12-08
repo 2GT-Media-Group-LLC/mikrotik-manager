@@ -73,6 +73,17 @@ export function vlanRoleData(form: VlanRoleForm): PortVlanData | null {
   };
 }
 
+/**
+ * What's wrong with a form's VLAN ID, or null. The ID can be one the switch
+ * doesn't have yet (#579: with MVRP a VLAN only appears once a port uses it),
+ * so only the range is checked.
+ */
+export function vlanRoleError(form: VlanRoleForm): string | null {
+  if (form.vlan_mode === 'none') return null;
+  const ok = Number.isInteger(form.pvid) && form.pvid >= 1 && form.pvid <= 4094;
+  return ok ? null : 'Enter a VLAN ID from 1 to 4094.';
+}
+
 /** True when a form asks for something other than what it was opened with. */
 export function vlanRoleChanged(before: VlanRoleForm, after: VlanRoleForm): boolean {
   if (after.vlan_mode === 'none') return false;
