@@ -191,6 +191,8 @@ session ends straight away when:
   sessions, in every browser);
 - the user **changes their own password** (all their other sessions; the browser they
   changed it in stays signed in);
+- an admin uses **Sign out everywhere** on the account in **Settings → Users & Roles** (all of its
+  sessions, displays included);
 - the account is **deleted**.
 
 The role in effect is always the account's current one. Open live-update and terminal
@@ -201,6 +203,34 @@ original role and access for its full 24 hours, whatever happened to the account
 An admin who resets their *own* password from **Settings → Users & Roles** is signed out and
 signs in again with the new one. API tokens are separate and unaffected: revoke those
 under **Settings → Automation → API Tokens**.
+
+### Displays (TV and wall screens)
+
+A TV, projector or wall screen can sign in without anyone typing a password on it (#581):
+
+1. In **Settings → Users & Roles**, add a **Viewer** (or **Topology viewer**) account for the screen,
+   for example `lobby-tv`. One account per screen lets you sign one out without the others.
+2. On the screen, open the manager and choose **Sign in a TV or wall screen** on the sign-in
+   page (or go straight to `/display`). It shows an 8-character code.
+3. On your own computer, in **Settings → Users & Roles**, choose **Pair a display**, enter the code
+   and pick the account. The screen signs in by itself within a few seconds.
+
+A display session:
+
+- is **read-only**, whatever the account's role: the server refuses everything but reads
+  from it, so it can't change a setting or its own password;
+- sees what its account sees: the account's sites, or only the map for a Topology viewer;
+- lasts 30 days and renews itself while the screen is on, so it doesn't need signing in
+  again;
+- ends with **Sign out everywhere** on its account, a password reset or role change, or
+  deleting the account.
+
+A code lasts 10 minutes; the screen shows a new one when it runs out. Only a fleet admin
+can approve a code, and the screen collects its session with a secret that never leaves it,
+so someone who only sees the code can't use it.
+
+There's no way to skip signing in by IP address: behind a reverse proxy or NAT every client
+can look like the same address.
 
 ## Secret management (self-healing)
 

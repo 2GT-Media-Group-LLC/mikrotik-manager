@@ -32,7 +32,19 @@ export interface AuthPayload {
   siteRoles?: Record<number, string>;
   /** Topology viewer (D85): only TOPOLOGY_ONLY_ROUTES; loaded from the account, never the token. */
   topologyOnly?: boolean;
+  /**
+   * A display session (#581): a TV or wall screen signed in by pairing. A
+   * viewer everywhere and read-only (DISPLAY_WRITE_PATHS are its only writes),
+   * whatever the account's role. Only pairing signs one.
+   */
+  display?: boolean;
 }
+
+/** How long a display session lasts; it renews itself while the screen is on (#581). */
+export const DISPLAY_SESSION_DAYS = 30;
+
+/** All a display session may do besides reading (#581). */
+const DISPLAY_WRITE_PATHS = new Set(['/api/auth/logout', '/api/auth/display/renew']);
 
 /** All a must-change-password session may call. */
 const PASSWORD_CHANGE_PATHS = new Set([
@@ -79,6 +91,12 @@ export function signToken(payload: AuthPayload & { sv: number }): string {
   delete claims.exp;
   delete claims.iat;
   return jwt.sign(claims, jwtSigningSecret(), { expiresIn: '24h' });
+}
+
+/** Sign a display session (#581): read-only, longer-lived, renewed by the screen. */
+export function signDisplayToken(payload: { userId: number; username: string; sv: number }): string {
+  const claims: AuthPayload = { ...payload, role: 'viewer', display: true, jti: randomBytes(12).toString('hex') };
+  return jwt.sign(claims, jwtSigningSecret(), { expiresIn: `${DISPLAY_SESSION_DAYS}d` });
 }
 
 const SESSION_ROLES = new Set(['admin', 'operator', 'viewer']);
@@ -201,6 +219,12 @@ export function requireAuth<P = ParamsDictionary>(req: Request<P>, res: Response
           res.status(403).json({ error: 'Change the default password before continuing.', code: 'password_change_required' });
           return;
         }
+      }
+      // A display only looks (#581): reads, plus logging out and renewing itself.
+      if (user.display && req.method !== 'GET' && req.method !== 'HEAD'
+        && !DISPLAY_WRITE_PATHS.has((req.originalUrl || req.url || '').split('?')[0])) {
+        res.status(403).json({ error: 'A display is signed in read-only.', code: 'display_read_only' });
+        return;
       }
       if (user.topologyOnly && !topologyOnlyAllows(req.method, (req.originalUrl || req.url || '').split('?')[0])) {
         res.status(403).json({ error: 'This account can only view the network map.', code: 'topology_only' });

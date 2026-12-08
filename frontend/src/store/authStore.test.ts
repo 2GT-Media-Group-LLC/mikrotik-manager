@@ -79,3 +79,18 @@ describe('site selection across sign-ins', () => {
     expect(useSiteStore.getState().currentSiteId).toBe(3);
   });
 });
+
+// #581: a display renews its session in place.
+describe('authStore setToken', () => {
+  it('swaps the token and keeps the display account', () => {
+    useAuthStore.getState().setAuth('old', { id: 9, username: 'lobby-tv', role: 'viewer', display: true });
+    useAuthStore.getState().setToken('new');
+    expect(useAuthStore.getState()).toMatchObject({ token: 'new', isAuthenticated: true, user: { username: 'lobby-tv', display: true } });
+  });
+
+  it('does not sign anyone in after a logout', () => {
+    useAuthStore.getState().logout();
+    useAuthStore.getState().setToken('late');
+    expect(useAuthStore.getState().token).toBeNull();
+  });
+});

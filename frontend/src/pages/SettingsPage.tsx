@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Settings, Users, Key, Plus, Trash2, CheckCircle, AlertCircle, Pencil, X,
   ShieldCheck, ShieldAlert, RefreshCw, Upload, Lock, Bell, Send, ClipboardList, Zap, LogIn,
-  Activity, Moon, Globe, HardDrive, Bot, Flame, Waypoints } from 'lucide-react';
+  Activity, Moon, Globe, HardDrive, Bot, Flame, Waypoints, Tv, LogOut } from 'lucide-react';
 import { settingsApi, authApi, certApi, alertsApi, auditLogApi, tagsApi } from '../services/api';
 import { docsUrl } from '../version';
 import MaintenanceWindowsCard from '../components/settings/MaintenanceWindowsCard';
@@ -39,6 +39,7 @@ import AcmeCaBundleCard from '../components/settings/AcmeCaBundleCard';
 import AcmeAttemptStatus from '../components/settings/AcmeAttemptStatus';
 import { useIsSiteScoped } from '../hooks/useCanWrite';
 import SiteAccessDialog, { type UserSiteRole, type UserGroupRole } from '../components/settings/SiteAccessDialog';
+import PairDisplayDialog from '../components/settings/PairDisplayDialog';
 
 /** The roles offered for an account: the three, plus a viewer that sees only the topology map (D85). */
 type RoleChoice = UserRole | 'topology';
@@ -193,6 +194,9 @@ export default function SettingsPage() {
   const [editUser, setEditUser] = useState<EditUserState | null>(null);
   // Per-site access (P1-7): the users list returns each account's site roles.
   const [accessUser, setAccessUser] = useState<User | null>(null);
+  // Displays (#581): pairing a screen, and the result of signing an account out everywhere.
+  const [pairing, setPairing] = useState(false);
+  const [usersNotice, setUsersNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const siteRolesOf = (u: User): UserSiteRole[] => (u as User & { site_roles?: UserSiteRole[] }).site_roles ?? [];
   const groupRolesOf = (u: User): UserGroupRole[] => (u as User & { group_roles?: UserGroupRole[] }).group_roles ?? [];
   const isLimited = (u: User) => siteRolesOf(u).length > 0 || groupRolesOf(u).length > 0;
@@ -230,6 +234,14 @@ export default function SettingsPage() {
   const deleteUserMutation = useMutation({
     mutationFn: (id: number) => settingsApi.deleteUser(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings-users'] }),
+  });
+
+  const signOutUserMutation = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (id: number) => settingsApi.signOutUser(id),
+    onSuccess: (r) => setUsersNotice({ ok: true, text: r.data.message }),
+    onError: (e: { response?: { data?: { error?: string } } }) =>
+      setUsersNotice({ ok: false, text: e.response?.data?.error ?? 'Could not sign the account out.' }),
   });
 
   const handleUpdateUser = () => {
@@ -1216,12 +1228,24 @@ export default function SettingsPage() {
           </div>
 
           {/* Users table */}
+          {pairing && <PairDisplayDialog users={users as User[]} onClose={() => setPairing(false)} />}
           <div className="card overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700">
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
                 System Users ({(users as User[]).length})
               </h3>
+              {isAdmin && (
+                <button className="btn-secondary text-xs flex items-center gap-1.5" onClick={() => setPairing(true)}>
+                  <Tv className="w-3.5 h-3.5" /> Pair a display
+                </button>
+              )}
             </div>
+            {usersNotice && (
+              <div className={clsx('px-4 py-2 text-sm border-b border-gray-200 dark:border-slate-700',
+                usersNotice.ok ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
+                {usersNotice.text}
+              </div>
+            )}
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-slate-700">
@@ -1289,6 +1313,22 @@ export default function SettingsPage() {
                           >
                             <Globe className="w-3.5 h-3.5" />
                           </button>
+                          {u.id !== user?.id && (
+                            <button
+                              onClick={() => {
+                                if (confirm(`Sign "${u.username}" out everywhere? Every browser and display signed in as this account has to sign in again.`)) {
+                                  setUsersNotice(null);
+                                  signOutUserMutation.mutate(u.id);
+                                }
+                              }}
+                              disabled={signOutUserMutation.isPending}
+                              className="p-1 rounded text-gray-400 hover:text-amber-500 transition-colors"
+                              title="Sign out everywhere (displays too)"
+                              aria-label={`Sign ${u.username} out everywhere`}
+                            >
+                              <LogOut className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {u.id !== user?.id && (
                             <button
                               onClick={() => {

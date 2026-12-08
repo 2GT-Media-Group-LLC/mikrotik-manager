@@ -194,6 +194,13 @@ export const authApi = {
   loginHints: () => api.get<{ default_credentials: boolean; password_login?: boolean }>('/auth/login-hints'),
   securityStatus: () =>
     api.get<{ warnings: string[] }>('/auth/security-status'),
+  // Displays (#581): a TV or wall screen signed in by pairing.
+  displayStart: () => api.post<{ code: string; secret: string; expiresIn: number }>('/auth/display/start'),
+  displayPoll: (secret: string) =>
+    api.post<{ status: 'pending' | 'approved'; token?: string; user?: import('../types').User }>('/auth/display/poll', { secret }),
+  displayApprove: (code: string, userId: number) =>
+    api.post<{ message: string; from?: string }>('/auth/display/approve', { code, userId }),
+  displayRenew: () => api.post<{ token: string }>('/auth/display/renew'),
   oidcStatus: () =>
     api.get<{ enabled: boolean; button_label: string }>('/auth/oidc/status'),
   /** Exchange the single-use SSO code for a session (outside review S4). */
@@ -2425,6 +2432,8 @@ export const settingsApi = {
   updateUser: (id: number, data: { role?: string; password?: string; site_roles?: Array<{ site_id: number; role: string }>; group_roles?: Array<{ group_id: number; role: string }> }) =>
     api.put(`/settings/users/${id}`, data),
   deleteUser: (id: number) => api.delete(`/settings/users/${id}`),
+  /** End every session the account has, displays included (#581). */
+  signOutUser: (id: number) => api.post<{ message: string }>(`/settings/users/${id}/sign-out`),
 };
 
 export interface CertInfo {

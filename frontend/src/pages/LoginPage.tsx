@@ -1,6 +1,6 @@
 import { useState, FormEvent, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Network, Eye, EyeOff, AlertCircle, ShieldCheck, LogIn } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Network, Eye, EyeOff, AlertCircle, ShieldCheck, LogIn, Tv } from 'lucide-react';
 import { authApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
@@ -310,6 +310,16 @@ export default function LoginPage() {
           </form>
           )}
         </div>
+
+        <p className="text-center mt-4">
+          <Link
+            to="/display"
+            className={`inline-flex items-center gap-1.5 text-xs hover:underline ${isDark ? 'text-slate-400' : 'text-slate-600'}`}
+          >
+            <Tv className="w-3.5 h-3.5" />
+            Sign in a TV or wall screen
+          </Link>
+        </p>
 
         {showDefaultHint && passwordLogin && (
           <p className={`text-center text-xs mt-6 ${isDark ? 'text-slate-600' : 'text-slate-500'}`}>

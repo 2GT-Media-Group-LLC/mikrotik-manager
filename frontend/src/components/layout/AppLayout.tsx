@@ -7,10 +7,12 @@ import SecurityBanners from '../SecurityBanners';
 import TelemetryPrompt from '../TelemetryPrompt';
 import UpdatedBanner from '../UpdatedBanner';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
+import { useDisplayRenew } from '../../hooks/useDisplayRenew';
 
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   useAccessRefresh();
+  useDisplayRenew();
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}>

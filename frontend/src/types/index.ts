@@ -17,6 +17,8 @@ export interface User {
   siteRoles?: Record<string, UserRole>;
   /** This session's account sees only the topology map (D85). */
   topologyOnly?: boolean;
+  /** This session is a display signed in by pairing: read-only, renews itself (#581). */
+  display?: boolean;
   /** In Settings → Users: the account is a topology viewer (D85). */
   topology_only?: boolean;
 }

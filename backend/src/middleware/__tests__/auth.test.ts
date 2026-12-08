@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { signToken, signRawToken, verifyToken, requireAuth, requireAdmin, requireWrite, AuthPayload } from '../auth';
+import { signToken, signRawToken, signDisplayToken, verifyToken, requireAuth, requireAdmin, requireWrite, AuthPayload } from '../auth';
 import { validateSession } from '../../utils/sessionState';
 
 // The account check hits the database; each test says what the account looks like.
@@ -346,5 +346,40 @@ describe('a group as the site scope', () => {
     expect(next).toHaveBeenCalled();
     expect(req.siteId).toEqual([]);
     expect(req.user?.role).toBe('viewer');
+  });
+});
+
+// ── display sessions (#581) ─────────────────────────────────────────────────
+
+describe('display sessions', () => {
+  beforeEach(() => mockValidate.mockImplementation(async (p) => ({ ...p })));
+  const display = () => signDisplayToken({ userId: 5, username: 'lobby-tv', sv: 0 });
+  const reqFor = (method: string, path: string) =>
+    ({ method, headers: { authorization: `Bearer ${display()}` }, originalUrl: path } as unknown as Request);
+
+  it('is a viewer session marked as a display, good for about 30 days', () => {
+    const p = verifyToken(display());
+    expect(p).toMatchObject({ userId: 5, role: 'viewer', display: true, sv: 0 });
+    expect(p.exp! - p.iat!).toBe(30 * 24 * 3600);
+  });
+
+  it('reads, logs out and renews itself', async () => {
+    for (const [method, path] of [['GET', '/api/devices'], ['HEAD', '/api/topology'], ['POST', '/api/auth/logout'], ['POST', '/api/auth/display/renew']]) {
+      const next = jest.fn() as unknown as NextFunction;
+      requireAuth(reqFor(method, path), mockRes(), next);
+      await settle();
+      expect(next).toHaveBeenCalled();
+    }
+  });
+
+  it('writes nothing else, even its own password', async () => {
+    for (const [method, path] of [['POST', '/api/devices/3/reboot'], ['PUT', '/api/auth/password'], ['DELETE', '/api/devices/3'], ['POST', '/api/auth/display/approve']]) {
+      const next = jest.fn() as unknown as NextFunction;
+      const res = mockRes();
+      requireAuth(reqFor(method, path), res, next);
+      await settle();
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+    }
   });
 });

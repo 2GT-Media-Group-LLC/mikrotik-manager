@@ -108,3 +108,17 @@ describe('revokeSessionToken', () => {
     expect(mockSet).not.toHaveBeenCalled();
   });
 });
+
+// #581: a display is a viewer, whatever the account it signed in as can do.
+describe('display sessions', () => {
+  it('are viewers everywhere, on every site', async () => {
+    mockQueryOne.mockResolvedValueOnce(account({ role: 'admin' }));
+    const p = await validateSession({ userId: 1, username: 'alice', role: 'viewer', sv: 2, jti: 'd1', display: true });
+    expect(p).toMatchObject({ role: 'viewer', display: true });
+  });
+
+  it('end with the account\'s other sessions', async () => {
+    mockQueryOne.mockResolvedValueOnce(account({ session_version: 3 }));
+    expect(await validateSession({ userId: 1, username: 'alice', role: 'viewer', sv: 2, jti: 'd2', display: true })).toBeNull();
+  });
+});

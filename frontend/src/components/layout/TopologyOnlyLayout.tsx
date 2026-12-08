@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 import { signOut } from '../../services/api';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
+import { useDisplayRenew } from '../../hooks/useDisplayRenew';
 import SiteSelector from './SiteSelector';
 import TopologyPage from '../../pages/TopologyPage';
 import { AutoReloadOnUpdate } from '../UpdatedBanner';
@@ -16,6 +17,7 @@ import { AutoReloadOnUpdate } from '../UpdatedBanner';
  */
 export default function TopologyOnlyLayout() {
   useAccessRefresh();
+  useDisplayRenew();
   const username = useAuthStore((s) => s.user?.username);
   const { theme, toggleTheme } = useThemeStore();
   const navigate = useNavigate();

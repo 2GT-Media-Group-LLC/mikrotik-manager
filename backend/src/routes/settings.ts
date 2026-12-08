@@ -364,6 +364,17 @@ router.post('/encryption/retire', requireAdmin, async (_req, res) => {
   return res.json({ message: `Retired ${dropped} older key(s).`, ...(await encryptionOverview()) });
 });
 
+// POST /api/settings/users/:id/sign-out — end every session the account has,
+// including displays signed in as it (#581).
+router.post('/users/:id/sign-out', requireAdmin, async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!Number.isInteger(userId) || userId < 1) return res.status(400).json({ error: 'Invalid user id' });
+  const user = await queryOne<{ username: string }>(`SELECT username FROM users WHERE id = $1`, [userId]);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  await endAllSessions(userId);
+  return res.json({ message: `Signed ${user.username} out everywhere, displays included.` });
+});
+
 // DELETE /api/settings/users/:id
 router.delete('/users/:id', requireAdmin, async (req, res) => {
   if (parseInt(req.params.id) === req.user!.userId) {

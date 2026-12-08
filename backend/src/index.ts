@@ -54,6 +54,7 @@ import { corsMiddlewareOptions, socketIoCorsOptions } from './utils/corsOrigins'
 import authRoutes from './routes/auth';
 import timeFormatRoutes from './routes/timeFormat';
 import oidcRoutes from './routes/oidc';
+import displayRoutes from './routes/displays';
 import auditLogRoutes from './routes/auditLog';
 import tagsRoutes from './routes/tags';
 import maintenanceWindowsRoutes from './routes/maintenanceWindows';
@@ -480,6 +481,7 @@ app.get('/api/health', (_req, res) => {
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 app.use('/api/auth/oidc', oidcRoutes);
+app.use('/api/auth/display', displayRoutes);
 app.use(mcpMetadataRoutes);
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/review', reviewRoutes);

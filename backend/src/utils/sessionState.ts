@@ -115,6 +115,12 @@ export async function validateSession(payload: AuthPayload): Promise<AuthPayload
   else delete current.mustChangePassword;
   if (account.siteRoles) current.siteRoles = account.siteRoles;
   else delete current.siteRoles;
+  // A display (#581) is a viewer everywhere too. The flag comes from the
+  // signed token, which only pairing issues.
+  if (payload.display) {
+    current.role = 'viewer';
+    if (current.siteRoles) current.siteRoles = Object.fromEntries(Object.keys(current.siteRoles).map((id) => [id, 'viewer']));
+  }
   // A topology viewer is a viewer everywhere, whatever role is stored (D85).
   if (account.topologyOnly) {
     current.topologyOnly = true;

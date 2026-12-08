@@ -10,6 +10,8 @@ interface AuthState {
   setAuth: (token: string, user: User) => void;
   /** Update role and site access from GET /auth/me, without a new sign-in. */
   applyAccess: (me: { role?: string; siteRoles?: Record<string, string> | null; topologyOnly?: boolean }) => void;
+  /** Swap in a renewed session token for the same account (a display's, #581). */
+  setToken: (token: string) => void;
   logout: () => void;
 }
 
@@ -53,6 +55,7 @@ export const useAuthStore = create<AuthState>()(
         reconcileSiteSelection(siteRoles);
         return { user: normalize({ ...state.user, role: (me.role ?? state.user.role) as UserRole, siteRoles, topologyOnly: !!me.topologyOnly }) };
       }),
+      setToken: (token) => set((state) => (state.user ? { token } : {})),
       logout: () => set({ token: null, user: null, isAuthenticated: false }),
     }),
     {
