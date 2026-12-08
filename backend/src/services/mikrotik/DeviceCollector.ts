@@ -1,3 +1,4 @@
+import { neighbourProtocol } from '../../utils/neighbourProtocol';
 import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
 import type { BgpConnectionInput } from '../../utils/bgpConnection';
@@ -2375,18 +2376,8 @@ export class DeviceCollector {
         const toInterfaceRaw = (nb['interface-name'] || '').trim() || null;
         const toInterface = toInterfaceRaw || null;
 
-        // discovered-by lists protocols that found this neighbor: lldp, cdp, mndp, etc.
-        // Rank them by reliability: lldp (point-to-point) > cdp (also flooded in ROS but
-        // implies same segment) > mndp (MikroTik broadcast, can span entire bridge domain).
-        const discoveredByRaw = (nb['discovered-by'] || '').toLowerCase();
-        let discoveredBy: string;
-        if (discoveredByRaw.includes('lldp'))      discoveredBy = 'lldp';
-        else if (discoveredByRaw.includes('cdp'))  discoveredBy = 'cdp';
-        else if (discoveredByRaw.includes('mndp')) discoveredBy = 'mndp';
-        else                                        discoveredBy = discoveredByRaw || 'mndp';
-        // Store the full RouterOS list in discovered_by (column is VARCHAR(512)); the raw
-        // string can be a long comma-separated list and used to exceed VARCHAR(50).
-        const discoveredByStored = discoveredByRaw || null;
+        // lldp (point-to-point) > cdp > mndp; v6 has no discovered-by (D507).
+        const { linkType: discoveredBy, stored: discoveredByStored } = neighbourProtocol(nb);
 
         // RouterOS v7+ may put an IPv6 link-local in 'address'. Try all known
         // IPv4 field names, split on whitespace/commas in case multiple are packed
