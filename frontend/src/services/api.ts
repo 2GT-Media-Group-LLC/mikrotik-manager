@@ -19,6 +19,7 @@ import type {
   SystemConfig,
   IpAddress,
   PortVlanConfig,
+  TimedChange,
   PortMonitorData,
   ConfigSnapshotMeta,
   ConfigSnapshotFull,
@@ -807,6 +808,17 @@ export const commandTemplatesApi = {
   capture: (deviceId: number, sections: string[]) =>
     api.get<{ name: string; description: string; command: string; skipped: string[] }>('/command-templates/capture',
       { params: { deviceId, sections: sections.join(',') } }),
+};
+
+/** Timed changes (#580): port changes the switch puts back by itself. */
+export const timedChangesApi = {
+  list: (params: { deviceId?: number; status?: 'open' | 'all' } = {}) =>
+    api.get<TimedChange[]>('/timed-changes', { params }),
+  move: (id: number, revert_at: string) =>
+    api.patch<{ message: string; note: string | null }>(`/timed-changes/${id}`, { revert_at }),
+  cancel: (id: number) => api.post<{ message: string }>(`/timed-changes/${id}/cancel`),
+  changeBack: (id: number, confirmLockout = false) =>
+    api.post<{ ok: boolean; message: string }>(`/timed-changes/${id}/change-back`, confirmLockout ? { confirm_lockout: true } : {}, GUARDED),
 };
 
 export const commandsApi = {

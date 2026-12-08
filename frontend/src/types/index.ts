@@ -58,6 +58,27 @@ export interface PortVlanConfig {
   replace_tagged?: boolean;
   /** Trunk only: drop untagged frames rather than put them in the PVID's VLAN. */
   tagged_only?: boolean;
+  /** A timed change (#580): the switch changes the port back by itself at this time (ISO). */
+  revert_at?: string;
+}
+
+/** A port change the switch puts back by itself at a set time (#580). */
+export interface TimedChange {
+  id: number;
+  device_id: number;
+  device_name: string;
+  site_id: number | null;
+  site_name: string | null;
+  kind: string;
+  port: string;
+  summary: string;
+  revert_at: string;
+  status: 'scheduled' | 'done' | 'failed' | 'missed' | 'cancelled' | 'removed';
+  message: string | null;
+  created_by: string | null;
+  created_at: string;
+  checked_at: string | null;
+  finished_at: string | null;
 }
 
 export type DeviceStatus = 'online' | 'offline' | 'unknown';

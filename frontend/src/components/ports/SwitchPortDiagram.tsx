@@ -6,7 +6,8 @@ import { useRememberedRange } from '../../hooks/useRememberedRange';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap } from 'lucide-react';
+import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock } from 'lucide-react';
+import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
 import { chartTooltip } from '../common/chartTooltip';
 import FloatingWindow from '../common/FloatingWindow';
@@ -315,6 +316,36 @@ function VlanIdPicker({ value, onChange, vlans, disabled, withDefault = false, l
         </>
       )}
     </>
+  );
+}
+
+/** A port change the switch puts back by itself at a set time (#580). */
+function ChangeBackFields({ value, set, error }: {
+  value: { on: boolean; at: string };
+  set: (v: { on: boolean; at: string }) => void;
+  error: string | null;
+}) {
+  return (
+    <div className="mt-3 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
+      <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <input type="checkbox" className="w-3.5 h-3.5" checked={value.on} onChange={(e) => set({ ...value, on: e.target.checked })} />
+        <CalendarClock className="w-4 h-4 text-gray-400" /> Change back at a set time
+      </label>
+      {value.on && (
+        <div className="mt-2">
+          <input
+            type="datetime-local"
+            className={clsx('input', error && 'border-red-400')}
+            aria-label="Change back at"
+            value={value.at}
+            onChange={(e) => set({ ...value, at: e.target.value })}
+          />
+          <p className={clsx('text-xs mt-1', error ? 'text-red-600 dark:text-red-400' : 'text-gray-400')}>
+            {error ?? 'The switch puts this port\'s VLAN settings back by itself at that time (your browser\'s time), from a one-time scheduler entry, so it happens even if this manager is down. See Timed Changes.'}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1187,6 +1218,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   });
   const [saveError, setSaveError] = useState('');
   const [saveNotice, setSaveNotice] = useState('');
+  // A timed change (#580): change the port's VLAN settings back at a set time.
+  const [changeBack, setChangeBack] = useState<{ on: boolean; at: string }>({ on: false, at: '' });
   const [bondError, setBondError] = useState('');
   const [createTrunkForm, setCreateTrunkForm] = useState<CreateTrunkForm>({
     name: '',
@@ -1297,7 +1330,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
 
   const updateVlanMutation = useMutation({
     meta: { inlineError: true },
-    mutationFn: ({ name, data, confirm }: { name: string; data: { pvid?: number; tagged_vlans?: number[]; untagged_vlans?: number[]; mode?: 'access' | 'trunk'; replace_tagged?: boolean; tagged_only?: boolean }; confirm?: boolean }) =>
+    mutationFn: ({ name, data, confirm }: { name: string; data: PortVlanData; confirm?: boolean }) =>
       devicesApi.configurePortVlan(deviceId, name, confirm ? { ...data, confirm_lockout: true } : data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ports', deviceId] });
@@ -1588,6 +1621,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     }
     setSaveError('');
     setSaveNotice('');
+    setChangeBack({ on: false, at: defaultRevertAt() });
     setEditingPort(port);
     setEditForm({
       disabled: port.disabled,
@@ -1630,6 +1664,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
 
     // A bond member has no VLAN role of its own: that's the bond's.
     const vlanData: PortVlanData | null = editingMemberOf ? null : vlanRoleData(editForm);
+    if (vlanData && changeBackShown && changeBack.on) vlanData.revert_at = revertAtIso(changeBack.at);
     return { ifaceUpdates, vlanData };
   };
 
@@ -1651,6 +1686,11 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
 
     if (vlanData) {
       const res = await updateVlanMutation.mutateAsync({ name: editingPort.name, data: vlanData });
+      const timed = res?.data as { timed_change?: unknown; timed_change_note?: string | null; timed_change_error?: string } | undefined;
+      if (vlanData.revert_at) void queryClient.invalidateQueries({ queryKey: ['timed-changes'] });
+      // Applied, but the change back wasn't scheduled, or has a caveat: keep the editor open so it's seen.
+      if (timed?.timed_change_error) { setSaveNotice(timed.timed_change_error); return; }
+      if (timed?.timed_change_note) { setSaveNotice(`Saved. ${timed.timed_change_note}`); return; }
       const notRemoved = (res?.data as { not_removed?: number[] } | undefined)?.not_removed ?? [];
       if (notRemoved.length) {
         // Saved, but not entirely as asked. Keep the editor open so this is seen.
@@ -1670,8 +1710,11 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const isPending = updateInterfaceMutation.isPending || updateVlanMutation.isPending;
   // The bond the port being configured belongs to, if any.
   const editingMemberOf = editingPort ? bondMemberMap.get(editingPort.name) ?? null : null;
+  // Only a VLAN change on a bridge port can be timed.
+  const changeBackShown = !!editingPort && !editingMemberOf && editForm.vlan_mode !== 'none' && !!editingPort.bridgeInfo?.bridge;
   // A bond member's VLAN role is the bond's, so its form isn't checked.
-  const portVlanError = editingPort && !editingMemberOf ? vlanRoleError(editForm) : null;
+  const portVlanError = (editingPort && !editingMemberOf ? vlanRoleError(editForm) : null)
+    ?? (changeBackShown && changeBack.on ? revertAtError(changeBack.at) : null);
 
   /** The bond settings a save or create sends. */
   const bondSettings = (f: CreateTrunkForm | BondEditForm) => {
@@ -2528,7 +2571,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     Set on the bond, <span className="font-mono">{editingMemberOf}</span>: a bond member doesn&apos;t take part in the bridge itself.
                   </p>
                 ) : (
-                  <VlanRoleFields form={editForm} set={(fn) => setEditForm((f) => ({ ...f, ...fn(f) }))} vlans={vlans} />
+                  <>
+                    <VlanRoleFields form={editForm} set={(fn) => setEditForm((f) => ({ ...f, ...fn(f) }))} vlans={vlans} />
+                    {changeBackShown && (
+                      <ChangeBackFields value={changeBack} set={setChangeBack}
+                        error={changeBack.on ? revertAtError(changeBack.at) : null} />
+                    )}
+                  </>
                 )}
               </div>
 

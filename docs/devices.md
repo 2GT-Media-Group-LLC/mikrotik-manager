@@ -926,6 +926,39 @@ frames shows as access, one that only admits tagged frames as a tagged-only trun
     out of itself. Every VLAN change runs through [Change Guard](change-guard.md), which
     predicts lockout before applying and lets the device restore itself if contact is lost.
 
+### Timed changes
+
+A port's VLAN change can change back by itself at a set time, from David's request in #580:
+an event port moved to another VLAN for a day, say. In the port editor, tick **Change back at
+a set time** under the VLAN settings and pick when. It's in your browser's time, and suggests
+this time tomorrow.
+
+After the change is applied, and once Change Guard has confirmed it, the manager adds a
+`/system script` and a one-time `/system scheduler` entry to the switch, both named
+`mtm-timed-<number>`. At that time the switch runs the script, which puts back only what the
+change touched: the port's PVID, frame admission and its membership of each bridge VLAN entry.
+Other ports in those entries, and anything else changed on the switch in the meantime, are left
+alone. A VLAN entry the change created is removed again once it's empty. Then the entry and the
+script remove themselves. The switch does all this by itself, so it happens even if the manager
+is down. The switch's own clock decides when, so the manager sets the entry by that clock: a
+switch whose clock is off still changes back at the right moment, and the editor says if its
+clock is more than two minutes off.
+
+**Timed Changes**, under Operations, lists them all, and a device's **Ports** tab shows its own.
+You can change the time, cancel (the port keeps its current settings, and the entry is removed
+from the switch) or **Change back now**, which runs under Change Guard. Afterwards the manager
+reads the port and marks it:
+
+| Status | Meaning |
+| --- | --- |
+| Changed back | The port is as it was before the change |
+| Not back as it was | It ran, but something is different; the list says what |
+| Didn't run | The switch was off or restarting at that time. RouterOS doesn't run a one-time entry whose time has passed, so the entry is removed. Use **Change back now** |
+| Removed from switch | The entry disappeared before its time: removed by hand, or the configuration was reset |
+
+The last three also raise the **Timed change failed** alert (see [Alerting](alerting.md)). A
+switch the manager can't reach is checked again every few minutes.
+
 ### Bonds
 
 A bond's member ports don't take part in the bridge: the bond is the bridge port, so its PVID,

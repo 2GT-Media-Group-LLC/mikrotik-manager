@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Router, Users, Bell, GitBranch, HardDrive, ShieldCheck, ArrowRightLeft,
   Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
   Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
-  LayoutGrid, TerminalSquare, KeyRound, UserCheck,
+  LayoutGrid, TerminalSquare, KeyRound, UserCheck, CalendarClock,
   Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -63,6 +63,7 @@ const networkServicesSubItems = [
 const operationsItems = [
   { to: '/firmware',  icon: ArrowUpCircle,   label: 'Firmware' },
   { to: '/commands',  icon: TerminalSquare,  label: 'Bulk Commands' },
+  { to: '/timed-changes', icon: CalendarClock, label: 'Timed Changes' },
   { to: '/templates', icon: FileText,        label: 'Templates' },
   { to: '/backups',   icon: HardDrive,       label: 'Backups' },
   { to: '/credentials', icon: KeyRound,      label: 'Credentials' },

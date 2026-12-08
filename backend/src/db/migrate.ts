@@ -1010,6 +1010,32 @@ CREATE INDEX IF NOT EXISTS idx_command_schedules_due ON command_schedules(next_r
 ALTER TABLE command_runs ADD COLUMN IF NOT EXISTS schedule_id INTEGER REFERENCES command_schedules(id) ON DELETE SET NULL;
 ALTER TABLE command_runs ADD COLUMN IF NOT EXISTS note TEXT;
 
+-- Timed changes (#580): a port change the switch puts back by itself at
+-- revert_at, from a one-time scheduler entry MikroTik Manager adds. The row
+-- tracks it: scheduled, then done, failed or missed once checked; cancelled
+-- or removed (gone from the switch early) otherwise.
+CREATE TABLE IF NOT EXISTS timed_changes (
+  id                 SERIAL PRIMARY KEY,
+  device_id          INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  kind               VARCHAR(20) NOT NULL DEFAULT 'port.vlan',
+  port               VARCHAR(128) NOT NULL,
+  summary            TEXT NOT NULL,
+  revert_at          TIMESTAMPTZ NOT NULL,
+  scheduler_name     VARCHAR(64),
+  plan_json          JSONB NOT NULL,
+  bridge             VARCHAR(128),
+  status             VARCHAR(16) NOT NULL DEFAULT 'scheduled',
+  message            TEXT,
+  created_by         VARCHAR(50),
+  created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  checked_at         TIMESTAMPTZ,
+  finished_at        TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_timed_changes_open ON timed_changes(revert_at) WHERE status = 'scheduled';
+CREATE INDEX IF NOT EXISTS idx_timed_changes_device ON timed_changes(device_id);
+
 -- Zone-based firewall (#369 phase 2): the matrix, which RouterOS has no
 -- notion of, and the rules it compiled to at the last apply (for drift).
 CREATE TABLE IF NOT EXISTS firewall_zone_configs (

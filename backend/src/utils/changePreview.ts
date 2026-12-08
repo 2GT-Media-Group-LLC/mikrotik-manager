@@ -240,6 +240,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/site-wifi\/apply$/],
   // CAPsMAN quick set (#438)
   ['POST', /^\/api\/wireless\/\d+\/capsman\/setup$/],
+  // A timed change put back now (#580)
+  ['POST', /^\/api\/timed-changes\/\d+\/change-back$/],
 ];
 
 /** Paths under a previewable prefix that act rather than configure. */

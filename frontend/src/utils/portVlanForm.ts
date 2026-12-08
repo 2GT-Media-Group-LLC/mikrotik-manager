@@ -20,6 +20,8 @@ export interface PortVlanData {
   mode?: 'access' | 'trunk';
   replace_tagged?: boolean;
   tagged_only?: boolean;
+  /** A timed change (#580): when the switch changes the port back, ISO. */
+  revert_at?: string;
 }
 
 const taggedIds = (info: BridgeVlanEntry | null | undefined): number[] =>

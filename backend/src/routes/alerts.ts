@@ -71,6 +71,9 @@ const DEFAULT_RULES = [
   // A scheduled bulk command that failed on a device, halted, or didn't run
   // (#359). On by default; each schedule can turn its alerts off.
   { event_type: 'scheduled_command_failed', enabled: true, threshold: null, cooldown_min: 60 },
+  // A timed port change (#580) that didn't change back: missed, failed, or its
+  // scheduler entry removed from the switch early. On by default.
+  { event_type: 'timed_change_failed', enabled: true, threshold: null, cooldown_min: 60 },
   { event_type: 'device_cert_renewal_failed', enabled: true, threshold: null, cooldown_min: 360 },
 ];
 

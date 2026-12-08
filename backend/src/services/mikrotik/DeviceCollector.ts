@@ -407,6 +407,11 @@ export class DeviceCollector {
     registerPollSession(this);
   }
 
+  /** A plain API call, for menus the collector has no method for (timed changes, #580). */
+  async exec(path: string, params: Record<string, string> = {}, queries: string[] = []): Promise<Record<string, string>[]> {
+    return this.client.execute(path, params, queries);
+  }
+
   /** Set once the poller gave up on this job; see abort(). */
   private aborted = false;
 

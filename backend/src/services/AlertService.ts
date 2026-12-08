@@ -37,6 +37,7 @@ export type AlertEventType =
   | 'mlag_degraded'
   | 'platform_backup_failed'
   | 'scheduled_command_failed'
+  | 'timed_change_failed'
   | 'device_cert_renewal_failed';
 
 export interface AlertContext {
@@ -94,6 +95,7 @@ const EVENT_LABELS: Record<string, string> = {
   mlag_degraded:            'MLAG Degraded',
   platform_backup_failed:   'Platform Backup Failed',
   scheduled_command_failed: 'Scheduled Command Failed',
+  timed_change_failed: 'Timed Change Failed',
   device_cert_renewal_failed: 'Device Certificate Renewal Failed',
 };
 
@@ -123,6 +125,7 @@ const EVENT_EMOJI: Record<string, string> = {
   mlag_degraded:            '🔗',
   platform_backup_failed:   '💾',
   scheduled_command_failed: '⏰',
+  timed_change_failed: '⏰',
   device_cert_renewal_failed: '🔐',
 };
 

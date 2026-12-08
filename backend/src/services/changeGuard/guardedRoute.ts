@@ -36,7 +36,16 @@ export async function withGuardedChange<T>(
     requireProtection?: boolean;
   },
   fn: (c: DeviceCollector) => Promise<T>,
-  afterConfirmed?: (c: DeviceCollector) => Promise<void>
+  afterConfirmed?: (c: DeviceCollector) => Promise<void>,
+  opts: {
+    /**
+     * Once the change stands (confirmed, or applied without protection), not
+     * in a preview: more to do on the device, whose fields join the response.
+     * A timed change's change back (#580) is armed here, so a change Change
+     * Guard puts back never leaves one behind.
+     */
+    afterApplied?: (c: DeviceCollector) => Promise<Record<string, unknown>>;
+  } = {},
 ): Promise<void> {
   const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
   if (!deviceRow) { res.status(404).json({ error: 'Device not found' }); return; }
@@ -132,6 +141,9 @@ export async function withGuardedChange<T>(
     if (outcome.confirmed && afterConfirmed) {
       await afterConfirmed(collector).catch(() => { /* best effort */ });
     }
+    const extra = opts.afterApplied && !outcome.autoReverting && outcome.result !== undefined
+      ? await opts.afterApplied(collector)
+      : {};
     // Where the time went, so a slow device can be diagnosed from the log (#258).
     const sec = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
     const parts = [
@@ -146,6 +158,7 @@ export async function withGuardedChange<T>(
       ...(typeof outcome.result === 'object' && outcome.result !== null
         ? outcome.result as Record<string, unknown>
         : { result: outcome.result }),
+      ...extra,
       // A change that severed the connection produces no result — the request never
       // got a reply. Say what is happening rather than returning a bare guard block.
       ...(outcome.result === undefined && outcome.autoReverting

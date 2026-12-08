@@ -11,6 +11,7 @@ import DevicePasswordModal from '../components/devices/DevicePasswordModal';
 import { invalidateDevice } from '../utils/invalidateDevice';
 import { useSiteStore, scopeSwitch, SCOPE_SWITCH_WINDOW_MS } from '../store/siteStore';
 import { useSiteView } from '../hooks/useSiteView';
+import TimedChangesList from '../components/TimedChangesList';
 import SwitchPortDiagram from '../components/ports/SwitchPortDiagram';
 import DeviceTagPicker from '../components/devices/DeviceTagPicker';
 import TerminalModal from '../components/TerminalModal';
@@ -576,14 +577,18 @@ export default function DeviceDetailPage() {
       )}
 
       {shownTab === 'ports' && (
-        <SwitchPortDiagram
-          key={deviceId}
-          deviceId={deviceId}
-          deviceName={device?.name}
-          deviceModel={device?.model}
-          autoOpenBridge={autoOpenBridge ?? undefined}
-          onBridgeOpened={() => setAutoOpenBridge(null)}
-        />
+        <>
+          <SwitchPortDiagram
+            key={deviceId}
+            deviceId={deviceId}
+            deviceName={device?.name}
+            deviceModel={device?.model}
+            autoOpenBridge={autoOpenBridge ?? undefined}
+            onBridgeOpened={() => setAutoOpenBridge(null)}
+          />
+          {/* Port changes this switch will put back (#580); nothing when there are none. */}
+          <TimedChangesList deviceId={deviceId} openOnly asCard />
+        </>
       )}
       {shownTab === 'vlans' && (
         <VlansTab

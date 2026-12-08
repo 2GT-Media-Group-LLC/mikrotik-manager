@@ -5,6 +5,8 @@ import { checkApi, recordApiCheck } from '../services/apiCheck';
 import { describeSshFailure } from '../utils/sshOnly';
 import net from 'net';
 import { Router, Request, Response } from 'express';
+import { parseRevertAt, readPortState, armPortRevert } from '../services/TimedChangeService';
+import type { PortVlanState } from '../utils/timedPortRevert';
 import { deviceSiteAccess, deviceIdParam, devicesDenied, roleOnDevice, roleAtLeast, strictId, writableSiteIds } from '../utils/siteAccess';
 import { bulkUpdateCredentials } from '../services/bulkCredentials';
 import { changeDevicePasswords } from '../services/devicePassword';
@@ -1135,6 +1137,14 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
   }
   const member = await bondMemberHit(req.params.id, [req.params.name]);
   if (member) return res.status(400).json({ error: member });
+  // A timed change (#580): the switch changes the port back by itself at this time.
+  let revertAt: Date | null = null;
+  if (req.body.revert_at !== undefined && req.body.revert_at !== null && req.body.revert_at !== '') {
+    const parsed = parseRevertAt(req.body.revert_at);
+    if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+    revertAt = parsed.at;
+  }
+  let before: PortVlanState | null = null;
   // Optional and explicit. Without it only the PVID and membership change and
   // frame admission is left alone, which is the pre-0.24.20 behaviour and what
   // an existing API caller expects.
@@ -1168,6 +1178,7 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
       },
     },
     async (c) => {
+      if (revertAt) before = await readPortState(c, req.params.name);
       const { notRemoved } = await c.setPortVlanConfig(
         req.params.name,
         pvid ?? 1,
@@ -1184,7 +1195,22 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
         not_removed: notRemoved,
       };
     },
-    async (c) => { await c.collectVlans(); }
+    async (c) => { await c.collectVlans(); },
+    {
+      afterApplied: async (c) => {
+        if (!revertAt || !before) return {};
+        try {
+          const armed = await armPortRevert(c, {
+            deviceId: Number(req.params.id), port: req.params.name, before, at: revertAt,
+            user: { userId: req.user?.userId, username: req.user?.username },
+          });
+          if (!armed) return { timed_change: null, timed_change_note: 'The port was already set this way, so there is nothing to change back.' };
+          return { timed_change: { id: armed.id, revert_at: revertAt.toISOString(), summary: armed.summary }, timed_change_note: armed.note };
+        } catch (err) {
+          return { timed_change_error: `The change was applied, but the change back was not scheduled: ${(err as Error).message}` };
+        }
+      },
+    },
   );
 });
 

@@ -22,6 +22,7 @@ import UserManagerPage from './pages/UserManagerPage';
 import CredentialsPage from './pages/CredentialsPage';
 import CertificatesPage from './pages/CertificatesPage';
 import CommandsPage from './pages/CommandsPage';
+import TimedChangesPage from './pages/TimedChangesPage';
 import TemplatesPage from './pages/TemplatesPage';
 import SettingsPage from './pages/SettingsPage';
 import OidcCallbackPage from './pages/OidcCallbackPage';
@@ -108,6 +109,7 @@ export default function App() {
           <Route path="support-files" element={<SupportFilesPage />} />
           <Route path="certificates" element={<CertificatesPage />} />
           <Route path="commands" element={<CommandsPage />} />
+          <Route path="timed-changes" element={<TimedChangesPage />} />
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="sites" element={<SitesPage />} />
           <Route path="settings" element={<SettingsPage />} />

@@ -33,6 +33,7 @@ cooldown that prevents a flapping device from flooding your channels.
 | `optic_degraded` | An optic's receive or transmit light is at least the threshold in dB away from the port's usual level, either way (default 3 dB; off by default), its receive light crosses an optional fixed limit, or the module is at 70 °C or more. See [Optic light levels](#optic-light-levels); the cooldown applies to each port separately |
 | `link_speed_drop` | A port linked below its usual speed, such as a 1G uplink at 100 Mbps, or is running at half duplex (off by default). A port's usual speed is the fastest it has linked at; a port that stays slower for 30 days takes the slower speed as its usual one, so a port moved to a slower device stops alerting by itself. Usually a damaged cable, a bad connector or a PoE injector, while the link stays up. Read with the slow poll and checked every 5 minutes; the cooldown (6 hours by default) applies to each port separately |
 | `scheduled_command_failed` | A [scheduled bulk command](commands.md#schedules) failed on a device, halted, or didn't run: missed while the manager was down, its account removed, or no device in a maintenance window (#359). On by default; each schedule can turn its own off |
+| `timed_change_failed` | A [timed port change](devices.md#timed-changes) didn't change back: the switch was off at the time, the port isn't back as it was, or the scheduler entry was removed from the switch early (#580). On by default |
 
 ### When a device counts as offline
 
