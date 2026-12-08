@@ -2107,6 +2107,10 @@ cooldown that prevents a flapping device from flooding your channels.</p>
 <td><code>scheduled_command_failed</code></td>
 <td>A <a href="../commands/#schedules">scheduled bulk command</a> failed on a device, halted, or didn't run: missed while the manager was down, its account removed, or no device in a maintenance window (#359). On by default; each schedule can turn its own off</td>
 </tr>
+<tr>
+<td><code>timed_change_failed</code></td>
+<td>A <a href="../devices/#timed-changes">timed port change</a> didn't change back: the switch was off at the time, the port isn't back as it was, or the scheduler entry was removed from the switch early (#580). On by default</td>
+</tr>
 </tbody>
 </table>
 <h3 id="when-a-device-counts-as-offline">When a device counts as offline<a class="headerlink" href="#when-a-device-counts-as-offline" title="Permanent link">&para;</a></h3>

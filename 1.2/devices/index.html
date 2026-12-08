@@ -923,6 +923,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#timed-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timed changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bonds" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2648,6 +2659,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#timed-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Timed changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#bonds" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3911,6 +3933,53 @@ frames shows as access, one that only admits tagged frames as a tagged-only trun
 out of itself. Every VLAN change runs through <a href="../change-guard/">Change Guard</a>, which
 predicts lockout before applying and lets the device restore itself if contact is lost.</p>
 </div>
+<h3 id="timed-changes">Timed changes<a class="headerlink" href="#timed-changes" title="Permanent link">&para;</a></h3>
+<p>A port's VLAN change can change back by itself at a set time, from David's request in #580:
+an event port moved to another VLAN for a day, say. In the port editor, tick <strong>Change back at
+a set time</strong> under the VLAN settings and pick when. It's in your browser's time, and suggests
+this time tomorrow.</p>
+<p>After the change is applied, and once Change Guard has confirmed it, the manager adds a
+<code>/system script</code> and a one-time <code>/system scheduler</code> entry to the switch, both named
+<code>mtm-timed-&lt;number&gt;</code>. At that time the switch runs the script, which puts back only what the
+change touched: the port's PVID, frame admission and its membership of each bridge VLAN entry.
+Other ports in those entries, and anything else changed on the switch in the meantime, are left
+alone. A VLAN entry the change created is removed again once it's empty. Then the entry and the
+script remove themselves. The switch does all this by itself, so it happens even if the manager
+is down. The switch's own clock decides when, so the manager sets the entry by that clock: a
+switch whose clock is off still changes back at the right moment, and the editor says if its
+clock is more than two minutes off.</p>
+<p><strong>Timed Changes</strong>, under Operations, lists them all, and a device's <strong>Ports</strong> tab shows its own.
+You can change the time, cancel (the port keeps its current settings, and the entry is removed
+from the switch) or <strong>Change back now</strong>, which runs under Change Guard. Afterwards the manager
+reads the port and marks it:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Changed back</td>
+<td>The port is as it was before the change</td>
+</tr>
+<tr>
+<td>Not back as it was</td>
+<td>It ran, but something is different; the list says what</td>
+</tr>
+<tr>
+<td>Didn't run</td>
+<td>The switch was off or restarting at that time. RouterOS doesn't run a one-time entry whose time has passed, so the entry is removed. Use <strong>Change back now</strong></td>
+</tr>
+<tr>
+<td>Removed from switch</td>
+<td>The entry disappeared before its time: removed by hand, or the configuration was reset</td>
+</tr>
+</tbody>
+</table>
+<p>The last three also raise the <strong>Timed change failed</strong> alert (see <a href="../alerting/">Alerting</a>). A
+switch the manager can't reach is checked again every few minutes.</p>
 <h3 id="bonds">Bonds<a class="headerlink" href="#bonds" title="Permanent link">&para;</a></h3>
 <p>A bond's member ports don't take part in the bridge: the bond is the bridge port, so its PVID,
 VLANs, VLAN interfaces and addresses all go on the bond. The members keep only their link

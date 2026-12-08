@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta25" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.25
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta24" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1866,6 +1877,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta25" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.25
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta24" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2152,6 +2174,23 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta25">1.2.0-beta.25<a class="headerlink" href="#120-beta25" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Timed changes: a port's VLAN change that changes back by itself</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/580">#580</a>). In the port
+  editor, tick <strong>Change back at a set time</strong> and pick when. The manager adds a one-time
+  scheduler entry and script to the switch, which put back only what the change touched (the
+  port's PVID, frame admission and VLAN memberships) at that time, even if the manager is down.
+  The new <strong>Timed Changes</strong> page, under Operations, lists them, lets you change the time, cancel
+  or change back now, and afterwards checks the port is back as it was. A new <strong>Timed change
+  failed</strong> alert says when one didn't run or didn't put everything back. See
+  <a href="../devices/#timed-changes">Timed changes</a>.</li>
+<li><strong>Topology links to RouterOS 6 routers over LLDP</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507">Discussion #507</a>).
+  RouterOS 6 doesn't say which protocol found a neighbour, so every one counted as MNDP, and a
+  v6 CPE in router mode (no bridge, so no spanning tree) got no link. A v6 neighbour with
+  system capabilities or a system description, which only LLDP fills in, now counts as LLDP.</li>
+</ul>
 <h2 id="120-beta24">1.2.0-beta.24<a class="headerlink" href="#120-beta24" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Sign in a TV or wall screen without typing a password</strong>
