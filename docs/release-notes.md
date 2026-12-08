@@ -3,6 +3,23 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.25
+
+- **Timed changes: a port's VLAN change that changes back by itself**
+  ([#580](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/580)). In the port
+  editor, tick **Change back at a set time** and pick when. The manager adds a one-time
+  scheduler entry and script to the switch, which put back only what the change touched (the
+  port's PVID, frame admission and VLAN memberships) at that time, even if the manager is down.
+  The new **Timed Changes** page, under Operations, lists them, lets you change the time, cancel
+  or change back now, and afterwards checks the port is back as it was. A new **Timed change
+  failed** alert says when one didn't run or didn't put everything back. See
+  [Timed changes](devices.md#timed-changes).
+- **Topology links to RouterOS 6 routers over LLDP**
+  ([Discussion #507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507)).
+  RouterOS 6 doesn't say which protocol found a neighbour, so every one counted as MNDP, and a
+  v6 CPE in router mode (no bridge, so no spanning tree) got no link. A v6 neighbour with
+  system capabilities or a system description, which only LLDP fills in, now counts as LLDP.
+
 ## 1.2.0-beta.24
 
 - **Sign in a TV or wall screen without typing a password**
