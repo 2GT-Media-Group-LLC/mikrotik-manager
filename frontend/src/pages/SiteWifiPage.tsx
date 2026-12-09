@@ -350,6 +350,9 @@ export default function SiteWifiPage() {
         )}
       </div>
 
+      {/* Networks and Radio settings side by side on a wide screen (Rich):
+          the Networks list is short, and stacked it left a band of empty page. */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
       <div className="card">
         <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-slate-700">
           <h2 className="font-semibold text-gray-900 dark:text-white">Networks</h2>
@@ -398,6 +401,7 @@ export default function SiteWifiPage() {
       {list.data && siteId != null && (
         <RadioSettings key={`${siteId}-${JSON.stringify(list.data.radio)}`} siteId={siteId} radio={list.data.radio} canWrite={canWrite} />
       )}
+      </div>
 
       <div className="card">
         <div className="flex items-center justify-between gap-2 p-4 border-b border-gray-200 dark:border-slate-700 flex-wrap">
