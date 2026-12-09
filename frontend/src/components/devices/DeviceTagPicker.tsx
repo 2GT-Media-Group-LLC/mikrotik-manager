@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Tag as TagIcon, X, Plus, Check } from 'lucide-react';
 import { tagsApi } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
+import TagListMessage from './TagListMessage';
 
 /**
  * Putting tags on a device.
@@ -35,7 +36,7 @@ export default function DeviceTagPicker({ deviceId }: Props) {
     queryFn: () => tagsApi.forDevice(deviceId).then((r) => r.data),
   });
 
-  const { data: allTags = [] } = useQuery({
+  const { data: allTags = [], status: tagsStatus } = useQuery({
     queryKey: ['tags'],
     queryFn: () => tagsApi.list().then((r) => r.data),
     enabled: open,
@@ -91,6 +92,7 @@ export default function DeviceTagPicker({ deviceId }: Props) {
           onClick={() => setOpen((v) => !v)}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-dashed"
           style={{ borderColor: 'var(--line)', color: 'var(--ink-4)' }}
+          aria-expanded={open}
           title="Add a tag"
         >
           {tags.length === 0 ? <><TagIcon className="w-3 h-3" /> Tag</> : <Plus className="w-3 h-3" />}
@@ -103,8 +105,8 @@ export default function DeviceTagPicker({ deviceId }: Props) {
           style={{ background: 'var(--surface)', borderColor: 'var(--line)' }}
         >
           {allTags.length === 0 ? (
-            <p className="px-3 py-2 text-[11.5px]" style={{ color: 'var(--ink-4)' }}>
-              No tags yet — create them in Settings → Tags.
+            <p className="px-3 py-2 text-[11.5px]" style={{ color: 'var(--ink-3)' }}>
+              <TagListMessage status={tagsStatus} />
             </p>
           ) : (
             allTags.map((t) => {
