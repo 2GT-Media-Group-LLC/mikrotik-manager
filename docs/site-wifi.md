@@ -16,10 +16,38 @@ Add the site's networks at the top of the page:
 
 - **SSID** and **password** (8 to 63 characters).
 - **Band:** both, 2.4 GHz only, or 5 GHz only. 6 GHz radios are left alone.
-- **Security:** WPA2/WPA3, or WPA2 for older devices. Legacy wireless APs get WPA2 either way.
+- **Security:** one of these. The cipher is AES (CCMP) for all of them.
+
+  | Choice | Who can join |
+  |---|---|
+  | WPA | Only devices too old for WPA2. Weak: use it only for a device that can't do better, ideally on a VLAN of its own. |
+  | WPA/WPA2 | Old WPA-only devices next to newer ones. The WPA side is still weak. |
+  | WPA2 | Nearly everything. |
+  | WPA2/WPA3 | WPA3 for devices that do it, WPA2 for the rest. The default. |
+  | WPA3 | Only devices that do WPA3. |
+
+  Legacy wireless APs have no WPA3: WPA2/WPA3 goes on them as WPA2, and a WPA3 network shows
+  **can't** on them.
 - **VLAN ID**, optional. Leave it empty and the SSID joins the AP's bridge untagged.
 
 Saving changes the list only. Nothing reaches an AP until you apply.
+
+## Radio settings
+
+**Channel width** is set per band: 2.4 GHz (20 or 20/40 MHz) and 5 GHz (20, 20/40, 20/40/80 or
+20/40/80/160 MHz). **Leave as it is**, the default, doesn't touch the radios.
+
+Width belongs to the radio, not to an SSID: every SSID on a radio shares its channel. RouterOS
+lets you set a width on a virtual SSID, but ignores it. So MTM sets the width on each AP radio
+that carries one of the site's networks, and it changes every SSID on that radio, including ones
+MTM didn't make. Changing it restarts the radio, so its clients drop for a moment and reconnect.
+
+Some older devices won't connect, or keep dropping off, on anything wider than 20 MHz. 20 MHz on
+2.4 GHz is also the usual advice where there are other networks nearby.
+
+A width a radio can't do (160 MHz on many 5 GHz radios) is left as it is, with a note. On legacy
+wireless 80 MHz is the most MTM sets. Like the networks, saving the radio settings changes nothing
+until you apply.
 
 ## Access points
 
@@ -33,6 +61,8 @@ do, per network and radio:
 | changes | MTM's own SSID differs (password, security, VLAN) and is brought in line. |
 | takes over | The radio already broadcasts that SSID, made some other way. MTM takes it over and changes what differs. |
 | can't | Not possible on this AP; open it to see why. |
+
+With a channel width set, each radio also shows a **width** chip: **ok**, **changes**, or **can't**.
 
 Open an AP to see the exact list of changes, and anything to read first. **Apply to** one AP, or
 **Apply to N access points** to go through all of them. Each AP is changed on its own under

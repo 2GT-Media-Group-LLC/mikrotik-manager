@@ -30,7 +30,11 @@ import { legacyProfileParams } from '../services/mikrotik/legacySecurity';
 type Row = Record<string, string>;
 
 export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
-export type SiteWifiSecurity = 'wpa2' | 'wpa2-wpa3';
+export type SiteWifiSecurity = 'wpa' | 'wpa-wpa2' | 'wpa2' | 'wpa2-wpa3' | 'wpa3';
+/** A radio's channel width, chosen per band for the whole site; null leaves the radios as they are. */
+export type SiteWifiWidth = '20' | '20/40' | '20/40/80' | '20/40/80/160';
+export interface SiteWifiRadioSettings { width2ghz: SiteWifiWidth | null; width5ghz: SiteWifiWidth | null }
+export const NO_RADIO_SETTINGS: SiteWifiRadioSettings = { width2ghz: null, width5ghz: null };
 
 export interface SiteWifiNetwork {
   id: number;
@@ -75,6 +79,17 @@ export interface SiteWifiCell {
   notes: string[];
 }
 
+/** A radio's channel width: what it is, and what the site wants. */
+export interface SiteWifiRadioWidth {
+  radio: string;
+  band: '2ghz' | '5ghz';
+  /** As the radio has it set; empty: not set on the interface (a channel profile's, or the widest it can). */
+  current: string;
+  want: string;
+  state: 'ok' | 'update' | 'blocked';
+  note: string | null;
+}
+
 export interface SiteWifiPlan {
   bridge: string | null;
   filtering: boolean;
@@ -83,6 +98,8 @@ export interface SiteWifiPlan {
   cells: SiteWifiCell[];
   /** MTM's SSIDs no longer wanted, removed. */
   removals: { iface: string; ssid: string; radio: string }[];
+  /** Radios whose channel width the site sets (radio settings). */
+  widths: SiteWifiRadioWidth[];
   steps: SiteWifiStep[];
   /** What to read before applying: bridge VLAN changes, SSIDs taken over. */
   cautions: string[];
@@ -127,7 +144,46 @@ export const SITE_WIFI_WRITE_COMMANDS = new Set([
 ]);
 
 const BANDS: SiteWifiBand[] = ['both', '2ghz', '5ghz'];
-const SECURITIES: SiteWifiSecurity[] = ['wpa2', 'wpa2-wpa3'];
+export const SITE_WIFI_SECURITIES: SiteWifiSecurity[] = ['wpa', 'wpa-wpa2', 'wpa2', 'wpa2-wpa3', 'wpa3'];
+const WIDTHS_2GHZ: SiteWifiWidth[] = ['20', '20/40'];
+const WIDTHS_5GHZ: SiteWifiWidth[] = ['20', '20/40', '20/40/80', '20/40/80/160'];
+
+/** The PSK authentication types a security choice means. */
+export function siteWifiAuthTypes(security: SiteWifiSecurity): string[] {
+  switch (security) {
+    case 'wpa': return ['wpa-psk'];
+    case 'wpa-wpa2': return ['wpa-psk', 'wpa2-psk'];
+    case 'wpa2': return ['wpa2-psk'];
+    case 'wpa2-wpa3': return ['wpa2-psk', 'wpa3-psk'];
+    case 'wpa3': return ['wpa3-psk'];
+  }
+}
+export const SITE_WIFI_SECURITY_LABEL: Record<SiteWifiSecurity, string> = {
+  wpa: 'WPA', 'wpa-wpa2': 'WPA/WPA2', wpa2: 'WPA2', 'wpa2-wpa3': 'WPA2/WPA3', wpa3: 'WPA3',
+};
+
+/** The radio settings form, checked: empty or null leaves a band as it is. */
+export function parseSiteWifiRadioSettings(body: unknown): { settings: SiteWifiRadioSettings } | { error: string } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const pick = (v: unknown, allowed: SiteWifiWidth[], band: string): SiteWifiWidth | null | { error: string } => {
+    if (v === undefined || v === null || v === '') return null;
+    if (typeof v === 'string' && (allowed as string[]).includes(v)) return v as SiteWifiWidth;
+    return { error: `The ${band} channel width is ${allowed.map((w) => `${w} MHz`).join(', ')}, or empty to leave it.` };
+  };
+  const w2 = pick(b.width_2ghz, WIDTHS_2GHZ, '2.4 GHz');
+  if (w2 && typeof w2 === 'object') return w2;
+  const w5 = pick(b.width_5ghz, WIDTHS_5GHZ, '5 GHz');
+  if (w5 && typeof w5 === 'object') return w5;
+  return { settings: { width2ghz: w2, width5ghz: w5 } };
+}
+
+/** The width as each package writes it; legacy wireless names the extension channels. */
+export function widthValue(pkg: 'wifi' | 'wireless', w: SiteWifiWidth): string {
+  if (pkg === 'wifi') return `${w}mhz`;
+  // Every extension channel ("X"): the radio picks where the wider channel goes.
+  const ext = w === '20' ? '' : `-${'X'.repeat(w === '20/40' ? 2 : w === '20/40/80' ? 4 : 8)}`;
+  return `${w}mhz${ext}`;
+}
 
 /**
  * The form, checked. `stored`: the network being edited, whose password an
@@ -146,7 +202,7 @@ export function parseSiteWifiNetwork(body: unknown, stored?: { passphrase: strin
   const band = (b.band ?? 'both') as SiteWifiBand;
   if (!BANDS.includes(band)) return { error: 'The band is both, 2.4 GHz or 5 GHz.' };
   const security = (b.security ?? 'wpa2-wpa3') as SiteWifiSecurity;
-  if (!SECURITIES.includes(security)) return { error: 'Security is WPA2 or WPA2/WPA3.' };
+  if (!SITE_WIFI_SECURITIES.includes(security)) return { error: 'Security is WPA, WPA/WPA2, WPA2, WPA2/WPA3 or WPA3.' };
   let vlanId: number | null = null;
   if (b.vlan_id !== undefined && b.vlan_id !== null && b.vlan_id !== '') {
     const v = Number(b.vlan_id);
@@ -207,12 +263,29 @@ function chooseBridge(live: SiteWifiLive, radios: Radio[]): string | null {
 interface VlanRow { id: string | null; vlanIds: string; tagged: string[]; untagged: string[]; was: string }
 const rowKey = (r: VlanRow) => JSON.stringify([r.tagged, r.untagged]);
 
-export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, install: string): SiteWifiPlan {
+/** What a legacy security profile carries for a choice; null: the legacy package can't. */
+function legacyAuth(security: SiteWifiSecurity): string | null {
+  if (security === 'wpa3') return null;
+  return siteWifiAuthTypes(security === 'wpa2-wpa3' ? 'wpa2' : security).join(',');
+}
+
+/** The widths a wifi-package radio says it can do in a band ("5ghz-ax:20mhz,20/40mhz,..."). */
+function radioWidths(bands: string | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const part of (bands ?? '').split(',')) {
+    const w = part.includes(':') ? part.slice(part.indexOf(':') + 1) : part;
+    if (/mhz$/.test(w.trim())) out.add(w.trim());
+  }
+  return out;
+}
+
+export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, install: string,
+  radioSettings: SiteWifiRadioSettings = NO_RADIO_SETTINGS): SiteWifiPlan {
   const radios = radiosOf(live);
   const bridge = chooseBridge(live, radios);
   const bridgeRow = live.bridges.find((b) => b['name'] === bridge);
   const filtering = bridgeRow?.['vlan-filtering'] === 'true';
-  const empty: SiteWifiPlan = { bridge, filtering, blocked: null, cells: [], removals: [], steps: [], cautions: [], change: { kind: 'batch', changes: [] } };
+  const empty: SiteWifiPlan = { bridge, filtering, blocked: null, cells: [], removals: [], widths: [], steps: [], cautions: [], change: { kind: 'batch', changes: [] } };
   if (radios.length === 0) return { ...empty, blocked: 'No radios of its own.' };
   if (!bridge) {
     return { ...empty, blocked: live.bridges.length === 0
@@ -246,7 +319,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
   const nextName = () => { let i = 1; while (taken.has(`${prefix}${i}`)) i++; const n = `${prefix}${i}`; taken.add(n); return n; };
 
   const portOf = (iface: string) => live.bridgePorts.find((p) => p['interface'] === iface);
-  const authFor = (n: SiteWifiNetwork) => (wifi && n.security === 'wpa2-wpa3' ? ['wpa2-psk', 'wpa3-psk'] : ['wpa2-psk']);
+  const authFor = (n: SiteWifiNetwork) => siteWifiAuthTypes(n.security);
   const counts = new Map(radios.map((r) => [r.name, live.interfaces.filter((i) => i['name'] === r.name || i['master-interface'] === r.name).length]));
 
   // Whose an SSID is. This install's tag, or an old tag (no install) with one
@@ -266,17 +339,31 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
 
   // Legacy: one security profile per network, made or brought in line once.
   const profileReady = new Set<number>();
-  const ensureProfile = (n: SiteWifiNetwork) => {
-    if (wifi || profileReady.has(n.id)) return;
+  /** What changes in the profile, if it's changed now. */
+  const ensureProfile = (n: SiteWifiNetwork): string[] => {
+    if (wifi || profileReady.has(n.id)) return [];
     profileReady.add(n.id);
     const name = siteWifiProfile(install, n.id);
-    const want = legacyProfileParams(n.passphrase, 'wpa2-psk');
+    const auth = legacyAuth(n.security) ?? 'wpa2-psk';
+    const want = legacyProfileParams(n.passphrase, auth);
     const have = live.securityProfiles.find((p) => p['name'] === name);
     if (!have) {
-      profileSteps.push({ command: '/interface/wireless/security-profiles/add', params: { name, ...want }, description: `Add security profile ${name} (WPA2) for ${n.ssid}` });
+      const label = auth === 'wpa-psk' ? 'WPA' : auth === 'wpa-psk,wpa2-psk' ? 'WPA/WPA2' : 'WPA2';
+      profileSteps.push({ command: '/interface/wireless/security-profiles/add', params: { name, ...want }, description: `Add security profile ${name} (${label}) for ${n.ssid}` });
     } else if (Object.entries(want).some(([k, v]) => (have[k] ?? '') !== v)) {
       profileSteps.push({ command: '/interface/wireless/security-profiles/set', params: { '.id': have['.id'], ...want }, description: `Update security profile ${name} for ${n.ssid}` });
+      const authChanged = !sameSet(listOf(have['authentication-types']), listOf(auth));
+      // Both keys are the one passphrase; a WPA key added for WPA/WPA2 isn't a new password.
+      const keyChanged = (have['wpa2-pre-shared-key'] ?? '') !== want['wpa2-pre-shared-key'];
+      const differs = new Set(Object.entries(want).filter(([k, v]) => (new Map(Object.entries(have)).get(k) ?? '') !== v).map(([k]) => k));
+      const otherChanged = [...differs].some((k) => !/pre-shared-key|authentication-types/.test(k));
+      return [
+        ...(authChanged ? [`security ${have['authentication-types'] || '(none)'} → ${auth}`] : []),
+        ...(keyChanged ? ['password'] : []),
+        ...(otherChanged && !authChanged && !keyChanged ? ['security profile settings'] : []),
+      ];
     }
+    return [];
   };
 
   /** Make `iface` an untagged member of VLAN `vlan` in the working rows; a problem as text. */
@@ -328,6 +415,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       if (radio.station) { blocked(`${radio.name} is a station (an uplink), not an access point.`); continue; }
       const vp = vlanProblem(n);
       if (vp) { blocked(vp); continue; }
+      if (!wifi && n.security === 'wpa3') { blocked('Legacy wireless has no WPA3. Choose WPA2/WPA3 to have it here as WPA2.'); continue; }
       if (!wifi && n.security === 'wpa2-wpa3') cell.notes.push('Legacy wireless has no WPA3: WPA2 only.');
       if (radio.disabled) cell.notes.push(`${radio.name} is disabled, so the SSID won't be on the air until it's on.`);
 
@@ -381,9 +469,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
         set['security-profile'] = siteWifiProfile(install, n.id);
         profileMoves.set(iface, siteWifiProfile(install, n.id));
       } else {
-        const before = profileSteps.length;
-        ensureProfile(n);
-        if (profileSteps.length > before) diffs.push('password');
+        diffs.push(...ensureProfile(n));
       }
       if (found['disabled'] === 'true') { diffs.push('was disabled'); set['disabled'] = 'no'; }
       const port = portOf(iface);
@@ -481,6 +567,44 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     }
   }
 
+  // Radio settings: the channel width of each radio the site's SSIDs are on.
+  // Width belongs to the radio, not the SSID (RouterOS ignores it on a
+  // virtual one), so it changes every SSID on that radio.
+  const widths: SiteWifiRadioWidth[] = [];
+  const widthSteps: SiteWifiStep[] = [];
+  const used = new Set(cells.filter((c) => c.state !== 'blocked').map((c) => c.radio));
+  for (const radio of radios) {
+    if (!used.has(radio.name) || (radio.band !== '2ghz' && radio.band !== '5ghz')) continue;
+    const w = radio.band === '2ghz' ? radioSettings.width2ghz : radioSettings.width5ghz;
+    if (!w) continue;
+    const want = widthValue(live.pkg, w);
+    const row = live.interfaces.find((i) => i['name'] === radio.name)!;
+    const current = (wifi ? row['channel.width'] : row['channel-width']) ?? '';
+    const entry: SiteWifiRadioWidth = { radio: radio.name, band: radio.band, current, want, state: 'ok', note: null };
+    widths.push(entry);
+    if (current === want) continue;
+    const can = wifi ? radioWidths(live.radios.find((r) => r['interface'] === radio.name)?.['bands']) : null;
+    if (wifi && can && can.size > 0 && !can.has(want)) {
+      entry.state = 'blocked';
+      entry.note = `${radio.name} can't do ${w} MHz (it can do ${[...can].join(', ')}): left as it is.`;
+      continue;
+    }
+    if (!wifi && w === '20/40/80/160') {
+      entry.state = 'blocked';
+      entry.note = `Legacy wireless here goes up to 80 MHz: ${radio.name} left as it is.`;
+      continue;
+    }
+    entry.state = 'update';
+    const from = current || (row['channel'] ? `channel profile ${row['channel']}` : 'not set');
+    widthSteps.push({
+      command: `${menu}/set`,
+      params: { '.id': row['.id'] ?? radio.name, [wifi ? 'channel.width' : 'channel-width']: want },
+      description: `Set ${radio.name} (${bandLabel(radio.band)}) channel width: ${from} → ${want}`,
+    });
+    cautions.push(`${radio.name}'s channel width changes to ${w} MHz. That's the radio's, so every SSID on it changes, and its clients drop for a moment and reconnect.`);
+    changes.push({ kind: 'path-object.change', name: radio.name, what: `Channel width ${want}` });
+  }
+
   // The bridge VLAN rows that changed. Removed SSIDs leave their rows before
   // they go, or the rows would list them by number.
   const vlanSteps: SiteWifiStep[] = [];
@@ -507,6 +631,6 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
   }
 
   const steps = [...profileSteps, ...stripSteps, ...removeSteps, ...lateSteps.filter((s) => !s.command.includes('security-profiles')),
-    ...ifaceSteps, ...portSteps, ...vlanSteps, ...lateSteps.filter((s) => s.command.includes('security-profiles'))];
-  return { bridge, filtering, blocked: null, cells, removals, steps, cautions, change: { kind: 'batch', changes } };
+    ...ifaceSteps, ...portSteps, ...vlanSteps, ...lateSteps.filter((s) => s.command.includes('security-profiles')), ...widthSteps];
+  return { bridge, filtering, blocked: null, cells, removals, widths, steps, cautions, change: { kind: 'batch', changes } };
 }

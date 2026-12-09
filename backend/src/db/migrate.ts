@@ -2315,6 +2315,20 @@ CREATE TABLE IF NOT EXISTS site_wifi_networks (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (site_id, ssid)
 );
+-- More security choices for older and newer devices (Rich, 2026-12-08). The
+-- CHECK is replaced in this one statement; see alert_channels_type_check.
+ALTER TABLE site_wifi_networks DROP CONSTRAINT IF EXISTS site_wifi_networks_security_check;
+ALTER TABLE site_wifi_networks ADD CONSTRAINT site_wifi_networks_security_check
+  CHECK (security IN ('wpa', 'wpa-wpa2', 'wpa2', 'wpa2-wpa3', 'wpa3'));
+-- Site Wi-Fi radio settings: the channel width per band, set on every radio
+-- that carries the site's SSIDs. NULL leaves the radios as they are.
+CREATE TABLE IF NOT EXISTS site_wifi_settings (
+  site_id INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
+  width_2ghz VARCHAR(16) CHECK (width_2ghz IN ('20', '20/40')),
+  width_5ghz VARCHAR(16) CHECK (width_5ghz IN ('20', '20/40', '20/40/80', '20/40/80/160')),
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- VPN users as clients (Discussion #486): client_type 'vpn', keyed
 -- vpn-<hash> instead of a MAC; what the VPN server says about the session.

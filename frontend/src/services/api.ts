@@ -3854,7 +3854,14 @@ export const zerotierApi = {
 
 /** Site Wi-Fi (1.2): the site's SSIDs, written onto every AP's own radios. */
 export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
-export type SiteWifiSecurity = 'wpa2' | 'wpa2-wpa3';
+export type SiteWifiSecurity = 'wpa' | 'wpa-wpa2' | 'wpa2' | 'wpa2-wpa3' | 'wpa3';
+/** A radio's channel width in MHz; null leaves the band's radios as they are. */
+export type SiteWifiWidth = '20' | '20/40' | '20/40/80' | '20/40/80/160';
+export interface SiteWifiRadioView { width_2ghz: SiteWifiWidth | null; width_5ghz: SiteWifiWidth | null }
+export interface SiteWifiWidthView {
+  radio: string; band: '2ghz' | '5ghz'; current: string; want: string;
+  state: 'ok' | 'update' | 'blocked'; note: string | null;
+}
 export interface SiteWifiNetworkView {
   id: number; ssid: string; band: SiteWifiBand; vlan_id: number | null; security: SiteWifiSecurity;
   /** Operators only. */
@@ -3874,10 +3881,12 @@ export interface SiteWifiApView {
   bridge?: string | null; filtering?: boolean; blocked?: string | null;
   cells?: SiteWifiCellView[];
   removals?: { iface: string; ssid: string; radio: string }[];
+  widths?: SiteWifiWidthView[];
   steps?: string[]; cautions?: string[];
 }
 export const siteWifiApi = {
-  list: (siteId: number) => api.get<{ site_id: number; can_write: boolean; networks: SiteWifiNetworkView[] }>('/site-wifi', { params: { site_id: siteId } }),
+  list: (siteId: number) => api.get<{ site_id: number; can_write: boolean; radio: SiteWifiRadioView; networks: SiteWifiNetworkView[] }>('/site-wifi', { params: { site_id: siteId } }),
+  saveRadio: (siteId: number, radio: SiteWifiRadioView) => api.put('/site-wifi/radio', { site_id: siteId, ...radio }),
   create: (body: SiteWifiRequest) => api.post<{ id: number }>('/site-wifi', body),
   update: (id: number, body: SiteWifiRequest) => api.put(`/site-wifi/${id}`, body),
   remove: (id: number) => api.delete(`/site-wifi/${id}`),

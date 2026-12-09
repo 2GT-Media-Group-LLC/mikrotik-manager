@@ -17,7 +17,10 @@ import { radioDeviceSql } from '../services/mikrotik/capsman';
 import { encrypt, decrypt } from '../utils/crypto';
 import { maskSecretsForReadOnly } from '../utils/redactSecrets';
 import { settleWithConcurrency, FLEET_ACTION_CONCURRENCY } from '../utils/concurrency';
-import { parseSiteWifiNetwork, planSiteWifi, type SiteWifiNetwork, type SiteWifiPlan } from '../utils/siteWifi';
+import {
+  parseSiteWifiNetwork, parseSiteWifiRadioSettings, planSiteWifi, NO_RADIO_SETTINGS,
+  type SiteWifiNetwork, type SiteWifiPlan, type SiteWifiRadioSettings, type SiteWifiWidth,
+} from '../utils/siteWifi';
 import { siteWifiInstall } from '../services/siteWifiInstall';
 
 const router = Router();
@@ -40,6 +43,12 @@ async function siteNetworks(siteId: number): Promise<SiteWifiNetwork[]> {
   return (await query<NetRow>(`SELECT * FROM site_wifi_networks WHERE site_id = $1 ORDER BY id`, [siteId])).map(toNetwork);
 }
 
+async function radioSettings(siteId: number): Promise<SiteWifiRadioSettings> {
+  const r = await queryOne<{ width_2ghz: SiteWifiWidth | null; width_5ghz: SiteWifiWidth | null }>(
+    `SELECT width_2ghz, width_5ghz FROM site_wifi_settings WHERE site_id = $1`, [siteId]);
+  return r ? { width2ghz: r.width_2ghz, width5ghz: r.width_5ghz } : NO_RADIO_SETTINGS;
+}
+
 const roleHere = (req: Request, siteId: number) => (req.user ? roleInSite(req.user, siteId) : null);
 const canWriteSite = (req: Request, siteId: number) => roleAtLeast(roleHere(req, siteId), 'operator');
 
@@ -56,9 +65,11 @@ router.get('/', async (req, res) => {
   if (!siteId) return res.status(404).json({ error: 'Site not found' });
   const write = canWriteSite(req, siteId);
   const networks = await siteNetworks(siteId);
+  const radio = await radioSettings(siteId);
   res.json({
     site_id: siteId,
     can_write: write,
+    radio: { width_2ghz: radio.width2ghz, width_5ghz: radio.width5ghz },
     networks: networks.map((n) => ({
       id: n.id, ssid: n.ssid, band: n.band, vlan_id: n.vlanId, security: n.security,
       ...(write ? { passphrase: n.passphrase } : {}),
@@ -82,6 +93,22 @@ router.post('/', requireWrite, async (req, res) => {
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
     [siteId, n.ssid, encrypt(n.passphrase), n.band, n.vlanId, n.security, req.user?.username ?? null]);
   res.status(201).json({ id: row!.id });
+});
+
+// PUT /api/site-wifi/radio { site_id, width_2ghz, width_5ghz } — the site's
+// radio settings; empty leaves a band's radios as they are.
+router.put('/radio', requireWrite, async (req, res) => {
+  const siteId = await siteOf(req);
+  if (!siteId) return res.status(404).json({ error: 'Site not found' });
+  if (!canWriteSite(req, siteId)) return res.status(403).json({ error: 'Site Wi-Fi needs the operator role on the site.' });
+  const p = parseSiteWifiRadioSettings(req.body);
+  if ('error' in p) return res.status(400).json({ error: p.error });
+  await query(
+    `INSERT INTO site_wifi_settings (site_id, width_2ghz, width_5ghz, updated_by, updated_at) VALUES ($1,$2,$3,$4,NOW())
+     ON CONFLICT (site_id) DO UPDATE SET width_2ghz = EXCLUDED.width_2ghz, width_5ghz = EXCLUDED.width_5ghz,
+       updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+    [siteId, p.settings.width2ghz, p.settings.width5ghz, req.user?.username ?? null]);
+  res.json({ ok: true });
 });
 
 async function ownNetwork(req: Request): Promise<NetRow | null> {
@@ -121,17 +148,17 @@ router.delete('/:id', requireWrite, async (req, res) => {
 function planView(plan: SiteWifiPlan) {
   return {
     bridge: plan.bridge, filtering: plan.filtering, blocked: plan.blocked, cells: plan.cells,
-    removals: plan.removals, cautions: plan.cautions, steps: plan.steps.map((s) => s.description),
+    removals: plan.removals, widths: plan.widths, cautions: plan.cautions, steps: plan.steps.map((s) => s.description),
   };
 }
 
-async function readPlan(ap: DeviceRow, networks: SiteWifiNetwork[]): Promise<{ plan: SiteWifiPlan; pkg: string; qcomAc: boolean } | { error: string }> {
+async function readPlan(ap: DeviceRow, networks: SiteWifiNetwork[], radio: SiteWifiRadioSettings): Promise<{ plan: SiteWifiPlan; pkg: string; qcomAc: boolean } | { error: string }> {
   const c = new DeviceCollector(ap);
   try {
     await c.connect();
     const live = await c.readSiteWifi();
     if (!live) return { error: 'It has no Wi-Fi.' };
-    return { plan: planSiteWifi(networks, live, await siteWifiInstall()), pkg: live.pkg, qcomAc: live.qcomAc };
+    return { plan: planSiteWifi(networks, live, await siteWifiInstall(), radio), pkg: live.pkg, qcomAc: live.qcomAc };
   } catch (err) {
     return { error: (err as Error).message };
   } finally {
@@ -145,13 +172,14 @@ router.get('/aps', async (req, res) => {
   const siteId = await siteOf(req);
   if (!siteId) return res.status(404).json({ error: 'Site not found' });
   const networks = await siteNetworks(siteId);
+  const radio = await radioSettings(siteId);
   const aps = await query<DeviceRow>(
     `SELECT * FROM devices WHERE site_id = $1 AND ${radioDeviceSql()} ORDER BY name`, [siteId]);
   const settled = await settleWithConcurrency(aps, FLEET_ACTION_CONCURRENCY, async (ap) => {
     const base = { id: ap.id, name: ap.name as string, model: (ap.model as string | null) ?? null, status: ap.status as string };
     if (ap.status !== 'online') return { ...base, error: 'Offline.' };
     try {
-      const r = await readPlan(ap, networks);
+      const r = await readPlan(ap, networks, radio);
       if ('error' in r) return { ...base, error: r.error };
       return { ...base, pkg: r.pkg, qcom_ac: r.qcomAc, ...planView(r.plan) };
     } catch (err) {
@@ -171,7 +199,7 @@ router.post('/apply', requireWrite, async (req, res) => {
   const siteId = (ap as unknown as { site_id: number | null }).site_id;
   if (!siteId) return res.status(400).json({ error: `${ap.name} isn't in a site.` });
   const networks = await siteNetworks(siteId);
-  const r = await readPlan(ap, networks);
+  const r = await readPlan(ap, networks, await radioSettings(siteId));
   if ('error' in r) return res.status(502).json({ error: `Couldn't read ${ap.name}: ${r.error}` });
   const { plan } = r;
   if (plan.blocked) return res.status(409).json({ error: `${ap.name}: ${plan.blocked}` });
@@ -182,10 +210,12 @@ router.post('/apply', requireWrite, async (req, res) => {
     async (c) => {
       for (const s of plan.steps) await c.writeSiteWifi(s.command, s.params);
       const blocked = plan.cells.filter((x) => x.state === 'blocked');
+      const warnings = [...blocked.map((x) => `${x.radio}: ${x.notes.join(' ')}`),
+        ...plan.widths.filter((w) => w.state === 'blocked').map((w) => w.note!)];
       return {
         message: `${ap.name} now has the site's Wi-Fi.`,
         steps: plan.steps.map((s) => s.description),
-        ...(blocked.length ? { warnings: blocked.map((x) => `${x.radio}: ${x.notes.join(' ')}`) } : {}),
+        ...(warnings.length ? { warnings } : {}),
       };
     },
     async (c) => { await c.collectWirelessInterfaces().catch(() => {}); });

@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Eye, EyeOff, Loader2, Pencil, Plus, RefreshCw, Trash2, Wifi, X } from 'lucide-react';
 import clsx from 'clsx';
-import { sitesApi, siteWifiApi, type SiteWifiApView, type SiteWifiCellView, type SiteWifiNetworkView, type SiteWifiRequest } from '../services/api';
+import {
+  sitesApi, siteWifiApi, type SiteWifiApView, type SiteWifiCellView, type SiteWifiNetworkView, type SiteWifiRadioView,
+  type SiteWifiRequest, type SiteWifiWidth,
+} from '../services/api';
 import { useSiteStore } from '../store/siteStore';
 import ReviewChangesButton from '../components/common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../components/ChangeGuardDialog';
@@ -10,7 +13,14 @@ import { siteWifiErrors } from '../utils/siteWifi';
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { error?: string } } })?.response?.data?.error || (e as Error)?.message || 'That didn’t work';
 const BAND_LABEL: Record<string, string> = { both: '2.4 + 5 GHz', '2ghz': '2.4 GHz', '5ghz': '5 GHz' };
-const SECURITY_LABEL: Record<string, string> = { wpa2: 'WPA2', 'wpa2-wpa3': 'WPA2/WPA3' };
+const SECURITY_LABEL: Record<string, string> = { wpa: 'WPA', 'wpa-wpa2': 'WPA/WPA2', wpa2: 'WPA2', 'wpa2-wpa3': 'WPA2/WPA3', wpa3: 'WPA3' };
+const SECURITY_HINT: Record<string, string> = {
+  wpa: 'Only for devices too old for WPA2. Anyone nearby with the right tools can break it.',
+  'wpa-wpa2': 'Lets old WPA-only devices on next to newer ones. The WPA side is weak.',
+  'wpa3': 'Only devices that do WPA3 can join. Legacy-wireless APs have no WPA3, so they don’t get this network.',
+};
+const WIDTHS_2: SiteWifiWidth[] = ['20', '20/40'];
+const WIDTHS_5: SiteWifiWidth[] = ['20', '20/40', '20/40/80', '20/40/80/160'];
 
 const CELL: Record<SiteWifiCellView['state'], { label: string; cls: string }> = {
   ok:      { label: 'ok',        cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' },
@@ -85,11 +95,15 @@ function NetworkModal({ siteId, network, onClose }: { siteId: number; network?: 
             <div>
               <label className="label">Security</label>
               <select className="input" value={form.security} onChange={(e) => set('security')(e.target.value as SiteWifiRequest['security'])}>
+                <option value="wpa">WPA (oldest devices)</option>
+                <option value="wpa-wpa2">WPA/WPA2</option>
+                <option value="wpa2">WPA2</option>
                 <option value="wpa2-wpa3">WPA2/WPA3</option>
-                <option value="wpa2">WPA2 (older devices)</option>
+                <option value="wpa3">WPA3 (newest devices only)</option>
               </select>
             </div>
           </div>
+          {SECURITY_HINT[form.security] && <p className="text-[11px] text-amber-700 dark:text-amber-400 -mt-2">{SECURITY_HINT[form.security]}</p>}
           <div>
             <label className="label">VLAN ID (optional)</label>
             <input className="input" inputMode="numeric" value={form.vlan} onChange={(e) => set('vlan')(e.target.value)} placeholder="None: the bridge's own network" />
@@ -112,10 +126,20 @@ function NetworkModal({ siteId, network, onClose }: { siteId: number; network?: 
   );
 }
 
+const WIDTH_STATE: Record<'ok' | 'update' | 'blocked', { label: string; cls: string }> = {
+  ok: CELL.ok, update: CELL.update, blocked: CELL.blocked,
+};
+
 function Cells({ ap, networks }: { ap: SiteWifiApView; networks: SiteWifiNetworkView[] }) {
   if (!ap.cells) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
+      {ap.widths?.map((w) => (
+        <span key={`w-${w.radio}`} className={clsx('px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap', WIDTH_STATE[w.state].cls)}
+          title={w.note ?? `${w.radio}: ${w.current || 'not set'}${w.state === 'update' ? ` → ${w.want}` : ''}`}>
+          {w.band === '2ghz' ? '2.4' : '5'} GHz width: {WIDTH_STATE[w.state].label}
+        </span>
+      ))}
       {networks.map((n) => {
         const cells = ap.cells!.filter((c) => c.networkId === n.id);
         if (cells.length === 0) return <span key={n.id} className="text-[11px] text-gray-400" title={`No ${BAND_LABEL[n.band]} radio`}>{n.ssid}: no radio</span>;
@@ -126,6 +150,56 @@ function Cells({ ap, networks }: { ap: SiteWifiApView; networks: SiteWifiNetwork
           </span>
         ));
       })}
+    </div>
+  );
+}
+
+const widthLabel = (w: SiteWifiWidth) => `${w} MHz`;
+
+/** The site's radio settings: channel width per band, set on the radios its SSIDs are on. */
+function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: SiteWifiRadioView; canWrite: boolean }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<SiteWifiRadioView>(radio);
+  const [failure, setFailure] = useState('');
+  const changed = form.width_2ghz !== radio.width_2ghz || form.width_5ghz !== radio.width_5ghz;
+  const save = useMutation({
+    mutationFn: () => siteWifiApi.saveRadio(siteId, form),
+    onSuccess: () => { setFailure(''); qc.invalidateQueries({ queryKey: ['site-wifi'] }); },
+    onError: (e) => setFailure(errMsg(e)),
+  });
+  const select = (band: '2.4 GHz' | '5 GHz', key: keyof SiteWifiRadioView, options: SiteWifiWidth[]) => (
+    <div>
+      <label className="label" htmlFor={`width-${key}`}>{band} channel width</label>
+      <select id={`width-${key}`} className="input" value={(key === 'width_2ghz' ? form.width_2ghz : form.width_5ghz) ?? ''} disabled={!canWrite}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: (e.target.value || null) as SiteWifiWidth | null }))}>
+        <option value="">Leave as it is</option>
+        {options.map((w) => <option key={w} value={w}>{widthLabel(w)}{w === '20' ? ' (best for older devices)' : ''}</option>)}
+      </select>
+    </div>
+  );
+  return (
+    <div className="card">
+      <div className="p-4 border-b border-gray-200 dark:border-slate-700">
+        <h2 className="font-semibold text-gray-900 dark:text-white">Radio settings</h2>
+        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
+          Channel width is the radio&rsquo;s, not an SSID&rsquo;s: every SSID on a radio shares it. MTM sets it on each AP radio
+          that carries this site&rsquo;s networks, so it changes all the SSIDs on those radios. Older devices often only work on 20 MHz.
+        </p>
+      </div>
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+        {select('2.4 GHz', 'width_2ghz', WIDTHS_2)}
+        {select('5 GHz', 'width_5ghz', WIDTHS_5)}
+      </div>
+      {canWrite && (
+        <div className="px-4 pb-4 flex items-center gap-3 flex-wrap">
+          <button className="btn-primary text-sm inline-flex items-center gap-2" disabled={!changed || save.isPending} onClick={() => save.mutate()}>
+            {save.isPending && <Loader2 className="w-4 h-4 animate-spin" />}Save
+          </button>
+          {changed && <button className="btn-secondary text-sm" onClick={() => setForm(radio)}>Undo</button>}
+          <span className="text-xs text-gray-500 dark:text-slate-400">Saving changes the setting only. Apply below writes it to the access points.</span>
+        </div>
+      )}
+      {failure && <p className="px-4 pb-4 text-sm text-red-600 dark:text-red-400">{failure}</p>}
     </div>
   );
 }
@@ -253,6 +327,10 @@ export default function SiteWifiPage() {
         )}
       </div>
 
+      {list.data && siteId != null && (
+        <RadioSettings key={`${siteId}-${list.data.radio.width_2ghz}-${list.data.radio.width_5ghz}`} siteId={siteId} radio={list.data.radio} canWrite={canWrite} />
+      )}
+
       <div className="card">
         <div className="flex items-center justify-between gap-2 p-4 border-b border-gray-200 dark:border-slate-700 flex-wrap">
           <h2 className="font-semibold text-gray-900 dark:text-white">Access points</h2>
@@ -272,7 +350,8 @@ export default function SiteWifiPage() {
         {canWrite && pending.length > 0 && (
           <p className="px-4 pt-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            Apply changes each AP&rsquo;s SSIDs and, for a network with a VLAN, its bridge VLAN table (open an AP to see exactly what).
+            Apply changes each AP&rsquo;s SSIDs, its radios&rsquo; channel width if the radio settings say so, and, for a network with a VLAN,
+            its bridge VLAN table (open an AP to see exactly what).
             APs are changed one at a time under Change Guard: one that stops answering is put back, and the rest wait.
           </p>
         )}
@@ -316,6 +395,9 @@ export default function SiteWifiPage() {
                   {isOpen && !a.error && (
                     <div className="ml-6 space-y-2">
                       {a.cautions?.map((c) => <p key={c} className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />{c}</p>)}
+                      {a.widths?.filter((w) => w.state === 'blocked').map((w) => (
+                        <p key={`w-${w.radio}`} className="text-xs text-red-600 dark:text-red-400">{w.note}</p>
+                      ))}
                       {a.cells?.filter((c) => c.state === 'blocked').map((c) => (
                         <p key={`${c.networkId}-${c.radio}`} className="text-xs text-red-600 dark:text-red-400">
                           {networks.find((x) => x.id === c.networkId)?.ssid} on {c.radio}: {c.notes.join(' ')}
