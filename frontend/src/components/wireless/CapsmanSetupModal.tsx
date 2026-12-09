@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Loader2, X } from 'lucide-react';
 import clsx from 'clsx';
-import { devicesApi, wirelessApi, type CapsmanBand, type CapsmanFlavor, type CapsmanSetupInfo, type CapsmanSetupRequest } from '../../services/api';
+import { devicesApi, wirelessApi, type CapsmanBand, type CapsmanFlavor, type CapsmanRoaming, type CapsmanSetupInfo, type CapsmanSetupRequest } from '../../services/api';
 import DevicePicker from '../common/DevicePicker';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
@@ -14,6 +14,9 @@ const flavorLabel = (f: CapsmanFlavor) => (f === 'wifi'
   ? 'wifi (RouterOS 7 wifi package: ax and ac wave2 APs)'
   : 'legacy wireless (/caps-man: older APs on the wireless package)');
 const bandLabel = (b: CapsmanBand) => (b === '2ghz' ? '2.4 GHz' : '5 GHz');
+/** A new setup: fast roaming and steering on. */
+const ROAMING_DEFAULTS: CapsmanRoaming = { fastRoaming: true, steering: true, transitionThreshold: -75, bandSteering: false };
+const THRESHOLDS = [-65, -70, -75, -80];
 const stateOf = (d: CapsmanSetupInfo | undefined, f: CapsmanFlavor | null) => (f === 'wifi' ? d?.state.wifi : f === 'legacy' ? d?.state.legacy : undefined);
 
 /**
@@ -43,6 +46,7 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
   // Both bands, with 5 GHz on an SSID of its own (Ron, #438).
   const [split, setSplit] = useState(false);
   const [ssid5, setSsid5] = useState('');
+  const [roaming, setRoaming] = useState<CapsmanRoaming>(ROAMING_DEFAULTS);
   const [touched, setTouched] = useState(false);
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
@@ -62,6 +66,7 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
     setSplit(!!s?.ssid5);
     setSsid5(s?.ssid5 ?? '');
     setLocalRadios(s ? (s.configured ? s.local_radios : s.radios.length > 0) : false);
+    setRoaming(s?.configured && s.roaming ? s.roaming : ROAMING_DEFAULTS);
     setTouched(false);
   }
 
@@ -83,7 +88,10 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
   };
   const valid = !!flavor && Object.values(errors).every((e) => !e);
 
-  const body = (): CapsmanSetupRequest => ({ flavor: flavor!, ssid, passphrase, bridge, country: country.trim(), localRadios: localRadios && canServeOwn, band, ...(splitOn ? { ssid5 } : {}) });
+  const body = (): CapsmanSetupRequest => ({
+    flavor: flavor!, ssid, passphrase, bridge, country: country.trim(), localRadios: localRadios && canServeOwn, band,
+    ...(splitOn ? { ssid5 } : {}), ...(flavor === 'wifi' ? { roaming } : {}),
+  });
   const applyMut = useMutation({
     mutationFn: (confirm: boolean) => wirelessApi.applyCapsmanSetup(deviceId!, body(), confirm),
     onSuccess: (res) => {
@@ -112,6 +120,9 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
     notes.push(flavor === 'wifi'
       ? 'Its own CAP, pointed at itself, is turned off. On wifi it never served the radios, so they don’t change.'
       : 'Its own radios stop taking the controller’s SSID and go back to their own settings.');
+  }
+  if (flavor === 'wifi' && splitOn && roaming.bandSteering) {
+    notes.push('Band steering moves clients between the bands of one SSID: with a 5 GHz SSID of its own, it does nothing.');
   }
   if (splitOn) {
     notes.push(`2.4 GHz radios take ${ssid || 'the first SSID'} and 5 GHz radios take ${ssid5 || 'the second'}, with the same password.`);
@@ -169,6 +180,7 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
                   const s = stateOf(info.data, f);
                   setLocalRadios(s ? (s.configured ? s.local_radios : s.radios.length > 0) : false);
                   setBand(s?.band ?? 'both'); setSplit(!!s?.ssid5); setSsid5(s?.ssid5 ?? '');
+                  setRoaming(s?.configured && s.roaming ? s.roaming : ROAMING_DEFAULTS);
                 }}>
                   {info.data.flavors.map((f) => <option key={f} value={f}>{flavorLabel(f)}</option>)}
                 </select>
@@ -248,6 +260,52 @@ export default function CapsmanSetupModal({ onClose, initialDeviceId }: { onClos
                   <span className="block text-[11px] text-gray-500 dark:text-slate-400">It only manages the APs that join it.</span>
                 </span>
               </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="label">Roaming between its APs</span>
+              {flavor === 'legacy' ? (
+                <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                  Legacy CAPsMAN has no fast roaming (802.11r) or steering (802.11k/v). Clients still roam by themselves.
+                </p>
+              ) : <>
+                <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                  Only a controller can do these: RouterOS hands clients between APs only when one router manages them all.
+                </p>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={roaming.fastRoaming} onChange={(e) => setRoaming((r) => ({ ...r, fastRoaming: e.target.checked }))} />
+                  <span>Fast roaming (802.11r)
+                    <span className="block text-[11px] text-gray-500 dark:text-slate-400">
+                      A client moves to the next AP without logging in again, so calls and video don&rsquo;t drop. If an older device can&rsquo;t join, turn it off.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={roaming.steering} onChange={(e) => setRoaming((r) => ({ ...r, steering: e.target.checked }))} />
+                  <span>Suggest a better AP (802.11k/v)
+                    <span className="block text-[11px] text-gray-500 dark:text-slate-400">
+                      Each AP lists the others to its clients, and suggests a move when a client&rsquo;s signal stays weak.
+                    </span>
+                  </span>
+                </label>
+                {roaming.steering && (
+                  <div className="ml-6">
+                    <label className="label" htmlFor="capsman-threshold">Suggest a move below</label>
+                    <select id="capsman-threshold" className="input max-w-[16rem]" value={roaming.transitionThreshold}
+                      onChange={(e) => setRoaming((r) => ({ ...r, transitionThreshold: Number(e.target.value) }))}>
+                      {[...new Set([...THRESHOLDS, roaming.transitionThreshold])].sort((a, b) => b - a).map((t) => (
+                        <option key={t} value={t}>{t} dBm{t === -80 ? ' (RouterOS default)' : t === -75 ? ' (a good start)' : ''}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={roaming.bandSteering} onChange={(e) => setRoaming((r) => ({ ...r, bandSteering: e.target.checked }))} />
+                  <span>Move dual-band clients to 5 GHz
+                    <span className="block text-[11px] text-gray-500 dark:text-slate-400">2.4 GHz waits before answering a dual-band client, so it finds 5 GHz first.</span>
+                  </span>
+                </label>
+              </>}
             </div>
 
             {notes.map((n) => (

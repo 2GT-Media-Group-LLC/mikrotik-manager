@@ -2590,6 +2590,8 @@ export interface CapsmanFlavorState {
   band: CapsmanBand;
   /** Both bands with a 5 GHz SSID of its own (#438), else null. */
   ssid5?: string | null;
+  /** wifi only: what its configuration has now (RouterOS defaults where unset). */
+  roaming?: CapsmanRoaming | null;
 }
 /** All radios, or one band's: 2.4 GHz or 5 GHz (#438). */
 export type CapsmanBand = 'both' | '2ghz' | '5ghz';
@@ -2609,6 +2611,16 @@ export interface CapsmanSetupRequest {
   band: CapsmanBand;
   /** Both bands only: a different SSID for 5 GHz radios (#438). */
   ssid5?: string;
+  /** wifi CAPsMAN only: roaming between its APs. */
+  roaming?: CapsmanRoaming;
+}
+/** Roaming that only a controller gives: 802.11r and 802.11k/v between its APs (wifi CAPsMAN). */
+export interface CapsmanRoaming {
+  fastRoaming: boolean;
+  steering: boolean;
+  /** dBm below which an AP suggests another to the client. */
+  transitionThreshold: number;
+  bandSteering: boolean;
 }
 
 export const wirelessApi = {

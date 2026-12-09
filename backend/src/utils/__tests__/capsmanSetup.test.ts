@@ -1,6 +1,6 @@
 import {
   parseCapsmanSetup, planCapsman, defaultFlavor, capIsLocal, ruleBand, MTM_CAPSMAN, MTM_CAPSMAN_COMMENT, type CapsmanLive,
-  MTM_CAPSMAN_5G, MTM_CAPSMAN_5G_COMMENT, routerosCountry,
+  MTM_CAPSMAN_5G, MTM_CAPSMAN_5G_COMMENT, routerosCountry, roamingOf, CAPSMAN_ROAMING_DEFAULTS,
 } from '../capsmanSetup';
 
 const live = (over: Partial<CapsmanLive> = {}): CapsmanLive => ({
@@ -296,5 +296,51 @@ describe('a 5 GHz SSID of its own (Ron, #438)', () => {
     expect('error' in r && r.error).toMatch(/password/);
     const bad = parseCapsmanSetup({ ...body, ssid5: 'x'.repeat(33) }, l);
     expect('error' in bad && bad.error).toMatch(/5 GHz SSID/);
+  });
+});
+
+describe('roaming between the APs (wifi CAPsMAN only)', () => {
+  const roaming = { fastRoaming: true, steering: true, transitionThreshold: -70, bandSteering: true };
+
+  it('sets 802.11r, 802.11k/v with its threshold, and band steering on the configuration', () => {
+    const l = live();
+    const { steps } = planCapsman(input(l, { ...body, roaming }), l);
+    expect(steps[0].params).toMatchObject({
+      'security.ft': 'yes', 'steering.rrm': 'yes', 'steering.wnm': 'yes', 'steering.transition-threshold': '-70', 'steering.2g-probe-delay': 'yes',
+    });
+  });
+
+  it('sends nothing when it already has them, true/false and defaults included', () => {
+    const l = live({
+      configurations: [{ '.id': '*1', name: MTM_CAPSMAN, ssid: 'Office', 'security.authentication-types': 'wpa2-psk,wpa3-psk', 'datapath.bridge': 'bridge', 'security.ft': 'true', 'steering.transition-threshold': '-70', 'steering.2g-probe-delay': 'true' }],
+      provisioning: [{ '.id': '*2', action: 'create-dynamic-enabled', 'master-configuration': MTM_CAPSMAN, comment: MTM_CAPSMAN_COMMENT, disabled: 'false' }],
+      manager: { enabled: 'true' },
+    });
+    expect(planCapsman(input(l, { ...body, passphrase: '', roaming }), l).steps).toEqual([]);
+    // Steering off: rrm and wnm are on when unset, so they're set off.
+    const off = planCapsman(input(l, { ...body, passphrase: '', roaming: { ...roaming, steering: false } }), l).steps;
+    expect(off[0].params).toMatchObject({ 'steering.rrm': 'no', 'steering.wnm': 'no' });
+    expect(off[0].params['steering.transition-threshold']).toBeUndefined();
+  });
+
+  it('reads them back, with RouterOS defaults for what isn\'t set', () => {
+    expect(roamingOf({ name: MTM_CAPSMAN })).toEqual({ fastRoaming: false, steering: true, transitionThreshold: -80, bandSteering: false });
+    expect(roamingOf({ 'security.ft': 'true', 'steering.rrm': 'false', 'steering.transition-threshold': '-65' }))
+      .toMatchObject({ fastRoaming: true, steering: false, transitionThreshold: -65 });
+    expect(roamingOf(null)).toEqual(CAPSMAN_ROAMING_DEFAULTS);
+  });
+
+  it('leaves them alone when not given, and on legacy, which has none', () => {
+    const l = live();
+    expect(planCapsman(input(l), l).steps[0].params['security.ft']).toBeUndefined();
+    const leg = live({ flavor: 'legacy', radios: ['wlan1'] });
+    expect(planCapsman(input(leg, { ...body, roaming }), leg).steps[0].params['security.ft']).toBeUndefined();
+  });
+
+  it('refuses a threshold out of range, and says band steering does nothing with two SSIDs', () => {
+    expect('error' in parseCapsmanSetup({ ...body, roaming: { ...roaming, transitionThreshold: -20 } }, live())).toBe(true);
+    const l = live();
+    const { warnings } = planCapsman(input(l, { ...body, ssid5: 'Office-5G', roaming }), l);
+    expect(warnings.join(' ')).toMatch(/Band steering .* does nothing/);
   });
 });

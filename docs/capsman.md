@@ -157,6 +157,27 @@ changes** shows the writes first.
   page, clients included, and Wireless Settings marks those wlans **CAPsMAN** with the SSID the
   controller puts on the air.
 
+### Roaming between APs
+
+Roaming that hands a client from one AP to the next works only between APs one router manages.
+MikroTik's documentation says a client roams with 802.11r "only when the same RouterOS instance
+manages them, for example CAPsMAN". The automatic neighbour lists for 802.11k/v work the same
+way: on a standalone AP they hold only its own radios. So these options are in the CAPsMAN
+setup, on wifi CAPsMAN. [Site Wi-Fi](site-wifi.md#roaming) has what works without a controller.
+
+| Option | Sets on the configuration | New setups |
+|---|---|---|
+| **Fast roaming (802.11r)**: a client moves to the next AP without logging in again, so calls and video don't drop | `security.ft` | on |
+| **Suggest a better AP (802.11k/v)**: each AP lists the others to its clients, and suggests a move when a client's signal stays below the chosen level (-65 to -80 dBm) | `steering.rrm`, `steering.wnm`, `steering.transition-threshold` | on, -75 dBm |
+| **Move dual-band clients to 5 GHz**: 2.4 GHz waits before answering a dual-band client | `steering.2g-probe-delay` | off |
+
+An existing setup shows what its configuration has, with RouterOS's defaults where it's unset:
+802.11k/v on, at -80 dBm, and the rest off. With a different SSID on 5 GHz, both configurations get
+the same options. Band steering does nothing then, since it moves clients between the bands of
+one SSID, and the form says so. If an older device can't join once fast roaming is on, turn it off.
+
+Legacy CAPsMAN has none of these, and the form says so.
+
 ## Current limits
 
 **On wifi CAPsMAN, the controller doesn't serve its own radios.** A wifi controller can't manage

@@ -88,6 +88,47 @@ export interface CapsmanSetupInput {
   band: CapsmanBand;
   /** Both bands only: a different SSID for 5 GHz radios (#438). Missing means one SSID. */
   ssid5?: string;
+  /** wifi only: roaming between the APs it manages. Missing leaves the configuration's as they are. */
+  roaming?: CapsmanRoaming;
+}
+
+/**
+ * Roaming, which only a controller can give (wifi CAPsMAN): RouterOS hands a
+ * client from one AP to another with 802.11r, and lists the other APs in
+ * 802.11k/v neighbor reports, only between APs one RouterOS manages.
+ * Legacy CAPsMAN has neither.
+ */
+export interface CapsmanRoaming {
+  /** 802.11r fast transition (security.ft). */
+  fastRoaming: boolean;
+  /** 802.11k neighbor reports and 802.11v transition requests (steering.rrm, steering.wnm). RouterOS's default is on. */
+  steering: boolean;
+  /** dBm below which an AP suggests another to the client (steering.transition-threshold; RouterOS's default -80). */
+  transitionThreshold: number;
+  /** 2.4 GHz holds back its first probe replies to dual-band clients (steering.2g-probe-delay). */
+  bandSteering: boolean;
+}
+export const CAPSMAN_ROAMING_DEFAULTS: CapsmanRoaming = { fastRoaming: true, steering: true, transitionThreshold: -75, bandSteering: false };
+
+/** Settings RouterOS has on when not set. */
+const DEFAULT_ON = new Set(['steering.rrm', 'steering.wnm']);
+const onOff = (k: string, v: string | undefined): boolean => (v === undefined || v === '' ? DEFAULT_ON.has(k) : v === 'true' || v === 'yes');
+/** A configuration value as set, where yes/no and true/false are the same, and unset is RouterOS's default. */
+function sameValue(k: string, have: string | undefined, want: string): boolean {
+  if (want === 'yes' || want === 'no') return onOff(k, have) === (want === 'yes');
+  return (have ?? '') === want;
+}
+
+/** The roaming settings a wifi configuration has now. */
+export function roamingOf(cfg: Row | null): CapsmanRoaming {
+  if (!cfg) return CAPSMAN_ROAMING_DEFAULTS;
+  const t = Number(cfg['steering.transition-threshold']);
+  return {
+    fastRoaming: onOff('security.ft', cfg['security.ft']),
+    steering: onOff('steering.rrm', cfg['steering.rrm']) && onOff('steering.wnm', cfg['steering.wnm']),
+    transitionThreshold: Number.isInteger(t) && t < 0 ? t : -80,
+    bandSteering: onOff('steering.2g-probe-delay', cfg['steering.2g-probe-delay']),
+  };
 }
 
 export interface CapsmanStep {
@@ -164,6 +205,13 @@ export function parseCapsmanSetup(body: unknown, live: CapsmanLive): { input: Ca
   const localRadios = b.localRadios === true;
   const band: CapsmanBand = b.band === '2ghz' || b.band === '5ghz' ? b.band : 'both';
   const existing = ownItems(live).configuration;
+  let roaming: CapsmanRoaming | undefined;
+  if (live.flavor === 'wifi' && b.roaming && typeof b.roaming === 'object') {
+    const r = b.roaming as Record<string, unknown>;
+    const t = Number(r.transitionThreshold ?? CAPSMAN_ROAMING_DEFAULTS.transitionThreshold);
+    if (!Number.isInteger(t) || t < -90 || t > -50) return { error: 'The signal to suggest another AP at is a whole number from -90 to -50 dBm.' };
+    roaming = { fastRoaming: r.fastRoaming === true, steering: r.steering === true, transitionThreshold: t, bandSteering: r.bandSteering === true };
+  }
 
   const ssidError = capsmanSsidError(ssid);
   if (ssidError) return { error: ssidError };
@@ -192,7 +240,7 @@ export function parseCapsmanSetup(body: unknown, live: CapsmanLive): { input: Ca
     if (e) return { error: `5 GHz SSID: ${e.replace(/^Enter the SSID\.$/, 'enter it, or untick it.')}` };
     if (!passphrase && !ownItems(live).configuration5) return { error: 'Enter the Wi-Fi password: the 5 GHz SSID is new.' };
   }
-  return { input: { flavor: live.flavor, ssid, passphrase, bridge, country, localRadios, band, ...(ssid5 ? { ssid5 } : {}) } };
+  return { input: { flavor: live.flavor, ssid, passphrase, bridge, country, localRadios, band, ...(ssid5 ? { ssid5 } : {}), ...(roaming ? { roaming } : {}) } };
 }
 
 export function capsmanSsidError(ssid: string): string | null {
@@ -239,6 +287,14 @@ export function planCapsman(input: CapsmanSetupInput, live: CapsmanLive): { step
         'datapath.local-forwarding': 'yes',
       };
     if (input.country) settings.country = input.country;
+    const r = input.flavor === 'wifi' ? input.roaming : undefined;
+    if (r) {
+      settings['security.ft'] = r.fastRoaming ? 'yes' : 'no';
+      settings['steering.rrm'] = r.steering ? 'yes' : 'no';
+      settings['steering.wnm'] = r.steering ? 'yes' : 'no';
+      if (r.steering) settings['steering.transition-threshold'] = String(r.transitionThreshold);
+      settings['steering.2g-probe-delay'] = r.bandSteering ? 'yes' : 'no';
+    }
     return settings;
   };
   // Unchanged, and no new password: nothing to send. A password given is
@@ -247,7 +303,7 @@ export function planCapsman(input: CapsmanSetupInput, live: CapsmanLive): { step
     const settings = settingsFor(ssid);
     const current = new Map(Object.entries(existing ?? {}));
     const unchanged = !!existing && !input.passphrase
-      && Object.entries(settings).every(([k, v]) => (current.get(k) ?? '') === v);
+      && Object.entries(settings).every(([k, v]) => sameValue(k, current.get(k), v));
     if (unchanged) return;
     if (existing) {
       steps.push({ command: `${p.configuration}/set`, params: { '.id': existing['.id'], ...settings }, description: `Update the ${name} configuration (SSID ${ssid})` });
@@ -325,6 +381,7 @@ export function planCapsman(input: CapsmanSetupInput, live: CapsmanLive): { step
   const bandName = input.band === '2ghz' ? '2.4 GHz' : '5 GHz';
   if (split) {
     warnings.push(`2.4 GHz radios take ${input.ssid} and 5 GHz radios take ${input.ssid5}, with the same password.`);
+    if (input.roaming?.bandSteering) warnings.push('Band steering moves clients between bands of one SSID: with a 5 GHz SSID of its own, it does nothing.');
     if (others.length) warnings.push(`Both rules go before the device's own provisioning ${others.length === 1 ? 'rule' : 'rules'}.`);
   } else if (others.length && input.band === 'both') {
     warnings.push(`The device already has ${others.length === 1 ? 'a provisioning rule' : `${others.length} provisioning rules`} of its own. `

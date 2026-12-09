@@ -19,7 +19,7 @@ import { fluxString } from '@influxdata/influxdb-client';
 import { CLIENT_SIGHTINGS } from '../utils/clientPorts';
 import antennaAlignmentRoutes from './antennaAlignment';
 import {
-  CAPSMAN_PATHS, capIsLocal, defaultFlavor, ownItems, parseCapsmanSetup, planCapsman,
+  CAPSMAN_PATHS, capIsLocal, defaultFlavor, ownItems, parseCapsmanSetup, planCapsman, roamingOf,
   ruleBand, type CapsmanFlavor, type CapsmanLive,
 } from '../utils/capsmanSetup';
 import { queryLimit } from '../utils/queryLimit';
@@ -370,6 +370,8 @@ router.get('/:id/capsman/setup', async (req, res) => {
         band: rule5 && configuration5 ? 'both' : rule ? ruleBand(f, rule) : 'both',
         radios: l.radios,
         other_rules: l.provisioning.filter((r) => r !== rule && r !== rule5 && r.disabled !== 'true').length,
+        // Roaming between its APs: wifi CAPsMAN only (802.11r, 802.11k/v).
+        roaming: f === 'wifi' ? roamingOf(configuration) : null,
       }];
     }));
     return res.json({
