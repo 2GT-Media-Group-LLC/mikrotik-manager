@@ -1858,6 +1858,8 @@ export interface FirmwareRollout {
   /** Command template run after each upgrade (#163), copied in at creation. */
   post_command?: string | null; post_template_name?: string | null;
   device_count?: number; success_count?: number; failed_count?: number;
+  /** When Cancel was pressed (#586); the rollout is still running until the current device stops. */
+  cancel_requested_at?: string | null;
 }
 export interface FirmwareRolloutDevice {
   id: number; rollout_id: number; device_id: number; wave: number;
