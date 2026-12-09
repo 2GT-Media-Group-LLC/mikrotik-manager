@@ -224,7 +224,7 @@ export default function DevicesPage() {
     return m;
   }, [adoptionData]);
 
-  const { data: allTags = [] } = useQuery({
+  const { data: allTags = [], status: tagsStatus } = useQuery({
     queryKey: ['tags'],
     queryFn: () => tagsApi.list().then((r) => r.data),
   });
@@ -560,6 +560,7 @@ export default function DevicesPage() {
             <BulkTagBar
               devices={selectedVisible}
               tags={allTags}
+              tagsStatus={tagsStatus}
               onClear={() => setSelected(new Set())}
               onChangeLogin={() => setBulkLoginOpen(true)}
               onChangePassword={selectedVisible.every((d) => adminIn(d.site_id)) ? () => setBulkPasswordOpen(true) : undefined}

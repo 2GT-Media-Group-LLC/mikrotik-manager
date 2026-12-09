@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryStatus } from '@tanstack/react-query';
 import { Tag as TagIcon, X, Loader2, KeyRound, Building2, KeySquare } from 'lucide-react';
 import { tagsApi, sitesApi } from '../../services/api';
 import type { Device, Tag } from '../../types';
+import TagListMessage from './TagListMessage';
 
 /**
  * Add or remove a tag on every selected device at once (#161).
@@ -10,9 +11,10 @@ import type { Device, Tag } from '../../types';
  * Tags were settable one device at a time, which made them impractical as the
  * way to group a fleet for rollouts, channels and bulk commands.
  */
-export default function BulkTagBar({ devices, tags, onClear, onChangeLogin, onChangePassword }: {
+export default function BulkTagBar({ devices, tags, tagsStatus, onClear, onChangeLogin, onChangePassword }: {
   devices: Device[];
   tags: Tag[];
+  tagsStatus: QueryStatus;
   onClear: () => void;
   /** Change the login the manager uses for the selected devices (#259). */
   onChangeLogin?: () => void;
@@ -85,7 +87,7 @@ export default function BulkTagBar({ devices, tags, onClear, onChangeLogin, onCh
         {devices.length} selected
       </span>
       {tags.length === 0 ? (
-        <span style={{ color: 'var(--ink-3)' }}>No tags yet. Create one under Settings → Tags.</span>
+        <span style={{ color: 'var(--ink-3)' }}><TagListMessage status={tagsStatus} /></span>
       ) : (
         <>
           <label className="flex items-center gap-1.5" style={{ color: 'var(--ink-3)' }}>

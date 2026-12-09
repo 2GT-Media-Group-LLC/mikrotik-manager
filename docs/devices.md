@@ -360,7 +360,8 @@ device types — see [Bulk commands](commands.md) for selecting a fleet by tag.
 To tag many devices at once, tick them in the list (the box in the header selects every device
 the current filters show), then choose **Add tag…** or **Remove tag…** in the bar that appears.
 Tags can also be picked when adding a device, and set per row in a [CSV import](#importing-from-csv).
-Tags themselves are created under **Settings → Tags**.
+Fleet admins create tags under **Settings → Tags**. When no tags exist, **Create a tag**
+opens that tab from the device tag picker or the bulk tag bar.
 
 ## Status colours
 
