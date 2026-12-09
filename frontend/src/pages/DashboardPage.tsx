@@ -32,6 +32,7 @@ import { filterDevices } from '../utils/devicePicker';
 import { commonPrefix, shortName, sortCapacity, loadColor, loadText, memText, memHint, capacityGrid, CAPACITY_NARROW_PX } from '../utils/capacityCard';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { chartTooltip } from '../components/common/chartTooltip';
+import ResourceTrend from '../components/common/ResourceTrend';
 import { barLabel, barMinutes, clientBars, rangeMinutes } from '../utils/clientBars';
 
 // ─── Primitives ───────────────────────────────────────────────────────────────
@@ -77,41 +78,6 @@ function Sparkline({ data, w = 120, h = 24, color = 'var(--accent)', area = true
         <path d={areaD} fill={color} fillOpacity="0.12" stroke="none" />
       )}
       <path d={d} fill="none" stroke={color} strokeWidth="1.4" />
-    </svg>
-  );
-}
-
-/**
- * A device's CPU over 24 hours, 48 half-hour peaks on a fixed 0–100 scale (#368).
- * Gaps in polling break the line. The dashed line is the 75 % warning level,
- * the dot the day's peak.
- */
-function CpuTrend({ points = [], w = 96, h = 22 }: { points?: (number | null)[]; w?: number; h?: number }) {
-  const known = points.filter((v): v is number => v !== null);
-  if (points.length < 2 || known.length < 2) return <span style={{ display: 'block', width: w, height: h }} />;
-  const x = (i: number) => 1 + (i * (w - 2)) / (points.length - 1);
-  const y = (v: number) => h - 2 - (Math.min(100, v) / 100) * (h - 4);
-  let line = '';
-  let area = '';
-  let run: [number, number][] = [];
-  const close = () => {
-    if (run.length > 1) area += `M${x(run[0][0]).toFixed(1)},${h} ${run.map(([i, v]) => `L${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} L${x(run[run.length - 1][0]).toFixed(1)},${h}Z `;
-    run = [];
-  };
-  points.forEach((v, i) => {
-    if (v === null) { close(); return; }
-    line += `${run.length ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)} `;
-    run.push([i, v]);
-  });
-  close();
-  const peak = Math.max(...known);
-  const pk = points.indexOf(peak);
-  return (
-    <svg width={w} height={h} aria-hidden style={{ display: 'block' }}>
-      <line x1={0} x2={w} y1={y(75)} y2={y(75)} stroke="var(--warn)" strokeOpacity={0.35} strokeDasharray="2 2" />
-      <path d={area} fill="var(--accent)" fillOpacity={0.08} />
-      <path d={line} fill="none" stroke="var(--accent)" strokeOpacity={0.7} strokeWidth={1.3} />
-      <circle cx={x(pk)} cy={y(peak)} r={2} fill="var(--ink-3)" />
     </svg>
   );
 }
@@ -1137,7 +1103,7 @@ function OperationsView({
                   {!capacityNarrow && (
                     <button type="button" onClick={() => navigate(`/devices/${c.id}?tab=graphs&graph=cpu`)}
                       title={`CPU graph${c.cpu_peak_24h != null ? ` · 24h peak ${c.cpu_peak_24h}%` : ''}`} className="min-w-0">
-                      <CpuTrend points={c.cpu_series} />
+                      <ResourceTrend points={c.cpu_series} warningAt={75} />
                     </button>
                   )}
                   <button type="button" onClick={() => navigate(`/devices/${c.id}?tab=graphs&graph=cpu`)}
