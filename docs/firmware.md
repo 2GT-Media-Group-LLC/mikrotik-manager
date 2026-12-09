@@ -11,6 +11,11 @@ a stopping point before a bad build reaches everything.
 Devices with nothing to install are hidden by default; **Show up-to-date (N)** brings them
 back, and the choice is remembered.
 
+**Not known** in the Status column means the device's own update check reported no newest
+version (#586), so it may well be out of date. It usually means the device can't reach
+MikroTik's update server: an x86 or CHR without internet access, a DNS problem, or an update
+channel it can't reach. These devices aren't counted as up to date and aren't hidden.
+
 The page shows the running or latest rollout and the five before it. **All upgrade history**
 opens every rollout, newest first, 25 to a page; click one to see its devices and steps.
 
@@ -308,9 +313,12 @@ manager got to it, which could mean rebooting devices in the middle of the day.
 Devices already belonging to an unfinished rollout are refused by name when you try
 to create another for them, before anything is written.
 
-**Cancelling never interrupts an in-flight flash.** It stops before the *next* device,
-because interrupting a device mid-write is how you brick it. The UI says so when you
-press the button — the currently upgrading device will finish first.
+**Cancelling never interrupts an in-flight flash.** No more devices start. A device still
+downloading its image has the download stopped on the device and isn't rebooted (#586):
+nothing installs before the reboot, so that's safe, and it stays on its version. A device
+already rebooting into its new version finishes first, because interrupting a device
+mid-write is how you brick it. The page says **Cancelling** until the rollout has stopped,
+also after you leave the page and come back.
 
 ## If the manager restarts mid-rollout
 
