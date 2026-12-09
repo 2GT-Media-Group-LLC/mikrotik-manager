@@ -2710,6 +2710,20 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1114">1.1.14<a class="headerlink" href="#1114" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The radio and SSID editors offer only values RouterOS takes.</strong> The Radios tab and Wireless
+  Settings offered widths, bands and modes the wifi or legacy package doesn't have; 80 MHz on a
+  2.4 GHz radio was accepted and left it off the air ("no available channels"), with every
+  2.4 GHz SSID on it. Both editors now list, per package and per radio, only what that radio can
+  do, and show the configured value rather than the running one. The manager also refuses a width
+  or band the radio's own capability list doesn't have.</li>
+<li><strong>No band, frequency or width on a virtual SSID.</strong> RouterOS takes them there and ignores them
+  (the SSID runs at its radio's), so the editors leave them out and say to set them on the radio.</li>
+<li><strong>Bulk deploy puts the SSID on each matching radio</strong>, instead of sending none. A cleared
+  frequency or width is now unset on the wifi package, and the country is spelled the way each
+  package takes it. See <a href="../wireless/#radios-and-ssids">Radios and SSIDs</a>.</li>
+</ul>
 <h2 id="1113">1.1.13<a class="headerlink" href="#1113" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Firewall Logs: an interface with "proto" in its name.</strong> A line from an interface called,
