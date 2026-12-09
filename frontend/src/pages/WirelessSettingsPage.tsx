@@ -559,14 +559,27 @@ function SsidModal({
 
           {/* Advanced */}
           <AdvancedSection>
-            <FormRow label="Frequency" hint="MHz (auto if blank)">
-              <input className="input" type="number" value={form.frequency} onChange={e => set('frequency')(e.target.value)} placeholder="auto" />
-            </FormRow>
-            <FormRow label="Channel Width">
-              <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
-                {CHANNEL_WIDTHS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
-              </select>
-            </FormRow>
+            {form.master_interface ? (
+              // A virtual SSID runs on its radio's channel: RouterOS takes a
+              // frequency or width set on it and ignores it (wAP ax, 7.25).
+              <FormRow label="Channel">
+                <p className="text-xs text-gray-500 dark:text-slate-400 pt-2">
+                  Frequency and channel width come from the radio, <span className="font-mono">{form.master_interface}</span>, shared by
+                  every SSID on it. Set them on the radio (the device&rsquo;s Radios tab, or Site Wi-Fi&rsquo;s radio settings).
+                </p>
+              </FormRow>
+            ) : (
+              <>
+                <FormRow label="Frequency" hint="MHz (auto if blank)">
+                  <input className="input" type="number" value={form.frequency} onChange={e => set('frequency')(e.target.value)} placeholder="auto" />
+                </FormRow>
+                <FormRow label="Channel Width">
+                  <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
+                    {CHANNEL_WIDTHS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
+                  </select>
+                </FormRow>
+              </>
+            )}
             {!isNewWifiPkg && (
               <>
                 <FormRow label="TX Power" hint="dBm (empty = default)">

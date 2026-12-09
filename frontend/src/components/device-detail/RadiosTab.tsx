@@ -81,6 +81,7 @@ function RadioEditModal({
     setForm(f => ({ ...f, [k]: v }));
 
   const [advOpen, setAdvOpen] = useState(false);
+  const masterOf = iface.config_json?.['master-interface'] || null;
 
   const mutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
@@ -119,18 +120,29 @@ function RadioEditModal({
             <label className="label">SSID</label>
             <input className="input" value={form.ssid} onChange={e => set('ssid')(e.target.value)} />
           </div>
-          <div>
-            <label className="label">Band</label>
-            <select className="input" value={form.band} onChange={e => set('band')(e.target.value)}>
-              {BANDS_EDIT.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="label">Channel Width</label>
-            <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
-              {WIDTHS.map(w => <option key={w} value={w}>{w}</option>)}
-            </select>
-          </div>
+          {masterOf ? (
+            // A virtual SSID runs on its radio's channel: RouterOS takes a band
+            // or width set on it and ignores it (seen on a wAP ax, 7.25).
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Band and channel width come from the radio, <span className="font-mono">{masterOf}</span>, and are shared by every SSID on it.
+              Change them there.
+            </p>
+          ) : (
+            <>
+              <div>
+                <label className="label">Band</label>
+                <select className="input" value={form.band} onChange={e => set('band')(e.target.value)}>
+                  {BANDS_EDIT.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="label">Channel Width</label>
+                <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
+                  {WIDTHS.map(w => <option key={w} value={w}>{w}</option>)}
+                </select>
+              </div>
+            </>
+          )}
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" className="w-4 h-4 rounded"
               checked={form.disabled} onChange={e => set('disabled')(e.target.checked)} />
@@ -146,11 +158,13 @@ function RadioEditModal({
             </button>
             {advOpen && (
               <div className="p-4 space-y-3 bg-white dark:bg-slate-800/20">
-                <div>
-                  <label className="label">Frequency (MHz)</label>
-                  <input className="input" type="number" value={form.frequency}
-                    onChange={e => set('frequency')(e.target.value)} placeholder="auto" />
-                </div>
+                {!masterOf && (
+                  <div>
+                    <label className="label">Frequency (MHz)</label>
+                    <input className="input" type="number" value={form.frequency}
+                      onChange={e => set('frequency')(e.target.value)} placeholder="auto" />
+                  </div>
+                )}
                 <div>
                   <label className="label">TX Power (dBm)</label>
                   <input className="input" type="number" value={form.tx_power}
