@@ -1384,6 +1384,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Set up CAPsMAN">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#roaming-between-aps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming between APs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1744,6 +1761,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Set up CAPsMAN">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#roaming-between-aps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming between APs
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1985,6 +2019,43 @@ changes</strong> shows the writes first.</p>
   page, clients included, and Wireless Settings marks those wlans <strong>CAPsMAN</strong> with the SSID the
   controller puts on the air.</li>
 </ul>
+<h3 id="roaming-between-aps">Roaming between APs<a class="headerlink" href="#roaming-between-aps" title="Permanent link">&para;</a></h3>
+<p>Roaming that hands a client from one AP to the next works only between APs one router manages.
+MikroTik's documentation says a client roams with 802.11r "only when the same RouterOS instance
+manages them, for example CAPsMAN". The automatic neighbour lists for 802.11k/v work the same
+way: on a standalone AP they hold only its own radios. So these options are in the CAPsMAN
+setup, on wifi CAPsMAN. <a href="../site-wifi/#roaming">Site Wi-Fi</a> has what works without a controller.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Sets on the configuration</th>
+<th>New setups</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fast roaming (802.11r)</strong>: a client moves to the next AP without logging in again, so calls and video don't drop</td>
+<td><code>security.ft</code></td>
+<td>on</td>
+</tr>
+<tr>
+<td><strong>Suggest a better AP (802.11k/v)</strong>: each AP lists the others to its clients, and suggests a move when a client's signal stays below the chosen level (-65 to -80 dBm)</td>
+<td><code>steering.rrm</code>, <code>steering.wnm</code>, <code>steering.transition-threshold</code></td>
+<td>on, -75 dBm</td>
+</tr>
+<tr>
+<td><strong>Move dual-band clients to 5 GHz</strong>: 2.4 GHz waits before answering a dual-band client</td>
+<td><code>steering.2g-probe-delay</code></td>
+<td>off</td>
+</tr>
+</tbody>
+</table>
+<p>An existing setup shows what its configuration has, with RouterOS's defaults where it's unset:
+802.11k/v on, at -80 dBm, and the rest off. With a different SSID on 5 GHz, both configurations get
+the same options. Band steering does nothing then, since it moves clients between the bands of
+one SSID, and the form says so. If an older device can't join once fast roaming is on, turn it off.</p>
+<p>Legacy CAPsMAN has none of these, and the form says so.</p>
 <h2 id="current-limits">Current limits<a class="headerlink" href="#current-limits" title="Permanent link">&para;</a></h2>
 <p><strong>On wifi CAPsMAN, the controller doesn't serve its own radios.</strong> A wifi controller can't manage
 its own radios through its own CAP (MikroTik's wifi documentation says so). RouterOS only

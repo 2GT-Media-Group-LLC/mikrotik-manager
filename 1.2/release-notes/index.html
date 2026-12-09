@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta26" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.26
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta25" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1877,6 +1888,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta26" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.26
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta25" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2174,6 +2196,38 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta26">1.2.0-beta.26<a class="headerlink" href="#120-beta26" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A port's VLANs in Port Info</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582">#582</a>). Selecting a
+  bridge port now shows, under its link details, whether it's access or trunk, the VLAN untagged
+  traffic goes into, and the VLANs it carries tagged, with their names. See
+  <a href="../devices/#ports-and-the-faceplate">Ports and the faceplate</a>.</li>
+<li><strong>Roaming between standalone APs in Site Wi-Fi.</strong> RouterOS hands a client from one AP to
+  another (fast roaming, 802.11r; AP suggestions, 802.11k/v) only when one router manages all
+  the APs, as CAPsMAN does. For APs that each run on their own, <strong>Radio settings</strong> now has what
+  does work: <strong>Disconnect clients with a weak signal</strong> (an access-list rule per network that drops
+  a client once when it stays below the level for 10 seconds, so it joins a nearer AP; a client
+  that can only hear one AP rejoins it), <strong>Move dual-band clients to 5 GHz</strong>, <strong>2.4 GHz channel:
+  spread the APs over 1, 6 and 11</strong>, and <strong>Avoid radar (DFS) channels</strong>. See
+  <a href="../site-wifi/#roaming">Roaming</a>.</li>
+<li><strong>Roaming options in CAPsMAN setup</strong> (wifi package). <strong>Fast roaming (802.11r)</strong> and <strong>Suggest
+  a better AP (802.11k/v)</strong>, with the signal to suggest a move at, are on for new setups; <strong>Move
+  dual-band clients to 5 GHz</strong> is there to turn on. An existing setup shows what its configuration
+  has. Legacy CAPsMAN has none of these and says so. See
+  <a href="../capsman/#roaming-between-aps">Roaming between APs</a>.</li>
+<li><strong>More Site Wi-Fi options for older devices.</strong> Security can be WPA, WPA/WPA2, WPA2, WPA2/WPA3 or
+  WPA3 (legacy wireless refuses WPA3), and <strong>Radio settings</strong> sets the channel width per band on
+  every AP radio carrying the site's networks. A width a radio can't do is left alone with a note.</li>
+<li><strong>The radio and SSID editors offer only values RouterOS takes.</strong> The Radios tab and Wireless
+  Settings offered widths, bands and modes the wifi or legacy package doesn't have; 80 MHz on a
+  2.4 GHz radio was accepted and left it off the air ("no available channels"). Both now list,
+  per package and per radio, only what that radio can do, show the configured value rather than
+  the running one, and the manager refuses a width or band the radio's own capability list
+  doesn't have. A virtual SSID no longer offers a band, frequency or width: RouterOS takes them
+  there and ignores them, so the editors say to set them on the radio. Bulk deploy now puts the
+  SSID on each matching radio. See <a href="../wireless/#radios-and-ssids">Radios and SSIDs</a>.</li>
+</ul>
 <h2 id="120-beta25">1.2.0-beta.25<a class="headerlink" href="#120-beta25" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Timed changes: a port's VLAN change that changes back by itself</strong>

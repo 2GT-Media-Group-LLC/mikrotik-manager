@@ -1203,6 +1203,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#radio-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Radio settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#access-points" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1676,6 +1698,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#radio-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Radio settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#access-points" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1759,10 +1803,95 @@ controller, <a href="../capsman/">CAPsMAN</a> is still there.</p>
 <ul>
 <li><strong>SSID</strong> and <strong>password</strong> (8 to 63 characters).</li>
 <li><strong>Band:</strong> both, 2.4 GHz only, or 5 GHz only. 6 GHz radios are left alone.</li>
-<li><strong>Security:</strong> WPA2/WPA3, or WPA2 for older devices. Legacy wireless APs get WPA2 either way.</li>
-<li><strong>VLAN ID</strong>, optional. Leave it empty and the SSID joins the AP's bridge untagged.</li>
+<li><strong>Security:</strong> one of these. The cipher is AES (CCMP) for all of them.</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Who can join</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WPA</td>
+<td>Only devices too old for WPA2. Weak: use it only for a device that can't do better, ideally on a VLAN of its own.</td>
+</tr>
+<tr>
+<td>WPA/WPA2</td>
+<td>Old WPA-only devices next to newer ones. The WPA side is still weak.</td>
+</tr>
+<tr>
+<td>WPA2</td>
+<td>Nearly everything.</td>
+</tr>
+<tr>
+<td>WPA2/WPA3</td>
+<td>WPA3 for devices that do it, WPA2 for the rest. The default.</td>
+</tr>
+<tr>
+<td>WPA3</td>
+<td>Only devices that do WPA3.</td>
+</tr>
+</tbody>
+</table>
+<p>Legacy wireless APs have no WPA3: WPA2/WPA3 goes on them as WPA2, and a WPA3 network shows
+  <strong>can't</strong> on them.
+- <strong>VLAN ID</strong>, optional. Leave it empty and the SSID joins the AP's bridge untagged.</p>
 <p>Saving changes the list only. Nothing reaches an AP until you apply.</p>
+<h2 id="radio-settings">Radio settings<a class="headerlink" href="#radio-settings" title="Permanent link">&para;</a></h2>
+<p><strong>Channel width</strong> is set per band: 2.4 GHz (20 or 20/40 MHz) and 5 GHz (20, 20/40, 20/40/80 or
+20/40/80/160 MHz). <strong>Leave as it is</strong>, the default, doesn't touch the radios.</p>
+<p>Width belongs to the radio, not to an SSID: every SSID on a radio shares its channel. RouterOS
+lets you set a width on a virtual SSID, but ignores it. So MTM sets the width on each AP radio
+that carries one of the site's networks, and it changes every SSID on that radio, including ones
+MTM didn't make. Changing it restarts the radio, so its clients drop for a moment and reconnect.</p>
+<p>Some older devices won't connect, or keep dropping off, on anything wider than 20 MHz. 20 MHz on
+2.4 GHz is also the usual advice where there are other networks nearby.</p>
+<p>A width a radio can't do (160 MHz on many 5 GHz radios) is left as it is, with a note. On legacy
+wireless 80 MHz is the most MTM sets. Like the networks, saving the radio settings changes nothing
+until you apply.</p>
+<p><strong>2.4 GHz channel.</strong> <strong>Spread the APs over 1, 6 and 11</strong> puts each AP's 2.4 GHz radio on one of the
+three channels that don't overlap, in turn, with the site's APs in name order: the first AP gets 1,
+the second 6, the third 11, the fourth 1 again. <strong>Leave as it is</strong> doesn't touch the channel.</p>
+<p><strong>Avoid radar (DFS) channels</strong> sets the 5 GHz radios to skip DFS channels
+(<code>skip-dfs-channels=all</code>). A radio on a DFS channel has to move when it hears radar, and goes
+quiet for a minute while it checks the new one. RouterOS still picks the channel, from those the
+country allows. A radio set to DFS channels only is left as it is, with a note, since skipping
+them would leave it none. Turning the box off later leaves the radios as they are.</p>
+<p>The width and channel settings for one radio go in one write, so its clients drop only once.</p>
+<h2 id="roaming">Roaming<a class="headerlink" href="#roaming" title="Permanent link">&para;</a></h2>
+<p>Without a controller, APs can't hand a client to each other. RouterOS does fast roaming
+(802.11r) and the 802.11k/v "move to that AP" hints only between APs one router manages, which
+is CAPsMAN (see <a href="../capsman/#roaming-between-aps">CAPsMAN</a>). Its automatic neighbour lists cover
+only the AP's own radios. Clients still roam by themselves, with a full reconnect that usually
+takes under a second. These settings help them do it sooner:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Disconnect clients with a weak signal</strong></td>
+<td>One access-list rule per network on each AP: clients above the signal (-65 to -80 dBm) are accepted, and one whose signal then stays below it for 10 seconds is disconnected, so it can join a nearer AP. A client that matches no rule connects as usual, so a client that can only hear one AP joins it again and stays: it's never locked out.</td>
+</tr>
+<tr>
+<td><strong>Band steering</strong></td>
+<td>On networks broadcast on both bands, the 2.4 GHz SSIDs wait before answering a dual-band client (<code>steering.2g-probe-delay</code>), so it finds 5 GHz first. Turning it off takes it off the site's SSIDs again.</td>
+</tr>
+</tbody>
+</table>
+<p>Both are on the wifi package only. Legacy wireless APs get a note instead.</p>
+<p>The weak-signal rules carry the comment <code>mtm-site-wifi-roam:&lt;install&gt;:&lt;network&gt;</code>. They go at the
+end of the AP's access list, after its own rules, so a rule of yours that matches a client first
+decides for it. A rule you add by hand later goes after MTM's, and the next Apply moves MTM's back
+to the end. A network taken off the list, or the setting turned off, removes its rule.</p>
+<p>A good start is <strong>Below -75 dBm</strong> and the 2.4 GHz spread. If clients still cling to a far AP,
+try -70 dBm. Going higher than that can disconnect clients that are only in reach of one AP
+more often than it helps.</p>
 <h2 id="access-points">Access points<a class="headerlink" href="#access-points" title="Permanent link">&para;</a></h2>
 <p>Below the list, every access point in the site is read live and shown with what applying would
 do, per network and radio:</p>
@@ -1796,6 +1925,7 @@ do, per network and radio:</p>
 </tr>
 </tbody>
 </table>
+<p>With a channel width set, each radio also shows a <strong>width</strong> chip: <strong>ok</strong>, <strong>changes</strong>, or <strong>can't</strong>.</p>
 <p>Open an AP to see the exact list of changes, and anything to read first. <strong>Apply to</strong> one AP, or
 <strong>Apply to N access points</strong> to go through all of them. Each AP is changed on its own under
 <a href="../change-guard/">Change Guard</a>: an AP that stops answering after its change is put back, and the

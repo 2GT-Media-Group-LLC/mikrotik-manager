@@ -3886,6 +3886,12 @@ many receive and transmit errors, drops and transmit-queue drops the port had in
 a small chart of them when there were any, or "0 errors · 0 drops in this range" when there were
 none (#402). They're kept apart from the throughput so a few
 aren't flattened by gigabit traffic. Drops are counted from 1.1.0-beta.26 on.</p>
+<p>The <strong>Port Info</strong> card beside the graphs shows the link (status, rate, duplex, auto-negotiation,
+flow control) and, for a port in a bridge, its <strong>VLANs</strong> (#582): access or trunk, the VLAN
+untagged traffic goes into (PVID, or the native VLAN on a trunk), and the VLANs it carries
+tagged, with their names. A long tagged list is shortened to ranges; hover it for the names. When
+the bridge has VLAN filtering off, it says so instead, as the port then passes every VLAN as it
+comes.</p>
 <h3 id="a-ports-mtu">A port's MTU<a class="headerlink" href="#a-ports-mtu" title="Permanent link">&para;</a></h3>
 <p>A port's edit form takes its MTU, from 576 up to what the port's hardware takes. RouterOS calls
 that <code>max-l2mtu</code>, and the field shows it ("up to 10218 on this port"). It varies by port: most
