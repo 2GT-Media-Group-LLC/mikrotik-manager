@@ -7,6 +7,20 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.14
+
+- **The radio and SSID editors offer only values RouterOS takes.** The Radios tab and Wireless
+  Settings offered widths, bands and modes the wifi or legacy package doesn't have; 80 MHz on a
+  2.4 GHz radio was accepted and left it off the air ("no available channels"), with every
+  2.4 GHz SSID on it. Both editors now list, per package and per radio, only what that radio can
+  do, and show the configured value rather than the running one. The manager also refuses a width
+  or band the radio's own capability list doesn't have.
+- **No band, frequency or width on a virtual SSID.** RouterOS takes them there and ignores them
+  (the SSID runs at its radio's), so the editors leave them out and say to set them on the radio.
+- **Bulk deploy puts the SSID on each matching radio**, instead of sending none. A cleared
+  frequency or width is now unset on the wifi package, and the country is spelled the way each
+  package takes it. See [Radios and SSIDs](wireless.md#radios-and-ssids).
+
 ## 1.1.13
 
 - **Firewall Logs: an interface with "proto" in its name.** A line from an interface called,
