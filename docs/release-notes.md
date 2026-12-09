@@ -7,6 +7,22 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.15
+
+- **Firmware: "Not known" instead of "Up to date"**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). A device whose
+  own update check reported no newest version, such as an x86 router without internet access,
+  showed **Up to date**. **Fleet Versions** now says **Not known**, doesn't count it as up to date
+  or hide it, and the device's **Firmware** tab says why it may be out of date.
+- **Cancelling a rollout stops a download in progress**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). Cancel only
+  stopped before the next device, so a device still downloading finished the download and was
+  rebooted into it, while the page said cancelled; after leaving the page and coming back, Cancel
+  was offered again. The download is now stopped on the device, which isn't rebooted and stays on
+  its version, and the page says **Cancelling** until the rollout has stopped. A device already
+  rebooting into its new version still finishes first. See
+  [Scheduling and cancelling](firmware.md#scheduling-and-cancelling).
+
 ## 1.1.14
 
 - **The radio and SSID editors offer only values RouterOS takes.** The Radios tab and Wireless
