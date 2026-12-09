@@ -5487,6 +5487,8 @@ export class DeviceCollector {
       { command: '/interface/bridge/port/print', params: { '.proplist': '.id,interface,bridge,pvid,dynamic' } },
       { command: '/interface/bridge/vlan/print', params: { '.proplist': '.id,bridge,vlan-ids,tagged,untagged,dynamic' } },
       { command: '/system/package/print', params: { '.proplist': 'name,disabled' } },
+      // Site Wi-Fi's weak-signal rules, and the AP's own they go after.
+      ...(wifi ? [{ command: '/interface/wifi/access-list/print' }] : []),
     ]);
     const rows = (i: number) => { const r = replies[i]; if (r.error) throw r.error; return r.rows ?? []; };
     const packages = replies[5].rows ?? [];
@@ -5497,6 +5499,7 @@ export class DeviceCollector {
       radios: wifi ? (replies[1].rows ?? []) : [],
       securityProfiles: wifi ? [] : rows(1),
       bridges: rows(2), bridgePorts: rows(3), bridgeVlans: rows(4),
+      accessList: wifi ? rows(6) : [],
     };
   }
 

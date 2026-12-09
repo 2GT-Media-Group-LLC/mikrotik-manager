@@ -49,6 +49,42 @@ A width a radio can't do (160 MHz on many 5 GHz radios) is left as it is, with a
 wireless 80 MHz is the most MTM sets. Like the networks, saving the radio settings changes nothing
 until you apply.
 
+**2.4 GHz channel.** **Spread the APs over 1, 6 and 11** puts each AP's 2.4 GHz radio on one of the
+three channels that don't overlap, in turn, with the site's APs in name order: the first AP gets 1,
+the second 6, the third 11, the fourth 1 again. **Leave as it is** doesn't touch the channel.
+
+**Avoid radar (DFS) channels** sets the 5 GHz radios to skip DFS channels
+(`skip-dfs-channels=all`). A radio on a DFS channel has to move when it hears radar, and goes
+quiet for a minute while it checks the new one. RouterOS still picks the channel, from those the
+country allows. A radio set to DFS channels only is left as it is, with a note, since skipping
+them would leave it none. Turning the box off later leaves the radios as they are.
+
+The width and channel settings for one radio go in one write, so its clients drop only once.
+
+## Roaming
+
+Without a controller, APs can't hand a client to each other. RouterOS does fast roaming
+(802.11r) and the 802.11k/v "move to that AP" hints only between APs one router manages, which
+is CAPsMAN (see [CAPsMAN](capsman.md#roaming-between-aps)). Its automatic neighbour lists cover
+only the AP's own radios. Clients still roam by themselves, with a full reconnect that usually
+takes under a second. These settings help them do it sooner:
+
+| Setting | What it does |
+|---|---|
+| **Disconnect clients with a weak signal** | One access-list rule per network on each AP: clients above the signal (-65 to -80 dBm) are accepted, and one whose signal then stays below it for 10 seconds is disconnected, so it can join a nearer AP. A client that matches no rule connects as usual, so a client that can only hear one AP joins it again and stays: it's never locked out. |
+| **Band steering** | On networks broadcast on both bands, the 2.4 GHz SSIDs wait before answering a dual-band client (`steering.2g-probe-delay`), so it finds 5 GHz first. Turning it off takes it off the site's SSIDs again. |
+
+Both are on the wifi package only. Legacy wireless APs get a note instead.
+
+The weak-signal rules carry the comment `mtm-site-wifi-roam:<install>:<network>`. They go at the
+end of the AP's access list, after its own rules, so a rule of yours that matches a client first
+decides for it. A rule you add by hand later goes after MTM's, and the next Apply moves MTM's back
+to the end. A network taken off the list, or the setting turned off, removes its rule.
+
+A good start is **Below -75 dBm** and the 2.4 GHz spread. If clients still cling to a far AP,
+try -70 dBm. Going higher than that can disconnect clients that are only in reach of one AP
+more often than it helps.
+
 ## Access points
 
 Below the list, every access point in the site is read live and shown with what applying would

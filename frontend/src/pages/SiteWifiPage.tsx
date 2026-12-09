@@ -129,15 +129,24 @@ function NetworkModal({ siteId, network, onClose }: { siteId: number; network?: 
 const WIDTH_STATE: Record<'ok' | 'update' | 'blocked', { label: string; cls: string }> = {
   ok: CELL.ok, update: CELL.update, blocked: CELL.blocked,
 };
+const SETTING_LABEL: Record<'width' | 'channel' | 'dfs', string> = { width: 'width', channel: 'channel', dfs: 'radar channels' };
+/** Signals for the weak-client cut-off, strongest first. */
+const ROAM_SIGNALS = [-65, -70, -75, -80];
 
 function Cells({ ap, networks }: { ap: SiteWifiApView; networks: SiteWifiNetworkView[] }) {
   if (!ap.cells) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {ap.widths?.map((w) => (
-        <span key={`w-${w.radio}`} className={clsx('px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap', WIDTH_STATE[w.state].cls)}
+      {ap.radio_changes?.map((w) => (
+        <span key={`w-${w.radio}-${w.setting}`} className={clsx('px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap', WIDTH_STATE[w.state].cls)}
           title={w.note ?? `${w.radio}: ${w.current || 'not set'}${w.state === 'update' ? ` → ${w.want}` : ''}`}>
-          {w.band === '2ghz' ? '2.4' : '5'} GHz width: {WIDTH_STATE[w.state].label}
+          {w.band === '2ghz' ? '2.4' : '5'} GHz {SETTING_LABEL[w.setting]}: {WIDTH_STATE[w.state].label}
+        </span>
+      ))}
+      {ap.roam_rules?.map((r) => (
+        <span key={`r-${r.networkId}`} className={clsx('px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap', CELL[r.state].cls)}
+          title="The access-list rule that disconnects a client of this network whose signal stays weak">
+          {r.ssid} weak signal: {CELL[r.state].label}
         </span>
       ))}
       {networks.map((n) => {
@@ -156,39 +165,98 @@ function Cells({ ap, networks }: { ap: SiteWifiApView; networks: SiteWifiNetwork
 
 const widthLabel = (w: SiteWifiWidth) => `${w} MHz`;
 
-/** The site's radio settings: channel width per band, set on the radios its SSIDs are on. */
+/**
+ * The site's radio and roaming settings: channel width and channels, set on
+ * the radios its SSIDs are on, and what helps clients move between APs
+ * without a controller.
+ */
 function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: SiteWifiRadioView; canWrite: boolean }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<SiteWifiRadioView>(radio);
   const [failure, setFailure] = useState('');
-  const changed = form.width_2ghz !== radio.width_2ghz || form.width_5ghz !== radio.width_5ghz;
+  const changed = JSON.stringify(form) !== JSON.stringify(radio);
   const save = useMutation({
     mutationFn: () => siteWifiApi.saveRadio(siteId, form),
     onSuccess: () => { setFailure(''); qc.invalidateQueries({ queryKey: ['site-wifi'] }); },
     onError: (e) => setFailure(errMsg(e)),
   });
-  const select = (band: '2.4 GHz' | '5 GHz', key: keyof SiteWifiRadioView, options: SiteWifiWidth[]) => (
+  const select = (band: '2.4 GHz' | '5 GHz', key: 'width_2ghz' | 'width_5ghz', options: SiteWifiWidth[]) => (
     <div>
       <label className="label" htmlFor={`width-${key}`}>{band} channel width</label>
       <select id={`width-${key}`} className="input" value={(key === 'width_2ghz' ? form.width_2ghz : form.width_5ghz) ?? ''} disabled={!canWrite}
-        onChange={(e) => setForm((f) => ({ ...f, [key]: (e.target.value || null) as SiteWifiWidth | null }))}>
+        onChange={(e) => {
+          const v = (e.target.value || null) as SiteWifiWidth | null;
+          setForm((f) => (key === 'width_2ghz' ? { ...f, width_2ghz: v } : { ...f, width_5ghz: v }));
+        }}>
         <option value="">Leave as it is</option>
         {options.map((w) => <option key={w} value={w}>{widthLabel(w)}{w === '20' ? ' (best for older devices)' : ''}</option>)}
       </select>
     </div>
   );
+  const hint = 'text-[11px] text-gray-500 dark:text-slate-400 mt-1';
   return (
     <div className="card">
       <div className="p-4 border-b border-gray-200 dark:border-slate-700">
         <h2 className="font-semibold text-gray-900 dark:text-white">Radio settings</h2>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
-          Channel width is the radio&rsquo;s, not an SSID&rsquo;s: every SSID on a radio shares it. MTM sets it on each AP radio
-          that carries this site&rsquo;s networks, so it changes all the SSIDs on those radios. Older devices often only work on 20 MHz.
+          Channel width and channel are the radio&rsquo;s, not an SSID&rsquo;s: every SSID on a radio shares them. MTM sets them on each AP radio
+          that carries this site&rsquo;s networks, so they change all the SSIDs on those radios. Older devices often only work on 20 MHz.
         </p>
       </div>
       <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
         {select('2.4 GHz', 'width_2ghz', WIDTHS_2)}
         {select('5 GHz', 'width_5ghz', WIDTHS_5)}
+        <div>
+          <label className="label" htmlFor="channels-2ghz">2.4 GHz channel</label>
+          <select id="channels-2ghz" className="input" value={form.channels_2ghz ?? ''} disabled={!canWrite}
+            onChange={(e) => setForm((f) => ({ ...f, channels_2ghz: e.target.value === 'spread' ? 'spread' : null }))}>
+            <option value="">Leave as it is</option>
+            <option value="spread">Spread the APs over 1, 6 and 11</option>
+          </select>
+          <p className={hint}>The only 2.4 GHz channels that don&rsquo;t overlap. APs take them in turn, in name order.</p>
+        </div>
+        <div>
+          <span className="label">5 GHz channels</span>
+          <label className="flex items-start gap-2 text-sm mt-1">
+            <input type="checkbox" className="mt-0.5" checked={form.avoid_dfs} disabled={!canWrite}
+              onChange={(e) => setForm((f) => ({ ...f, avoid_dfs: e.target.checked }))} />
+            <span>Avoid radar (DFS) channels
+              <span className={clsx('block', hint)}>A radio on one has to move, and goes quiet for a minute, when it hears radar. Fewer channels to choose from. Off leaves the radios as they are.</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div className="px-4 pb-1 pt-2 border-t border-gray-200 dark:border-slate-700">
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Roaming</h3>
+        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
+          Without a controller, APs can&rsquo;t hand a client to each other: RouterOS does fast roaming (802.11r) and &ldquo;move to that AP&rdquo;
+          hints (802.11k/v) only between APs one router manages, which is CAPsMAN. Clients still roam by themselves; these help them do it sooner.
+        </p>
+      </div>
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+        <div>
+          <label className="label" htmlFor="roam-signal">Disconnect clients with a weak signal</label>
+          <select id="roam-signal" className="input" value={form.roam_signal ?? ''} disabled={!canWrite}
+            onChange={(e) => setForm((f) => ({ ...f, roam_signal: e.target.value ? Number(e.target.value) : null }))}>
+            <option value="">Off</option>
+            {ROAM_SIGNALS.map((v) => <option key={v} value={v}>Below {v} dBm{v === -75 ? ' (a good start)' : ''}</option>)}
+          </select>
+          <p className={hint}>
+            A client that stays below it for 10 seconds is disconnected once, so it can join a nearer AP. A client that can only hear this AP
+            joins it again. On the wifi package; set as an access-list rule per network.
+          </p>
+        </div>
+        <div>
+          <span className="label">Band steering</span>
+          <label className="flex items-start gap-2 text-sm mt-1">
+            <input type="checkbox" className="mt-0.5" checked={form.band_steering} disabled={!canWrite}
+              onChange={(e) => setForm((f) => ({ ...f, band_steering: e.target.checked }))} />
+            <span>Move dual-band clients to 5 GHz
+              <span className={clsx('block', hint)}>For networks on both bands: 2.4 GHz waits before answering a dual-band client, so it finds 5 GHz first. On the wifi package.</span>
+            </span>
+          </label>
+        </div>
       </div>
       {canWrite && (
         <div className="px-4 pb-4 flex items-center gap-3 flex-wrap">
@@ -196,7 +264,7 @@ function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: Sit
             {save.isPending && <Loader2 className="w-4 h-4 animate-spin" />}Save
           </button>
           {changed && <button className="btn-secondary text-sm" onClick={() => setForm(radio)}>Undo</button>}
-          <span className="text-xs text-gray-500 dark:text-slate-400">Saving changes the setting only. Apply below writes it to the access points.</span>
+          <span className="text-xs text-gray-500 dark:text-slate-400">Saving changes the settings only. Apply below writes them to the access points.</span>
         </div>
       )}
       {failure && <p className="px-4 pb-4 text-sm text-red-600 dark:text-red-400">{failure}</p>}
@@ -328,7 +396,7 @@ export default function SiteWifiPage() {
       </div>
 
       {list.data && siteId != null && (
-        <RadioSettings key={`${siteId}-${list.data.radio.width_2ghz}-${list.data.radio.width_5ghz}`} siteId={siteId} radio={list.data.radio} canWrite={canWrite} />
+        <RadioSettings key={`${siteId}-${JSON.stringify(list.data.radio)}`} siteId={siteId} radio={list.data.radio} canWrite={canWrite} />
       )}
 
       <div className="card">
@@ -350,8 +418,8 @@ export default function SiteWifiPage() {
         {canWrite && pending.length > 0 && (
           <p className="px-4 pt-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            Apply changes each AP&rsquo;s SSIDs, its radios&rsquo; channel width if the radio settings say so, and, for a network with a VLAN,
-            its bridge VLAN table (open an AP to see exactly what).
+            Apply changes each AP&rsquo;s SSIDs, its radios&rsquo; width and channels and its weak-signal rules if the radio settings say so, and,
+            for a network with a VLAN, its bridge VLAN table (open an AP to see exactly what).
             APs are changed one at a time under Change Guard: one that stops answering is put back, and the rest wait.
           </p>
         )}
@@ -395,8 +463,8 @@ export default function SiteWifiPage() {
                   {isOpen && !a.error && (
                     <div className="ml-6 space-y-2">
                       {a.cautions?.map((c) => <p key={c} className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />{c}</p>)}
-                      {a.widths?.filter((w) => w.state === 'blocked').map((w) => (
-                        <p key={`w-${w.radio}`} className="text-xs text-red-600 dark:text-red-400">{w.note}</p>
+                      {a.radio_changes?.filter((w) => w.state === 'blocked').map((w) => (
+                        <p key={`w-${w.radio}-${w.setting}`} className="text-xs text-red-600 dark:text-red-400">{w.note}</p>
                       ))}
                       {a.cells?.filter((c) => c.state === 'blocked').map((c) => (
                         <p key={`${c.networkId}-${c.radio}`} className="text-xs text-red-600 dark:text-red-400">

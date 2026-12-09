@@ -1,9 +1,10 @@
-import { planSiteWifi as planFor, parseSiteWifiNetwork, parseSiteWifiRadioSettings, siteWifiAuthTypes, widthValue, siteWifiTag, parseSiteWifiTag, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork, type SiteWifiRadioSettings } from '../siteWifi';
+import { planSiteWifi as planFor, parseSiteWifiNetwork, parseSiteWifiRadioSettings, siteWifiAuthTypes, widthValue, siteWifiTag, parseSiteWifiTag, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork, type SiteWifiRadioSettings, NO_RADIO_SETTINGS, ssidRegexp, siteWifiRoamTag } from '../siteWifi';
 
 /** This install's mark, and another MikroTik Manager's on the same APs. */
 const I = 'a1b2c3d4';
 const OTHER = 'ffee0011';
-const planSiteWifi = (networks: SiteWifiNetwork[], live: SiteWifiLive, radio?: SiteWifiRadioSettings) => planFor(networks, live, I, radio);
+const planSiteWifi = (networks: SiteWifiNetwork[], live: SiteWifiLive, radio?: Partial<SiteWifiRadioSettings>, apIndex = 0) =>
+  planFor(networks, live, I, { ...NO_RADIO_SETTINGS, ...radio }, apIndex);
 
 type Row = Record<string, string>;
 
@@ -340,8 +341,8 @@ describe('Site Wi-Fi radio settings: channel width', () => {
   };
 
   it('checks the form: per band, empty leaves it', () => {
-    expect(parseSiteWifiRadioSettings({ width_2ghz: '20', width_5ghz: '' })).toEqual({ settings: { width2ghz: '20', width5ghz: null } });
-    expect(parseSiteWifiRadioSettings({})).toEqual({ settings: { width2ghz: null, width5ghz: null } });
+    expect(parseSiteWifiRadioSettings({ width_2ghz: '20', width_5ghz: '' })).toEqual({ settings: { ...NO_RADIO_SETTINGS, width2ghz: '20' } });
+    expect(parseSiteWifiRadioSettings({})).toEqual({ settings: NO_RADIO_SETTINGS });
     const bad = parseSiteWifiRadioSettings({ width_2ghz: '20/40/80' });
     expect('error' in bad && bad.error).toMatch(/2.4 GHz/);
     expect('error' in parseSiteWifiRadioSettings({ width_5ghz: '320' })).toBe(true);
@@ -355,7 +356,7 @@ describe('Site Wi-Fi radio settings: channel width', () => {
 
   it('nothing chosen: the radios are left alone', () => {
     const p = planSiteWifi([net({ vlanId: null })], wide());
-    expect(p.widths).toEqual([]);
+    expect(p.radioChanges).toEqual([]);
     expect(p.steps.some((s) => 'channel.width' in s.params)).toBe(false);
   });
 
@@ -366,9 +367,9 @@ describe('Site Wi-Fi radio settings: channel width', () => {
       { '.id': '*wifi1', 'channel.width': '20mhz' },
       { '.id': '*wifi2', 'channel.width': '20/40/80mhz' },
     ]);
-    expect(last[0].description).toMatch(/wifi1 \(2.4 GHz\) channel width: 20\/40mhz → 20mhz/);
+    expect(last[0].description).toMatch(/wifi1 \(2.4 GHz\): channel width 20\/40mhz → 20mhz/);
     expect(last[1].description).toMatch(/not set → 20\/40\/80mhz/);
-    expect(p.widths.map((w) => [w.radio, w.state])).toEqual([['wifi1', 'update'], ['wifi2', 'update']]);
+    expect(p.radioChanges.map((w) => [w.radio, w.state])).toEqual([['wifi1', 'update'], ['wifi2', 'update']]);
     expect(p.cautions.join(' ')).toMatch(/every SSID on it changes/);
     expect(p.change.kind === 'batch' && p.change.changes.some((c) => c.kind === 'path-object.change' && c.name === 'wifi1')).toBe(true);
   });
@@ -377,20 +378,20 @@ describe('Site Wi-Fi radio settings: channel width', () => {
     const live = wide();
     for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) Object.assign(i, { comment: siteWifiTag(I, 7), 'security.authentication-types': 'wpa2-psk' });
     const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], live, { width2ghz: '20/40', width5ghz: null });
-    expect(p.widths).toEqual([{ radio: 'wifi1', band: '2ghz', current: '20/40mhz', want: '20/40mhz', state: 'ok', note: null }]);
+    expect(p.radioChanges).toEqual([{ radio: 'wifi1', band: '2ghz', setting: 'width', current: '20/40mhz', want: '20/40mhz', state: 'ok', note: null }]);
     expect(p.steps).toEqual([]);
   });
 
   it("a width the radio can't do is left as it is, with why", () => {
     const p = planSiteWifi([net({ vlanId: null, band: '5ghz' })], wide(), { width2ghz: null, width5ghz: '20/40/80/160' });
-    expect(p.widths[0]).toMatchObject({ radio: 'wifi2', state: 'blocked' });
-    expect(p.widths[0].note).toMatch(/can't do 20\/40\/80\/160 MHz/);
+    expect(p.radioChanges[0]).toMatchObject({ radio: 'wifi2', state: 'blocked' });
+    expect(p.radioChanges[0].note).toMatch(/can't do 20\/40\/80\/160 MHz/);
     expect(p.steps.some((s) => 'channel.width' in s.params)).toBe(false);
   });
 
   it("only radios carrying the site's SSIDs", () => {
     const p = planSiteWifi([net({ vlanId: null, band: '2ghz' })], wide(), { width2ghz: '20', width5ghz: '20' });
-    expect(p.widths.map((w) => w.radio)).toEqual(['wifi1']);
+    expect(p.radioChanges.map((w) => w.radio)).toEqual(['wifi1']);
   });
 
   it('legacy: channel-width with its extension channels; no 160', () => {
@@ -401,5 +402,124 @@ describe('Site Wi-Fi radio settings: channel width', () => {
     });
     const p = planSiteWifi([net({ vlanId: null, security: 'wpa2' })], live, { width2ghz: '20', width5ghz: null });
     expect(p.steps[p.steps.length - 1]).toMatchObject({ command: '/interface/wireless/set', params: { '.id': '*1', 'channel-width': '20mhz' } });
+  });
+});
+
+describe('planSiteWifi, roaming without CAPsMAN', () => {
+  /** Both radios unfiltered, so only the roaming settings are in the plan. */
+  const plain = () => {
+    const live = ap({ bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [] });
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) {
+      Object.assign(i, { comment: siteWifiTag(I, 7), 'security.authentication-types': 'wpa2-psk' });
+    }
+    return live;
+  };
+  const iot = (over: Partial<SiteWifiNetwork> = {}) => net({ ssid: 'IoT', vlanId: null, passphrase: 'Secret123', security: 'wpa2', ...over });
+
+  it('band steering: 2.4 GHz SSIDs of a dual-band network hold back probe replies', () => {
+    const p = planSiteWifi([iot()], plain(), { bandSteering: true });
+    expect(p.steps).toEqual([expect.objectContaining({ command: '/interface/wifi/set', params: { '.id': '*wifi5', 'steering.2g-probe-delay': 'yes' } })]);
+    expect(p.cells.find((c) => c.iface === 'wifi5')?.notes).toContain('band steering off → on');
+  });
+
+  it('band steering: a one-band network, or the setting off, takes it off again', () => {
+    const live = plain();
+    live.interfaces[2]['steering.2g-probe-delay'] = 'true';
+    expect(planSiteWifi([iot({ band: '2ghz' })], live, { bandSteering: true }).steps.find((s) => s.params['.id'] === '*wifi5')?.params)
+      .toEqual({ '.id': '*wifi5', 'steering.2g-probe-delay': 'no' });
+    expect(planSiteWifi([iot()], live).steps[0].params).toEqual({ '.id': '*wifi5', 'steering.2g-probe-delay': 'no' });
+    expect(planSiteWifi([iot()], live, { bandSteering: true }).steps).toEqual([]);
+  });
+
+  it('band steering on a new SSID', () => {
+    const p = planSiteWifi([net({ id: 9, vlanId: null })], plain(), { bandSteering: true });
+    const adds = p.steps.filter((s) => s.command === '/interface/wifi/add');
+    expect(adds.map((s) => s.params['steering.2g-probe-delay'])).toEqual(['yes', undefined]);
+  });
+
+  it('weak-signal rule: one accept rule per network, at the end of the access list', () => {
+    const live = plain();
+    live.accessList = [{ '.id': '*A1', 'mac-address': '02:00:00:00:30:01', action: 'accept', comment: 'laptop' }];
+    const p = planSiteWifi([iot()], live, { roamSignal: -75 });
+    expect(p.steps).toEqual([expect.objectContaining({
+      command: '/interface/wifi/access-list/add',
+      params: { 'ssid-regexp': '^IoT$', 'signal-range': '-75..120', 'allow-signal-out-of-range': '10s', action: 'accept', comment: siteWifiRoamTag(I, 7) },
+    })]);
+    expect(p.roamRules).toEqual([{ networkId: 7, ssid: 'IoT', state: 'add' }]);
+    expect(p.cautions.join(' ')).toMatch(/an access-list rule of its own/);
+    expect(p.steps.every((s) => SITE_WIFI_WRITE_COMMANDS.has(s.command))).toBe(true);
+  });
+
+  it('weak-signal rule: kept when right, changed when not, removed when off', () => {
+    const live = plain();
+    const rule = { '.id': '*R', 'ssid-regexp': '^IoT$', 'signal-range': '-75..120', 'allow-signal-out-of-range': '10s', action: 'accept', comment: siteWifiRoamTag(I, 7) };
+    live.accessList = [rule];
+    expect(planSiteWifi([iot()], live, { roamSignal: -75 }).steps).toEqual([]);
+    expect(planSiteWifi([iot()], live, { roamSignal: -70 }).steps[0]).toMatchObject({ command: '/interface/wifi/access-list/set', params: { '.id': '*R', 'signal-range': '-70..120', disabled: 'no' } });
+    expect(planSiteWifi([iot()], live).steps[0]).toMatchObject({ command: '/interface/wifi/access-list/remove', params: { '.id': '*R' } });
+    // Another MikroTik Manager's rule is left alone.
+    live.accessList = [{ ...rule, comment: siteWifiRoamTag(OTHER, 7) }];
+    expect(planSiteWifi([iot()], live).steps).toEqual([]);
+  });
+
+  it("weak-signal rule: a rule of the AP's own after MTM's puts MTM's back at the end", () => {
+    const live = plain();
+    live.accessList = [
+      { '.id': '*R', 'ssid-regexp': '^IoT$', 'signal-range': '-75..120', 'allow-signal-out-of-range': '10s', action: 'accept', comment: siteWifiRoamTag(I, 7) },
+      { '.id': '*X', 'mac-address': '02:00:00:00:30:01', action: 'reject' },
+    ];
+    expect(planSiteWifi([iot()], live, { roamSignal: -75 }).steps.map((s) => [s.command, s.params['.id'] ?? s.params.comment])).toEqual([
+      ['/interface/wifi/access-list/remove', '*R'], ['/interface/wifi/access-list/add', siteWifiRoamTag(I, 7)],
+    ]);
+  });
+
+  it('weak-signal rule: only for networks on the air here; legacy says it has none', () => {
+    // wifi-qcom-ac can't tag Cams' VLAN on the SSID, and the bridge doesn't filter: Cams is blocked here.
+    const p = planSiteWifi([iot(), net({ id: 8, ssid: 'Cams', band: '5ghz', vlanId: 30 })], { ...plain(), qcomAc: true }, { roamSignal: -75 });
+    expect(p.cells.find((c) => c.networkId === 8)?.state).toBe('blocked');
+    expect(p.roamRules.map((r) => r.ssid)).toEqual(['IoT']);
+    const legacy = ap({
+      pkg: 'wireless', radios: [], bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [],
+      interfaces: [{ '.id': '*1', name: 'wlan1', band: '2ghz-b/g/n', mode: 'ap-bridge', ssid: 'home', disabled: 'false' }],
+      bridgePorts: [{ '.id': '*P1', interface: 'wlan1', bridge: 'bridge' }],
+    });
+    const lp = planSiteWifi([net({ vlanId: null, security: 'wpa2' })], legacy, { roamSignal: -75, bandSteering: true });
+    expect(lp.steps.some((s) => s.command.includes('access-list'))).toBe(false);
+    expect(lp.cautions.join(' ')).toMatch(/no band steering/);
+    expect(lp.cautions.join(' ')).toMatch(/weak signal aren't disconnected/);
+  });
+
+  it('SSIDs become whole-name regular expressions', () => {
+    expect(ssidRegexp('Home (5G)+.net')).toBe('^Home \\(5G\\)\\+\\.net$');
+  });
+
+  it('2.4 GHz spread: the AP takes 1, 6 or 11 by its place in the site, in one write with the width', () => {
+    const live = plain();
+    const third = planSiteWifi([iot()], live, { channels2ghz: 'spread', width2ghz: '20' }, 2);
+    expect(third.steps).toEqual([expect.objectContaining({
+      command: '/interface/wifi/set', params: { '.id': '*wifi1', 'channel.width': '20mhz', 'channel.frequency': '2462' },
+    })]);
+    expect(third.steps[0].description).toMatch(/channel not set → 11 \(2462 MHz\)/);
+    expect(planSiteWifi([iot()], live, { channels2ghz: 'spread' }, 3).steps[0].params['channel.frequency']).toBe('2412');
+    live.interfaces[0]['channel.frequency'] = '2437';
+    expect(planSiteWifi([iot()], live, { channels2ghz: 'spread' }, 1).steps).toEqual([]);
+  });
+
+  it('avoid radar channels: skip-dfs-channels=all on 5 GHz, unless pinned to radar channels only', () => {
+    const live = plain();
+    expect(planSiteWifi([iot()], live, { avoidDfs: true }).steps[0].params).toEqual({ '.id': '*wifi2', 'channel.skip-dfs-channels': 'all' });
+    live.interfaces[1]['channel.frequency'] = '5500,5520';
+    const p = planSiteWifi([iot()], live, { avoidDfs: true });
+    expect(p.steps).toEqual([]);
+    expect(p.radioChanges[0]).toMatchObject({ radio: 'wifi2', setting: 'dfs', state: 'blocked' });
+    live.interfaces[1]['channel.frequency'] = '5180,5500';
+    expect(planSiteWifi([iot()], live, { avoidDfs: true }).steps).toHaveLength(1);
+  });
+
+  it('checks the roaming form', () => {
+    expect(parseSiteWifiRadioSettings({ band_steering: true, roam_signal: '-75', channels_2ghz: 'spread', avoid_dfs: true }))
+      .toEqual({ settings: { ...NO_RADIO_SETTINGS, bandSteering: true, roamSignal: -75, channels2ghz: 'spread', avoidDfs: true } });
+    expect('error' in parseSiteWifiRadioSettings({ roam_signal: -50 })).toBe(true);
+    expect('error' in parseSiteWifiRadioSettings({ channels_2ghz: '1' })).toBe(true);
   });
 });

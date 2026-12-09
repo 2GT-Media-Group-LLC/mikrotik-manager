@@ -2329,6 +2329,13 @@ CREATE TABLE IF NOT EXISTS site_wifi_settings (
   updated_by TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Roaming without CAPsMAN: band steering on the site's SSIDs, a signal
+-- below which a client is disconnected once so it can pick a nearer AP,
+-- 2.4 GHz spread over 1/6/11, and 5 GHz off radar channels.
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS band_steering BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS roam_signal SMALLINT CHECK (roam_signal BETWEEN -90 AND -60);
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS channels_2ghz VARCHAR(16) CHECK (channels_2ghz IN ('spread'));
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS avoid_dfs BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- VPN users as clients (Discussion #486): client_type 'vpn', keyed
 -- vpn-<hash> instead of a MAC; what the VPN server says about the session.

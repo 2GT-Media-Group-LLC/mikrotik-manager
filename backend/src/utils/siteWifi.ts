@@ -33,8 +33,30 @@ export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
 export type SiteWifiSecurity = 'wpa' | 'wpa-wpa2' | 'wpa2' | 'wpa2-wpa3' | 'wpa3';
 /** A radio's channel width, chosen per band for the whole site; null leaves the radios as they are. */
 export type SiteWifiWidth = '20' | '20/40' | '20/40/80' | '20/40/80/160';
-export interface SiteWifiRadioSettings { width2ghz: SiteWifiWidth | null; width5ghz: SiteWifiWidth | null }
-export const NO_RADIO_SETTINGS: SiteWifiRadioSettings = { width2ghz: null, width5ghz: null };
+/**
+ * The site's radio and roaming settings. Without CAPsMAN, APs can't hand a
+ * client to each other (802.11r and 802.11k/v work only between APs one
+ * RouterOS manages), so these help clients roam on their own instead.
+ */
+export interface SiteWifiRadioSettings {
+  width2ghz: SiteWifiWidth | null;
+  width5ghz: SiteWifiWidth | null;
+  /** Dual-band networks: 2.4 GHz holds back its first probe replies, so dual-band clients find 5 GHz. */
+  bandSteering: boolean;
+  /** dBm: a client whose signal stays below it is disconnected, once, so it can pick a nearer AP. null: off. */
+  roamSignal: number | null;
+  /** 'spread': each AP's 2.4 GHz radio on channel 1, 6 or 11, in turn. null leaves the channels. */
+  channels2ghz: 'spread' | null;
+  /** 5 GHz radios skip radar (DFS) channels. Off leaves the radios as they are. */
+  avoidDfs: boolean;
+}
+export const NO_RADIO_SETTINGS: SiteWifiRadioSettings = {
+  width2ghz: null, width5ghz: null, bandSteering: false, roamSignal: null, channels2ghz: null, avoidDfs: false,
+};
+/** The 2.4 GHz channels that don't overlap: 1, 6 and 11. */
+export const SPREAD_2GHZ = ['2412', '2437', '2462'];
+/** How long a client's signal can stay below roamSignal before it's disconnected. */
+export const ROAM_GRACE = '10s';
 
 export interface SiteWifiNetwork {
   id: number;
@@ -61,6 +83,8 @@ export interface SiteWifiLive {
   bridgeVlans: Row[];
   /** /interface/wireless/security-profiles/print (legacy only). */
   securityProfiles: Row[];
+  /** /interface/wifi/access-list/print (wifi only). */
+  accessList?: Row[];
 }
 
 export interface SiteWifiStep { command: string; params: Row; description: string }
@@ -79,11 +103,12 @@ export interface SiteWifiCell {
   notes: string[];
 }
 
-/** A radio's channel width: what it is, and what the site wants. */
-export interface SiteWifiRadioWidth {
+/** One radio setting the site sets: what it is, and what the site wants. */
+export interface SiteWifiRadioChange {
   radio: string;
   band: '2ghz' | '5ghz';
-  /** As the radio has it set; empty: not set on the interface (a channel profile's, or the widest it can). */
+  setting: 'width' | 'channel' | 'dfs';
+  /** As the radio has it set; empty: not set on the interface (a channel profile's, or RouterOS's default). */
   current: string;
   want: string;
   state: 'ok' | 'update' | 'blocked';
@@ -98,8 +123,10 @@ export interface SiteWifiPlan {
   cells: SiteWifiCell[];
   /** MTM's SSIDs no longer wanted, removed. */
   removals: { iface: string; ssid: string; radio: string }[];
-  /** Radios whose channel width the site sets (radio settings). */
-  widths: SiteWifiRadioWidth[];
+  /** Radio settings the site sets: channel width, 2.4 GHz channel, radar channels. */
+  radioChanges: SiteWifiRadioChange[];
+  /** The weak-signal rules (roamSignal), one per network on this AP. */
+  roamRules: { networkId: number; ssid: string; state: 'ok' | 'add' | 'update' }[];
   steps: SiteWifiStep[];
   /** What to read before applying: bridge VLAN changes, SSIDs taken over. */
   cautions: string[];
@@ -130,6 +157,11 @@ export function parseSiteWifiTag(comment: string | undefined): SiteWifiTag | nul
   if (parts.length === 1) return { install: null, id: Number(id) };
   return parts.length === 2 && /^[0-9a-f]{8}$/.test(parts[0]) ? { install: parts[0], id: Number(id) } : null;
 }
+/** The access-list rule that disconnects a weak client of one network (roamSignal). */
+export const SITE_WIFI_ROAM_PREFIX = 'mtm-site-wifi-roam:';
+export const siteWifiRoamTag = (install: string, id: number): string => `${SITE_WIFI_ROAM_PREFIX}${install}:${id}`;
+/** An SSID as a whole-name regular expression, for the access list's ssid-regexp. */
+export const ssidRegexp = (ssid: string): string => `^${ssid.replace(/[\\^$.|?*+()[\]{}]/g, '\\$&')}$`;
 /** The legacy security profile shared by one network's SSIDs on an AP. */
 export const siteWifiProfile = (install: string, id: number): string => `mtm-site-wifi-${install}-${id}`;
 
@@ -141,6 +173,7 @@ export const SITE_WIFI_WRITE_COMMANDS = new Set([
   '/interface/wireless/security-profiles/remove',
   '/interface/bridge/port/add', '/interface/bridge/port/set', '/interface/bridge/port/remove',
   '/interface/bridge/vlan/add', '/interface/bridge/vlan/set',
+  '/interface/wifi/access-list/add', '/interface/wifi/access-list/set', '/interface/wifi/access-list/remove',
 ]);
 
 const BANDS: SiteWifiBand[] = ['both', '2ghz', '5ghz'];
@@ -174,7 +207,22 @@ export function parseSiteWifiRadioSettings(body: unknown): { settings: SiteWifiR
   if (w2 && typeof w2 === 'object') return w2;
   const w5 = pick(b.width_5ghz, WIDTHS_5GHZ, '5 GHz');
   if (w5 && typeof w5 === 'object') return w5;
-  return { settings: { width2ghz: w2, width5ghz: w5 } };
+  let roamSignal: number | null = null;
+  if (b.roam_signal !== undefined && b.roam_signal !== null && b.roam_signal !== '') {
+    const v = Number(b.roam_signal);
+    if (!Number.isInteger(v) || v < -90 || v > -60) return { error: 'The signal to disconnect at is a whole number from -90 to -60 dBm, or empty for off.' };
+    roamSignal = v;
+  }
+  const c2 = b.channels_2ghz;
+  if (c2 !== undefined && c2 !== null && c2 !== '' && c2 !== 'spread') return { error: 'The 2.4 GHz channels are "spread", or empty to leave them.' };
+  return {
+    settings: {
+      width2ghz: w2, width5ghz: w5,
+      bandSteering: b.band_steering === true, roamSignal,
+      channels2ghz: c2 === 'spread' ? 'spread' : null,
+      avoidDfs: b.avoid_dfs === true,
+    },
+  };
 }
 
 /** The width as each package writes it; legacy wireless names the extension channels. */
@@ -248,6 +296,9 @@ const ssidOf = (live: SiteWifiLive, r: Row): string => (live.pkg === 'wifi' ? r[
 const listOf = (v: string | undefined): string[] => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const bandLabel = (b: string) => (b === '2ghz' ? '2.4 GHz' : b === '5ghz' ? '5 GHz' : b);
+const isOn = (v: string | undefined) => v === 'true' || v === 'yes';
+/** Radar (DFS) channels: 5250 to 5730 MHz (UNII-2 and 2C) in every regulatory domain that has them. */
+const isDfs = (mhz: number) => mhz > 5250 && mhz < 5730;
 
 /** The bridge the AP's Wi-Fi belongs in: where its radios are, or its only bridge. */
 function chooseBridge(live: SiteWifiLive, radios: Radio[]): string | null {
@@ -279,13 +330,17 @@ function radioWidths(bands: string | undefined): Set<string> {
   return out;
 }
 
+/**
+ * `apIndex`: this AP's place among the site's APs (by name), so a 2.4 GHz
+ * spread gives neighbours different channels.
+ */
 export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, install: string,
-  radioSettings: SiteWifiRadioSettings = NO_RADIO_SETTINGS): SiteWifiPlan {
+  radioSettings: SiteWifiRadioSettings = NO_RADIO_SETTINGS, apIndex = 0): SiteWifiPlan {
   const radios = radiosOf(live);
   const bridge = chooseBridge(live, radios);
   const bridgeRow = live.bridges.find((b) => b['name'] === bridge);
   const filtering = bridgeRow?.['vlan-filtering'] === 'true';
-  const empty: SiteWifiPlan = { bridge, filtering, blocked: null, cells: [], removals: [], widths: [], steps: [], cautions: [], change: { kind: 'batch', changes: [] } };
+  const empty: SiteWifiPlan = { bridge, filtering, blocked: null, cells: [], removals: [], radioChanges: [], roamRules: [], steps: [], cautions: [], change: { kind: 'batch', changes: [] } };
   if (radios.length === 0) return { ...empty, blocked: 'No radios of its own.' };
   if (!bridge) {
     return { ...empty, blocked: live.bridges.length === 0
@@ -391,6 +446,10 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     return null;
   };
 
+  /** Band steering: on the 2.4 GHz SSIDs of a network that's on both bands (wifi package). */
+  const probeDelay = (n: SiteWifiNetwork, band: '2ghz' | '5ghz') => radioSettings.bandSteering && n.band === 'both' && band === '2ghz';
+  if (!wifi && radioSettings.bandSteering) cautions.push('Legacy wireless has no band steering: left off here.');
+
   const kept = new Set<string>();
   /** Legacy SSIDs this plan moves to another security profile. */
   const profileMoves = new Map<string, string>();
@@ -438,6 +497,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
             name, 'master-interface': radio.name, 'configuration.ssid': n.ssid,
             'security.authentication-types': authFor(n).join(','), 'security.passphrase': n.passphrase,
             ...(tagOwn ? { 'datapath.vlan-id': String(n.vlanId) } : {}),
+            ...(probeDelay(n, band) ? { 'steering.2g-probe-delay': 'yes' } : {}),
             comment: siteWifiTag(install, n.id), disabled: 'no',
           }
           : {
@@ -462,6 +522,11 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
         if (!sameSet(listOf(found['security.authentication-types']), authFor(n))) {
           diffs.push(`security ${found['security.authentication-types'] || '(none)'} → ${authFor(n).join(',')}`);
           set['security.authentication-types'] = authFor(n).join(',');
+        }
+        const probe = probeDelay(n, band);
+        if (isOn(found['steering.2g-probe-delay']) !== probe) {
+          diffs.push(`band steering ${probe ? 'off → on' : 'on → off'}`);
+          set['steering.2g-probe-delay'] = probe ? 'yes' : 'no';
         }
       } else if (found['security-profile'] !== siteWifiProfile(install, n.id)) {
         ensureProfile(n);
@@ -567,42 +632,118 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     }
   }
 
-  // Radio settings: the channel width of each radio the site's SSIDs are on.
-  // Width belongs to the radio, not the SSID (RouterOS ignores it on a
-  // virtual one), so it changes every SSID on that radio.
-  const widths: SiteWifiRadioWidth[] = [];
-  const widthSteps: SiteWifiStep[] = [];
+  // Radio settings: channel width, the 2.4 GHz channel and radar channels of
+  // each radio the site's SSIDs are on. They belong to the radio, not the SSID
+  // (RouterOS ignores them on a virtual one), so they change every SSID on
+  // it. One write per radio, so its clients drop once.
+  const radioChanges: SiteWifiRadioChange[] = [];
+  const radioSteps: SiteWifiStep[] = [];
   const used = new Set(cells.filter((c) => c.state !== 'blocked').map((c) => c.radio));
+  const key = (wifiKey: string, legacyKey: string) => (wifi ? wifiKey : legacyKey);
   for (const radio of radios) {
     if (!used.has(radio.name) || (radio.band !== '2ghz' && radio.band !== '5ghz')) continue;
-    const w = radio.band === '2ghz' ? radioSettings.width2ghz : radioSettings.width5ghz;
-    if (!w) continue;
-    const want = widthValue(live.pkg, w);
+    const band = radio.band;
     const row = live.interfaces.find((i) => i['name'] === radio.name)!;
-    const current = (wifi ? row['channel.width'] : row['channel-width']) ?? '';
-    const entry: SiteWifiRadioWidth = { radio: radio.name, band: radio.band, current, want, state: 'ok', note: null };
-    widths.push(entry);
-    if (current === want) continue;
-    const can = wifi ? radioWidths(live.radios.find((r) => r['interface'] === radio.name)?.['bands']) : null;
-    if (wifi && can && can.size > 0 && !can.has(want)) {
-      entry.state = 'blocked';
-      entry.note = `${radio.name} can't do ${w} MHz (it can do ${[...can].join(', ')}): left as it is.`;
-      continue;
+    const has = new Map(Object.entries(row));
+    const set = new Map<string, string>();
+    const said: string[] = [];
+    const consider = (setting: SiteWifiRadioChange['setting'], rosKey: string, want: string, label: (from: string) => string, problem: string | null) => {
+      const current = has.get(rosKey) ?? '';
+      const entry: SiteWifiRadioChange = { radio: radio.name, band, setting, current, want, state: 'ok', note: null };
+      radioChanges.push(entry);
+      if (current === want) return;
+      if (problem) { entry.state = 'blocked'; entry.note = problem; return; }
+      entry.state = 'update';
+      set.set(rosKey, want);
+      said.push(label(current || (row['channel'] ? `channel profile ${row['channel']}` : 'not set')));
+    };
+
+    const w = band === '2ghz' ? radioSettings.width2ghz : radioSettings.width5ghz;
+    if (w) {
+      const want = widthValue(live.pkg, w);
+      const can = wifi ? radioWidths(live.radios.find((r) => r['interface'] === radio.name)?.['bands']) : null;
+      const problem = wifi && can && can.size > 0 && !can.has(want)
+        ? `${radio.name} can't do ${w} MHz (it can do ${[...can].join(', ')}): left as it is.`
+        : !wifi && w === '20/40/80/160' ? `Legacy wireless here goes up to 80 MHz: ${radio.name} left as it is.` : null;
+      consider('width', key('channel.width', 'channel-width'), want, (from) => `channel width ${from} → ${want}`, problem);
     }
-    if (!wifi && w === '20/40/80/160') {
-      entry.state = 'blocked';
-      entry.note = `Legacy wireless here goes up to 80 MHz: ${radio.name} left as it is.`;
-      continue;
+    if (band === '2ghz' && radioSettings.channels2ghz === 'spread') {
+      const want = SPREAD_2GHZ[apIndex % SPREAD_2GHZ.length];
+      const ch = String(SPREAD_2GHZ.indexOf(want) * 5 + 1);
+      consider('channel', key('channel.frequency', 'frequency'), want, (from) => `channel ${from} → ${ch} (${want} MHz)`, null);
     }
-    entry.state = 'update';
-    const from = current || (row['channel'] ? `channel profile ${row['channel']}` : 'not set');
-    widthSteps.push({
+    if (band === '5ghz' && radioSettings.avoidDfs) {
+      // Pinned to radar channels only, skipping them all leaves it none: off the air.
+      const pinned = (has.get(key('channel.frequency', 'frequency')) ?? '').match(/\d{4}/g)?.map(Number) ?? [];
+      const problem = pinned.length > 0 && pinned.every(isDfs)
+        ? `${radio.name} is set to radar channels only (${has.get(key('channel.frequency', 'frequency'))}): change its frequency first, or it would have none left.`
+        : null;
+      consider('dfs', key('channel.skip-dfs-channels', 'skip-dfs-channels'), 'all', (from) => `skip radar channels ${from} → all`, problem);
+    }
+    if (!said.length) continue;
+    radioSteps.push({
       command: `${menu}/set`,
-      params: { '.id': row['.id'] ?? radio.name, [wifi ? 'channel.width' : 'channel-width']: want },
-      description: `Set ${radio.name} (${bandLabel(radio.band)}) channel width: ${from} → ${want}`,
+      params: { '.id': row['.id'] ?? radio.name, ...Object.fromEntries(set) },
+      description: `Set ${radio.name} (${bandLabel(band)}): ${said.join(', ')}`,
     });
-    cautions.push(`${radio.name}'s channel width changes to ${w} MHz. That's the radio's, so every SSID on it changes, and its clients drop for a moment and reconnect.`);
-    changes.push({ kind: 'path-object.change', name: radio.name, what: `Channel width ${want}` });
+    cautions.push(`${radio.name} (${bandLabel(band)}) changes: ${said.join(', ')}. That's the radio's, so every SSID on it changes, and its clients drop for a moment and reconnect.`);
+    changes.push({ kind: 'path-object.change', name: radio.name, what: `Radio settings: ${said.join(', ')}` });
+  }
+
+  // Weak-signal rules (roamSignal): an accept rule per network, for clients
+  // above the signal. A client accepted by it that stays below for
+  // ROAM_GRACE is disconnected; it can then join a nearer AP. A client that
+  // matches no rule connects as usual, so one that can only hear this AP
+  // reconnects here: never locked out. Kept at the end of the list, after
+  // the AP's own rules, so they decide first for the clients they match.
+  const roamRules: SiteWifiPlan['roamRules'] = [];
+  const aclSteps: SiteWifiStep[] = [];
+  const acl = live.accessList ?? [];
+  const ownPrefix = `${SITE_WIFI_ROAM_PREFIX}${install}:`;
+  const roamIdOf = (r: Row): number | null => {
+    const c = r['comment'] ?? '';
+    return c.startsWith(ownPrefix) && /^\d{1,9}$/.test(c.slice(ownPrefix.length)) ? Number(c.slice(ownPrefix.length)) : null;
+  };
+  if (!wifi && radioSettings.roamSignal !== null) cautions.push('Legacy wireless: clients with a weak signal aren\'t disconnected here.');
+  if (wifi) {
+    const onAir = new Set(cells.filter((c) => c.state !== 'blocked').map((c) => c.networkId));
+    const wanted = radioSettings.roamSignal === null ? [] : networks.filter((n) => onAir.has(n.id));
+    const ruleFor = (n: SiteWifiNetwork): Row => ({
+      'ssid-regexp': ssidRegexp(n.ssid), 'signal-range': `${radioSettings.roamSignal}..120`,
+      'allow-signal-out-of-range': ROAM_GRACE, action: 'accept',
+    });
+    const ours = acl.filter((r) => roamIdOf(r) !== null);
+    const lastOther = acl.reduce((at, r, i) => (r['comment']?.startsWith(SITE_WIFI_ROAM_PREFIX) ? at : i), -1);
+    // One of the AP's own rules after ours: ours go again, at the end.
+    const reorder = wanted.length > 0 && ours.some((r) => acl.indexOf(r) < lastOther);
+    const others = acl.filter((r) => !r['comment']?.startsWith(SITE_WIFI_ROAM_PREFIX)).length;
+    for (const r of ours) {
+      const id = roamIdOf(r)!;
+      if (reorder || !wanted.some((n) => n.id === id)) {
+        aclSteps.push({ command: '/interface/wifi/access-list/remove', params: { '.id': r['.id'] }, description: reorder && wanted.some((n) => n.id === id)
+          ? 'Take out a weak-signal rule, to add it again after the AP\'s own rules'
+          : `Remove the weak-signal rule ${r['ssid-regexp'] ?? ''}` });
+      }
+    }
+    for (const n of wanted) {
+      const want = ruleFor(n);
+      const have = reorder ? undefined : ours.find((r) => roamIdOf(r) === n.id);
+      if (!have) {
+        roamRules.push({ networkId: n.id, ssid: n.ssid, state: 'add' });
+        aclSteps.push({ command: '/interface/wifi/access-list/add', params: { ...want, comment: siteWifiRoamTag(install, n.id) },
+          description: `Disconnect ${n.ssid} clients whose signal stays below ${radioSettings.roamSignal} dBm for ${ROAM_GRACE}` });
+        continue;
+      }
+      const differs = Object.entries(want).some(([k, v]) => (new Map(Object.entries(have)).get(k) ?? '') !== v) || isOn(have['disabled']);
+      roamRules.push({ networkId: n.id, ssid: n.ssid, state: differs ? 'update' : 'ok' });
+      if (differs) {
+        aclSteps.push({ command: '/interface/wifi/access-list/set', params: { '.id': have['.id'], ...want, disabled: 'no' },
+          description: `Weak-signal rule for ${n.ssid}: below ${radioSettings.roamSignal} dBm` });
+      }
+    }
+    if (roamRules.some((r) => r.state === 'add') && others > 0) {
+      cautions.push(`This AP has ${others === 1 ? 'an access-list rule' : `${others} access-list rules`} of its own. MTM's weak-signal rules go after them, so a client one of those matches first isn't disconnected for a weak signal. Rules added by hand later go after MTM's; Apply puts MTM's back at the end.`);
+    }
   }
 
   // The bridge VLAN rows that changed. Removed SSIDs leave their rows before
@@ -631,6 +772,6 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
   }
 
   const steps = [...profileSteps, ...stripSteps, ...removeSteps, ...lateSteps.filter((s) => !s.command.includes('security-profiles')),
-    ...ifaceSteps, ...portSteps, ...vlanSteps, ...lateSteps.filter((s) => s.command.includes('security-profiles')), ...widthSteps];
-  return { bridge, filtering, blocked: null, cells, removals, widths, steps, cautions, change: { kind: 'batch', changes } };
+    ...ifaceSteps, ...portSteps, ...vlanSteps, ...lateSteps.filter((s) => s.command.includes('security-profiles')), ...aclSteps, ...radioSteps];
+  return { bridge, filtering, blocked: null, cells, removals, radioChanges, roamRules, steps, cautions, change: { kind: 'batch', changes } };
 }

@@ -3857,9 +3857,19 @@ export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
 export type SiteWifiSecurity = 'wpa' | 'wpa-wpa2' | 'wpa2' | 'wpa2-wpa3' | 'wpa3';
 /** A radio's channel width in MHz; null leaves the band's radios as they are. */
 export type SiteWifiWidth = '20' | '20/40' | '20/40/80' | '20/40/80/160';
-export interface SiteWifiRadioView { width_2ghz: SiteWifiWidth | null; width_5ghz: SiteWifiWidth | null }
-export interface SiteWifiWidthView {
-  radio: string; band: '2ghz' | '5ghz'; current: string; want: string;
+/** The site's radio and roaming settings. */
+export interface SiteWifiRadioView {
+  width_2ghz: SiteWifiWidth | null; width_5ghz: SiteWifiWidth | null;
+  /** Dual-band networks: 2.4 GHz holds back probe replies so dual-band clients find 5 GHz. */
+  band_steering: boolean;
+  /** dBm: a client that stays below it is disconnected once, to pick a nearer AP. null: off. */
+  roam_signal: number | null;
+  /** 'spread': each AP's 2.4 GHz radio on 1, 6 or 11 in turn. */
+  channels_2ghz: 'spread' | null;
+  avoid_dfs: boolean;
+}
+export interface SiteWifiRadioChangeView {
+  radio: string; band: '2ghz' | '5ghz'; setting: 'width' | 'channel' | 'dfs'; current: string; want: string;
   state: 'ok' | 'update' | 'blocked'; note: string | null;
 }
 export interface SiteWifiNetworkView {
@@ -3881,7 +3891,8 @@ export interface SiteWifiApView {
   bridge?: string | null; filtering?: boolean; blocked?: string | null;
   cells?: SiteWifiCellView[];
   removals?: { iface: string; ssid: string; radio: string }[];
-  widths?: SiteWifiWidthView[];
+  radio_changes?: SiteWifiRadioChangeView[];
+  roam_rules?: { networkId: number; ssid: string; state: 'ok' | 'add' | 'update' }[];
   steps?: string[]; cautions?: string[];
 }
 export const siteWifiApi = {
