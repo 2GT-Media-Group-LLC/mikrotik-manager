@@ -37,7 +37,9 @@ export default function FirmwareTab({ deviceId, device }: Props) {
       setUpdateInfo({
         'installed-version': device.ros_version || '',
         'latest-version': device.latest_ros_version || '',
-        'status': device.firmware_update_available ? 'New version is available' : 'System is up to date',
+        // No newest version known isn't "up to date" (#586).
+        'status': device.firmware_update_available ? 'New version is available'
+          : device.latest_ros_version ? 'System is up to date' : 'Newest version not known',
         'channel': device.reported_update_channel || '',
         'from-stored-state': 'yes',
       });
@@ -257,6 +259,18 @@ export default function FirmwareTab({ deviceId, device }: Props) {
                       Install &amp; Reboot
                     </button>
                   )}
+                </div>
+              ) : !latestVersion ? (
+                // The device's own check gave no newest version, so it may well
+                // be out of date (#586): an x86 or CHR without internet access,
+                // or an update channel it can't reach.
+                <div className="flex items-start gap-2 text-sm text-gray-600 dark:text-slate-300">
+                  <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-gray-400" />
+                  <span>
+                    The device didn&apos;t report the newest RouterOS version, so it may not be up to date.
+                    It usually means the device can&apos;t reach MikroTik&apos;s update server: check its DNS,
+                    internet access and update channel, then check again.
+                  </span>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
