@@ -1694,6 +1694,62 @@ legacy package lists nothing under <code>/interface/wifi</code>.</p>
 <p><strong>Wireless → Radios &amp; SSIDs</strong> manages wireless interfaces and security profiles: create, edit,
 enable, disable and remove SSIDs, with WPA2 and WPA3 profiles. An SSID can be deployed across
 many access points in one action rather than configured per device.</p>
+<p>Each new SSID is a virtual one on a radio: pick the radio for one access point. For several,
+choose which radios (every radio, 2.4 GHz or 5 GHz) and MTM puts the SSID on each matching radio
+of every AP, skipping radios CAPsMAN provisions and radios in station mode.</p>
+<p>Band, frequency, channel width, power and country belong to the radio, not the SSID: every SSID
+on a radio shares them. RouterOS lets you set them on a virtual SSID and ignores them there, so
+MTM offers them only when you edit the radio itself (on Radios &amp; SSIDs, or <strong>Configure</strong> on the
+device's <strong>Radios</strong> tab). There each list holds only values that package accepts, and on the
+wifi package only what that radio's hardware can do:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>wifi package (RouterOS 7)</th>
+<th>legacy wireless</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Band</td>
+<td><code>2ghz-g/n/ax/be</code>, <code>5ghz-a/an/ac/ax/be</code>, <code>6ghz-ax/be</code></td>
+<td><code>2ghz-b/g/n</code>, <code>2ghz-onlyn</code>, <code>5ghz-a/n/ac</code>, ... (same band as the card)</td>
+</tr>
+<tr>
+<td>Width</td>
+<td>20, up to 40 (or 40 above/below), up to 80, up to 160 MHz</td>
+<td>the same, with the extension channels named (<code>20/40mhz-XX</code>), plus 10 and 5 MHz</td>
+</tr>
+<tr>
+<td>Frequency</td>
+<td>empty for the radio to choose, one, or a list (<code>5180,5200</code>)</td>
+<td>empty for auto, or one</td>
+</tr>
+<tr>
+<td>TX power mode</td>
+<td>none (only a power limit)</td>
+<td>default, card rates, all rates fixed, manual table</td>
+</tr>
+<tr>
+<td>Installation</td>
+<td>indoor, outdoor</td>
+<td>indoor, outdoor, any</td>
+</tr>
+<tr>
+<td>Country</td>
+<td><code>United States</code></td>
+<td><code>united states</code> (MTM fixes the case for you)</td>
+</tr>
+</tbody>
+</table>
+<p>"Up to" widths let a device that can't do the full width connect at its own. Older devices that
+struggle with anything wider than 20 MHz are best served with 20 MHz on that radio; Site Wi-Fi
+can set it for a whole site (see <a href="site-wifi.md#radio-settings">Site Wi-Fi</a>).</p>
+<p>The form shows what the radio is <em>set</em> to. Where nothing is set (the wifi package's default is
+the widest width and newest standard the radio has), it says so, with what the radio is
+running at now. EAP authentication needs a RADIUS server, which this form has no place for, so
+it's offered only on an SSID that already uses it.</p>
 <p>A device's own <strong>Radios</strong> tab shows the same interfaces with live channel, connected client
 count and signal distribution for that device alone.</p>
 <p>Disabling a wireless interface, with the power button or by ticking <strong>Disabled</strong> when editing
