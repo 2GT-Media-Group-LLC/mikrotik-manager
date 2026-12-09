@@ -3,6 +3,38 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.26
+
+- **A port's VLANs in Port Info**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). Selecting a
+  bridge port now shows, under its link details, whether it's access or trunk, the VLAN untagged
+  traffic goes into, and the VLANs it carries tagged, with their names. See
+  [Ports and the faceplate](devices.md#ports-and-the-faceplate).
+- **Roaming between standalone APs in Site Wi-Fi.** RouterOS hands a client from one AP to
+  another (fast roaming, 802.11r; AP suggestions, 802.11k/v) only when one router manages all
+  the APs, as CAPsMAN does. For APs that each run on their own, **Radio settings** now has what
+  does work: **Disconnect clients with a weak signal** (an access-list rule per network that drops
+  a client once when it stays below the level for 10 seconds, so it joins a nearer AP; a client
+  that can only hear one AP rejoins it), **Move dual-band clients to 5 GHz**, **2.4 GHz channel:
+  spread the APs over 1, 6 and 11**, and **Avoid radar (DFS) channels**. See
+  [Roaming](site-wifi.md#roaming).
+- **Roaming options in CAPsMAN setup** (wifi package). **Fast roaming (802.11r)** and **Suggest
+  a better AP (802.11k/v)**, with the signal to suggest a move at, are on for new setups; **Move
+  dual-band clients to 5 GHz** is there to turn on. An existing setup shows what its configuration
+  has. Legacy CAPsMAN has none of these and says so. See
+  [Roaming between APs](capsman.md#roaming-between-aps).
+- **More Site Wi-Fi options for older devices.** Security can be WPA, WPA/WPA2, WPA2, WPA2/WPA3 or
+  WPA3 (legacy wireless refuses WPA3), and **Radio settings** sets the channel width per band on
+  every AP radio carrying the site's networks. A width a radio can't do is left alone with a note.
+- **The radio and SSID editors offer only values RouterOS takes.** The Radios tab and Wireless
+  Settings offered widths, bands and modes the wifi or legacy package doesn't have; 80 MHz on a
+  2.4 GHz radio was accepted and left it off the air ("no available channels"). Both now list,
+  per package and per radio, only what that radio can do, show the configured value rather than
+  the running one, and the manager refuses a width or band the radio's own capability list
+  doesn't have. A virtual SSID no longer offers a band, frequency or width: RouterOS takes them
+  there and ignores them, so the editors say to set them on the radio. Bulk deploy now puts the
+  SSID on each matching radio. See [Radios and SSIDs](wireless.md#radios-and-ssids).
+
 ## 1.2.0-beta.25
 
 - **Timed changes: a port's VLAN change that changes back by itself**
