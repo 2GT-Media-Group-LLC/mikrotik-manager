@@ -3,6 +3,26 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.27
+
+- **Device Overview cards** ([#585](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/585),
+  from hawkinslabdev). **CPU Load** and **Memory** show a graph of the last hour (five-minute
+  peaks) under the reading, **Uptime** is shorter and shows when the device last booted, and
+  **Version** lists RouterOS and RouterBOOT separately.
+- **Dashboard card titles open their pages**
+  ([#584](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/584), from hawkinslabdev).
+  **Top Talkers** opens Traffic, **Activity** opens Events with the same severities ticked, and
+  **Connected Clients**, **Devices**, **Mix**, **Locations**, **Capacity & Health**, **Security
+  Posture** and **Fleet** open theirs.
+- **Create a tag from the tag picker**
+  ([#583](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/583), from hawkinslabdev).
+  With no tags yet, the device tag picker and the bulk tag bar link to **Settings → Tags** for
+  fleet admins.
+- **Site Wi-Fi: Networks and Radio settings side by side** on a wide screen, instead of a short
+  list above a long card.
+- The fixes in 1.1.15: **Not known** on the Firmware page and cancelling a rollout stops a
+  download in progress ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)).
+
 ## 1.2.0-beta.26
 
 - **A port's VLANs in Port Info**
@@ -521,6 +541,22 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.15
+
+- **Firmware: "Not known" instead of "Up to date"**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). A device whose
+  own update check reported no newest version, such as an x86 router without internet access,
+  showed **Up to date**. **Fleet Versions** now says **Not known**, doesn't count it as up to date
+  or hide it, and the device's **Firmware** tab says why it may be out of date.
+- **Cancelling a rollout stops a download in progress**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). Cancel only
+  stopped before the next device, so a device still downloading finished the download and was
+  rebooted into it, while the page said cancelled; after leaving the page and coming back, Cancel
+  was offered again. The download is now stopped on the device, which isn't rebooted and stays on
+  its version, and the page says **Cancelling** until the rollout has stopped. A device already
+  rebooting into its new version still finishes first. See
+  [Scheduling and cancelling](firmware.md#scheduling-and-cancelling).
 
 ## 1.1.14
 
