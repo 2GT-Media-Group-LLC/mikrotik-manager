@@ -1,5 +1,6 @@
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
+import { portVlanSummary } from '../../utils/portVlanSummary';
 import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
 import { useState, useEffect } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
@@ -874,9 +875,9 @@ function OpticSection({ deviceId, portName, optic, dropDb, chartHeight = 110 }: 
   );
 }
 
-function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerHour = 3, optic, dropDb = 3 }: {
+function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerHour = 3, optic, dropDb = 3, vlan }: {
   deviceId: number; portName: string; errors?: PortErrorSummary; errorsPerMin?: number; flapsPerHour?: number;
-  optic?: OpticStatus; dropDb?: number;
+  optic?: OpticStatus; dropDb?: number; vlan?: ReturnType<typeof portVlanSummary>;
 }) {
   // The module's details and light levels open in a window of their own, so
   // this card stays the height of the graphs beside it.
@@ -895,8 +896,9 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
     );
   }
 
-  const d = monitor as PortMonitorData | undefined;
-  if (!d || Object.keys(d).length === 0) {
+  // A bond or a port without monitor data still shows its VLANs.
+  const d = (monitor as PortMonitorData | undefined) ?? (vlan ? {} as PortMonitorData : undefined);
+  if (!d || (Object.keys(d).length === 0 && !vlan)) {
     return (
       <div className="card p-5 flex items-center justify-center h-full min-h-[200px]">
         <p className="text-sm text-gray-400 dark:text-slate-500 text-center">No physical info available</p>
@@ -934,6 +936,23 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
         {infoRow('RX Flow Ctrl', d['rx-flow-control'])}
         {infoRow('FEC Mode', d['fec-mode'])}
       </div>
+
+      {vlan && (
+        <>
+          <div style={{ marginTop: 12, marginBottom: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+            <span className="mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--accent)' }}>VLANs</span>
+          </div>
+          <div>
+            {vlan.rows.map((r) => (
+              <div key={r.label} title={r.title} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0', borderBottom: '1px solid var(--line-soft)' }}>
+                <span style={{ color: 'var(--ink-3)', fontSize: 12, flexShrink: 0 }}>{r.label}</span>
+                <span className="mono" style={{ color: 'var(--ink-2)', fontSize: 12, textAlign: 'right', overflowWrap: 'anywhere' }}>{r.value}</span>
+              </div>
+            ))}
+          </div>
+          {vlan.note && <p className="text-[11px] mt-2" style={{ color: 'var(--ink-3)' }}>{vlan.note}</p>}
+        </>
+      )}
 
       {errors && (errors.state || errors.hour.link_downs > 0) && (
         <>
@@ -2212,6 +2231,14 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
       {/* Port throughput + info — shown when exactly one port is selected */}
       {selectedPorts.size === 1 && (() => {
         const portName = Array.from(selectedPorts)[0];
+        const info = ports.find((p) => p.name === portName)?.bridgeInfo;
+        const bridgeRow = info?.bridge ? ports.find((p) => isBridge(p) && p.name === info.bridge) : undefined;
+        const filtering = bridgeRow?.config_json?.['vlan-filtering'];
+        const vlanSummary = portVlanSummary(
+          info,
+          filtering == null ? null : filtering === 'true' || filtering === 'yes',
+          new Map(vlans.filter((v) => v.name && (!v.bridge || v.bridge === info?.bridge)).map((v) => [v.vlan_id, v.name!])),
+        );
         return (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
@@ -2231,7 +2258,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 />
               </div>
               <div className="md:col-span-1">
-                <PortInfoCard deviceId={deviceId} portName={portName} errors={portErrMap[portName]} errorsPerMin={portErrors?.errors_per_min} flapsPerHour={portErrors?.flaps_per_hour} optic={opticMap[portName]} dropDb={optics?.drop_db} />
+                <PortInfoCard deviceId={deviceId} portName={portName} errors={portErrMap[portName]} errorsPerMin={portErrors?.errors_per_min} flapsPerHour={portErrors?.flaps_per_hour} optic={opticMap[portName]} dropDb={optics?.drop_db} vlan={vlanSummary} />
               </div>
             </div>
             <PortClientsCard deviceId={deviceId} portName={portName} />
