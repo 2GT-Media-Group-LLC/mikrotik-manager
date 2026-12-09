@@ -64,14 +64,18 @@ export default function FirmwarePage() {
   const devices = overview?.devices ?? [];
   // An update from MikroTik, or a newer version on the device's local mirror (#193).
   const hasUpdate = (d: (typeof devices)[number]) => d.firmware_update_available || !!d.mirror_update_available;
+  // Whether the newest version is known at all. A device whose own check
+  // returned none (an x86 or CHR without internet, say) isn't up to date,
+  // it's unknown (#586).
+  const latestKnown = (d: (typeof devices)[number]) => hasUpdate(d) || !!d.latest_ros_version || !!d.mirror_version;
   // What a rollout can include: devices with a RouterOS update, or for a
   // RouterBOOT-only rollout, devices with a bootloader upgrade pending (#262).
   const updatable = devices.filter(d => d.status === 'online'
     && (rolloutKind === 'routerboot' ? !!d.routerboard_upgrade_available : hasUpdate(d)));
-  const upToDate = devices.filter(d => !hasUpdate(d) && d.ros_version).length;
+  const upToDate = devices.filter(d => !hasUpdate(d) && d.ros_version && latestKnown(d)).length;
   // Up-to-date devices (nothing for RouterOS or RouterBOOT) are hidden by
   // default (#204): on a big fleet they were most of the table, greyed out.
-  const isCurrent = (d: (typeof devices)[number]) => !!d.ros_version && !hasUpdate(d) && !d.routerboard_upgrade_available;
+  const isCurrent = (d: (typeof devices)[number]) => !!d.ros_version && latestKnown(d) && !hasUpdate(d) && !d.routerboard_upgrade_available;
   const [showCurrent, setShowCurrentState] = useState(() => {
     try { return localStorage.getItem('firmware.showUpToDate') === '1'; } catch { return false; }
   });
@@ -347,7 +351,12 @@ export default function FirmwarePage() {
                       <td className="px-4 py-2.5">
                         {hasUpdate(d)
                           ? <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">Update available</span>
-                          : <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400">Up to date</span>}
+                          : !latestKnown(d)
+                            ? <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300"
+                                title="The device's own update check reported no newest version, so it may not be up to date. It usually means the device can't reach MikroTik's update server (DNS, internet access or update channel). Check all for updates to try again.">
+                                Not known
+                              </span>
+                            : <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400">Up to date</span>}
                       </td>
                       {canWrite && (
                         <td className="px-4 py-2.5">
