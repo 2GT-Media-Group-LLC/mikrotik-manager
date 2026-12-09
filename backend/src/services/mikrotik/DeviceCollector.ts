@@ -129,7 +129,7 @@ import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortM
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
 import { resolveChannel } from '../../utils/updateChannel';
 import { registerPollSession } from '../../utils/pollJobContext';
-import { translateToWifiParams, wifiInterfaceChange, legacyInterfaceChange } from './wifiParams';
+import { translateToWifiParams, wifiInterfaceChange, legacyInterfaceChange, radioRefuses } from './wifiParams';
 import { toV7FilterRule } from './routeFilter';
 import { usesRemoteLogFormat, toSyslogActionParams } from './syslogAction';
 import { configuredServices } from '../../utils/ipServices';
@@ -4189,6 +4189,13 @@ export class DeviceCollector {
     const virtual = await this.isVirtualWireless(pkg, name);
     if (pkg === 'wifi') {
       const { set, unset } = wifiInterfaceChange(given, virtual);
+      if (!virtual && (set['channel.width'] || set['channel.band'])) {
+        // Refused here rather than leaving the radio down with "no available channels".
+        const radio = (await this.client.execute('/interface/wifi/radio/print', {}, [`?interface=${name}`]).catch(() => []))[0];
+        const current = (await this.client.execute('/interface/wifi/print', {}, [`?name=${name}`]).catch(() => []))[0];
+        const why = radioRefuses(radio?.['bands'] ?? '', set['channel.band'] ?? current?.['channel.band'] ?? '', set['channel.width']);
+        if (why) throw new Error(`${name}: ${why}`);
+      }
       if (Object.keys(set).length) await this.client.execute('/interface/wifi/set', { '.id': name, ...set });
       for (const k of unset) await this.client.execute('/interface/wifi/unset', { numbers: name, 'value-name': k });
     } else {

@@ -119,3 +119,26 @@ export function legacyInterfaceChange(params: Record<string, string>, virtual: b
   }
   return Object.fromEntries(out);
 }
+
+/**
+ * Why a radio can't take this band or width, from its own capability list
+ * (/interface/wifi/radio "bands": "2ghz-g:20mhz,2ghz-n:20mhz,20/40mhz,..."),
+ * or null. A width the radio doesn't list for its band stops it with "no
+ * available channels": 20/40/80 MHz on a 2.4 GHz radio took AP4's 2.4 GHz
+ * SSIDs off the air (2026-12-08).
+ */
+export function radioRefuses(radioBands: string, band: string, width: string | undefined): string | null {
+  const byBand = new Map<string, Set<string>>();
+  let at = '';
+  for (const part of radioBands.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const m = /^(\dghz-[a-z]+):(.*)$/.exec(part);
+    if (m) { at = m[1] === '5ghz-n' ? '5ghz-an' : m[1]; byBand.set(at, new Set([m[2]])); } else if (at) byBand.get(at)!.add(part);
+  }
+  if (byBand.size === 0) return null;
+  if (band && !byBand.has(band)) return `This radio can't do ${band}: it can do ${[...byBand.keys()].join(', ')}.`;
+  if (!width) return null;
+  const w = width.replace(/-(Ce|eC)$/, '');
+  const widths = band ? byBand.get(band)! : new Set([...byBand.values()].flatMap((x) => [...x]));
+  if (!widths.has(w)) return `This radio can't use ${width}${band ? ` on ${band}` : ''}: it can do ${[...widths].join(', ')}.`;
+  return null;
+}
