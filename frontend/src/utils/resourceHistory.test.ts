@@ -23,3 +23,12 @@ it('ignores samples outside the hour and invalid loads', () => {
 
   expect([...cpu, ...memory].every((point) => point === null)).toBe(true);
 });
+
+it('places the window still filling, which ends at the time of the query, in the last slot', () => {
+  const { cpu } = lastHourResourcePeaks([
+    { time: '2026-12-01T10:55:00Z', cpu_load_peak: 10 },
+    { time: '2026-12-01T10:57:41Z', cpu_load_peak: 30 },
+  ], Date.parse('2026-12-01T10:57:41Z'));
+
+  expect(cpu.slice(-2)).toEqual([10, 30]);
+});

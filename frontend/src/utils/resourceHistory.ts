@@ -7,9 +7,13 @@ function validPercent(value: number | undefined): number | null {
   return value != null && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 }
 
-/** Resource timestamps mark the end of each five-minute window. */
+/**
+ * Resource timestamps mark the end of each five-minute window. The window
+ * still filling ends at the time of the query, not on a five-minute mark, so
+ * each time is rounded up to the mark its window closes on.
+ */
 export function lastHourResourcePeaks(rows: ResourcePoint[], fetchedAt: number) {
-  const rowsByTime = new Map(rows.map((row) => [Date.parse(row.time), row]));
+  const rowsByTime = new Map(rows.map((row) => [Math.ceil(Date.parse(row.time) / WINDOW_MS) * WINDOW_MS, row]));
   const end = Math.ceil(fetchedAt / WINDOW_MS) * WINDOW_MS;
   const start = end - WINDOWS_PER_HOUR * WINDOW_MS;
   const windows = Array.from({ length: WINDOWS_PER_HOUR + 1 }, (_, index) =>
