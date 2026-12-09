@@ -345,23 +345,23 @@ describe('legacy wireless security', () => {
 
   it('creates the security profile first, then the SSID already pointing at it', async () => {
     const { collector, calls } = legacy({});
-    await collector.addWirelessInterface({ name: 'wlan2', ssid: 'Office', passphrase: 'correct-horse', 'authentication-types': 'wpa2-psk' });
+    await collector.addWirelessInterface({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', passphrase: 'correct-horse', 'authentication-types': 'wpa2-psk' });
     const add = calls.find((c) => c.cmd === '/interface/wireless/security-profiles/add')!;
     expect(add.params).toMatchObject({ name: 'mtm-wlan2', mode: 'dynamic-keys', 'authentication-types': 'wpa2-psk', 'wpa2-pre-shared-key': 'correct-horse' });
     const iface = calls.find((c) => c.cmd === '/interface/wireless/add')!;
-    expect(iface.params).toEqual({ name: 'wlan2', ssid: 'Office', 'security-profile': 'mtm-wlan2' });
+    expect(iface.params).toEqual({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', 'security-profile': 'mtm-wlan2' });
     expect(cmds(calls).indexOf('/interface/wireless/security-profiles/add')).toBeLessThan(cmds(calls).indexOf('/interface/wireless/add'));
   });
 
   it('creates nothing when the network cannot be secured', async () => {
     const { collector, calls } = legacy({}, { '/interface/wireless/security-profiles/add': new Error('failure: not allowed') });
-    await expect(collector.addWirelessInterface({ name: 'wlan2', ssid: 'Office', passphrase: 'correct-horse' })).rejects.toThrow('not allowed');
+    await expect(collector.addWirelessInterface({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', passphrase: 'correct-horse' })).rejects.toThrow('not allowed');
     expect(cmds(calls)).not.toContain('/interface/wireless/add');
   });
 
   it('refuses WPA3 rather than quietly downgrading it', async () => {
     const { collector, calls } = legacy({});
-    await expect(collector.addWirelessInterface({ name: 'wlan2', ssid: 'Office', passphrase: 'correct-horse', 'authentication-types': 'wpa3-psk' }))
+    await expect(collector.addWirelessInterface({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', passphrase: 'correct-horse', 'authentication-types': 'wpa3-psk' }))
       .rejects.toThrow(/only wpa-psk and wpa2-psk/);
     expect(cmds(calls)).not.toContain('/interface/wireless/add');
   });
@@ -370,8 +370,14 @@ describe('legacy wireless security', () => {
     const { collector, calls } = legacy(
       { '/interface/wireless/security-profiles/print': [{ '.id': '*9', name: 'mtm-wlan2' }] },
       { '/interface/wireless/add': new Error('failure: bad master') });
-    await expect(collector.addWirelessInterface({ name: 'wlan2', ssid: 'Office', passphrase: 'correct-horse' })).rejects.toThrow('bad master');
+    await expect(collector.addWirelessInterface({ name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', passphrase: 'correct-horse' })).rejects.toThrow('bad master');
     expect(calls).toContainEqual({ cmd: '/interface/wireless/security-profiles/remove', params: { '.id': '*9' } });
+  });
+
+  it('refuses an SSID with no radio to go on', async () => {
+    const { collector, calls } = legacy({});
+    await expect(collector.addWirelessInterface({ name: 'wlan2', ssid: 'Office', passphrase: 'correct-horse' })).rejects.toThrow(/radio/);
+    expect(calls).toEqual([]);
   });
 
   it('applies a new passphrase through the interface\'s own profile, never a shared one', async () => {

@@ -27,6 +27,34 @@ legacy package lists nothing under `/interface/wifi`.
 enable, disable and remove SSIDs, with WPA2 and WPA3 profiles. An SSID can be deployed across
 many access points in one action rather than configured per device.
 
+Each new SSID is a virtual one on a radio: pick the radio for one access point. For several,
+choose which radios (every radio, 2.4 GHz or 5 GHz) and MTM puts the SSID on each matching radio
+of every AP, skipping radios CAPsMAN provisions and radios in station mode.
+
+Band, frequency, channel width, power and country belong to the radio, not the SSID: every SSID
+on a radio shares them. RouterOS lets you set them on a virtual SSID and ignores them there, so
+MTM offers them only when you edit the radio itself (on Radios & SSIDs, or **Configure** on the
+device's **Radios** tab). There each list holds only values that package accepts, and on the
+wifi package only what that radio's hardware can do:
+
+| Setting | wifi package (RouterOS 7) | legacy wireless |
+|---|---|---|
+| Band | `2ghz-g/n/ax/be`, `5ghz-a/an/ac/ax/be`, `6ghz-ax/be` | `2ghz-b/g/n`, `2ghz-onlyn`, `5ghz-a/n/ac`, ... (same band as the card) |
+| Width | 20, up to 40 (or 40 above/below), up to 80, up to 160 MHz | the same, with the extension channels named (`20/40mhz-XX`), plus 10 and 5 MHz |
+| Frequency | empty for the radio to choose, one, or a list (`5180,5200`) | empty for auto, or one |
+| TX power mode | none (only a power limit) | default, card rates, all rates fixed, manual table |
+| Installation | indoor, outdoor | indoor, outdoor, any |
+| Country | `United States` | `united states` (MTM fixes the case for you) |
+
+"Up to" widths let a device that can't do the full width connect at its own. Older devices that
+struggle with anything wider than 20 MHz are best served with 20 MHz on that radio; Site Wi-Fi
+can set it for a whole site (see [Site Wi-Fi](site-wifi.md#radio-settings)).
+
+The form shows what the radio is *set* to. Where nothing is set (the wifi package's default is
+the widest width and newest standard the radio has), it says so, with what the radio is
+running at now. EAP authentication needs a RADIUS server, which this form has no place for, so
+it's offered only on an SSID that already uses it.
+
 A device's own **Radios** tab shows the same interfaces with live channel, connected client
 count and signal distribution for that device alone.
 

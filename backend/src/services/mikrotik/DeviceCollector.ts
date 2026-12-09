@@ -129,7 +129,7 @@ import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortM
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
 import { resolveChannel } from '../../utils/updateChannel';
 import { registerPollSession } from '../../utils/pollJobContext';
-import { translateToWifiParams } from './wifiParams';
+import { translateToWifiParams, wifiInterfaceChange, legacyInterfaceChange } from './wifiParams';
 import { toV7FilterRule } from './routeFilter';
 import { usesRemoteLogFormat, toSyslogActionParams } from './syslogAction';
 import { configuredServices } from '../../utils/ipServices';
@@ -3539,6 +3539,11 @@ export class DeviceCollector {
     if (raw['security.authentication-types']    !== undefined) out['authentication-types']  = raw['security.authentication-types'];
     if (raw['security.passphrase']              !== undefined) out['passphrase']            = raw['security.passphrase'];
     if (raw['security.encryption']              !== undefined) out['encryption']            = raw['security.encryption'];
+    // The radio's own settings, so the Radios tab shows them, not defaults.
+    if (raw['configuration.country']            !== undefined) out['country']               = raw['configuration.country'];
+    if (raw['configuration.tx-power']           !== undefined) out['tx-power']              = raw['configuration.tx-power'];
+    if (raw['configuration.antenna-gain']       !== undefined) out['antenna-gain']          = raw['configuration.antenna-gain'];
+    if (raw['configuration.installation']       !== undefined) out['installation']          = raw['configuration.installation'];
     // "inactive" field: true = radio is NOT running
     if (raw['inactive'] !== undefined && out['running'] === undefined) {
       out['running'] = raw['inactive'] === 'false' ? 'true' : 'false';
@@ -4171,11 +4176,23 @@ export class DeviceCollector {
     return `${prefix}${idx}`;
   }
 
-  async setWirelessInterface(name: string, params: Record<string, string>): Promise<void> {
+  /** Whether a wireless interface is a virtual SSID (it has a radio of its own to run on). */
+  private async isVirtualWireless(pkg: 'wifi' | 'wireless', name: string): Promise<boolean> {
+    const menu = pkg === 'wifi' ? '/interface/wifi/print' : '/interface/wireless/print';
+    const row = (await this.client.execute(menu, {}, [`?name=${name}`]).catch(() => [] as Record<string, string>[]))[0];
+    return !!row?.['master-interface'];
+  }
+
+  async setWirelessInterface(name: string, given: Record<string, string>): Promise<void> {
     const pkg = await this.detectWifiPackage();
+    if (pkg === 'none') throw new Error('This device has no wireless package.');
+    const virtual = await this.isVirtualWireless(pkg, name);
     if (pkg === 'wifi') {
-      await this.client.execute('/interface/wifi/set', { '.id': name, ...this.translateToWifiParams(params) });
+      const { set, unset } = wifiInterfaceChange(given, virtual);
+      if (Object.keys(set).length) await this.client.execute('/interface/wifi/set', { '.id': name, ...set });
+      for (const k of unset) await this.client.execute('/interface/wifi/unset', { numbers: name, 'value-name': k });
     } else {
+      const params = legacyInterfaceChange(given, virtual);
       // Legacy wireless: security lives in a security profile (P2-12). A new
       // passphrase goes into this interface's own profile, which the interface
       // is then pointed at; a shared profile is never changed.
@@ -4217,11 +4234,15 @@ export class DeviceCollector {
     return name;
   }
 
-  async addWirelessInterface(params: Record<string, string>): Promise<void> {
+  async addWirelessInterface(given: Record<string, string>): Promise<void> {
     const pkg = await this.detectWifiPackage();
+    if (pkg === 'none') throw new Error('This device has no wireless package.');
+    // Every new SSID is a virtual one on a radio: RouterOS can't add a radio.
+    if (!given['master-interface']) throw new Error('Choose the radio the SSID goes on.');
     if (pkg === 'wifi') {
-      await this.client.execute('/interface/wifi/add', this.translateToWifiParams(params));
+      await this.client.execute('/interface/wifi/add', wifiInterfaceChange(given, true).set);
     } else {
+      const params = legacyInterfaceChange(given, true);
       // Legacy wireless (P2-12): the SSID is created already pointing at its
       // security profile, which is made first. If that fails, nothing goes on
       // the air. It used to be created open, with a warning afterwards.

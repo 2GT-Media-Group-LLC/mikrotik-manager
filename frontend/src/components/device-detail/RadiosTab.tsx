@@ -19,6 +19,7 @@ import RfHealth from '../wireless/RfHealth';
 import type { WirelessInterface, WirelessMetricPoint } from '../../types';
 import clsx from 'clsx';
 import { changedFields } from '../../utils/formDiff';
+import { bandChoices, configured, countryHint, installationChoices, TX_POWER_MODES, widthChoices, wifiPackageOf } from '../../utils/wifiOptions';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -48,13 +49,6 @@ function SignalBar({ dbm }: { dbm: number | undefined }) {
 
 // ─── Radio edit modal ─────────────────────────────────────────────────────────
 
-const BANDS_EDIT = [
-  { value: '2ghz-b/g/n',  label: '2.4 GHz (b/g/n)' },
-  { value: '2ghz-onlyn',  label: '2.4 GHz (n only)' },
-  { value: '5ghz-a/n/ac', label: '5 GHz (a/n/ac)' },
-  { value: '5ghz-onlyac', label: '5 GHz (ac only)' },
-];
-const WIDTHS = ['20mhz', '40mhz', '80mhz', '20/40mhz-XX', '20/40mhz-Ce', '20/40/80mhz'];
 
 function RadioEditModal({
   deviceId, iface, onClose,
@@ -64,18 +58,31 @@ function RadioEditModal({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  // What the radio is set to, not what it runs at now: the cached band,
+  // width and frequency are live (the width a radio picked, the channel it's
+  // on), and the country was a made-up default for wifi-package radios.
+  const cfg = iface.config_json ?? null;
+  const pkg = wifiPackageOf(cfg ?? { name: iface.name });
+  const conf = (k: Parameters<typeof configured>[2]) => configured(cfg, pkg, k);
   const loaded = {
     ssid:          iface.ssid || '',
-    band:          iface.band || '2ghz-b/g/n',
-    frequency:     String(iface.frequency || ''),
-    channel_width: iface.channel_width || '20mhz',
-    tx_power:      String(iface.tx_power || ''),
-    tx_power_mode: iface.tx_power_mode || 'default',
-    antenna_gain:  String(iface.antenna_gain ?? 0),
-    country:       iface.country || 'united states',
-    installation:  iface.installation || 'indoor',
+    band:          conf('band'),
+    frequency:     conf('frequency'),
+    channel_width: conf('width'),
+    tx_power:      conf('tx-power'),
+    tx_power_mode: (cfg?.['tx-power-mode'] as string | undefined) || 'default',
+    antenna_gain:  conf('antenna-gain'),
+    country:       conf('country'),
+    installation:  conf('installation') || 'indoor',
     disabled:      iface.disabled,
   };
+  const { data: radioHw = [] } = useQuery({
+    queryKey: ['wireless-radios', deviceId],
+    queryFn: () => wirelessApi.getRadios(deviceId).then((r) => r.data as Record<string, string>[]),
+    enabled: pkg === 'wifi',
+    staleTime: 300_000,
+  });
+  const hwBands = radioHw.find((r) => r['interface'] === iface.name)?.['bands'];
   const [form, setForm] = useState(loaded);
   const set = (k: keyof typeof form) => (v: string | boolean) =>
     setForm(f => ({ ...f, [k]: v }));
@@ -132,14 +139,17 @@ function RadioEditModal({
               <div>
                 <label className="label">Band</label>
                 <select className="input" value={form.band} onChange={e => set('band')(e.target.value)}>
-                  {BANDS_EDIT.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
+                  {bandChoices(pkg, loaded.band, hwBands).map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
                 </select>
               </div>
               <div>
                 <label className="label">Channel Width</label>
                 <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
-                  {WIDTHS.map(w => <option key={w} value={w}>{w}</option>)}
+                  {widthChoices(pkg, form.band || iface.band || '', loaded.channel_width, hwBands).map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
                 </select>
+                <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
+                  Shared by every SSID on this radio. Now running at {iface.channel_width || 'unknown'}.
+                </p>
               </div>
             </>
           )}
@@ -161,8 +171,11 @@ function RadioEditModal({
                 {!masterOf && (
                   <div>
                     <label className="label">Frequency (MHz)</label>
-                    <input className="input" type="number" value={form.frequency}
-                      onChange={e => set('frequency')(e.target.value)} placeholder="auto" />
+                    <input className="input" value={form.frequency}
+                      onChange={e => set('frequency')(e.target.value)} placeholder="Empty: the radio chooses" />
+                    <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
+                      Now on {iface.frequency ? `${iface.frequency} MHz` : 'unknown'}.{pkg === 'wifi' ? ' A list such as 5180,5200 lets it choose among those.' : ''}
+                    </p>
                   </div>
                 )}
                 <div>
@@ -170,31 +183,28 @@ function RadioEditModal({
                   <input className="input" type="number" value={form.tx_power}
                     onChange={e => set('tx_power')(e.target.value)} placeholder="default" />
                 </div>
-                <div>
-                  <label className="label">TX Power Mode</label>
-                  <select className="input" value={form.tx_power_mode} onChange={e => set('tx_power_mode')(e.target.value)}>
-                    <option value="default">Default</option>
-                    <option value="card-rates">Card Rates</option>
-                    <option value="all-rates-once">All Rates Once</option>
-                    <option value="manual-table">Manual Table</option>
-                  </select>
-                </div>
+                {pkg === 'wireless' && (
+                  <div>
+                    <label className="label">TX Power Mode</label>
+                    <select className="input" value={form.tx_power_mode} onChange={e => set('tx_power_mode')(e.target.value)}>
+                      {TX_POWER_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="label">Antenna Gain (dBi)</label>
                   <input className="input" type="number" value={form.antenna_gain}
-                    onChange={e => set('antenna_gain')(e.target.value)} />
+                    onChange={e => set('antenna_gain')(e.target.value)} placeholder={pkg === 'wifi' ? 'The radio’s own' : '0'} />
                 </div>
                 <div>
                   <label className="label">Country</label>
                   <input className="input" value={form.country}
-                    onChange={e => set('country')(e.target.value)} placeholder="united states" />
+                    onChange={e => set('country')(e.target.value)} placeholder={`Not set here, e.g. ${countryHint(pkg)}`} />
                 </div>
                 <div>
                   <label className="label">Installation</label>
                   <select className="input" value={form.installation} onChange={e => set('installation')(e.target.value)}>
-                    <option value="indoor">Indoor</option>
-                    <option value="outdoor">Outdoor</option>
-                    <option value="any">Any</option>
+                    {installationChoices(pkg).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </div>
               </div>

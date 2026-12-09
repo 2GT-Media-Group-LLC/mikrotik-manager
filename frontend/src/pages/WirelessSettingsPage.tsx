@@ -1,3 +1,4 @@
+import { authTypeChoices, bandChoices, countryHint, installationChoices, modeChoices, TX_POWER_MODES, widthChoices, wifiPackageOf, type WifiPkg } from '../utils/wifiOptions';
 import { useState, useEffect } from 'react';
 import ReviewChangesButton from '../components/common/ReviewChangesButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -34,23 +35,6 @@ function parseRadioLabel(radio: Record<string, string>): string {
   return `${iface} — ${freqLabel} ${standard}${hw}`;
 }
 
-/** Filter BANDS_WIFI to only show bands supported by the given radio. */
-function getFilteredBands(radioName: string, radioInfo: Record<string, string>[]) {
-  const radio = radioInfo.find(r => r['interface'] === radioName);
-  if (!radio) return BANDS_WIFI;
-  const bands = radio['bands'] || '';
-  const has2g = bands.includes('2ghz');
-  const has5g = bands.includes('5ghz');
-  const has6g = bands.includes('6ghz');
-  return BANDS_WIFI.filter(b => {
-    if (!b.value) return true; // always show Auto
-    if (b.value.startsWith('2ghz') && !has2g) return false;
-    if (b.value.startsWith('5ghz') && !has5g) return false;
-    if (b.value.startsWith('6ghz') && !has6g) return false;
-    return true;
-  });
-}
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface LiveIface {
@@ -78,69 +62,6 @@ interface LiveIface {
 }
 
 
-// RouterOS 7 wifi package band values (used when interface names are wifi1/wifi2)
-const BANDS_WIFI = [
-  { value: '',          label: 'Auto (device default)' },
-  { value: '2ghz-ax',  label: '2.4 GHz — 802.11ax (Wi-Fi 6)' },
-  { value: '2ghz-n',   label: '2.4 GHz — 802.11n' },
-  { value: '2ghz-g',   label: '2.4 GHz — 802.11g' },
-  { value: '2ghz-b',   label: '2.4 GHz — 802.11b' },
-  { value: '5ghz-ax',  label: '5 GHz — 802.11ax (Wi-Fi 6)' },
-  { value: '5ghz-ac',  label: '5 GHz — 802.11ac' },
-  { value: '5ghz-n',   label: '5 GHz — 802.11n' },
-  { value: '5ghz-a',   label: '5 GHz — 802.11a' },
-  { value: '6ghz-ax',  label: '6 GHz — 802.11ax (Wi-Fi 6E)' },
-];
-
-// Legacy wireless package band values (used when interface names are wlan1/wlan2)
-const BANDS_LEGACY = [
-  { value: '',              label: 'Auto (device default)' },
-  { value: '2ghz-b/g/n',   label: '2.4 GHz (b/g/n)' },
-  { value: '2ghz-b/g',     label: '2.4 GHz (b/g)' },
-  { value: '2ghz-onlyn',   label: '2.4 GHz (n only)' },
-  { value: '2ghz-onlyg',   label: '2.4 GHz (g only)' },
-  { value: '5ghz-a/n/ac',  label: '5 GHz (a/n/ac)' },
-  { value: '5ghz-a/n',     label: '5 GHz (a/n)' },
-  { value: '5ghz-onlyac',  label: '5 GHz (ac only)' },
-  { value: '5ghz-onlyn',   label: '5 GHz (n only)' },
-];
-
-const CHANNEL_WIDTHS = [
-  { value: '',               label: 'Auto (device default)' },
-  { value: '20mhz',          label: '20 MHz' },
-  { value: '40mhz',          label: '40 MHz' },
-  { value: '80mhz',          label: '80 MHz' },
-  { value: '160mhz',         label: '160 MHz' },
-  { value: '20/40mhz',       label: '20/40 MHz' },
-  { value: '20/40/80mhz',    label: '20/40/80 MHz' },
-  { value: '80+80mhz',       label: '80+80 MHz' },
-];
-
-// RouterOS 7 wifi package modes
-const MODES_WIFI = [
-  { value: 'ap',          label: 'AP (access point)' },
-  { value: 'station',     label: 'Station (client)' },
-  { value: 'mesh-point',  label: 'Mesh Point' },
-];
-
-// Legacy wireless package modes
-const MODES_LEGACY = [
-  { value: 'ap-bridge',            label: 'AP Bridge (multi-client AP)' },
-  { value: 'bridge',               label: 'Bridge (single-client AP)' },
-  { value: 'station',              label: 'Station (client)' },
-  { value: 'station-bridge',       label: 'Station Bridge' },
-  { value: 'station-pseudobridge', label: 'Station Pseudobridge' },
-  { value: 'wds-slave',            label: 'WDS Slave' },
-];
-
-const TX_POWER_MODES = [
-  { value: 'default',         label: 'Default (card max)' },
-  { value: 'card-rates',      label: 'Card Rates' },
-  { value: 'all-rates-once',  label: 'All Rates Once' },
-  { value: 'manual-table',    label: 'Manual Table' },
-];
-
-const AUTH_TYPES = ['wpa-psk', 'wpa2-psk', 'wpa3-psk', 'wpa-eap', 'wpa2-eap', 'wpa3-eap'];
 
 // WPA1 and WPA3 cannot coexist — MikroTik rejects the combination
 const WPA1 = new Set(['wpa-psk', 'wpa-eap']);
@@ -225,12 +146,12 @@ interface SsidForm {
   antenna_gain: string; country: string; installation: string;
 }
 
-function defaultSsidForm(isNewWifiPkg: boolean, firstRadio: string, firstRadioBand = ''): SsidForm {
+function defaultSsidForm(isNewWifiPkg: boolean, firstRadio: string): SsidForm {
   return {
-    ssid: '', mode: isNewWifiPkg ? 'ap' : 'ap-bridge', band: isNewWifiPkg ? firstRadioBand : '',
-    passphrase: '', authentication_types: isNewWifiPkg ? ['wpa2-psk'] : [],
+    ssid: '', mode: isNewWifiPkg ? 'ap' : 'ap-bridge', band: '',
+    passphrase: '', authentication_types: ['wpa2-psk'],
     bridge: '', vlan_id: '',
-    disabled: false, master_interface: isNewWifiPkg ? firstRadio : '',
+    disabled: false, master_interface: firstRadio,
     frequency: '', channel_width: '', tx_power: '', tx_power_mode: 'default',
     antenna_gain: '0', country: '', installation: 'indoor',
   };
@@ -305,37 +226,17 @@ function SsidModal({
     antenna_gain:        existing['antenna-gain'] || '0',
     country:             existing.country || '',
     installation:        existing.installation || 'indoor',
-  } : defaultSsidForm(isNewWifiPkg, availableRadios[0]?.name ?? '', availableRadios[0]?.band ?? ''));
+  } : defaultSsidForm(isNewWifiPkg, availableRadios[0]?.name ?? ''));
   const [form, setForm] = useState<SsidForm>(loadedForm);
 
   const set = (k: keyof SsidForm) => (v: string | boolean) => setForm(f => ({ ...f, [k]: v }));
 
-  const handleRadioChange = (radioName: string) => {
-    const filtered = getFilteredBands(radioName, radioInfo);
-    // Best supported band = first non-Auto entry; fall back to radio's current band
-    const bestBand = filtered.find(b => b.value !== '')?.value
-      ?? availableRadios.find(r => r.name === radioName)?.band
-      ?? '';
-    setForm(f => ({ ...f, master_interface: radioName, band: bestBand }));
-  };
-
-  // When radioInfo finishes loading, upgrade the initial radio's band to its best supported standard
-  useEffect(() => {
-    if (!isEdit && radioInfo.length > 0) {
-      setForm(f => {
-        if (!f.master_interface) return f;
-        const filtered = getFilteredBands(f.master_interface, radioInfo);
-        const bestBand = filtered.find(b => b.value !== '')?.value ?? f.band;
-        return bestBand !== f.band ? { ...f, band: bestBand } : f;
-      });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [radioInfo]);
-
-  const currentRadioName = isEdit
-    ? (existing?.['master-interface'] || existing?.name || '')
-    : form.master_interface;
-  const availableBands = isNewWifiPkg ? getFilteredBands(currentRadioName, radioInfo) : BANDS_LEGACY;
+  // A new SSID always goes on a radio, as a virtual one; its band, channel and
+  // power are the radio's. Only a radio itself takes those settings.
+  const handleRadioChange = (radioName: string) => setForm(f => ({ ...f, master_interface: radioName }));
+  const pkg: WifiPkg = isNewWifiPkg ? 'wifi' : 'wireless';
+  const isRadio = isEdit && !existing?.['master-interface'];
+  const radioBands = radioInfo.find(r => r['interface'] === existing?.name)?.['bands'];
 
   const toggleAuthType = (val: string) => {
     setForm(f => {
@@ -385,7 +286,9 @@ function SsidModal({
     const data: Record<string, unknown> = {
       ssid: f.ssid, mode: f.mode, disabled: f.disabled,
     };
-    if (f.band) data.band = f.band;
+    // Band, channel and power belong to the radio: sent only when editing a
+    // radio itself. For several APs, the band says which radios get the SSID.
+    if (f.band && (isRadio || isBulk)) data.band = f.band;
     if (f.passphrase.trim()) data.passphrase = f.passphrase;
     if (f.authentication_types.length > 0) data.authentication_types = f.authentication_types;
     // Bridge and radio are per-device — only apply in single-AP mode
@@ -394,13 +297,17 @@ function SsidModal({
       if (f.bridge && f.vlan_id) data.vlan_id = f.vlan_id;
       if (f.master_interface) data.master_interface = f.master_interface;
     }
-    if (f.frequency)     data.frequency     = f.frequency;
-    if (f.channel_width) data.channel_width = f.channel_width;
-    if (f.tx_power)      data.tx_power      = f.tx_power;
-    if (f.tx_power_mode) data.tx_power_mode = f.tx_power_mode;
-    if (f.antenna_gain)  data.antenna_gain  = f.antenna_gain;
-    if (f.country)       data.country       = f.country;
-    if (f.installation)  data.installation  = f.installation;
+    if (isRadio) {
+      data.frequency = f.frequency;
+      data.channel_width = f.channel_width;
+      if (pkg === 'wireless') {
+        data.tx_power = f.tx_power;
+        data.tx_power_mode = f.tx_power_mode;
+        data.antenna_gain = f.antenna_gain;
+        data.country = f.country;
+        data.installation = f.installation;
+      }
+    }
     return data;
     };
     let data = build(form);
@@ -409,8 +316,7 @@ function SsidModal({
       // radio's channel and rewrite settings nobody touched.
       const before = build(loadedForm);
       data = Object.fromEntries(Object.entries(data).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])));
-      // A frequency that was cleared means "automatic" again.
-      if (loadedForm.frequency && !form.frequency) data.frequency = 'auto';
+      // A cleared frequency or width is sent empty: "the radio chooses" again.
       if (!Object.keys(data).length) return null;
     }
     return { data };
@@ -495,8 +401,8 @@ function SsidModal({
           )}
 
           {/* Radio selection — single-AP create only */}
-          {!isBulk && isNewWifiPkg && !isEdit && (
-            <FormRow label="Radio" hint="Physical radio to attach this SSID to">
+          {!isBulk && !isEdit && (
+            <FormRow label="Radio" hint="The SSID runs on this radio, sharing its band and channel">
               <select className="input" value={form.master_interface} onChange={e => handleRadioChange(e.target.value)}>
                 {availableRadios.length > 0
                   ? availableRadios.map(r => <option key={r.name} value={r.name}>{radioLabel(r.name)}</option>)
@@ -508,7 +414,7 @@ function SsidModal({
           {/* Security — always shown; backend applies inline for new wifi pkg */}
           <FormRow label="Auth Types" hint="WPA1 and WPA3 cannot be combined">
             <div className="flex flex-wrap gap-3">
-              {AUTH_TYPES.map(t => {
+              {authTypeChoices(pkg, form.authentication_types).map(t => {
                 const conflict = isAuthConflict(form.authentication_types, t);
                 return (
                   <label key={t} className={clsx('flex items-center gap-1.5 select-none', conflict ? 'cursor-not-allowed opacity-40' : 'cursor-pointer')}>
@@ -531,20 +437,37 @@ function SsidModal({
               onChange={v => set('passphrase')(v)}
             />
           </FormRow>
-          <FormRow label="Band">
-            <select className="input" value={form.band} onChange={e => set('band')(e.target.value)}>
-              {availableBands.map(b => (
-                <option key={b.value} value={b.value}>{b.label}</option>
-              ))}
-            </select>
-          </FormRow>
-          <FormRow label="Mode">
-            <select className="input" value={form.mode} onChange={e => set('mode')(e.target.value)}>
-              {(isNewWifiPkg ? MODES_WIFI : MODES_LEGACY).map(m => (
-                <option key={m.value} value={m.value}>{m.label}</option>
-              ))}
-            </select>
-          </FormRow>
+          {isBulk && (
+            <FormRow label="Radios" hint="Which radios on each AP get the SSID">
+              <select className="input" value={form.band} onChange={e => set('band')(e.target.value)}>
+                <option value="">Every radio (2.4 and 5 GHz)</option>
+                <option value="2ghz">2.4 GHz radios</option>
+                <option value="5ghz">5 GHz radios</option>
+              </select>
+            </FormRow>
+          )}
+          {isRadio && (
+            <FormRow label="Band">
+              <select className="input" value={form.band} onChange={e => set('band')(e.target.value)}>
+                {bandChoices(pkg, loadedForm.band, radioBands).map(b => (
+                  <option key={b.value} value={b.value}>{b.label}</option>
+                ))}
+              </select>
+            </FormRow>
+          )}
+          {(isRadio || pkg === 'wireless') ? (
+            <FormRow label="Mode">
+              <select className="input" value={form.mode} onChange={e => set('mode')(e.target.value)}>
+                {modeChoices(pkg, loadedForm.mode).map(m => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
+            </FormRow>
+          ) : (
+            // The wifi package's virtual SSIDs are access points: RouterOS takes the
+            // mode from the radio, so one chosen here would be dropped.
+            <FormRow label="Mode"><p className="text-sm text-gray-600 dark:text-slate-300 pt-2">AP (access point)</p></FormRow>
+          )}
           <FormRow label="Disabled">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -557,58 +480,49 @@ function SsidModal({
             </label>
           </FormRow>
 
-          {/* Advanced */}
-          <AdvancedSection>
-            {form.master_interface ? (
-              // A virtual SSID runs on its radio's channel: RouterOS takes a
-              // frequency or width set on it and ignores it (wAP ax, 7.25).
-              <FormRow label="Channel">
-                <p className="text-xs text-gray-500 dark:text-slate-400 pt-2">
-                  Frequency and channel width come from the radio, <span className="font-mono">{form.master_interface}</span>, shared by
-                  every SSID on it. Set them on the radio (the device&rsquo;s Radios tab, or Site Wi-Fi&rsquo;s radio settings).
-                </p>
+          {/* The radio's own settings: only when editing a radio itself. A
+              virtual SSID runs on its radio's band and channel, and RouterOS
+              takes those settings on it and ignores them (wAP ax, 7.25). */}
+          {isRadio ? (
+            <AdvancedSection>
+              <FormRow label="Frequency" hint="MHz; empty: the radio chooses">
+                <input className="input" value={form.frequency} onChange={e => set('frequency')(e.target.value)} placeholder="The radio chooses" />
               </FormRow>
-            ) : (
-              <>
-                <FormRow label="Frequency" hint="MHz (auto if blank)">
-                  <input className="input" type="number" value={form.frequency} onChange={e => set('frequency')(e.target.value)} placeholder="auto" />
-                </FormRow>
-                <FormRow label="Channel Width">
-                  <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
-                    {CHANNEL_WIDTHS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
-                  </select>
-                </FormRow>
-              </>
-            )}
-            {!isNewWifiPkg && (
-              <>
-                <FormRow label="TX Power" hint="dBm (empty = default)">
-                  <input className="input" type="number" value={form.tx_power} onChange={e => set('tx_power')(e.target.value)} placeholder="default" />
-                </FormRow>
-                <FormRow label="TX Power Mode">
-                  <select className="input" value={form.tx_power_mode} onChange={e => set('tx_power_mode')(e.target.value)}>
-                    {TX_POWER_MODES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
-                </FormRow>
-                <FormRow label="Antenna Gain" hint="dBi">
-                  <input className="input" type="number" value={form.antenna_gain} onChange={e => set('antenna_gain')(e.target.value)} placeholder="0" />
-                </FormRow>
-                <FormRow label="Country">
-                  <input className="input" value={form.country} onChange={e => set('country')(e.target.value)} placeholder="united states" />
-                </FormRow>
-                <FormRow label="Installation">
-                  <select className="input" value={form.installation} onChange={e => set('installation')(e.target.value)}>
-                    <option value="indoor">Indoor</option>
-                    <option value="outdoor">Outdoor</option>
-                    <option value="any">Any</option>
-                  </select>
-                </FormRow>
-                <FormRow label="Master Interface" hint="For virtual APs sharing a radio">
-                  <input className="input" value={form.master_interface} onChange={e => set('master_interface')(e.target.value)} placeholder="wlan1" />
-                </FormRow>
-              </>
-            )}
-          </AdvancedSection>
+              <FormRow label="Channel Width" hint="Shared by every SSID on this radio">
+                <select className="input" value={form.channel_width} onChange={e => set('channel_width')(e.target.value)}>
+                  {widthChoices(pkg, form.band || existing?.band || '', loadedForm.channel_width, radioBands).map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
+                </select>
+              </FormRow>
+              {pkg === 'wireless' && (
+                <>
+                  <FormRow label="TX Power" hint="dBm (empty = default)">
+                    <input className="input" type="number" value={form.tx_power} onChange={e => set('tx_power')(e.target.value)} placeholder="default" />
+                  </FormRow>
+                  <FormRow label="TX Power Mode">
+                    <select className="input" value={form.tx_power_mode} onChange={e => set('tx_power_mode')(e.target.value)}>
+                      {TX_POWER_MODES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    </select>
+                  </FormRow>
+                  <FormRow label="Antenna Gain" hint="dBi">
+                    <input className="input" type="number" value={form.antenna_gain} onChange={e => set('antenna_gain')(e.target.value)} placeholder="0" />
+                  </FormRow>
+                  <FormRow label="Country">
+                    <input className="input" value={form.country} onChange={e => set('country')(e.target.value)} placeholder={countryHint(pkg)} />
+                  </FormRow>
+                  <FormRow label="Installation">
+                    <select className="input" value={form.installation} onChange={e => set('installation')(e.target.value)}>
+                      {installationChoices(pkg).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </FormRow>
+                </>
+              )}
+            </AdvancedSection>
+          ) : (
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Band, channel, width and power come from the radio{form.master_interface ? <> (<span className="font-mono">{form.master_interface}</span>)</> : ''} and
+              are shared by every SSID on it. Change them on the device&rsquo;s Radios tab, or for a whole site in Site Wi-Fi&rsquo;s radio settings.
+            </p>
+          )}
 
           {/* Deploy to APs — shown in create mode when multiple APs exist */}
           {!isEdit && allAps && allAps.length > 1 && (
@@ -939,11 +853,9 @@ export default function WirelessSettingsPage() {
     onError: guard.onError(() => deleteSsidMutation.mutate({ name, confirm: true }, { onError: failed }), failed),
   });
 
-  // Detect new RouterOS 7 wifi package by interface naming (wifi1/wifi2 vs wlan1/wlan2).
-  // When ifaces haven't loaded yet, default to true so the security fields are visible.
-  const isNewWifiPkg = ifaces.length > 0
-    ? ifaces.some(i => i.name?.startsWith('wifi') || i['default-name']?.startsWith('wifi'))
-    : true;
+  // The package, by the settings the rows carry (a renamed interface used to
+  // fool the name check). Until they load, wifi.
+  const isNewWifiPkg = ifaces.length > 0 ? ifaces.some(i => wifiPackageOf(i) === 'wifi') : true;
 
   const [ssidModal, setSsidModal] = useState<{ open: boolean; existing?: LiveIface }>({ open: false });
 
@@ -1162,7 +1074,10 @@ export default function WirelessSettingsPage() {
           apId={selectedApId}
           existing={ssidModal.existing}
           isNewWifiPkg={!!isNewWifiPkg}
-          availableRadios={ifaces.filter(i => !i['master-interface'] && i.name).map(i => ({ name: i.name, band: i.band || i['channel.band'] || '' }))}
+          // A radio a CAPsMAN controller provisions, or one in station mode (an
+          // uplink), can't carry an SSID of this AP's own.
+          availableRadios={ifaces.filter(i => !i['master-interface'] && i.name && i['managed_by_capsman'] !== 'true' && !/^station/.test(i.mode ?? ''))
+            .map(i => ({ name: i.name, band: i.band || i['channel.band'] || '' }))}
           allAps={aps}
           onClose={() => setSsidModal({ open: false })}
         />

@@ -55,6 +55,23 @@ async function getAP(id: number): Promise<DeviceRow | null> {
 
 // ─── Bulk SSID deployment ─────────────────────────────────────────────────────
 
+/** "2.4", "5" or "6" for a band value of either package ("5ghz-ax", "2ghz-b/g/n"); null for none. */
+function bandGhz(band: string): '2.4' | '5' | '6' | null {
+  return band.startsWith('2ghz') ? '2.4' : band.startsWith('5ghz') ? '5' : band.startsWith('6ghz') ? '6' : null;
+}
+
+/** The AP's own radios and their bands: the radio's hardware (wifi), or its band setting (legacy). */
+async function radioBands(c: DeviceCollector, pkg: string, local: Record<string, string>[]): Promise<{ name: string; ghz: '2.4' | '5' | '6' | null }[]> {
+  const ifaces = await c.getWirelessInterfaces();
+  const hw = pkg === 'wifi' ? await c.getWifiRadioInfo() : [];
+  // A radio in station mode is an uplink, not an access point.
+  const aps = local.filter((r) => !/^station/.test((pkg === 'wifi' ? r['configuration.mode'] : r['mode']) ?? ''));
+  return aps.map((r) => r['name']).map((name) => {
+    const bands = hw.find((r) => r['interface'] === name)?.['bands'] ?? ifaces.find((i) => i['name'] === name)?.['band'] ?? '';
+    return { name, ghz: bandGhz(bands) };
+  });
+}
+
 // POST /api/wireless/ssid/bulk — create the same SSID on multiple APs simultaneously
 router.post('/ssid/bulk', requireWrite, async (req, res) => {
   const { apIds: rawApIds, ...ssidBody } = req.body as { apIds: unknown } & Record<string, unknown>;
@@ -97,7 +114,15 @@ router.post('/ssid/bulk', requireWrite, async (req, res) => {
           );
         }
 
-        const autoName = await collector.getNextInterfaceName();
+        // A new SSID is a virtual one on a radio, so it goes on each of the
+        // AP's own radios in the band asked for (all of them for none). It
+        // used to be sent with no radio, which RouterOS can't add.
+        const want = bandGhz(String(ssidBody.band ?? ''));
+        const radios = await radioBands(collector, pkg, localRadios);
+        const targets = radios.filter((r) => !want || r.ghz === want).map((r) => r.name);
+        if (targets.length === 0) {
+          throw new Error(`${ap.name} has no ${want ? `${want} GHz ` : ''}radio of its own for this SSID.`);
+        }
 
         // Normalize mode to the correct value for this AP's package type
         let resolvedMode = String(ssidBody.mode || 'ap-bridge');
@@ -106,30 +131,31 @@ router.post('/ssid/bulk', requireWrite, async (req, res) => {
         } else if (pkg !== 'wifi' && resolvedMode === 'ap') {
           resolvedMode = 'ap-bridge';
         }
-
-        const params: Record<string, string> = {
-          name: autoName,
-          ssid: String(ssidBody.ssid),
-          mode: resolvedMode,
-          disabled: ssidBody.disabled ? 'yes' : 'no',
-        };
-        const fieldMap: Record<string, string> = {
-          band: 'band', frequency: 'frequency', channel_width: 'channel-width',
-          tx_power: 'tx-power', tx_power_mode: 'tx-power-mode',
-          antenna_gain: 'antenna-gain', country: 'country', installation: 'installation',
-          security_profile: 'security-profile', passphrase: 'passphrase',
-        };
-        for (const [key, rosKey] of Object.entries(fieldMap)) {
-          if (ssidBody[key]) params[rosKey] = String(ssidBody[key]);
+        // The radio's own settings (band, frequency, width, power, country)
+        // aren't sent: they belong to the radio and its other SSIDs.
+        const fieldMap: Record<string, string> = { security_profile: 'security-profile', passphrase: 'passphrase' };
+        const made: string[] = [];
+        for (const radio of targets) {
+          const params: Record<string, string> = {
+            name: await collector.getNextInterfaceName(),
+            'master-interface': radio,
+            ssid: String(ssidBody.ssid),
+            mode: resolvedMode,
+            disabled: ssidBody.disabled ? 'yes' : 'no',
+          };
+          for (const [key, rosKey] of Object.entries(fieldMap)) {
+            if (ssidBody[key]) params[rosKey] = String(ssidBody[key]);
+          }
+          if (ssidBody.authentication_types) {
+            params['authentication-types'] = Array.isArray(ssidBody.authentication_types)
+              ? (ssidBody.authentication_types as string[]).join(',')
+              : String(ssidBody.authentication_types);
+          }
+          await collector.addWirelessInterface(params);
+          made.push(`${params.name} on ${radio}`);
         }
-        if (ssidBody.authentication_types) {
-          params['authentication-types'] = Array.isArray(ssidBody.authentication_types)
-            ? (ssidBody.authentication_types as string[]).join(',')
-            : String(ssidBody.authentication_types);
-        }
-        await collector.addWirelessInterface(params);
         await collector.collectWirelessInterfaces();
-        return { id: ap.id, name: ap.name as string, ok: true };
+        return { id: ap.id, name: ap.name as string, ok: true, made };
       } catch (err) {
         return { id: ap.id, name: ap.name as string, ok: false, error: (err as Error).message };
       } finally {
