@@ -104,7 +104,7 @@ interface LaneState { name?: string; running?: boolean; disabled?: boolean; link
  *
  * A 40G or 100G module in a breakout-capable cage still shows in RouterOS as
  * four lanes, with only the first running and the rest unusable. That's one
- * port in use, so it's drawn as that one port. Otherwise every lane is drawn
+ * port in use, so it's drawn as that one port, and so is an empty cage. Otherwise every lane is drawn
  * with its own state: the faceplate used to paint all four green whenever one
  * lane ran, including a breakout cable with three of its ends unplugged
  * (discussion #85).
@@ -112,6 +112,10 @@ interface LaneState { name?: string; running?: boolean; disabled?: boolean; link
 export function cageTiles<T extends LaneState>(cage: { lanes: T[]; singlePort?: T }): T[] {
   if (cage.singlePort) return [cage.singlePort];
   const running = cage.lanes.filter((l) => l.running && !l.disabled);
+  // Nothing linked: an empty cage is one hole in the panel, so one port, the
+  // first lane, which a 40G or 100G module uses (#582). Lanes show once a
+  // breakout links.
+  if (running.length === 0 && cage.lanes.length > 0) return [cage.lanes[0]];
   if (running.length === 1 && (gbps(running[0].link_rate ?? running[0].speed) ?? 0) >= 40) return [running[0]];
   return cage.lanes;
 }

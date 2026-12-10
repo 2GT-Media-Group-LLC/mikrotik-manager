@@ -75,8 +75,17 @@ describe('QSFP cages', () => {
     expect(cageTiles({ lanes: [], singlePort: port })).toEqual([port]);
   });
   it('a breakout cage keeps its real lanes', () => {
-    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfp28-1-${n}` }));
+    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfp28-1-${n}`, running: n !== 3, link_rate: '25Gbps' }));
     expect(cageTiles({ lanes })).toEqual(lanes);
+  });
+  it('an empty cage is one port, its first lane (#582)', () => {
+    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfpplus1-${n}`, running: false }));
+    expect(cageTiles({ lanes }).map((l) => l.name)).toEqual(['qsfpplus1-1']);
+    expect(cageTiles({ lanes: [1, 2, 3, 4].map((n) => ({ name: `q-${n}` })) })).toHaveLength(1);
+  });
+  it('a breakout with only a later lane linked shows every lane', () => {
+    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfpplus2-${n}`, running: n === 2, link_rate: n === 2 ? '10Gbps' : null }));
+    expect(cageTiles({ lanes })).toHaveLength(4);
   });
   it('a 100G module in a breakout cage is one port, not four green ones (discussion #85)', () => {
     const lanes = [

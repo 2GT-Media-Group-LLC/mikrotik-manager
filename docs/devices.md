@@ -727,8 +727,10 @@ ordinary rules you can edit. Turning zones on again starts from the same matrix.
 
 The faceplate mirrors the physical front panel — copper staggered odd above even as the
 hardware is, SFP cages and QSFP breakout lanes grouped separately. Bridges and bonds aren't on
-the front panel, so they sit in a **Virtual** strip below it. A QSFP port that isn't broken out
-is drawn as one box.
+the front panel, so they sit in a **Virtual** strip below it. A QSFP cage is drawn as one port when
+it's empty or holds one 40G or 100G module; clicking it selects its first lane, which that
+module uses. Its lanes are drawn one by one, each with its own state, once a breakout cable
+links on any of them. Every lane is always listed in the port table below.
 
 Some models have their layout built in, so the faceplate matches the panel without any setting:
 CRS354-48P-4S+2Q+, CRS510-8XS-2XQ, CRS317-1G-16S+, CRS328-24P-4S+, CCR2216-1G-12XS-2XQ and
