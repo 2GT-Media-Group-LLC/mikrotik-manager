@@ -518,7 +518,7 @@ form offers **Make static**, or the limit stays behind when the client gets anot
 
 ## Device graphs
 
-The **CPU Load** and **Memory** cards on a device's **Overview** show current usage and five-minute peaks over the last hour. Gaps in the graphs indicate missing samples. The **Uptime** card shows the elapsed time since boot and the boot timestamp when known. The **Version** card lists RouterOS and RouterBOOT separately.
+The **CPU Load** and **Memory** cards on a device's **Overview** show current usage and five-minute peaks over the last hour. Hover over or tap a chart, or focus it and use the arrow keys, to see the reading and the time its five-minute window ended. Memory history includes the amount of RAM used. Gaps in the graphs indicate missing samples. The **Uptime** card shows the elapsed time since boot and the boot timestamp when known. The **Version** card lists RouterOS and RouterBOOT separately.
 
 The **Graphs** tab (#402) shows a device's history in sections, each with a one-line summary in its
 header. Click a header to fold a section, or use the chips at the top to hide ones you don't need;

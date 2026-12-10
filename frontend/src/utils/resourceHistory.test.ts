@@ -10,8 +10,13 @@ it('plots peaks in their five-minute windows and leaves missed polls blank', () 
   ], Date.parse('2026-12-01T10:58:00Z'));
 
   expect(cpu).toHaveLength(13);
-  expect(cpu.slice(-4)).toEqual([65, null, 0, 2]);
-  expect(memory.slice(-4)).toEqual([50, 75, null, 0]);
+  expect(cpu.slice(-4).map(({ percent }) => percent)).toEqual([65, null, 0, 2]);
+  expect(memory.slice(-4)).toEqual([
+    { time: Date.parse('2026-12-01T10:45:00Z'), percent: 50, memory: { used: 200, total: 400 } },
+    { time: Date.parse('2026-12-01T10:50:00Z'), percent: 75, memory: { used: 300, total: 400 } },
+    { time: Date.parse('2026-12-01T10:55:00Z'), percent: null },
+    { time: Date.parse('2026-12-01T11:00:00Z'), percent: 0, memory: { used: 0, total: 400 } },
+  ]);
 });
 
 it('ignores samples outside the hour and invalid loads', () => {
@@ -21,5 +26,5 @@ it('ignores samples outside the hour and invalid loads', () => {
     { time: '2026-12-01T11:00:00Z', cpu_load_peak: 101, memory_used_peak: 500, memory_total: 400 },
   ], Date.parse('2026-12-01T10:58:00Z'));
 
-  expect([...cpu, ...memory].every((point) => point === null)).toBe(true);
+  expect([...cpu, ...memory].every((point) => point.percent === null && point.memory === undefined)).toBe(true);
 });
