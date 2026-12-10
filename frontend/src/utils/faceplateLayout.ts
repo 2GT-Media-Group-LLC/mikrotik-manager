@@ -35,7 +35,7 @@ export const PORTS_TILE_PX = 54;
 /** Padding inside the rack unit, both sides. */
 export const RACK_PAD_PX = 52;
 
-/** A pair of faceplate rows: odd ports above, even ports below. */
+/** A pair of faceplate rows: one port of each pair above, the other below. */
 export interface StaggerBlock<T> {
   top: T[];
   bottom: T[];
@@ -63,7 +63,8 @@ export function chunkRows<T>(items: T[], maxCols: number): T[][] {
 }
 
 /**
- * Arrange ports as a real faceplate does: odd numbers on top, even below.
+ * Arrange ports as a real faceplate does, in pairs: 2 4 6 over 1 3 5 on a MikroTik
+ * switch (evenOnTop), or the other way round.
  *
  * Above `maxCols` the stagger repeats in banks rather than running on, which is
  * also how physical hardware is laid out — a 48-port switch is banks of

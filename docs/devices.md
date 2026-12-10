@@ -866,8 +866,8 @@ the numbers get small.
 
 Use **ports per row** in the faceplate header if the default does not suit your hardware;
 it's remembered for each device in your browser, and a device you haven't set yet uses the last
-choice you made. Next to it, **top row** says which ports are on top: `1 3 5` (most
-models) or `2 4 6`, for models whose front panel has the even ports on top (#277). It appears
+choice you made. Next to it, **top row** says which ports are on top: `2 4 6`, as on
+MikroTik's switches, with port 1 at the bottom left (#582), or `1 3 5` if you'd rather (#277). It appears
 when the Ethernet ports sit in two rows, and is remembered per model in your browser. A choice you make there overrides the model's built-in Ethernet layout.
 
 Selecting a port shows its throughput for the chosen range, in bytes per second (**B/s**) or bits

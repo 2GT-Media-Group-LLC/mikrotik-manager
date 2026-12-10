@@ -27,7 +27,11 @@ describe('resolveEvenOnTop', () => {
   const l = lookupModelLayout('CRS328-24P-4S+');
   it('uses the model default when nothing is stored', () => {
     expect(resolveEvenOnTop(null, l)).toBe(true);
-    expect(resolveEvenOnTop(null, undefined)).toBe(false);
+    expect(resolveEvenOnTop(null, { etherEvenOnTop: false })).toBe(false);
+  });
+  it('puts 2 4 6 on top for any other model, as MikroTik builds them (#582)', () => {
+    expect(resolveEvenOnTop(null, undefined)).toBe(true);
+    expect(resolveEvenOnTop(null, lookupModelLayout('CRS326-24G-2S+'))).toBe(true);
   });
   it('lets a stored user choice override the default', () => {
     expect(resolveEvenOnTop('0', l)).toBe(false);
