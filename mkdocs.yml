@@ -58,6 +58,7 @@ nav:
   - Home: README.md
   - Release notes: release-notes.md
   - Getting started:
+      - Finding pages: navigation.md
       - Configuration: configuration.md
   - Operating:
       - Devices: devices.md

@@ -1,9 +1,9 @@
 # Site Wi-Fi
 
-**Wireless → Site Wi-Fi** keeps one list of SSIDs per site and writes it onto every access point
-in that site. Each AP gets ordinary local SSIDs on its own radios, the same as if you had added
-them under **Radios & SSIDs**. So the Wi-Fi keeps working when MikroTik Manager is down, and there's
-no controller to set up or lose.
+**Connectivity → Wireless → Site Wi-Fi** keeps one list of SSIDs per site and writes
+it onto every access point in that site. Each AP gets ordinary local SSIDs on its
+own radios, as if you had added them under **Radios & SSIDs**. The Wi-Fi keeps
+working when MikroTik Manager is down, and there's no controller to set up or lose.
 
 It does the job CAPsMAN is usually picked for (the same SSIDs everywhere, changed in one place)
 without CAPsMAN's limits. CAPsMAN can't hand out a VLAN to an AP whose bridge filters VLANs, and

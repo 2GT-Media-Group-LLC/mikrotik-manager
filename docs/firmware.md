@@ -7,7 +7,8 @@ a stopping point before a bad build reaches everything.
 
 ## The Firmware page
 
-**Fleet Versions** lists each device's RouterOS, the latest on its channel, and RouterBOOT.
+Open **Operations → Firmware**. **Fleet Versions** lists each device's RouterOS,
+the latest on its channel, and RouterBOOT.
 Devices with nothing to install are hidden by default; **Show up-to-date (N)** brings them
 back, and the choice is remembered.
 

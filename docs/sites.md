@@ -9,16 +9,19 @@ By default sites only separate what you **see**: every account can see every sit
 separate who can see and change what, give accounts [per-site access](#per-site-access), so
 that a customer's staff reach only their own sites.
 
-## If you run one network, ignore this page
+## If you run one network
 
 On upgrade, a single site named **Default Site** is created and every existing device is
-assigned to it. Nothing moves, no figure changes, and the site selector does not appear.
-You will never meet the concept unless you create a second site.
+assigned to it. The site switcher shows its name. You can keep managing all your devices
+as one network.
 
 ## Creating and switching
 
-The selector sits under the logo in the top-left, below the brand block. It lists your
-sites and offers **New site**, **rename** (the pencil, on hover) and **All sites**.
+The [site switcher](navigation.md#switch-scope-or-manage-sites) sits below the logo.
+Choose a site or group to narrow the current page. When multiple sites are available,
+choose **All Sites** to see them together. Site-limited accounts see **All My Sites**.
+If you can manage sites, the switcher offers **New site** and a pencil beside each site
+for renaming it.
 
 Switching site reloads the data you are looking at. This is intentional and not a
 performance bug: every cached figure belonged to the site you just left, and showing it
@@ -31,7 +34,7 @@ several sites each (#306). Choose a group in the site switcher and every page na
 sites, as it would to one site. A site belongs to at most one group, and devices belong through
 their site, so moving a site into a group brings its devices with it.
 
-Make groups on the **Sites** page under **Groups**: name it and tick its sites. Ticking a site
+Make groups under **Inventory → Sites → Groups**. Name the group and tick its sites. Ticking a site
 that's in another group moves it. A site's group can also be set when editing the site. Deleting
 a group leaves its sites and devices where they are, without a group. Groups are managed by
 fleet-wide accounts, since putting a site in a group gives everyone with access to that group
@@ -58,13 +61,11 @@ site is selected, so the field is always set rather than left empty.
 
 ## The all-sites view
 
-**All sites** in the selector opens a table of every site with its address and device
-count, plus a world map with a pin per geocoded site. Selecting a row switches to that
-site.
+**Inventory → Sites** opens a table of every site with its address and device
+count, plus a world map with a pin per geocoded site. Selecting a row switches to that site.
 
-Choosing **All sites** also makes every other page fleet-wide, which is the honest reading
-of "all sites" — useful for a fleet-wide search, less so for a dashboard that averages
-several unrelated networks.
+Choose **All Sites** in the switcher to change the scope of the page you already have
+open. This is useful for a fleet-wide search or to compare activity across sites.
 
 A pin comes from the site's address, which is geocoded via Nominatim when you save it. When
 the address can't be found, or the pin lands in the wrong place, edit the site and set **Map
@@ -128,7 +129,7 @@ What a site-limited account gets:
   actions such as trusting a changed certificate. They can't manage users, SSO, alerting, API
   tokens, encryption or other fleet settings, and admin-only fleet-wide credential presets are
   as closed to them as to an operator. They do manage their own sites' credential presets
-  under **Operations → Credentials**.
+  under **Security & access → Credentials**.
 - **Bulk work within its sites.** Bulk commands (site admins only) and firmware rollouts are
   available only if every device in them is in the account's sites. "Apply to all" actions (SNMP, LLDP, Backup
   all) skip sites where it's only a viewer.

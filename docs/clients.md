@@ -1,6 +1,7 @@
 # Clients
 
-Every device seen on the network, where it is connected, and what it has been doing.
+Open **Inventory → Clients** to see clients on the network, where they are connected,
+and what they have been doing.
 
 ## Where the data comes from
 

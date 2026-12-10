@@ -1,6 +1,7 @@
 # Traffic analytics
 
-Per-client and per-protocol traffic, from a NetFlow collector built into the platform.
+Open **Monitor → Traffic** for per-client and per-protocol traffic from the built-in
+NetFlow collector.
 
 ## The collector
 
@@ -26,8 +27,8 @@ exporting through a firewall), flows arrive from the NAT gateway's address inste
 router's, and match no device. NetFlow has no authentication, so taking flows from addresses
 that aren't managed devices lets anything that can reach UDP 2055 send traffic figures.
 
-That is controlled by **Accept flows from unidentified exporters** on **Network Services →
-NetFlow** (fleet admins only):
+Fleet admins control this with **Accept flows from unidentified exporters** under
+**Connectivity → Network Services → NetFlow**.
 
 - **Off** (the default for new installs): such flows are refused, and the page lists the
   addresses being refused so missing traffic isn't a mystery.
@@ -48,7 +49,7 @@ NetFlow packet carries that time, and polling records it for each device. Its fl
 counted under its own name and site, as if they came from its address. Two routers that booted
 within 10 seconds of each other stay unidentified.
 
-**Network Services → NetFlow** configures the exporters and the collector.
+**Connectivity → Network Services → NetFlow** configures the exporters and the collector.
 
 ## What it shows
 
