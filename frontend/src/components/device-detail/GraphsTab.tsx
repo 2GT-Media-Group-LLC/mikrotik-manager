@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine } from 'recharts';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
 import { metricsApi, type GraphPoint } from '../../services/api';
@@ -47,7 +47,7 @@ interface LineSpec { key: string; name: string; color: string; band?: string; da
  * Every chart shares the same time axis (the range up to now), so they line
  * up, and the hover cursor follows the time, not the point's position.
  */
-interface TimeAxis { domain: [number, number]; ticks: number[]; tick: (ms: number) => string }
+interface TimeAxis { domain: [number, number]; ticks: number[]; tick: (ms: number) => string; markedAt: number | null }
 
 function SeriesChart({ data, lines, unit, height = 150, domain, time }: {
   data: Record<string, unknown>[]; lines: LineSpec[]; unit: (v: number) => string; height?: number; domain?: [number, number]; time: TimeAxis;
@@ -62,6 +62,9 @@ function SeriesChart({ data, lines, unit, height = 150, domain, time }: {
         <Tooltip {...chartTooltip} labelFormatter={(v) => time.tick(Number(v))}
           formatter={(v) => (Array.isArray(v) ? unit(Number(v[1])) : unit(Number(v)))} />
         <Legend wrapperStyle={{ fontSize: 11 }} />
+        {time.markedAt !== null && (
+          <ReferenceLine x={time.markedAt} stroke="var(--accent)" strokeDasharray="4 3" pointerEvents="none" />
+        )}
         {lines.map((l) => l.band
           ? <Area key={l.key} type="monotone" dataKey={l.band} stroke="none" fill={l.color} fillOpacity={0.18} name={`${l.name} peak`} isAnimationActive={false} legendType="none" />
           : null)}
@@ -108,9 +111,20 @@ export function graphFocus(v: string | null | undefined): SectionId | null {
   return SECTIONS.some((x) => x.id === v) ? v as SectionId : null;
 }
 
-export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus?: SectionId | null }) {
+export function graphTimestamp(value: string | null, now = Date.now()): number | null {
+  const stamp = Number(value);
+  return value && /^\d+$/.test(value) && Number.isSafeInteger(stamp) && stamp > 0 && stamp <= now ? stamp : null;
+}
+
+export default function GraphsTab({ deviceId, focus, at = null, onClearTime }: {
+  deviceId: number; focus?: SectionId | null; at?: number | null; onClearTime?: () => void;
+}) {
   const { formatTime, formatDateTime } = useDateTimeFormat();
-  const [range, setRange] = useRememberedRange<string>('device-graphs', '24h');
+  const [rememberedRange, rememberRange] = useRememberedRange('device-graphs', '24h', RANGES);
+  const [range, setRange] = useState(() => {
+    const elapsed = at === null ? Infinity : Date.now() - at;
+    return RANGES.find((candidate) => RANGE_MS[candidate] > elapsed) ?? rememberedRange;
+  });
   const [hidden, setHidden] = useState(() => loadSet(HIDDEN_KEY));
   const [collapsed, setCollapsed] = useState(() => loadSet(COLLAPSED_KEY));
   const [ifacePick, setIfacePick] = useState<string[]>([]);
@@ -134,7 +148,8 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
   const start = nowMs - (RANGE_MS[range] ?? RANGE_MS['24h']);
   // The same labels on every chart, across the whole range, wherever a series has data.
   const ticks = Array.from({ length: 7 }, (_, i) => Math.round(start + ((nowMs - start) * i) / 6));
-  const time: TimeAxis = { domain: [start, nowMs], ticks, tick: (ms) => label(new Date(ms).toISOString()) };
+  const markedAt = at !== null && at >= start && at <= nowMs ? at : null;
+  const time: TimeAxis = { domain: [start, nowMs], ticks, tick: (ms) => label(new Date(ms).toISOString()), markedAt };
 
   const resources = useGraphQuery(deviceId, range, 'resources', () => metricsApi.deviceResources(deviceId, range).then((r) => r.data as ResourcePoint[]));
   const cores = useGraphQuery(deviceId, range, 'cores', () => metricsApi.deviceSeries(deviceId, 'cpu_cores', range).then((r) => r.data));
@@ -240,7 +255,7 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex gap-1">
           {RANGES.map((r) => (
-            <button key={r} onClick={() => setRange(r)}
+            <button key={r} onClick={() => { setRange(r); rememberRange(r); }}
               className={clsx('px-2 py-1 text-xs rounded font-medium', range === r ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200')}>
               {r}
             </button>
@@ -256,6 +271,20 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
           ))}
         </div>
       </div>
+
+      {at !== null && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
+          <span>
+            Selected time <time className="font-medium num-tab" dateTime={new Date(at).toISOString()}>{formatDateTime(at)}</time>
+            {markedAt === null && ' · Outside this range'}
+          </span>
+          {onClearTime && (
+            <button type="button" className="rounded-sm underline hover:text-[var(--accent)]" onClick={onClearTime}>
+              Clear time
+            </button>
+          )}
+        </div>
+      )}
 
       {shown('cpu') && (
         <Section id="cpu" title="CPU" collapsed={collapsed.has('cpu')} onToggle={onCollapse} since={sinceOf(res.map((p) => p.ts))}
