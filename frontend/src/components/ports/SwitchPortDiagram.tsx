@@ -1396,9 +1396,9 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   }, [rackEl]);
 
   const columns = resolveColumns(density, rackWidth, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX);
-  // Odd ports on the top row, or even (2 4 6 8 over 1 3 5 7) for models wired
-  // that way (#277). Remembered per model in this browser: every unit of a
-  // model is the same.
+  // Even ports on the top row (2 4 6 8 over 1 3 5 7), as on MikroTik's
+  // switches (#582), or odd if chosen (#277). Remembered per model in this
+  // browser: every unit of a model is the same.
   const modelLayout = lookupModelLayout(deviceModel);
   const evenTopKey = `faceplate.evenTop.${(deviceModel || 'unknown').toLowerCase()}`;
   const [evenOnTop, setEvenOnTop] = useState<boolean>(() => {
@@ -1600,8 +1600,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   className="mono text-[11px] bg-transparent outline-none cursor-pointer"
                   style={{ color: 'var(--ink-2)' }}
                 >
-                  <option value="odd">top row 1 3 5</option>
                   <option value="even">top row 2 4 6</option>
+                  <option value="odd">top row 1 3 5</option>
                 </select>
               </label>}
             </div>

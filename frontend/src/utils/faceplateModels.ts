@@ -56,11 +56,14 @@ export function lookupModelLayout(model: string | null | undefined): ModelLayout
   return undefined;
 }
 
-/** Stored choice wins; otherwise the model default; otherwise odd on top. */
+/**
+ * Stored choice wins; otherwise the model's; otherwise even on top. MikroTik
+ * switches put 2 4 6 on the top row and port 1 bottom left (#582).
+ */
 export function resolveEvenOnTop(stored: string | null, layout: ModelLayout | undefined): boolean {
   if (stored === '1') return true;
   if (stored === '0') return false;
-  return !!layout?.etherEvenOnTop;
+  return layout?.etherEvenOnTop ?? true;
 }
 
 export type SfpArrangement<T> =
