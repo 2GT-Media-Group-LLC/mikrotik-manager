@@ -119,7 +119,7 @@ export async function loadCa(): Promise<CaRow | null> {
 
 export async function caMaterial(): Promise<{ row: CaRow; material: CaMaterial; info: CaInfo }> {
   const row = await loadCa();
-  if (!row) throw new PkiError('Set up a certificate authority first (Operations → Certificates).');
+  if (!row) throw new PkiError('Set up a certificate authority first (Security & access → Certificates).');
   return { row, material: { certPem: row.cert_pem, keyPem: decrypt(row.key_encrypted) }, info: caInfo(row.cert_pem) };
 }
 
