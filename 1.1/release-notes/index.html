@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1115" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.15
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1114" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2756,6 +2767,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1115" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.15
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1114" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4019,6 +4041,22 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1115">1.1.15<a class="headerlink" href="#1115" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Firmware: "Not known" instead of "Up to date"</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586">#586</a>). A device whose
+  own update check reported no newest version, such as an x86 router without internet access,
+  showed <strong>Up to date</strong>. <strong>Fleet Versions</strong> now says <strong>Not known</strong>, doesn't count it as up to date
+  or hide it, and the device's <strong>Firmware</strong> tab says why it may be out of date.</li>
+<li><strong>Cancelling a rollout stops a download in progress</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586">#586</a>). Cancel only
+  stopped before the next device, so a device still downloading finished the download and was
+  rebooted into it, while the page said cancelled; after leaving the page and coming back, Cancel
+  was offered again. The download is now stopped on the device, which isn't rebooted and stays on
+  its version, and the page says <strong>Cancelling</strong> until the rollout has stopped. A device already
+  rebooting into its new version still finishes first. See
+  <a href="../firmware/#scheduling-and-cancelling">Scheduling and cancelling</a>.</li>
+</ul>
 <h2 id="1114">1.1.14<a class="headerlink" href="#1114" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The radio and SSID editors offer only values RouterOS takes.</strong> The Radios tab and Wireless
