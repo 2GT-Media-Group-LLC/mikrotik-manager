@@ -2,7 +2,7 @@ import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
 import { portVlanSummary } from '../../utils/portVlanSummary';
 import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { Link } from 'react-router-dom';
@@ -19,7 +19,7 @@ import { classifyPort, portBasis, portSortKey } from '../../utils/portClass';
 import { parseVlanList, toggleVlan, formatVlanList } from '../../utils/vlanList';
 import { changeErrorText } from '../../utils/changeError';
 import {
-  staggerBlocks, chunkRows, resolveColumns, TILE_PX, PORTS_TILE_PX,
+  staggerBlocks, chunkRows, fitFaceplate, plateColumns, plateScale, MIN_PLATE_SCALE, TILE_PX, PORTS_TILE_PX,
   DENSITY_OPTIONS, parseDensity, densityLabel, type Density, type StaggerBlock,
 } from '../../utils/faceplateLayout';
 import { lookupModelLayout, resolveEvenOnTop, arrangeSfp, stackCages, cageTiles } from '../../utils/faceplateModels';
@@ -1845,11 +1845,45 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     return () => ro.disconnect();
   }, [rackEl]);
 
-  const columns = resolveColumns(density, rackWidth, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX);
+  const modelLayout = lookupModelLayout(deviceModel);
+  // A management port (ether49 on a CRS354) gets a group of its own, so the
+  // ethernet rows stay as on the unit (#582).
+  const mgmtNames = new Set(modelLayout?.mgmtEther ?? []);
+  const isMgmt = (p: SwitchPort) => mgmtNames.has(p.default_name || p.name);
+  const mgmtPorts = etherPorts.filter(isMgmt);
+  const rowEtherPorts = etherPorts.filter((p) => !isMgmt(p));
+  // The faceplate is drawn on one line, as on the unit, and scaled to the room
+  // there is, so the ports grow and shrink with the window (#582). Its width on
+  // one line is measured, not worked out, so every group counts. Only where it
+  // would come out too small to read does it wrap instead, in even banks.
+  const [plateEl, plateRef] = useState<HTMLDivElement | null>(null);
+  const [plateSize, setPlateSize] = useState({ w: 0, h: 0 });
+  // The width on one line, with what was on the faceplate when it was measured.
+  const [oneLineMeasure, setOneLineMeasure] = useState<{ sig: string; w: number } | null>(null);
+  useEffect(() => {
+    if (!plateEl || typeof ResizeObserver === 'undefined') return;
+    // offsetWidth is the size before the scale; a transform doesn't change it.
+    const ro = new ResizeObserver(() => {
+      setPlateSize({ w: plateEl.offsetWidth, h: plateEl.offsetHeight });
+      if (plateEl.style.flexWrap === 'nowrap') setOneLineMeasure({ sig: plateEl.dataset.sig ?? '', w: plateEl.offsetWidth });
+    });
+    ro.observe(plateEl);
+    return () => ro.disconnect();
+  }, [plateEl]);
+  // The room inside the faceplate, from the full-width wrapper: the faceplate
+  // itself is only as wide as what it holds.
+  const plateAvail = rackWidth;
+  const fitted = fitFaceplate(density, rackWidth, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX, rowEtherPorts.length);
+  const oneLineCols = plateColumns(density, rowEtherPorts.length);
+  // Measured again when what's on it changes.
+  const plateSig = `${oneLineCols}|${physicalPorts.length}|${portStyle}|${deviceModel ?? ''}`;
+  const oneLineWidth = oneLineMeasure?.sig === plateSig ? oneLineMeasure.w : null;
+  const oneLine = oneLineWidth == null || plateScale(plateAvail, oneLineWidth) !== null;
+  const columns = oneLine ? oneLineCols : fitted.columns;
+  const plateZoom = oneLine ? (plateScale(plateAvail, plateSize.w) ?? MIN_PLATE_SCALE) : fitted.zoom;
   // Odd ports on the top row, or even (2 4 6 8 over 1 3 5 7) for models wired
   // that way (#277). Remembered per model in this browser: every unit of a
   // model is the same.
-  const modelLayout = lookupModelLayout(deviceModel);
   const evenTopKey = `faceplate.evenTop.${(deviceModel || 'unknown').toLowerCase()}`;
   const [evenOnTop, setEvenOnTop] = useState<boolean>(() => {
     try { return resolveEvenOnTop(localStorage.getItem(evenTopKey), modelLayout); } catch { return resolveEvenOnTop(null, modelLayout); }
@@ -1858,18 +1892,37 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     setEvenOnTop(v);
     try { localStorage.setItem(evenTopKey, v ? '1' : '0'); } catch { /* private mode */ }
   };
-  const etherBanks = staggerBlocks(etherPorts, columns, evenOnTop);
+  const etherBanks = staggerBlocks(rowEtherPorts, columns, evenOnTop);
+  // A space between the panel's blocks of ports (four blocks of 12 on a
+  // CRS354), where the rows split evenly into them.
+  const blockCols = modelLayout?.etherBlock ? modelLayout.etherBlock / 2 : 0;
+  const blockGapBefore = (i: number) => blockCols > 0 && columns % blockCols === 0 && i > 0 && i % blockCols === 0;
   // Only offered when the ports actually sit in two rows: a control that moves
   // nothing reads as broken.
   const staggered = etherBanks.some((b) => b.bottom.length > 0);
-  const sfpArrangement = arrangeSfp(individualSfpPorts, modelLayout, columns);
+  // On one line each group keeps its own rows: the ethernet row length means
+  // nothing to the cages beside it (one ether port on a CRS518).
+  const sfpArrangement = arrangeSfp(individualSfpPorts, modelLayout, oneLine ? plateColumns(density, individualSfpPorts.length) : columns);
   const cageGroups: StaggerBlock<QsfpCage>[] | null = modelLayout?.qsfpStacked ? stackCages(qsfpCages) : null;
   const cageRows = cageGroups
     ? [qsfpCages]
-    : chunkRows(qsfpCages, Math.max(1, Math.floor(columns / 4)));
-  const bridgeRows = chunkRows(bridgePorts, columns);
-  const bondRows = chunkRows(bondPorts, columns);
+    : chunkRows(qsfpCages, oneLine ? Math.max(1, qsfpCages.length) : Math.max(1, Math.floor(columns / 4)));
+  const bridgeRows = chunkRows(bridgePorts, fitted.columns);
+  const bondRows = chunkRows(bondPorts, fitted.columns);
 
+
+  // Management port, apart from the ethernet rows, at the right-hand end as on
+  // a CRS354 (#582).
+  const mgmtGroup = mgmtPorts.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                <div className="mono" style={{ fontSize: 10, color: 'var(--ink-4)', letterSpacing: '.1em' }} title="Out-of-band management port">MGMT</div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  {mgmtPorts.map(port => (
+                    <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                  ))}
+                </div>
+              </div>
+            );
 
   if (isLoading) {
     return <div className="flex items-center justify-center h-48 text-gray-400">Loading ports...</div>;
@@ -2050,7 +2103,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {/* The effective count is shown so that "fit to width" is not
                       mysterious, and so a group that already fits on one row
                       reads as "nothing needed to change" rather than broken. */}
-                  <option value="auto">{densityLabel('auto', columns)}</option>
+                  <option value="auto">{oneLine ? `Fit to width (${Math.round(plateZoom * 100)}%)` : densityLabel('auto', columns)}</option>
                   {DENSITY_OPTIONS.map((d) => (
                     <option key={d} value={d}>{densityLabel(d, d)}</option>
                   ))}
@@ -2078,7 +2131,6 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
           <div style={{
             background: 'linear-gradient(180deg, var(--faceplate-from), var(--faceplate-to))',
             border: '1px solid var(--faceplate-border)', borderRadius: 8, padding: '22px 26px',
-            display: 'flex', gap: 30, alignItems: 'flex-start', flexWrap: 'wrap', rowGap: 22, justifyContent: 'center',
             boxShadow: 'inset 0 0 0 2px var(--faceplate-inset), inset 0 1px 0 rgba(255,255,255,0.02)',
             position: 'relative', flex: '1 1 auto', minWidth: 0,
           }}>
@@ -2087,22 +2139,39 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 {deviceModel}
               </div>
             )}
+            {/* Takes the height of the scaled faceplate, which a transform doesn't give back. */}
+            <div style={{
+              position: 'relative', margin: '0 auto', height: Math.ceil(plateSize.h * plateZoom),
+              width: oneLine ? Math.ceil(plateSize.w * plateZoom) : plateAvail,
+            }}>
+            <div ref={plateRef} data-sig={plateSig} style={{
+              position: 'absolute', top: 0, left: 0,
+              width: oneLine ? 'max-content' : (plateAvail > 0 ? plateAvail / plateZoom : '100%'),
+              transform: plateZoom < 1 ? `scale(${plateZoom})` : undefined, transformOrigin: 'top left',
+              display: 'flex', gap: 30, alignItems: 'flex-start', flexWrap: oneLine ? 'nowrap' : 'wrap', rowGap: 22, justifyContent: 'center',
+            }}>
             {/* ETH group — staggered banks, odd above even (or the reverse, #277), wrapping by density */}
-            {etherPorts.length > 0 && (
+            {rowEtherPorts.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                 <div className="mono" style={{ fontSize: 10, color: 'var(--ink-4)', letterSpacing: '.1em' }}>ETH</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {etherBanks.map((bank, bi) => (
                     <div key={bi} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <div style={{ display: 'flex', gap: 4 }}>
-                        {bank.top.map(port => (
-                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                        {bank.top.map((port, pi) => (
+                          <Fragment key={port.name}>
+                            {blockGapBefore(pi) && <span aria-hidden style={{ width: 10, flexShrink: 0 }} />}
+                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          </Fragment>
                         ))}
                       </div>
                       {bank.bottom.length > 0 && (
                         <div style={{ display: 'flex', gap: 4 }}>
-                          {bank.bottom.map(port => (
-                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          {bank.bottom.map((port, pi) => (
+                            <Fragment key={port.name}>
+                              {blockGapBefore(pi) && <span aria-hidden style={{ width: 10, flexShrink: 0 }} />}
+                              <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                            </Fragment>
                           ))}
                         </div>
                       )}
@@ -2187,6 +2256,9 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
             ))}
             </div>
             ))}
+            {mgmtGroup}
+            </div>
+            </div>
           </div>
           {/* Virtual interfaces (bridges, bonds) are not on the front panel, so
               they sit in their own box beside it rather than among the physical

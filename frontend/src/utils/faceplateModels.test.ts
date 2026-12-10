@@ -97,3 +97,11 @@ describe('QSFP cages', () => {
     expect(cageTiles({ lanes })).toHaveLength(2);
   });
 });
+
+describe('CRS354 management port (#582)', () => {
+  it('keeps ether49 out of the ethernet rows on both CRS354 models', () => {
+    expect(lookupModelLayout('CRS354-48G-4S+2Q+')?.mgmtEther).toEqual(['ether49']);
+    expect(lookupModelLayout('CRS354-48P-4S+2Q+')?.mgmtEther).toEqual(['ether49']);
+    expect(lookupModelLayout('CRS354-48G-4S+2Q+')?.etherEvenOnTop).toBe(true);
+  });
+});

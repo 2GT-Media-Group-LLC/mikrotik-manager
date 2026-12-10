@@ -854,6 +854,14 @@ bridge port (Bridge → Ports in WinBox), which is where many people put them (#
 port's comment here sets the interface comment. The column is hidden when no port has a
 comment.
 
+By default (**Fit to width**) the faceplate is laid out on one line like the front of the unit
+(#582): Ethernet in two rows when there are more than 12 ports (24 over 24 on a 48-port switch),
+then the SFP and QSFP cages, with a management port such as a CRS354's ether49 apart at the end
+under **MGMT**. The whole faceplate is scaled to fit the page, so the ports grow and shrink with
+the window; the header shows the size, such as **Fit to width (65%)**. It's never drawn larger
+than full size, and where it would come out smaller than half size, on a narrow screen, it wraps
+instead, splitting the Ethernet rows evenly (two banks of 12, then three of 8).
+
 Use **ports per row** in the faceplate header if the default does not suit your hardware;
 it's remembered for each device in your browser, and a device you haven't set yet uses the last
 choice you made. Next to it, **top row** says which ports are on top: `1 3 5` (most
