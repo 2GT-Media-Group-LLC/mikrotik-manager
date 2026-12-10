@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -2134,9 +2162,10 @@
 
 
 <h1 id="network-services">Network services<a class="headerlink" href="#network-services" title="Permanent link">&para;</a></h1>
-<p>DHCP, DNS, NTP, WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow and discovery, viewed across the fleet rather than
-one device at a time. <strong>Network Services → Overview</strong> is a table of which devices run what:
-search it, sort by any service, and click a row to open the device.</p>
+<p>Expand <strong>Connectivity → Network Services</strong> in the sidebar for DHCP, DNS, NTP,
+WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow, and discovery.
+<strong>Overview</strong> shows which devices run each service across the fleet. Search or sort
+the table, then select a row to open the device.</p>
 <p>The Overview and the NetFlow fleet view show what was last read from each device and when,
 refreshing anything older than ten minutes in the background; <strong>Refresh</strong> reads every device
 again. On a large fleet the page fills in over a few seconds rather than contacting every device
@@ -2626,7 +2655,7 @@ an action failed on every device.</p>
 <p>Configuration of the exporters on each device, and the collector built into the platform. See
 <a href="../traffic/">Traffic analytics</a> for what is done with the data.</p>
 <p>The <strong>Sessions</strong> switch on each device keeps one row per connection from its flows, on
-<strong>Security → <a href="../sessions/">Sessions</a></strong>. It is MikroTik Manager's own setting; nothing is written
+<strong>Security &amp; access → Security → <a href="../sessions/">Sessions</a></strong>. It is MikroTik Manager's own setting; nothing is written
 to the device.</p>
 <h2 id="discovery-and-snmp">Discovery and SNMP<a class="headerlink" href="#discovery-and-snmp" title="Permanent link">&para;</a></h2>
 <p>Neighbour discovery protocol settings (LLDP, CDP, MNDP) per device, and SNMP configuration.</p>

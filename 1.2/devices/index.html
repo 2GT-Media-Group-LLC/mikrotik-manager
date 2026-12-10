@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -2922,8 +2950,9 @@
 
 
 <h1 id="devices">Devices<a class="headerlink" href="#devices" title="Permanent link">&para;</a></h1>
-<p>The device list is the front door to everything else. This page covers getting devices in,
-what each tab of a device does, and the parts that write to hardware.</p>
+<p>Open <strong>Inventory → Devices</strong> to see your devices. If Devices expands into type shortcuts,
+choose <strong>All Devices</strong> for the full list in the current site or group. This guide covers
+getting devices in, the tabs on a device, and actions that write to hardware.</p>
 <h2 id="adding-devices">Adding devices<a class="headerlink" href="#adding-devices" title="Permanent link">&para;</a></h2>
 <p>Use <strong>Wireless Systems</strong> for outdoor PTP/PtMP bridges, antennas and CPE. It has a
 dedicated device filter and an <strong>Antenna Aligner</strong> tab for watching both ends of
@@ -3159,9 +3188,9 @@ Unknown columns are listed and ignored.</p>
 means re-entering every device password; see <a href="../configuration/">Configuration</a>.</p>
 </div>
 <h2 id="device-credentials">Device credentials<a class="headerlink" href="#device-credentials" title="Permanent link">&para;</a></h2>
-<p><strong>Operations → Credentials</strong> holds credential presets: a RouterOS username and password (and
-optionally SSH login) saved once and picked when adding devices. Passwords are encrypted and
-never sent back to the browser.</p>
+<p>Use <strong>Security &amp; access → Credentials</strong> to save a RouterOS username and password, with an
+optional SSH login, as a preset. Select the preset when you add a device. Passwords are
+encrypted and never sent back to the browser.</p>
 <p>A preset is either <strong>fleet-wide</strong> or belongs to <strong>one site</strong>:</p>
 <ul>
 <li>Fleet admins manage every preset. A site admin manages the presets of the sites they
@@ -3493,7 +3522,10 @@ forwards, or a switch chip offloads, never reaches its queues. Picking a switch 
 still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
 form offers <strong>Make static</strong>, or the limit stays behind when the client gets another address.</p>
 <h2 id="device-graphs">Device graphs<a class="headerlink" href="#device-graphs" title="Permanent link">&para;</a></h2>
-<p>The <strong>CPU Load</strong> and <strong>Memory</strong> cards on a device's <strong>Overview</strong> show current usage and five-minute peaks over the last hour. Gaps in the graphs indicate missing samples. The <strong>Uptime</strong> card shows the elapsed time since boot and the boot timestamp when known. The <strong>Version</strong> card lists RouterOS and RouterBOOT separately.</p>
+<p>The <strong>CPU Load</strong> and <strong>Memory</strong> cards on a device's <strong>Overview</strong> show current usage and five-minute peaks over the last hour. Hover over or tap a chart, or focus it and use the arrow keys, to see the reading and its timestamp. Memory history includes the amount of RAM used. Gaps in the graphs indicate missing samples. The <strong>Uptime</strong> card shows the elapsed time since boot and the boot timestamp when known. The <strong>Version</strong> card lists RouterOS and RouterBOOT separately.</p>
+<p>Select the <strong>CPU Load</strong> or <strong>Memory</strong> title to open its section in <strong>Graphs</strong>. Select a timestamped
+reading under either chart to mark that time across the graphs, so you can compare CPU, memory,
+traffic, and connections. <strong>Clear time</strong> removes the marker.</p>
 <p>The <strong>Graphs</strong> tab (#402) shows a device's history in sections, each with a one-line summary in its
 header. Click a header to fold a section, or use the chips at the top to hide ones you don't need;
 both are remembered in your browser. Sections only appear where the device has the data: a switch
@@ -3654,7 +3686,7 @@ button that opens Quick rules on Input basics.</p>
 <p>The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
 <code>login failure for user admin from 203.0.113.9 via ssh</code>, and MikroTik Manager collects those lines.
-<strong>Security → Ban after failed logins</strong> bans from them, the way fail2ban does (#405):</p>
+<strong>Security &amp; access → Security → Ban after failed logins</strong> bans from them, the way fail2ban does (#405):</p>
 <ul>
 <li><strong>Failed logins … within (minutes):</strong> that many failures from one address within that time
   (5 within 10 minutes unless changed) bans it. Failures are counted as they arrive, whatever
@@ -3966,7 +3998,7 @@ script remove themselves. The switch does all this by itself, so it happens even
 is down. The switch's own clock decides when, so the manager sets the entry by that clock: a
 switch whose clock is off still changes back at the right moment, and the editor says if its
 clock is more than two minutes off.</p>
-<p><strong>Timed Changes</strong>, under Operations, lists them all, and a device's <strong>Ports</strong> tab shows its own.
+<p><strong>Operations → Timed Changes</strong> lists them all. A device's <strong>Ports</strong> tab shows its own.
 You can change the time, cancel (the port keeps its current settings, and the entry is removed
 from the switch) or <strong>Change back now</strong>, which runs under Change Guard. Afterwards the manager
 reads the port and marks it:</p>

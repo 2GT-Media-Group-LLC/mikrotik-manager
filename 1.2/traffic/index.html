@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -1702,7 +1730,8 @@
 
 
 <h1 id="traffic-analytics">Traffic analytics<a class="headerlink" href="#traffic-analytics" title="Permanent link">&para;</a></h1>
-<p>Per-client and per-protocol traffic, from a NetFlow collector built into the platform.</p>
+<p>Open <strong>Monitor → Traffic</strong> for per-client and per-protocol traffic from the built-in
+NetFlow collector.</p>
 <h2 id="the-collector">The collector<a class="headerlink" href="#the-collector" title="Permanent link">&para;</a></h2>
 <p>The platform listens for <strong>NetFlow v9 and IPFIX on UDP 2055</strong>. There is no external collector
 to run. Point a device's exporter at the platform's address and flows start arriving.
@@ -1723,8 +1752,8 @@ however that address was written when the device was added.</p>
 exporting through a firewall), flows arrive from the NAT gateway's address instead of the
 router's, and match no device. NetFlow has no authentication, so taking flows from addresses
 that aren't managed devices lets anything that can reach UDP 2055 send traffic figures.</p>
-<p>That is controlled by <strong>Accept flows from unidentified exporters</strong> on <strong>Network Services →
-NetFlow</strong> (fleet admins only):</p>
+<p>Fleet admins control this with <strong>Accept flows from unidentified exporters</strong> under
+<strong>Connectivity → Network Services → NetFlow</strong>.</p>
 <ul>
 <li><strong>Off</strong> (the default for new installs): such flows are refused, and the page lists the
   addresses being refused so missing traffic isn't a mystery.</li>
@@ -1742,7 +1771,7 @@ the all-sites view only.</p>
 NetFlow packet carries that time, and polling records it for each device. Its flows are then
 counted under its own name and site, as if they came from its address. Two routers that booted
 within 10 seconds of each other stay unidentified.</p>
-<p><strong>Network Services → NetFlow</strong> configures the exporters and the collector.</p>
+<p><strong>Connectivity → Network Services → NetFlow</strong> configures the exporters and the collector.</p>
 <h2 id="what-it-shows">What it shows<a class="headerlink" href="#what-it-shows" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

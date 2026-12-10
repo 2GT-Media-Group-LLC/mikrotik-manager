@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -2034,7 +2062,7 @@
 
 
 <h1 id="topology">Topology<a class="headerlink" href="#topology" title="Permanent link">&para;</a></h1>
-<p>An automatically discovered map of how the fleet is connected.</p>
+<p>Open <strong>Monitor → Topology</strong> for an automatically discovered map of how the fleet is connected.</p>
 <h2 id="one-site-or-one-device-at-a-time">One site, or one device, at a time<a class="headerlink" href="#one-site-or-one-device-at-a-time" title="Permanent link">&para;</a></h2>
 <p>The site switcher narrows the map to one site. With <strong>All sites</strong> chosen on a fleet of more than
 40 devices spread over several sites, the page asks which site to map rather than draw everything
@@ -2050,9 +2078,10 @@ same map's, so a card moved here stays moved there.</p>
 where two protocols report the same neighbour, the lower-priority one is suppressed so a single
 link does not appear twice.</p>
 <p><strong>OSPF.</strong> Neighbour discovery doesn't cross a WireGuard, GRE or IPsec tunnel, but OSPF does, so
-each OSPF adjacency the slow poll reads (the same ones as <strong>Network Services → Routing</strong>) is a link
-too (#373). Two managed routers are joined by one link showing both interfaces, unless the map
-already joins them. A router the manager doesn't manage becomes a node named by its router ID,
+each OSPF adjacency the slow poll reads is a link too (#373). Those adjacencies also appear
+under <strong>Connectivity → Network Services → Routing</strong>. Two managed routers are joined by one
+link showing both interfaces, unless the map already joins them. A router the manager
+doesn't manage becomes a node named by its router ID,
 so one router reached over several tunnels is one node. A lost adjacency stays on the map,
 drawn red and dashed and labelled <em>down</em>; hover a link for "(OSPF)". An interface with more than
 one OSPF neighbour is a shared segment rather than a link and is left out, as is a neighbour

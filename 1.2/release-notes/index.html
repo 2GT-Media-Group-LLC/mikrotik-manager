@@ -14,7 +14,7 @@
         <link rel="prev" href="..">
       
       
-        <link rel="next" href="../configuration/">
+        <link rel="next" href="../navigation/">
       
       
         
@@ -347,6 +347,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#120-beta30" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.30
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#120-beta29" class="md-nav__link">
@@ -726,6 +737,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1921,6 +1960,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta30" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.30
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta29" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2262,6 +2312,24 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta30">1.2.0-beta.30<a class="headerlink" href="#120-beta30" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A new sidebar</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/588">#588</a>,
+  thanks hawkinslabdev). The same pages, grouped under <strong>Monitor</strong>, <strong>Inventory</strong>,
+  <strong>Connectivity</strong>, <strong>Security &amp; access</strong> and <strong>Operations</strong>. Credentials and Certificates are
+  now under Security &amp; access, and Sites under Inventory. <a href="../navigation/">Finding pages</a> maps
+  every page to its place.</li>
+<li><strong>Readings on the device Overview charts</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/587">#587</a>, thanks
+  hawkinslabdev). Hover over, tap or arrow through the CPU Load and Memory charts to see each
+  five-minute reading and its time. Click a reading to open <strong>Graphs</strong> with that time marked on
+  every chart, and click a card's title to open its graph.</li>
+<li><strong>Alert channels per site</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589">Discussion #589</a>).
+  A channel can be limited to chosen sites, so each branch's team gets only its own alerts, for
+  example in its own Telegram chat on the same bot. Alerts about the manager as a whole go to
+  channels set to every alert. See <a href="../alerting/#channels-per-site">Channels per site</a>.</li>
+</ul>
 <h2 id="120-beta29">1.2.0-beta.29<a class="headerlink" href="#120-beta29" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>2 4 6 on the faceplate's top row</strong>

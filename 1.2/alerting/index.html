@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -946,6 +974,17 @@
   
     <nav class="md-nav" aria-label="Delivery channels">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#channels-per-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Channels per site
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#email" class="md-nav__link">
@@ -1921,6 +1960,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#channels-per-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Channels per site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#email" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2225,7 +2275,7 @@ only the intervals in which they grew, for a week.</p>
   a <strong>!</strong>. It turns red when it reaches the <code>interface_errors</code> rate or the
   <code>interface_flapping</code> count; overflow alone stays yellow. Hovering gives the counts, and the
   port's info card shows the last hour broken down by kind, with the overflow rate apart.</li>
-<li><strong>On the dashboard</strong>, the Operations list names the affected ports per device.</li>
+<li><strong>Monitor → Dashboard → Operations</strong> lists the affected ports per device.</li>
 </ul>
 <p>The markers use the alert rules' thresholds even when the alerts themselves are off, so
 setting a threshold also sets where red begins.</p>
@@ -2317,8 +2367,8 @@ references them through a CRL. Alerting would mean a daily reminder of a decisio
 already made and cannot undo.</p>
 <p>Every collected certificate is listed on the <strong>device page</strong> under System &amp; Config, and
 across the fleet on the <strong>Security</strong> page — with its expiry date, days remaining, key type,
-and whether it is a certificate authority. Expiring and expired ones also appear on the
-<strong>Operations</strong> dashboard.</p>
+and whether it is a certificate authority. Expiring and expired ones also appear under
+<strong>Monitor → Dashboard → Operations</strong>.</p>
 <p>Where a device has expired certificates, a <strong>Hide expired</strong> toggle appears above the list,
 remembered separately for the device page and the fleet view. It exists for certificates that
 cannot be removed — RouterOS refuses to delete one while a CA still references it — which
@@ -2345,6 +2395,22 @@ server log line begins <code>[Certs]</code>.</p>
 a channel without retyping them. They are stored encrypted with the same key as device
 passwords (SMTP password, bot and app tokens, Slack and Discord webhook URLs), and decrypted
 only to send. Channels saved before 0.24.50 are encrypted at the next start.</p>
+<h3 id="channels-per-site">Channels per site<a class="headerlink" href="#channels-per-site" title="Permanent link">&para;</a></h3>
+<p>A channel gets every alert unless you limit it under <strong>Sites</strong> on the channel: choose <strong>Only
+these sites</strong> and tick them (Discussion #589). Each branch's team can then have its own
+channel, for example its own Telegram chat on the same bot, and hear only about its sites.
+A limited channel gets:</p>
+<ul>
+<li>alerts from devices in its sites</li>
+<li>a site going quiet and coming back, and unmanaged neighbours discovered there</li>
+<li>a changed host key on a jump host that belongs to one of its sites</li>
+</ul>
+<p>Alerts about the manager as a whole go only to channels set to <strong>Every alert</strong>: platform
+backups, scheduled commands, the CVE summary, and jump hosts shared by every site. Keep at
+least one such channel so they reach someone.</p>
+<p><strong>Sites</strong> shows only when there is more than one site. Deleting a site takes it off every
+channel. A channel that was limited to that site alone is turned off, so it doesn't start
+receiving every alert. Turn it back on after choosing its new sites.</p>
 <h3 id="email">Email<a class="headerlink" href="#email" title="Permanent link">&para;</a></h3>
 <p>Email checks the mail server's certificate, and when the channel signs in on port 587 it
 requires STARTTLS, so the SMTP login is never sent unencrypted. Scheduled reports use the

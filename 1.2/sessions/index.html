@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -1756,8 +1784,9 @@
 
 
 <h1 id="sessions">Sessions<a class="headerlink" href="#sessions" title="Permanent link">&para;</a></h1>
-<p><strong>Security → Sessions</strong> lists connections, one row each, built from NetFlow. It reads like the
-traffic log on a Palo Alto or Check Point firewall. Each row shows:</p>
+<p><strong>Security &amp; access → Security → Sessions</strong> lists connections from NetFlow, one row
+per connection. It reads like the traffic log on a Palo Alto or Check Point firewall.
+Each row shows:</p>
 <ul>
 <li>when the connection started and ended, and which router saw it</li>
 <li>the client and the server, with ports, the client's name when MikroTik Manager knows it, and
@@ -1771,8 +1800,8 @@ logging rule matched, often a drop. A session is a whole connection the router s
 first packet to the last, whether or not any rule logs it.</p>
 <h2 id="turning-it-on">Turning it on<a class="headerlink" href="#turning-it-on" title="Permanent link">&para;</a></h2>
 <p>Sessions build on <a href="../traffic/">Traffic analytics</a>, so the router has to export NetFlow to
-MikroTik Manager first. Then, on <strong>Network Services → NetFlow</strong>, turn on <strong>Sessions</strong> for each
-router you want recorded. Nothing changes on the router; MikroTik Manager just keeps more of
+MikroTik Manager first. Then open <strong>Connectivity → Network Services → NetFlow</strong> and
+turn on <strong>Sessions</strong> for each router you want recorded. MikroTik Manager keeps more of
 what the router already sends. Operators and admins can turn it on in their sites.</p>
 <p>A busy router can make many sessions a second, so it starts off. Sessions are kept for <strong>3
 days</strong> (<code>retention_sessions_days</code>, under <strong>Settings → General → Data Retention</strong>).</p>

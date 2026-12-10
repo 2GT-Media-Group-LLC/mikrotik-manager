@@ -368,6 +368,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../configuration/" class="md-nav__link">
         
   
@@ -1901,8 +1929,8 @@
 
 <h1 id="bulk-commands">Bulk commands<a class="headerlink" href="#bulk-commands" title="Permanent link">&para;</a></h1>
 <p><a href="../">← Documentation index</a></p>
-<p>Run RouterOS console commands across many devices, in waves, stopping at the first
-failure. Several commands on separate lines run in order.</p>
+<p>From <strong>Operations → Bulk Commands</strong>, run RouterOS console commands across many devices
+in waves. A failure stops the run. Commands on separate lines run in order.</p>
 <p>Commands run over <strong>SSH</strong>, because console syntax — <code>:put</code>, <code>:foreach</code>, <code>/interface print</code>
 — is not reachable through the binary API, which has its own command tree.</p>
 <p>Running and scheduling commands is for <strong>admins</strong> (fleet admins, or site admins on devices in
@@ -1915,7 +1943,7 @@ and NTP defaults, anything you would otherwise keep in a notes file. Creating, e
 deleting templates is for fleet admins, since a template can run after a firmware upgrade. Site
 admins can load and run them.</p>
 <ul>
-<li>The <strong>Templates</strong> page (under Operations) lists them all, with search, and lets you create,
+<li><strong>Operations → Templates</strong> lists them all, with search, and lets you create,
   edit, duplicate and delete them. <strong>Run</strong> opens a template in Bulk Commands.</li>
 <li>On Bulk Commands, <strong>Save as template</strong> saves what's in the command box, and <strong>Load a saved
   template</strong> puts one back. Edit it there if needed; <strong>Update</strong> saves the edited version.</li>
