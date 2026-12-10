@@ -21,15 +21,15 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
 }) {
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
   const { formatTime } = useDateTimeFormat();
-  const [activeTime, setActiveTime] = useState<number>();
+  const [activeWindowEnd, setActiveWindowEnd] = useState<number>();
   const points = history.map((point) => point.percent);
   const hasTrend = points.some((point, index) => point !== null && points[index - 1] != null);
   const peak = Math.max(0, ...points.map((point) => point ?? 0));
-  const activeIndex = history.findIndex((point) => point.time === activeTime);
+  const activeIndex = history.findIndex((point) => point.windowEnd === activeWindowEnd);
   const lastIndex = points.reduce<number>((last, point, index) => point === null ? last : index, -1);
   const selected = history[activeIndex];
   const sliderPoint = selected ?? history[lastIndex];
-  const select = (index: number) => setActiveTime(history[index]?.time);
+  const select = (index: number) => setActiveWindowEnd(history[index]?.windowEnd);
   const selectAtX = (clientX: number, input: HTMLInputElement) => {
     const { left, width } = input.getBoundingClientRect();
     const fraction = Math.max(0, Math.min(1, (clientX - left - 1) / Math.max(1, width - 2)));
@@ -67,7 +67,7 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
       </div>
       {hasTrend && sliderPoint ? (
         <div className="mt-1" onPointerLeave={(event) => {
-          if (event.pointerType === 'mouse') setActiveTime(undefined);
+          if (event.pointerType === 'mouse') setActiveWindowEnd(undefined);
         }}>
           <div ref={chartRef} className="relative rounded-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--accent)]">
             <ResourceTrend points={points} w={chartWidth || 120} h={52} warningAt={warningAt}
@@ -78,8 +78,8 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
               aria-label={`${label} history`}
               aria-valuetext={`Window ending ${formatTime(sliderPoint.time)}. ${sliderReading}`}
               onFocus={() => select(selected ? activeIndex : lastIndex)}
-              onBlur={() => setActiveTime(undefined)}
-              onKeyDown={(event) => { if (event.key === 'Escape') setActiveTime(undefined); }}
+              onBlur={() => setActiveWindowEnd(undefined)}
+              onKeyDown={(event) => { if (event.key === 'Escape') setActiveWindowEnd(undefined); }}
               onChange={(event) => select(event.currentTarget.valueAsNumber)}
               onPointerUp={(event) => selectAtX(event.clientX, event.currentTarget)}
               onPointerMove={(event) => {

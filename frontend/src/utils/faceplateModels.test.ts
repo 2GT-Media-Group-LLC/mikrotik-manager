@@ -27,7 +27,11 @@ describe('resolveEvenOnTop', () => {
   const l = lookupModelLayout('CRS328-24P-4S+');
   it('uses the model default when nothing is stored', () => {
     expect(resolveEvenOnTop(null, l)).toBe(true);
-    expect(resolveEvenOnTop(null, undefined)).toBe(false);
+    expect(resolveEvenOnTop(null, { etherEvenOnTop: false })).toBe(false);
+  });
+  it('puts 2 4 6 on top for any other model, as MikroTik builds them (#582)', () => {
+    expect(resolveEvenOnTop(null, undefined)).toBe(true);
+    expect(resolveEvenOnTop(null, lookupModelLayout('CRS326-24G-2S+'))).toBe(true);
   });
   it('lets a stored user choice override the default', () => {
     expect(resolveEvenOnTop('0', l)).toBe(false);
@@ -71,8 +75,17 @@ describe('QSFP cages', () => {
     expect(cageTiles({ lanes: [], singlePort: port })).toEqual([port]);
   });
   it('a breakout cage keeps its real lanes', () => {
-    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfp28-1-${n}` }));
+    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfp28-1-${n}`, running: n !== 3, link_rate: '25Gbps' }));
     expect(cageTiles({ lanes })).toEqual(lanes);
+  });
+  it('an empty cage is one port, its first lane (#582)', () => {
+    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfpplus1-${n}`, running: false }));
+    expect(cageTiles({ lanes }).map((l) => l.name)).toEqual(['qsfpplus1-1']);
+    expect(cageTiles({ lanes: [1, 2, 3, 4].map((n) => ({ name: `q-${n}` })) })).toHaveLength(1);
+  });
+  it('a breakout with only a later lane linked shows every lane', () => {
+    const lanes = [1, 2, 3, 4].map((n) => ({ name: `qsfpplus2-${n}`, running: n === 2, link_rate: n === 2 ? '10Gbps' : null }));
+    expect(cageTiles({ lanes })).toHaveLength(4);
   });
   it('a 100G module in a breakout cage is one port, not four green ones (discussion #85)', () => {
     const lanes = [
@@ -95,5 +108,13 @@ describe('QSFP cages', () => {
   it('an unknown rate keeps the lanes', () => {
     const lanes = [{ name: 'a', running: true }, { name: 'b', running: false }];
     expect(cageTiles({ lanes })).toHaveLength(2);
+  });
+});
+
+describe('CRS354 management port (#582)', () => {
+  it('keeps ether49 out of the ethernet rows on both CRS354 models', () => {
+    expect(lookupModelLayout('CRS354-48G-4S+2Q+')?.mgmtEther).toEqual(['ether49']);
+    expect(lookupModelLayout('CRS354-48P-4S+2Q+')?.mgmtEther).toEqual(['ether49']);
+    expect(lookupModelLayout('CRS354-48G-4S+2Q+')?.etherEvenOnTop).toBe(true);
   });
 });

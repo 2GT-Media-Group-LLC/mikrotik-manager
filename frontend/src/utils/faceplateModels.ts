@@ -25,10 +25,17 @@ export interface ModelLayout {
   sfp?: SfpLayout;
   /** QSFP cages stacked in pairs, 2 over 1. */
   qsfpStacked?: boolean;
+  /**
+   * Management ports, by factory name, shown in a group of their own rather
+   * than as the last port of the ethernet rows (ether49 on a CRS354, #582).
+   */
+  mgmtEther?: string[];
 }
 
 export const MODEL_LAYOUTS: Record<string, ModelLayout> = {
-  'CRS354-48P-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true },
+  'CRS354-48P-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true, mgmtEther: ['ether49'] },
+  // The same front panel without PoE; Ron's screenshot on #582.
+  'CRS354-48G-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true, mgmtEther: ['ether49'] },
   'CRS510-8XS-2XQ': { sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true },
   'CRS317-1G-16S+': { sfp: { rows: 1 } },
   // SFP28 in stacked pairs, evenly spaced; QSFP28 side by side. Checked
@@ -56,11 +63,14 @@ export function lookupModelLayout(model: string | null | undefined): ModelLayout
   return undefined;
 }
 
-/** Stored choice wins; otherwise the model default; otherwise odd on top. */
+/**
+ * Stored choice wins; otherwise the model's; otherwise even on top. MikroTik
+ * switches put 2 4 6 on the top row and port 1 bottom left (#582).
+ */
 export function resolveEvenOnTop(stored: string | null, layout: ModelLayout | undefined): boolean {
   if (stored === '1') return true;
   if (stored === '0') return false;
-  return !!layout?.etherEvenOnTop;
+  return layout?.etherEvenOnTop ?? true;
 }
 
 export type SfpArrangement<T> =
@@ -101,7 +111,7 @@ interface LaneState { name?: string; running?: boolean; disabled?: boolean; link
  *
  * A 40G or 100G module in a breakout-capable cage still shows in RouterOS as
  * four lanes, with only the first running and the rest unusable. That's one
- * port in use, so it's drawn as that one port. Otherwise every lane is drawn
+ * port in use, so it's drawn as that one port, and so is an empty cage. Otherwise every lane is drawn
  * with its own state: the faceplate used to paint all four green whenever one
  * lane ran, including a breakout cable with three of its ends unplugged
  * (discussion #85).
@@ -109,6 +119,10 @@ interface LaneState { name?: string; running?: boolean; disabled?: boolean; link
 export function cageTiles<T extends LaneState>(cage: { lanes: T[]; singlePort?: T }): T[] {
   if (cage.singlePort) return [cage.singlePort];
   const running = cage.lanes.filter((l) => l.running && !l.disabled);
+  // Nothing linked: an empty cage is one hole in the panel, so one port, the
+  // first lane, which a 40G or 100G module uses (#582). Lanes show once a
+  // breakout links.
+  if (running.length === 0 && cage.lanes.length > 0) return [cage.lanes[0]];
   if (running.length === 1 && (gbps(running[0].link_rate ?? running[0].speed) ?? 0) >= 40) return [running[0]];
   return cage.lanes;
 }

@@ -1853,6 +1853,8 @@ ALTER TABLE firmware_rollouts ADD COLUMN IF NOT EXISTS post_template_name VARCHA
 -- No foreign key: a removed account must read as removed, not as a rollout from
 -- before this column, which has none and runs as it always did.
 ALTER TABLE firmware_rollouts ADD COLUMN IF NOT EXISTS created_by_user_id INTEGER;
+-- When Cancel was pressed, so the page still says so after it's reloaded (#586).
+ALTER TABLE firmware_rollouts ADD COLUMN IF NOT EXISTS cancel_requested_at TIMESTAMPTZ;
 ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS post_status VARCHAR(12);
 ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS post_output TEXT;
 ALTER TABLE firmware_rollout_devices ADD COLUMN IF NOT EXISTS post_error TEXT;

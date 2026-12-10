@@ -360,7 +360,8 @@ device types — see [Bulk commands](commands.md) for selecting a fleet by tag.
 To tag many devices at once, tick them in the list (the box in the header selects every device
 the current filters show), then choose **Add tag…** or **Remove tag…** in the bar that appears.
 Tags can also be picked when adding a device, and set per row in a [CSV import](#importing-from-csv).
-Tags themselves are created under **Settings → Tags**.
+Fleet admins create tags under **Settings → Tags**. When no tags exist, **Create a tag**
+opens that tab from the device tag picker or the bulk tag bar.
 
 ## Status colours
 
@@ -518,7 +519,7 @@ form offers **Make static**, or the limit stays behind when the client gets anot
 
 ## Device graphs
 
-The **CPU Load** and **Memory** cards on a device's **Overview** show current usage and five-minute peaks over the last hour. Hover over or tap a chart, or focus it and use the arrow keys, to see the reading and the time its five-minute window ended. Memory history includes the amount of RAM used. Gaps in the graphs indicate missing samples. The **Uptime** card shows the elapsed time since boot and the boot timestamp when known. The **Version** card lists RouterOS and RouterBOOT separately.
+The **CPU Load** and **Memory** cards on a device's **Overview** show current usage and five-minute peaks over the last hour. Hover over or tap a chart, or focus it and use the arrow keys, to see the reading and its timestamp. Memory history includes the amount of RAM used. Gaps in the graphs indicate missing samples. The **Uptime** card shows the elapsed time since boot and the boot timestamp when known. The **Version** card lists RouterOS and RouterBOOT separately.
 
 The **Graphs** tab (#402) shows a device's history in sections, each with a one-line summary in its
 header. Click a header to fold a section, or use the chips at the top to hide ones you don't need;
@@ -833,8 +834,10 @@ ordinary rules you can edit. Turning zones on again starts from the same matrix.
 
 The faceplate mirrors the physical front panel — copper staggered odd above even as the
 hardware is, SFP cages and QSFP breakout lanes grouped separately. Bridges and bonds aren't on
-the front panel, so they sit in a **Virtual** strip below it. A QSFP port that isn't broken out
-is drawn as one box.
+the front panel, so they sit in a **Virtual** strip below it. A QSFP cage is drawn as one port when
+it's empty or holds one 40G or 100G module; clicking it selects its first lane, which that
+module uses. Its lanes are drawn one by one, each with its own state, once a breakout cable
+links on any of them. Every lane is always listed in the port table below.
 
 Some models have their layout built in, so the faceplate matches the panel without any setting:
 CRS354-48P-4S+2Q+, CRS510-8XS-2XQ, CRS317-1G-16S+, CRS328-24P-4S+, CCR2216-1G-12XS-2XQ and
@@ -853,10 +856,18 @@ bridge port (Bridge → Ports in WinBox), which is where many people put them (#
 port's comment here sets the interface comment. The column is hidden when no port has a
 comment.
 
+By default (**Fit to width**) the faceplate is laid out on one line like the front of the unit
+(#582): Ethernet in two rows when there are more than 12 ports (24 over 24 on a 48-port switch),
+then the SFP and QSFP cages, with a management port such as a CRS354's ether49 apart at the end
+under **MGMT**. The whole faceplate is scaled as one piece to fit the page, so the ports grow
+and shrink with the window instead of wrapping onto more lines; the header shows the size, such
+as **Fit to width (65%)**. It's never drawn larger than full size. Hover a port for its name when
+the numbers get small.
+
 Use **ports per row** in the faceplate header if the default does not suit your hardware;
 it's remembered for each device in your browser, and a device you haven't set yet uses the last
-choice you made. Next to it, **top row** says which ports are on top: `1 3 5` (most
-models) or `2 4 6`, for models whose front panel has the even ports on top (#277). It appears
+choice you made. Next to it, **top row** says which ports are on top: `2 4 6`, as on
+MikroTik's switches, with port 1 at the bottom left (#582), or `1 3 5` if you'd rather (#277). It appears
 when the Ethernet ports sit in two rows, and is remembered per model in your browser. A choice you make there overrides the model's built-in Ethernet layout.
 
 Selecting a port shows its throughput for the chosen range, in bytes per second (**B/s**) or bits
@@ -869,8 +880,9 @@ a small chart of them when there were any, or "0 errors · 0 drops in this range
 none (#402). They're kept apart from the throughput so a few
 aren't flattened by gigabit traffic. Drops are counted from 1.1.0-beta.26 on.
 
-The **Port Info** card beside the graphs shows the link (status, rate, duplex, auto-negotiation,
-flow control) and, for a port in a bridge, its **VLANs** (#582): access or trunk, the VLAN
+The **Port Info** card beside the graphs shows the port's name, its factory name if it was
+renamed, and its comment (or the bridge port's comment when the port has none), then the link
+(status, rate, duplex, auto-negotiation, flow control) and, for a port in a bridge, its **VLANs** (#582): access or trunk, the VLAN
 untagged traffic goes into (PVID, or the native VLAN on a trunk), and the VLANs it carries
 tagged, with their names. A long tagged list is shortened to ranges; hover it for the names. When
 the bridge has VLAN filtering off, it says so instead, as the port then passes every VLAN as it

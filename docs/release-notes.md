@@ -3,6 +3,48 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.29
+
+- **2 4 6 on the faceplate's top row**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)), with port 1 at the
+  bottom left as on MikroTik's switches. Only a few models were drawn that way; now every switch
+  is. **top row** in the faceplate header still changes it. Also in 1.1.16.
+
+## 1.2.0-beta.28
+
+- **The switch faceplate is drawn like the unit, scaled to fit**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). The ports are laid
+  out on one line as on the front panel (Ethernet in two rows, 24 over 24 on a 48-port switch,
+  then the SFP and QSFP cages) and the whole faceplate shrinks to fit the page instead of
+  wrapping. The header shows the size, such as **Fit to width (80%)**. The spacing between ports
+  is tighter too. See [Ports and the faceplate](devices.md#ports-and-the-faceplate).
+- **CRS354:** the CRS354-48G gets the same built-in layout as the 48P (2 4 6 on top, SFP+ in
+  pairs, QSFP+ stacked), and ether49, the management port, is shown on its own under **MGMT**.
+- **QSFP cages:** an empty cage is drawn as one port, named Q1, Q2 and so on, rather than four
+  lanes; the lanes show once a breakout cable links. The cages share one heading and line up with
+  the rows of ports beside them.
+- **Port Info shows the port's name and comment**, and its factory name if it was renamed.
+
+## 1.2.0-beta.27
+
+- **Device Overview cards** ([#585](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/585),
+  from hawkinslabdev). **CPU Load** and **Memory** show a graph of the last hour (five-minute
+  peaks) under the reading, **Uptime** is shorter and shows when the device last booted, and
+  **Version** lists RouterOS and RouterBOOT separately.
+- **Dashboard card titles open their pages**
+  ([#584](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/584), from hawkinslabdev).
+  **Top Talkers** opens Traffic, **Activity** opens Events with the same severities ticked, and
+  **Connected Clients**, **Devices**, **Mix**, **Locations**, **Capacity & Health**, **Security
+  Posture** and **Fleet** open theirs.
+- **Create a tag from the tag picker**
+  ([#583](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/583), from hawkinslabdev).
+  With no tags yet, the device tag picker and the bulk tag bar link to **Settings → Tags** for
+  fleet admins.
+- **Site Wi-Fi: Networks and Radio settings side by side** on a wide screen, instead of a short
+  list above a long card.
+- The fixes in 1.1.15: **Not known** on the Firmware page and cancelling a rollout stops a
+  download in progress ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)).
+
 ## 1.2.0-beta.26
 
 - **A port's VLANs in Port Info**
@@ -521,6 +563,47 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.16
+
+- **2 4 6 on the faceplate's top row**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). MikroTik switches
+  have the even ports on top and port 1 at the bottom left, but only two models were drawn that
+  way. Every switch now is; **top row** in the faceplate header still changes it.
+- **An empty QSFP cage is one port**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). An empty QSFP+
+  or QSFP28 cage was drawn as its four lanes. It's now one port, its first lane, as a 40G or
+  100G module uses; the lanes show once a breakout cable links on any of them.
+
+## 1.1.15
+
+- **Firmware: "Not known" instead of "Up to date"**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). A device whose
+  own update check reported no newest version, such as an x86 router without internet access,
+  showed **Up to date**. **Fleet Versions** now says **Not known**, doesn't count it as up to date
+  or hide it, and the device's **Firmware** tab says why it may be out of date.
+- **Cancelling a rollout stops a download in progress**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). Cancel only
+  stopped before the next device, so a device still downloading finished the download and was
+  rebooted into it, while the page said cancelled; after leaving the page and coming back, Cancel
+  was offered again. The download is now stopped on the device, which isn't rebooted and stays on
+  its version, and the page says **Cancelling** until the rollout has stopped. A device already
+  rebooting into its new version still finishes first. See
+  [Scheduling and cancelling](firmware.md#scheduling-and-cancelling).
+
+## 1.1.14
+
+- **The radio and SSID editors offer only values RouterOS takes.** The Radios tab and Wireless
+  Settings offered widths, bands and modes the wifi or legacy package doesn't have; 80 MHz on a
+  2.4 GHz radio was accepted and left it off the air ("no available channels"), with every
+  2.4 GHz SSID on it. Both editors now list, per package and per radio, only what that radio can
+  do, and show the configured value rather than the running one. The manager also refuses a width
+  or band the radio's own capability list doesn't have.
+- **No band, frequency or width on a virtual SSID.** RouterOS takes them there and ignores them
+  (the SSID runs at its radio's), so the editors leave them out and say to set them on the radio.
+- **Bulk deploy puts the SSID on each matching radio**, instead of sending none. A cleared
+  frequency or width is now unset on the wifi package, and the country is spelled the way each
+  package takes it. See [Radios and SSIDs](wireless.md#radios-and-ssids).
 
 ## 1.1.13
 

@@ -18,6 +18,10 @@ import type { StpBridge } from '../utils/stpUpstream';
 import { refuseSecrets } from '../utils/secretAccess';
 import { rolloutRefusal } from '../utils/rolloutAccess';
 
+/** What Cancel does to a running rollout (#586), shown until it has stopped. */
+const CANCEL_NOTE = 'Cancelling. No more devices will start, and a download in progress is stopped on the device. '
+  + 'A device already rebooting into its new version finishes first.';
+
 const router = Router();
 router.use(requireAuth);
 // Ids are plain numbers, read the same way by the site check and the handler (GHSA-j9x4-qwcj-p8v8).
@@ -446,8 +450,8 @@ router.get('/changelog/:version', async (req, res) => {
   }
 });
 
-// POST /api/firmware/rollouts/:id/cancel — stops before the next device (an
-// in-flight upgrade is never interrupted mid-write)
+// POST /api/firmware/rollouts/:id/cancel — stops before the next device, and
+// stops a download in progress (#586); a device already rebooting finishes
 router.post('/rollouts/:id/cancel', requireWrite, async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const rollout = await queryOne<{ status: string }>(`SELECT status FROM firmware_rollouts WHERE id=$1`, [id]);
@@ -457,8 +461,10 @@ router.post('/rollouts/:id/cancel', requireWrite, async (req, res) => {
     await query(`UPDATE firmware_rollout_devices SET status='skipped', error='Rollout cancelled' WHERE rollout_id=$1 AND status='pending'`, [id]);
     return res.json({ ok: true });
   }
+  if (rollout.status !== 'running') return res.status(409).json({ error: `The rollout has already ${rollout.status === 'cancelled' ? 'been cancelled' : 'finished'}.` });
+  await query(`UPDATE firmware_rollouts SET cancel_requested_at = COALESCE(cancel_requested_at, NOW()) WHERE id=$1`, [id]);
   firmwareOrchestrator.cancel(id);
-  res.json({ ok: true, note: 'Cancelling after the in-flight device finishes' });
+  res.json({ ok: true, note: CANCEL_NOTE });
 });
 
 export default router;

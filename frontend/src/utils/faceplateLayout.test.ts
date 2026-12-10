@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   chunkRows, staggerBlocks, columnsForWidth, resolveColumns,
-  DENSITY_OPTIONS, parseDensity,
+  DENSITY_OPTIONS, parseDensity, plateColumns, plateScale,
   TILE_PX, TILE_GAP_PX, PORTS_TILE_PX,
 } from './faceplateLayout';
 
@@ -25,9 +25,9 @@ describe('columnsForWidth', () => {
   });
 
   it('fits fewer drawn ports, which are wider (#412)', () => {
-    // 1200px less 52px padding is 18 tiles of 58px plus the 4px gap.
-    expect(columnsForWidth(1200, 4, 32, PORTS_TILE_PX)).toBe(18);
-    expect(resolveColumns('auto', 1200, PORTS_TILE_PX)).toBe(18);
+    // 1200px less 52px padding is 19 tiles of 54px plus the 4px gap.
+    expect(columnsForWidth(1200, 4, 32, PORTS_TILE_PX)).toBe(19);
+    expect(resolveColumns('auto', 1200, PORTS_TILE_PX)).toBe(19);
   });
 });
 
@@ -216,5 +216,25 @@ describe('real board widths', () => {
     const dense = boards['CRS354-48G + bonds'];
     expect(widestRow(dense, resolveColumns(8, 1200)))
       .toBeLessThan(widestRow(dense, resolveColumns(24, 1200)));
+  });
+});
+
+describe('faceplate on one line, as on the unit (#582)', () => {
+  it('puts ethernet in two rows above 12 ports, one row up to 12, or the number chosen', () => {
+    expect(plateColumns('auto', 48)).toBe(24);
+    expect(plateColumns('auto', 24)).toBe(12);
+    expect(plateColumns('auto', 8)).toBe(8);
+    expect(plateColumns('auto', 1)).toBe(1);
+    expect(plateColumns('auto', 0)).toBe(1);
+    expect(plateColumns(12, 48)).toBe(12);
+  });
+
+  it('scales the whole faceplate down to fit, however small, and never up', () => {
+    expect(plateScale(1000, 2000)).toBe(0.5);
+    expect(plateScale(400, 2000)).toBe(0.2);
+    expect(plateScale(3000, 2000)).toBe(1);
+    // Not measured yet: drawn at full size until it is.
+    expect(plateScale(0, 2000)).toBe(1);
+    expect(plateScale(1000, 0)).toBe(1);
   });
 });

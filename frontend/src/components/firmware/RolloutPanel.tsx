@@ -9,6 +9,10 @@ import { ITEM_STATUS, ROLLOUT_STATUS } from './rolloutStatus';
 
 // ─── Rollout progress panel ────────────────────────────────────────────────────
 
+/** Shown while a cancelled rollout winds down, the same words the server sends. */
+const CANCELLING = 'Cancelling. No more devices will start, and a download in progress is stopped on the device. '
+  + 'A device already rebooting into its new version finishes first.';
+
 export default function RolloutPanel({ rolloutId, canWrite }: { rolloutId: number; canWrite: boolean }) {
   const { formatDateTime } = useDateTimeFormat();
   const qc = useQueryClient();
@@ -42,6 +46,9 @@ export default function RolloutPanel({ rolloutId, canWrite }: { rolloutId: numbe
   if (!rollout) return null;
   const waves = [...new Set((rollout.devices ?? []).map(d => d.wave))].sort((a, b) => a - b);
   const active = rollout.status === 'running' || rollout.status === 'pending';
+  // From the server too, so the note is still there after leaving the page
+  // and coming back, where it used to offer Cancel again (#586).
+  const shownCancelNote = active ? cancelNote ?? (rollout.cancel_requested_at ? CANCELLING : null) : null;
 
   return (
     <div className="card overflow-hidden">
@@ -80,19 +87,19 @@ export default function RolloutPanel({ rolloutId, canWrite }: { rolloutId: numbe
             </span>
           )}
           {canWrite && active && (
-            <button onClick={() => cancelMutation.mutate()} disabled={cancelMutation.isPending || !!cancelNote}
+            <button onClick={() => cancelMutation.mutate()} disabled={cancelMutation.isPending || !!shownCancelNote}
               className="flex items-center gap-1 px-2 py-1 rounded-lg text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50">
               <Ban className="w-3 h-3" />
-              {cancelMutation.isPending ? 'Cancelling…' : cancelNote ? 'Cancelling' : 'Cancel'}
+              {cancelMutation.isPending ? 'Cancelling…' : shownCancelNote ? 'Cancelling' : 'Cancel'}
             </button>
           )}
         </span>
       </div>
 
-      {cancelNote && (
+      {shownCancelNote && (
         <div className="px-5 py-2 flex items-start gap-2 text-xs bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-b border-amber-200 dark:border-amber-900">
           <Ban className="w-3.5 h-3.5 mt-px flex-shrink-0" />
-          <span>{cancelNote}</span>
+          <span>{shownCancelNote}</span>
         </div>
       )}
 

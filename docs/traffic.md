@@ -63,6 +63,9 @@ within 10 seconds of each other stay unidentified.
 Top Talkers can be filtered by IP, name, MAC or vendor, and sorted. Selecting a client opens
 its detail page — see [Clients](clients.md).
 
+On the Dashboard, select the **Top Talkers** title or its chevron to open **Traffic**. Other linked card titles open the matching page, e.g. **Connected Clients** for **Clients**
+and **Activity** for **Events** with the same severity filters.
+
 **Unattributed (local)** is traffic whose local end is a private, CGNAT or link-local address
 that MikroTik Manager can't match to a client it knows in that site, such as a host it hasn't
 seen in DHCP or ARP. Downloads through NAT are recorded as they arrive on the WAN, addressed to

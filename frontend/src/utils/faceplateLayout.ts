@@ -30,12 +30,12 @@
 /** Rendered size of one PortTile, and the flex gap between tiles. */
 export const TILE_PX = 46;
 export const TILE_GAP_PX = 4;
-/** A drawn port's tile (#412): the 52px port plus 3px either side. */
-export const PORTS_TILE_PX = 58;
+/** A drawn port's tile (#412): the 52px port plus 1px either side. */
+export const PORTS_TILE_PX = 54;
 /** Padding inside the rack unit, both sides. */
 export const RACK_PAD_PX = 52;
 
-/** A pair of faceplate rows: odd ports above, even ports below. */
+/** A pair of faceplate rows: one port of each pair above, the other below. */
 export interface StaggerBlock<T> {
   top: T[];
   bottom: T[];
@@ -63,7 +63,8 @@ export function chunkRows<T>(items: T[], maxCols: number): T[][] {
 }
 
 /**
- * Arrange ports as a real faceplate does: odd numbers on top, even below.
+ * Arrange ports as a real faceplate does, in pairs: 2 4 6 over 1 3 5 on a MikroTik
+ * switch (evenOnTop), or the other way round.
  *
  * Above `maxCols` the stagger repeats in banks rather than running on, which is
  * also how physical hardware is laid out — a 48-port switch is banks of
@@ -130,4 +131,24 @@ export function densityLabel(d: Density, effective: number): string {
 export function resolveColumns(density: Density, measuredPx: number, tilePx = TILE_PX): number {
   if (density === 'auto') return columnsForWidth(measuredPx, 4, 32, tilePx);
   return Math.max(1, Math.floor(density));
+}
+
+/**
+ * Ethernet columns for the faceplate, laid out as on the unit (#582):
+ * two rows above 12 ports, as MikroTik builds them (24 over 24 on a 48-port
+ * switch, 12 over 12 on a 24-port one), one row up to 12, or the number chosen.
+ */
+export function plateColumns(density: Density, etherCount: number): number {
+  if (density !== 'auto') return Math.max(1, Math.floor(density));
+  return etherCount > 12 ? Math.ceil(etherCount / 2) : Math.max(1, etherCount);
+}
+
+/**
+ * The scale that fits a faceplate `natural` px wide into `avail` px: the whole
+ * faceplate shrinks as one piece rather than wrapping (#582). Never above 1, so
+ * a small switch on a big screen isn't blown up.
+ */
+export function plateScale(avail: number, natural: number): number {
+  if (!(avail > 0) || !(natural > 0)) return 1;
+  return Math.min(1, avail / natural);
 }

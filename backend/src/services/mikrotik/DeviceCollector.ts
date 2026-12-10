@@ -7057,6 +7057,15 @@ export class DeviceCollector {
     return { status: latestFromStream(rows), peakPercent: peakPercent(rows), rows: rows.length };
   }
 
+  /**
+   * Stop a RouterOS download in progress (#586). Nothing is installed until a
+   * reboot, so a download can be stopped safely; a download running on
+   * another connection ends when this is sent.
+   */
+  async cancelUpdateDownload(): Promise<void> {
+    await this.client.execute('/system/package/update/cancel');
+  }
+
   /** The device's current update status, parsed. */
   async getUpdateStatusParsed(): Promise<UpdateStatus> {
     const rows = await this.client.execute('/system/package/update/print');
