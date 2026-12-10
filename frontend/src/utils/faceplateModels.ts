@@ -30,14 +30,12 @@ export interface ModelLayout {
    * than as the last port of the ethernet rows (ether49 on a CRS354, #582).
    */
   mgmtEther?: string[];
-  /** Ethernet ports per block on the panel, two rows high: a CRS354 has four blocks of 12. */
-  etherBlock?: number;
 }
 
 export const MODEL_LAYOUTS: Record<string, ModelLayout> = {
-  'CRS354-48P-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true, mgmtEther: ['ether49'], etherBlock: 12 },
+  'CRS354-48P-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true, mgmtEther: ['ether49'] },
   // The same front panel without PoE; Ron's screenshot on #582.
-  'CRS354-48G-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true, mgmtEther: ['ether49'], etherBlock: 12 },
+  'CRS354-48G-4S+2Q+': { etherEvenOnTop: true, sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true, mgmtEther: ['ether49'] },
   'CRS510-8XS-2XQ': { sfp: { rows: 2, evenOnTop: true }, qsfpStacked: true },
   'CRS317-1G-16S+': { sfp: { rows: 1 } },
   // SFP28 in stacked pairs, evenly spaced; QSFP28 side by side. Checked

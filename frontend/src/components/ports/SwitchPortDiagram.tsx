@@ -2,7 +2,7 @@ import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
 import { portVlanSummary } from '../../utils/portVlanSummary';
 import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
-import { Fragment, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { Link } from 'react-router-dom';
@@ -1888,10 +1888,6 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     try { localStorage.setItem(evenTopKey, v ? '1' : '0'); } catch { /* private mode */ }
   };
   const etherBanks = staggerBlocks(rowEtherPorts, columns, evenOnTop);
-  // A space between the panel's blocks of ports (four blocks of 12 on a
-  // CRS354), where the rows split evenly into them.
-  const blockCols = modelLayout?.etherBlock ? modelLayout.etherBlock / 2 : 0;
-  const blockGapBefore = (i: number) => blockCols > 0 && columns % blockCols === 0 && i > 0 && i % blockCols === 0;
   // Only offered when the ports actually sit in two rows: a control that moves
   // nothing reads as broken.
   const staggered = etherBanks.some((b) => b.bottom.length > 0);
@@ -2155,20 +2151,14 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {etherBanks.map((bank, bi) => (
                     <div key={bi} style={{ display: 'flex', flexDirection: 'column', gap: tileGap }}>
                       <div style={{ display: 'flex', gap: tileGap }}>
-                        {bank.top.map((port, pi) => (
-                          <Fragment key={port.name}>
-                            {blockGapBefore(pi) && <span aria-hidden style={{ width: bankGap, flexShrink: 0 }} />}
-                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
-                          </Fragment>
+                        {bank.top.map(port => (
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                       {bank.bottom.length > 0 && (
                         <div style={{ display: 'flex', gap: tileGap }}>
-                          {bank.bottom.map((port, pi) => (
-                            <Fragment key={port.name}>
-                              {blockGapBefore(pi) && <span aria-hidden style={{ width: bankGap, flexShrink: 0 }} />}
-                              <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
-                            </Fragment>
+                          {bank.bottom.map(port => (
+                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                           ))}
                         </div>
                       )}
