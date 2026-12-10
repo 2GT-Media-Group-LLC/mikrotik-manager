@@ -105,13 +105,15 @@ function portErrorLine(e: PortErrorSummary): string {
 interface TileBond { name: string; color: string; member: boolean }
 
 function PortTile({
-  port, selected, hovered, bond, watts, errors, optic, wholeCage,
+  port, selected, hovered, bond, watts, errors, optic, wholeCage, label,
   onClick, onMouseEnter, onMouseLeave, onDoubleClick,
 }: {
   port: SwitchPort; selected: boolean; hovered: boolean; bond?: TileBond; watts?: number;
   errors?: PortErrorSummary; optic?: OpticStatus;
   /** A QSFP cage shown as one port: drawn as the whole cage, not a lane. */
   wholeCage?: boolean;
+  /** Shown under the port in place of its own label: "Q1" for a whole cage. */
+  label?: string;
   onClick: (e: React.MouseEvent) => void;
   onMouseEnter: () => void; onMouseLeave: () => void; onDoubleClick: () => void;
 }) {
@@ -150,7 +152,7 @@ function PortTile({
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
           color: selected || state === 'up' ? 'var(--ink)' : 'var(--ink-4)',
-        }}>{classifyPort(port).label}</span>
+        }}>{label ?? classifyPort(port).label}</span>
       </div>
     );
   }
@@ -182,7 +184,7 @@ function PortTile({
           color: selected ? '#ffffff' : errTone,
         }}>!</div>
       )}
-      <span>{classifyPort(port).label}</span>
+      <span>{label ?? classifyPort(port).label}</span>
       {watts && watts > 0 ? (
         <span style={{
           position: 'absolute', bottom: 2, left: 0, right: 0, textAlign: 'center',
@@ -1895,9 +1897,6 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   // nothing to the cages beside it (one ether port on a CRS518).
   const sfpArrangement = arrangeSfp(individualSfpPorts, modelLayout, plateColumns(density, individualSfpPorts.length));
   const cageGroups: StaggerBlock<QsfpCage>[] | null = modelLayout?.qsfpStacked ? stackCages(qsfpCages) : null;
-  const cageRows = cageGroups
-    ? [qsfpCages]
-    : [qsfpCages];
   // Bridges and bonds sit in their own box beside the faceplate and wrap to the page.
   const virtualColumns = resolveColumns('auto', rackWidth - 2 * platePadX, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX);
   const bridgeRows = chunkRows(bridgePorts, virtualColumns);
@@ -2211,38 +2210,45 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               </div>
             )}
 
-            {/* QSFP cages — grouped into rows so a chassis full of cages folds
-                rather than running off the side. Models with stacked cages put
-                the even cage above its odd neighbour. A single-mode cage is one
-                real port, so it draws one box; breakout cages draw their lanes. */}
-            {cageRows.map((cageRow, cri) => (
-            <div key={`cagerow-${cri}`} style={{ display: 'flex', gap: groupGap, alignItems: 'flex-start' }}>
-            {(cageGroups ?? cageRow.map(c => ({ top: [c], bottom: [] as QsfpCage[] }))).map((group, gi) => (
-              <div key={gi} style={{ display: 'flex', flexDirection: 'column', gap: bankGap }}>
-              {[...group.top, ...group.bottom].map(cage => {
-              const tiles = cageTiles(cage);
-              return (
-                <div key={cage.key}>
-                  <div className="mono" style={{ fontSize: 10, color: 'var(--ink-4)', letterSpacing: '.1em', marginBottom: 6 }}>{cage.label}</div>
-                  <div style={{
-                    display: 'flex', gap: tileGap,
-                    // Drawn ports: a broken-out cage's lanes sit in one cage outline (#412).
-                    ...(portStyle === 'ports' && tiles.length > 1
-                      ? { gap: 2, padding: '3px 3px 0', border: '1.5px solid var(--port-frame-off)', borderRadius: 8 } : {}),
-                  }}>
-                    {tiles.map((lane) => {
-                      return (
-                        <PortTile key={lane.name} port={lane} bond={tileBond(lane)} wholeCage={tiles.length === 1} selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
-                      );
-                    })}
-                  </div>
+            {/* QSFP cages under one heading, like the SFP group, and stacked
+                with the same spacing as the ethernet rows so each cage lines up
+                with a row of ports (#582). Models with stacked cages put the even
+                cage above its odd neighbour. An empty cage or a single 40G/100G
+                module is one port, named after its cage; a breakout draws its
+                lanes in one cage outline. */}
+            {qsfpCages.length > 0 && (
+              <div>
+                <div className="mono" style={{ fontSize: 10, color: 'var(--ink-4)', letterSpacing: '.1em', marginBottom: 6 }}>
+                  QSFP{qsfpCages.length > 1 ? ` · 1–${qsfpCages.length}` : ''}
                 </div>
-              );
-              })}
+                <div style={{ display: 'flex', gap: tileGap, alignItems: 'flex-start' }}>
+                  {(cageGroups ? cageGroups.map((g) => [...g.top, ...g.bottom]) : qsfpCages.map((c) => [c])).map((column, ci) => (
+                    <div key={ci} style={{ display: 'flex', flexDirection: 'column', gap: tileGap }}>
+                      {column.map((cage) => {
+                        const tiles = cageTiles(cage);
+                        if (tiles.length === 1) {
+                          const lane = tiles[0];
+                          return (
+                            <PortTile key={cage.key} port={lane} label={cage.label} bond={tileBond(lane)} wholeCage selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
+                          );
+                        }
+                        return (
+                          <div key={cage.key} title={`${cage.label}, broken out`} style={{
+                            display: 'flex', gap: tileGap, borderRadius: 8,
+                            // An outline, which takes no room, so the lanes stay in line with the rows beside them.
+                            ...(portStyle === 'ports' ? { outline: '1.5px solid var(--port-frame-off)', outlineOffset: 1 } : {}),
+                          }}>
+                            {tiles.map((lane) => (
+                              <PortTile key={lane.name} port={lane} bond={tileBond(lane)} selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-            </div>
-            ))}
+            )}
             {mgmtGroup}
             </div>
             </div>
