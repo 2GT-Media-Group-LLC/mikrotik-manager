@@ -19,7 +19,7 @@ import { classifyPort, portBasis, portSortKey } from '../../utils/portClass';
 import { parseVlanList, toggleVlan, formatVlanList } from '../../utils/vlanList';
 import { changeErrorText } from '../../utils/changeError';
 import {
-  staggerBlocks, chunkRows, fitFaceplate, plateColumns, plateScale, MIN_PLATE_SCALE, TILE_PX, PORTS_TILE_PX,
+  staggerBlocks, chunkRows, resolveColumns, plateColumns, plateScale, TILE_PX, PORTS_TILE_PX,
   DENSITY_OPTIONS, parseDensity, densityLabel, type Density, type StaggerBlock,
 } from '../../utils/faceplateLayout';
 import { lookupModelLayout, resolveEvenOnTop, arrangeSfp, stackCages, cageTiles } from '../../utils/faceplateModels';
@@ -1852,35 +1852,23 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const isMgmt = (p: SwitchPort) => mgmtNames.has(p.default_name || p.name);
   const mgmtPorts = etherPorts.filter(isMgmt);
   const rowEtherPorts = etherPorts.filter((p) => !isMgmt(p));
-  // The faceplate is drawn on one line, as on the unit, and scaled to the room
-  // there is, so the ports grow and shrink with the window (#582). Its width on
-  // one line is measured, not worked out, so every group counts. Only where it
-  // would come out too small to read does it wrap instead, in even banks.
+  // The faceplate is drawn as one piece, laid out like the unit, and scaled to
+  // the room there is, so the ports grow and shrink with the window rather
+  // than wrapping (#582). Its natural width is measured, not worked out, so
+  // every group counts.
   const [plateEl, plateRef] = useState<HTMLDivElement | null>(null);
   const [plateSize, setPlateSize] = useState({ w: 0, h: 0 });
-  // The width on one line, with what was on the faceplate when it was measured.
-  const [oneLineMeasure, setOneLineMeasure] = useState<{ sig: string; w: number } | null>(null);
   useEffect(() => {
     if (!plateEl || typeof ResizeObserver === 'undefined') return;
     // offsetWidth is the size before the scale; a transform doesn't change it.
-    const ro = new ResizeObserver(() => {
-      setPlateSize({ w: plateEl.offsetWidth, h: plateEl.offsetHeight });
-      if (plateEl.style.flexWrap === 'nowrap') setOneLineMeasure({ sig: plateEl.dataset.sig ?? '', w: plateEl.offsetWidth });
-    });
+    const ro = new ResizeObserver(() => setPlateSize({ w: plateEl.offsetWidth, h: plateEl.offsetHeight }));
     ro.observe(plateEl);
     return () => ro.disconnect();
   }, [plateEl]);
   // The room inside the faceplate, from the full-width wrapper: the faceplate
   // itself is only as wide as what it holds.
-  const plateAvail = rackWidth;
-  const fitted = fitFaceplate(density, rackWidth, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX, rowEtherPorts.length);
-  const oneLineCols = plateColumns(density, rowEtherPorts.length);
-  // Measured again when what's on it changes.
-  const plateSig = `${oneLineCols}|${physicalPorts.length}|${portStyle}|${deviceModel ?? ''}`;
-  const oneLineWidth = oneLineMeasure?.sig === plateSig ? oneLineMeasure.w : null;
-  const oneLine = oneLineWidth == null || plateScale(plateAvail, oneLineWidth) !== null;
-  const columns = oneLine ? oneLineCols : fitted.columns;
-  const plateZoom = oneLine ? (plateScale(plateAvail, plateSize.w) ?? MIN_PLATE_SCALE) : fitted.zoom;
+  const plateZoom = plateScale(rackWidth, plateSize.w);
+  const columns = plateColumns(density, rowEtherPorts.length);
   // Odd ports on the top row, or even (2 4 6 8 over 1 3 5 7) for models wired
   // that way (#277). Remembered per model in this browser: every unit of a
   // model is the same.
@@ -1902,13 +1890,15 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const staggered = etherBanks.some((b) => b.bottom.length > 0);
   // On one line each group keeps its own rows: the ethernet row length means
   // nothing to the cages beside it (one ether port on a CRS518).
-  const sfpArrangement = arrangeSfp(individualSfpPorts, modelLayout, oneLine ? plateColumns(density, individualSfpPorts.length) : columns);
+  const sfpArrangement = arrangeSfp(individualSfpPorts, modelLayout, plateColumns(density, individualSfpPorts.length));
   const cageGroups: StaggerBlock<QsfpCage>[] | null = modelLayout?.qsfpStacked ? stackCages(qsfpCages) : null;
   const cageRows = cageGroups
     ? [qsfpCages]
-    : chunkRows(qsfpCages, oneLine ? Math.max(1, qsfpCages.length) : Math.max(1, Math.floor(columns / 4)));
-  const bridgeRows = chunkRows(bridgePorts, fitted.columns);
-  const bondRows = chunkRows(bondPorts, fitted.columns);
+    : [qsfpCages];
+  // Bridges and bonds sit in their own box beside the faceplate and wrap to the page.
+  const virtualColumns = resolveColumns('auto', rackWidth, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX);
+  const bridgeRows = chunkRows(bridgePorts, virtualColumns);
+  const bondRows = chunkRows(bondPorts, virtualColumns);
 
 
   // Management port, apart from the ethernet rows, at the right-hand end as on
@@ -2103,7 +2093,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {/* The effective count is shown so that "fit to width" is not
                       mysterious, and so a group that already fits on one row
                       reads as "nothing needed to change" rather than broken. */}
-                  <option value="auto">{oneLine ? `Fit to width (${Math.round(plateZoom * 100)}%)` : densityLabel('auto', columns)}</option>
+                  <option value="auto">{`Fit to width (${Math.round(plateZoom * 100)}%)`}</option>
                   {DENSITY_OPTIONS.map((d) => (
                     <option key={d} value={d}>{densityLabel(d, d)}</option>
                   ))}
@@ -2142,13 +2132,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
             {/* Takes the height of the scaled faceplate, which a transform doesn't give back. */}
             <div style={{
               position: 'relative', margin: '0 auto', height: Math.ceil(plateSize.h * plateZoom),
-              width: oneLine ? Math.ceil(plateSize.w * plateZoom) : plateAvail,
+              width: Math.ceil(plateSize.w * plateZoom),
             }}>
-            <div ref={plateRef} data-sig={plateSig} style={{
+            <div ref={plateRef} data-plate style={{
               position: 'absolute', top: 0, left: 0,
-              width: oneLine ? 'max-content' : (plateAvail > 0 ? plateAvail / plateZoom : '100%'),
+              width: 'max-content',
               transform: plateZoom < 1 ? `scale(${plateZoom})` : undefined, transformOrigin: 'top left',
-              display: 'flex', gap: 30, alignItems: 'flex-start', flexWrap: oneLine ? 'nowrap' : 'wrap', rowGap: 22, justifyContent: 'center',
+              display: 'flex', gap: 30, alignItems: 'flex-start',
             }}>
             {/* ETH group — staggered banks, odd above even (or the reverse, #277), wrapping by density */}
             {rowEtherPorts.length > 0 && (

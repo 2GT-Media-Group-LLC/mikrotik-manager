@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   chunkRows, staggerBlocks, columnsForWidth, resolveColumns,
-  DENSITY_OPTIONS, parseDensity, fitFaceplate, MIN_FIT_ZOOM, plateColumns, plateScale, MIN_PLATE_SCALE,
-  TILE_PX, TILE_GAP_PX, PORTS_TILE_PX, RACK_PAD_PX,
+  DENSITY_OPTIONS, parseDensity, plateColumns, plateScale,
+  TILE_PX, TILE_GAP_PX, PORTS_TILE_PX,
 } from './faceplateLayout';
 
 describe('columnsForWidth', () => {
@@ -219,49 +219,6 @@ describe('real board widths', () => {
   });
 });
 
-describe('fitFaceplate (#582)', () => {
-  // Ron's laptop: room for 23 drawn ports, not 24.
-  const laptop = RACK_PAD_PX + 23.5 * (PORTS_TILE_PX + TILE_GAP_PX);
-
-  it("keeps a 48-port switch's two rows of 24, a little smaller, where it used to wrap at 23", () => {
-    expect(resolveColumns('auto', laptop, PORTS_TILE_PX)).toBe(23);
-    const { columns, zoom } = fitFaceplate('auto', laptop, PORTS_TILE_PX, 48);
-    expect(columns).toBe(24);
-    expect(zoom).toBeLessThan(1);
-    expect(zoom).toBeGreaterThan(0.95);
-    expect(staggerBlocks(Array.from({ length: 48 }, (_, i) => i + 1), columns)).toHaveLength(1);
-  });
-
-  it('changes nothing where the rows already fit', () => {
-    expect(fitFaceplate('auto', 2000, PORTS_TILE_PX, 48)).toEqual({ columns: resolveColumns('auto', 2000, PORTS_TILE_PX), zoom: 1 });
-    expect(fitFaceplate('auto', laptop, PORTS_TILE_PX, 8)).toEqual({ columns: 23, zoom: 1 });
-  });
-
-  it('splits the rows evenly rather than shrinking past the smallest scale', () => {
-    // Room for 13: 24 would need 0.54, so two banks of 12 at full size.
-    const mid = RACK_PAD_PX + 13 * (PORTS_TILE_PX + TILE_GAP_PX);
-    expect(fitFaceplate('auto', mid, PORTS_TILE_PX, 48)).toEqual({ columns: 12, zoom: 1 });
-    // Room for 7: 12 would need 0.58, so three banks of 8, a little smaller.
-    const narrow = RACK_PAD_PX + 7 * (PORTS_TILE_PX + TILE_GAP_PX);
-    const r = fitFaceplate('auto', narrow, PORTS_TILE_PX, 48);
-    expect(r.columns).toBe(8);
-    expect(r.zoom).toBeGreaterThanOrEqual(MIN_FIT_ZOOM);
-    expect(staggerBlocks(Array.from({ length: 48 }, (_, i) => i + 1), r.columns)).toHaveLength(3);
-  });
-
-  it('wraps as before on a screen too small for even a bank of four', () => {
-    expect(fitFaceplate('auto', RACK_PAD_PX + 60, PORTS_TILE_PX, 48)).toEqual({ columns: 4, zoom: 1 });
-  });
-
-  it('scales a row count chosen by hand to fit, but no smaller than the smallest scale', () => {
-    const r = fitFaceplate(24, laptop, PORTS_TILE_PX, 48);
-    expect(r.columns).toBe(24);
-    expect(r.zoom).toBeLessThan(1);
-    expect(fitFaceplate(24, 300, PORTS_TILE_PX, 48).zoom).toBe(MIN_FIT_ZOOM);
-    expect(fitFaceplate(8, laptop, PORTS_TILE_PX, 48)).toEqual({ columns: 8, zoom: 1 });
-  });
-});
-
 describe('faceplate on one line, as on the unit (#582)', () => {
   it('puts ethernet in two rows above 12 ports, one row up to 12, or the number chosen', () => {
     expect(plateColumns('auto', 48)).toBe(24);
@@ -272,11 +229,10 @@ describe('faceplate on one line, as on the unit (#582)', () => {
     expect(plateColumns(12, 48)).toBe(12);
   });
 
-  it('scales down to fit, never up, and gives up below the smallest scale', () => {
+  it('scales the whole faceplate down to fit, however small, and never up', () => {
     expect(plateScale(1000, 2000)).toBe(0.5);
+    expect(plateScale(400, 2000)).toBe(0.2);
     expect(plateScale(3000, 2000)).toBe(1);
-    expect(plateScale(900, 2000)).toBeNull();
-    expect(MIN_PLATE_SCALE).toBe(0.5);
     // Not measured yet: drawn at full size until it is.
     expect(plateScale(0, 2000)).toBe(1);
     expect(plateScale(1000, 0)).toBe(1);

@@ -132,53 +132,8 @@ export function resolveColumns(density: Density, measuredPx: number, tilePx = TI
   return Math.max(1, Math.floor(density));
 }
 
-/** The smallest scale "fit to width" shrinks the faceplate to before it wraps instead. */
-export const MIN_FIT_ZOOM = 0.6;
-
 /**
- * Columns and scale for the faceplate.
- *
- * "Fit to width" used to wrap at however many tiles fit, so a 48-port switch on
- * a laptop came out 23 to a row, with the last ports on lines of their own:
- * nothing like the unit in the rack (#582). Now, when the ethernet ports need
- * two rows, it keeps the switch's own row length (half of them) and scales the
- * faceplate down to fit, as far as MIN_FIT_ZOOM. Narrower than that, the rows
- * are split evenly into banks (2 x 12, then 3 x 8 for 48 ports). A row count
- * chosen by hand is kept too, scaled down when too wide.
- */
-export function fitFaceplate(
-  density: Density, measuredPx: number, tilePx: number, etherCount: number,
-): { columns: number; zoom: number } {
-  const fit = resolveColumns(density, measuredPx, tilePx);
-  const per = tilePx + TILE_GAP_PX;
-  const usable = measuredPx - RACK_PAD_PX;
-  const zoomFor = (cols: number): number => {
-    const widest = Math.min(cols, Math.max(etherCount, 1)) * per - TILE_GAP_PX;
-    if (!(usable > 0) || widest <= usable) return 1;
-    return Math.floor((usable / widest) * 100) / 100;
-  };
-  if (density !== 'auto') return { columns: fit, zoom: Math.max(MIN_FIT_ZOOM, zoomFor(fit)) };
-  const natural = Math.ceil(etherCount / 2);
-  if (etherCount <= fit || natural <= fit || natural > 32) return { columns: fit, zoom: 1 };
-  // Too narrow even scaled down: split the rows evenly, 24 into two banks of
-  // 12, then three of 8, so each bank is still a slice of the real unit.
-  for (let banks = 1; banks <= natural; banks++) {
-    const cols = Math.ceil(natural / banks);
-    if (cols < 4) break;
-    const zoom = zoomFor(cols);
-    if (zoom >= MIN_FIT_ZOOM) return { columns: cols, zoom };
-  }
-  return { columns: fit, zoom: 1 };
-}
-
-/**
- * The smallest scale the faceplate is drawn at on one line. Below it the port
- * numbers can't be read or the ports hit, so the faceplate wraps instead.
- */
-export const MIN_PLATE_SCALE = 0.5;
-
-/**
- * Ethernet columns for the faceplate drawn on one line, as on the unit (#582):
+ * Ethernet columns for the faceplate, laid out as on the unit (#582):
  * two rows above 12 ports, as MikroTik builds them (24 over 24 on a 48-port
  * switch, 12 over 12 on a 24-port one), one row up to 12, or the number chosen.
  */
@@ -188,12 +143,11 @@ export function plateColumns(density: Density, etherCount: number): number {
 }
 
 /**
- * The scale that fits a faceplate `natural` px wide into `avail` px. Never
- * above 1, so a small switch on a big screen isn't blown up; null when it
- * would be smaller than MIN_PLATE_SCALE.
+ * The scale that fits a faceplate `natural` px wide into `avail` px: the whole
+ * faceplate shrinks as one piece rather than wrapping (#582). Never above 1, so
+ * a small switch on a big screen isn't blown up.
  */
-export function plateScale(avail: number, natural: number): number | null {
+export function plateScale(avail: number, natural: number): number {
   if (!(avail > 0) || !(natural > 0)) return 1;
-  const s = Math.min(1, avail / natural);
-  return s >= MIN_PLATE_SCALE ? s : null;
+  return Math.min(1, avail / natural);
 }
