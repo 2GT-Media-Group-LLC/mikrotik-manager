@@ -2352,6 +2352,10 @@ CREATE TABLE IF NOT EXISTS rogue_trusted_ssids (
   trusted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (site_id, ssid)
 );
+
+-- Alert channels per site (Discussion #589): a channel limited to some sites
+-- gets only their alerts. Empty or NULL is every alert, as before.
+ALTER TABLE alert_channels ADD COLUMN IF NOT EXISTS site_ids INTEGER[];
 `;
 
 const DEFAULT_SETTINGS = [

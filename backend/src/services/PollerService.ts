@@ -1589,6 +1589,7 @@ export class PollerService {
           .catch(() => null)
           .then((site) => alertService.dispatch('device_online', siteRecoveryMessage(site?.name ?? null), {
             cooldownKey: `device_online:site:${d.site_id ?? 'none'}`,
+            siteId: d.site_id ?? null,
           }))
           .catch(() => {});
       }
@@ -1944,6 +1945,7 @@ export class PollerService {
             details: nb.neighbor_identity || undefined,
             // Per site: the same address at two customers is two devices (P2-19).
             cooldownKey: `device_discovered:${siteId}:${nb.neighbor_address}`,
+            siteId: siteId || null,
           }
         ).catch(() => {});
       }
@@ -2130,6 +2132,7 @@ export class PollerService {
           await setAlert('site');
           alertService.dispatch('device_offline', siteOutageMessage(site.name, site.failing, site.total), {
             cooldownKey: `device_offline:site:${d?.site_id ?? 'none'}`,
+            siteId: d?.site_id ?? null,
           }).catch(() => {});
           return;
         }

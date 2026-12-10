@@ -4,6 +4,7 @@ import { requireAuth, requireAdmin, requireSettingsRead, fleetOnly } from '../mi
 import { alertService } from '../services/AlertService';
 import { maskConfig, mergeConfig, sealConfig, sealedSecretInput, PLAIN_SECRET_ERROR } from '../utils/alertChannelSecrets';
 import { queryLimit } from '../utils/queryLimit';
+import { parseChannelSiteIds } from '../utils/alertChannelSites';
 
 const router = Router();
 
@@ -138,7 +139,7 @@ router.put('/rules/:type', requireAdmin, async (req, res) => {
 /** GET /api/alerts/channels */
 router.get('/channels', requireSettingsRead, async (_req, res) => {
   const channels = await query(
-    `SELECT id, name, type, enabled, config, created_at, updated_at
+    `SELECT id, name, type, enabled, config, site_ids, created_at, updated_at
      FROM alert_channels ORDER BY id`
   );
   // Mask sensitive fields before returning
@@ -148,6 +149,18 @@ router.get('/channels', requireSettingsRead, async (_req, res) => {
   }));
   res.json(masked);
 });
+
+/**
+ * The sites a channel is limited to (#589), from the request: undefined to keep
+ * what's saved, null for every site. Each must be a site that exists.
+ */
+async function channelSites(v: unknown): Promise<number[] | null | undefined | { error: string }> {
+  const ids = parseChannelSiteIds(v);
+  if (!ids || 'error' in ids) return ids;
+  const found = await query<{ id: number }>(`SELECT id FROM sites WHERE id = ANY($1::int[])`, [ids]);
+  if (found.length !== ids.length) return { error: 'One of the chosen sites no longer exists' };
+  return ids;
+}
 
 /** POST /api/alerts/channels */
 router.post('/channels', requireAdmin, async (req, res) => {
@@ -162,12 +175,14 @@ router.post('/channels', requireAdmin, async (req, res) => {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return res.status(400).json({ error: 'config must be an object' });
   // A secret that arrives already encrypted would be decrypted and sent (GHSA-qm4w-hmcg-7rq9).
   if (sealedSecretInput(type, config)) return res.status(400).json({ error: PLAIN_SECRET_ERROR });
+  const siteIds = await channelSites(req.body.site_ids);
+  if (siteIds && 'error' in siteIds) return res.status(400).json({ error: siteIds.error });
 
   const rows = await query(
-    `INSERT INTO alert_channels (name, type, enabled, config)
-     VALUES ($1, $2, $3, $4) RETURNING *`,
+    `INSERT INTO alert_channels (name, type, enabled, config, site_ids)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
     // Secrets are stored encrypted (outside review S7).
-    [name, type, Boolean(enabled), JSON.stringify(sealConfig(type, config))]
+    [name, type, Boolean(enabled), JSON.stringify(sealConfig(type, config)), siteIds ?? null]
   );
   const ch = rows[0] as Record<string, unknown>;
   res.status(201).json({
@@ -198,15 +213,19 @@ router.put('/channels/:id', requireAdmin, async (req, res) => {
   const merge = mergeConfig(type, existingConfig, config ?? {});
   if ('error' in merge) return res.status(400).json({ error: merge.error });
   const mergedConfig = merge.merged;
+  const siteIds = await channelSites(req.body.site_ids);
+  if (siteIds && 'error' in siteIds) return res.status(400).json({ error: siteIds.error });
 
   const rows = await query(
     `UPDATE alert_channels
      SET name = COALESCE($2, name),
          enabled = COALESCE($3, enabled),
          config = $4,
+         site_ids = CASE WHEN $5 THEN $6::int[] ELSE site_ids END,
          updated_at = NOW()
      WHERE id = $1 RETURNING *`,
-    [id, name ?? null, enabled !== undefined ? Boolean(enabled) : null, JSON.stringify(sealConfig(type, mergedConfig))]
+    [id, name ?? null, enabled !== undefined ? Boolean(enabled) : null, JSON.stringify(sealConfig(type, mergedConfig)),
+      siteIds !== undefined, siteIds ?? null]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Channel not found' });
 

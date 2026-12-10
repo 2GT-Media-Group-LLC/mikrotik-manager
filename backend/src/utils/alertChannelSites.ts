@@ -1,0 +1,31 @@
+/**
+ * Alert channels per site (Discussion #589).
+ *
+ * A channel with no sites gets every alert, as channels always have. A channel
+ * limited to some sites gets the alerts of those sites only: from their devices,
+ * and the site-wide ones (a site going quiet, coming back, a new neighbour).
+ * An alert that belongs to no site (platform backup, a scheduled command, the
+ * CVE summary, a jump host's key) goes only to the channels with no sites, so a
+ * branch's team doesn't hear about the whole manager.
+ */
+export function channelTakesAlert(channelSiteIds: number[] | null | undefined, alertSiteId: number | null): boolean {
+  if (!channelSiteIds || channelSiteIds.length === 0) return true;
+  return alertSiteId != null && channelSiteIds.includes(alertSiteId);
+}
+
+/**
+ * The site list from a request: undefined when it wasn't sent (keep what's
+ * saved), null for every site, else unique positive ids. Anything else is an
+ * error message.
+ */
+export function parseChannelSiteIds(v: unknown): number[] | null | undefined | { error: string } {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  if (!Array.isArray(v)) return { error: 'site_ids must be a list of site ids' };
+  const ids: number[] = [];
+  for (const x of v) {
+    if (typeof x !== 'number' || !Number.isSafeInteger(x) || x <= 0) return { error: 'site_ids must be a list of site ids' };
+    if (!ids.includes(x)) ids.push(x);
+  }
+  return ids.length ? ids : null;
+}

@@ -11,6 +11,7 @@ import { settingsApi, authApi, certApi, alertsApi, auditLogApi, tagsApi } from '
 import { docsUrl } from '../version';
 import MaintenanceWindowsCard from '../components/settings/MaintenanceWindowsCard';
 import NewClientDevices from '../components/settings/NewClientDevices';
+import ChannelSitesField from '../components/settings/ChannelSitesField';
 import TimeFormatSetting from '../components/settings/TimeFormatSetting';
 import type { CertInfo, AlertRule, AlertChannel } from '../services/api';
 import PollerHealthCard from '../components/system/PollerHealthCard';
@@ -471,9 +472,10 @@ export default function SettingsPage() {
     type: AlertChannel['type'];
     enabled: boolean;
     config: Record<string, unknown>;
+    site_ids: number[] | null;
   };
 
-  const EMPTY_FORM: ChannelFormState = { name: '', type: 'slack', enabled: true, config: {} };
+  const EMPTY_FORM: ChannelFormState = { name: '', type: 'slack', enabled: true, config: {}, site_ids: null };
   const [chModal, setChModal] = useState<{ mode: 'add' | 'edit'; id?: number } | null>(null);
   const [chForm, setChForm] = useState<ChannelFormState>(EMPTY_FORM);
   const [chError, setChError] = useState('');
@@ -2168,6 +2170,11 @@ export default function SettingsPage() {
                           <span className="font-medium text-sm text-gray-800 dark:text-white">{ch.name}</span>
                           <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-slate-400 uppercase">{ch.type}</span>
                           {!ch.enabled && <span className="text-xs text-amber-500">disabled</span>}
+                          {!!ch.site_ids?.length && (
+                            <span className="text-xs text-gray-500 dark:text-slate-400" title="Gets only these sites' alerts">
+                              {ch.site_ids.length === 1 ? '1 site' : `${ch.site_ids.length} sites`}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -2199,7 +2206,7 @@ export default function SettingsPage() {
                             className="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-400 hover:text-blue-500 transition-colors"
                             title="Edit channel"
                             onClick={() => {
-                              setChForm({ name: ch.name, type: ch.type, enabled: ch.enabled, config: ch.config });
+                              setChForm({ name: ch.name, type: ch.type, enabled: ch.enabled, config: ch.config, site_ids: ch.site_ids ?? null });
                               setChError('');
                               setChModal({ mode: 'edit', id: ch.id });
                             }}
@@ -2431,6 +2438,8 @@ export default function SettingsPage() {
                 </>
               )}
 
+              <ChannelSitesField value={chForm.site_ids} onChange={(ids) => setChForm((f) => ({ ...f, site_ids: ids }))} />
+
               {chError && (
                 <div className="flex items-center gap-2 text-sm text-red-500">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" /> {chError}
@@ -2477,7 +2486,7 @@ export default function SettingsPage() {
                   <button onClick={() => setChModal(null)} className="btn-secondary">Cancel</button>
                   <button
                     onClick={() => saveChannelMutation.mutate()}
-                    disabled={!chForm.name || saveChannelMutation.isPending}
+                    disabled={!chForm.name || (chForm.site_ids != null && chForm.site_ids.length === 0) || saveChannelMutation.isPending}
                     className="btn-primary"
                   >
                     {saveChannelMutation.isPending ? 'Saving...' : 'Save Channel'}

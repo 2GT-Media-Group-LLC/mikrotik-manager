@@ -15,6 +15,45 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
+// ── channels per site (#589) ────────────────────────────────────────────────
+
+describe('channels limited to sites', () => {
+  const everything = { ...slackChannel, id: 1, name: 'head-office', site_ids: null };
+  const branchA = { ...slackChannel, id: 2, name: 'branch-a', site_ids: [10] };
+  const branchB = { ...slackChannel, id: 3, name: 'branch-b', site_ids: [20, 30] };
+
+  /** Answers by statement, so the order the service asks in doesn't matter. */
+  function db(deviceSite: number | null) {
+    mockedQuery.mockImplementation((async (sql: string) => {
+      if (sql.includes('FROM alert_rules')) return [enabledRule];
+      if (sql.includes('FROM alert_channels')) return [everything, branchA, branchB];
+      if (sql.includes('SELECT site_id FROM devices')) return [{ site_id: deviceSite }];
+      return [];
+    }) as unknown as typeof query);
+  }
+
+  async function sentTo(ctx: Parameters<AlertService['dispatch']>[2], deviceSite: number | null = null) {
+    db(deviceSite);
+    const service = new AlertService();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const send = jest.spyOn(service as any, 'sendToChannel').mockResolvedValue(undefined);
+    await service.dispatch('device_offline', 'msg', ctx);
+    return send.mock.calls.map((c) => (c[0] as { name: string }).name).sort();
+  }
+
+  it("sends a device's alert to its site's channel and to the channel for every alert", async () => {
+    expect(await sentTo({ deviceId: 5, cooldownKey: 'site-dev-1' }, 20)).toEqual(['branch-b', 'head-office']);
+  });
+
+  it('sends a site-wide alert by the site it names', async () => {
+    expect(await sentTo({ siteId: 10, cooldownKey: 'site-wide-1' })).toEqual(['branch-a', 'head-office']);
+  });
+
+  it('keeps an alert that belongs to no site off the site channels', async () => {
+    expect(await sentTo({ cooldownKey: 'no-site-1' })).toEqual(['head-office']);
+  });
+});
+
 // ── dispatch ─────────────────────────────────────────────────────────────────
 
 describe('dispatch', () => {

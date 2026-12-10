@@ -278,6 +278,25 @@ a channel without retyping them. They are stored encrypted with the same key as 
 passwords (SMTP password, bot and app tokens, Slack and Discord webhook URLs), and decrypted
 only to send. Channels saved before 0.24.50 are encrypted at the next start.
 
+### Channels per site
+
+A channel gets every alert unless you limit it under **Sites** on the channel: choose **Only
+these sites** and tick them (Discussion #589). Each branch's team can then have its own
+channel, for example its own Telegram chat on the same bot, and hear only about its sites.
+A limited channel gets:
+
+- alerts from devices in its sites
+- a site going quiet and coming back, and unmanaged neighbours discovered there
+- a changed host key on a jump host that belongs to one of its sites
+
+Alerts about the manager as a whole go only to channels set to **Every alert**: platform
+backups, scheduled commands, the CVE summary, and jump hosts shared by every site. Keep at
+least one such channel so they reach someone.
+
+**Sites** shows only when there is more than one site. Deleting a site takes it off every
+channel. A channel that was limited to that site alone is turned off, so it doesn't start
+receiving every alert. Turn it back on after choosing its new sites.
+
 ### Email
 
 Email checks the mail server's certificate, and when the channel signs in on port 587 it

@@ -307,6 +307,14 @@ router.delete('/:id', requireWrite, async (req, res) => {
     const total = await client.query<{ n: string }>(`SELECT COUNT(*)::text AS n FROM sites`);
     if (parseInt(total.rows[0]?.n ?? '0', 10) <= 1) return false;
     await client.query(`DELETE FROM sites WHERE id = $1`, [id]);
+    // Alert channels limited to this site (#589) drop it. One left with no
+    // sites would otherwise get every alert, so it's turned off instead.
+    await client.query(
+      `UPDATE alert_channels
+          SET site_ids = NULLIF(array_remove(site_ids, $1), '{}'),
+              enabled = enabled AND COALESCE(cardinality(array_remove(site_ids, $1)), 0) > 0,
+              updated_at = NOW()
+        WHERE $1 = ANY(site_ids)`, [id]);
     return true;
   });
   if (!deleted) {

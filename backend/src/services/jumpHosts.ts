@@ -290,6 +290,8 @@ async function recordHostKeyMismatch(row: JumpHostRow, fp: string): Promise<void
   const { alertService } = await import('./AlertService');
   void alertService.dispatch('device_identity_changed', message, {
     deviceName: row.name, cooldownKey: `jump_host_key_changed:${row.id}:${fp}`,
+    // A site's own jump host is that site's news (#589).
+    siteId: row.site_id,
   });
 }
 
