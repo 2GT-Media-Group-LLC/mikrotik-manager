@@ -3274,7 +3274,8 @@ device types — see <a href="../commands/">Bulk commands</a> for selecting a fl
 <p>To tag many devices at once, tick them in the list (the box in the header selects every device
 the current filters show), then choose <strong>Add tag…</strong> or <strong>Remove tag…</strong> in the bar that appears.
 Tags can also be picked when adding a device, and set per row in a <a href="#importing-from-csv">CSV import</a>.
-Tags themselves are created under <strong>Settings → Tags</strong>.</p>
+Fleet admins create tags under <strong>Settings → Tags</strong>. When no tags exist, <strong>Create a tag</strong>
+opens that tab from the device tag picker or the bulk tag bar.</p>
 <h2 id="status-colours">Status colours<a class="headerlink" href="#status-colours" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3492,6 +3493,7 @@ forwards, or a switch chip offloads, never reaches its queues. Picking a switch 
 still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
 form offers <strong>Make static</strong>, or the limit stays behind when the client gets another address.</p>
 <h2 id="device-graphs">Device graphs<a class="headerlink" href="#device-graphs" title="Permanent link">&para;</a></h2>
+<p>The <strong>CPU Load</strong> and <strong>Memory</strong> cards on a device's <strong>Overview</strong> show current usage and five-minute peaks over the last hour. Gaps in the graphs indicate missing samples. The <strong>Uptime</strong> card shows the elapsed time since boot and the boot timestamp when known. The <strong>Version</strong> card lists RouterOS and RouterBOOT separately.</p>
 <p>The <strong>Graphs</strong> tab (#402) shows a device's history in sections, each with a one-line summary in its
 header. Click a header to fold a section, or use the chips at the top to hide ones you don't need;
 both are remembered in your browser. Sections only appear where the device has the data: a switch

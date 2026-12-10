@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.27
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta26" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1888,6 +1899,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.27
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta26" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2196,6 +2218,26 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta27">1.2.0-beta.27<a class="headerlink" href="#120-beta27" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Device Overview cards</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/585">#585</a>,
+  from hawkinslabdev). <strong>CPU Load</strong> and <strong>Memory</strong> show a graph of the last hour (five-minute
+  peaks) under the reading, <strong>Uptime</strong> is shorter and shows when the device last booted, and
+  <strong>Version</strong> lists RouterOS and RouterBOOT separately.</li>
+<li><strong>Dashboard card titles open their pages</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/584">#584</a>, from hawkinslabdev).
+  <strong>Top Talkers</strong> opens Traffic, <strong>Activity</strong> opens Events with the same severities ticked, and
+  <strong>Connected Clients</strong>, <strong>Devices</strong>, <strong>Mix</strong>, <strong>Locations</strong>, <strong>Capacity &amp; Health</strong>, <strong>Security
+  Posture</strong> and <strong>Fleet</strong> open theirs.</li>
+<li><strong>Create a tag from the tag picker</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/583">#583</a>, from hawkinslabdev).
+  With no tags yet, the device tag picker and the bulk tag bar link to <strong>Settings → Tags</strong> for
+  fleet admins.</li>
+<li><strong>Site Wi-Fi: Networks and Radio settings side by side</strong> on a wide screen, instead of a short
+  list above a long card.</li>
+<li>The fixes in 1.1.15: <strong>Not known</strong> on the Firmware page and cancelling a rollout stops a
+  download in progress (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586">#586</a>).</li>
+</ul>
 <h2 id="120-beta26">1.2.0-beta.26<a class="headerlink" href="#120-beta26" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A port's VLANs in Port Info</strong>
@@ -2710,6 +2752,22 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1115">1.1.15<a class="headerlink" href="#1115" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Firmware: "Not known" instead of "Up to date"</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586">#586</a>). A device whose
+  own update check reported no newest version, such as an x86 router without internet access,
+  showed <strong>Up to date</strong>. <strong>Fleet Versions</strong> now says <strong>Not known</strong>, doesn't count it as up to date
+  or hide it, and the device's <strong>Firmware</strong> tab says why it may be out of date.</li>
+<li><strong>Cancelling a rollout stops a download in progress</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586">#586</a>). Cancel only
+  stopped before the next device, so a device still downloading finished the download and was
+  rebooted into it, while the page said cancelled; after leaving the page and coming back, Cancel
+  was offered again. The download is now stopped on the device, which isn't rebooted and stays on
+  its version, and the page says <strong>Cancelling</strong> until the rollout has stopped. A device already
+  rebooting into its new version still finishes first. See
+  <a href="../firmware/#scheduling-and-cancelling">Scheduling and cancelling</a>.</li>
+</ul>
 <h2 id="1114">1.1.14<a class="headerlink" href="#1114" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The radio and SSID editors offer only values RouterOS takes.</strong> The Radios tab and Wireless
