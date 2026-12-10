@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Cpu, MemoryStick, type LucideIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import ResourceTrend from '../common/ResourceTrend';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { useElementWidth } from '../../hooks/useElementWidth';
@@ -10,8 +11,11 @@ import { lastHourResourcePeaks, type ResourceHistoryPoint } from '../../utils/re
 
 const formatMB = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 
-function ResourceUsageCard({ label, icon: Icon, current, detail, history, warningAt, fallback }: {
+const graphLinkStyle = 'rounded-sm text-ink-2 underline decoration-[var(--ink-3)] underline-offset-2 hover:text-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]';
+
+function ResourceUsageCard({ label, graph, icon: Icon, current, detail, history, warningAt, fallback }: {
   label: string;
+  graph: 'cpu' | 'memory';
   icon: LucideIcon;
   current: number | null;
   detail?: string;
@@ -19,6 +23,7 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
   warningAt?: number;
   fallback?: ReactNode;
 }) {
+  const graphLink = `?tab=graphs&graph=${graph}`;
   const [chartRef, chartWidth] = useElementWidth<HTMLDivElement>();
   const { formatTime } = useDateTimeFormat();
   const [activeWindowEnd, setActiveWindowEnd] = useState<number>();
@@ -48,27 +53,27 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
     <div className="card p-4">
       <div className="flex items-center gap-2 mb-2">
         <Icon className="w-4 h-4 shrink-0 text-blue-500" aria-hidden="true" />
-        <span className="text-xs font-medium text-gray-500 dark:text-slate-400">{label}</span>
+        <Link to={graphLink} aria-label={`${label} graph`}
+          className={clsx(graphLinkStyle, 'text-xs font-medium')}>
+          {label}
+        </Link>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <div className="text-2xl font-bold text-ink num-tab">
           {current == null ? '—' : `${current}%`}
         </div>
-        {hasTrend && (
-          <span className="grid text-[11px] text-ink-3 num-tab">
-            <span className={clsx('col-start-1 row-start-1', selected && 'invisible')}>Last hour</span>
-            {selected && (
-              <time className="col-start-1 row-start-1 justify-self-end" dateTime={new Date(selected.time).toISOString()}>
-                {formatTime(selected.time)}
-              </time>
-            )}
-          </span>
-        )}
+        {hasTrend && <span className="text-[11px] text-ink-3">Last hour</span>}
       </div>
       {hasTrend && sliderPoint ? (
-        <div className="mt-1" onPointerLeave={(event) => {
-          if (event.pointerType === 'mouse') setActiveWindowEnd(undefined);
-        }}>
+        <div className="mt-1"
+          onPointerLeave={(event) => {
+            if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) {
+              setActiveWindowEnd(undefined);
+            }
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setActiveWindowEnd(undefined);
+          }}>
           <div ref={chartRef} className="relative rounded-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--accent)]">
             <ResourceTrend points={points} w={chartWidth || 120} h={52} warningAt={warningAt}
               activeIndex={selected ? activeIndex : undefined}
@@ -78,7 +83,6 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
               aria-label={`${label} history`}
               aria-valuetext={`Window ending ${formatTime(sliderPoint.time)}. ${sliderReading}`}
               onFocus={() => select(selected ? activeIndex : lastIndex)}
-              onBlur={() => setActiveWindowEnd(undefined)}
               onKeyDown={(event) => { if (event.key === 'Escape') setActiveWindowEnd(undefined); }}
               onChange={(event) => select(event.currentTarget.valueAsNumber)}
               onPointerUp={(event) => selectAtX(event.clientX, event.currentTarget)}
@@ -86,8 +90,15 @@ function ResourceUsageCard({ label, icon: Icon, current, detail, history, warnin
                 if (event.pointerType === 'mouse' && event.buttons === 0) selectAtX(event.clientX, event.currentTarget);
               }} />
           </div>
-          <div className={clsx('mt-1 min-h-4 text-xs num-tab', selected ? 'font-medium text-ink-2' : 'text-ink-3')}>
-            {selected ? reading(selected) : detail}
+          <div className="mt-1 min-h-4 text-xs num-tab text-ink-3">
+            {selected ? (
+              <Link to={`${graphLink}&graphAt=${selected.time}`}
+                aria-label={`Open ${label} graph at ${formatTime(selected.time)}. ${reading(selected)}`}
+                className={clsx(graphLinkStyle, 'inline-flex flex-wrap items-baseline gap-x-1.5 font-medium')}>
+                <time dateTime={new Date(selected.time).toISOString()}>{formatTime(selected.time)}</time>
+                <span>{reading(selected)}</span>
+              </Link>
+            ) : detail}
           </div>
         </div>
       ) : (
@@ -117,7 +128,7 @@ export default function DeviceResourceCards({ deviceId, resources }: { deviceId:
 
   return (
     <>
-      <ResourceUsageCard key={`cpu-${deviceId}`} label="CPU Load" icon={Cpu} current={cpuLoad} history={points?.cpu ?? []} warningAt={75}
+      <ResourceUsageCard key={`cpu-${deviceId}`} label="CPU Load" graph="cpu" icon={Cpu} current={cpuLoad} history={points?.cpu ?? []} warningAt={75}
         fallback={cpuLoad != null && (
           <div className="mt-2 h-1.5 bg-gray-200 dark:bg-slate-600 rounded-full">
             <div className={clsx('h-full rounded-full transition-all',
@@ -125,7 +136,7 @@ export default function DeviceResourceCards({ deviceId, resources }: { deviceId:
             )} style={{ width: `${cpuLoad}%` }} />
           </div>
         )} />
-      <ResourceUsageCard key={`memory-${deviceId}`} label="Memory" icon={MemoryStick}
+      <ResourceUsageCard key={`memory-${deviceId}`} label="Memory" graph="memory" icon={MemoryStick}
         current={hasMemory ? Math.round(100 * used / total) : null}
         detail={hasMemory ? `${formatMB(used)} / ${formatMB(total)}` : undefined}
         history={points?.memory ?? []} />

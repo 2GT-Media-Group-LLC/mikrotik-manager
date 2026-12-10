@@ -25,7 +25,7 @@ import SystemConfigTab from '../components/device-detail/SystemConfigTab';
 import ConfigHistoryTab from '../components/device-detail/ConfigHistoryTab';
 import ExportTab from '../components/device-detail/ExportTab';
 import HardwareTab from '../components/device-detail/HardwareTab';
-import GraphsTab, { graphFocus } from '../components/device-detail/GraphsTab';
+import GraphsTab, { graphFocus, graphTimestamp } from '../components/device-detail/GraphsTab';
 import ToolsTab from '../components/device-detail/ToolsTab';
 import RadiosTab from '../components/device-detail/RadiosTab';
 import AntennaAlignerTab from '../components/device-detail/AntennaAlignerTab';
@@ -70,7 +70,14 @@ export default function DeviceDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const VALID_TABS: TabKey[] = ['overview', 'ports', 'bridges', 'dot1x', 'vlans', 'routing', 'firewall', 'security', 'queues', 'connections', 'config', 'firmware', 'config-history', 'export', 'hardware', 'graphs', 'tools', 'radios', 'alignment', 'lte'];
   const requestedTab = searchParams.get('tab') as TabKey | null;
-  const [activeTab, setActiveTab] = useState<TabKey>(requestedTab && VALID_TABS.includes(requestedTab) ? requestedTab : 'overview');
+  const activeTab = requestedTab && VALID_TABS.includes(requestedTab) ? requestedTab : 'overview';
+  const setActiveTab = (tab: TabKey) => {
+    const params = new URLSearchParams(searchParams);
+    if (tab === 'overview') params.delete('tab'); else params.set('tab', tab);
+    params.delete('graph');
+    params.delete('graphAt');
+    setSearchParams(params, { replace: true });
+  };
   const [autoOpenBridge, setAutoOpenBridge] = useState<string | null>(null);
   const [showTerminal, setShowTerminal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -580,10 +587,10 @@ export default function DeviceDetailPage() {
       {shownTab === 'firewall' && <FirewallTab deviceId={deviceId} deviceName={device.name} />}
       {shownTab === 'security' && <SecurityTab deviceId={deviceId} deviceName={device.name} onQuickRules={(family) => {
         const p = new URLSearchParams(searchParams);
+        p.set('tab', 'firewall');
         p.set('quick', 'input-basics');
         if (family === 'ipv6') p.set('family', 'ipv6'); else p.delete('family');
         setSearchParams(p, { replace: true });
-        setActiveTab('firewall');
       }} />}
       {shownTab === 'queues' && <QueuesTab deviceId={deviceId} />}
       {shownTab === 'connections' && <ConnectionsTab deviceId={deviceId} />}
@@ -592,7 +599,15 @@ export default function DeviceDetailPage() {
       {shownTab === 'config-history' && <ConfigHistoryTab deviceId={deviceId} />}
       {shownTab === 'export' && <ExportTab deviceId={deviceId} deviceName={device.name} />}
       {shownTab === 'hardware' && <HardwareTab deviceId={deviceId} />}
-      {shownTab === 'graphs' && <GraphsTab deviceId={deviceId} focus={graphFocus(searchParams.get('graph'))} />}
+      {shownTab === 'graphs' && (
+        <GraphsTab key={deviceId} deviceId={deviceId} focus={graphFocus(searchParams.get('graph'))}
+          at={graphTimestamp(searchParams.get('graphAt'))}
+          onClearTime={() => {
+            const params = new URLSearchParams(searchParams);
+            params.delete('graphAt');
+            setSearchParams(params, { replace: true });
+          }} />
+      )}
       {shownTab === 'radios' && <RadiosTab deviceId={deviceId} deviceStatus={device.status} />}
       {shownTab === 'alignment' && <AntennaAlignerTab key={deviceId} device={device} />}
       {shownTab === 'lte' && <LteTab deviceId={deviceId} />}
