@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type Ref } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sun, Moon, LogOut, Menu, BookOpen, ChevronDown, UserRound } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
@@ -12,10 +12,12 @@ import './TopBar.css';
 const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
 
 interface TopBarProps {
+  menuButtonRef: Ref<HTMLButtonElement>;
+  menuOpen: boolean;
   onMenuClick: () => void;
 }
 
-export default function TopBar({ onMenuClick }: TopBarProps) {
+export default function TopBar({ menuButtonRef, menuOpen, onMenuClick }: TopBarProps) {
   const { user } = useAuthStore();
   const { data: appSettings } = useQuery({
     queryKey: ['app-settings'],
@@ -90,10 +92,14 @@ export default function TopBar({ onMenuClick }: TopBarProps) {
     >
       {/* Hamburger — mobile only */}
       <button
+        ref={menuButtonRef}
+        type="button"
         onClick={onMenuClick}
-        className="md:hidden p-2 rounded-lg transition-colors flex-shrink-0"
+        className="grid size-11 shrink-0 place-items-center rounded-lg md:hidden"
         style={{ color: 'var(--ink-3)' }}
         aria-label="Open menu"
+        aria-controls="app-sidebar"
+        aria-expanded={menuOpen}
       >
         <Menu className="w-5 h-5" />
       </button>

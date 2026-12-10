@@ -39,7 +39,7 @@ export default function TopologyOnlyLayout() {
         <img src="/logo-light.svg" alt="" className="w-8 h-8 block dark:hidden" />
         <img src="/logo-dark.svg" alt="" className="w-8 h-8 hidden dark:block" />
         <span className="font-semibold text-gray-900 dark:text-white">Network map</span>
-        <div className="w-56 max-w-full">
+        <div className="w-56 max-w-full px-[14px] pt-3">
           <SiteSelector isCollapsed={false} />
         </div>
         <div className="ml-auto flex items-center gap-2">
