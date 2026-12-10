@@ -3,6 +3,21 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.28
+
+- **The switch faceplate is drawn like the unit, scaled to fit**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). The ports are laid
+  out on one line as on the front panel (Ethernet in two rows, 24 over 24 on a 48-port switch,
+  then the SFP and QSFP cages) and the whole faceplate shrinks to fit the page instead of
+  wrapping. The header shows the size, such as **Fit to width (80%)**. The spacing between ports
+  is tighter too. See [Ports and the faceplate](devices.md#ports-and-the-faceplate).
+- **CRS354:** the CRS354-48G gets the same built-in layout as the 48P (2 4 6 on top, SFP+ in
+  pairs, QSFP+ stacked), and ether49, the management port, is shown on its own under **MGMT**.
+- **QSFP cages:** an empty cage is drawn as one port, named Q1, Q2 and so on, rather than four
+  lanes; the lanes show once a breakout cable links. The cages share one heading and line up with
+  the rows of ports beside them.
+- **Port Info shows the port's name and comment**, and its factory name if it was renamed.
+
 ## 1.2.0-beta.27
 
 - **Device Overview cards** ([#585](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/585),
