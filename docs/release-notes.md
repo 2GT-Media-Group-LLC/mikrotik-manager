@@ -3,6 +3,24 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.30
+
+- **A new sidebar** ([#588](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/588),
+  thanks hawkinslabdev). The same pages, grouped under **Monitor**, **Inventory**,
+  **Connectivity**, **Security & access** and **Operations**. Credentials and Certificates are
+  now under Security & access, and Sites under Inventory. [Finding pages](navigation.md) maps
+  every page to its place.
+- **Readings on the device Overview charts**
+  ([#587](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/587), thanks
+  hawkinslabdev). Hover over, tap or arrow through the CPU Load and Memory charts to see each
+  five-minute reading and its time. Click a reading to open **Graphs** with that time marked on
+  every chart, and click a card's title to open its graph.
+- **Alert channels per site**
+  ([Discussion #589](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589)).
+  A channel can be limited to chosen sites, so each branch's team gets only its own alerts, for
+  example in its own Telegram chat on the same bot. Alerts about the manager as a whole go to
+  channels set to every alert. See [Channels per site](alerting.md#channels-per-site).
+
 ## 1.2.0-beta.29
 
 - **2 4 6 on the faceplate's top row**
