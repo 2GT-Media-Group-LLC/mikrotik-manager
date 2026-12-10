@@ -870,8 +870,9 @@ a small chart of them when there were any, or "0 errors · 0 drops in this range
 none (#402). They're kept apart from the throughput so a few
 aren't flattened by gigabit traffic. Drops are counted from 1.1.0-beta.26 on.
 
-The **Port Info** card beside the graphs shows the link (status, rate, duplex, auto-negotiation,
-flow control) and, for a port in a bridge, its **VLANs** (#582): access or trunk, the VLAN
+The **Port Info** card beside the graphs shows the port's name, its factory name if it was
+renamed, and its comment (or the bridge port's comment when the port has none), then the link
+(status, rate, duplex, auto-negotiation, flow control) and, for a port in a bridge, its **VLANs** (#582): access or trunk, the VLAN
 untagged traffic goes into (PVID, or the native VLAN on a trunk), and the VLANs it carries
 tagged, with their names. A long tagged list is shortened to ranges; hover it for the names. When
 the bridge has VLAN filtering off, it says so instead, as the port then passes every VLAN as it

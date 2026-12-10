@@ -875,8 +875,8 @@ function OpticSection({ deviceId, portName, optic, dropDb, chartHeight = 110 }: 
   );
 }
 
-function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerHour = 3, optic, dropDb = 3, vlan }: {
-  deviceId: number; portName: string; errors?: PortErrorSummary; errorsPerMin?: number; flapsPerHour?: number;
+function PortInfoCard({ deviceId, portName, port, errors, errorsPerMin = 10, flapsPerHour = 3, optic, dropDb = 3, vlan }: {
+  deviceId: number; portName: string; port?: SwitchPort; errors?: PortErrorSummary; errorsPerMin?: number; flapsPerHour?: number;
   optic?: OpticStatus; dropDb?: number; vlan?: ReturnType<typeof portVlanSummary>;
 }) {
   // The module's details and light levels open in a window of their own, so
@@ -896,15 +896,19 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
     );
   }
 
-  // A bond or a port without monitor data still shows its VLANs.
-  const d = (monitor as PortMonitorData | undefined) ?? (vlan ? {} as PortMonitorData : undefined);
-  if (!d || (Object.keys(d).length === 0 && !vlan)) {
-    return (
-      <div className="card p-5 flex items-center justify-center h-full min-h-[200px]">
-        <p className="text-sm text-gray-400 dark:text-slate-500 text-center">No physical info available</p>
-      </div>
-    );
-  }
+  // A bond or a port without monitor data still shows its name and VLANs.
+  const d = (monitor as PortMonitorData | undefined) ?? ({} as PortMonitorData);
+  const noPhysical = Object.keys(d).length === 0;
+
+  // The port's own comment, or else the bridge port's, as in the port table.
+  const bridgeComment = port?.bridgeInfo?.config_json?.comment;
+  const identity = [
+    { label: 'Name', value: portName },
+    ...(port?.default_name && port.default_name !== portName ? [{ label: 'Default name', value: port.default_name, title: 'Factory name' }] : []),
+    ...(port?.comment
+      ? [{ label: 'Comment', value: port.comment }]
+      : bridgeComment ? [{ label: 'Comment', value: bridgeComment, title: 'Comment on the bridge port (Bridge → Ports)' }] : []),
+  ];
 
   // Diagnostics under either name: `sfp-rx-power` (MikroTik's manual) or plain
   // `rx-power` (a CRS520's QSFP28 optic on 7.24.5, #249).
@@ -928,6 +932,12 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
       <div className="text-[13px] font-semibold mb-3" style={{ color: 'var(--ink)' }}>Port Info</div>
 
       <div>
+        {identity.map((r) => (
+          <div key={r.label} title={r.title} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '6px 0', borderBottom: '1px solid var(--line-soft)' }}>
+            <span style={{ color: 'var(--ink-3)', fontSize: 12, flexShrink: 0 }}>{r.label}</span>
+            <span className={r.label === 'Comment' ? undefined : 'mono'} style={{ color: 'var(--ink-2)', fontSize: 12, textAlign: 'right', overflowWrap: 'anywhere' }}>{r.value}</span>
+          </div>
+        ))}
         {infoRow('Status', d['status'])}
         {infoRow('Rate', d['rate'])}
         {infoRow('Full Duplex', d['full-duplex'])}
@@ -936,6 +946,7 @@ function PortInfoCard({ deviceId, portName, errors, errorsPerMin = 10, flapsPerH
         {infoRow('RX Flow Ctrl', d['rx-flow-control'])}
         {infoRow('FEC Mode', d['fec-mode'])}
       </div>
+      {noPhysical && !vlan && <p className="text-[11px] mt-2" style={{ color: 'var(--ink-3)' }}>No physical info available</p>}
 
       {vlan && (
         <>
@@ -2258,7 +2269,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 />
               </div>
               <div className="md:col-span-1">
-                <PortInfoCard deviceId={deviceId} portName={portName} errors={portErrMap[portName]} errorsPerMin={portErrors?.errors_per_min} flapsPerHour={portErrors?.flaps_per_hour} optic={opticMap[portName]} dropDb={optics?.drop_db} vlan={vlanSummary} />
+                <PortInfoCard deviceId={deviceId} portName={portName} port={ports.find((p) => p.name === portName)} errors={portErrMap[portName]} errorsPerMin={portErrors?.errors_per_min} flapsPerHour={portErrors?.flaps_per_hour} optic={opticMap[portName]} dropDb={optics?.drop_db} vlan={vlanSummary} />
               </div>
             </div>
             <PortClientsCard deviceId={deviceId} portName={portName} />
