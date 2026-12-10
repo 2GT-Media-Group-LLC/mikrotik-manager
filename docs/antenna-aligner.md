@@ -5,13 +5,13 @@ radios and CPE. The API/CSV type is `wisp`; CSV also accepts `ptp`, `ptmp` and `
 The stored type remains `wisp` when the display name changes, preserving existing classifications.
 Ordinary indoor wireless access points retain the **Wireless AP** category.
 
-Existing devices keep their type. In **Devices → Edit**, change both bridge ends
+Existing devices keep their type. Under **Inventory → Devices**, edit both bridge ends
 to **Wireless Systems (PTP / PtMP / CPE)**. Recognized outdoor models and W60G interfaces
 are classified as Wireless Systems when newly adopted; other devices can be classified manually.
 Compact type badges and filters use **WS**, with the full name in device forms.
-Devices remains a single sidebar link. The category appears in device filters, dashboard, CSV import,
-topology and network discovery settings. The shared Wireless pages still cover
-all radio equipment and show its device category.
+Use the **Wireless Systems** filter in the Devices list. The category also appears on the
+dashboard, in CSV import, in topology, and in network discovery settings.
+**Connectivity → Wireless** shows radio equipment and its device category.
 
 ## Use the aligner
 

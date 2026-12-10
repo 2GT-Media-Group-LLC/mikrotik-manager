@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isWirelessDevice } from '../../utils/wireless';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useIsFleetAdmin } from '../../hooks/useCanWrite';
 import {
@@ -8,10 +8,11 @@ import {
   Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
   Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
   LayoutGrid, TerminalSquare, KeyRound, UserCheck, CalendarClock,
-  Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy,
+  Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy, type LucideIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
+import './Sidebar.css';
 import { APP_VERSION } from '../../version';
 import { devicesApi, mlagApi } from '../../services/api';
 
@@ -21,7 +22,7 @@ const monitorItems = [
   { to: '/traffic',   icon: Activity,        label: 'Traffic' },
 ];
 
-const monitorAfterEventsItems = [
+const siteItems = [
   // Reported as unreachable (#148): the only route to this page was the
   // "All sites" entry in the selector under the logo, itself hidden unless more
   // than one site exists — so a single-site install could not get here at all.
@@ -66,10 +67,7 @@ const operationsItems = [
   { to: '/timed-changes', icon: CalendarClock, label: 'Timed Changes' },
   { to: '/templates', icon: FileText,        label: 'Templates' },
   { to: '/backups',   icon: HardDrive,       label: 'Backups' },
-  { to: '/credentials', icon: KeyRound,      label: 'Credentials' },
   { to: '/support-files', icon: LifeBuoy,    label: 'Support Files' },
-  // Fleet admins only (#200).
-  { to: '/certificates', icon: ShieldCheck,  label: 'Certificates', fleetAdmin: true },
 ];
 
 interface SidebarProps {
@@ -77,21 +75,44 @@ interface SidebarProps {
   onMobileClose: () => void;
 }
 
-const activeNavClass = 'bg-surface-3 font-semibold text-ink';
-const inactiveNavClass = 'text-ink-2 hover:bg-surface-3 hover:text-ink';
+interface NavEntry {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+}
+
+const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent';
+const navRowClass = `flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] leading-5 motion-safe:transition-colors md:min-h-8 ${focusClass}`;
+const activeNavClass = 'bg-accent-soft font-semibold text-ink [&>svg]:text-accent';
+const inactiveNavClass = 'font-medium text-ink-2 hover:bg-surface-3 hover:text-ink';
+const iconButtonClass = `flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-3 hover:text-ink md:size-8 ${focusClass}`;
+
+function wrapDrawerTab(event: KeyboardEvent<HTMLElement>) {
+  const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href], button, input'))
+    .filter(control => control.tabIndex >= 0 && !control.matches(':disabled') && control.getClientRects().length > 0);
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const boundary = event.shiftKey ? first : last;
+  const next = event.shiftKey ? last : first;
+  if (event.target === boundary && next) {
+    event.preventDefault();
+    next.focus();
+  }
+}
 
 function NavItem({
   to,
   icon: Icon,
   label,
-  isCollapsed,
+  isCollapsed = false,
+  groupActive = false,
+  nested = false,
   onClick,
   end,
-}: {
-  to: string;
-  icon: React.ElementType;
-  label: string;
-  isCollapsed: boolean;
+}: NavEntry & {
+  isCollapsed?: boolean;
+  groupActive?: boolean;
+  nested?: boolean;
   onClick: () => void;
   end?: boolean;
 }) {
@@ -100,142 +121,116 @@ function NavItem({
       to={to}
       end={end}
       title={isCollapsed ? label : undefined}
+      aria-label={isCollapsed ? label : undefined}
       onClick={onClick}
       className={({ isActive }) =>
         clsx(
-          'flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 relative',
-          isCollapsed ? 'md:justify-center md:px-2 px-[10px] py-[7px]' : 'px-[10px] py-[7px]',
-          isActive ? activeNavClass : inactiveNavClass
+          navRowClass,
+          isCollapsed && 'md:justify-center md:px-0',
+          nested && 'text-xs',
+          isActive || groupActive ? activeNavClass : inactiveNavClass,
         )
       }
     >
-      <Icon className="w-[17px] h-[17px] flex-shrink-0" />
-      <span className={clsx(isCollapsed && 'md:hidden')}>{label}</span>
+      <Icon aria-hidden="true" className={clsx('shrink-0', nested ? 'size-3.5' : 'size-4')} />
+      <span className={clsx(isCollapsed && 'md:sr-only')}>{label}</span>
     </NavLink>
   );
 }
 
-function SectionLabel({ label, isCollapsed }: { label: string; isCollapsed: boolean }) {
-  if (isCollapsed) {
-    return <div className="hidden md:block my-[8px] mx-2" style={{ height: 1, background: 'var(--line)' }} />;
-  }
+function NavSection({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div
-      className="px-[10px] pt-[14px] pb-[4px] text-[11px] font-semibold text-ink-3 select-none"
-    >
-      {label}
-    </div>
+    <section className="space-y-0.5">
+      <h2 className="app-sidebar-section px-2.5 pb-1.5 text-xs font-normal text-ink-3">
+        {label}
+      </h2>
+      {children}
+    </section>
   );
 }
 
-function GroupHeader({
+function NavGroup({
+  to,
   icon: Icon,
   label,
+  isCollapsed,
   isActive,
   isOpen,
   onToggle,
-}: {
-  icon: React.ElementType;
-  label: string;
+  onNavigate,
+  onHeadingClick,
+  children,
+}: NavEntry & {
+  isCollapsed: boolean;
   isActive: boolean;
   isOpen: boolean;
   onToggle: () => void;
+  onNavigate: () => void;
+  onHeadingClick?: () => void;
+  children: ReactNode;
 }) {
+  const panelId = useId();
+  const chevron = (
+    <ChevronDown
+      aria-hidden="true"
+      className={clsx('size-3.5 shrink-0 motion-safe:transition-transform', !isOpen && '-rotate-90')}
+    />
+  );
+  const groupClass = isActive ? 'font-semibold text-ink' : inactiveNavClass;
+
   return (
-    <button
-      onClick={onToggle}
-      className={clsx(
-        'w-full flex items-center gap-[10px] px-[10px] py-[7px] rounded-[6px] text-[13px] font-medium transition-colors duration-150',
-        isActive ? 'text-accent' : inactiveNavClass
+    <div>
+      {isCollapsed && (
+        <div className="hidden md:block">
+          <NavItem to={to} icon={Icon} label={label} end isCollapsed groupActive={isActive} onClick={onNavigate} />
+        </div>
       )}
-    >
-      <Icon className="w-[17px] h-[17px] flex-shrink-0" />
-      <span className="flex-1 text-left">{label}</span>
-      <ChevronDown className={clsx('w-3.5 h-3.5 transition-transform', isOpen ? 'rotate-0' : '-rotate-90')} />
-    </button>
-  );
-}
-
-/**
- * A group whose header is a page of its own: the label opens that page, and
- * the chevron opens or closes the group without leaving the current page.
- */
-function LinkGroupHeader({
-  to,
-  icon: Icon,
-  label,
-  isOpen,
-  onToggle,
-  onClick,
-}: {
-  to: string;
-  icon: React.ElementType;
-  label: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  onClick: () => void;
-}) {
-  return (
-    <div className="flex items-center">
-      <NavLink
-        to={to}
-        end
-        onClick={onClick}
-        className={({ isActive }) =>
-          clsx(
-            'flex-1 flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-[10px] py-[7px]',
-            isActive ? activeNavClass : inactiveNavClass
-          )
-        }
-      >
-        <Icon className="w-[17px] h-[17px] flex-shrink-0" />
-        <span className="flex-1 text-left">{label}</span>
-      </NavLink>
-      <button
-        onClick={onToggle}
-        aria-label={isOpen ? `Collapse ${label}` : `Expand ${label}`}
-        aria-expanded={isOpen}
-        className="p-[7px] rounded-[6px] text-ink-2 hover:bg-surface-3 hover:text-ink"
-      >
-        <ChevronDown className={clsx('w-3.5 h-3.5 transition-transform', isOpen ? 'rotate-0' : '-rotate-90')} />
-      </button>
+      <div className={clsx(isCollapsed && 'md:hidden')}>
+        {/* For Security, the label opens the overview and the chevron controls the sub-links. */}
+        {onHeadingClick ? (
+          <div className={clsx('flex items-center rounded-lg', isActive && 'bg-surface-3')}>
+            <div className="min-w-0 flex-1">
+              <NavItem to={to} icon={Icon} label={label} onClick={onHeadingClick} end />
+            </div>
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-label={isOpen ? `Collapse ${label}` : `Expand ${label}`}
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              className={iconButtonClass}
+            >
+              {chevron}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            className={clsx(navRowClass, 'w-full', groupClass, isActive && 'bg-surface-3')}
+          >
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <span className="flex-1">{label}</span>
+            {chevron}
+          </button>
+        )}
+        <div id={panelId} hidden={!isOpen} className="ml-[18px] mt-0.5 space-y-0.5 border-l border-line pl-2">
+          {isOpen && children}
+        </div>
+      </div>
     </div>
-  );
-}
-
-/** Collapsed-sidebar icon link that represents a whole group. */
-function CollapsedGroupLink({
-  to,
-  icon: Icon,
-  label,
-  groupActive,
-  onClick,
-}: {
-  to: string;
-  icon: React.ElementType;
-  label: string;
-  groupActive: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <NavLink
-      to={to}
-      title={label}
-      onClick={onClick}
-      className={({ isActive }) =>
-        clsx(
-          'hidden md:flex items-center justify-center rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-2 py-[7px]',
-          isActive || groupActive ? activeNavClass : inactiveNavClass
-        )
-      }
-    >
-      <Icon className="w-[17px] h-[17px] flex-shrink-0" />
-    </NavLink>
   );
 }
 
 export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [isCollapsed, setCollapsed] = useState(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (mobileOpen) closeButton.current?.focus();
+  }, [mobileOpen]);
   const location = useLocation();
   const isFleetAdmin = useIsFleetAdmin();
 
@@ -264,6 +259,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   // group is open exactly when its section is active; after that the manual
   // choice wins, so collapse always works — even inside the active section.
   const devicesActive = location.pathname.startsWith('/devices');
+  const currentDeviceType = new URLSearchParams(location.search).get('type');
   const [devicesOpenPref, setDevicesOpenPref] = useState<boolean | null>(null);
   const devicesOpen = devicesOpenPref ?? devicesActive;
 
@@ -282,7 +278,6 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const [networkServicesOpenPref, setNetworkServicesOpenPref] = useState<boolean | null>(null);
   const networkServicesOpen = networkServicesOpenPref ?? networkServicesActive;
 
-  const isCollapsed = collapsed;
   const sidebarToggleLabel = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const SidebarToggleIcon = isCollapsed ? PanelLeftOpen : PanelLeftClose;
 
@@ -292,221 +287,188 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
 
   // Devices sub-links deep-link into the type-filtered device list.
   const deviceTypeLinks = [
-    { to: '/devices',          icon: LayoutGrid, label: 'All Devices' },
-    ...(hasRouters  ? [{ to: '/devices?type=RTR', icon: Router, label: 'Routers' }] : []),
-    ...(hasSwitches ? [{ to: '/devices?type=SW',  icon: Layers, label: 'Switches' }] : []),
-    ...(hasWireless ? [{ to: '/devices?type=AP',  icon: Wifi,   label: 'Wireless APs' }] : []),
+    { type: null, icon: LayoutGrid, label: 'All Devices' },
+    ...(hasRouters ? [{ type: 'RTR', icon: Router, label: 'Routers' }] : []),
+    ...(hasSwitches ? [{ type: 'SW', icon: Layers, label: 'Switches' }] : []),
+    ...(hasWireless ? [{ type: 'AP', icon: Wifi, label: 'Wireless APs' }] : []),
   ];
   // With a single device type the sub-links add nothing over the plain entry.
   const showDevicesGroup = deviceTypeLinks.length > 2;
+  const onlineLabel = `${onlineCount} of ${devices.length} ${devices.length === 1 ? 'device' : 'devices'} online`;
 
   return (
-    <aside
+    <div
       id="app-sidebar"
+      data-collapsed={isCollapsed}
+      role={mobileOpen ? 'dialog' : 'complementary'}
+      aria-modal={mobileOpen || undefined}
+      aria-label="Sidebar"
+      onKeyDown={(event) => {
+        if (!mobileOpen || event.defaultPrevented) return;
+        if (event.key === 'Escape') onMobileClose();
+        if (event.key === 'Tab') wrapDrawerTab(event);
+      }}
       className={clsx(
-        'flex-shrink-0 flex flex-col transition-all duration-200',
-        'fixed inset-y-0 left-0 z-50',
-        mobileOpen ? 'translate-x-0' : '-translate-x-full',
-        'md:relative md:translate-x-0',
-        isCollapsed ? 'md:w-14' : 'md:w-56',
-        'w-64',
+        'fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-line bg-surface motion-safe:transition-transform motion-safe:duration-200',
+        mobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full',
+        'md:visible md:relative md:translate-x-0 md:bg-surface-2',
+        isCollapsed ? 'md:w-14' : 'md:w-60',
       )}
-      style={{ background: 'var(--surface)', borderRight: '1px solid var(--line)' }}
     >
       {/* Brand block */}
-      <div
-        className={clsx(
-          'flex items-center py-[22px] md:h-[54px] md:shrink-0 md:py-0',
-          isCollapsed ? 'md:justify-center md:px-2 px-4 gap-[10px]' : 'gap-[10px] px-4',
-          'border-b'
-        )}
-        style={{ borderColor: 'var(--line)' }}
-      >
+      <div className={clsx('flex h-16 shrink-0 items-center gap-2.5 px-3', isCollapsed && 'md:justify-center md:px-0')}>
         {/* Theme-aware logo: light-tile icon in light mode, navy-tile icon in dark mode */}
-        <img src="/logo-light.svg" alt="MikroTik Manager" className="w-[45px] h-[45px] flex-shrink-0 block dark:hidden" />
-        <img src="/logo-dark.svg" alt="MikroTik Manager" className="w-[45px] h-[45px] flex-shrink-0 hidden dark:block" />
-        <div className={clsx(isCollapsed && 'md:hidden')}>
-          <div className="text-[14px] font-semibold leading-none" style={{ color: 'var(--ink)' }}>MikroTik Manager</div>
-          <div className="text-[11px] leading-none mt-[3px]" style={{ color: 'var(--ink-3)' }}>{APP_VERSION}</div>
+        <img src="/logo-light.svg" alt="" className="size-9 shrink-0 dark:hidden" />
+        <img src="/logo-dark.svg" alt="" className="hidden size-9 shrink-0 dark:block" />
+        <div className={clsx('min-w-0', isCollapsed && 'md:sr-only')}>
+          <div className="whitespace-nowrap text-sm font-semibold leading-5 text-ink">MikroTik Manager</div>
+          <div className="whitespace-nowrap text-[11px] leading-4 text-ink-3">{APP_VERSION}</div>
         </div>
         <button
+          ref={closeButton}
+          type="button"
           onClick={onMobileClose}
-          className="ml-auto p-1.5 rounded-lg md:hidden"
-          style={{ color: 'var(--ink-4)' }}
+          aria-label="Close menu"
+          className={clsx(iconButtonClass, 'ml-auto md:hidden')}
         >
-          <X className="w-4 h-4" />
+          <X aria-hidden="true" className="size-4" />
         </button>
       </div>
 
       {/* Site selector — under the brand block, deliberately separate from it */}
-      <SiteSelector isCollapsed={isCollapsed} onNavigate={handleNavClick} />
+      <div className={clsx('relative z-10 shrink-0 px-3', isCollapsed && 'md:px-2')}>
+        <SiteSelector isCollapsed={isCollapsed} onNavigate={handleNavClick} />
+      </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-[14px] py-3 space-y-[1px] overflow-y-auto">
-        {/* ── Monitor ── */}
-        <SectionLabel label="Monitor" isCollapsed={isCollapsed} />
-        {/* Traffic analytics is fleet-wide, so it isn't offered to site-limited accounts (P1-7). */}
-        {monitorItems.map(({ to, icon, label }) => (
-          <NavItem key={to} to={to} icon={icon} label={label} isCollapsed={isCollapsed} onClick={handleNavClick} />
-        ))}
+      <nav aria-label="Main navigation" className={clsx(
+        'min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 pb-3 pt-4',
+        isCollapsed ? 'md:space-y-3 md:px-2' : 'md:space-y-4',
+      )}>
+        <NavSection label="Monitor">
+          {/* Traffic analytics is fleet-wide, so it isn't offered to site-limited accounts (P1-7). */}
+          {monitorItems.map(item => (
+            <NavItem key={item.to} {...item} isCollapsed={isCollapsed} onClick={handleNavClick} />
+          ))}
+          <NavItem to="/events" icon={Bell} label="Events" isCollapsed={isCollapsed} onClick={handleNavClick} />
+        </NavSection>
 
-        <NavItem to="/events" icon={Bell} label="Events" isCollapsed={isCollapsed} onClick={handleNavClick} />
-
-        {isCollapsed ? (
-          <CollapsedGroupLink
-            to="/security"
-            icon={Shield}
-            label="Security"
-            groupActive={securityActive}
-            onClick={handleNavClick}
-          />
-        ) : (
-          <>
-            <LinkGroupHeader
-              to="/security"
-              icon={Shield}
-              label="Security"
-              isOpen={securityOpen}
-              onToggle={() => setSecurityOpenPref(!securityOpen)}
-              onClick={() => { setSecurityOpenPref(true); handleNavClick(); }}
-            />
-            {securityOpen && (
-              <div
-                className="ml-4 pl-3 space-y-[1px]"
-                style={{ borderLeft: '1px solid var(--line)' }}
-              >
-                {securitySubItems.map(({ to, icon, label }) => (
-                  <NavItem
-                    key={to}
-                    to={to}
-                    end
-                    icon={icon}
-                    label={label}
-                    isCollapsed={false}
-                    onClick={handleNavClick}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-
-        {monitorAfterEventsItems.map(({ to, icon, label }) => (
-          <NavItem key={to} to={to} icon={icon} label={label} isCollapsed={isCollapsed} onClick={handleNavClick} />
-        ))}
-
-        {/* ── Network ── */}
-        <SectionLabel label="Network" isCollapsed={isCollapsed} />
-
-        {/* Devices — collapsible group when more than one device type exists */}
-        {isCollapsed ? (
-          <CollapsedGroupLink to="/devices" icon={Router} label="Devices" groupActive={devicesActive} onClick={handleNavClick} />
-        ) : !showDevicesGroup ? (
-          <NavItem to="/devices" icon={Router} label="Devices" isCollapsed={false} onClick={handleNavClick} />
-        ) : (
-          <>
-            <GroupHeader
+        <NavSection label="Inventory">
+          {/* Devices — collapsible group when more than one device type exists */}
+          {showDevicesGroup ? (
+            <NavGroup
+              to="/devices"
               icon={Router}
               label="Devices"
+              isCollapsed={isCollapsed}
               isActive={devicesActive}
               isOpen={devicesOpen}
               onToggle={() => setDevicesOpenPref(!devicesOpen)}
-            />
-            {devicesOpen && (
-              <div className="ml-4 pl-3 space-y-[1px]" style={{ borderLeft: '1px solid var(--line)' }}>
-                {deviceTypeLinks.map(({ to, icon: Icon, label }) => {
-                  const [path, query] = to.split('?');
-                  const isActive = location.pathname === path &&
-                    (query ? location.search === `?${query}` : !location.search.includes('type='));
-                  return (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      onClick={handleNavClick}
-                      aria-current={isActive ? 'page' : false}
-                      className={clsx(
-                        'flex items-center gap-[10px] rounded-[6px] text-[13px] font-medium transition-colors duration-150 px-[10px] py-[7px]',
-                        isActive ? activeNavClass : inactiveNavClass
-                      )}
-                    >
-                      <Icon className="w-[17px] h-[17px] flex-shrink-0" />
-                      <span>{label}</span>
-                    </NavLink>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-
-        <NavItem to="/clients" icon={Users} label="Clients" isCollapsed={isCollapsed} onClick={handleNavClick} />
-
-        {/* Wireless group (only when wireless APs are managed) */}
-        {hasWireless && (
-          isCollapsed ? (
-            <CollapsedGroupLink to="/wireless" icon={Wifi} label="Wireless" groupActive={wirelessActive} onClick={handleNavClick} />
+              onNavigate={handleNavClick}
+            >
+              {deviceTypeLinks.map(({ type, icon: Icon, label }) => {
+                const isActive = location.pathname === '/devices' && currentDeviceType === type;
+                return (
+                  <Link
+                    key={label}
+                    to={type ? `/devices?type=${type}` : '/devices'}
+                    onClick={handleNavClick}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={clsx(navRowClass, 'text-xs', isActive ? activeNavClass : inactiveNavClass)}
+                  >
+                    <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </NavGroup>
           ) : (
-            <>
-              <GroupHeader
-                icon={Wifi}
-                label="Wireless"
-                isActive={wirelessActive}
-                isOpen={wirelessOpen}
-                onToggle={() => setWirelessOpenPref(!wirelessOpen)}
-              />
-              {wirelessOpen && (
-                <div className="ml-4 pl-3 space-y-[1px]" style={{ borderLeft: '1px solid var(--line)' }}>
-                  {wirelessSubItems.map(({ to, icon, label }) => (
-                    <NavItem key={to} to={to} end icon={icon} label={label} isCollapsed={false} onClick={handleNavClick} />
-                  ))}
-                </div>
-              )}
-            </>
-          )
-        )}
+            <NavItem to="/devices" icon={Router} label="Devices" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          )}
+          <NavItem to="/clients" icon={Users} label="Clients" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          {siteItems.map(item => (
+            <NavItem key={item.to} {...item} isCollapsed={isCollapsed} onClick={handleNavClick} />
+          ))}
+        </NavSection>
 
-        {/* ── Services ── */}
-        <SectionLabel label="Services" isCollapsed={isCollapsed} />
-        {isCollapsed ? (
-          <CollapsedGroupLink to="/network-services" icon={Network} label="Network Services" groupActive={networkServicesActive} onClick={handleNavClick} />
-        ) : (
-          <>
-            <GroupHeader
-              icon={Network}
-              label="Network Services"
-              isActive={networkServicesActive}
-              isOpen={networkServicesOpen}
-              onToggle={() => setNetworkServicesOpenPref(!networkServicesOpen)}
-            />
-            {networkServicesOpen && (
-              <div className="ml-4 pl-3 space-y-[1px]" style={{ borderLeft: '1px solid var(--line)' }}>
-                {networkServicesSubItems.filter((i) => i.to !== '/network-services/mlag' || mlag || location.pathname.startsWith('/network-services/mlag')).map(({ to, icon, label }) => (
-                  <NavItem key={to} to={to} end icon={icon} label={label} isCollapsed={false} onClick={handleNavClick} />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-        {/* RADIUS logins across the network (#251), where a device runs it. */}
-        {(hasUserManager || location.pathname.startsWith('/user-manager')) && (
-          <NavItem to="/user-manager" icon={UserCheck} label="User Manager" isCollapsed={isCollapsed} onClick={handleNavClick} />
-        )}
+        <NavSection label="Connectivity">
+          {/* Wireless group (only when wireless APs are managed) */}
+          {(hasWireless || wirelessActive) && (
+            <NavGroup
+              to="/wireless"
+              icon={Wifi}
+              label="Wireless"
+              isCollapsed={isCollapsed}
+              isActive={wirelessActive}
+              isOpen={wirelessOpen}
+              onToggle={() => setWirelessOpenPref(!wirelessOpen)}
+              onNavigate={handleNavClick}
+            >
+              {wirelessSubItems.map(item => (
+                <NavItem key={item.to} {...item} end nested onClick={handleNavClick} />
+              ))}
+            </NavGroup>
+          )}
+          <NavGroup
+            to="/network-services"
+            icon={Network}
+            label="Network Services"
+            isCollapsed={isCollapsed}
+            isActive={networkServicesActive}
+            isOpen={networkServicesOpen}
+            onToggle={() => setNetworkServicesOpenPref(!networkServicesOpen)}
+            onNavigate={handleNavClick}
+          >
+            {networkServicesSubItems.filter((i) => i.to !== '/network-services/mlag' || mlag || location.pathname.startsWith('/network-services/mlag')).map(item => (
+              <NavItem key={item.to} {...item} end nested onClick={handleNavClick} />
+            ))}
+          </NavGroup>
+        </NavSection>
 
-        {/* ── Operations ── */}
-        <SectionLabel label="Operations" isCollapsed={isCollapsed} />
-        {operationsItems.filter((i) => !('fleetAdmin' in i) || isFleetAdmin).map(({ to, icon, label }) => (
-          <NavItem key={to} to={to} icon={icon} label={label} isCollapsed={isCollapsed} onClick={handleNavClick} />
-        ))}
+        <NavSection label="Security & access">
+          <NavGroup
+            to="/security"
+            icon={Shield}
+            label="Security"
+            isCollapsed={isCollapsed}
+            isActive={securityActive}
+            isOpen={securityOpen}
+            onToggle={() => setSecurityOpenPref(!securityOpen)}
+            onNavigate={handleNavClick}
+            onHeadingClick={() => { setSecurityOpenPref(true); handleNavClick(); }}
+          >
+            {securitySubItems.map(item => (
+              <NavItem key={item.to} {...item} end nested onClick={handleNavClick} />
+            ))}
+          </NavGroup>
+          <NavItem to="/credentials" icon={KeyRound} label="Credentials" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          {/* RADIUS logins across the network (#251), where a device runs it. */}
+          {(hasUserManager || location.pathname.startsWith('/user-manager')) && (
+            <NavItem to="/user-manager" icon={UserCheck} label="User Manager" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          )}
+          {/* Fleet admins only (#200). */}
+          {isFleetAdmin && (
+            <NavItem to="/certificates" icon={ShieldCheck} label="Certificates" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          )}
+        </NavSection>
+
+        <NavSection label="Operations">
+          {operationsItems.map(item => (
+            <NavItem key={item.to} {...item} isCollapsed={isCollapsed} onClick={handleNavClick} />
+          ))}
+        </NavSection>
       </nav>
 
-      <div className="px-[14px] pb-3 space-y-1">
-        {!isCollapsed && devices.length > 0 && (
-          <div className="mb-2 flex items-center gap-[6px] rounded-[8px] bg-surface-2 px-3 py-2 text-[11.5px] font-semibold leading-[1.45] text-ink-2">
+      <div className={clsx('shrink-0 border-t border-line px-3 py-2', isCollapsed && 'md:px-2')}>
+        {devices.length > 0 && (
+          <div title={isCollapsed ? onlineLabel : undefined} className={clsx(
+            'flex min-h-7 items-center gap-2 px-2.5 text-xs tabular-nums text-ink-3',
+            isCollapsed && 'md:justify-center md:px-0',
+          )}>
             <span
               aria-hidden="true"
-              className={clsx('h-[6px] w-[6px] flex-shrink-0 rounded-full', onlineCount === devices.length ? 'bg-good' : 'bg-warn')}
+              className={clsx('size-2 shrink-0 rounded-full', onlineCount === devices.length ? 'bg-good' : 'bg-warn')}
             />
-            <span>{onlineCount} of {devices.length} {devices.length === 1 ? 'device' : 'devices'} online</span>
+            <span className={clsx(isCollapsed && 'md:sr-only')}>{onlineLabel}</span>
           </div>
         )}
 
@@ -521,15 +483,12 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             aria-controls="app-sidebar"
             aria-expanded={!isCollapsed}
             title={sidebarToggleLabel}
-            className={clsx(
-              'hidden shrink-0 items-center justify-center rounded-[6px] py-[7px] text-ink-3 transition-colors duration-150 hover:bg-surface-3 hover:text-ink md:flex',
-              isCollapsed ? 'w-full' : 'w-[34px]'
-            )}
+            className={clsx(iconButtonClass, 'hidden md:flex', isCollapsed && 'md:w-full')}
           >
-            <SidebarToggleIcon className="h-[17px] w-[17px]" />
+            <SidebarToggleIcon aria-hidden="true" className="size-4" />
           </button>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

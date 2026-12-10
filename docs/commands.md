@@ -2,8 +2,8 @@
 
 [← Documentation index](README.md)
 
-Run RouterOS console commands across many devices, in waves, stopping at the first
-failure. Several commands on separate lines run in order.
+From **Operations → Bulk Commands**, run RouterOS console commands across many devices
+in waves. A failure stops the run. Commands on separate lines run in order.
 
 Commands run over **SSH**, because console syntax — `:put`, `:foreach`, `/interface print`
 — is not reachable through the binary API, which has its own command tree.
@@ -20,7 +20,7 @@ and NTP defaults, anything you would otherwise keep in a notes file. Creating, e
 deleting templates is for fleet admins, since a template can run after a firmware upgrade. Site
 admins can load and run them.
 
-- The **Templates** page (under Operations) lists them all, with search, and lets you create,
+- **Operations → Templates** lists them all, with search, and lets you create,
   edit, duplicate and delete them. **Run** opens a template in Bulk Commands.
 - On Bulk Commands, **Save as template** saves what's in the command box, and **Load a saved
   template** puts one back. Edit it there if needed; **Update** saves the edited version.

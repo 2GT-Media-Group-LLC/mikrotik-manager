@@ -1,7 +1,7 @@
 # Firewall logs
 
-The **Security → Firewall Logs** page presents RouterOS firewall packet logs as
-structured events.
+Open **Security & access → Security → Firewall Logs** to read RouterOS firewall
+packet logs as structured events.
 
 Each row can show:
 
@@ -210,8 +210,8 @@ MTM-FW-DROP mtm#7f3a input: in:ether1 out:(unknown 0), proto TCP ...
 
 ## Device Logs
 
-Firewall packet logs have their own **Security → Firewall Logs** page, so they
-are hidden from **Device Logs** by default.
+Open **Monitor → Events** for Device Logs. Firewall packets are hidden there by
+default because they have a dedicated **Firewall Logs** page.
 
 Enable the **Firewall packets** toggle on Device Logs to include them in that
 view when needed.

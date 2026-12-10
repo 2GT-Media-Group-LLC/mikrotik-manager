@@ -167,7 +167,7 @@ only the intervals in which they grew, for a week.
   a **!**. It turns red when it reaches the `interface_errors` rate or the
   `interface_flapping` count; overflow alone stays yellow. Hovering gives the counts, and the
   port's info card shows the last hour broken down by kind, with the overflow rate apart.
-- **On the dashboard**, the Operations list names the affected ports per device.
+- **Monitor → Dashboard → Operations** lists the affected ports per device.
 
 The markers use the alert rules' thresholds even when the alerts themselves are off, so
 setting a threshold also sets where red begins.
@@ -245,8 +245,8 @@ already made and cannot undo.
 
 Every collected certificate is listed on the **device page** under System & Config, and
 across the fleet on the **Security** page — with its expiry date, days remaining, key type,
-and whether it is a certificate authority. Expiring and expired ones also appear on the
-**Operations** dashboard.
+and whether it is a certificate authority. Expiring and expired ones also appear under
+**Monitor → Dashboard → Operations**.
 
 Where a device has expired certificates, a **Hide expired** toggle appears above the list,
 remembered separately for the device page and the fleet view. It exists for certificates that

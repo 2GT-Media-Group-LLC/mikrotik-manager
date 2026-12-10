@@ -2,7 +2,7 @@ import CredentialPresetsSettings from '../components/settings/CredentialPresetsS
 import JumpHostsSettings from '../components/settings/JumpHostsSettings';
 
 /**
- * How the manager reaches devices, under Operations: credential presets
+ * How the manager reaches devices, under Security & access: credential presets
  * (#228) and SSH jump hosts. Site admins manage their sites' own.
  */
 export default function CredentialsPage() {

@@ -1,5 +1,8 @@
 # Wireless
 
+Expand **Connectivity → Wireless** in the sidebar for **Overview**, **Radios & SSIDs**,
+[Site Wi-Fi](site-wifi.md), and **Guest WiFi**.
+
 Outdoor PTP/PtMP bridges and CPE can use the **Wireless Systems** device category.
 The [antenna aligner](antenna-aligner.md) is available only on Wireless Systems devices;
 these radios also remain visible in the shared Wireless management pages.

@@ -1,7 +1,8 @@
 # Sessions
 
-**Security → Sessions** lists connections, one row each, built from NetFlow. It reads like the
-traffic log on a Palo Alto or Check Point firewall. Each row shows:
+**Security & access → Security → Sessions** lists connections from NetFlow, one row
+per connection. It reads like the traffic log on a Palo Alto or Check Point firewall.
+Each row shows:
 
 - when the connection started and ended, and which router saw it
 - the client and the server, with ports, the client's name when MikroTik Manager knows it, and
@@ -17,8 +18,8 @@ first packet to the last, whether or not any rule logs it.
 ## Turning it on
 
 Sessions build on [Traffic analytics](traffic.md), so the router has to export NetFlow to
-MikroTik Manager first. Then, on **Network Services → NetFlow**, turn on **Sessions** for each
-router you want recorded. Nothing changes on the router; MikroTik Manager just keeps more of
+MikroTik Manager first. Then open **Connectivity → Network Services → NetFlow** and
+turn on **Sessions** for each router you want recorded. MikroTik Manager keeps more of
 what the router already sends. Operators and admins can turn it on in their sites.
 
 A busy router can make many sessions a second, so it starts off. Sessions are kept for **3

@@ -1,8 +1,9 @@
 # Network services
 
-DHCP, DNS, NTP, WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow and discovery, viewed across the fleet rather than
-one device at a time. **Network Services → Overview** is a table of which devices run what:
-search it, sort by any service, and click a row to open the device.
+Expand **Connectivity → Network Services** in the sidebar for DHCP, DNS, NTP,
+WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow, and discovery.
+**Overview** shows which devices run each service across the fleet. Search or sort
+the table, then select a row to open the device.
 
 The Overview and the NetFlow fleet view show what was last read from each device and when,
 refreshing anything older than ten minutes in the background; **Refresh** reads every device
@@ -442,7 +443,7 @@ Configuration of the exporters on each device, and the collector built into the 
 [Traffic analytics](traffic.md) for what is done with the data.
 
 The **Sessions** switch on each device keeps one row per connection from its flows, on
-**Security → [Sessions](sessions.md)**. It is MikroTik Manager's own setting; nothing is written
+**Security & access → Security → [Sessions](sessions.md)**. It is MikroTik Manager's own setting; nothing is written
 to the device.
 
 ## Discovery and SNMP

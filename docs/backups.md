@@ -2,8 +2,8 @@
 
 [← Documentation index](README.md)
 
-Configuration backups for every device, on demand or on a schedule, with the tools to
-find, read and compare them.
+Open **Operations → Backups** to find, read and compare device configuration backups.
+You can take backups on demand or on a schedule.
 
 ## What a backup actually is
 

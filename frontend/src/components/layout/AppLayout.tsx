@@ -1,5 +1,5 @@
 import ActionErrorNotice from '../common/ActionErrorNotice';
-import { useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
@@ -9,25 +9,48 @@ import UpdatedBanner from '../UpdatedBanner';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
 import { useDisplayRenew } from '../../hooks/useDisplayRenew';
 
+const mobileViewport = '(width < 768px)';
+
+function subscribeToViewport(onChange: () => void) {
+  const media = window.matchMedia(mobileViewport);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function isMobileViewport() {
+  return window.matchMedia(mobileViewport).matches;
+}
+
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const mobileViewportMatches = useSyncExternalStore(subscribeToViewport, isMobileViewport);
+  const menuButton = useRef<HTMLButtonElement>(null);
   useAccessRefresh();
   useDisplayRenew();
 
+  function closeSidebar() {
+    if (!sidebarOpen) return;
+    setSidebarOpen(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }
+
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg)' }}>
+    <div className="flex h-dvh overflow-hidden bg-bg">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/50 md:hidden"
-          onClick={() => setSidebarOpen(false)}
+          onClick={closeSidebar}
         />
       )}
 
-      <Sidebar mobileOpen={sidebarOpen} onMobileClose={() => setSidebarOpen(false)} />
+      <Sidebar mobileOpen={sidebarOpen && mobileViewportMatches} onMobileClose={closeSidebar} />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <TopBar onMenuClick={() => setSidebarOpen((o) => !o)} />
+      <div
+        inert={sidebarOpen && mobileViewportMatches}
+        className="flex min-w-0 flex-1 flex-col overflow-hidden"
+      >
+        <TopBar menuButtonRef={menuButton} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
         <UpdatedBanner />
         <SecurityBanners />
         <TelemetryPrompt />

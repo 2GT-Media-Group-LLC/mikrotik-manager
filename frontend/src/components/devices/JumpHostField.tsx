@@ -13,7 +13,7 @@ interface Props {
 
 /**
  * How the manager reaches a device: directly, or through an SSH jump host
- * (Operations → Credentials). Hidden until there is a jump host to choose.
+ * (Security & access → Credentials). Hidden until there is a jump host to choose.
  */
 export default function JumpHostField({ siteId, value, onChange, allowSiteDefault }: Props) {
   const { data: jumpHosts = [] } = useQuery({

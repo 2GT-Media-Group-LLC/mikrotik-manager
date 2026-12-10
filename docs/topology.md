@@ -1,6 +1,6 @@
 # Topology
 
-An automatically discovered map of how the fleet is connected.
+Open **Monitor → Topology** for an automatically discovered map of how the fleet is connected.
 
 ## One site, or one device, at a time
 
@@ -22,9 +22,10 @@ where two protocols report the same neighbour, the lower-priority one is suppres
 link does not appear twice.
 
 **OSPF.** Neighbour discovery doesn't cross a WireGuard, GRE or IPsec tunnel, but OSPF does, so
-each OSPF adjacency the slow poll reads (the same ones as **Network Services → Routing**) is a link
-too (#373). Two managed routers are joined by one link showing both interfaces, unless the map
-already joins them. A router the manager doesn't manage becomes a node named by its router ID,
+each OSPF adjacency the slow poll reads is a link too (#373). Those adjacencies also appear
+under **Connectivity → Network Services → Routing**. Two managed routers are joined by one
+link showing both interfaces, unless the map already joins them. A router the manager
+doesn't manage becomes a node named by its router ID,
 so one router reached over several tunnels is one node. A lost adjacency stays on the map,
 drawn red and dashed and labelled *down*; hover a link for "(OSPF)". An interface with more than
 one OSPF neighbour is a shared segment rather than a link and is left out, as is a neighbour

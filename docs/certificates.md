@@ -1,6 +1,6 @@
 # Device certificates
 
-**Operations → Certificates** (fleet admins only) has two tabs: **PKI**, described first, and
+**Security & access → Certificates** (fleet admins only) has two tabs: **PKI**, described first, and
 [**Reverse Proxy**](#reverse-proxy).
 
 The **PKI** tab gives devices certificates from a

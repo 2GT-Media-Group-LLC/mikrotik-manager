@@ -1,7 +1,8 @@
 # Devices
 
-The device list is the front door to everything else. This page covers getting devices in,
-what each tab of a device does, and the parts that write to hardware.
+Open **Inventory → Devices** to see your devices. If Devices expands into type shortcuts,
+choose **All Devices** for the full list in the current site or group. This guide covers
+getting devices in, the tabs on a device, and actions that write to hardware.
 
 ## Adding devices
 
@@ -219,9 +220,9 @@ The import runs as the same server-side job as **Try All**, so the tab can be cl
 
 ## Device credentials
 
-**Operations → Credentials** holds credential presets: a RouterOS username and password (and
-optionally SSH login) saved once and picked when adding devices. Passwords are encrypted and
-never sent back to the browser.
+Use **Security & access → Credentials** to save a RouterOS username and password, with an
+optional SSH login, as a preset. Select the preset when you add a device. Passwords are
+encrypted and never sent back to the browser.
 
 A preset is either **fleet-wide** or belongs to **one site**:
 
@@ -632,7 +633,7 @@ button that opens Quick rules on Input basics.
 The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
 `login failure for user admin from 203.0.113.9 via ssh`, and MikroTik Manager collects those lines.
-**Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
+**Security & access → Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
 
 - **Failed logins … within (minutes):** that many failures from one address within that time
   (5 within 10 minutes unless changed) bans it. Failures are counted as they arrive, whatever
@@ -965,7 +966,7 @@ is down. The switch's own clock decides when, so the manager sets the entry by t
 switch whose clock is off still changes back at the right moment, and the editor says if its
 clock is more than two minutes off.
 
-**Timed Changes**, under Operations, lists them all, and a device's **Ports** tab shows its own.
+**Operations → Timed Changes** lists them all. A device's **Ports** tab shows its own.
 You can change the time, cancel (the port keeps its current settings, and the entry is removed
 from the switch) or **Change back now**, which runs under Change Guard. Afterwards the manager
 reads the port and marks it:

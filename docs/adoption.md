@@ -12,7 +12,8 @@ and no default route, so a new switch is visible the moment it is plugged in —
 itself over MNDP and every managed neighbour reports it — but nothing can reach it. Until now
 that meant Winbox and a MAC address. The platform can now configure it for you.
 
-Both start the same way: **Devices → Discover**, then **Adopt Device** on the row.
+To start either workflow, open **Inventory → Devices**, choose **Discover**, and
+select **Adopt Device** on the row.
 
 ## What it detects, and how
 

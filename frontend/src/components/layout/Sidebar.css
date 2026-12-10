@@ -1,0 +1,9 @@
+@screen md {
+  #app-sidebar[data-collapsed='true'] .app-sidebar-section {
+    height: 1px;
+    margin-inline: 8px;
+    padding: 0;
+    overflow: hidden;
+    border-top: 1px solid var(--line);
+  }
+}

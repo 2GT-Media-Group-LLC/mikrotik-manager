@@ -323,7 +323,7 @@ These are edited in the Settings UI and take effect without a restart:
 | Config Health | `config_health_enabled`, `config_health_interval_min` | [Change Guard](change-guard.md) |
 | Polling | fast / slow / log intervals, MAC scan, spectral and AP scan cadence | Settings → Polling |
 | Config snapshots | `config_snapshot_enabled`, `config_snapshot_on_change`, `config_snapshot_interval_min`, `config_snapshot_retention` | Settings → General |
-| NetFlow | collector address and port, version, retention, top-N clients | Network Services → NetFlow |
+| NetFlow | collector address and port, version, retention, top-N clients | Connectivity → Network Services → NetFlow |
 | Alerting | rules, thresholds, cooldowns, channels | [Alerting](alerting.md) |
 
 ### Who sees Settings
