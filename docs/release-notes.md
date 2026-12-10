@@ -7,6 +7,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.16
+
+- **2 4 6 on the faceplate's top row**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). MikroTik switches
+  have the even ports on top and port 1 at the bottom left, but only two models were drawn that
+  way. Every switch now is; **top row** in the faceplate header still changes it.
+- **An empty QSFP cage is one port**
+  ([#582](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/582)). An empty QSFP+
+  or QSFP28 cage was drawn as its four lanes. It's now one port, its first lane, as a 40G or
+  100G module uses; the lanes show once a breakout cable links on any of them.
+
 ## 1.1.15
 
 - **Firmware: "Not known" instead of "Up to date"**
