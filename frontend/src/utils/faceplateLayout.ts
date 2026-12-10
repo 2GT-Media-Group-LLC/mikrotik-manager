@@ -30,8 +30,8 @@
 /** Rendered size of one PortTile, and the flex gap between tiles. */
 export const TILE_PX = 46;
 export const TILE_GAP_PX = 4;
-/** A drawn port's tile (#412): the 52px port plus 3px either side. */
-export const PORTS_TILE_PX = 58;
+/** A drawn port's tile (#412): the 52px port plus 1px either side. */
+export const PORTS_TILE_PX = 54;
 /** Padding inside the rack unit, both sides. */
 export const RACK_PAD_PX = 52;
 

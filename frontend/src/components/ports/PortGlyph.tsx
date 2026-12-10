@@ -61,7 +61,8 @@ export default function PortGlyph({ kind, state, tone, watts }: {
       <circle cx={cx} cy={7.6} r={1.7} fill={color} />
     </g>
   ) : <circle key={cx} cx={cx} cy={7.6} r={1.5} fill="var(--port-jack)" opacity={0.55} />);
-  const shield = <rect x={4} y={4} width={W - 8} height={24} rx={2.2} fill={`url(#${metal})`} />;
+  // The metal comes close to the frame, as on the unit: a lean border, not a mat.
+  const shield = <rect x={2.5} y={2.5} width={W - 5} height={27} rx={2.6} fill={`url(#${metal})`} />;
   const sheen = (x: number, y: number, w: number) => <rect x={x} y={y} width={w} height={1} fill="#fff" opacity={0.07} />;
   const pads = (y: number, count: number, x0: number, x1: number) => Array.from({ length: count }, (_, i) => (
     <rect key={`${y}-${i}`} x={x0 + (i * (x1 - x0)) / (count - 1) - 0.5} y={y} width={1} height={2} rx={0.3} fill={gold} />

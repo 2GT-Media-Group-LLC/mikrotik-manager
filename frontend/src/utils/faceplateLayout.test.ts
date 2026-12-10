@@ -25,9 +25,9 @@ describe('columnsForWidth', () => {
   });
 
   it('fits fewer drawn ports, which are wider (#412)', () => {
-    // 1200px less 52px padding is 18 tiles of 58px plus the 4px gap.
-    expect(columnsForWidth(1200, 4, 32, PORTS_TILE_PX)).toBe(18);
-    expect(resolveColumns('auto', 1200, PORTS_TILE_PX)).toBe(18);
+    // 1200px less 52px padding is 19 tiles of 54px plus the 4px gap.
+    expect(columnsForWidth(1200, 4, 32, PORTS_TILE_PX)).toBe(19);
+    expect(resolveColumns('auto', 1200, PORTS_TILE_PX)).toBe(19);
   });
 });
 
