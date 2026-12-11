@@ -3,6 +3,20 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.32
+
+- **Port colors** ([#590](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590)).
+  Above the faceplate on a device's **Ports** tab, choose **Off**, **Tags** or **VLANs** to light
+  a strip under each port, like Etherlighting. **VLANs** shows each port's native VLAN, with a
+  tick per tagged VLAN; each VLAN has the same color on every device. **Tags** shows port tags:
+  named colors you put on ports with **Tags…**, kept in MikroTik Manager and never sent to the
+  router. Set per device, off to start with. See [Port colors](devices.md#port-colors).
+- **Channel Usage counts every SSID's clients**
+  ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85),
+  thanks Stanley). An access point with two SSIDs on one radio showed only the first one's
+  clients. Also in 1.1.18.
+- "Colour" is now spelled "color" throughout, as the rest of MikroTik Manager is in US English.
+
 ## 1.2.0-beta.31
 
 - **Change several firewall rules at once**
@@ -597,6 +611,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.18
+
+- **Channel Usage counts every SSID's clients**
+  ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85),
+  thanks Stanley). A radio's other SSIDs were left out of the count, so an access point with two
+  SSIDs on one radio showed only the first one's clients. It now matches the Clients column on
+  Wireless.
 
 ## 1.1.17
 
