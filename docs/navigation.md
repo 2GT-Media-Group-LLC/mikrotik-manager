@@ -44,6 +44,21 @@ a site, a group, or **All Sites**. A site-limited account sees **All My Sites**.
 The switcher changes which devices and data you see on the current page. Use
 **Inventory → Sites** for the sites list, map, and group management.
 
+## Settings
+
+The Settings link opens **Preferences**. On desktop, the Settings sidebar lists every
+available section and **Back to app** returns to the main workspace. On mobile, use
+the **Settings section** picker.
+
+- **My Account:** your time format and sign-in options. Fleet admins and operators can also set appearance for this browser.
+- **Access & security:** users, single sign-on, login limits, the manager’s web certificate, SSH keys, and the audit log.
+- **Fleet:** polling, alerting, automation, log sources, tags, maintenance, change safety, and device backup policy.
+- **Platform:** system defaults, data retention, server backup and restore, Dark Site Mode, and AI connections.
+
+[Your role](configuration.md#who-sees-settings) determines which sections and controls are available.
+Device exports are listed under **Operations → Backups**. Use **Settings → Server Backup & Restore**
+to back up or restore MikroTik Manager itself.
+
 ## Desktop and mobile
 
 On desktop, **Collapse sidebar**, beside **Settings**, switches to an icon rail.

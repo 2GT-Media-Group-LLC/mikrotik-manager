@@ -132,10 +132,9 @@ password in the app to rotate it.
 
 ## Time display
 
-Times show in 24-hour format unless you choose otherwise, in **Settings → General → Time
-format**.
+Times show in 24-hour format unless you choose otherwise, in **Settings → Preferences** and **Settings → System Defaults**.
 
-- **System default**, for fleet admins: **24-hour** (the default), **12-hour (AM/PM)**, or
+- **Default time format**, for fleet admins: **24-hour** (the default), **12-hour (AM/PM)**, or
   **Browser default**, which follows each browser's language settings.
 - **My time format**, for every account, including site-scoped and SSO-only ones: follow the
   system default, or pick one of the three for yourself. It's saved to your account, so it
@@ -145,12 +144,12 @@ Dates follow the browser's language too, for example `Nov 1, 14:30` in US Englis
 `1. Nov., 14:30` in German.
 
 This only changes how times are shown. Schedules still run in the timezone set under
-**Settings → General**, the API's times are unchanged, and the browser's own date and time
+**Settings → System Defaults**, the API's times are unchanged, and the browser's own date and time
 pickers keep their regional format.
 
 ## Appearance
 
-**Settings → General → Appearance** sets how the manager looks to you, from
+**Settings → Preferences → Appearance** sets how the manager looks to you, from
 [@kraken-XIV](https://github.com/kraken-XIV)'s proposal in #329. It's kept in this browser, so
 each person, and each browser, can have their own.
 
@@ -269,7 +268,7 @@ working at once rather than after 24 hours, also delete the `retiringJwtSecrets`
 
 ### Key rotation
 
-**Settings → General → Encryption key** shows where the key comes from, a short key ID (a
+**Settings → System Defaults → Encryption key** shows where the key comes from, a short key ID (a
 fingerprint, not the key), and how many stored values are under the current key, under an
 older key, or under no key the manager has.
 
@@ -308,7 +307,7 @@ manager to a new host with only a database dump: restore `secrets.json` and rest
 
 ## Backing up the manager
 
-**Settings → Backup & Restore** makes encrypted backups of the manager, on a schedule if you
+**Settings → Server Backup & Restore** makes encrypted backups of the manager, on a schedule if you
 like, and copies them to S3, SFTP or email. It also restores them, including onto a new
 server. See [Backing up MikroTik Manager](platform-backup.md), which also lists what to keep
 if you'd rather back up by hand.
@@ -322,7 +321,7 @@ These are edited in the Settings UI and take effect without a restart:
 | Change Guard | `change_guard_enabled`, `change_guard_mode`, `change_guard_timeout_sec` | [Change Guard](change-guard.md) |
 | Config Health | `config_health_enabled`, `config_health_interval_min` | [Change Guard](change-guard.md) |
 | Polling | fast / slow / log intervals, MAC scan, spectral and AP scan cadence | Settings → Polling |
-| Config snapshots | `config_snapshot_enabled`, `config_snapshot_on_change`, `config_snapshot_interval_min`, `config_snapshot_retention` | Settings → General |
+| Config snapshots | `config_snapshot_enabled`, `config_snapshot_on_change`, `config_snapshot_interval_min`, `config_snapshot_retention` | Settings → Change Safety |
 | NetFlow | collector address and port, version, retention, top-N clients | Connectivity → Network Services → NetFlow |
 | Alerting | rules, thresholds, cooldowns, channels | [Alerting](alerting.md) |
 
@@ -404,7 +403,7 @@ and on such hosts the update left the databases restarting; 0.24.52 removes it.
 ## TLS
 
 A self-signed certificate is generated on first run. Replace it under
-**Settings → Certificate** by uploading a certificate and private key, or regenerate the
+**Settings → Web Certificate** by uploading a certificate and private key, or regenerate the
 self-signed one; nginx terminates TLS, picks up the new certificate within a few seconds, and
 redirects HTTP to HTTPS.
 
@@ -416,7 +415,7 @@ backend user (uid 100, gid 101) at every start, which also fixes existing instal
 
 With a public DNS name, the manager can get and renew its own certificate from Let's Encrypt
 (#420, contributed by eskyuu). Point the name at the host, make sure port 80 is reachable from the
-internet, keep `TLS_MODE=https`, and enter the name under **Settings → Certificate → Automatic HTTPS
+internet, keep `TLS_MODE=https`, and enter the name under **Settings → Web Certificate → Automatic HTTPS
 Certificate (ACME)**. The email is optional, but without one you get no expiry notices.
 
 - It starts within a few seconds of saving, with no restart. The certificate replaces the one

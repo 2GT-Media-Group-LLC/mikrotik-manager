@@ -381,7 +381,7 @@ globally and forgotten. Managed under **Settings → Maintenance**.
   every device.
 - **Repeat:** just once, every day, or every week on the same day. A repeating window starts
   on the date you give and lasts as long as the first occurrence (end minus start); the time
-  of day follows the manager's time zone (**Settings → General**).
+  of day follows the manager's time zone (**Settings → System Defaults**).
 - Windows can be disabled early and deleted.
 - A device that went offline during a window and is still offline when it ends alerts then.
 

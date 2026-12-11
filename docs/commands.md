@@ -188,7 +188,7 @@ When it runs:
   week), for example `0 3 * * 1-5` for 03:00 on weekdays, or `*/15 * * * *` for every 15
   minutes.
 
-Times are in the manager's time zone (**Settings → General**), except a one-off's date, which
+Times are in the manager's time zone (**Settings → System Defaults**), except a one-off's date, which
 you enter in your browser's time.
 
 Each scheduled run is an ordinary run in **Recent Runs**, marked with a calendar, with waves,

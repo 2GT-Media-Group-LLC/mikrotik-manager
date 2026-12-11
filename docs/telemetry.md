@@ -5,7 +5,7 @@ versions are in use and how large installs get. It's **off** unless a fleet admi
 
 ## Turning it on or off
 
-**Settings → General → Anonymous usage statistics.** It's also listed in
+**Settings → System Defaults → Anonymous usage statistics.** It's also listed in
 [Dark Site Mode](configuration.md#dark-site-mode). Only a fleet admin can change it: it's one
 switch for the whole install.
 

@@ -308,7 +308,7 @@ To fix it, `/user set [find name=<user>] group=full`. If you'd rather use a grou
 Change Guard needs `read`, `write`, `test`, `api` and `policy` (tested on RouterOS 7.24.5:
 saving the restore point, and a revert firing and restoring it).
 
-If the login has to stay in the `write` group, set **Settings → General → Change Guard → How it
+If the login has to stay in the `write` group, set **Settings → Change Safety → Change Guard → How it
 reverts** to **Targeted, no reboot** ([script mode](change-guard.md#settings)): it needs no
 `policy` permission and never reboots.
 Changes script mode doesn't cover still need a binary restore point, so those stay unprotected

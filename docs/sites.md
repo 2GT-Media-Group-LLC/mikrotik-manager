@@ -138,7 +138,7 @@ What a site-limited account gets:
 
 Not available to site-limited accounts, because each covers the whole fleet:
 
-- Alert rules, channels and history; Settings other than **My Password**.
+- Alert rules, channels and history; Settings outside **My Account**.
 - Creating or deleting sites, editing shared command templates, poller health, and
   dismissing insights.
 
