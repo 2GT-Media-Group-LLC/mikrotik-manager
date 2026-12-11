@@ -1,0 +1,251 @@
+# Existing Secret in the release namespace. See docs/kubernetes.md.
+backendSecretName: mikrotik-manager-backend
+
+defaultPodOptionsStrategy: merge
+defaultPodOptions:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsGroup: 101
+    fsGroup: 101
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+
+controllers:
+  backend:
+    type: deployment
+    replicas: 1
+    revisionHistoryLimit: 2
+    strategy: Recreate
+    pod:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsUser: 100
+    containers:
+      backend:
+        image:
+          repository: ghcr.io/2gt-media-group-llc/mikrotik-manager-backend
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 3001
+            protocol: TCP
+          - name: netflow
+            containerPort: 2055
+            protocol: UDP
+        envFrom:
+          - configMapRef:
+              identifier: backend
+          - secretRef:
+              name: '{{ .Values.backendSecretName }}'
+        securityContext:
+          # arp-scan acquires NET_RAW from its file capability.
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+            add: [NET_RAW]
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+        probes:
+          startup:
+            enabled: true
+            type: HTTP
+            path: /api/health
+            port: http
+            spec:
+              periodSeconds: 5
+              failureThreshold: 36
+          liveness:
+            enabled: true
+            type: HTTP
+            path: /api/health
+            port: http
+            spec:
+              periodSeconds: 15
+              timeoutSeconds: 5
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /api/health
+            port: http
+            spec:
+              periodSeconds: 10
+              timeoutSeconds: 3
+  frontend:
+    type: deployment
+    replicas: 2
+    revisionHistoryLimit: 2
+    strategy: RollingUpdate
+    pod:
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsUser: 101
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    containers:
+      frontend:
+        image:
+          repository: ghcr.io/2gt-media-group-llc/mikrotik-manager-frontend
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 8080
+            protocol: TCP
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        probes:
+          liveness:
+            enabled: true
+            type: HTTP
+            path: /health
+            port: http
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+              timeoutSeconds: 2
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /health
+            port: http
+            spec:
+              initialDelaySeconds: 2
+              periodSeconds: 5
+              timeoutSeconds: 2
+
+configMaps:
+  backend:
+    includeInChecksum: true
+    includeChecksumInControllers: [backend]
+    data:
+      NODE_ENV: production
+      TZ: UTC
+      PORT: "3001"
+      NETFLOW_BIND_PORT: "2055"
+      POLLER_ROLE: all
+      TLS_MODE: http
+      CORS_ORIGIN: https://mtm.example.com
+      DATABASE_URL: postgresql://mikrotik@postgres:5432/mikrotik_manager
+      REDIS_URL: redis://redis:6379
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_ORG: mikrotik-manager
+      INFLUXDB_BUCKET: metrics
+
+service:
+  backend:
+    controller: backend
+    primary: true
+    ports:
+      http:
+        port: 3001
+        targetPort: http
+  frontend:
+    controller: frontend
+    ports:
+      http:
+        port: 8080
+        targetPort: http
+  netflow:
+    enabled: false
+    controller: backend
+    ports:
+      netflow:
+        port: 2055
+        targetPort: netflow
+        protocol: UDP
+
+persistence:
+  data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 1Gi
+    retain: true
+    advancedMounts:
+      backend:
+        backend:
+          - path: /app/data
+  backups:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    retain: true
+    advancedMounts:
+      backend:
+        backend:
+          - path: /app/backups
+  tmp:
+    type: emptyDir
+    globalMounts:
+      - path: /tmp
+
+route:
+  main:
+    enabled: false
+    kind: HTTPRoute
+    parentRefs: []
+    hostnames: []
+    rules:
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /api/platform-backup
+        backendRefs:
+          - identifier: backend
+            port: http
+        timeouts:
+          request: 3600s
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /api/backups
+        backendRefs:
+          - identifier: backend
+            port: http
+        timeouts:
+          request: 660s
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /api
+          - path:
+              type: Exact
+              value: /.well-known/oauth-protected-resource/api/mcp
+        backendRefs:
+          - identifier: backend
+            port: http
+        timeouts:
+          request: 300s
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /socket.io
+        backendRefs:
+          - identifier: backend
+            port: http
+        timeouts:
+          request: 0s
+      - matches:
+          - path:
+              type: PathPrefix
+              value: /
+        backendRefs:
+          - identifier: frontend
+            port: http
+        timeouts:
+          request: 30s
