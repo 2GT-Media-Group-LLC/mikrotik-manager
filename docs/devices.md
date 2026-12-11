@@ -861,8 +861,11 @@ switching to the CPU. On these chips VLANs belong in the switch chip's own table
 VLAN** in WinBox), with each port's VLAN mode, VLAN header and default VLAN.
 
 On such a device the **VLANs** tab shows a **Switch Chip VLANs** card with that table and the
-port settings (#278), and no longer suggests turning on bridge VLAN filtering or offers to add
-bridge VLANs. You can edit it there:
+port settings (#278), and no longer suggests turning on bridge VLAN filtering. Bridge VLANs can
+still be added or copied from another switch below it
+([#593](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593)); on these chips
+they're switched by the CPU, which suits low traffic. You can edit the switch chip's table in the
+card:
 
 - **Add switch VLAN** adds an entry: a VLAN ID and its member ports. Include the CPU port
   (`switch1-cpu`) for a VLAN the router itself needs to reach, such as one with a VLAN interface
