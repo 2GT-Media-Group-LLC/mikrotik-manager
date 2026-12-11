@@ -795,6 +795,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#several-firewall-rules-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several firewall rules at once
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#quick-firewall-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2531,6 +2542,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#several-firewall-rules-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several firewall rules at once
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#quick-firewall-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3411,7 +3433,7 @@ history, uptime figures and reports keep every outage. <strong>Snooze</strong> i
 </tr>
 <tr>
 <td><strong>Firewall</strong></td>
-<td>Filter and NAT rules and address lists, for IPv4 and IPv6 (the <strong>IPv4</strong> / <strong>IPv6</strong> switch at the top), with reordering and counters, and <a href="#quick-firewall-rules">Quick rules</a>. IPv6 NAT needs RouterOS 7</td>
+<td>Filter and NAT rules and address lists, for IPv4 and IPv6 (the <strong>IPv4</strong> / <strong>IPv6</strong> switch at the top), with reordering and counters, <a href="#several-firewall-rules-at-once">several filter rules at once</a> and <a href="#quick-firewall-rules">Quick rules</a>. IPv6 NAT needs RouterOS 7</td>
 </tr>
 <tr>
 <td><strong>Security</strong></td>
@@ -3576,6 +3598,22 @@ connections.</p>
 the Connections section draws it:</p>
 <div class="highlight"><pre><span></span><code>/ip firewall mangle add chain=prerouting connection-state=new action=passthrough comment=mtm:new-conn
 </code></pre></div>
+<h2 id="several-firewall-rules-at-once">Several firewall rules at once<a class="headerlink" href="#several-firewall-rules-at-once" title="Permanent link">&para;</a></h2>
+<p>On the <strong>Firewall</strong> tab, tick the filter rules to change, then pick what to do from the bar above
+the table (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/591">#591</a>):</p>
+<ul>
+<li><strong>Enable</strong> or <strong>Disable</strong> them.</li>
+<li><strong>Move…</strong> them to the top, to the bottom, or before another rule. They keep their order, and
+  stay below RouterOS's own dynamic rules at the top.</li>
+<li><strong>Comment…</strong> sets the same comment on all of them; leave it empty to clear their comments.</li>
+<li><strong>Delete</strong> them, after a confirmation.</li>
+</ul>
+<p>The box in the table's header ticks every rule shown. Only the rules on screen change: with a
+chain or <strong>Logged</strong> filter on, ticked rules it hides are left alone. Dynamic rules can't be
+ticked, as RouterOS makes them itself.</p>
+<p>Each action is one change under <a href="../change-guard/">Change Guard</a>, checked as a whole for a
+lockout, and <strong>Review changes</strong> beside <strong>Move</strong> and <strong>Set comment</strong> shows the RouterOS commands
+first. With <a href="#zones">zones</a> on, the rules change from the Zones card instead.</p>
 <h2 id="quick-firewall-rules">Quick firewall rules<a class="headerlink" href="#quick-firewall-rules" title="Permanent link">&para;</a></h2>
 <p><strong>Quick rules</strong> on the Firewall tab adds the rules nearly every router needs, close to MikroTik's
 own default configuration (#330). Pick a preset:</p>
@@ -4077,8 +4115,11 @@ lite, can't hardware-switch a bridge with VLAN filtering on: turning it on moves
 switching to the CPU. On these chips VLANs belong in the switch chip's own table (<strong>Switch,
 VLAN</strong> in WinBox), with each port's VLAN mode, VLAN header and default VLAN.</p>
 <p>On such a device the <strong>VLANs</strong> tab shows a <strong>Switch Chip VLANs</strong> card with that table and the
-port settings (#278), and no longer suggests turning on bridge VLAN filtering or offers to add
-bridge VLANs. You can edit it there:</p>
+port settings (#278), and no longer suggests turning on bridge VLAN filtering. Bridge VLANs can
+still be added or copied from another switch below it
+(<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593">#593</a>); on these chips
+they're switched by the CPU, which suits low traffic. You can edit the switch chip's table in the
+card:</p>
 <ul>
 <li><strong>Add switch VLAN</strong> adds an entry: a VLAN ID and its member ports. Include the CPU port
   (<code>switch1-cpu</code>) for a VLAN the router itself needs to reach, such as one with a VLAN interface
@@ -4089,6 +4130,11 @@ bridge VLANs. You can edit it there:</p>
   it does. <code>secure</code> with <code>always-strip</code> and a default VLAN is a typical access port;
   <code>add-if-missing</code> a typical trunk.</li>
 </ul>
+<p>The CRS1xx/2xx switches (CRS112, CRS125, CRS226 and others) have a switch chip of their own kind
+(<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592">#592</a>). Their entries
+name no switch, and their ports have no VLAN mode or header, so the card has the VLAN table
+alone. Tagging on those chips is set in the switch's egress VLAN tags and ingress VLAN
+translation, which MikroTik Manager doesn't edit yet: set them in WinBox (<strong>Switch</strong>).</p>
 <p>Every change runs through <a href="../change-guard/">Change Guard</a> with auto-revert required. The
 lockout check can't model the switch chip, so it can't tell you in advance that a change is
 safe; instead, if the device stops answering, it restores its previous configuration. These

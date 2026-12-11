@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.31
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta30" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1960,6 +1971,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.31
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta30" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2312,6 +2334,22 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta31">1.2.0-beta.31<a class="headerlink" href="#120-beta31" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Change several firewall rules at once</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/591">#591</a>). Tick filter rules
+  on the <strong>Firewall</strong> tab, then enable, disable, delete, move or comment them together. A move
+  keeps their order. Each action is one change under Change Guard, with <strong>Review changes</strong> for
+  moves and comments. See <a href="../devices/#several-firewall-rules-at-once">Several firewall rules at once</a>.</li>
+<li><strong>Add switch VLAN on CRS1xx/2xx switches</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592">#592</a>). On a CRS112 and
+  its kin, a new switch chip VLAN had no ports to tick, so it couldn't be saved. Every switch
+  port is listed now. Also in 1.1.17.</li>
+<li><strong>Bridge VLANs on switch-chip devices</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593">#593</a>). <strong>Add VLAN</strong> and
+  <strong>Copy from Switch</strong> are back where the switch chip keeps its own VLAN table, with a note that
+  the CPU switches them there. Also in 1.1.17.</li>
+</ul>
 <h2 id="120-beta30">1.2.0-beta.30<a class="headerlink" href="#120-beta30" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A new sidebar</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/588">#588</a>,
@@ -2886,6 +2924,18 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1117">1.1.17<a class="headerlink" href="#1117" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Add switch VLAN on CRS1xx/2xx switches</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592">#592</a>). On a CRS112 and
+  its kin, a new switch chip VLAN had no ports to tick, so it couldn't be saved, and saving would
+  have failed anyway. Every switch port is listed now. Tagging on these chips is still set in
+  WinBox.</li>
+<li><strong>Bridge VLANs on switch-chip devices</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593">#593</a>). <strong>Add VLAN</strong> and
+  <strong>Copy from Switch</strong> were hidden where the switch chip keeps its own VLAN table. They're back:
+  RouterOS allows bridge VLANs there, switched by the CPU.</li>
+</ul>
 <h2 id="1116">1.1.16<a class="headerlink" href="#1116" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>2 4 6 on the faceplate's top row</strong>
