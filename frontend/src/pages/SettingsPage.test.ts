@@ -92,7 +92,7 @@ describe('settings navigation', () => {
 
   it.each([
     ['poller', 'Polling Intervals', 'MAC Scan'],
-    ['loginlimits', 'Limits login attempts per IP address', 'login_rate_limit_max'],
+    ['loginlimits', 'Each IP address gets a set number of sign-in attempts', 'login_rate_limit_max'],
     ['changesafety', 'Configuration Snapshots', 'Change Guard'],
     ['devicebackups', 'Scheduled Backups', 'Include passwords and keys in backups'],
     ['defaults', 'Scheduling time zone', 'Default time format'],

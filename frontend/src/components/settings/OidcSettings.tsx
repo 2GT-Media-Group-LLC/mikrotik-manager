@@ -165,7 +165,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           </div>
           <div>
             <label className="label">Client ID</label>
-            <input className="input w-full" value={form.client_id} disabled={locked('client_id')} onChange={(e) => set('client_id', e.target.value)} />
+            <input className="input w-full" value={form.client_id} placeholder="mikrotik-manager" disabled={locked('client_id')} onChange={(e) => set('client_id', e.target.value)} />
             <EnvNote field="client_id" env={env} />
           </div>
           <div>
@@ -175,12 +175,12 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           </div>
           <div>
             <label className="label">Scopes</label>
-            <input className="input w-full" value={form.scopes} disabled={locked('scopes')} onChange={(e) => set('scopes', e.target.value)} />
+            <input className="input w-full" value={form.scopes} placeholder="openid profile email" disabled={locked('scopes')} onChange={(e) => set('scopes', e.target.value)} />
             <EnvNote field="scopes" env={env} />
           </div>
           <div>
             <label className="label">Button label</label>
-            <input className="input w-full" value={form.button_label} disabled={locked('button_label')} onChange={(e) => set('button_label', e.target.value)} />
+            <input className="input w-full" value={form.button_label} placeholder="Sign in with SSO" disabled={locked('button_label')} onChange={(e) => set('button_label', e.target.value)} />
             <EnvNote field="button_label" env={env} />
           </div>
         </div>
@@ -200,17 +200,17 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
         <div className="grid gap-3 sm:grid-cols-3 pt-2 border-t border-gray-100 dark:border-slate-700/50">
           <div>
             <label className="label">Username claim</label>
-            <input className="input w-full" value={form.username_claim} disabled={locked('username_claim')} onChange={(e) => set('username_claim', e.target.value)} />
+            <input className="input w-full" value={form.username_claim} placeholder="preferred_username" disabled={locked('username_claim')} onChange={(e) => set('username_claim', e.target.value)} />
             <EnvNote field="username_claim" env={env} />
           </div>
           <div>
             <label className="label">Email claim</label>
-            <input className="input w-full" value={form.email_claim} disabled={locked('email_claim')} onChange={(e) => set('email_claim', e.target.value)} />
+            <input className="input w-full" value={form.email_claim} placeholder="email" disabled={locked('email_claim')} onChange={(e) => set('email_claim', e.target.value)} />
             <EnvNote field="email_claim" env={env} />
           </div>
           <div>
             <label className="label">Groups claim</label>
-            <input className="input w-full" value={form.groups_claim} disabled={locked('groups_claim')} onChange={(e) => set('groups_claim', e.target.value)} />
+            <input className="input w-full" value={form.groups_claim} placeholder="groups" disabled={locked('groups_claim')} onChange={(e) => set('groups_claim', e.target.value)} />
             <EnvNote field="groups_claim" env={env} />
           </div>
         </div>
@@ -244,21 +244,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
         </div>
 
         {/* Provisioning */}
-        <div className="grid gap-2 pt-2 border-t border-gray-100 dark:border-slate-700/50">
-          <div>
-            <label className="flex items-center gap-2 text-sm text-ink-2">
-              <input type="checkbox" checked={form.auto_provision} disabled={locked('auto_provision')} onChange={(e) => set('auto_provision', e.target.checked)} />
-              Auto-provision new users on first sign-in
-            </label>
-            <EnvNote field="auto_provision" env={env} />
-          </div>
-          <div>
-            <label className="flex items-center gap-2 text-sm text-ink-2">
-              <input type="checkbox" checked={form.link_by_verified_email} disabled={locked('link_by_verified_email')} onChange={(e) => set('link_by_verified_email', e.target.checked)} />
-              Link to existing accounts by verified email
-            </label>
-            <EnvNote field="link_by_verified_email" env={env} />
-          </div>
+        <div className="grid gap-4 pt-2 border-t border-gray-100 dark:border-slate-700/50">
           <div>
             <label className="label">Allowed email domains (comma-separated, blank = any)</label>
             <input className="input w-full" value={domains} placeholder="example.com, corp.example.com" disabled={locked('allowed_email_domains')} onChange={(e) => setDomains(e.target.value)} />
@@ -268,6 +254,22 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
             <label className="label">Public base URL (optional — overrides the redirect URI host)</label>
             <input className="input w-full" value={form.public_base_url} placeholder="https://manager.example.com" disabled={locked('public_base_url')} onChange={(e) => set('public_base_url', e.target.value)} />
             <EnvNote field="public_base_url" env={env} />
+          </div>
+          <div className="grid gap-3">
+            <div>
+              <label className="flex items-center gap-2 text-sm text-ink-2">
+                <input type="checkbox" checked={form.auto_provision} disabled={locked('auto_provision')} onChange={(e) => set('auto_provision', e.target.checked)} />
+                Auto-provision new users on first sign-in
+              </label>
+              <EnvNote field="auto_provision" env={env} />
+            </div>
+            <div>
+              <label className="flex items-center gap-2 text-sm text-ink-2">
+                <input type="checkbox" checked={form.link_by_verified_email} disabled={locked('link_by_verified_email')} onChange={(e) => set('link_by_verified_email', e.target.checked)} />
+                Link to existing accounts by verified email
+              </label>
+              <EnvNote field="link_by_verified_email" env={env} />
+            </div>
           </div>
         </div>
 

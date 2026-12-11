@@ -56,7 +56,7 @@ const ROLE_META: Record<RoleChoice, { label: string; color: string; desc: string
 function RoleBadge({ role }: { role: string }) {
   const meta = ROLE_META[role as RoleChoice] ?? ROLE_META.viewer;
   return (
-    <span className={clsx('text-xs font-medium px-2 py-0.5 rounded-full', meta.color)}>
+    <span className={clsx('whitespace-nowrap text-xs font-medium px-2 py-0.5 rounded-full', meta.color)}>
       {meta.label}
     </span>
   );
@@ -610,13 +610,13 @@ export default function SettingsPage() {
           {/* Login Rate Limit */}
           <div className="settings-section">
             <p className="text-xs text-ink-3 mb-4">
-              Limits login attempts per IP address to protect against brute-force attacks.
+              Slows down password guessing. Each IP address gets a set number of sign-in attempts per time window, successful ones included. After that, sign-in is refused until the window ends. Changes apply within a minute.
             </p>
             {saveFeedback('login_rate_limit_')}
             <div className="space-y-3">
               {[
-                { key: 'login_rate_limit_max', label: 'Max attempts', unit: 'attempts' },
-                { key: 'login_rate_limit_window_sec', label: 'Time window', unit: 'sec' },
+                { key: 'login_rate_limit_max', label: 'Attempts per IP address', unit: 'Default 10' },
+                { key: 'login_rate_limit_window_sec', label: 'Time window, in seconds', unit: 'Default 60' },
               ].map(({ key, label, unit }) => (
                 <div key={key} className="flex items-center justify-between gap-4">
                   <div>
@@ -1160,9 +1160,9 @@ export default function SettingsPage() {
             <h3 className="mb-4 font-semibold text-ink">
               Role Permissions
             </h3>
-            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
               {(Object.entries(ROLE_META) as [RoleChoice, typeof ROLE_META[RoleChoice]][]).map(([role, meta]) => (
-                <div key={role} className="flex items-start gap-2">
+                <div key={role} className="grid grid-cols-[8rem_minmax(0,1fr)] items-baseline gap-3 [&>:first-child]:justify-self-start">
                   <RoleBadge role={role} />
                   <span className="text-xs text-ink-3">{meta.desc}</span>
                 </div>

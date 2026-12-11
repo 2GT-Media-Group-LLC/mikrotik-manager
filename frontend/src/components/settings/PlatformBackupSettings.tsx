@@ -239,7 +239,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
             <div><label className="label">Endpoint</label><input className="input font-mono" value={cfg('endpoint')} onChange={(e) => setCfg('endpoint', e.target.value)} placeholder="https://s3.us-east-1.amazonaws.com" /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="label">Region</label><input className="input font-mono" value={cfg('region')} onChange={(e) => setCfg('region', e.target.value)} placeholder="us-east-1" /></div>
-              <div><label className="label">Bucket</label><input className="input font-mono" value={cfg('bucket')} onChange={(e) => setCfg('bucket', e.target.value)} /></div>
+              <div><label className="label">Bucket</label><input className="input font-mono" value={cfg('bucket')} placeholder="mtm-backups" onChange={(e) => setCfg('bucket', e.target.value)} /></div>
             </div>
             <div><label className="label">Folder in the bucket (optional)</label><input className="input font-mono" value={cfg('prefix')} onChange={(e) => setCfg('prefix', e.target.value)} placeholder="mikrotik-manager" /></div>
             <div className="grid grid-cols-2 gap-3">
@@ -252,7 +252,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
           </>)}
           {f.type === 'sftp' && (<>
             <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2"><label className="label">Host</label><input className="input font-mono" value={cfg('host')} onChange={(e) => setCfg('host', e.target.value)} /></div>
+              <div className="col-span-2"><label className="label">Host</label><input className="input font-mono" value={cfg('host')} placeholder="backup.example.com" onChange={(e) => setCfg('host', e.target.value)} /></div>
               <div><label className="label">Port</label><input className="input font-mono" value={cfg('port')} onChange={(e) => setCfg('port', e.target.value)} placeholder="22" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">

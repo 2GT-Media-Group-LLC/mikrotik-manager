@@ -177,7 +177,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                     </div>
                     <div>
                       <label className="label">Client ID</label>
-                      <input className="input w-full" value={form.oauth_client_id} onChange={(e) => set('oauth_client_id', e.target.value)} />
+                      <input className="input w-full" value={form.oauth_client_id} placeholder="mikrotik-manager" onChange={(e) => set('oauth_client_id', e.target.value)} />
                     </div>
                     <div>
                       <label className="label">Client secret {form.has_oauth_secret && <span className="text-green-600 dark:text-green-400">(saved)</span>}</label>
