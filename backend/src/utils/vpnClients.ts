@@ -9,7 +9,9 @@
  * MAC (block, disconnect, Wake-on-LAN) refuses it.
  *
  * Read from what the slow poll already fetches: /ppp/active (L2TP, SSTP,
- * OpenVPN, PPTP; PPPoE is access, not VPN, and has its own sessions card),
+ * OpenVPN, PPTP, and PPPoE subscribers: on a PPPoE concentrator they have no
+ * ARP entries, so without this their traffic was all "Unattributed (local)",
+ * Discussion #507),
  * IPsec active peers given an address by mode-config (road warriors), and
  * WireGuard peers whose allowed addresses are single hosts and that
  * handshook in the last three minutes (a site-to-site peer routes subnets).
@@ -17,7 +19,7 @@
 import { createHash } from 'crypto';
 import { rosDurationSeconds } from './rosDuration';
 
-export type VpnService = 'l2tp' | 'sstp' | 'ovpn' | 'pptp' | 'wireguard' | 'ipsec';
+export type VpnService = 'l2tp' | 'sstp' | 'ovpn' | 'pptp' | 'pppoe' | 'wireguard' | 'ipsec';
 
 export interface VpnClient {
   /** The clients row key: `vpn-` and 13 hex characters. */
@@ -40,7 +42,7 @@ export interface VpnClient {
   iface: string;
 }
 
-const PPP_VPN: Record<string, VpnService> = { l2tp: 'l2tp', sstp: 'sstp', ovpn: 'ovpn', pptp: 'pptp' };
+const PPP_VPN: Record<string, VpnService> = { l2tp: 'l2tp', sstp: 'sstp', ovpn: 'ovpn', pptp: 'pptp', pppoe: 'pppoe' };
 
 /** A WireGuard peer counts as connected this long after its last handshake. */
 export const WG_ACTIVE_SEC = 180;

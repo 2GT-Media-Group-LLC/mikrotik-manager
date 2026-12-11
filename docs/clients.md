@@ -89,8 +89,12 @@ People connected to a router's VPN server are clients too, with a key icon and t
 **VPN**. They come from the five-minute poll, from what the router already reports:
 
 - **L2TP, SSTP, OpenVPN and PPTP**: each user in **PPP → Active Connections**, by user name. The
-  same user over L2TP one day and SSTP the next is one client. PPPoE subscribers aren't VPN users
-  and aren't listed; they're under PPP on the device page.
+  same user over L2TP one day and SSTP the next is one client.
+- **PPPoE**: each subscriber connected to a PPPoE server on the router, by user name, with the
+  type **PPPoE** and their session's `<pppoe-name>` interface as the port. On a PPPoE
+  concentrator the subscribers have no ARP entries, so without this their traffic all went to
+  **Unattributed (local)** (Discussion #507). A large concentrator lists every subscriber who's
+  connected.
 - **IPsec**: a road warrior given an address by mode-config, by its XAuth user or identity.
   Site-to-site peers aren't users.
 - **WireGuard**: a peer whose allowed addresses are all single hosts (`/32` or `/128`) and which

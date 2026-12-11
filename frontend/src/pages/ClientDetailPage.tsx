@@ -10,7 +10,7 @@ import {
   Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box, Pin,
   KeyRound,
 } from 'lucide-react';
-import { isVpnKey, vpnServiceLabel } from '../utils/vpnClient';
+import { isVpnKey, vpnServiceLabel, sessionClientKind } from '../utils/vpnClient';
 import { useCanWrite } from '../hooks/useCanWrite';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -565,7 +565,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
 
         {client.client_type === 'vpn' ? (<>
           {/* A VPN user has no MAC: what the VPN server says about the session. */}
-          <DetailRow label="VPN user"><span className="font-mono">{client.vpn?.user ?? client.hostname ?? '—'}</span></DetailRow>
+          <DetailRow label={sessionClientKind(client.vpn?.service)}><span className="font-mono">{client.vpn?.user ?? client.hostname ?? '—'}</span></DetailRow>
           <DetailRow label="Protocol">{client.vpn ? vpnServiceLabel(client.vpn.service) : '—'}</DetailRow>
           <DetailRow label="Connected from"><span className="font-mono">{client.vpn?.remote || '—'}</span></DetailRow>
           {client.vpn?.since && (
@@ -627,7 +627,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
             client.client_type === 'wireless' ? 'text-purple-600 dark:text-purple-400'
               : client.client_type === 'vpn' ? 'text-teal-600 dark:text-teal-400' : 'text-blue-600 dark:text-blue-400'
           )}>
-            {client.client_type === 'vpn' ? 'VPN' : client.client_type || '—'}
+            {client.client_type === 'vpn' ? (client.vpn?.service === 'pppoe' ? 'PPPoE' : 'VPN') : client.client_type || '—'}
           </span>
         </DetailRow>
 
@@ -1226,7 +1226,7 @@ export default function ClientDetailPage() {
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">{displayName}</h1>
           {client.client_type === 'vpn'
-            ? <p className="text-sm text-gray-500 dark:text-slate-400">VPN user{client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}</p>
+            ? <p className="text-sm text-gray-500 dark:text-slate-400">{sessionClientKind(client.vpn?.service)}{client.vpn && client.vpn.service !== 'pppoe' ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}</p>
             : <p className="text-sm text-gray-500 dark:text-slate-400 font-mono">{client.mac_address}</p>}
         </div>
         <span className={clsx(

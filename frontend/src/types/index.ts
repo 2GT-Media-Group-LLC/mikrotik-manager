@@ -349,7 +349,7 @@ export interface Client {
 }
 
 export interface ClientVpnInfo {
-  service: 'l2tp' | 'sstp' | 'ovpn' | 'pptp' | 'wireguard' | 'ipsec';
+  service: 'l2tp' | 'sstp' | 'ovpn' | 'pptp' | 'pppoe' | 'wireguard' | 'ipsec';
   user: string;
   /** Where the user connected from. */
   remote: string | null;

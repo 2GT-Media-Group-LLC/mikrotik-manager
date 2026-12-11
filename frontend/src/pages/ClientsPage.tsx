@@ -9,7 +9,7 @@ import {
   Wifi, Network, Users, X, Pencil, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ListChecks,
   ChevronLeft, ChevronRight, RefreshCw, WifiOff, KeyRound,
 } from 'lucide-react';
-import { vpnServiceLabel } from '../utils/vpnClient';
+import { vpnServiceLabel, sessionClientKind } from '../utils/vpnClient';
 import { disconnectClient } from '../utils/disconnectClient';
 import { CATEGORY_META } from '../utils/clientCategories';
 import { RSSI_ZONES } from '../utils/wifiChannels';
@@ -582,7 +582,7 @@ export default function ClientsPage() {
                     host: (<>
                       <div className="flex items-center gap-1.5 min-w-0">
                         {client.client_type === 'vpn'
-                          ? <span title="VPN user" className="flex-shrink-0"><KeyRound className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" /></span>
+                          ? <span title={sessionClientKind(client.vpn?.service)} className="flex-shrink-0"><KeyRound className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" /></span>
                           : <CategoryIcon category={client.device_category} />}
                         <button
                           onClick={() => navigate(`/clients/${encodeURIComponent(client.mac_address)}`)}
@@ -628,7 +628,7 @@ export default function ClientsPage() {
                       {client.client_type === 'vpn' ? (
                         // A VPN user has no MAC: what the VPN server says instead.
                         <div className="text-xs text-gray-400 dark:text-slate-500 truncate">
-                          VPN user{client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}{client.vpn?.remote ? ` from ${client.vpn.remote}` : ''}
+                          {sessionClientKind(client.vpn?.service)}{client.vpn && client.vpn.service !== 'pppoe' ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}{client.vpn?.remote ? ` from ${client.vpn.remote}` : ''}
                         </div>
                       ) : compact ? (
                         // Compact rows: MAC and vendor share one line, the vendor cut short.
@@ -679,7 +679,7 @@ export default function ClientsPage() {
                         ) : (
                           <Network className="w-3 h-3" />
                         )}
-                        {client.client_type === 'vpn' ? `VPN${client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}` : client.client_type}
+                        {client.client_type === 'vpn' ? (client.vpn?.service === 'pppoe' ? 'PPPoE' : `VPN${client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}`) : client.client_type}
                         {client.signal_strength != null && (
                           <span className="text-gray-400 ml-1 whitespace-nowrap">({client.signal_strength} dBm)</span>
                         )}

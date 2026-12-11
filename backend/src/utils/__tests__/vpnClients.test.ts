@@ -7,7 +7,7 @@ const wg = (over: Partial<WireguardPeerRow>): WireguardPeerRow => ({
 });
 
 describe('vpnClientsFrom (Discussion #486)', () => {
-  it('takes L2TP, SSTP, OpenVPN and PPTP users, not PPPoE subscribers', () => {
+  it('takes L2TP, SSTP, OpenVPN, PPTP and PPPoE users', () => {
     const rows = vpnClientsFrom({ pppActive: [
       { name: 'anna', service: 'l2tp', address: '10.9.0.10', 'caller-id': '198.51.100.7', uptime: '1h2m', encoding: 'cbc(aes) + hmac(sha1)' },
       { name: 'bob', service: 'sstp', address: '10.9.0.11', 'caller-id': '198.51.100.8', uptime: '5m' },
@@ -16,7 +16,11 @@ describe('vpnClientsFrom (Discussion #486)', () => {
     expect(rows.map((r) => [r.user, r.service, r.address, r.remote])).toEqual([
       ['anna', 'l2tp', '10.9.0.10', '198.51.100.7'],
       ['bob', 'sstp', '10.9.0.11', '198.51.100.8'],
+      // A PPPoE subscriber (Discussion #507): its caller-id is the CPE's MAC.
+      ['sub-12', 'pppoe', '100.64.0.12', 'AA:BB:CC:00:00:12'],
     ]);
+    // Shown on the router's own dynamic interface for the session.
+    expect(rows[2].iface).toBe('<pppoe-sub-12>');
     expect(rows[0].detail).toBe('cbc(aes) + hmac(sha1)');
   });
 
