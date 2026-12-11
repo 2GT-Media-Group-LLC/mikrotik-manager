@@ -99,6 +99,8 @@ import { writeClientCounts } from '../clientCounts';
 
 /** RouterOS update commands reach out to MikroTik's servers and are slow by nature. */
 const UPDATE_CHECK_TIMEOUT_MS = 90_000;
+/** How long to keep reading the result of an update check before taking what's there (#586). */
+const UPDATE_SETTLE_MS = 20_000;
 const UPDATE_DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 /**
  * `/log/print` returns the device's entire ring buffer -- a thousand sentences
@@ -110,7 +112,7 @@ const LOG_READ_TIMEOUT_MS = 120_000;
 import { rememberManagerAddress } from '../../utils/managerAddresses';
 import { selectNewLogLines, highestStoredId, surrogateLogId, storedLogId, resumePoint, bufferMark, type RawLogLine } from '../../utils/logDedup';
 import {
-  parseUpdateStatus, latestFromStream, peakPercent, type UpdateStatus,
+  parseUpdateStatus, latestFromStream, peakPercent, updateCheckSettled, type UpdateStatus,
 } from '../../utils/updateStatus';
 
 /** What `/system/package/update/download` reported while it ran. */
@@ -7008,10 +7010,17 @@ export class DeviceCollector {
     await this.client.execute(
       '/system/package/update/check-for-updates', {}, [], { timeoutMs: UPDATE_CHECK_TIMEOUT_MS }
     );
-    // Give the device a moment to settle the result before reading it back.
-    await new Promise<void>((resolve) => setTimeout(resolve, 3000));
-    const result = await this.client.execute('/system/package/update/print');
-    const status = (result[0] as Record<string, string>) || {};
+    // Read the result back once the router has it (#586): some answer the
+    // check before it's done, and a fixed 3-second wait read "finding out
+    // latest version..." on a slower router, which looked like no update.
+    let status: Record<string, string> = {};
+    const deadline = Date.now() + UPDATE_SETTLE_MS;
+    for (let first = true; first || Date.now() < deadline; first = false) {
+      await new Promise<void>((resolve) => setTimeout(resolve, first ? 1500 : 2000));
+      const result = await this.client.execute('/system/package/update/print');
+      status = (result[0] as Record<string, string>) || {};
+      if (updateCheckSettled(status)) break;
+    }
     if (status['channel']) {
       await query(`UPDATE devices SET reported_update_channel = $1 WHERE id = $2`, [status['channel'], this.device.id])
         .catch(() => {});

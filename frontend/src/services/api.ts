@@ -1012,7 +1012,8 @@ export const devicesApi = {
     api.delete(`/devices/${id}/ip-addresses/${encodeURIComponent(addrId)}`,
       confirmLockout ? { data: { confirm_lockout: true } } : undefined),
   checkUpdate: (id: number) =>
-    api.post<Record<string, string>>(`/devices/${id}/check-update`),
+    // The router may take a while to hear back from MikroTik, and the result is read once it's in (#586).
+    api.post<Record<string, string>>(`/devices/${id}/check-update`, undefined, { timeout: 120_000 }),
   checkRouterboard: (id: number) =>
     api.post<{ currentFirmware: string; upgradeFirmware: string; upgradeAvailable: boolean }>(`/devices/${id}/check-routerboard`),
   installRouterboard: (id: number) =>

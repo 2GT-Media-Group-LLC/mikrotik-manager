@@ -132,3 +132,18 @@ export function peakPercent(rows: Record<string, string>[]): number | null {
   }
   return peak;
 }
+
+/**
+ * Whether a router has finished its update check (#586). Some answer
+ * check-for-updates before the result is in, and print then says "finding out
+ * latest version..." with no latest-version yet: read too soon, that looked
+ * like the router knowing nothing, and an x86 that was out of date showed
+ * Not known. Settled is a latest version, or a status that's an answer.
+ */
+export function updateCheckSettled(row: Record<string, string> | undefined): boolean {
+  if (!row) return false;
+  if ((row['latest-version'] ?? '').trim()) return true;
+  const status = (row['status'] ?? '').trim();
+  if (!status || /finding out|checking|connecting|getting changelog|calculating/i.test(status)) return false;
+  return true;
+}
