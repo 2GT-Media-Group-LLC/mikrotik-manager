@@ -28,7 +28,7 @@ spec:
       {{- end }}
       containers:
         - name: nginx
-          image: {{ include "mikrotik-manager.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.image.nginx (default .Chart.AppVersion .Values.image.tag))) | quote }}
+          image: {{ include "mikrotik-manager.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.image.nginx (default .Chart.AppVersion .Values.image.tag)) "registry" (include "mikrotik-manager.componentRegistry" (dict "root" $ "component" "nginx" "path" (list "image")))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: TLS_MODE

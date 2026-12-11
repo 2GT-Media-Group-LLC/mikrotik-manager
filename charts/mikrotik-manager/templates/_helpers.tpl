@@ -39,11 +39,25 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
+Read an optional per-component image registry.
+*/}}
+{{- define "mikrotik-manager.componentRegistry" -}}
+{{- $componentValues := index .root.Values .component | default dict -}}
+{{- range .path -}}
+  {{- $componentValues = index $componentValues . | default dict -}}
+{{- end -}}
+{{- index $componentValues "registry" | default "" -}}
+{{- end -}}
+
+{{/*
 Replace an image's registry host when global.image.registry is configured.
 */}}
 {{- define "mikrotik-manager.registryImage" -}}
 {{- $image := .image -}}
-{{- $registry := trimSuffix "/" .root.Values.global.image.registry -}}
+{{- $globalValues := index .root.Values "global" | default dict -}}
+{{- $globalImageValues := index $globalValues "image" | default dict -}}
+{{- $globalRegistry := index $globalImageValues "registry" | default "" -}}
+{{- $registry := trimSuffix "/" (default $globalRegistry .registry) -}}
 {{- if $registry -}}
   {{- $parts := splitList "/" $image -}}
   {{- $first := first $parts -}}
@@ -66,7 +80,7 @@ Render an image pinned by digest when one is configured, otherwise by tag.
 {{- else -}}
   {{- $image = printf "%s:%s" $image .tag -}}
 {{- end -}}
-{{- include "mikrotik-manager.registryImage" (dict "root" .root "image" $image) -}}
+{{- include "mikrotik-manager.registryImage" (dict "root" .root "image" $image "registry" .registry) -}}
 {{- end -}}
 
 {{/*
@@ -219,8 +233,9 @@ Environment for the API backend.
 Wait for the database services before starting the API.
 */}}
 {{- define "mikrotik-manager.waitForServices" -}}
+{{- $registry := include "mikrotik-manager.componentRegistry" (dict "root" . "component" "backend" "path" (list "waitForServices" "image")) -}}
 - name: wait-for-services
-  image: {{ include "mikrotik-manager.registryImage" (dict "root" . "image" "busybox:1.36.1") | quote }}
+  image: {{ include "mikrotik-manager.registryImage" (dict "root" . "image" "busybox:1.36.1" "registry" $registry) | quote }}
   imagePullPolicy: IfNotPresent
   command:
     - sh

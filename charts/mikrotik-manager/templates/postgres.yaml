@@ -28,7 +28,7 @@ spec:
       {{- end }}
       containers:
         - name: postgres
-          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.postgres.image.repository "tag" .Values.postgres.image.tag "digest" .Values.postgres.image.digest) | quote }}
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.postgres.image.repository "tag" .Values.postgres.image.tag "digest" .Values.postgres.image.digest "registry" (include "mikrotik-manager.componentRegistry" (dict "root" $ "component" "postgres" "path" (list "image")))) | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: TZ

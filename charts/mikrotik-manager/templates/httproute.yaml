@@ -25,6 +25,10 @@ spec:
       filters:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.httpRoute.timeouts }}
+      timeouts:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       backendRefs:
         - group: ""
           kind: Service
@@ -46,6 +50,10 @@ spec:
       filters:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.httpRoute.timeouts }}
+      timeouts:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       backendRefs:
         - group: ""
           kind: Service
@@ -56,6 +64,10 @@ spec:
         {{- toYaml .Values.httpRoute.matches | nindent 8 }}
       {{- with .Values.httpRoute.filters }}
       filters:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.httpRoute.timeouts }}
+      timeouts:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       backendRefs:

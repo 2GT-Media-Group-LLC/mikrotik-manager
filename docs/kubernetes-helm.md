@@ -22,6 +22,14 @@ need it. The Gateway handles external routing and TLS; nginx runs in proxy TLS m
 and receives HTTP from the Gateway. The backend and frontend use separate Pods, so
 the data-services NetworkPolicy grants database access only to the backend.
 
+`HTTPRoute` is also the appropriate Gateway API resource for these WebSocket
+requests; there is no separate WebSocket route type. For long-running HTTP
+requests, set `httpRoute.timeouts` to configure the generated route rules. The
+`request` and `backendRequest` timeout fields are standard in Gateway API v1.2 and
+later, but support still depends on the installed Gateway controller. See the
+Gateway API [HTTPRoute reference](https://gateway-api.sigs.k8s.io/reference/api-types/httproute/)
+and [HTTP timeout guide](https://gateway-api.sigs.k8s.io/guides/user-guides/http-timeouts/).
+
 ## Install
 
 Create a namespace and a Secret before installing. The chart never puts passwords
@@ -73,9 +81,10 @@ configuration.
 
 ## Use an enterprise image registry
 
-Set `global.image.registry` to replace the registry host for every chart-managed
-image, including the frontend, backend, bundled data services, and the startup
-wait container. Repository paths, tags, and digests are retained. For example:
+Set `global.image.registry` as the default registry for every chart-managed image,
+including the frontend, backend, bundled data services, and the startup wait
+container. A component's `image.registry` overrides the global value; repository
+paths, tags, and digests are retained. For example:
 
 ```yaml
 global:
@@ -85,10 +94,16 @@ global:
 image:
   pullSecrets:
     - name: enterprise-registry
+
+nginx:
+  image:
+    registry: frontend-registry.example.internal
 ```
 
-The override leaves each image's repository path intact. Set the registry value
-to a path prefix as well if your proxy requires one.
+Component overrides are available at `backend.image.registry`,
+`backend.waitForServices.image.registry`, `nginx.image.registry`,
+`postgres.image.registry`, `redis.image.registry`, and `influxdb.image.registry`.
+Set a registry value to a path prefix as well if your proxy requires one.
 
 ## Use external data services
 
