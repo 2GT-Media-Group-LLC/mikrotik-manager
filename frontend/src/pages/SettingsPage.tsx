@@ -2628,7 +2628,7 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-workspace mx-auto grid max-w-[74rem] items-start gap-5 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-9">
-      <aside className="min-w-0 md:sticky md:top-2 md:border-r md:border-line md:pr-3">
+      <aside className="min-w-0 md:sticky md:top-0 md:border-r md:border-line md:pr-3">
         <Link to="/" className="hidden min-h-8 w-fit items-center gap-2 rounded-md px-2 text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:inline-flex">
           <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
           Back to app
