@@ -1,0 +1,134 @@
+# Kubernetes (Helm)
+
+The Helm chart deploys the frontend, API backend, and optionally PostgreSQL, Redis,
+and InfluxDB. It supports bundled services for a self-contained installation, or
+existing services managed separately.
+
+## How traffic reaches the application
+
+The chart uses Gateway API `HTTPRoute` by default. It requires the Gateway API CRDs
+and a Gateway controller; it does not install either. Configure the route to attach
+to a Gateway in the release namespace and set its public/internal hostname.
+
+The `nginx` container is the application's frontend, not a Kubernetes ingress
+controller. It serves the compiled web interface and proxies API requests to the
+backend Service named `backend`. The Gateway handles external routing and TLS; the
+chart runs this frontend in proxy TLS mode and sends HTTP traffic from the Gateway
+to its Service. Keeping the frontend and backend in separate Pods also keeps the
+data services' NetworkPolicy from granting the frontend access to databases.
+
+## Install
+
+Create a namespace and a Secret before installing. The chart never puts passwords
+or tokens into Helm values or creates the application Secret. By default, the
+chart expects one Secret named `mikrotik-manager-credentials` with these keys:
+
+| Key | Used by |
+|---|---|
+| `postgres-password` | Bundled PostgreSQL and backend |
+| `redis-password` | Bundled Redis and backend |
+| `influxdb-token` | Bundled InfluxDB initialization and backend |
+| `influxdb-admin-password` | Bundled InfluxDB initial setup |
+
+Use your cluster's secret-management system or create the Secret from a protected
+file kept outside source control. For example, a restricted env file can contain
+the four key/value pairs and be applied with:
+
+```sh
+kubectl create namespace mikrotik-manager
+kubectl --namespace mikrotik-manager create secret generic mikrotik-manager-credentials \
+  --from-env-file=/secure/path/mikrotik-manager-secrets.env
+```
+
+Set chart values in a private values file, for example:
+
+```yaml
+app:
+  corsOrigin: https://mtm.example.com
+
+httpRoute:
+  parentRefs:
+    - name: shared-gateway
+  hostnames:
+    - mtm.example.com
+```
+
+Install from the repository root:
+
+```sh
+helm upgrade --install mikrotik-manager ./charts/mikrotik-manager \
+  --namespace mikrotik-manager \
+  --values /secure/path/mikrotik-manager-values.yaml
+```
+
+The chart's default route attaches to a Gateway named `gateway` in the release
+namespace and uses `mtm.example.com`; override these for your cluster. TLS
+certificates and HTTP-to-HTTPS redirects belong in the Gateway/listener
+configuration.
+
+## Use external data services
+
+Set a component's `enabled` value to `false` and supply its external hostname and
+port. The required credentials are still read from Kubernetes Secrets:
+
+```yaml
+postgres:
+  enabled: false
+  external:
+    host: postgres.example.internal
+    port: 5432
+    sslMode: verify-full
+  auth:
+    username: mikrotik
+    database: mikrotik_manager
+    existingSecret: mikrotik-manager-credentials
+    passwordKey: postgres-password
+
+redis:
+  enabled: false
+  external:
+    host: redis.example.internal
+    port: 6379
+    tls: true
+  auth:
+    enabled: true
+    existingSecret: mikrotik-manager-credentials
+    passwordKey: redis-password
+
+influxdb:
+  enabled: false
+  external:
+    host: influxdb.example.internal
+    port: 8086
+    scheme: https
+  auth:
+    existingSecret: mikrotik-manager-credentials
+    tokenKey: influxdb-token
+```
+
+The chart also supports different Secret names/keys per component through each
+component's `auth.existingSecret` and key settings. If using a Redis endpoint
+without authentication, set `redis.auth.enabled: false`.
+
+The bundled PostgreSQL, Redis, and InfluxDB Deployments are single-instance
+installations with persistent storage; they are not substitutes for a managed
+database service's HA and backup features. Configure PVC sizes and storage classes
+through `persistence.*`. Claims are retained when the release is uninstalled to
+reduce accidental data loss. Back up application data and databases independently.
+
+## Network and storage notes
+
+- `networkPolicy.enabled` defaults to `true`. It restricts ingress to bundled
+  PostgreSQL, Redis, and InfluxDB Pods to the backend Pods. Enforcement depends on
+  a CNI plugin that implements Kubernetes NetworkPolicy.
+- `persistence.appData` stores application-generated secrets and must survive Pod
+  replacement. `persistence.backups` and `persistence.certs` mount the backend's
+  corresponding data directories. Set `existingClaim` to use a pre-created PVC.
+- The backend needs the `NET_RAW` capability for its device discovery behavior.
+- Configure `nginx.trustedProxies` with the Gateway/controller source addresses so
+  forwarded client addresses and schemes are trusted correctly.
+- NetFlow uses unauthenticated UDP. Its Service is disabled by default; if enabled,
+  restrict the reachable sources using the network or load balancer, including
+  `netflow.service.loadBalancerSourceRanges` for LoadBalancer Services.
+- The chart does not create an Ingress resource or install an ingress controller.
+  Configure access policy and source restrictions in your Gateway/controller.

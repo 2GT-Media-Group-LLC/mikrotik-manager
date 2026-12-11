@@ -1,0 +1,200 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  backend: ghcr.io/2gt-media-group-llc/mikrotik-manager-backend
+  nginx: ghcr.io/2gt-media-group-llc/mikrotik-manager-nginx
+  tag: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+app:
+  timezone: UTC
+  corsOrigin: https://mtm.example.com
+  passwordLogin: true
+
+backend:
+  pollerConcurrency: 12
+  pollerJobTimeoutMs: 45000
+  pollerIntervalMs: 10000
+  pollerJobRetentionSec: 3600
+  pollerJobRetentionCount: 5000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  extraEnv: []
+  extraEnvFrom: []
+
+nginx:
+  trustedProxies: ""
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+httpRoute:
+  enabled: true
+  annotations: {}
+  labels: {}
+  parentRefs:
+    - name: gateway
+  hostnames:
+    - mtm.example.com
+  matches:
+    - path:
+        type: PathPrefix
+        value: /
+  filters: []
+  extraRules: []
+
+secrets:
+  existingSecret: mikrotik-manager-credentials
+  keys:
+    postgresPassword: postgres-password
+    redisPassword: redis-password
+    influxdbToken: influxdb-token
+    influxdbAdminPassword: influxdb-admin-password
+
+persistence:
+  appData:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+  backups:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+  certs:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+
+postgres:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 15-alpine
+    digest: sha256:aae6554de426ae1990f1a939ff183a0299146cf7142a6f4c379c3357af9cc2d8
+  service:
+    port: 5432
+  auth:
+    username: mikrotik
+    database: mikrotik_manager
+    existingSecret: ""
+    passwordKey: ""
+  external:
+    host: ""
+    port: 5432
+    sslMode: ""
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 8Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7-alpine
+    digest: sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+  service:
+    port: 6379
+  auth:
+    enabled: true
+    existingSecret: ""
+    passwordKey: ""
+  maxMemory: 512mb
+  external:
+    host: ""
+    port: 6379
+    database: 0
+    tls: false
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+
+influxdb:
+  enabled: true
+  image:
+    repository: influxdb
+    tag: "2.7"
+    digest: sha256:b8d940ca9376f85118260f5b6bd236b8a00b1749c3350c5578d4cde8e27f31f2
+  service:
+    port: 8086
+  org: mikrotik-manager
+  bucket: metrics
+  auth:
+    username: admin
+    existingSecret: ""
+    tokenKey: ""
+    adminPasswordKey: ""
+  external:
+    host: ""
+    port: 8086
+    scheme: http
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+netflow:
+  service:
+    enabled: false
+    type: ClusterIP
+    port: 2055
+    annotations: {}
+    loadBalancerSourceRanges: []
+    nodePort: null
+
+networkPolicy:
+  enabled: true

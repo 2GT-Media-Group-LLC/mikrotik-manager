@@ -1,0 +1,114 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-backend
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mikrotik-manager.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        {{- include "mikrotik-manager.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- include "mikrotik-manager.waitForServices" . | nindent 8 }}
+      containers:
+        - name: backend
+          image: {{ printf "%s:%s" .Values.image.backend (default .Chart.AppVersion .Values.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- include "mikrotik-manager.backendEnv" . | nindent 12 }}
+          {{- with .Values.backend.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: api
+              containerPort: 3001
+              protocol: TCP
+            - name: netflow
+              containerPort: 2055
+              protocol: UDP
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: api
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 101
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - NET_RAW
+          volumeMounts:
+            - name: app-data
+              mountPath: /app/data
+            - name: backups
+              mountPath: /app/backups
+            - name: certs
+              mountPath: /certs
+            - name: backend-tmp
+              mountPath: /tmp
+      volumes:
+        - name: app-data
+          {{- if .Values.persistence.appData.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-app-data" (include "mikrotik-manager.fullname" .)) .Values.persistence.appData.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: backups
+          {{- if .Values.persistence.backups.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-backups" (include "mikrotik-manager.fullname" .)) .Values.persistence.backups.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: certs
+          {{- if .Values.persistence.certs.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-certs" (include "mikrotik-manager.fullname" .)) .Values.persistence.certs.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: backend-tmp
+          emptyDir:
+            sizeLimit: 256Mi
