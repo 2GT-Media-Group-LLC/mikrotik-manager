@@ -39,14 +39,34 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
+Replace an image's registry host when global.image.registry is configured.
+*/}}
+{{- define "mikrotik-manager.registryImage" -}}
+{{- $image := .image -}}
+{{- $registry := trimSuffix "/" .root.Values.global.image.registry -}}
+{{- if $registry -}}
+  {{- $parts := splitList "/" $image -}}
+  {{- $first := first $parts -}}
+  {{- if and (gt (len $parts) 1) (or (contains "." $first) (contains ":" $first) (eq $first "localhost")) -}}
+    {{- $parts = rest $parts -}}
+  {{- end -}}
+  {{- printf "%s/%s" $registry (join "/" $parts) -}}
+{{- else -}}
+  {{- $image -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Render an image pinned by digest when one is configured, otherwise by tag.
 */}}
 {{- define "mikrotik-manager.renderImage" -}}
+{{- $image := .repository -}}
 {{- if .digest -}}
-{{- printf "%s@%s" .repository .digest -}}
+  {{- $image = printf "%s@%s" $image .digest -}}
 {{- else -}}
-{{- printf "%s:%s" .repository .tag -}}
+  {{- $image = printf "%s:%s" $image .tag -}}
 {{- end -}}
+{{- include "mikrotik-manager.registryImage" (dict "root" .root "image" $image) -}}
 {{- end -}}
 
 {{/*
@@ -200,7 +220,7 @@ Wait for the database services before starting the API.
 */}}
 {{- define "mikrotik-manager.waitForServices" -}}
 - name: wait-for-services
-  image: busybox:1.36.1
+  image: {{ include "mikrotik-manager.registryImage" (dict "root" . "image" "busybox:1.36.1") | quote }}
   imagePullPolicy: IfNotPresent
   command:
     - sh

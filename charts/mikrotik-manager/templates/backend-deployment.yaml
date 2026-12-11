@@ -34,7 +34,7 @@ spec:
         {{- include "mikrotik-manager.waitForServices" . | nindent 8 }}
       containers:
         - name: backend
-          image: {{ printf "%s:%s" .Values.image.backend (default .Chart.AppVersion .Values.image.tag) | quote }}
+          image: {{ include "mikrotik-manager.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.image.backend (default .Chart.AppVersion .Values.image.tag))) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- include "mikrotik-manager.backendEnv" . | nindent 12 }}

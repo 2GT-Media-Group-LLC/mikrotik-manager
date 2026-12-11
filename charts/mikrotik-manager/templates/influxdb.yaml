@@ -31,7 +31,7 @@ spec:
       {{- end }}
       containers:
         - name: influxdb
-          image: {{ include "mikrotik-manager.renderImage" (dict "repository" .Values.influxdb.image.repository "tag" .Values.influxdb.image.tag "digest" .Values.influxdb.image.digest) | quote }}
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.influxdb.image.repository "tag" .Values.influxdb.image.tag "digest" .Values.influxdb.image.digest) | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - name: DOCKER_INFLUXDB_INIT_MODE

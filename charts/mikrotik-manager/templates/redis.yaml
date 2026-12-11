@@ -28,7 +28,7 @@ spec:
       {{- end }}
       containers:
         - name: redis
-          image: {{ include "mikrotik-manager.renderImage" (dict "repository" .Values.redis.image.repository "tag" .Values.redis.image.tag "digest" .Values.redis.image.digest) | quote }}
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.redis.image.repository "tag" .Values.redis.image.tag "digest" .Values.redis.image.digest) | quote }}
           imagePullPolicy: IfNotPresent
           {{- if .Values.redis.auth.enabled }}
           env:

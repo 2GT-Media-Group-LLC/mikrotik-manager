@@ -66,6 +66,25 @@ namespace and uses `mtm.example.com`; override these for your cluster. TLS
 certificates and HTTP-to-HTTPS redirects belong in the Gateway/listener
 configuration.
 
+## Use an enterprise image registry
+
+Set `global.image.registry` to replace the registry host for every chart-managed
+image, including the frontend, backend, bundled data services, and the startup
+wait container. Repository paths, tags, and digests are retained. For example:
+
+```yaml
+global:
+  image:
+    registry: registry.example.internal
+
+image:
+  pullSecrets:
+    - name: enterprise-registry
+```
+
+The override leaves each image's repository path intact. Set the registry value
+to a path prefix as well if your proxy requires one.
+
 ## Use external data services
 
 Set a component's `enabled` value to `false` and supply its external hostname and

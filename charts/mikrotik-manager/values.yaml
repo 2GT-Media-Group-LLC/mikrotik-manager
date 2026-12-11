@@ -1,6 +1,10 @@
 nameOverride: ""
 fullnameOverride: ""
 
+global:
+  image:
+    registry: ""
+
 image:
   backend: ghcr.io/2gt-media-group-llc/mikrotik-manager-backend
   nginx: ghcr.io/2gt-media-group-llc/mikrotik-manager-nginx
