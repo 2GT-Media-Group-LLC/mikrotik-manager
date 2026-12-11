@@ -30,7 +30,6 @@ Set in `.env` at the project root. Changing any of these requires a container re
 | `TLS_MODE` | `https` | `proxy` serves HTTP and HTTPS. `http` serves HTTP only. See [Behind a reverse proxy](#behind-a-reverse-proxy). |
 | `BACKEND_UPSTREAM` | `backend:3001` | Internal backend address as `host:port` or `[IPv6]:port`. Unset or empty uses the default. |
 | `TRUSTED_PROXIES` | *none* | Your reverse proxy's address or range, so the client address it forwards is believed. |
-| `BACKEND_TRUSTED_PROXIES` | *unset (one hop)* | Addresses or CIDRs whose forwarded headers the API believes directly. Needed when a proxy reaches the API itself. |
 
 > Never commit `.env`. It is already listed in `.gitignore`.
 
