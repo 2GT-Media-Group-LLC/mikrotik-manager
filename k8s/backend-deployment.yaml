@@ -46,7 +46,8 @@ spec:
             - secretRef:
                 name: mikrotik-manager-backend
           securityContext:
-            allowPrivilegeEscalation: false
+            # Leave allowPrivilegeEscalation unset so arp-scan can acquire
+            # its NET_RAW file capability for server-side ARP discovery.
             readOnlyRootFilesystem: true
             capabilities:
               drop:
