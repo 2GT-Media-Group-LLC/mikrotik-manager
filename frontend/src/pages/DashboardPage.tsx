@@ -340,7 +340,7 @@ function SummaryView(props: Record<string, any>) {
     staleTime: 300_000,
   });
   // Off until settings have loaded (outside review U6): unknown used to count as on,
-  // so a Dark Site install fetched map tiles and geocoding before, or without, the setting.
+  // so a local-only install fetched map tiles and geocoding before, or without, the setting.
   const mapsEnabled = appSettings !== undefined && appSettings['maps_enabled'] !== false;
 
   const { summary, devices, wirelessCount, clientSparkline, clientsOverTime,
@@ -730,7 +730,7 @@ function OperationsView({
   const hiddenRequests = activityAll.length - activity.length;
 
   // Platform update availability (checked against GitHub, cached server-side)
-  // Skipped outright in Dark Site Mode. The server would refuse to contact
+  // Skipped outright in Local-Only Mode. The server would refuse to contact
   // GitHub anyway; not asking at all keeps the dashboard from implying a check
   // happened.
   const { data: dashSettings } = useQuery({

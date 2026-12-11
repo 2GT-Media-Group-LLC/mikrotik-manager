@@ -6,7 +6,7 @@ import { apiErrorMessage } from '../../utils/apiError';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 
 /**
- * Settings → DNS query log (#366 step 3): AdGuard Home and Pi-hole servers
+ * Settings → DNS Logs (#366 step 3): AdGuard Home and Pi-hole servers
  * whose query logs show what clients look up and what was blocked; AdGuard
  * Home also gives destinations the domain the client asked for. Any number
  * per site, for resolvers that share the load. Fleet admins only.
@@ -62,16 +62,16 @@ function SourceForm({ initial, saved, onDone }: { initial: Form; saved?: DnsSour
 
   const field = (label: string, err: string | null, input: React.ReactNode, help?: string) => (
     <label className="block">
-      <span className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">{label}</span>
+      <span className="block text-xs font-medium text-ink-2 mb-1">{label}</span>
       {input}
       {err ? <span className="block text-[11.5px] text-red-600 dark:text-red-400 mt-0.5">{err}</span>
-        : help && <span className="block text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">{help}</span>}
+        : help && <span className="block text-[11px] text-ink-3 mt-0.5">{help}</span>}
     </label>
   );
 
   return (
     <div className="border border-gray-200 dark:border-slate-700 rounded-lg p-4 space-y-3">
-      <div className="flex gap-4 text-sm text-gray-700 dark:text-slate-300" role="radiogroup" aria-label="Server type">
+      <div className="flex gap-4 text-sm text-ink-2" role="radiogroup" aria-label="Server type">
         {(['adguard', 'pihole'] as const).map((k) => (
           <label key={k} className="flex items-center gap-2">
             <input type="radio" name={`kind-${f.id ?? 'new'}`} checked={f.kind === k} onChange={() => set({ kind: k })} />{PRODUCT[k]}
@@ -97,7 +97,7 @@ function SourceForm({ initial, saved, onDone }: { initial: Form; saved?: DnsSour
           saved?.has_password ? 'Leave empty to keep the saved one'
             : f.kind === 'pihole' ? 'Stored encrypted. With two-factor login on, use an app password from Pi-hole’s settings' : 'Stored encrypted')}
       </div>
-      <div className="flex flex-wrap gap-4 text-sm text-gray-700 dark:text-slate-300">
+      <div className="flex flex-wrap gap-4 text-sm text-ink-2">
         <label className="flex items-center gap-2"><input type="checkbox" checked={f.tls_verify} onChange={(e) => set({ tls_verify: e.target.checked })} />Check the server&apos;s certificate (https)</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />Read its log every minute</label>
       </div>
@@ -139,10 +139,10 @@ export default function DnsSourcesCard() {
   const blank: Form = { id: null, kind: 'adguard', name: '', site_id: '', url: '', username: '', password: '', tls_verify: true, enabled: true };
 
   return (
-    <div className="card p-5 space-y-4">
+    <div className="settings-section space-y-4">
       <div>
-        <h3 className="font-semibold text-gray-900 dark:text-white">DNS Servers</h3>
-        <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
+        <h3 className="font-semibold text-ink">DNS Servers</h3>
+        <p className="text-xs text-ink-3 mt-1">
           NetFlow shows where traffic goes, but not the names behind it. Add the AdGuard Home or Pi-hole servers that
           answer a site&apos;s DNS (all of them, when several share the load) and MikroTik Manager reads their query logs
           every minute: Traffic shows the names each client looked up and which were blocked. AdGuard Home also logs
@@ -162,13 +162,13 @@ export default function DnsSourcesCard() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   {s.last_error ? <AlertTriangle className="w-4 h-4 text-amber-500" /> : <CheckCircle2 className={s.enabled ? 'w-4 h-4 text-green-500' : 'w-4 h-4 text-gray-300'} />}
-                  <span className="font-medium text-gray-900 dark:text-white">{s.name}</span>
-                  <span className="text-xs text-gray-500 dark:text-slate-400">{PRODUCT[s.kind]}</span>
+                  <span className="font-medium text-ink">{s.name}</span>
+                  <span className="text-xs text-ink-3">{PRODUCT[s.kind]}</span>
                   <span className="text-xs text-gray-400">{s.site_name}</span>
                   {!s.enabled && <span className="text-xs text-gray-400">paused</span>}
                 </div>
-                <div className="font-mono text-xs text-gray-500 dark:text-slate-400 truncate">{s.url}</div>
-                <div className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">
+                <div className="font-mono text-xs text-ink-3 truncate">{s.url}</div>
+                <div className="text-xs text-ink-3 mt-0.5">
                   {Number(s.queries_counted).toLocaleString()} lookups counted
                   {s.last_polled_at && ` · last read ${formatDateTime(s.last_polled_at)}`}
                 </div>

@@ -262,7 +262,7 @@ export default function TrafficAnalyticsPage() {
   // A zoomed window with nothing in it still shows the page, so you can zoom back out.
   const hasData = series.length > 0 || topClients.length > 0 || apps.length > 0 || !!zoom;
   const { handlers: zoomHandlers, band: zoomBand } = useDragZoom(series, (from, to) => setZoom({ from, to }));
-  // Volume per point, or bits and packets per second (Settings → Appearance).
+  // Volume per point, or bits and packets per second (Settings → Preferences → Appearance).
   const tf = trafficFormat(useThemeStore((s) => s.trafficUnits), formatCount);
   const chartSeries = tf.rate
     ? series.map((p) => ({

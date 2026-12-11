@@ -3482,7 +3482,7 @@ export const adoptionApi = {
   cleanup: () => api.post<{ removed: number }>('/adoption/cleanup'),
 };
 
-/** One internet-dependent feature, as listed in Dark Site Mode. */
+/** One internet-dependent feature, as listed in Local-Only Mode. */
 export interface DarkSiteFeature {
   key: string;
   label: string;

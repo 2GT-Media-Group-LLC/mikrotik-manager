@@ -720,7 +720,7 @@ export class PollerService {
       // Firmware update check — runs once per day
       const firmwareKey = 'task:firmware_check';
       const lastFirmware = await this.getTimestamp(firmwareKey);
-      // Dark Site Mode: each device contacts MikroTik itself for this, so on an
+      // Local-Only Mode: each device contacts MikroTik itself for this, so on an
       // isolated network it can only fail, once a day, on every device.
       if (appSettings['device_update_check_enabled'] !== false && now - lastFirmware > 86_400_000) {
         await this.setTimestamp(firmwareKey, now, 86_400_000);
@@ -741,7 +741,7 @@ export class PollerService {
           console.error('[Poller] Mirror update check error:', e));
       }
 
-      // RouterOS vulnerability list (#175) — once a day, unless Dark Site Mode
+      // RouterOS vulnerability list (#175) — once a day, unless Local-Only Mode
       // turned it off. One request to NVD and one to CISA for the whole fleet.
       const cveKey = 'task:cve_feed';
       const lastCve = await this.getTimestamp(cveKey);

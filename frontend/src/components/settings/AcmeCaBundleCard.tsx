@@ -29,11 +29,11 @@ export default function AcmeCaBundleCard() {
   });
 
   return (
-    <div className="card p-5 space-y-3">
-      <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+    <div className="settings-section space-y-3">
+      <h3 className="font-semibold text-ink flex items-center gap-2">
         <Upload className="w-4 h-4 text-blue-500" /> ACME Server CA Bundle
       </h3>
-      <p className="text-xs text-gray-500 dark:text-slate-400">
+      <p className="text-xs text-ink-3">
         Optional PEM certificates for verifying a private ACME server. This replaces Certbot&apos;s default
         trust store, so include every CA needed by the ACME server. Paste PEM certificates or load them
         from a file. Do not upload a private key.
@@ -46,7 +46,7 @@ export default function AcmeCaBundleCard() {
         </p>
       ) : data && (
         <>
-          <p className="text-sm text-gray-600 dark:text-slate-300">
+          <p className="text-sm text-ink-2">
             {data.installed ? 'A custom ACME CA bundle is installed.' : 'No custom ACME CA bundle is installed.'}
           </p>
           <div className="space-y-3">

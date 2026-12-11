@@ -1,5 +1,5 @@
 /**
- * Settings → Backup & Restore: backups of MikroTik Manager itself. Fleet
+ * Settings → Server Backup: backups of MikroTik Manager itself. Fleet
  * admins only (a backup holds every device credential, under the passphrase).
  */
 import { Router, Response } from 'express';

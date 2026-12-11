@@ -655,12 +655,12 @@ async function start(): Promise<void> {
   await query(`UPDATE clients SET vendor = NULL WHERE vendor = ''`).catch(() => {});
 
   // Start loading the OUI database in the background (doesn't block startup)
-  // Dark Site Mode: read before the first download attempt, which happens here.
+  // Local-Only Mode: read before the first download attempt, which happens here.
   const ouiAllowed = await query<{ value: unknown }>(
     `SELECT value FROM app_settings WHERE key = 'oui_download_enabled'`
   ).then((r) => r[0]?.value !== false).catch(() => true);
   initOuiDatabase(ouiAllowed).catch(() => {});
-  // Who owns an IP address, for naming traffic destinations (#366). Dark Site
+  // Who owns an IP address, for naming traffic destinations (#366). Local-Only
   // Mode is read before each download, so turning it off takes effect at once.
   startAsnDatabase(() => query<{ value: unknown }>(
     `SELECT value FROM app_settings WHERE key = 'asn_download_enabled'`

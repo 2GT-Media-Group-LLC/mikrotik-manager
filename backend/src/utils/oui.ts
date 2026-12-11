@@ -12,7 +12,7 @@ import path from 'path';
  * Kept on the persistent app_data volume rather than in /tmp.
  *
  * /tmp is inside the container, so every upgrade — which recreates it — threw
- * the cache away. That was a slow re-download for most installs; for a dark site
+ * the cache away. That was a slow re-download for most installs; for a local-only install
  * with the download turned off it meant vendor lookups went empty after every
  * upgrade and never came back. Where /app/data is not writable the list is not
  * cached at all; see resolveCacheFile().
@@ -39,7 +39,7 @@ let db: Map<string, string> | null = null;
 let initPromise: Promise<void> | null = null;
 
 /**
- * @param allowDownload  false on a dark site: use whatever copy is on disk,
+ * @param allowDownload  false in Local-Only Mode: use whatever copy is on disk,
  *   however old, and never contact the IEEE.
  */
 export function initOuiDatabase(allowDownload = true): Promise<void> {
@@ -59,7 +59,7 @@ export function lookupVendor(mac: string): string {
 
 /**
  * Read the cached copy regardless of age. An out-of-date vendor list is far more
- * useful than none, and on a dark site it may be the only one there will ever
+ * useful than none, and in Local-Only Mode it may be the only one there will ever
  * be. Previously a failed download discarded it and left lookups empty.
  */
 function _readStaleCache(): Map<string, string> | null {
@@ -101,8 +101,8 @@ async function _load(allowDownload: boolean): Promise<void> {
     const stale = _readStaleCache();
     db = stale ?? new Map();
     console.log(stale
-      ? `OUI: download disabled (Dark Site Mode); using cached copy, ${db.size} entries`
-      : 'OUI: download disabled (Dark Site Mode) and no cached copy; vendor lookups will be empty');
+      ? `OUI: download disabled (Local-Only Mode); using cached copy, ${db.size} entries`
+      : 'OUI: download disabled (Local-Only Mode) and no cached copy; vendor lookups will be empty');
     return;
   }
 

@@ -5,7 +5,7 @@ import { systemApi, settingsApi } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 
 /**
- * Dark Site Mode: every feature that reaches the internet, in one place.
+ * Local-Only Mode: every feature that reaches the internet, in one place.
  *
  * These used to be found one at a time by a user on an isolated network: maps
  * first, then the dashboard map that ignored the maps switch, then the update
@@ -61,17 +61,17 @@ export default function DarkSiteCard({ isAdmin }: Props) {
       features.filter((f) => (on ? !f.optIn : f.enabled && canToggle(f.optIn))).map((f) => [f.key, on])));
 
   return (
-    <div className="card p-5">
+    <div className="settings-section">
       <div className="flex items-center gap-2 mb-1">
         <Moon className="w-4 h-4 text-blue-500" />
-        <h3 className="font-semibold text-gray-900 dark:text-white">Dark Site Mode</h3>
+        <h3 className="font-semibold text-ink">External requests</h3>
         {offCount > 0 && (
-          <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300">
+          <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-ink-2">
             {offCount} of {features.filter((f) => !f.optIn).length} off
           </span>
         )}
       </div>
-      <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+      <p className="text-xs text-ink-3 mb-4">
         Every feature that makes a request to the internet on its own. Turn off what an isolated
         or restricted network should not reach; everything else keeps working. Alert channels
         such as Slack, Telegram, ntfy and webhooks are not listed here because they only send
@@ -85,13 +85,13 @@ export default function DarkSiteCard({ isAdmin }: Props) {
           {features.map((f) => (
             <div key={f.key} className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <div className="text-sm font-medium text-gray-700 dark:text-slate-300">{f.label}</div>
-                <div className="text-[11px] font-mono text-gray-400 dark:text-slate-500 break-words">{f.destination}</div>
+                <div className="text-sm font-medium text-ink-2">{f.label}</div>
+                <div className="text-[11px] font-mono text-ink-3 break-words">{f.destination}</div>
                   {!f.enabled && !f.optIn && (
                   <div className="text-[11.5px] text-amber-600 dark:text-amber-400 mt-0.5">{f.cost}</div>
                 )}
                 {f.optIn && (
-                  <div className="text-[11.5px] text-gray-400 dark:text-slate-500 mt-0.5">
+                  <div className="text-[11.5px] text-ink-3 mt-0.5">
                     Off unless turned on. {f.enabled ? 'On: a daily report goes out.' : 'Nothing is sent.'}
                   </div>
                 )}

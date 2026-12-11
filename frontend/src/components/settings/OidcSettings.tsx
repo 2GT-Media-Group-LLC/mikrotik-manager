@@ -34,7 +34,7 @@ type EnvFields = { locked: (field: string) => boolean; variable: (field: string)
 /** Says which variable sets a field the page can't change. */
 function EnvNote({ field, env }: { field: string; env: EnvFields }) {
   if (!env.locked(field)) return null;
-  return <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">{`Set by the server's environment (${env.variable(field)}).`}</p>;
+  return <p className="mt-1 text-xs text-ink-3">{`Set by the server's environment (${env.variable(field)}).`}</p>;
 }
 
 /** Fleet operators see the setup read-only; only an admin changes it. */
@@ -46,14 +46,14 @@ export default function OidcSettings({ isAdmin, canRead }: { isAdmin: boolean; c
   });
 
   if (!canRead) {
-    return <div className="card p-6 text-sm text-gray-400 dark:text-slate-500">Single sign-on can only be configured by administrators.</div>;
+    return <div className="settings-section text-sm text-ink-3">Single sign-on can only be configured by administrators.</div>;
   }
-  if (!data) return <div className="card p-6 text-sm text-gray-400 dark:text-slate-500">Loading…</div>;
+  if (!data) return <div className="settings-section text-sm text-ink-3">Loading…</div>;
 
   // Remount when the loaded config identity changes so form state re-initializes.
   return (
-    <div className="space-y-4">
-      <fieldset disabled={!isAdmin} className="min-w-0">
+    <div className="settings-group">
+      <fieldset disabled={!isAdmin} className="settings-group min-w-0">
         <OidcForm key={data.redirect_uri} initial={data} />
       </fieldset>
       {isAdmin && data.issuer_url && <LinkedAccounts />}
@@ -126,13 +126,17 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
   };
 
   return (
-    <div className="card overflow-hidden">
-      <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
-        <KeyRound className="w-4 h-4 text-blue-500" />
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Single Sign-On (OIDC)</h3>
-        <span className="text-xs text-gray-400 dark:text-slate-500">authenticate against your identity provider</span>
-        <div className="ml-auto text-right">
-          <label className="flex items-center justify-end gap-2 text-sm text-gray-700 dark:text-slate-300">
+    <div className="settings-section-flush">
+      <div className="settings-section border-b border-line flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-2">
+          <KeyRound aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-blue-500" />
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Single Sign-On (OIDC)</h3>
+            <p className="mt-1 text-xs text-ink-3">Authenticate against your identity provider.</p>
+          </div>
+        </div>
+        <div className="ml-6 sm:ml-0 sm:text-right">
+          <label className="flex items-center gap-2 text-sm text-ink-2 sm:justify-end">
             <input type="checkbox" checked={form.enabled} disabled={locked('enabled')} onChange={(e) => set('enabled', e.target.checked)} />
             Enabled
           </label>
@@ -140,12 +144,12 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
         </div>
       </div>
 
-      <div className="p-5 space-y-5">
+      <div className="settings-section space-y-5">
         {/* Redirect URI to register with the IdP */}
         <div>
           <label className="label">Redirect URI (register this with your provider)</label>
           <div className="flex items-center gap-2">
-            <code className="flex-1 px-2 py-1.5 rounded bg-gray-50 dark:bg-slate-800 font-mono text-xs break-all text-gray-700 dark:text-slate-300">{form.redirect_uri}</code>
+            <code className="flex-1 px-2 py-1.5 rounded bg-gray-50 dark:bg-slate-800 font-mono text-xs break-all text-ink-2">{form.redirect_uri}</code>
             <button className="btn-secondary flex items-center gap-1.5" onClick={copyRedirect}>
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? 'Copied' : 'Copy'}
             </button>
@@ -161,7 +165,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           </div>
           <div>
             <label className="label">Client ID</label>
-            <input className="input w-full" value={form.client_id} disabled={locked('client_id')} onChange={(e) => set('client_id', e.target.value)} />
+            <input className="input w-full" value={form.client_id} placeholder="mikrotik-manager" disabled={locked('client_id')} onChange={(e) => set('client_id', e.target.value)} />
             <EnvNote field="client_id" env={env} />
           </div>
           <div>
@@ -171,12 +175,12 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           </div>
           <div>
             <label className="label">Scopes</label>
-            <input className="input w-full" value={form.scopes} disabled={locked('scopes')} onChange={(e) => set('scopes', e.target.value)} />
+            <input className="input w-full" value={form.scopes} placeholder="openid profile email" disabled={locked('scopes')} onChange={(e) => set('scopes', e.target.value)} />
             <EnvNote field="scopes" env={env} />
           </div>
           <div>
             <label className="label">Button label</label>
-            <input className="input w-full" value={form.button_label} disabled={locked('button_label')} onChange={(e) => set('button_label', e.target.value)} />
+            <input className="input w-full" value={form.button_label} placeholder="Sign in with SSO" disabled={locked('button_label')} onChange={(e) => set('button_label', e.target.value)} />
             <EnvNote field="button_label" env={env} />
           </div>
         </div>
@@ -196,17 +200,17 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
         <div className="grid gap-3 sm:grid-cols-3 pt-2 border-t border-gray-100 dark:border-slate-700/50">
           <div>
             <label className="label">Username claim</label>
-            <input className="input w-full" value={form.username_claim} disabled={locked('username_claim')} onChange={(e) => set('username_claim', e.target.value)} />
+            <input className="input w-full" value={form.username_claim} placeholder="preferred_username" disabled={locked('username_claim')} onChange={(e) => set('username_claim', e.target.value)} />
             <EnvNote field="username_claim" env={env} />
           </div>
           <div>
             <label className="label">Email claim</label>
-            <input className="input w-full" value={form.email_claim} disabled={locked('email_claim')} onChange={(e) => set('email_claim', e.target.value)} />
+            <input className="input w-full" value={form.email_claim} placeholder="email" disabled={locked('email_claim')} onChange={(e) => set('email_claim', e.target.value)} />
             <EnvNote field="email_claim" env={env} />
           </div>
           <div>
             <label className="label">Groups claim</label>
-            <input className="input w-full" value={form.groups_claim} disabled={locked('groups_claim')} onChange={(e) => set('groups_claim', e.target.value)} />
+            <input className="input w-full" value={form.groups_claim} placeholder="groups" disabled={locked('groups_claim')} onChange={(e) => set('groups_claim', e.target.value)} />
             <EnvNote field="groups_claim" env={env} />
           </div>
         </div>
@@ -240,21 +244,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
         </div>
 
         {/* Provisioning */}
-        <div className="grid gap-2 pt-2 border-t border-gray-100 dark:border-slate-700/50">
-          <div>
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
-              <input type="checkbox" checked={form.auto_provision} disabled={locked('auto_provision')} onChange={(e) => set('auto_provision', e.target.checked)} />
-              Auto-provision new users on first sign-in
-            </label>
-            <EnvNote field="auto_provision" env={env} />
-          </div>
-          <div>
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
-              <input type="checkbox" checked={form.link_by_verified_email} disabled={locked('link_by_verified_email')} onChange={(e) => set('link_by_verified_email', e.target.checked)} />
-              Link to existing accounts by verified email
-            </label>
-            <EnvNote field="link_by_verified_email" env={env} />
-          </div>
+        <div className="grid gap-4 pt-2 border-t border-gray-100 dark:border-slate-700/50">
           <div>
             <label className="label">Allowed email domains (comma-separated, blank = any)</label>
             <input className="input w-full" value={domains} placeholder="example.com, corp.example.com" disabled={locked('allowed_email_domains')} onChange={(e) => setDomains(e.target.value)} />
@@ -264,6 +254,22 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
             <label className="label">Public base URL (optional — overrides the redirect URI host)</label>
             <input className="input w-full" value={form.public_base_url} placeholder="https://manager.example.com" disabled={locked('public_base_url')} onChange={(e) => set('public_base_url', e.target.value)} />
             <EnvNote field="public_base_url" env={env} />
+          </div>
+          <div className="grid gap-3">
+            <div>
+              <label className="flex items-center gap-2 text-sm text-ink-2">
+                <input type="checkbox" checked={form.auto_provision} disabled={locked('auto_provision')} onChange={(e) => set('auto_provision', e.target.checked)} />
+                Auto-provision new users on first sign-in
+              </label>
+              <EnvNote field="auto_provision" env={env} />
+            </div>
+            <div>
+              <label className="flex items-center gap-2 text-sm text-ink-2">
+                <input type="checkbox" checked={form.link_by_verified_email} disabled={locked('link_by_verified_email')} onChange={(e) => set('link_by_verified_email', e.target.checked)} />
+                Link to existing accounts by verified email
+              </label>
+              <EnvNote field="link_by_verified_email" env={env} />
+            </div>
           </div>
         </div>
 
@@ -301,12 +307,12 @@ function LinkedAccounts() {
   const err = (move.error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
 
   return (
-    <div className="card overflow-hidden">
-      <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
+    <div className="settings-section-flush">
+      <div className="settings-section border-b border-line flex items-center gap-2">
         <Users className="w-4 h-4 text-amber-500" />
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Accounts on an old issuer</h3>
+        <h3 className="text-sm font-semibold text-ink">Accounts on an old issuer</h3>
       </div>
-      <div className="p-5 space-y-4 text-sm">
+      <div className="settings-section space-y-4 text-sm">
         <p className="text-gray-600 dark:text-slate-400">
           SSO accounts are linked to the issuer their provider names in each sign-in. The provider now names
           {' '}<code className="font-mono text-xs break-all">{data.current ?? 'an issuer MikroTik Manager could not read'}</code>,
@@ -316,11 +322,11 @@ function LinkedAccounts() {
         {data.error && <p className="text-xs text-red-600 dark:text-red-400">{data.error}</p>}
         {old.map((i) => (
           <div key={i.issuer} className="rounded border border-gray-200 dark:border-slate-700 p-3 space-y-2">
-            <div className="font-mono text-xs break-all text-gray-700 dark:text-slate-300">{i.issuer}</div>
-            <div className="text-xs text-gray-500 dark:text-slate-400">{i.accounts.map((a) => a.username).join(', ')}</div>
+            <div className="font-mono text-xs break-all text-ink-2">{i.issuer}</div>
+            <div className="text-xs text-ink-3">{i.accounts.map((a) => a.username).join(', ')}</div>
             {confirming === i.issuer ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-gray-700 dark:text-slate-300">Move {i.accounts.length} account{i.accounts.length === 1 ? '' : 's'} to the current issuer?</span>
+                <span className="text-xs text-ink-2">Move {i.accounts.length} account{i.accounts.length === 1 ? '' : 's'} to the current issuer?</span>
                 <button className="btn-primary" disabled={move.isPending} onClick={() => move.mutate(i.issuer)}>Move</button>
                 <button className="btn-secondary" disabled={move.isPending} onClick={() => setConfirming(null)}>Cancel</button>
               </div>

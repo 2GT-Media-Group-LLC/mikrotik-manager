@@ -43,14 +43,14 @@ export default function UsageStatsCard() {
 
   const enabled = !!data?.enabled;
   return (
-    <div className="card p-5">
+    <div className="settings-section">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <BarChart3 className="w-4 h-4 text-blue-500" />
-            <h3 className="font-semibold text-gray-900 dark:text-white">Anonymous usage statistics</h3>
+            <h3 className="font-semibold text-ink">Anonymous usage statistics</h3>
           </div>
-          <p className="text-xs text-gray-400 dark:text-slate-500">
+          <p className="text-xs text-ink-3">
             Helps the developers see how MikroTik Manager is used and how large installs get. Once a day this
             install sends its version and how many devices, sites and clients it has, with a random id. No
             names, addresses, MACs or settings. Off unless you turn it on.{' '}
@@ -80,7 +80,7 @@ export default function UsageStatsCard() {
               {showPreview ? 'Hide what’s sent' : 'Show what’s sent'}
             </button>
             {enabled && (
-              <span className="text-gray-500 dark:text-slate-400">
+              <span className="text-ink-3">
                 {data.last_sent_at
                   ? <>Last report {formatDateTime(data.last_sent_at)}: {data.last_result === 'ok'
                     ? 'sent'

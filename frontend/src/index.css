@@ -260,6 +260,43 @@
            transition-colors duration-150;
   }
 
+  .settings-sheet {
+    @apply min-w-0 rounded-xl border border-line bg-surface;
+  }
+
+  .settings-section {
+    @apply min-w-0 px-5 py-5 sm:px-7 sm:py-6;
+  }
+
+  .settings-section-flush {
+    @apply min-w-0;
+  }
+
+  .settings-section > p {
+    @apply max-w-prose;
+  }
+
+  .settings-group > :is(.settings-section, .settings-section-flush, .settings-group)
+    ~ :is(.settings-section, .settings-section-flush, .settings-group) {
+    @apply border-t border-line;
+  }
+
+  :where(.settings-workspace) :is(.btn-primary, .btn-secondary, .btn-danger) {
+    @apply inline-flex min-h-8 items-center justify-center rounded-md px-2.5 py-1 text-[13px] leading-5
+           focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+
+  @media (pointer: coarse) {
+    :where(.settings-workspace) :is(.btn-primary, .btn-secondary, .btn-danger) {
+      @apply relative min-w-11;
+    }
+
+    :where(.settings-workspace) :is(.btn-primary, .btn-secondary, .btn-danger)::after {
+      content: '';
+      @apply absolute -inset-y-1.5 inset-x-0;
+    }
+  }
+
   /* ── Form elements ── */
   .input {
     background: var(--surface-2);
@@ -431,7 +468,7 @@
   }
 }
 
-/* ── Compact rows (Settings → Appearance → Row spacing) ──
+/* ── Compact rows (Settings → Preferences → Appearance → Row spacing) ──
    Outside @layer so it is never purged, and scoped by the attribute so it
    outranks the padding utilities it tightens. Comfortable is the spacing
    from before, untouched. Empty-state cells (py-6, py-8) and cells that were

@@ -201,7 +201,7 @@ A device whose mirror holds a newer version than it runs counts as having an upd
 everywhere in the manager: the Dashboard, the device list, alerts and reports, not only
 the Firmware page. That matters for devices with no internet, whose own check with
 MikroTik finds nothing. The manager looks within about ten minutes of a sync or of a device
-joining the mirror, without contacting any device, so it works in Dark Site Mode too.
+joining the mirror, without contacting any device, so it works in Local-Only Mode too.
 **Install & Reboot** on a device's page installs from MikroTik's servers. For a device that
 can only get the update from the mirror, it says so; upgrade it with a rollout instead.
 

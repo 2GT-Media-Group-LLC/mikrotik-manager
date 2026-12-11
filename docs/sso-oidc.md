@@ -211,14 +211,14 @@ the file.
 **Provisioning and linking.** First sign-in creates a user when auto-provision is on, or
 links to an existing local account when `email_verified` matches — no duplicate account.
 SSO users have no local password and are labelled with an **SSO** badge under
-Users & Roles.
+Users.
 
 **Roles are resolved server-side** at every sign-in. With a group mapping configured, the
 identity provider decides: a user's role is the one their groups map to, or the default role
 if none do, so removing someone from the admin group takes effect at their next sign-in.
 The one exception is the last admin account, which is never demoted, so a provider
 misconfiguration can't leave the install with no admin. With no group mapping configured,
-roles are managed here under Users & Roles and SSO never changes them. (Before 0.24.50 a
+roles are managed here under Users and SSO never changes them. (Before 0.24.50 a
 user kept a mapped role after leaving the group.)
 
 **Allowed email domains need a verified email.** A new user is admitted by domain only when
@@ -263,7 +263,7 @@ still on the old one. **Move to the current issuer** moves them, and each keeps 
 sites. Only do this when it's the same provider and it kept its users' IDs: another provider's
 IDs could belong to different people. An account whose user already has a second account on
 the new issuer (one created at a sign-in before the move) is left where it is; delete the one
-you don't want under Users & Roles, then move again. Before 1.2.0-beta.9 such a sign-in
+you don't want under Users, then move again. Before 1.2.0-beta.9 such a sign-in
 failed with a general error, or created that second account.
 
 **Behind a reverse proxy.** The redirect URI is derived from the host and scheme of the

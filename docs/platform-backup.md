@@ -1,6 +1,6 @@
 # Backing up MikroTik Manager
 
-**Settings → Backup & Restore** (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
+**Settings → Server Backup** (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
 restore it after a mistake or move it to a new server. This is separate from
 [device backups](backups.md), which back up your routers and switches.
 
@@ -129,7 +129,7 @@ backup from an older version restores fine.
 1. On the old server, make a **Configuration + database** backup and download it.
 2. Install MikroTik Manager on the new server, sign in with the first-run admin account,
    and change its password when asked. The restore replaces that account anyway.
-3. Go to **Settings → Backup & Restore**, click **Restore from a file…**, and restore with
+3. Go to **Settings → Server Backup**, click **Restore from a file…**, and restore with
    **Everything**.
 4. Sign in with your usual account. Users, devices and settings are as they were.
 5. Copy the `backups_data` volume across too if you want the device config backups, and

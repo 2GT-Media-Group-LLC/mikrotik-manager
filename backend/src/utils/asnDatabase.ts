@@ -4,7 +4,7 @@
  * traffic destinations, so 142.250.x.x reads as Google (#366).
  *
  * A copy is built into the image. A newer one is downloaded weekly to the
- * app_data volume unless Dark Site Mode turns that off, and whichever copy is
+ * app_data volume unless Local-Only Mode turns that off, and whichever copy is
  * newer is used. Lookups are served from memory: about 600,000 ranges, held
  * in typed arrays (roughly 15 MB) rather than objects.
  */
@@ -292,7 +292,7 @@ async function refresh(allowDownload: () => Promise<boolean>): Promise<void> {
 
 /**
  * Load the newest copy, then download a fresh one when it's over a week old
- * and `allowDownload` says the internet may be used (Dark Site Mode). Checks
+ * and `allowDownload` says the internet may be used (Local-Only Mode). Checks
  * again every day. Doesn't block: lookups return null until a copy is loaded.
  */
 export function startAsnDatabase(allowDownload: () => Promise<boolean>): void {

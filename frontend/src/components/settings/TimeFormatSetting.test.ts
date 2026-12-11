@@ -10,10 +10,10 @@ const state = vi.hoisted(() => ({ user: { id: 7, role: 'viewer', siteRoles: unde
 vi.mock('../../store/authStore', () => ({ useAuthStore: (selector: (s: typeof state) => unknown) => selector(state) }));
 vi.mock('../../services/api', () => ({ authApi: { timeFormat: vi.fn(), setTimeFormat: vi.fn() }, settingsApi: { update: vi.fn() } }));
 
-function render(preferences: TimeFormatPreferences, userId = 7) {
+function render(preferences: TimeFormatPreferences, userId = 7, system = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(timeFormatQueryKey(userId), preferences);
-  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TimeFormatSetting)));
+  const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TimeFormatSetting, { system })));
   client.clear();
   return html;
 }
@@ -25,22 +25,30 @@ describe('time format settings card', () => {
     const html = render({ preference: 'system', system_default: '24h' });
     expect(html).toContain('My time format');
     expect(html).toContain('Saved to your account across browsers');
-    expect(html).not.toContain('Save system default');
+    expect(html).not.toContain('Save default');
     expect(html).toContain('14:30');
   });
   it('offers fleet admins a separate default control', () => {
     state.user.role = 'admin';
-    const html = render({ preference: 'system', system_default: '24h' });
-    expect(html).toContain('Save system default');
+    const preferences = { preference: 'system', system_default: '24h' } as const;
+    const html = render(preferences, 7, true);
+    expect(html).toContain('Save default');
     expect(html).toContain('system-time-format');
-    expect(html).toContain('My time format');
+    expect(html).not.toContain('My time format');
+    expect(render(preferences)).not.toContain('system-time-format');
+  });
+  it('lets fleet operators read the system default without being able to save it', () => {
+    state.user.role = 'operator';
+    const html = render({ preference: 'system', system_default: '24h' }, 7, true);
+    expect(html).toMatch(/<select\b[^>]*id="system-time-format"[^>]*disabled=""/);
+    expect(html).not.toContain('Save default');
   });
   it('keeps site and group admins limited to their own preference', () => {
     state.user.role = 'admin';
     state.user.siteRoles = { '1': 'admin' };
     const html = render({ preference: 'system', system_default: '24h' });
     expect(html).toContain('My time format');
-    expect(html).not.toContain('Save system default');
+    expect(html).not.toContain('Save default');
   });
   it('lets an account override the global hour cycle', () => {
     const html = render({ preference: '12h', system_default: '24h' });

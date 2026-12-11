@@ -1,5 +1,5 @@
 /**
- * Dark Site Mode: every feature that reaches the internet, each switchable.
+ * Local-Only Mode: every feature that reaches the internet, each switchable.
  *
  * Collected in one place after a user running an isolated network found them
  * one at a time. #106 added a switch for maps; #159 found the dashboard still

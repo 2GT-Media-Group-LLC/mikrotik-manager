@@ -236,7 +236,7 @@ docker compose up -d
 
 First run builds the frontend and backend, initialises PostgreSQL and InfluxDB, and generates a
 self-signed TLS certificate. Accept the browser warning, or upload a real certificate under
-**Settings → TLS Certificate**.
+**Settings → Certificate**.
 
 > **Updating:** `git pull && docker compose up -d --build backend nginx`. Migrations run automatically on startup. `main` is the stable channel; `git checkout dev` for betas of the next version. See [release channels](https://2gt-media-group-llc.github.io/mikrotik-manager/latest/configuration/#release-channels).
 
@@ -373,7 +373,7 @@ Each network service supports multi-device management with conflict detection:
 - **Device adoption** — a factory-default MikroTik is visible the moment it is plugged in but unreachable: RouterOS ships on `192.168.88.1/24` with no DHCP client and no route, so adding it used to mean Winbox and a MAC address. **Adopt Device** borrows a managed neighbour on the same broadcast domain, reaches the new device through it, and gives it an address on your network — static or DHCP, optionally on a tagged management VLAN. The platform decides from the device's own address and identity whether it is new or already in service, and re-checks properly after connecting so a wrong choice cannot rewrite a switch that is already carrying traffic. A chosen address is verified free by both ARP *and* ping, operations are additive so a failure leaves the device as reachable as it was, and the borrowed neighbour is returned untouched on every path. See [the adoption guide](docs/adoption.md)
 - **Bulk device add** — "Try All" on discovered devices runs as a server-side job that survives a closed browser tab, with live progress and cancel
 - **Device organisation** — colour-coded tags assigned from the device page, renamed or recoloured in Settings, and usable as a selector for bulk commands, rack location, physical address with map support, and per-device notes. Tags are the one grouping that crosses sites and device types, which is what makes them worth having alongside both
-- **Dark Site Mode** — every feature that reaches the internet on its own (maps, update checks, changelogs, the MAC vendor database, the docs link) listed with its destination and individually switchable, so an isolated network can be audited against a firewall log. All on by default. See [configuration](docs/configuration.md#dark-site-mode)
+- **Local-Only Mode** — every feature that reaches the internet on its own (maps, update checks, changelogs, the MAC vendor database, the docs link) listed with its destination and individually switchable, so an isolated network can be audited against a firewall log. All on by default. See [configuration](docs/configuration.md#local-only-mode)
 - **Sites** — group devices into sites and see each one's devices, clients, events, topology and dashboards on their own. A selector under the logo switches between them, and an all-sites view pins every site on a world map. Single-network installs are collected into one "Default Site" and never meet the concept. Polling stays fleet-wide — sites are a view over the data, not a change to how it is gathered. See [the sites guide](docs/sites.md)
 
 ### Access control and platform

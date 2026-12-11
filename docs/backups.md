@@ -65,7 +65,7 @@ count was shown. **Sync config** does the same.
 By default RouterOS v7 also leaves out Wi-Fi keys, VPN and PPP secrets, WireGuard private
 keys and SNMP communities, so a restore brings back the configuration without them.
 
-**Settings → General → Include passwords and keys in backups** (admins only, off by default)
+**Settings → Device Backups → Include passwords and keys in backups** (admins only, off by default)
 adds them, using `/export compact show-sensitive`. A backup that holds them:
 
 - is **encrypted on disk** with `ENCRYPTION_KEY`, the same key that protects device logins
@@ -118,7 +118,7 @@ backup at all, or when neither a backup nor a successful check happened in the l
 The check is an export, and an export logs in over SSH, so it shows in the device's log
 every interval. RouterOS logs every configuration change (`address added by admin`,
 `filter rule changed by api:...`), and MikroTik Manager already reads that log. With
-**Settings → General → Configuration Snapshots → Only after a logged change** on (the
+**Settings → Change Control → Configuration Snapshots → Only after a logged change** on (the
 default, #461), each interval exports only when:
 
 - the device's log shows a change since the last export, or

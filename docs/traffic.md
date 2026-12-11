@@ -149,7 +149,7 @@ its traffic.
 Each address is named by the organisation that owns it (Google, Telegram, Cloudflare...), with
 its country, AS number and reverse DNS name. Private, CGNAT and multicast addresses say so
 instead. The names come from the [iptoasn.com](https://iptoasn.com) list (public domain): a copy
-is built into each release, and a newer one is downloaded weekly unless **Settings → Dark Site
+is built into each release, and a newer one is downloaded weekly unless **Settings → Local-Only
 Mode** turns that off. An organisation is who owns the address, not always the service: a CDN
 such as Cloudflare or Akamai carries many sites. The name the client actually looked up comes from
 the sources under [Names for addresses](#names-for-addresses).
@@ -165,7 +165,7 @@ then says when recording began, so the gap doesn't read as missing traffic.
 ### Names looked up (AdGuard Home and Pi-hole)
 
 NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-**Settings → DNS Query Log** (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
+**Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. **Test** checks
 the address and login first. MikroTik Manager then reads each query log every minute and keeps
@@ -208,7 +208,7 @@ behind an address, from the best source there is:
    rather than the site.
 
 A shared address (a CDN serving many sites) can carry several names; the most recent are shown.
-Names are kept for the days set for DNS lookups under **Settings → General → Data Retention**.
+Names are kept for the days set for DNS lookups under **Settings → Data Retention**.
 
 With a site selected, every view shows that site's traffic only, and accounts limited to
 particular sites see only theirs. **Flow Sources & Data Health** lists that site's exporting
@@ -235,7 +235,7 @@ its default (#331). That goes for the charts on device, client and port pages to
 
 ## Retention
 
-Four settings, under **Settings → General → Data Retention**:
+Four settings, under **Settings → Data Retention**:
 
 | Setting | Default | Covers |
 |---|---|---|
@@ -257,7 +257,7 @@ opens the matching lines on the Events page.
 
 The lines are read from the log the manager already collects, under the topics
 `container,info,debug`, so nothing extra runs on the device. The card only appears once such
-lines exist. Parsed records are kept for **Proxy log retention** days (Settings → General,
+lines exist. Parsed records are kept for **Proxy log retention** days (Settings → Data Retention,
 30 by default). On the first start after updating, existing events are scanned once for proxy
 lines.
 

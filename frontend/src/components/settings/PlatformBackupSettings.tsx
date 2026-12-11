@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  HardDrive, Download, RotateCcw, Trash2, Plus, Pencil, Check, X, RefreshCw, AlertTriangle, CheckCircle2,
+  Download, RotateCcw, Trash2, Plus, Pencil, Check, X, RefreshCw, AlertTriangle, CheckCircle2,
   XCircle, Upload, Cloud, Server, Mail, Clock, Loader2, Eye, EyeOff,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -33,27 +33,27 @@ function Note({ ok, text, onClose }: { ok: boolean; text: string; onClose?: () =
   );
 }
 
-function PassphraseInput({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
+function PassphraseInput({ id, value, onChange, placeholder, autoFocus }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
-      <input className="input pr-9 font-mono" type={show ? 'text' : 'password'} value={value} autoFocus={autoFocus}
+      <input id={id} className="input pr-9 font-mono" type={show ? 'text' : 'password'} value={value} autoFocus={autoFocus}
         autoComplete="new-password" placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
-      <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400" onClick={() => setShow((s) => !s)}
+      <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink" onClick={() => setShow((s) => !s)}
         title={show ? 'Hide' : 'Show'}>{show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
     </div>
   );
 }
 
 function DestinationPicker({ all, chosen, onChange }: { all: PlatformBackupDestination[]; chosen: number[]; onChange: (ids: number[]) => void }) {
-  if (!all.length) return <p className="text-xs text-gray-400">Only this server. Add a destination below to also copy backups off it.</p>;
+  if (!all.length) return <p className="text-xs text-ink-3">Only this server. Add a destination below to also copy backups off it.</p>;
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1">
       <span className="flex items-center gap-1.5 text-sm text-gray-500"><input type="checkbox" checked disabled /> This server</span>
       {all.map((d) => {
         const Icon = TYPE_ICON[d.type];
         return (
-          <label key={d.id} className={clsx('flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300', !d.enabled && 'opacity-50')}>
+          <label key={d.id} className={clsx('flex items-center gap-1.5 text-sm text-ink-2', !d.enabled && 'opacity-50')}>
             <input type="checkbox" disabled={!d.enabled} checked={chosen.includes(d.id)}
               onChange={(e) => onChange(e.target.checked ? [...chosen, d.id] : chosen.filter((x) => x !== d.id))} />
             <Icon className="w-3.5 h-3.5 text-gray-400" /> {d.name}
@@ -78,32 +78,37 @@ function BackupNowCard({ hasSaved, min, destinations, onDone }: { hasSaved: bool
     onError: (e) => setErr(errText(e)),
   });
   return (
-    <div className="card p-5 space-y-4">
-      <h3 className="font-semibold text-gray-900 dark:text-white">Back Up Now</h3>
+    <div className="settings-section space-y-4">
+      <h3 className="font-semibold text-ink">Manual backup</h3>
       <div className="flex flex-wrap gap-4 text-sm">
         {(Object.keys(CONTENTS_LABEL) as PlatformBackupContents[]).map((c) => (
-          <label key={c} className="flex items-center gap-2 text-gray-700 dark:text-slate-300">
+          <label key={c} className="flex items-center gap-2 text-ink-2">
             <input type="radio" checked={contents === c} onChange={() => setContents(c)} /> {CONTENTS_LABEL[c]}
           </label>
         ))}
       </div>
-      <p className="text-xs text-gray-400">
+      <p className="text-xs text-ink-3">
         {contents === 'config'
           ? 'Devices and their stored logins, sites, users and roles, settings, alerting, templates, secrets, tags and topology layout. Small; no history.'
           : 'Everything in the database, history included (events, clients, change history). Larger, and slower to make.'}
       </p>
       <div className="space-y-2">
         {hasSaved && (
-          <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm text-ink-2">
             <input type="checkbox" checked={useSaved} onChange={(e) => setUseSaved(e.target.checked)} /> Use the schedule’s saved passphrase
           </label>
         )}
-        {!useSaved && <div className="max-w-sm"><label className="label">Passphrase (at least {min} characters)</label><PassphraseInput value={pass} onChange={setPass} /></div>}
+        {!useSaved && (
+          <div className="max-w-sm">
+            <label htmlFor="manual-backup-passphrase" className="label">Passphrase (at least {min} characters)</label>
+            <PassphraseInput id="manual-backup-passphrase" value={pass} onChange={setPass} />
+          </div>
+        )}
       </div>
       <div><label className="label">Send to</label><DestinationPicker all={destinations} chosen={dests} onChange={setDests} /></div>
       {err && <Note ok={false} text={err} onClose={() => setErr('')} />}
-      <button className="btn-primary flex items-center gap-2 text-sm" disabled={go.isPending || (!useSaved && pass.length < min)} onClick={() => go.mutate()}>
-        {go.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <HardDrive className="w-4 h-4" />} Back up now
+      <button type="button" className="btn-secondary text-xs" disabled={go.isPending || (!useSaved && pass.length < min)} onClick={() => go.mutate()}>
+        {go.isPending ? 'Starting…' : 'Back up now'}
       </button>
     </div>
   );
@@ -127,13 +132,13 @@ function ScheduleCard({ schedule, min, destinations, onSaved }: { schedule: Plat
   });
   const passMismatch = pass !== '' && pass !== pass2;
   return (
-    <div className="card p-5 space-y-4">
+    <div className="settings-section space-y-4">
       <div className="flex items-center gap-2">
         <Clock className="w-4 h-4 text-blue-500" />
-        <h3 className="font-semibold text-gray-900 dark:text-white">Schedule</h3>
+        <h3 className="font-semibold text-ink">Schedule</h3>
         {schedule.last_run_at && <span className="text-xs text-gray-400">last ran {formatDistanceToNow(new Date(schedule.last_run_at), { addSuffix: true })}</span>}
       </div>
-      <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+      <label className="flex items-center gap-2 text-sm text-ink-2">
         <input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Back up automatically
       </label>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -158,7 +163,7 @@ function ScheduleCard({ schedule, min, destinations, onSaved }: { schedule: Plat
         <div><label className="label">Keep</label>
           <input type="number" min={1} max={365} className="input" value={f.keep} onChange={(e) => setF({ ...f, keep: Number(e.target.value) || 1 })} /></div>
       </div>
-      <p className="text-xs text-gray-400">The time is in the app’s time zone (Settings → General). Keep is how many scheduled and manual backups stay on this server; each destination keeps its own number.</p>
+      <p className="text-xs text-ink-3">The time is in the app’s time zone (Settings → General). Keep is how many scheduled and manual backups stay on this server; each destination keeps its own number.</p>
       <div><label className="label">Send to</label><DestinationPicker all={destinations} chosen={f.destination_ids} onChange={(ids) => setF({ ...f, destination_ids: ids })} /></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
         <div><label className="label">{schedule.has_passphrase ? 'New passphrase (leave empty to keep the saved one)' : `Passphrase (at least ${min} characters)`}</label>
@@ -170,9 +175,9 @@ function ScheduleCard({ schedule, min, destinations, onSaved }: { schedule: Plat
         <p>Backups are encrypted with this passphrase, and it’s the only way to open them. Keep a copy somewhere other than this server: if it’s lost, so are the backups.</p>
       </div>
       {err && <Note ok={false} text={err} onClose={() => setErr('')} />}
-      <button className="btn-primary flex items-center gap-2 text-sm" onClick={() => save.mutate()}
+      <button type="button" className="btn-secondary text-xs" onClick={() => save.mutate()}
         disabled={save.isPending || passMismatch || (pass !== '' && pass.length < min) || (f.enabled && !schedule.has_passphrase && !pass)}>
-        {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save schedule
+        {save.isPending ? 'Saving…' : 'Save schedule'}
       </button>
       {passMismatch && <span className="text-xs text-red-500 ml-2">The passphrases don’t match.</span>}
     </div>
@@ -208,7 +213,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div className="card w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
-          <h3 className="font-semibold text-gray-900 dark:text-white">{editing ? 'Edit Destination' : 'Add Destination'}</h3>
+          <h3 className="font-semibold text-ink">{editing ? 'Edit Destination' : 'Add Destination'}</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
         </div>
         <div className="p-5 space-y-3">
@@ -219,7 +224,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
                 return (
                   <button key={t} type="button" onClick={() => setF({ ...f, type: t, config: {}, secrets: {} })}
                     className={clsx('flex-1 flex items-center justify-center gap-2 py-2 rounded-lg border text-sm',
-                      f.type === t ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300' : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300')}>
+                      f.type === t ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300' : 'border-gray-200 dark:border-slate-700 text-ink-2')}>
                     <Icon className="w-4 h-4" /> {TYPE_LABEL[t]}
                   </button>
                 );
@@ -234,20 +239,20 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
             <div><label className="label">Endpoint</label><input className="input font-mono" value={cfg('endpoint')} onChange={(e) => setCfg('endpoint', e.target.value)} placeholder="https://s3.us-east-1.amazonaws.com" /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="label">Region</label><input className="input font-mono" value={cfg('region')} onChange={(e) => setCfg('region', e.target.value)} placeholder="us-east-1" /></div>
-              <div><label className="label">Bucket</label><input className="input font-mono" value={cfg('bucket')} onChange={(e) => setCfg('bucket', e.target.value)} /></div>
+              <div><label className="label">Bucket</label><input className="input font-mono" value={cfg('bucket')} placeholder="mtm-backups" onChange={(e) => setCfg('bucket', e.target.value)} /></div>
             </div>
             <div><label className="label">Folder in the bucket (optional)</label><input className="input font-mono" value={cfg('prefix')} onChange={(e) => setCfg('prefix', e.target.value)} placeholder="mikrotik-manager" /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="label">Access key</label><input className="input font-mono" value={cfg('accessKeyId')} onChange={(e) => setCfg('accessKeyId', e.target.value)} /></div>
               <div><label className="label">Secret key</label><PassphraseInput value={f.secrets.secretAccessKey ?? ''} onChange={(v) => setSec('secretAccessKey', v)} placeholder={secretHint} /></div>
             </div>
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-sm text-ink-2">
               <input type="checkbox" checked={!!f.config.pathStyle} onChange={(e) => setCfg('pathStyle', e.target.checked)} /> Path-style addressing (MinIO and most self-hosted storage)
             </label>
           </>)}
           {f.type === 'sftp' && (<>
             <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2"><label className="label">Host</label><input className="input font-mono" value={cfg('host')} onChange={(e) => setCfg('host', e.target.value)} /></div>
+              <div className="col-span-2"><label className="label">Host</label><input className="input font-mono" value={cfg('host')} placeholder="backup.example.com" onChange={(e) => setCfg('host', e.target.value)} /></div>
               <div><label className="label">Port</label><input className="input font-mono" value={cfg('port')} onChange={(e) => setCfg('port', e.target.value)} placeholder="22" /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -262,7 +267,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
                 <PassphraseInput value={f.secrets.passphrase ?? ''} onChange={(v) => setSec('passphrase', v)} placeholder={secretHint} /></div>
             )}
             {cfg('hostKey') && (
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-ink-3">
                 Host key saved: <span className="font-mono break-all">{cfg('hostKey')}</span>. Uploads are refused if the server presents a different one.{' '}
                 <button type="button" className="text-blue-500 hover:underline" onClick={() => setCfg('hostKey', '')}>Forget it</button> if the server really changed; the next test saves the new one.
               </p>
@@ -276,9 +281,9 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
               </select></div>
             <div><label className="label">Send to (leave empty for the channel’s recipients)</label>
               <input className="input" value={Array.isArray(f.config.recipients) ? (f.config.recipients as unknown as string[]).join(', ') : cfg('recipients')} onChange={(e) => setCfg('recipients', e.target.value)} placeholder="backups@example.com" /></div>
-            <p className="text-xs text-gray-400">For configuration backups: a full database backup is usually too big for email (over 20 MB is refused).</p>
+            <p className="text-xs text-ink-3">For configuration backups: a full database backup is usually too big for email (over 20 MB is refused).</p>
           </>)}
-          <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-sm text-ink-2">
             <input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Enabled
           </label>
           {err && <Note ok={false} text={err} onClose={() => setErr('')} />}
@@ -304,14 +309,14 @@ function DestinationsCard({ destinations, onChange }: { destinations: PlatformBa
   });
   const remove = useMutation({ mutationFn: (id: number) => platformBackupApi.removeDestination(id), onSuccess: onChange });
   return (
-    <div className="card p-5 space-y-3">
+    <div className="settings-section space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-gray-900 dark:text-white">Destinations</h3>
+        <h3 className="font-semibold text-ink">Destinations</h3>
         <button className="btn-secondary text-sm flex items-center gap-1.5" onClick={() => setModal({ type: 's3', name: '', enabled: true, keep: 14, config: {}, secrets: {} })}>
           <Plus className="w-3.5 h-3.5" /> Add destination
         </button>
       </div>
-      <p className="text-xs text-gray-400">Every backup stays on this server. A destination also copies it off the server, so it survives losing the server.</p>
+      <p className="text-xs text-ink-3">Every backup stays on this server. A destination also copies it off the server, so it survives losing the server.</p>
       {destinations.length === 0 && <p className="text-sm text-gray-400">No destinations yet.</p>}
       {destinations.map((d) => {
         const Icon = TYPE_ICON[d.type];
@@ -322,7 +327,7 @@ function DestinationsCard({ destinations, onChange }: { destinations: PlatformBa
           <div key={d.id} className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 space-y-2">
             <div className="flex items-center gap-2 flex-wrap">
               <Icon className="w-4 h-4 text-gray-400" />
-              <span className="font-medium text-gray-900 dark:text-white">{d.name}</span>
+              <span className="font-medium text-ink">{d.name}</span>
               <span className="text-xs text-gray-400">{TYPE_LABEL[d.type]} · <span className="font-mono">{where}</span>{d.type !== 'email' ? ` · keeps ${d.keep}` : ''}</span>
               {!d.enabled && <span className="text-xs text-gray-400">(disabled)</span>}
               <div className="ml-auto flex items-center gap-1">
@@ -357,18 +362,18 @@ function CompareView({ result, mode }: { result: PlatformBackupCompare; mode: 'c
     d.added ? `${d.added} added` : '', d.removed ? `${d.removed} removed` : '', d.changed ? `${d.changed} changed` : '',
   ].filter(Boolean).join(', ');
   return (
-    <div className="rounded-md border border-gray-200 dark:border-slate-700 p-3 space-y-2 max-h-72 overflow-y-auto">
-      <p className="text-xs font-semibold text-gray-700 dark:text-slate-200">Restoring this backup would change:</p>
+    <div className="rounded-md border border-line p-3 space-y-2 max-h-72 overflow-y-auto">
+      <p className="text-xs font-semibold text-ink-2">Restoring this backup would change:</p>
       {result.identical ? (
         <p className="text-xs text-green-700 dark:text-green-400">Nothing in the configuration: it matches this server{mode === 'full' && result.history.length ? ' (history differs, below)' : ''}.</p>
       ) : result.tables.map((d) => (
         <div key={d.table} className="text-xs">
           <button type="button" className="flex items-center gap-1 w-full text-left hover:underline" onClick={() => setOpen(open === d.table ? null : d.table)}>
-            <span className="font-medium text-gray-800 dark:text-slate-200">{d.label}</span>
-            <span className="text-gray-500">{counts(d)}</span>
+            <span className="font-medium text-ink">{d.label}</span>
+            <span className="text-ink-3">{counts(d)}</span>
           </button>
           {open === d.table && (
-            <ul className="ml-3 mt-1 space-y-0.5 text-gray-600 dark:text-slate-400">
+            <ul className="ml-3 mt-1 space-y-0.5 text-ink-2">
               {d.samples.added.map((r) => <li key={`a${r}`}><span className="text-green-600">+</span> {r}</li>)}
               {d.samples.removed.map((r) => <li key={`r${r}`}><span className="text-red-600">−</span> {r}</li>)}
               {d.samples.changed.map((c) => <li key={`c${c.row}`}><span className="text-amber-600">~</span> {c.row}: {c.fields.join(', ')}</li>)}
@@ -378,18 +383,24 @@ function CompareView({ result, mode }: { result: PlatformBackupCompare; mode: 'c
         </div>
       ))}
       {mode === 'full' && result.history.length > 0 && (
-        <div className="text-xs text-gray-500 dark:text-slate-400 pt-1 border-t border-gray-100 dark:border-slate-700">
+        <div className="text-xs text-ink-3 pt-1 border-t border-line-soft">
           History replaced too: {result.history.slice(0, 6).map((h) => `${h.table} ${h.current.toLocaleString()} → ${h.backup.toLocaleString()}`).join(', ')}{result.history.length > 6 ? ', …' : ''}
         </div>
       )}
-      {mode === 'config' && <p className="text-[11px] text-gray-400">Live state polling keeps up to date (status, versions, last seen) isn’t counted. Devices the backup doesn’t have go with their history.</p>}
-      {result.skippedTables.length > 0 && <p className="text-[11px] text-gray-400">Not restored here (this version doesn’t have them): {result.skippedTables.join(', ')}</p>}
+      {mode === 'config' && <p className="text-[11px] text-ink-3">Live state polling keeps up to date (status, versions, last seen) isn’t counted. Devices the backup doesn’t have go with their history.</p>}
+      {result.skippedTables.length > 0 && <p className="text-[11px] text-ink-3">Not restored here (this version doesn’t have them): {result.skippedTables.join(', ')}</p>}
     </div>
   );
 }
 
 function RestoreDialog({ source, appVersion, onClose, onStarted }: { source: RestoreSource; appVersion: string; onClose: () => void; onStarted: () => void }) {
   const { formatDateTime } = useDateTimeFormat();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
   const [pass, setPass] = useState('');
   const [mode, setMode] = useState<'config' | 'full'>(source.header.contents === 'config+database' ? 'full' : 'config');
   const [checked, setChecked] = useState(false);
@@ -404,57 +415,63 @@ function RestoreDialog({ source, appVersion, onClose, onStarted }: { source: Res
   const go = useMutation({ mutationFn: () => platformBackupApi.restore(src, pass, mode), onSuccess: onStarted, onError: (e) => setErr(errText(e)) });
   const compare = useMutation({ mutationFn: () => platformBackupApi.compare(src, pass).then((r) => r.data), onError: (e) => setErr(errText(e)) });
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="card w-full max-w-lg mx-4 border-2 border-red-500">
-        <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
-          <h3 className="text-lg font-semibold text-red-600 dark:text-red-400 flex items-center gap-2"><RotateCcw className="w-5 h-5" /> Restore a Platform Backup</h3>
-          <button onClick={onClose} disabled={go.isPending} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
-        </div>
-        <div className="p-5 space-y-4 text-sm">
-          <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
-            <dt className="text-gray-500">Backup</dt><dd className="font-mono text-xs break-all">{source.label}</dd>
-            <dt className="text-gray-500">Made</dt><dd>{formatDateTime(source.header.created_at)} by MikroTik Manager {source.header.app_version}</dd>
-            <dt className="text-gray-500">Holds</dt><dd>{CONTENTS_LABEL[source.header.contents]}</dd>
-          </dl>
-          <div><label className="label">Passphrase</label><PassphraseInput value={pass} autoFocus onChange={(v) => { setPass(v); setChecked(false); }} /></div>
-          <div className="space-y-2">
-            <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={mode === 'config'} onChange={() => setMode('config')} />
-              <span><span className="font-medium">Configuration only</span><br /><span className="text-xs text-gray-500">Replaces devices, users, settings and the rest of the setup. History is kept for devices that are in the backup; devices that aren’t are removed with their history.</span></span></label>
-            <label className={clsx('flex items-start gap-2', source.header.contents !== 'config+database' && 'opacity-40')}>
-              <input type="radio" className="mt-1" disabled={source.header.contents !== 'config+database'} checked={mode === 'full'} onChange={() => setMode('full')} />
-              <span><span className="font-medium">Everything</span><br /><span className="text-xs text-gray-500">Replaces the whole database with the backup, history included. Use this to move MikroTik Manager to a new server.</span></span></label>
-          </div>
-          <div className="rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3 text-xs text-red-700 dark:text-red-300 space-y-1">
-            <p>The current state is backed up first (with this passphrase), so you can go back. MikroTik Manager then pauses, restores, and restarts; everyone is signed out.</p>
-            <p>This server’s platform backup settings, destinations and backups, device config backup files and metrics are left as they are.</p>
-          </div>
-          {err && <Note ok={false} text={err} />}
-          {!checked ? (
-            <button className="btn-secondary text-sm flex items-center gap-2" disabled={check.isPending || !pass} onClick={() => check.mutate()}>
-              {check.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Check passphrase
-            </button>
-          ) : (
-            <>
-              {compare.data ? <CompareView result={compare.data} mode={mode} /> : (
-                <button className="btn-secondary text-sm flex items-center gap-2" disabled={compare.isPending} onClick={() => compare.mutate()}
-                  title="Read the backup and list what restoring it would add, remove or change here. Nothing is changed.">
-                  {compare.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                  {compare.isPending ? 'Comparing…' : 'Compare with this server'}
-                </button>
-              )}
-              <label className="block">Type <span className="font-mono font-semibold">RESTORE</span> to confirm
-                <input className="input mt-1 font-mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="RESTORE" /></label>
-              <div className="flex justify-end gap-2">
-                <button className="btn-secondary text-sm" onClick={onClose} disabled={go.isPending}>Cancel</button>
-                <button className="btn-danger text-sm flex items-center gap-2 disabled:opacity-50" disabled={typed !== 'RESTORE' || go.isPending || !!err} onClick={() => go.mutate()}>
-                  {go.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />} Restore
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="restore-backup-heading"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!go.isPending) onClose();
+      }}
+      className="card m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain text-ink backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-black/60"
+    >
+      <div className="flex items-center justify-between p-5 border-b border-line">
+        <h2 id="restore-backup-heading" className="flex items-center gap-2 text-lg font-semibold text-bad"><RotateCcw className="w-5 h-5" /> Restore a Platform Backup</h2>
+        <button type="button" aria-label="Close restore preview" onClick={onClose} disabled={go.isPending} className="btn-secondary"><X aria-hidden="true" className="size-5" /></button>
       </div>
-    </div>
+      <div className="p-5 space-y-4 text-sm">
+        <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
+          <dt className="text-ink-3">Backup</dt><dd className="font-mono text-xs break-all">{source.label}</dd>
+          <dt className="text-ink-3">Made</dt><dd>{formatDateTime(source.header.created_at)} by MikroTik Manager {source.header.app_version}</dd>
+          <dt className="text-ink-3">Holds</dt><dd>{CONTENTS_LABEL[source.header.contents]}</dd>
+        </dl>
+        <div><label htmlFor="restore-backup-passphrase" className="label">Passphrase</label><PassphraseInput id="restore-backup-passphrase" value={pass} autoFocus onChange={(v) => { setPass(v); setChecked(false); }} /></div>
+        <div className="space-y-2">
+          <label className="flex items-start gap-2"><input type="radio" name="restore-backup-scope" className="mt-1" checked={mode === 'config'} onChange={() => setMode('config')} />
+            <span><span className="font-medium">Configuration only</span><br /><span className="text-xs text-ink-3">Replaces devices, users, settings and the rest of the setup. History is kept for devices that are in the backup; devices that aren’t are removed with their history.</span></span></label>
+          <label className={clsx('flex items-start gap-2', source.header.contents !== 'config+database' && 'opacity-40')}>
+            <input type="radio" name="restore-backup-scope" className="mt-1" disabled={source.header.contents !== 'config+database'} checked={mode === 'full'} onChange={() => setMode('full')} />
+            <span><span className="font-medium">Everything</span><br /><span className="text-xs text-ink-3">Replaces the whole database with the backup, history included. Use this to move MikroTik Manager to a new server.</span></span></label>
+        </div>
+        <div className="rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3 text-xs text-red-700 dark:text-red-300 space-y-1">
+          <p>The current state is backed up first (with this passphrase), so you can go back. MikroTik Manager then pauses, restores, and restarts; everyone is signed out.</p>
+          <p>This server’s platform backup settings, destinations and backups, device config backup files and metrics are left as they are.</p>
+        </div>
+        {err && <Note ok={false} text={err} />}
+        {!checked ? (
+          <button className="btn-secondary text-sm flex items-center gap-2" disabled={check.isPending || !pass} onClick={() => check.mutate()}>
+            {check.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Check passphrase
+          </button>
+        ) : (
+          <>
+            {compare.data ? <CompareView result={compare.data} mode={mode} /> : (
+              <button className="btn-secondary text-sm flex items-center gap-2" disabled={compare.isPending} onClick={() => compare.mutate()}
+                title="Read the backup and list what restoring it would add, remove or change here. Nothing is changed.">
+                {compare.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                {compare.isPending ? 'Comparing…' : 'Compare with this server'}
+              </button>
+            )}
+            <label className="block">Type <span className="font-mono font-semibold">RESTORE</span> to confirm
+              <input className="input mt-1 font-mono" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="RESTORE" /></label>
+            <div className="flex justify-end gap-2">
+              <button className="btn-secondary text-sm" onClick={onClose} disabled={go.isPending}>Cancel</button>
+              <button className="btn-danger text-sm flex items-center gap-2 disabled:opacity-50" disabled={typed !== 'RESTORE' || go.isPending || !!err} onClick={() => go.mutate()}>
+                {go.isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> Restoring…</> : <><RotateCcw className="w-4 h-4" /> Restore</>}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </dialog>
   );
 }
 
@@ -490,10 +507,10 @@ function RestoreProgress({ initial }: { initial: PlatformRestoreState }) {
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm">
       <div className="card w-full max-w-md mx-4 p-6 text-center space-y-4">
         {back ? <CheckCircle2 className="w-10 h-10 mx-auto text-green-500" /> : state.phase === 'failed' ? <XCircle className="w-10 h-10 mx-auto text-red-500" /> : <Loader2 className="w-10 h-10 mx-auto animate-spin text-blue-500" />}
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h3 className="text-lg font-semibold text-ink">
           {back ? 'Restored' : state.phase === 'failed' ? 'The restore failed' : 'Restoring'}
         </h3>
-        <p className="text-sm text-gray-600 dark:text-slate-300">
+        <p className="text-sm text-ink-2">
           {back ? 'MikroTik Manager is back with the restored data. Sign in again to continue.' : state.phase === 'failed' ? (state.error ? `Nothing was changed. ${state.error}` : state.message) : state.message || 'Working…'}
         </p>
         {back && <button className="btn-primary" onClick={() => { logout(); window.location.href = '/login'; }}>Sign in</button>}
@@ -545,18 +562,12 @@ export default function PlatformBackupSettings() {
     if (data?.restore && data.restore.phase !== 'idle' && !restoring) setRestoring(data.restore);
   }, [data?.restore, restoring]);
 
-  if (isLoading) return <div className="text-center py-8 text-gray-400">Loading…</div>;
-  if (error || !data) return <div className="card p-5 text-sm text-red-500">{errText(error)}</div>;
+  if (isLoading) return <div className="settings-section text-sm text-ink-3">Loading…</div>;
+  if (error || !data) return <div className="settings-section text-sm text-red-500">{errText(error)}</div>;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2"><HardDrive className="w-5 h-5" /> Backup &amp; Restore</h2>
-        <p className="text-sm text-gray-500 dark:text-slate-400">
-          Backups of MikroTik Manager itself, to restore it here or move it to a new server. Device config backups and metrics aren’t included.
-        </p>
-      </div>
-      {note && <Note ok={note.ok} text={note.text} onClose={() => setNote(null)} />}
+    <div className="settings-group">
+      {note && <div className="settings-section"><Note ok={note.ok} text={note.text} onClose={() => setNote(null)} /></div>}
 
       <BackupNowCard hasSaved={data.schedule.has_passphrase} min={data.min_passphrase} destinations={data.destinations}
         onDone={(m) => { setNote({ ok: true, text: m }); refresh(); }} />
@@ -564,10 +575,10 @@ export default function PlatformBackupSettings() {
         onSaved={(m) => { setNote({ ok: true, text: m }); refresh(); }} />
       <DestinationsCard destinations={data.destinations} onChange={refresh} />
 
-      <div className="card p-5 space-y-3">
+      <div className="settings-section space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h3 className="font-semibold text-gray-900 dark:text-white">Backups</h3>
-          <div className="flex items-center gap-2">
+          <h3 className="font-semibold text-ink">Backups</h3>
+          <div className="flex flex-wrap items-center gap-2">
             <button className="btn-secondary text-sm flex items-center gap-1.5" onClick={refresh}><RefreshCw className="w-3.5 h-3.5" /> Refresh</button>
             <button className="btn-secondary text-sm flex items-center gap-1.5" disabled={upload !== null} onClick={() => fileRef.current?.click()}>
               {upload !== null ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading {upload}%</> : <><Upload className="w-3.5 h-3.5" /> Restore from a file…</>}
@@ -575,50 +586,52 @@ export default function PlatformBackupSettings() {
             <input ref={fileRef} type="file" accept=".mtmbackup" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
           </div>
         </div>
-        {data.backups.length === 0 ? <p className="text-sm text-gray-400">No platform backups yet.</p> : (
-          <table className="w-full text-sm">
-            <thead><tr className="border-b border-gray-200 dark:border-slate-700 text-left">
-              {['Made', 'What', 'How', 'Size', 'Result', ''].map((h) => <th key={h} className="table-header px-3 py-2">{h}</th>)}
-            </tr></thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
-              {data.backups.map((b) => (
-                <tr key={b.id}>
-                  <td className="px-3 py-2" title={b.file_name}>{formatDateTime(b.created_at)}<div className="text-xs text-gray-400">{b.app_version}{b.created_by ? ` · ${b.created_by}` : ''}</div></td>
-                  <td className="px-3 py-2">{CONTENTS_LABEL[b.contents]}</td>
-                  <td className="px-3 py-2 capitalize">{b.trigger.replace('-', ' ')}</td>
-                  <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">{mb(b.size_bytes)}</td>
-                  <td className="px-3 py-2">
-                    {b.status === 'running' && <span className="flex items-center gap-1 text-blue-600"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Running</span>}
-                    {b.status === 'failed' && <span className="text-red-600" title={b.error ?? ''}>Failed: {b.error}</span>}
-                    {b.status === 'success' && (
-                      <div className="flex flex-wrap gap-1">
-                        <span className="px-1.5 py-0.5 rounded text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">this server</span>
-                        {b.destinations.map((d) => (
-                          <span key={d.id} title={d.error ?? (d.pruned ? `removed ${d.pruned} older` : '')}
-                            className={clsx('px-1.5 py-0.5 rounded text-xs', d.ok ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400')}>
-                            {d.name}{d.ok ? '' : ': failed'}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-right">
-                    {b.status === 'success' && (<>
-                      <button className="p-1.5 text-gray-400 hover:text-blue-500" title="Download" onClick={() => void download(b)}><Download className="w-3.5 h-3.5" /></button>
-                      <button className="p-1.5 text-gray-400 hover:text-orange-500" title="Restore"
-                        onClick={() => setRestoreFrom({ backup_id: b.id, label: b.file_name, header: { format: 1, app_version: b.app_version ?? '', created_at: b.created_at, contents: b.contents } })}>
-                        <RotateCcw className="w-3.5 h-3.5" /></button>
-                    </>)}
-                    {b.status !== 'running' && (
-                      <button className="p-1.5 text-gray-400 hover:text-red-500" title="Delete"
-                        onClick={() => { if (confirm(`Delete ${b.file_name} from this server? Copies at destinations stay.`)) remove.mutate(b.id); }}>
-                        <Trash2 className="w-3.5 h-3.5" /></button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {data.backups.length === 0 ? <p className="text-sm text-ink-3">No platform backups yet.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-gray-200 dark:border-slate-700 text-left">
+                {['Made', 'What', 'How', 'Size', 'Result', ''].map((h) => <th key={h} className="table-header px-3 py-2">{h}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+                {data.backups.map((b) => (
+                  <tr key={b.id}>
+                    <td className="px-3 py-2" title={b.file_name}>{formatDateTime(b.created_at)}<div className="text-xs text-gray-400">{b.app_version}{b.created_by ? ` · ${b.created_by}` : ''}</div></td>
+                    <td className="px-3 py-2">{CONTENTS_LABEL[b.contents]}</td>
+                    <td className="px-3 py-2 capitalize">{b.trigger.replace('-', ' ')}</td>
+                    <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">{mb(b.size_bytes)}</td>
+                    <td className="px-3 py-2">
+                      {b.status === 'running' && <span className="flex items-center gap-1 text-blue-600"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Running</span>}
+                      {b.status === 'failed' && <span className="text-red-600" title={b.error ?? ''}>Failed: {b.error}</span>}
+                      {b.status === 'success' && (
+                        <div className="flex flex-wrap gap-1">
+                          <span className="px-1.5 py-0.5 rounded text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">this server</span>
+                          {b.destinations.map((d) => (
+                            <span key={d.id} title={d.error ?? (d.pruned ? `removed ${d.pruned} older` : '')}
+                              className={clsx('px-1.5 py-0.5 rounded text-xs', d.ok ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400')}>
+                              {d.name}{d.ok ? '' : ': failed'}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 whitespace-nowrap text-right">
+                      {b.status === 'success' && (<>
+                        <button className="p-1.5 text-gray-400 hover:text-blue-500" title="Download" onClick={() => void download(b)}><Download className="w-3.5 h-3.5" /></button>
+                        <button className="p-1.5 text-gray-400 hover:text-orange-500" title="Restore"
+                          onClick={() => setRestoreFrom({ backup_id: b.id, label: b.file_name, header: { format: 1, app_version: b.app_version ?? '', created_at: b.created_at, contents: b.contents } })}>
+                          <RotateCcw className="w-3.5 h-3.5" /></button>
+                      </>)}
+                      {b.status !== 'running' && (
+                        <button className="p-1.5 text-gray-400 hover:text-red-500" title="Delete"
+                          onClick={() => { if (confirm(`Delete ${b.file_name} from this server? Copies at destinations stay.`)) remove.mutate(b.id); }}>
+                          <Trash2 className="w-3.5 h-3.5" /></button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

@@ -139,7 +139,7 @@ export default function DestinationsList({ range, app, mac, limit = 25, expandab
           <div>Recorded since {formatDateTime(data.recorded_since)}, when collecting began; the range&apos;s earlier hours aren&apos;t here.</div>
         )}
         {!data.names_available && <div>Organisation names aren&apos;t loaded yet, so addresses are shown without them.</div>}
-        <div>Kept for {data.retention_days} day{data.retention_days === 1 ? '' : 's'} (Settings → General → Data Retention).</div>
+        <div>Kept for {data.retention_days} day{data.retention_days === 1 ? '' : 's'} (Settings → Data Retention).</div>
       </div>
     </div>
   );

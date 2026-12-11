@@ -7,7 +7,7 @@ import { authApi, settingsApi } from '../../services/api';
 import { isTimeFormat, resolveTimeFormat, type TimeFormat } from '../../utils/dateTimeFormat';
 import type { TimeFormatPreference } from '../../types/timeFormat';
 
-export default function TimeFormatSetting() {
+export default function TimeFormatSetting({ system = false }: { system?: boolean }) {
   const { formatTime } = useDateTimeFormat();
   const { preference, systemDefault, userId, isPending, isError } = useTimeFormatPreferences();
   const isAdmin = useIsFleetAdmin();
@@ -33,49 +33,58 @@ export default function TimeFormatSetting() {
   });
 
   return (
-    <div className="card p-5 space-y-4">
-      <h3 className="font-semibold text-gray-900 dark:text-white">Time Format</h3>
-      {isAdmin && (
-        <div className="space-y-2">
-          <label htmlFor="system-time-format" className="text-sm font-medium text-gray-700 dark:text-slate-300">System default</label>
-          <p className="text-xs text-gray-400 dark:text-slate-500">Used by accounts that follow the system default. Personal choices are preserved.</p>
+    <section className="settings-section space-y-3">
+      {system ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+          <div className="max-w-md">
+            <h3 className="font-semibold text-ink"><label htmlFor="system-time-format">Default time format</label></h3>
+            <p id="system-time-format-hint" className="mt-1 text-sm text-ink-3">Used by accounts that follow the system default. Personal choices are preserved.</p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <select id="system-time-format" className="input text-sm w-auto" value={systemChoice ?? systemDefault}
-              disabled={isPending || isError || systemMutation.isPending}
+              aria-describedby="system-time-format-hint" disabled={!isAdmin || isPending || isError || systemMutation.isPending}
               onChange={e => { if (isTimeFormat(e.target.value)) setSystemChoice(e.target.value); }}>
               <option value="browser">Browser default</option>
               <option value="12h">12-hour (AM/PM)</option>
               <option value="24h">24-hour</option>
             </select>
-            <button type="button" className="btn-primary text-sm" disabled={systemChoice === null || systemMutation.isPending}
-              onClick={() => { if (systemChoice) systemMutation.mutate(systemChoice); }}>
-              {systemMutation.isPending ? 'Saving…' : 'Save system default'}
-            </button>
+            {isAdmin && (
+              <button type="button" className="btn-primary text-sm" disabled={isPending || isError || systemChoice === null || systemMutation.isPending}
+                onClick={() => { if (systemChoice) systemMutation.mutate(systemChoice); }}>
+                {systemMutation.isPending ? 'Saving…' : 'Save default'}
+              </button>
+            )}
+            {systemMutation.isSuccess && systemChoice === null && <span role="status" className="text-sm text-ink-2">Saved.</span>}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+          <div className="max-w-md">
+            <h3 className="font-semibold text-ink"><label htmlFor="time-format">My time format</label></h3>
+            <p id="time-format-hint" className="mt-1 text-sm text-ink-3">Saved to your account across browsers.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <select id="time-format" className="input text-sm w-auto" value={preference}
+              aria-describedby="time-format-hint" disabled={isPending || isError || personalMutation.isPending}
+              onChange={e => {
+                const value = e.target.value;
+                if (userId !== undefined && (value === 'system' || isTimeFormat(value))) personalMutation.mutate({ userId, preference: value });
+              }}>
+              <option value="system">System default ({formatName(systemDefault)})</option>
+              <option value="browser">Browser default ({browserFormat})</option>
+              <option value="12h">12-hour (AM/PM)</option>
+              <option value="24h">24-hour</option>
+            </select>
+            <span className="whitespace-nowrap font-mono text-xs text-ink-3" aria-live="polite">
+              {formatTime(new Date(2000, 0, 1, 14, 30))}
+            </span>
+            {personalMutation.isPending && <span role="status" className="text-sm text-ink-2">Saving…</span>}
+            {personalMutation.isSuccess && <span role="status" className="text-sm text-ink-2">Saved.</span>}
           </div>
         </div>
       )}
-      <div className="space-y-2">
-        <label htmlFor="time-format" className="text-sm font-medium text-gray-700 dark:text-slate-300">My time format</label>
-        <p className="text-xs text-gray-400 dark:text-slate-500">Saved to your account across browsers. Changes here affect only you.</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <select id="time-format" className="input text-sm w-auto" value={preference}
-            disabled={isPending || isError || personalMutation.isPending}
-            onChange={e => {
-              const value = e.target.value;
-              if (userId !== undefined && (value === 'system' || isTimeFormat(value))) personalMutation.mutate({ userId, preference: value });
-            }}>
-            <option value="system">System default ({formatName(systemDefault)})</option>
-            <option value="browser">Browser default ({browserFormat})</option>
-            <option value="12h">12-hour (AM/PM)</option>
-            <option value="24h">24-hour</option>
-          </select>
-          <span className="text-xs font-mono text-gray-500 dark:text-slate-400 whitespace-nowrap" aria-live="polite">
-            {formatTime(new Date(2000, 0, 1, 14, 30))}
-          </span>
-        </div>
-      </div>
       {(isError || personalMutation.isError || systemMutation.isError) &&
-        <p role="alert" className="text-xs text-red-600 dark:text-red-400">Could not load or save the time format. Please try again.</p>}
-    </div>
+        <p role="alert" className="text-sm text-bad">Could not load or save the time format. Please try again.</p>}
+    </section>
   );
 }

@@ -2,7 +2,7 @@
  * Displays (#581): a TV or wall screen signed in without typing a password.
  *
  * The screen asks for a pairing code and shows it. An admin enters the code in
- * Settings → Users & Roles and picks the viewer account the screen signs in as. The
+ * Settings → Users and picks the viewer account the screen signs in as. The
  * screen, which has been asking every few seconds with a secret only it holds,
  * then gets a display session: read-only whatever the account's role, good for
  * DISPLAY_SESSION_DAYS and renewed by the screen while it's on. Ending the

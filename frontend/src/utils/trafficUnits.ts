@@ -1,7 +1,7 @@
 /**
  * Traffic charts as volume per chart point (the bytes and packets each point
  * adds up) or as rates, the way links are rated and monitored: bits and
- * packets per second. Settings → General → Appearance → Traffic graphs.
+ * packets per second. Settings → Preferences → Appearance → Traffic graphs.
  */
 import { formatBytes } from './formatBytes';
 

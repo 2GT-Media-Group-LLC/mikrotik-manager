@@ -23,7 +23,7 @@ turn on **Sessions** for each router you want recorded. MikroTik Manager keeps m
 what the router already sends. Operators and admins can turn it on in their sites.
 
 A busy router can make many sessions a second, so it starts off. Sessions are kept for **3
-days** (`retention_sessions_days`, under **Settings → General → Data Retention**).
+days** (`retention_sessions_days`, under **Settings → Data Retention**).
 
 ## How a session is put together
 

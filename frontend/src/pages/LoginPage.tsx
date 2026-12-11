@@ -12,7 +12,7 @@ const SSO_ERRORS = new Map<string, string>([
   ['unverified', 'Your identity provider did not confirm your email address, so your domain could not be checked.'],
   ['domain', 'Your email domain is not allowed to sign in here.'],
   ['no_account', 'There is no account for you here, and new accounts are not created automatically. Ask an administrator.'],
-  ['issuer_moved', "Your account is still linked to your identity provider's old address. An administrator can move it in Settings, Single Sign-On."],
+  ['issuer_moved', "Your account is still linked to your identity provider's old address. An administrator can move it in Settings, SSO / OIDC."],
   ['not_configured', 'Single sign-on is not fully set up yet. Ask an administrator.'],
   ['provider', 'Your identity provider refused the sign-in. Please try again, or ask an administrator.'],
   ['failed', 'Single sign-on failed. Please try again.'],

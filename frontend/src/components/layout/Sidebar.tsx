@@ -71,6 +71,7 @@ const operationsItems = [
 ];
 
 interface SidebarProps {
+  mobileOnly?: boolean;
   mobileOpen: boolean;
   onMobileClose: () => void;
 }
@@ -224,7 +225,7 @@ function NavGroup({
   );
 }
 
-export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
+export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: SidebarProps) {
   const [isCollapsed, setCollapsed] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -311,7 +312,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       className={clsx(
         'fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-line bg-surface motion-safe:transition-transform motion-safe:duration-200',
         mobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full',
-        'md:visible md:relative md:translate-x-0 md:bg-surface-2',
+        mobileOnly ? 'md:hidden' : 'md:visible md:relative md:translate-x-0 md:bg-surface-2',
         isCollapsed ? 'md:w-14' : 'md:w-60',
       )}
     >

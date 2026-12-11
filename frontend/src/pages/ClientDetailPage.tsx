@@ -789,7 +789,7 @@ function TrafficCard({ mac }: { mac: string }) {
     { value: '7d', label: '7d' },
   ] as const;
 
-  // Volume per point, or bits per second (Settings → Appearance).
+  // Volume per point, or bits per second (Settings → Preferences → Appearance).
   const tf = trafficFormat(useThemeStore((s) => s.trafficUnits), String);
   const chartData = points.map(p => ({
     time: p.time,
@@ -901,7 +901,7 @@ function AppTrafficCard({ mac }: { mac: string }) {
   const [hadData, setHadData] = useState(false);
   if (!hadData && (series.length > 0 || apps.length > 0)) setHadData(true);
   const [showDestinations, setShowDestinations] = useState<'where' | 'names' | null>(null);
-  // Volume per point, or bits per second (Settings → Appearance).
+  // Volume per point, or bits per second (Settings → Preferences → Appearance).
   const tf = trafficFormat(useThemeStore((s) => s.trafficUnits), String);
   if (!isLoading && series.length === 0 && apps.length === 0 && !hadData) return null;
 

@@ -121,7 +121,7 @@ export default function TopBar({ menuButtonRef, menuOpen, onMenuClick }: TopBarP
 
         {/* Documentation. Points at the series this build belongs to rather than
             "latest", so the pages describe the version actually running. Hidden
-            in Dark Site Mode, where the site cannot be reached. */}
+            in Local-Only Mode, where the site cannot be reached. */}
         {docsEnabled && (
           <a
             href={docsUrl()}

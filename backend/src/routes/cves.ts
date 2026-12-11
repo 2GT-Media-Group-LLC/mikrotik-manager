@@ -19,7 +19,7 @@ router.post('/refresh', requireWrite, async (req, res) => {
   } catch (err) {
     const msg = (err as Error).message;
     // Turned off on purpose is not an upstream failure.
-    const status = /Dark Site Mode/.test(msg) ? 409 : 502;
+    const status = /Local-Only Mode/.test(msg) ? 409 : 502;
     return res.status(status).json({ error: `Could not refresh the vulnerability list: ${msg}` });
   }
   return res.json(await fleetCveReport(activeSite(req)));

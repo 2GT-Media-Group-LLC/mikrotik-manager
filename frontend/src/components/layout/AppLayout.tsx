@@ -1,6 +1,6 @@
 import ActionErrorNotice from '../common/ActionErrorNotice';
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useMatch } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import SecurityBanners from '../SecurityBanners';
@@ -24,6 +24,7 @@ function isMobileViewport() {
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const mobileViewportMatches = useSyncExternalStore(subscribeToViewport, isMobileViewport);
+  const inSettings = useMatch('/settings') !== null;
   const menuButton = useRef<HTMLButtonElement>(null);
   useAccessRefresh();
   useDisplayRenew();
@@ -44,7 +45,7 @@ export default function AppLayout() {
         />
       )}
 
-      <Sidebar mobileOpen={sidebarOpen && mobileViewportMatches} onMobileClose={closeSidebar} />
+      <Sidebar mobileOnly={inSettings} mobileOpen={sidebarOpen && mobileViewportMatches} onMobileClose={closeSidebar} />
 
       <div
         inert={sidebarOpen && mobileViewportMatches}
@@ -54,7 +55,7 @@ export default function AppLayout() {
         <UpdatedBanner />
         <SecurityBanners />
         <TelemetryPrompt />
-        <main className="flex-1 overflow-auto" style={{ padding: '22px 28px' }}>
+        <main className={inSettings ? 'flex-1 overflow-auto px-4 py-5 sm:px-7' : 'flex-1 overflow-auto px-7 py-[22px]'}>
           <Outlet />
           <ActionErrorNotice />
         </main>

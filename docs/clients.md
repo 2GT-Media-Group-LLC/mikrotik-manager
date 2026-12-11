@@ -165,7 +165,7 @@ name for it, so some places showed the vendor instead; updating fills those in. 
 within a site: a client seen in two sites can have a different name in each.
 
 A client with no DHCP hostname (a fixed address, say) can be named from reverse DNS:
-**Settings → General → Enable reverse DNS** looks up its address with the manager's own resolver
+**Settings → Polling → Reverse DNS Lookup** looks up its address with the manager's own resolver
 every 5 minutes, 50 addresses at a time, and uses the name it finds as the client's hostname.
 It's off by default, because it sends client addresses to that resolver. An address with no
 name is asked again after six hours, so the rest of the list is worked through rather than the
