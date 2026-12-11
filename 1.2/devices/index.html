@@ -673,15 +673,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#status-colours" class="md-nav__link">
+  <a href="#status-colors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status colours
+        Status colors
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Status colours">
+    <nav class="md-nav" aria-label="Status colors">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -927,6 +927,28 @@
   
     <nav class="md-nav" aria-label="Ports and the faceplate">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#port-colors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Port colors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#port-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Port tags
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#a-ports-mtu" class="md-nav__link">
@@ -2420,15 +2442,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#status-colours" class="md-nav__link">
+  <a href="#status-colors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status colours
+        Status colors
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Status colours">
+    <nav class="md-nav" aria-label="Status colors">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2674,6 +2696,28 @@
   
     <nav class="md-nav" aria-label="Ports and the faceplate">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#port-colors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Port colors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#port-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Port tags
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#a-ports-mtu" class="md-nav__link">
@@ -3327,11 +3371,11 @@ the current filters show), then choose <strong>Add tag…</strong> or <strong>Re
 Tags can also be picked when adding a device, and set per row in a <a href="#importing-from-csv">CSV import</a>.
 Fleet admins create tags under <strong>Settings → Tags</strong>. When no tags exist, <strong>Create a tag</strong>
 opens that tab from the device tag picker or the bulk tag bar.</p>
-<h2 id="status-colours">Status colours<a class="headerlink" href="#status-colours" title="Permanent link">&para;</a></h2>
+<h2 id="status-colors">Status colors<a class="headerlink" href="#status-colors" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>Colour</th>
+<th>Color</th>
 <th>Meaning</th>
 </tr>
 </thead>
@@ -3974,6 +4018,28 @@ untagged traffic goes into (PVID, or the native VLAN on a trunk), and the VLANs 
 tagged, with their names. A long tagged list is shortened to ranges; hover it for the names. When
 the bridge has VLAN filtering off, it says so instead, as the port then passes every VLAN as it
 comes.</p>
+<h3 id="port-colors">Port colors<a class="headerlink" href="#port-colors" title="Permanent link">&para;</a></h3>
+<p><strong>Port colors</strong>, above the faceplate, lights a strip under each port, like Etherlighting
+(<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590">#590</a>). It's set per device
+and starts <strong>Off</strong>.</p>
+<ul>
+<li><strong>VLANs</strong>: the strip is the port's native (untagged) VLAN, with a small tick under it for each
+  VLAN it carries tagged: up to four, then <strong>+N</strong>. An access port is a plain strip. A tagged-only
+  trunk has a dark strip with its ticks, and a port outside a VLAN-filtering bridge a dark strip
+  alone. A bond's members show the bond's VLANs. Each VLAN keeps its color on every device; VLAN 1
+  is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
+  switch.</li>
+<li><strong>Tags</strong>: the strip is the port's tags' colors (below). A port with two or three tags gets a
+  piece for each; with more, the first two and a grey piece.</li>
+</ul>
+<h3 id="port-tags">Port tags<a class="headerlink" href="#port-tags" title="Permanent link">&para;</a></h3>
+<p>Tags are names with a color, such as <code>guest-isolated</code> or <code>cameras</code>, that you put on ports. They're
+kept in MikroTik Manager and shared by every device; nothing is sent to the router.</p>
+<p>Select one or more ports on the faceplate (shift-click for more) and click <strong>Tags…</strong>. Tick a tag to
+put it on them, untick it to take it off; a half-ticked tag is on some of them, and stays so unless
+you click it. Type a name and click <strong>Add</strong> for a new tag, picking its color from the dots first or
+leaving the next free one. The color square beside a tag changes its color, and the bin deletes the
+tag from every port on every device. Set <strong>Port colors</strong> to <strong>Tags</strong> to see them.</p>
 <h3 id="a-ports-mtu">A port's MTU<a class="headerlink" href="#a-ports-mtu" title="Permanent link">&para;</a></h3>
 <p>A port's edit form takes its MTU, from 576 up to what the port's hardware takes. RouterOS calls
 that <code>max-l2mtu</code>, and the field shows it ("up to 10218 on this port"). It varies by port: most
@@ -4071,7 +4137,7 @@ switch the manager can't reach is checked again every few minutes.</p>
 <h3 id="bonds">Bonds<a class="headerlink" href="#bonds" title="Permanent link">&para;</a></h3>
 <p>A bond's member ports don't take part in the bridge: the bond is the bridge port, so its PVID,
 VLANs, VLAN interfaces and addresses all go on the bond. The members keep only their link
-settings (speed, flow control, FEC). On the faceplate, each bond has its own colour: its member
+settings (speed, flow control, FEC). On the faceplate, each bond has its own color: its member
 ports are shaded in it, the bond tile and its tags in the port table use it, and the legend above
 the faceplate names each bond.</p>
 <p>Configuring a member port says which bond it's in and has a button to open the bond instead; it

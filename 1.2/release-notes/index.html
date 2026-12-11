@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.32
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta31" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1971,6 +1982,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.32
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta31" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2334,6 +2356,20 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta32">1.2.0-beta.32<a class="headerlink" href="#120-beta32" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Port colors</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590">#590</a>).
+  Above the faceplate on a device's <strong>Ports</strong> tab, choose <strong>Off</strong>, <strong>Tags</strong> or <strong>VLANs</strong> to light
+  a strip under each port, like Etherlighting. <strong>VLANs</strong> shows each port's native VLAN, with a
+  tick per tagged VLAN; each VLAN has the same color on every device. <strong>Tags</strong> shows port tags:
+  named colors you put on ports with <strong>Tags…</strong>, kept in MikroTik Manager and never sent to the
+  router. Set per device, off to start with. See <a href="../devices/#port-colors">Port colors</a>.</li>
+<li><strong>Channel Usage counts every SSID's clients</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>,
+  thanks Stanley). An access point with two SSIDs on one radio showed only the first one's
+  clients. Also in 1.1.18.</li>
+<li>"Colour" is now spelled "color" throughout, as the rest of MikroTik Manager is in US English.</li>
+</ul>
 <h2 id="120-beta31">1.2.0-beta.31<a class="headerlink" href="#120-beta31" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Change several firewall rules at once</strong>
@@ -2558,7 +2594,7 @@
 <h2 id="120-beta18">1.2.0-beta.18<a class="headerlink" href="#120-beta18" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Bonds: VLANs on the bond, not its members.</strong> The bond is the bridge port, so that's where its
-  VLANs go. On the faceplate each bond has its own colour, shading its member ports (SFP and QSFP
+  VLANs go. On the faceplate each bond has its own color, shading its member ports (SFP and QSFP
   too, not only copper), the bond tile and its tags in the port table, with a legend above.
   Configuring a member port says which bond it's in and opens the bond instead of offering VLAN
   settings. The bond's own dialogs, edit and create, have the same access and trunk settings as a
@@ -2924,6 +2960,14 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1118">1.1.18<a class="headerlink" href="#1118" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Channel Usage counts every SSID's clients</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>,
+  thanks Stanley). A radio's other SSIDs were left out of the count, so an access point with two
+  SSIDs on one radio showed only the first one's clients. It now matches the Clients column on
+  Wireless.</li>
+</ul>
 <h2 id="1117">1.1.17<a class="headerlink" href="#1117" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Add switch VLAN on CRS1xx/2xx switches</strong>
@@ -3135,12 +3179,12 @@ here; the release candidate and beta entries below have every change, release by
 <ul>
 <li>Firewall Logs opens grouped: one line per device, rule, interfaces, protocol and port, with
   counts. <strong>Raw</strong> shows every line.</li>
-<li>It reads in zones, with zones as coloured badges, and filters <strong>From any zone</strong> and <strong>To any
+<li>It reads in zones, with zones as colored badges, and filters <strong>From any zone</strong> and <strong>To any
   zone</strong>.</li>
 <li>A period (1 hour to 30 days), an <strong>All rules</strong> filter for one rule's lines, and <strong>Hide rules</strong>
   for everything but the rules you pick.</li>
-<li>An <strong>Application</strong> column naming the service behind each port, with row colours for DHCP and
-  multicast. Port names, ranges and colours are set under <strong>Settings → Firewall Logs</strong>.</li>
+<li>An <strong>Application</strong> column naming the service behind each port, with row colors for DHCP and
+  multicast. Port names, ranges and colors are set under <strong>Settings → Firewall Logs</strong>.</li>
 <li><strong>Resolve names</strong> shows client hostnames and reverse DNS in place of addresses.</li>
 <li>The Firewall tab can show only the rules that log.</li>
 <li><strong>Sessions</strong>: one row per connection from NetFlow, with the client, server, NAT, bytes each way
@@ -3265,7 +3309,7 @@ here; the release candidate and beta entries below have every change, release by
 <li><strong>Let's Encrypt</strong> certificates for the manager (<a href="../configuration/#lets-encrypt-acme">Let's Encrypt</a>).</li>
 <li><strong>12- or 24-hour time</strong>, as a fleet default and per account
   (<a href="../configuration/#time-display">Time display</a>).</li>
-<li><strong>Appearance</strong>: a System theme that follows your computer, seven accent colours or your own,
+<li><strong>Appearance</strong>: a System theme that follows your computer, seven accent colors or your own,
   and Midnight dark surfaces (<a href="../configuration/#appearance">Appearance</a>).</li>
 <li>Source builds behind a network proxy (<code>HTTPS_PROXY</code>).</li>
 <li>Settings tabs can be linked to and stay put on reload.</li>
@@ -3346,7 +3390,7 @@ beta, sent a fix or reported a problem:</p>
 <li><a href="https://github.com/pimlie">@pimlie</a>: topology links from OSPF, and security reports.</li>
 <li><a href="https://github.com/dlemery">@dlemery</a>: editing the IPv6 firewall.</li>
 <li><a href="https://github.com/rvanderwouw">@rvanderwouw</a>: VLAN interfaces on the VLANs tab.</li>
-<li><a href="https://github.com/kraken-XIV">@kraken-XIV</a>: the System theme and accent colours.</li>
+<li><a href="https://github.com/kraken-XIV">@kraken-XIV</a>: the System theme and accent colors.</li>
 <li><a href="https://github.com/simonkrebsd3">@simonkrebsd3</a>: brute-force protection.</li>
 <li><a href="https://github.com/kamils777">@kamils777</a>: the Configuration changed alert's diff.</li>
 <li><a href="https://github.com/HectorUrrea24">@HectorUrrea24</a> (Hector): PPP users and sessions.</li>
@@ -3640,10 +3684,10 @@ update as soon as you can.</p>
 <h2 id="110-beta65">1.1.0-beta.65<a class="headerlink" href="#110-beta65" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Chart text you couldn't read.</strong> A client's Signal Strength chart drew its Excellent, Good
-  and Fair names over bars of the same colour; they sit beside the chart now. Every chart was
+  and Fair names over bars of the same color; they sit beside the chart now. Every chart was
   then checked in light, dark and Midnight: axis text is the theme's muted ink throughout,
   tooltips follow the theme, a client's traffic tooltips say Download and Upload again, RF Health
-  numbers are dark where white didn't read, and the roaming timeline shows signal as a coloured
+  numbers are dark where white didn't read, and the roaming timeline shows signal as a colored
   dot. Also in 1.0.22. Thanks to Stanley
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>).</li>
 </ul>
@@ -3652,7 +3696,7 @@ update as soon as you can.</p>
 <li><strong>Port ranges in port names.</strong> Under <strong>Settings → Firewall Logs</strong>, a port name can cover a
   range such as <code>5000-5100</code>, for TCP, UDP or both. It names every port in it in the Firewall Logs
   Application column and in Traffic; a single port listed too keeps its own name. See
-  <a href="../firewall-events/#application-and-row-colours">Firewall Logs</a>. Thanks to Ron
+  <a href="../firewall-events/#application-and-row-colors">Firewall Logs</a>. Thanks to Ron
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/415">#415</a>).</li>
 <li><strong>The only device is chosen for you.</strong> On DHCP, DNS and NTP under Network Services, a site or
   group with one device opens on that device rather than asking you to choose it. Thanks to Ron
@@ -3777,12 +3821,12 @@ you can.</p>
 </ul>
 <h2 id="110-beta56">1.1.0-beta.56<a class="headerlink" href="#110-beta56" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Firewall Logs: an Application column, and colours for DHCP and multicast</strong>
+<li><strong>Firewall Logs: an Application column, and colors for DHCP and multicast</strong>
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/415">#415</a>). Each line names
   the service behind its port (443 HTTPS, 587 SUBMISSION, 8291 WINBOX) from a built-in list based
-  on <code>/etc/services</code>. DHCP lines and multicast/broadcast lines are tinted. Change the colours and
+  on <code>/etc/services</code>. DHCP lines and multicast/broadcast lines are tinted. Change the colors and
   add or rename ports under <strong>Settings</strong>, <strong>Firewall Logs</strong>
-  (<a href="../firewall-events/#application-and-row-colours">how</a>). Thanks to Ron.</li>
+  (<a href="../firewall-events/#application-and-row-colors">how</a>). Thanks to Ron.</li>
 <li><strong>Bridges: Q-in-Q and MVRP</strong>
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/449">#449</a>). A bridge's VLAN tag
   type (0x8100, the 802.1ad 0x88a8, or 0x9100) and MVRP, a port's tag stacking and MVRP applicant
@@ -3934,8 +3978,8 @@ you can.</p>
 <ul>
 <li><strong>Firewall Logs looks more like Ron's mockup</strong> in
   <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/415">#415</a>: zones show as
-  coloured badges (untrust/WAN red, trust/LAN green, DMZ/guest amber, Router grey, any other zone
-  its own colour), each action has an icon, and the pager has page numbers with "Showing 1–100 of
+  colored badges (untrust/WAN red, trust/LAN green, DMZ/guest amber, Router grey, any other zone
+  its own color), each action has an icon, and the pager has page numbers with "Showing 1–100 of
   N". See <a href="../firewall-events/#zones">Zones</a>.</li>
 <li><strong>NAT rules can name the WAN interface</strong>, from Ron's request in
   <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/440">#440</a>. The Custom pattern
@@ -4158,7 +4202,7 @@ data stays as it is.</p>
 <li><strong>Drawn ports</strong> on the Ports tab, from Ron's mockup in
   <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/412">#412</a>: RJ45 jacks, SFP cages,
   QSFP28 and QSFP-DD cages, and broken-out cages as their lanes in one cage outline, with link and
-  activity lights. Up ports take your accent colour. <strong>Settings → General → Appearance → Faceplate
+  activity lights. Up ports take your accent color. <strong>Settings → General → Appearance → Faceplate
   ports → Tiles</strong> brings back the old squares (<a href="../configuration/#appearance">Appearance</a>).</li>
 <li>Broken-out QSFP lanes are labelled <code>1/1</code>, <code>1/2</code> and so on again, rather than <code>qsfp</code>.</li>
 <li>The faceplate's ports-per-row choice is remembered for each device, in this browser. A device
@@ -4185,7 +4229,7 @@ data stays as it is.</p>
 <h2 id="110-beta31">1.1.0-beta.31<a class="headerlink" href="#110-beta31" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Appearance</strong>: a <strong>System</strong> theme that follows your computer's light or dark setting, seven
-  accent colours or your own, and <strong>Midnight</strong> dark surfaces, under Settings → General, from
+  accent colors or your own, and <strong>Midnight</strong> dark surfaces, under Settings → General, from
   <a href="https://github.com/kraken-XIV">@kraken-XIV</a>'s proposal in
   <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/329">#329</a>
   (<a href="../configuration/#appearance">Appearance</a>). Blue on Slate looks exactly as before.</li>
@@ -4201,7 +4245,7 @@ data stays as it is.</p>
 <li><strong>Graphs</strong>: VRRP interfaces are left out of the busiest pick (their traffic is already counted on
   the VLAN and bond under them), and a PPPoE client's utilisation uses its port's speed
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/402">#402</a>).</li>
-<li><strong>Topology</strong>: a link coloured by hand still turns red when it goes down or is blocked
+<li><strong>Topology</strong>: a link colored by hand still turns red when it goes down or is blocked
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/403">#403</a>).</li>
 <li>From 1.0.7: stale Change Guard restore points are cleared from devices, Postgres gets 256 MB of
   shared memory, and <code>minimatch</code> is updated in the build tooling.</li>
@@ -4479,7 +4523,7 @@ count (<a href="../backups/#backing-up-every-device">Backing up every device</a>
 <li>Memory moves a device up only when it's 75 % or more <strong>and</strong> at least 10 points above that
   device's own lowest in the last 7 days. Access points such as the wAP ax sit near 90 % all
   week; they no longer fill the card and push the busy routers off it, and memory that climbs
-  (a leak) still comes first. High memory is still coloured, and its hover says which it is.</li>
+  (a leak) still comes first. High memory is still colored, and its hover says which it is.</li>
 <li>The shared name prefix is worked out from the rows on show, so one differently named device
   further down the list (an out-of-band <code>99-SITE-MGMT</code>) no longer stops <code>01-SITE-</code> being hidden.</li>
 <li>Faster. The 14-day baselines behind the "unusual for this hour" insights were read again on
@@ -4858,8 +4902,8 @@ RouterBOOT fix from Steven Wilton (<a href="https://github.com/eskyuu">@eskyuu</
 <li><strong>Accounts limited to some sites saw, and could rearrange, other sites' parts of the map</strong>
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-97cq-mgp7-9p5f">GHSA-97cq-mgp7-9p5f</a>). The discovered-devices list showed neighbours
   heard anywhere in the fleet, with their addresses and the names of devices managed in other
-  sites, and the topology map sent every site's hidden links, positions and link colours. An
-  operator in one site could also move, recolour, hide or show links on another site's map. A
+  sites, and the topology map sent every site's hidden links, positions and link colors. An
+  operator in one site could also move, recolor, hide or show links on another site's map. A
   site-limited account now sees only what its own sites' devices heard and its own part of the
   saved map, and changes it only where it's an operator or admin. No device logins or settings
   were exposed. Found in the 1.1 security review.</li>
@@ -4951,17 +4995,17 @@ about 365% CPU to 13%, and polls stopped timing out and marking healthy devices 
 <p>Released on Wednesday 18 November 2026.</p>
 <ul>
 <li><strong>Chart text you couldn't read.</strong> A client's Signal Strength chart drew its Excellent, Good
-  and Fair names in green and amber over bars of the same colour; they now sit beside the chart.
+  and Fair names in green and amber over bars of the same color; they now sit beside the chart.
   Thanks to Stanley (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>).
   Going through every chart in light and dark mode found more, also fixed:<ul>
 <li>Axis numbers and titles were a faint grey on the dark theme. They now use the theme's
-  muted text colour everywhere.</li>
+  muted text color everywhere.</li>
 <li>Tooltips on the client page, Hardware, a port's packets and Radios were always dark, or
   had no background. They follow the theme now.</li>
 <li>A client's traffic tooltips had lost the words Download and Upload.</li>
 <li>RF Health on the Wireless page put white numbers on bright green, lime and amber. They're
   dark where that reads better, and empty retry tiles no longer show light grey in dark mode.</li>
-<li>The roaming timeline wrote signal values in those same bright colours; the colour is a dot
+<li>The roaming timeline wrote signal values in those same bright colors; the color is a dot
   beside the value now.</li>
 <li>The Dashboard's Connected Clients times fell back to a serif font.</li>
 </ul>

@@ -1937,7 +1937,7 @@ selection that includes every device, nothing is filtered and all of it shows (0
 <p>Protocol classification is by port and protocol (MikroTik Manager has no deep packet inspection; RouterOS offers none). It identifies what a flow <em>looks</em> like, not
 what it is: anything on 443 reads as HTTPS whether or not it is a browser.</p>
 <p>Ports the built-in list doesn't know count as <strong>Other TCP</strong> or <strong>Other UDP</strong>. The port names
-added under <strong>Settings → Firewall Logs</strong> (<a href="../firewall-events/#application-and-row-colours">Port names</a>)
+added under <strong>Settings → Firewall Logs</strong> (<a href="../firewall-events/#application-and-row-colors">Port names</a>)
 name those too: add <code>udp 1198 OpenVPN</code> and a VPN on that port becomes a protocol of its own,
 in the chart, its clients and Where it goes, and its sessions read the right way round. A saved
 name never renames a port the built-in list already names (443 stays HTTPS), so the categories

@@ -802,10 +802,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#application-and-row-colours" class="md-nav__link">
+  <a href="#application-and-row-colors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Application and row colours
+        Application and row colors
       
     </span>
   </a>
@@ -1781,10 +1781,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#application-and-row-colours" class="md-nav__link">
+  <a href="#application-and-row-colors" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Application and row colours
+        Application and row colors
       
     </span>
   </a>
@@ -1918,15 +1918,15 @@ see <a href="../sessions/">Sessions</a>, built from NetFlow.</p>
 become <strong>From zone</strong> and <strong>To zone</strong> and show zone names instead of interfaces. Traffic to or
 from the router itself shows <strong>Router</strong> as its zone. The chain is left out on those lines,
 since the zones already say where the traffic went.</p>
-<p>Each zone shows as a coloured badge. The manager doesn't know which zone you trust, so the
-colour comes from the name:</p>
+<p>Each zone shows as a colored badge. The manager doesn't know which zone you trust, so the
+color comes from the name:</p>
 <ul>
 <li>names like untrust, WAN, outside or internet are red;</li>
 <li>trust, LAN, inside or internal are green;</li>
 <li>DMZ, guest or IoT are amber;</li>
 <li>Router is grey;</li>
 <li>
-<p>any other zone gets a colour of its own that stays the same from page to page.</p>
+<p>any other zone gets a color of its own that stays the same from page to page.</p>
 </li>
 <li>
 <p>An interface in no zone shows as the interface name, in italics.</p>
@@ -1953,7 +1953,7 @@ comes from one of two places:</p>
 1.5 seconds for them, and slower answers show on the next refresh. The setting is off by
 default, because reverse DNS sends the addresses on the page to the manager's DNS server.
 Search still matches addresses, not names.</p>
-<h2 id="application-and-row-colours">Application and row colours<a class="headerlink" href="#application-and-row-colours" title="Permanent link">&para;</a></h2>
+<h2 id="application-and-row-colors">Application and row colors<a class="headerlink" href="#application-and-row-colors" title="Permanent link">&para;</a></h2>
 <p>The <strong>Application</strong> column names the service behind a line's port (#415): 443 is HTTPS, 587 is
 SUBMISSION, 8291 is WINBOX. It goes by the destination port, or by the source port for a reply
 (a DNS answer from port 53 back to a client shows as DNS). The grouped view has only the
@@ -1962,7 +1962,7 @@ plus the MikroTik ports it doesn't know (WinBox, the API, MNDP, bandwidth test).
 matches ports, not names.</p>
 <p>Names you add under <strong>Settings → Firewall Logs</strong> also name applications in
 <a href="../traffic/#what-it-shows">Traffic</a>, for ports it would otherwise count as Other TCP or Other UDP.</p>
-<p>Two kinds of background traffic get a row colour, so they stand apart:</p>
+<p>Two kinds of background traffic get a row color, so they stand apart:</p>
 <ul>
 <li><strong>DHCP</strong>: UDP 67/68, and DHCPv6 on 546/547. A DHCP discover to 255.255.255.255 counts as
   DHCP.</li>
@@ -1970,12 +1970,12 @@ matches ports, not names.</p>
   broadcast address (192.168.88.255, say) isn't recognised, because the log line doesn't carry
   the mask.</li>
 </ul>
-<p>Set both under <strong>Settings</strong>, <strong>Firewall Logs</strong>, or with <strong>Port names &amp; colours</strong> on the page.
-Each colour can be one of nine, or <strong>None</strong>. <strong>Port Names</strong> adds a port the list doesn't know, or
+<p>Set both under <strong>Settings</strong>, <strong>Firewall Logs</strong>, or with <strong>Port names &amp; colors</strong> on the page.
+Each color can be one of nine, or <strong>None</strong>. <strong>Port Names</strong> adds a port the list doesn't know, or
 names one it does your way, for TCP, UDP or both. A port can also be a range, such as
 <code>5000-5100</code>, which names every port in it (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #415). A single port listed as
 well keeps its own name, a narrower range wins over a wider one, and two ranges can't overlap.
-Show the built-in list to see what it already names; a port you've renamed is struck out there. Everyone sees the same names and colours;
+Show the built-in list to see what it already names; a port you've renamed is struck out there. Everyone sees the same names and colors;
 only admins change them.</p>
 <h2 id="where-the-events-come-from">Where the events come from<a class="headerlink" href="#where-the-events-come-from" title="Permanent link">&para;</a></h2>
 <p>Firewall logs are collected from the normal RouterOS log stream. A firewall
