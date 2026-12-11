@@ -1,0 +1,106 @@
+name: Helm chart
+
+on:
+  pull_request:
+    paths:
+      - 'charts/mikrotik-manager/**'
+      - '.github/workflows/chart.yml'
+      - 'frontend/package.json'
+      - 'backend/package.json'
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: chart-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    name: Validate and publish chart
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout the commit CI tested
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: 3.22.2
+
+      - name: Work out chart version
+        id: version
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+        run: |
+          VERSION=$(node -p "require('./frontend/package.json').version")
+          BACKEND_VERSION=$(node -p "require('./backend/package.json').version")
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)?)?$ ]]; then
+            echo "::error::frontend/package.json version '$VERSION' is not a release number"; exit 1
+          fi
+          if [ "$VERSION" != "$BACKEND_VERSION" ]; then
+            echo "::error::frontend version '$VERSION' does not match backend version '$BACKEND_VERSION'"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          # Publish versioned packages on main and for product prereleases on dev.
+          PUBLISH_VERSION=false
+          if [ "$BRANCH" = "main" ]; then PUBLISH_VERSION=true; fi
+          case "$VERSION" in *-*) PUBLISH_VERSION=true ;; esac
+          echo "publish=$PUBLISH_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and package chart
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm lint --strict charts/mikrotik-manager
+          helm package charts/mikrotik-manager \
+            --version "$VERSION" \
+            --app-version "$VERSION" \
+            --destination "$RUNNER_TEMP"
+          PACKAGE="$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz"
+          helm show chart "$PACKAGE" > "$RUNNER_TEMP/chart-metadata.yaml"
+          grep -Fx "version: $VERSION" "$RUNNER_TEMP/chart-metadata.yaml"
+          grep -Fx "appVersion: $VERSION" "$RUNNER_TEMP/chart-metadata.yaml"
+          helm template mikrotik-manager "$PACKAGE" > "$RUNNER_TEMP/rendered.yaml"
+          grep -F "ghcr.io/2gt-media-group-llc/mikrotik-manager-backend:$VERSION" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "ghcr.io/2gt-media-group-llc/mikrotik-manager-nginx:$VERSION" "$RUNNER_TEMP/rendered.yaml"
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io \
+            --username "$GITHUB_ACTOR" \
+            --password-stdin
+
+      - name: Publish chart to GHCR
+        if: github.event_name != 'pull_request' && steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm push "$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz" \
+            oci://ghcr.io/2gt-media-group-llc/charts

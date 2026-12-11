@@ -2,8 +2,9 @@ apiVersion: v2
 name: mikrotik-manager
 description: A self-hosted control plane for MikroTik fleets
 type: application
-version: 0.1.0
-appVersion: 1.2.0-beta.32
+# The chart workflow replaces both with the product version when packaging.
+version: 0.0.0
+appVersion: 0.0.0
 icon: https://raw.githubusercontent.com/2GT-Media-Group-LLC/mikrotik-manager/dev/frontend/public/logo-light.svg
 home: https://github.com/2GT-Media-Group-LLC/mikrotik-manager
 sources:

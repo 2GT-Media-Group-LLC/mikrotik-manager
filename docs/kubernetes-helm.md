@@ -66,14 +66,18 @@ httpRoute:
     - mtm.example.com
 ```
 
-Install from the repository root:
+Published chart packages use the product version for both the chart and app
+versions. By default, the backend and frontend image tags follow that version.
+Install the latest published chart from GHCR:
 
 ```sh
-helm upgrade --install mikrotik-manager ./charts/mikrotik-manager \
+helm upgrade --install mikrotik-manager \
+  oci://ghcr.io/2gt-media-group-llc/charts/mikrotik-manager \
   --namespace mikrotik-manager \
   --values /secure/path/mikrotik-manager-values.yaml
 ```
 
+To pin a release, add `--version <product-version>` to the command.
 The chart's default route attaches to a Gateway named `gateway` in the release
 namespace and uses `mtm.example.com`; override these for your cluster. TLS
 certificates and HTTP-to-HTTPS redirects belong in the Gateway/listener
