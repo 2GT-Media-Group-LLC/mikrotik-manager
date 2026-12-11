@@ -22,14 +22,11 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
-      {{- with .Values.image.pullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "mikrotik-manager.imagePullSecrets" (dict "root" $ "component" "nginx" "path" (list "image")) | nindent 6 }}
       containers:
         - name: nginx
-          image: {{ include "mikrotik-manager.registryImage" (dict "root" $ "image" (printf "%s:%s" .Values.image.nginx (default .Chart.AppVersion .Values.image.tag)) "registry" (include "mikrotik-manager.componentRegistry" (dict "root" $ "component" "nginx" "path" (list "image")))) | quote }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.nginx.image.repository "tag" (default .Chart.AppVersion .Values.nginx.image.tag) "registry" .Values.nginx.image.registry) | quote }}
+          imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" $ "pullPolicy" .Values.nginx.image.pullPolicy) }}
           env:
             - name: TLS_MODE
               value: proxy

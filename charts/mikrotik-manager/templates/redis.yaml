@@ -22,14 +22,11 @@ spec:
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
-      {{- with .Values.image.pullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "mikrotik-manager.imagePullSecrets" (dict "root" $ "component" "redis" "path" (list "image")) | nindent 6 }}
       containers:
         - name: redis
-          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.redis.image.repository "tag" .Values.redis.image.tag "digest" .Values.redis.image.digest "registry" (include "mikrotik-manager.componentRegistry" (dict "root" $ "component" "redis" "path" (list "image")))) | quote }}
-          imagePullPolicy: IfNotPresent
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.redis.image.repository "tag" .Values.redis.image.tag "digest" .Values.redis.image.digest "registry" .Values.redis.image.registry) | quote }}
+          imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" $ "pullPolicy" .Values.redis.image.pullPolicy) }}
           {{- if .Values.redis.auth.enabled }}
           env:
             - name: REDIS_PASSWORD

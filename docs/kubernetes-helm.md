@@ -81,29 +81,46 @@ configuration.
 
 ## Use an enterprise image registry
 
-Set `global.image.registry` as the default registry for every chart-managed image,
-including the frontend, backend, bundled data services, and the startup wait
-container. A component's `image.registry` overrides the global value; repository
-paths, tags, and digests are retained. For example:
+The app images default to GHCR; bundled service and utility images default to
+`docker.io`. `global.image.registry` overrides that fallback, while a component's
+`image.registry` takes precedence over the global value. Repository paths, tags,
+and digests are retained. `global.image.pullPolicy` and
+`global.image.pullSecrets` provide defaults for each component; component image
+settings override them. For example:
 
 ```yaml
 global:
   image:
     registry: registry.example.internal
+    pullPolicy: IfNotPresent
+    pullSecrets:
+      - name: enterprise-registry
 
-image:
-  pullSecrets:
-    - name: enterprise-registry
+backend:
+  image:
+    registry: ""
 
 nginx:
   image:
-    registry: frontend-registry.example.internal
+    registry: ""
 ```
 
 Component overrides are available at `backend.image.registry`,
 `backend.waitForServices.image.registry`, `nginx.image.registry`,
 `postgres.image.registry`, `redis.image.registry`, and `influxdb.image.registry`.
-Set a registry value to a path prefix as well if your proxy requires one.
+If neither a component nor global registry is set, Helm renders `docker.io` in the
+image reference. This is not a Kubernetes cluster-wide default-registry setting:
+cluster operators can configure runtime registry mirrors (for example, RKE2 can
+mirror `docker.io` pulls to an internal endpoint) without changing the image
+reference. To have Helm render a different registry directly, set
+`global.image.registry`; the backend and nginx images have component-level GHCR
+defaults, so set those two registries to `""` in a Helm override (or comment them
+out in chart defaults) to inherit the global registry. Bundled data-service and
+wait-container images already inherit the global value.
+Each component's `image.pullPolicy` can also override the global setting.
+`image.pullSecrets` is Pod-level; for the backend it applies to both the backend
+container and its dependency-wait init container. Set a registry value to a path
+prefix as well if your proxy requires one.
 
 ## Use external data services
 

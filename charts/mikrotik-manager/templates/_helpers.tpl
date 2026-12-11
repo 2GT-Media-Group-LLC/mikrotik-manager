@@ -26,7 +26,7 @@ Common labels.
 {{- define "mikrotik-manager.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" }}
 {{ include "mikrotik-manager.selectorLabels" . }}
-app.kubernetes.io/version: {{ default .Chart.AppVersion .Values.image.tag | quote }}
+app.kubernetes.io/version: {{ default .Chart.AppVersion .Values.backend.image.tag | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
@@ -39,39 +39,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
-Read an optional per-component image registry.
-*/}}
-{{- define "mikrotik-manager.componentRegistry" -}}
-{{- $componentValues := index .root.Values .component | default dict -}}
-{{- range .path -}}
-  {{- $componentValues = index $componentValues . | default dict -}}
-{{- end -}}
-{{- index $componentValues "registry" | default "" -}}
-{{- end -}}
-
-{{/*
-Replace an image's registry host when global.image.registry is configured.
-*/}}
-{{- define "mikrotik-manager.registryImage" -}}
-{{- $image := .image -}}
-{{- $globalValues := index .root.Values "global" | default dict -}}
-{{- $globalImageValues := index $globalValues "image" | default dict -}}
-{{- $globalRegistry := index $globalImageValues "registry" | default "" -}}
-{{- $registry := trimSuffix "/" (default $globalRegistry .registry) -}}
-{{- if $registry -}}
-  {{- $parts := splitList "/" $image -}}
-  {{- $first := first $parts -}}
-  {{- if and (gt (len $parts) 1) (or (contains "." $first) (contains ":" $first) (eq $first "localhost")) -}}
-    {{- $parts = rest $parts -}}
-  {{- end -}}
-  {{- printf "%s/%s" $registry (join "/" $parts) -}}
-{{- else -}}
-  {{- $image -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
-Render an image pinned by digest when one is configured, otherwise by tag.
+Render a registry-qualified image reference. Repositories in values exclude registries.
 */}}
 {{- define "mikrotik-manager.renderImage" -}}
 {{- $image := .repository -}}
@@ -80,7 +48,35 @@ Render an image pinned by digest when one is configured, otherwise by tag.
 {{- else -}}
   {{- $image = printf "%s:%s" $image .tag -}}
 {{- end -}}
-{{- include "mikrotik-manager.registryImage" (dict "root" .root "image" $image "registry" .registry) -}}
+{{- $globalRegistry := default "docker.io" .root.Values.global.image.registry -}}
+{{- $registry := default $globalRegistry .registry | trimSuffix "/" -}}
+{{- printf "%s/%s" $registry $image -}}
+{{- end -}}
+
+{{/*
+Use a component image pull policy, falling back to the global policy.
+*/}}
+{{- define "mikrotik-manager.imagePullPolicy" -}}
+{{- default .root.Values.global.image.pullPolicy .pullPolicy | default "IfNotPresent" -}}
+{{- end -}}
+
+{{/*
+Render pod-level imagePullSecrets, allowing an explicit empty component list to override global secrets.
+*/}}
+{{- define "mikrotik-manager.imagePullSecrets" -}}
+{{- $globalImage := .root.Values.global.image -}}
+{{- $componentValues := index .root.Values .component | default dict -}}
+{{- range .path -}}
+  {{- $componentValues = index $componentValues . | default dict -}}
+{{- end -}}
+{{- $pullSecrets := $globalImage.pullSecrets -}}
+{{- if hasKey $componentValues "pullSecrets" -}}
+  {{- $pullSecrets = index $componentValues "pullSecrets" -}}
+{{- end -}}
+{{- with $pullSecrets }}
+imagePullSecrets:
+  {{- toYaml . | nindent 2 }}
+{{- end -}}
 {{- end -}}
 
 {{/*
@@ -233,10 +229,9 @@ Environment for the API backend.
 Wait for the database services before starting the API.
 */}}
 {{- define "mikrotik-manager.waitForServices" -}}
-{{- $registry := include "mikrotik-manager.componentRegistry" (dict "root" . "component" "backend" "path" (list "waitForServices" "image")) -}}
 - name: wait-for-services
-  image: {{ include "mikrotik-manager.registryImage" (dict "root" . "image" "busybox:1.36.1" "registry" $registry) | quote }}
-  imagePullPolicy: IfNotPresent
+  image: {{ include "mikrotik-manager.renderImage" (dict "root" . "repository" .Values.backend.waitForServices.image.repository "tag" .Values.backend.waitForServices.image.tag "registry" .Values.backend.waitForServices.image.registry) | quote }}
+  imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" . "pullPolicy" .Values.backend.waitForServices.image.pullPolicy) }}
   command:
     - sh
     - -c

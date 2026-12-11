@@ -22,14 +22,11 @@ spec:
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
-      {{- with .Values.image.pullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "mikrotik-manager.imagePullSecrets" (dict "root" $ "component" "postgres" "path" (list "image")) | nindent 6 }}
       containers:
         - name: postgres
-          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.postgres.image.repository "tag" .Values.postgres.image.tag "digest" .Values.postgres.image.digest "registry" (include "mikrotik-manager.componentRegistry" (dict "root" $ "component" "postgres" "path" (list "image")))) | quote }}
-          imagePullPolicy: IfNotPresent
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.postgres.image.repository "tag" .Values.postgres.image.tag "digest" .Values.postgres.image.digest "registry" .Values.postgres.image.registry) | quote }}
+          imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" $ "pullPolicy" .Values.postgres.image.pullPolicy) }}
           env:
             - name: TZ
               value: {{ .Values.app.timezone | quote }}

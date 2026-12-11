@@ -4,17 +4,12 @@
 
 global:
   image:
-    # Default registry for all chart images. A component-specific registry wins.
+    # Optional default registry; unset images fall back to docker.io.
+    # A component-specific registry takes precedence.
     # registry: registry.example.internal
-
-image:
-  # Application images; the chart appVersion is used unless tag is set.
-  backend: ghcr.io/2gt-media-group-llc/mikrotik-manager-backend
-  nginx: ghcr.io/2gt-media-group-llc/mikrotik-manager-nginx
-  # tag: "1.2.0-beta.32"
-  pullPolicy: IfNotPresent
-  # pullSecrets:
-  #   - name: private-registry
+    pullPolicy: IfNotPresent
+    # pullSecrets:
+    #   - name: private-registry
 
 app:
   timezone: UTC
@@ -22,13 +17,21 @@ app:
   passwordLogin: true
 
 backend:
-  # Optional registry override for the backend image.
-  # image:
-  #   registry: backend-registry.example.internal
-  # Optional override for the dependency-wait init container.
-  # waitForServices:
-  #   image:
-  #     registry: utility-registry.example.internal
+  image:
+    # Comment out here, or set to "" in a Helm override, to inherit global.image.registry.
+    registry: ghcr.io
+    # Repository paths omit the registry; tag defaults to the chart appVersion.
+    repository: 2gt-media-group-llc/mikrotik-manager-backend
+    # tag: "1.2.0-beta.32"
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: backend-registry
+  waitForServices:
+    image:
+      repository: busybox
+      tag: 1.36.1
+      # registry: utility-registry.example.internal
+      # pullPolicy: Always
   # Poller tuning; see docs/scaling.md.
   pollerConcurrency: 12
   pollerJobTimeoutMs: 45000
@@ -51,9 +54,14 @@ backend:
   #       name: additional-settings
 
 nginx:
-  # Optional registry override for the frontend image.
-  # image:
-  #   registry: frontend-registry.example.internal
+  image:
+    # Comment out here, or set to "" in a Helm override, to inherit global.image.registry.
+    registry: ghcr.io
+    repository: 2gt-media-group-llc/mikrotik-manager-nginx
+    # tag: "1.2.0-beta.32"
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: frontend-registry
   # Needed only when httpRoute.routeThroughNginx is enabled.
   # trustedProxies: 10.0.0.0/8
   service:
@@ -145,11 +153,15 @@ persistence:
 postgres:
   enabled: true
   image:
-    # Optionally override global.image.registry for PostgreSQL.
+    # Optional per-component registry override.
     # registry: postgres-registry.example.internal
+    # Repository paths omit the registry; the default registry is docker.io.
     repository: postgres
     tag: 15-alpine
     digest: sha256:aae6554de426ae1990f1a939ff183a0299146cf7142a6f4c379c3357af9cc2d8
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: postgres-registry
   service:
     port: 5432
   auth:
@@ -180,11 +192,15 @@ postgres:
 redis:
   enabled: true
   image:
-    # Optionally override global.image.registry for Redis.
+    # Optional per-component registry override.
     # registry: redis-registry.example.internal
+    # Repository paths omit the registry; the default registry is docker.io.
     repository: redis
     tag: 7-alpine
     digest: sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: redis-registry
   service:
     port: 6379
   auth:
@@ -216,11 +232,15 @@ redis:
 influxdb:
   enabled: true
   image:
-    # Optionally override global.image.registry for InfluxDB.
+    # Optional per-component registry override.
     # registry: influxdb-registry.example.internal
+    # Repository paths omit the registry; the default registry is docker.io.
     repository: influxdb
     tag: "2.7"
     digest: sha256:b8d940ca9376f85118260f5b6bd236b8a00b1749c3350c5578d4cde8e27f31f2
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: influxdb-registry
   service:
     port: 8086
   org: mikrotik-manager

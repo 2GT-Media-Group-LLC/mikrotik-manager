@@ -25,14 +25,11 @@ spec:
       securityContext:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
-      {{- with .Values.image.pullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "mikrotik-manager.imagePullSecrets" (dict "root" $ "component" "influxdb" "path" (list "image")) | nindent 6 }}
       containers:
         - name: influxdb
-          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.influxdb.image.repository "tag" .Values.influxdb.image.tag "digest" .Values.influxdb.image.digest "registry" (include "mikrotik-manager.componentRegistry" (dict "root" $ "component" "influxdb" "path" (list "image")))) | quote }}
-          imagePullPolicy: IfNotPresent
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.influxdb.image.repository "tag" .Values.influxdb.image.tag "digest" .Values.influxdb.image.digest "registry" .Values.influxdb.image.registry) | quote }}
+          imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" $ "pullPolicy" .Values.influxdb.image.pullPolicy) }}
           env:
             - name: DOCKER_INFLUXDB_INIT_MODE
               value: setup
