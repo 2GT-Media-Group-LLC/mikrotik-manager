@@ -747,10 +747,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#dark-site-mode" class="md-nav__link">
+  <a href="#local-only-mode" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dark Site Mode
+        Local-Only Mode
       
     </span>
   </a>
@@ -2221,10 +2221,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#dark-site-mode" class="md-nav__link">
+  <a href="#local-only-mode" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Dark Site Mode
+        Local-Only Mode
       
     </span>
   </a>
@@ -2453,10 +2453,9 @@ account exists, you can remove the Kubernetes Secret mount and its environment v
 or remove the password from <code>.env</code> and start Compose without the override. Change the
 password in the app to rotate it.</p>
 <h2 id="time-display">Time display<a class="headerlink" href="#time-display" title="Permanent link">&para;</a></h2>
-<p>Times show in 24-hour format unless you choose otherwise, in <strong>Settings → General → Time
-format</strong>.</p>
+<p>Times show in 24-hour format unless you choose otherwise, in <strong>Settings → Preferences</strong> and <strong>Settings → General</strong>.</p>
 <ul>
-<li><strong>System default</strong>, for fleet admins: <strong>24-hour</strong> (the default), <strong>12-hour (AM/PM)</strong>, or
+<li><strong>Default time format</strong>, for fleet admins: <strong>24-hour</strong> (the default), <strong>12-hour (AM/PM)</strong>, or
   <strong>Browser default</strong>, which follows each browser's language settings.</li>
 <li><strong>My time format</strong>, for every account, including site-scoped and SSO-only ones: follow the
   system default, or pick one of the three for yourself. It's saved to your account, so it
@@ -2468,7 +2467,7 @@ format</strong>.</p>
 <strong>Settings → General</strong>, the API's times are unchanged, and the browser's own date and time
 pickers keep their regional format.</p>
 <h2 id="appearance">Appearance<a class="headerlink" href="#appearance" title="Permanent link">&para;</a></h2>
-<p><strong>Settings → General → Appearance</strong> sets how the manager looks to you, from
+<p><strong>Settings → Preferences → Appearance</strong> sets how the manager looks to you, from
 <a href="https://github.com/kraken-XIV">@kraken-XIV</a>'s proposal in #329. It's kept in this browser, so
 each person, and each browser, can have their own.</p>
 <ul>
@@ -2508,7 +2507,7 @@ session ends straight away when:</p>
   sessions, in every browser);</li>
 <li>the user <strong>changes their own password</strong> (all their other sessions; the browser they
   changed it in stays signed in);</li>
-<li>an admin uses <strong>Sign out everywhere</strong> on the account in <strong>Settings → Users &amp; Roles</strong> (all of its
+<li>an admin uses <strong>Sign out everywhere</strong> on the account in <strong>Settings → Users</strong> (all of its
   sessions, displays included);</li>
 <li>the account is <strong>deleted</strong>.</li>
 </ul>
@@ -2516,17 +2515,17 @@ session ends straight away when:</p>
 connections are checked again every minute and closed when their session has ended, and a
 terminal re-checks the account before it opens a shell. Before 0.24.46 a session kept its
 original role and access for its full 24 hours, whatever happened to the account.</p>
-<p>An admin who resets their <em>own</em> password from <strong>Settings → Users &amp; Roles</strong> is signed out and
+<p>An admin who resets their <em>own</em> password from <strong>Settings → Users</strong> is signed out and
 signs in again with the new one. API tokens are separate and unaffected: revoke those
 under <strong>Settings → Automation → API Tokens</strong>.</p>
 <h3 id="displays-tv-and-wall-screens">Displays (TV and wall screens)<a class="headerlink" href="#displays-tv-and-wall-screens" title="Permanent link">&para;</a></h3>
 <p>A TV, projector or wall screen can sign in without anyone typing a password on it (#581):</p>
 <ol>
-<li>In <strong>Settings → Users &amp; Roles</strong>, add a <strong>Viewer</strong> (or <strong>Topology viewer</strong>) account for the screen,
+<li>In <strong>Settings → Users</strong>, add a <strong>Viewer</strong> (or <strong>Topology viewer</strong>) account for the screen,
    for example <code>lobby-tv</code>. One account per screen lets you sign one out without the others.</li>
 <li>On the screen, open the manager and choose <strong>Sign in a TV or wall screen</strong> on the sign-in
    page (or go straight to <code>/display</code>). It shows an 8-character code.</li>
-<li>On your own computer, in <strong>Settings → Users &amp; Roles</strong>, choose <strong>Pair a display</strong>, enter the code
+<li>On your own computer, in <strong>Settings → Users</strong>, choose <strong>Pair a display</strong>, enter the code
    and pick the account. The screen signs in by itself within a few seconds.</li>
 </ol>
 <p>A display session:</p>
@@ -2608,7 +2607,7 @@ again. Don't re-enter device passwords first.</p>
 <p>The same happens if the key is lost with the <code>app_data</code> volume, for example after moving the
 manager to a new host with only a database dump: restore <code>secrets.json</code> and restart.</p>
 <h2 id="backing-up-the-manager">Backing up the manager<a class="headerlink" href="#backing-up-the-manager" title="Permanent link">&para;</a></h2>
-<p><strong>Settings → Backup &amp; Restore</strong> makes encrypted backups of the manager, on a schedule if you
+<p><strong>Settings → Server Backup</strong> makes encrypted backups of the manager, on a schedule if you
 like, and copies them to S3, SFTP or email. It also restores them, including onto a new
 server. See <a href="../platform-backup/">Backing up MikroTik Manager</a>, which also lists what to keep
 if you'd rather back up by hand.</p>
@@ -2641,7 +2640,7 @@ if you'd rather back up by hand.</p>
 <tr>
 <td>Config snapshots</td>
 <td><code>config_snapshot_enabled</code>, <code>config_snapshot_on_change</code>, <code>config_snapshot_interval_min</code>, <code>config_snapshot_retention</code></td>
-<td>Settings → General</td>
+<td>Settings → Change Control</td>
 </tr>
 <tr>
 <td>NetFlow</td>
@@ -2960,8 +2959,8 @@ running it:</p>
 </code></pre></div>
 <p>Base images and the database images are pinned by digest, so a tag moved upstream can't change
 what's built or run until an update is reviewed.</p>
-<h2 id="dark-site-mode">Dark Site Mode<a class="headerlink" href="#dark-site-mode" title="Permanent link">&para;</a></h2>
-<p><strong>Settings → Dark Site Mode</strong> lists every feature that makes a request to the
+<h2 id="local-only-mode">Local-Only Mode<a class="headerlink" href="#local-only-mode" title="Permanent link">&para;</a></h2>
+<p><strong>Settings → Local-Only Mode</strong> lists every feature that makes a request to the
 internet on its own, with where each one goes and what stops working without it. Each can be
 turned off individually. All are <strong>on</strong> by default, except anonymous usage statistics, which
 is off unless a fleet admin turns it on (<strong>Enable all</strong> leaves it alone).</p>

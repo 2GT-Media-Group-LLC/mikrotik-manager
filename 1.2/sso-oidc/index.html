@@ -2104,13 +2104,13 @@ the file.</p>
 <p><strong>Provisioning and linking.</strong> First sign-in creates a user when auto-provision is on, or
 links to an existing local account when <code>email_verified</code> matches — no duplicate account.
 SSO users have no local password and are labelled with an <strong>SSO</strong> badge under
-Users &amp; Roles.</p>
+Users.</p>
 <p><strong>Roles are resolved server-side</strong> at every sign-in. With a group mapping configured, the
 identity provider decides: a user's role is the one their groups map to, or the default role
 if none do, so removing someone from the admin group takes effect at their next sign-in.
 The one exception is the last admin account, which is never demoted, so a provider
 misconfiguration can't leave the install with no admin. With no group mapping configured,
-roles are managed here under Users &amp; Roles and SSO never changes them. (Before 0.24.50 a
+roles are managed here under Users and SSO never changes them. (Before 0.24.50 a
 user kept a mapped role after leaving the group.)</p>
 <p><strong>Allowed email domains need a verified email.</strong> A new user is admitted by domain only when
 the provider says the address is verified (<code>email_verified: true</code>). An unverified address is
@@ -2148,7 +2148,7 @@ still on the old one. <strong>Move to the current issuer</strong> moves them, an
 sites. Only do this when it's the same provider and it kept its users' IDs: another provider's
 IDs could belong to different people. An account whose user already has a second account on
 the new issuer (one created at a sign-in before the move) is left where it is; delete the one
-you don't want under Users &amp; Roles, then move again. Before 1.2.0-beta.9 such a sign-in
+you don't want under Users, then move again. Before 1.2.0-beta.9 such a sign-in
 failed with a general error, or created that second account.</p>
 <p><strong>Behind a reverse proxy.</strong> The redirect URI is derived from the host and scheme of the
 request. Behind a proxy set up as in <a href="../configuration/#behind-a-reverse-proxy">Behind a reverse proxy</a>

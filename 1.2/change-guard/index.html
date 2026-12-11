@@ -2310,7 +2310,7 @@ the revert gone. A failed read is a failure, not an empty list: before 0.24.36 a
 read could record <code>committed</code> while the revert stayed armed and later undid the change.
 While a revert may still fire, the device stays locked against other protected changes.</p>
 <h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h3>
-<p><strong>Settings → General → Change Guard</strong> has all three (admins only; before 0.48.0 they could only
+<p><strong>Settings → Change Control → Change Guard</strong> has all three (admins only; before 0.48.0 they could only
 be set through the API).</p>
 <table>
 <thead>
@@ -2735,7 +2735,7 @@ needs someone at the device: RouterOS asks for a button press or power-cycle to 
 </tr>
 </tbody>
 </table>
-<p>Both are under <strong>Settings → General → Config Health</strong>. Before 0.24.37 the scheduler never
+<p>Both are under <strong>Settings → Change Control → Config Health</strong>. Before 0.24.37 the scheduler never
 read them, so the audit always ran hourly whatever they said.</p>
 <h3 id="a-note-on-false-positives">A note on false positives<a class="headerlink" href="#a-note-on-false-positives" title="Permanent link">&para;</a></h3>
 <p>Rules are calibrated against real hardware rather than documentation alone. For example,

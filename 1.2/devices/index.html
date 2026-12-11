@@ -3328,7 +3328,7 @@ created it. RouterOS 7's built-in <strong><code>write</code></strong> group has 
 To fix it, <code>/user set [find name=&lt;user&gt;] group=full</code>. If you'd rather use a group of your own,
 Change Guard needs <code>read</code>, <code>write</code>, <code>test</code>, <code>api</code> and <code>policy</code> (tested on RouterOS 7.24.5:
 saving the restore point, and a revert firing and restoring it).</p>
-<p>If the login has to stay in the <code>write</code> group, set <strong>Settings → General → Change Guard → How it
+<p>If the login has to stay in the <code>write</code> group, set <strong>Settings → Change Control → Change Guard → How it
 reverts</strong> to <strong>Targeted, no reboot</strong> (<a href="../change-guard/#settings">script mode</a>): it needs no
 <code>policy</code> permission and never reboots.
 Changes script mode doesn't cover still need a binary restore point, so those stay unprotected
@@ -4004,7 +4004,7 @@ MikroTik's switches, with port 1 at the bottom left (#582), or <code>1 3 5</code
 when the Ethernet ports sit in two rows, and is remembered per model in your browser. A choice you make there overrides the model's built-in Ethernet layout.</p>
 <p>Selecting a port shows its throughput for the chosen range, in bytes per second (<strong>B/s</strong>) or bits
 per second (<strong>bps</strong>, as WinBox and link speeds show); your choice is remembered in this browser.
-Until you choose, it follows <strong>Settings → Appearance → Traffic graphs</strong>: bps with <strong>Rate</strong>, B/s
+Until you choose, it follows <strong>Settings → Preferences → Appearance → Traffic graphs</strong>: bps with <strong>Rate</strong>, B/s
 with <strong>Volume</strong>.
 Under it, <strong>Errors &amp; drops</strong> shows how
 many receive and transmit errors, drops and transmit-queue drops the port had in that range, with

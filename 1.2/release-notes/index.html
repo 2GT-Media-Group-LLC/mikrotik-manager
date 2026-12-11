@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.34
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta33" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1993,6 +2004,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.34
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta33" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2378,6 +2400,21 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta34">1.2.0-beta.34<a class="headerlink" href="#120-beta34" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A new Settings page</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/597">#597</a>,
+  thanks hawkinslabdev). Settings has its own sidebar, grouped by task (My Account, Access &amp;
+  Security, Fleet, Platform), with one panel per page and a section picker on phones. Some
+  sections have shorter names: <strong>Users</strong>, <strong>Login Limits</strong>, <strong>DNS Logs</strong>, <strong>Change Control</strong>,
+  <strong>General</strong> and <strong>Server Backup</strong>. <strong>Dark Site Mode</strong> is now <strong>Local-Only Mode</strong>. Links to a
+  section (<code>?tab=…</code>) still work. <a href="../navigation/">Finding pages</a> shows where each moved.</li>
+<li><strong>PPPoE subscribers are clients</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507">Discussion #507</a>,
+  thanks Chillwifi). On a PPPoE concentrator the subscribers have no ARP entries, so none of them
+  were clients and all their traffic went to <strong>Unattributed (local)</strong>. Each connected subscriber
+  is now a client by user name, shown as <strong>PPPoE</strong>, and their traffic is booked to them. See
+  <a href="../clients/#vpn-users">VPN users</a>.</li>
+</ul>
 <h2 id="120-beta33">1.2.0-beta.33<a class="headerlink" href="#120-beta33" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Alert channels per alert type</strong>

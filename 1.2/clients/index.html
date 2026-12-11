@@ -1912,8 +1912,12 @@ says where to add one (you can dismiss it for that site).</p>
 <strong>VPN</strong>. They come from the five-minute poll, from what the router already reports:</p>
 <ul>
 <li><strong>L2TP, SSTP, OpenVPN and PPTP</strong>: each user in <strong>PPP → Active Connections</strong>, by user name. The
-  same user over L2TP one day and SSTP the next is one client. PPPoE subscribers aren't VPN users
-  and aren't listed; they're under PPP on the device page.</li>
+  same user over L2TP one day and SSTP the next is one client.</li>
+<li><strong>PPPoE</strong>: each subscriber connected to a PPPoE server on the router, by user name, with the
+  type <strong>PPPoE</strong> and their session's <code>&lt;pppoe-name&gt;</code> interface as the port. On a PPPoE
+  concentrator the subscribers have no ARP entries, so without this their traffic all went to
+  <strong>Unattributed (local)</strong> (Discussion #507). A large concentrator lists every subscriber who's
+  connected.</li>
 <li><strong>IPsec</strong>: a road warrior given an address by mode-config, by its XAuth user or identity.
   Site-to-site peers aren't users.</li>
 <li><strong>WireGuard</strong>: a peer whose allowed addresses are all single hosts (<code>/32</code> or <code>/128</code>) and which
@@ -1973,7 +1977,7 @@ Top Talkers included. Before 1.1.5 and 1.2.0-beta.5 a device that first saw the 
 name for it, so some places showed the vendor instead; updating fills those in. Names stay
 within a site: a client seen in two sites can have a different name in each.</p>
 <p>A client with no DHCP hostname (a fixed address, say) can be named from reverse DNS:
-<strong>Settings → General → Enable reverse DNS</strong> looks up its address with the manager's own resolver
+<strong>Settings → Polling → Reverse DNS Lookup</strong> looks up its address with the manager's own resolver
 every 5 minutes, 50 addresses at a time, and uses the name it finds as the client's hostname.
 It's off by default, because it sends client addresses to that resolver. An address with no
 name is asked again after six hours, so the rest of the list is worked through rather than the

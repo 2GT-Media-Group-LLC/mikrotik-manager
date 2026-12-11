@@ -1862,7 +1862,7 @@
 
 
 <h1 id="backing-up-mikrotik-manager">Backing up MikroTik Manager<a class="headerlink" href="#backing-up-mikrotik-manager" title="Permanent link">&para;</a></h1>
-<p><strong>Settings → Backup &amp; Restore</strong> (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
+<p><strong>Settings → Server Backup</strong> (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
 restore it after a mistake or move it to a new server. This is separate from
 <a href="../backups/">device backups</a>, which back up your routers and switches.</p>
 <h2 id="what-a-backup-holds">What a backup holds<a class="headerlink" href="#what-a-backup-holds" title="Permanent link">&para;</a></h2>
@@ -2018,7 +2018,7 @@ backup from an older version restores fine.</p>
 <li>On the old server, make a <strong>Configuration + database</strong> backup and download it.</li>
 <li>Install MikroTik Manager on the new server, sign in with the first-run admin account,
    and change its password when asked. The restore replaces that account anyway.</li>
-<li>Go to <strong>Settings → Backup &amp; Restore</strong>, click <strong>Restore from a file…</strong>, and restore with
+<li>Go to <strong>Settings → Server Backup</strong>, click <strong>Restore from a file…</strong>, and restore with
    <strong>Everything</strong>.</li>
 <li>Sign in with your usual account. Users, devices and settings are as they were.</li>
 <li>Copy the <code>backups_data</code> volume across too if you want the device config backups, and
