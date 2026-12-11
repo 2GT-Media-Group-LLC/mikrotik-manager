@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.33
+
+- **Alert channels per alert type**
+  ([Discussion #589](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589),
+  thanks Chillwifi). Beside **Sites**, a channel can take every alert type or only the ones you
+  tick, so one bot can serve your team's chat with everything and a customer's chat with just
+  devices going offline and tunnels down. See
+  [Channels per alert type](alerting.md#channels-per-alert-type).
+- **Firmware checks wait for the router's answer**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). A router slow to
+  hear back from MikroTik showed as **Not known** though an update was out. Also in 1.1.19.
+
 ## 1.2.0-beta.32
 
 - **Port colors** ([#590](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590)).
@@ -611,6 +623,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.19
+
+- **Firmware checks wait for the router's answer**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). The result of a
+  check for updates was read 3 seconds after asking. A router that hadn't heard back from
+  MikroTik yet had no version to give, and showed as **Not known** though an update was out. The
+  result is now read once the router has it, for up to 20 seconds.
 
 ## 1.1.18
 
