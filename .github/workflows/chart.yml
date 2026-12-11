@@ -91,11 +91,12 @@ jobs:
           grep -F "name: mikrotik-manager-redis" "$RUNNER_TEMP/rendered.yaml"
           grep -F "name: mikrotik-manager-influxdb" "$RUNNER_TEMP/rendered.yaml"
 
-      - name: Test independent Secret overrides
+      - name: Test component persistence and Secret overrides
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           helm template mikrotik-manager "$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz" \
+            --set backend.persistence.appData.existingClaim=custom-app-data \
             --set postgres.auth.existingSecret=custom-postgres \
             --set postgres.auth.passwordKey=pgpass \
             --set redis.auth.existingSecret=custom-redis \
@@ -105,6 +106,7 @@ jobs:
             --set influxdb.auth.adminPasswordKey=init-password \
             > "$RUNNER_TEMP/custom-secrets.yaml"
           for reference in \
+            'claimName: custom-app-data' \
             'name: custom-postgres' 'key: pgpass' \
             'name: custom-redis' 'key: redispw' \
             'name: custom-influxdb' 'key: api-token' 'key: init-password'; do

@@ -1,8 +1,8 @@
 {{- $docs := list -}}
 {{- range $volume := list
-  (dict "root" $ "name" "app-data" "persistence" $.Values.persistence.appData)
-  (dict "root" $ "name" "backups" "persistence" $.Values.persistence.backups)
-  (dict "root" $ "name" "certs" "persistence" $.Values.persistence.certs)
+  (dict "root" $ "name" "app-data" "persistence" $.Values.backend.persistence.appData)
+  (dict "root" $ "name" "backups" "persistence" $.Values.backend.persistence.backups)
+  (dict "root" $ "name" "certs" "persistence" $.Values.backend.persistence.certs)
   (dict "root" $ "name" "postgres" "persistence" $.Values.postgres.persistence "enabled" $.Values.postgres.enabled)
   (dict "root" $ "name" "redis" "persistence" $.Values.redis.persistence "enabled" $.Values.redis.enabled)
   (dict "root" $ "name" "influxdb" "persistence" $.Values.influxdb.persistence "enabled" $.Values.influxdb.enabled)

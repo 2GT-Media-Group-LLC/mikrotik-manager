@@ -44,6 +44,30 @@ backend:
     limits:
       cpu: "2"
       memory: 2Gi
+  # Set existingClaim to use a pre-created PVC. An omitted storageClassName uses
+  # the cluster's default StorageClass. Claims are retained on uninstall.
+  persistence:
+    appData:
+      enabled: true
+      # existingClaim: app-data-pvc
+      # storageClassName: fast-ssd
+      accessModes:
+        - ReadWriteOnce
+      size: 1Gi
+    backups:
+      enabled: true
+      # existingClaim: backups-pvc
+      # storageClassName: fast-ssd
+      accessModes:
+        - ReadWriteOnce
+      size: 10Gi
+    certs:
+      enabled: true
+      # existingClaim: certs-pvc
+      # storageClassName: fast-ssd
+      accessModes:
+        - ReadWriteOnce
+      size: 1Gi
   # Add environment values or references to an existing Secret.
   # extraEnv:
   #   - name: FEATURE_FLAG
@@ -111,32 +135,6 @@ httpRoute:
   #     backendRefs:
   #       - name: custom-service
   #         port: 8080
-
-# Set existingClaim to use a pre-created PVC. An omitted storageClassName uses
-# the cluster's default StorageClass. Claims created by this chart are retained
-# on uninstall to reduce accidental data loss.
-persistence:
-  appData:
-    enabled: true
-    # existingClaim: app-data-pvc
-    # storageClassName: fast-ssd
-    accessModes:
-      - ReadWriteOnce
-    size: 1Gi
-  backups:
-    enabled: true
-    # existingClaim: backups-pvc
-    # storageClassName: fast-ssd
-    accessModes:
-      - ReadWriteOnce
-    size: 10Gi
-  certs:
-    enabled: true
-    # existingClaim: certs-pvc
-    # storageClassName: fast-ssd
-    accessModes:
-      - ReadWriteOnce
-    size: 1Gi
 
 postgres:
   enabled: true

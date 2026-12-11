@@ -190,18 +190,21 @@ If using a Redis endpoint without authentication, set
 
 The bundled PostgreSQL, Redis, and InfluxDB Deployments are single-instance
 installations with persistent storage; they are not substitutes for a managed
-database service's HA and backup features. Configure PVC sizes and storage classes
-through `persistence.*`. Claims are retained when the release is uninstalled to
-reduce accidental data loss. Back up application data and databases independently.
+database service's HA and backup features. Configure backend claim sizes and
+storage classes under `backend.persistence.*`, and data-service claims under
+`postgres.persistence.*`, `redis.persistence.*`, and `influxdb.persistence.*`.
+Claims are retained when the release is uninstalled to reduce accidental data
+loss. Back up application data and databases independently.
 
 ## Network and storage notes
 
 - `networkPolicy.enabled` defaults to `true`. It restricts ingress to bundled
   PostgreSQL, Redis, and InfluxDB Pods to the backend Pods. Enforcement depends on
   a CNI plugin that implements Kubernetes NetworkPolicy.
-- `persistence.appData` stores application-generated secrets and must survive Pod
-  replacement. `persistence.backups` and `persistence.certs` mount the backend's
-  corresponding data directories. Set `existingClaim` to use a pre-created PVC.
+- `backend.persistence.appData` stores application-generated secrets and must
+  survive Pod replacement. `backend.persistence.backups` and
+  `backend.persistence.certs` mount the backend's corresponding data directories.
+  Set `existingClaim` to use a pre-created PVC.
 - The backend needs the `NET_RAW` capability for its device discovery behavior.
 - If `httpRoute.routeThroughNginx` is enabled, configure `nginx.trustedProxies` with
   the Gateway/controller source addresses so forwarded client addresses and schemes

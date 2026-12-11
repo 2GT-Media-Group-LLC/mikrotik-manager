@@ -86,23 +86,23 @@ spec:
               mountPath: /tmp
       volumes:
         - name: app-data
-          {{- if .Values.persistence.appData.enabled }}
+          {{- if .Values.backend.persistence.appData.enabled }}
           persistentVolumeClaim:
-            claimName: {{ default (printf "%s-app-data" (include "mikrotik-manager.fullname" .)) .Values.persistence.appData.existingClaim }}
+            claimName: {{ default (printf "%s-app-data" (include "mikrotik-manager.fullname" .)) .Values.backend.persistence.appData.existingClaim }}
           {{- else }}
           emptyDir: {}
           {{- end }}
         - name: backups
-          {{- if .Values.persistence.backups.enabled }}
+          {{- if .Values.backend.persistence.backups.enabled }}
           persistentVolumeClaim:
-            claimName: {{ default (printf "%s-backups" (include "mikrotik-manager.fullname" .)) .Values.persistence.backups.existingClaim }}
+            claimName: {{ default (printf "%s-backups" (include "mikrotik-manager.fullname" .)) .Values.backend.persistence.backups.existingClaim }}
           {{- else }}
           emptyDir: {}
           {{- end }}
         - name: certs
-          {{- if .Values.persistence.certs.enabled }}
+          {{- if .Values.backend.persistence.certs.enabled }}
           persistentVolumeClaim:
-            claimName: {{ default (printf "%s-certs" (include "mikrotik-manager.fullname" .)) .Values.persistence.certs.existingClaim }}
+            claimName: {{ default (printf "%s-certs" (include "mikrotik-manager.fullname" .)) .Values.backend.persistence.certs.existingClaim }}
           {{- else }}
           emptyDir: {}
           {{- end }}
