@@ -912,6 +912,32 @@ tagged, with their names. A long tagged list is shortened to ranges; hover it fo
 the bridge has VLAN filtering off, it says so instead, as the port then passes every VLAN as it
 comes.
 
+### Port colors
+
+**Port colors**, above the faceplate, lights a strip under each port, like Etherlighting
+([#590](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590)). It's set per device
+and starts **Off**.
+
+- **VLANs**: the strip is the port's native (untagged) VLAN, with a small tick under it for each
+  VLAN it carries tagged: up to four, then **+N**. An access port is a plain strip. A tagged-only
+  trunk has a dark strip with its ticks, and a port outside a VLAN-filtering bridge a dark strip
+  alone. A bond's members show the bond's VLANs. Each VLAN keeps its color on every device; VLAN 1
+  is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
+  switch.
+- **Tags**: the strip is the port's tags' colors (below). A port with two or three tags gets a
+  piece for each; with more, the first two and a grey piece.
+
+### Port tags
+
+Tags are names with a color, such as `guest-isolated` or `cameras`, that you put on ports. They're
+kept in MikroTik Manager and shared by every device; nothing is sent to the router.
+
+Select one or more ports on the faceplate (shift-click for more) and click **Tags…**. Tick a tag to
+put it on them, untick it to take it off; a half-ticked tag is on some of them, and stays so unless
+you click it. Type a name and click **Add** for a new tag, picking its color from the dots first or
+leaving the next free one. The color square beside a tag changes its color, and the bin deletes the
+tag from every port on every device. Set **Port colors** to **Tags** to see them.
+
 ### A port's MTU
 
 A port's edit form takes its MTU, from 576 up to what the port's hardware takes. RouterOS calls

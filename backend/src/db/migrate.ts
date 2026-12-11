@@ -2356,6 +2356,25 @@ CREATE TABLE IF NOT EXISTS rogue_trusted_ssids (
 -- Alert channels per site (Discussion #589): a channel limited to some sites
 -- gets only their alerts. Empty or NULL is every alert, as before.
 ALTER TABLE alert_channels ADD COLUMN IF NOT EXISTS site_ids INTEGER[];
+
+-- Port tags (#590): named, colored tags kept in the manager, put on ports of
+-- any device. Nothing is written to the router. port_color_mode chooses what
+-- the device's faceplate colors its ports by: off, their tags, or their VLANs.
+CREATE TABLE IF NOT EXISTS port_tags (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  color TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS port_tag_assignments (
+  tag_id INTEGER NOT NULL REFERENCES port_tags(id) ON DELETE CASCADE,
+  device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  interface TEXT NOT NULL,
+  PRIMARY KEY (tag_id, device_id, interface)
+);
+CREATE INDEX IF NOT EXISTS port_tag_assignments_device ON port_tag_assignments (device_id);
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS port_color_mode TEXT NOT NULL DEFAULT 'off'
+  CHECK (port_color_mode IN ('off', 'tags', 'vlans'));
 `;
 
 const DEFAULT_SETTINGS = [

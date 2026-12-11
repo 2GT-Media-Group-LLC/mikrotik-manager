@@ -565,6 +565,16 @@ export interface LteDwell {
   cells: LteDwellTotal[];
 }
 
+/** A port tag (#590): a name and a colour, put on ports of any device. */
+export interface PortTag { id: number; name: string; color: string; ports: number }
+
+export const portTagsApi = {
+  list: () => api.get<{ tags: PortTag[]; palette: string[] }>('/port-tags'),
+  create: (data: { name: string; color?: string }) => api.post<PortTag>('/port-tags', data),
+  update: (id: number, data: { name?: string; color?: string }) => api.put<PortTag>(`/port-tags/${id}`, data),
+  remove: (id: number) => api.delete(`/port-tags/${id}`),
+};
+
 export const lteApi = {
   state: (deviceId: number) =>
     api.get<{ interfaces: LteInterface[] }>(`/devices/${deviceId}/lte`),
@@ -1108,6 +1118,11 @@ export const devicesApi = {
   // Firewall: reorder + counters (order is decisive in RouterOS)
   moveFirewallRule: (id: number, ruleId: string, destination?: string, confirmLockout = false, family?: FirewallFamily) =>
     api.post(`/devices/${id}/firewall/move`, { id: ruleId, destination, ...(confirmLockout ? { confirm_lockout: true } : {}) }, famParams(family)),
+  /** Port tags on this device's ports and what its faceplate colors ports by (#590); kept in the manager only. */
+  getPortTags: (id: number) => api.get<{ mode: 'off' | 'tags' | 'vlans'; ports: Record<string, number[]> }>(`/devices/${id}/port-tags`),
+  setPortTags: (id: number, body: { ports: string[]; add?: number[]; remove?: number[] }) =>
+    api.put<{ message: string }>(`/devices/${id}/port-tags`, body),
+  setPortColors: (id: number, mode: 'off' | 'tags' | 'vlans') => api.put<{ mode: string }>(`/devices/${id}/port-colors`, { mode }),
   /** Several filter rules at once (#591): enable, disable, delete, move or comment them. */
   bulkFirewallRules: (id: number, body: {
     ids: string[]; action: 'enable' | 'disable' | 'delete' | 'move' | 'comment';

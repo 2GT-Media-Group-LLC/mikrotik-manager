@@ -2,14 +2,17 @@ import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
 import { portVlanSummary } from '../../utils/portVlanSummary';
 import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock } from 'lucide-react';
+import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
-import { devicesApi, metricsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
+import { devicesApi, metricsApi, portTagsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
+import { PortColorContext, PortColorStrip, type StripTag, type PortColorMode } from './portColorStrip';
+import { portVlans, vlanColor, type PortVlans } from '../../utils/portVlanColors';
+import PortTagsModal from './PortTagsModal';
 import { chartTooltip } from '../common/chartTooltip';
 import FloatingWindow from '../common/FloatingWindow';
 import { useCanWrite } from '../../hooks/useCanWrite';
@@ -149,6 +152,7 @@ function PortTile({
         }}
       >
         <PortGlyph kind={kind} state={state} tone={errTone} watts={watts} />
+        <PortColorStrip port={port.name} width={Math.round(GLYPH_WIDTH[kind] * GLYPH_SCALE) - 8} />
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
           color: selected || state === 'up' ? 'var(--ink)' : 'var(--ink-4)',
@@ -157,6 +161,7 @@ function PortTile({
     );
   }
   return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, flexShrink: 0 }}>
     <div
       onClick={onClick}
       onMouseEnter={onMouseEnter}
@@ -194,6 +199,8 @@ function PortTile({
           {watts.toFixed(0)}W
         </span>
       ) : null}
+    </div>
+    <PortColorStrip port={port.name} width={42} />
     </div>
   );
 }
@@ -1285,6 +1292,37 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     refetchInterval: 30_000,
   });
 
+  // Port tags (#590): this device's, the fleet's list, and what Port colors colors ports by.
+  const { data: portTagData } = useQuery({
+    queryKey: ['port-tags', deviceId],
+    queryFn: () => devicesApi.getPortTags(deviceId).then((r) => r.data),
+  });
+  const { data: tagCatalogue } = useQuery({
+    queryKey: ['port-tags'],
+    queryFn: () => portTagsApi.list().then((r) => r.data),
+  });
+  const [tagPorts, setTagPorts] = useState<string[] | null>(null);
+  const colorMut = useMutation({
+    mutationFn: (mode: PortColorMode) => devicesApi.setPortColors(deviceId, mode),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['port-tags', deviceId] }),
+  });
+  const colorMode: PortColorMode = portTagData?.mode ?? 'off';
+  const tagsByPort = useMemo(() => {
+    const byId = new Map((tagCatalogue?.tags ?? []).map((t) => [t.id, t]));
+    const byPort: Record<string, StripTag[]> = {};
+    for (const [port, ids] of Object.entries(portTagData?.ports ?? {})) {
+      byPort[port] = ids.map((id) => byId.get(id)).filter((t): t is NonNullable<typeof t> => !!t).map((t) => ({ name: t.name, color: t.color }));
+    }
+    return byPort;
+  }, [portTagData, tagCatalogue]);
+  // The tags on this device's ports, for the legend.
+  const deviceTags = useMemo(() => {
+    const ids = new Set(Object.values(portTagData?.ports ?? {}).flat());
+    return (tagCatalogue?.tags ?? []).filter((t) => ids.has(t.id)).map((t) => ({
+      ...t, here: Object.values(portTagData?.ports ?? {}).filter((l) => l.includes(t.id)).length,
+    }));
+  }, [portTagData, tagCatalogue]);
+
   const { data: poeMetrics } = useQuery({
     queryKey: ['device-poe', deviceId],
     queryFn: () => metricsApi.devicePoe(deviceId).then((r) => r.data),
@@ -1593,6 +1631,21 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
 
   // Each member port → its bond, and each bond's colour.
   const bondMemberMap = bondMembers(bondPorts);
+  // Port colors by VLAN (#590): what each port carries, a bond's members taking the bond's.
+  const vlanFilteringOf = (bridge: string): boolean | null => {
+    const f = ports.find((b) => isBridge(b) && b.name === bridge)?.config_json?.['vlan-filtering'];
+    return f == null ? null : f === 'true' || f === 'yes';
+  };
+  const vlansByPort: Record<string, PortVlans | null> = {};
+  for (const p of ports) {
+    const owner = bondMemberMap.has(p.name) ? ports.find((b) => b.name === bondMemberMap.get(p.name)) : p;
+    const info = owner?.bridgeInfo;
+    vlansByPort[p.name] = info?.bridge ? portVlans(info, vlanFilteringOf(info.bridge)) : null;
+  }
+  const vlanNames = new Map(vlans.filter((v) => v.name && !/^vlan[\s_-]*\d+$/i.test(v.name.trim())).map((v) => [v.vlan_id, v.name as string]));
+  // The VLANs on this device's ports, for the legend.
+  const deviceVlans = [...new Set(Object.values(vlansByPort).flatMap((v) => (v ? [...(v.native != null ? [v.native] : []), ...v.tagged] : [])))].sort((a, b) => a - b);
+  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames };
   const bondColorMap = bondColors(bondPorts);
   const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
   // The port list's bond tag, in the bond's colour, readable in both themes.
@@ -1931,6 +1984,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   }
 
   return (
+    <PortColorContext.Provider value={portColorCtx}>
     <div className="space-y-4">
       {/* Selection bar. It overlays the top of the card below instead of
           taking space in the flow: appearing on the first click of a
@@ -1964,6 +2018,16 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               style={{ padding: '5px 10px', borderRadius: 5, background: 'transparent', color: 'var(--ink-3)', border: '1px solid var(--line)' }}
               onClick={() => setSelectedPorts(new Set())}
             >Clear</button>
+            {canWrite && (
+              <button
+                className="btn-secondary text-[11px] flex items-center gap-[6px]"
+                style={{ padding: '5px 10px' }}
+                title="Tags kept in MikroTik Manager, shown on the faceplate with Port colors set to Tags"
+                onClick={() => setTagPorts(Array.from(selectedPorts))}
+              >
+                <Tag className="w-3 h-3" /> Tags…
+              </button>
+            )}
             {canWrite && singlePort && (
               <button
                 className="btn-primary text-[11px]"
@@ -2076,6 +2140,34 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   title={`Bond ${b.name}: ${(b.config_json?.slaves ?? '').split(',').map((x: string) => x.trim()).filter(Boolean).join(', ') || 'no members'}`}>
                   <span style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, background: `color-mix(in srgb, ${bondColor(b.name)} 30%, transparent)`, border: `1.5px solid ${bondColor(b.name)}` }} />
                   {b.name}
+                </span>
+              ))}
+              {/* Port colors (#590): off, or this device's ports lit by their tags or their VLANs. */}
+              <span className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ink-3)' }}>
+                Port colors
+                <span role="radiogroup" aria-label="Port colors" style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, padding: 1 }}>
+                  {(['off', 'tags', 'vlans'] as PortColorMode[]).map((m) => (
+                    <button key={m} type="button" role="radio" aria-checked={colorMode === m} disabled={!canWrite || colorMut.isPending}
+                      onClick={() => colorMode !== m && colorMut.mutate(m)}
+                      title={m === 'off' ? 'No port colors' : m === 'tags' ? 'Color ports by their tags (Tags… on selected ports)' : 'Color ports by their native VLAN, with a tick per tagged VLAN'}
+                      className="mono text-[11px]"
+                      style={{ padding: '1px 7px', borderRadius: 4, border: 0, cursor: canWrite ? 'pointer' : 'default',
+                        background: colorMode === m ? 'var(--accent)' : 'transparent', color: colorMode === m ? '#fff' : 'var(--ink-3)' }}>
+                      {m === 'off' ? 'Off' : m === 'tags' ? 'Tags' : 'VLANs'}
+                    </button>
+                  ))}
+                </span>
+              </span>
+              {colorMode === 'tags' && deviceTags.map((t) => (
+                <span key={t.id} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }} title={`${t.here} port${t.here === 1 ? '' : 's'} here`}>
+                  <span style={{ width: 12, height: 4, borderRadius: 2, background: t.color, boxShadow: `0 0 5px ${t.color}`, flexShrink: 0 }} />
+                  {t.name}
+                </span>
+              ))}
+              {colorMode === 'vlans' && deviceVlans.map((id) => (
+                <span key={id} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
+                  <span style={{ width: 12, height: 4, borderRadius: 2, background: vlanColor(id), flexShrink: 0 }} />
+                  {id}{vlanNames.get(id) ? <span style={{ color: 'var(--ink-4)' }}>{vlanNames.get(id)}</span> : null}
                 </span>
               ))}
               {/* Requested alongside wrapping: "maybe put them in multiple rows,
@@ -3312,6 +3404,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
           </div>
         </div>
       )}
+      {tagPorts && <PortTagsModal deviceId={deviceId} ports={tagPorts} onClose={() => setTagPorts(null)} />}
     </div>
+    </PortColorContext.Provider>
   );
 }

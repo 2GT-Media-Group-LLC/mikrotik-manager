@@ -1,0 +1,87 @@
+import { createContext, useContext } from 'react';
+import { vlanColor, type PortVlans } from '../../utils/portVlanColors';
+
+/**
+ * Port colors on the faceplate (#590): with a device's Port colors set to
+ * Tags or VLANs, each port gets a strip of light under it, like
+ * Etherlighting. Tags are kept in the manager; nothing here reaches the router.
+ */
+export interface StripTag { name: string; color: string }
+export type PortColorMode = 'off' | 'tags' | 'vlans';
+
+export interface PortColorContextValue {
+  mode: PortColorMode;
+  tagsByPort: Record<string, StripTag[]>;
+  /** Null for a port not in a VLAN-filtering bridge. */
+  vlansByPort: Record<string, PortVlans | null>;
+  vlanNames: Map<number, string>;
+}
+
+export const PortColorContext = createContext<PortColorContextValue>({ mode: 'off', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map() });
+
+const UNTAGGED = 'var(--surface-3)';
+const MORE = '#64748b';
+const NO_NATIVE = '#475569';
+const MAX_TICKS = 4;
+
+/**
+ * The strip's pieces in Tags mode: one per tag up to three; with more, the
+ * first two and a grey piece standing for the rest. An untagged port gets one
+ * dark piece.
+ */
+export function stripPieces(colors: string[]): { color: string; lit: boolean }[] {
+  if (colors.length === 0) return [{ color: UNTAGGED, lit: false }];
+  if (colors.length <= 3) return colors.map((color) => ({ color, lit: true }));
+  return [{ color: colors[0], lit: true }, { color: colors[1], lit: true }, { color: MORE, lit: false }];
+}
+
+const glow = (c: string) => `0 0 6px color-mix(in srgb, ${c} 75%, transparent)`;
+
+/** "10 Cameras", or "10" when the VLAN has no name. */
+const named = (id: number, names: Map<number, string>) => (names.get(id) ? `${id} ${names.get(id)}` : String(id));
+
+/** What a port's VLAN strip says, for its hover text. */
+export function vlanStripTitle(v: PortVlans | null, names: Map<number, string> = new Map()): string {
+  if (!v) return 'Not in a VLAN-filtering bridge';
+  const parts = [v.native == null ? 'Tagged only' : `Native VLAN ${named(v.native, names)}`];
+  if (v.tagged.length) parts.push(`tagged ${v.tagged.map((t) => named(t, names)).join(', ')}`);
+  return parts.join(' · ');
+}
+
+/** The strip under one port, or nothing while the device's Port colors are off. */
+export function PortColorStrip({ port, width }: { port: string; width: number }) {
+  const { mode, tagsByPort, vlansByPort, vlanNames } = useContext(PortColorContext);
+  if (mode === 'off') return null;
+
+  if (mode === 'vlans') {
+    const v = vlansByPort[port] ?? null;
+    const base = !v ? UNTAGGED : v.native == null ? NO_NATIVE : vlanColor(v.native);
+    const lit = !!v && v.native != null;
+    const ticks = v?.tagged ?? [];
+    const title = vlanStripTitle(v, vlanNames);
+    return (
+      <div title={title} aria-label={title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width, flexShrink: 0 }}>
+        <span style={{ display: 'block', width: '100%', height: 4, borderRadius: 2, background: base, boxShadow: lit ? glow(base) : undefined }} />
+        <span style={{ display: 'flex', gap: 2, height: 3, alignItems: 'center' }}>
+          {ticks.slice(0, MAX_TICKS).map((t) => (
+            <span key={t} style={{ display: 'block', width: 6, height: 3, borderRadius: 2, background: vlanColor(t) }} />
+          ))}
+          {ticks.length > MAX_TICKS && (
+            <span className="mono" style={{ fontSize: 8, lineHeight: '3px', color: 'var(--ink-3)' }}>+{ticks.length - MAX_TICKS}</span>
+          )}
+        </span>
+      </div>
+    );
+  }
+
+  const tags = tagsByPort[port] ?? [];
+  const pieces = stripPieces(tags.map((t) => t.color));
+  const title = tags.length ? `Tags: ${tags.map((t) => t.name).join(', ')}` : 'No tags';
+  return (
+    <div title={title} aria-label={tags.length ? title : undefined} style={{ display: 'flex', gap: 2, width, height: 4, flexShrink: 0 }}>
+      {pieces.map((p, i) => (
+        <span key={i} style={{ flex: 1, borderRadius: 2, background: p.color, boxShadow: p.lit ? glow(p.color) : undefined }} />
+      ))}
+    </div>
+  );
+}

@@ -40,6 +40,7 @@ import { captureSnapshot, resolveManagementPath, managerIpFromConntrack, type De
 import { readApiConnections } from '../services/changeGuard/targetedReads';
 import { planPreset, topAnchor, bfDefaults, QUICK_PRESETS, type QuickOptions, type QuickPreset, type IfaceRef } from '../utils/firewallPresets';
 import { parseBulkRequest, planBulk } from '../utils/firewallBulk';
+import { portTagChange } from '../utils/portTags';
 import { managerAddressFromActive } from '../utils/logNoise';
 import { messagesFrom, SMS_ID } from '../utils/lteSms';
 import { readRules, analyseRules, routesByTable, parseRuleInput } from '../utils/routingRules';
@@ -1845,6 +1846,50 @@ router.post('/:id/firewall/bulk', requireWrite, async (req, res) => {
     }
     return { message: plan.done, changed: plan.steps.length };
   });
+});
+
+// ─── Port tags (#590) ─────────────────────────────────────────────────────────
+// Kept in the manager only: nothing here is sent to the device.
+
+// GET /api/devices/:id/port-tags — what the faceplate colors ports by (Port colors) and the tags on each port.
+router.get('/:id/port-tags', async (req, res) => {
+  const dev = await queryOne<{ port_color_mode: string }>(`SELECT port_color_mode FROM devices WHERE id = $1`, [req.params.id]);
+  if (!dev) return res.status(404).json({ error: 'Device not found' });
+  const rows = await query<{ interface: string; tag_id: number }>(
+    `SELECT a.interface, a.tag_id FROM port_tag_assignments a JOIN port_tags t ON t.id = a.tag_id
+      WHERE a.device_id = $1 ORDER BY lower(t.name)`, [req.params.id]);
+  const ports: Record<string, number[]> = {};
+  for (const r of rows) (ports[r.interface] ??= []).push(r.tag_id);
+  return res.json({ mode: dev.port_color_mode, ports });
+});
+
+// PUT /api/devices/:id/port-tags { ports[], add?: tagId[], remove?: tagId[] }
+router.put('/:id/port-tags', requireWrite, async (req, res) => {
+  const change = portTagChange(req.body);
+  if ('error' in change) return res.status(400).json({ error: change.error });
+  const ids = [...change.add, ...change.remove];
+  const known = await query<{ id: number }>(`SELECT id FROM port_tags WHERE id = ANY($1::int[])`, [ids]);
+  if (known.length !== ids.length) return res.status(409).json({ error: 'One of the tags no longer exists. Refresh and try again.' });
+  if (change.add.length) {
+    await query(
+      `INSERT INTO port_tag_assignments (tag_id, device_id, interface)
+       SELECT t, $1, p FROM unnest($2::int[]) t CROSS JOIN unnest($3::text[]) p
+       ON CONFLICT DO NOTHING`, [req.params.id, change.add, change.ports]);
+  }
+  if (change.remove.length) {
+    await query(`DELETE FROM port_tag_assignments WHERE device_id = $1 AND tag_id = ANY($2::int[]) AND interface = ANY($3::text[])`,
+      [req.params.id, change.remove, change.ports]);
+  }
+  return res.json({ message: 'Tags saved' });
+});
+
+// PUT /api/devices/:id/port-colors { mode: off | tags | vlans } — what this device's faceplate colors ports by.
+router.put('/:id/port-colors', requireWrite, async (req, res) => {
+  const mode = req.body?.mode;
+  if (mode !== 'off' && mode !== 'tags' && mode !== 'vlans') return res.status(400).json({ error: 'mode must be off, tags or vlans' });
+  const rows = await query(`UPDATE devices SET port_color_mode = $1 WHERE id = $2 RETURNING id`, [mode, req.params.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Device not found' });
+  return res.json({ mode });
 });
 
 // ─── Quick rules (#330) ───────────────────────────────────────────────────────
