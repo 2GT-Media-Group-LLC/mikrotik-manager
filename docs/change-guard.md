@@ -147,7 +147,7 @@ While a revert may still fire, the device stays locked against other protected c
 
 ### Settings
 
-**Settings → Change Safety → Change Guard** has all three (admins only; before 0.48.0 they could only
+**Settings → Change Control → Change Guard** has all three (admins only; before 0.48.0 they could only
 be set through the API).
 
 | Setting | Default | Description |
@@ -445,7 +445,7 @@ needs someone at the device: RouterOS asks for a button press or power-cycle to 
 | `config_health_enabled` | `true` | Runs the standing audit |
 | `config_health_interval_min` | `60` | Cadence per device — one read-only snapshot over the API |
 
-Both are under **Settings → Change Safety → Config Health**. Before 0.24.37 the scheduler never
+Both are under **Settings → Change Control → Config Health**. Before 0.24.37 the scheduler never
 read them, so the audit always ran hourly whatever they said.
 
 ### A note on false positives

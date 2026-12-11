@@ -5,8 +5,8 @@ versions are in use and how large installs get. It's **off** unless a fleet admi
 
 ## Turning it on or off
 
-**Settings → System Defaults → Anonymous usage statistics.** It's also listed in
-[Dark Site Mode](configuration.md#dark-site-mode). Only a fleet admin can change it: it's one
+**Settings → General → Anonymous usage statistics.** It's also listed in
+[Local-Only Mode](configuration.md#local-only-mode). Only a fleet admin can change it: it's one
 switch for the whole install.
 
 On a stable release, a fleet admin is asked at the top of the page: **Yes, share** or **No

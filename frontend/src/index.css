@@ -468,7 +468,7 @@
   }
 }
 
-/* ── Compact rows (Settings → Appearance → Row spacing) ──
+/* ── Compact rows (Settings → Preferences → Appearance → Row spacing) ──
    Outside @layer so it is never purged, and scoped by the attribute so it
    outranks the padding utilities it tightens. Comfortable is the spacing
    from before, untouched. Empty-state cells (py-6, py-8) and cells that were

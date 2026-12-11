@@ -132,7 +132,7 @@ password in the app to rotate it.
 
 ## Time display
 
-Times show in 24-hour format unless you choose otherwise, in **Settings → Preferences** and **Settings → System Defaults**.
+Times show in 24-hour format unless you choose otherwise, in **Settings → Preferences** and **Settings → General**.
 
 - **Default time format**, for fleet admins: **24-hour** (the default), **12-hour (AM/PM)**, or
   **Browser default**, which follows each browser's language settings.
@@ -144,7 +144,7 @@ Dates follow the browser's language too, for example `Nov 1, 14:30` in US Englis
 `1. Nov., 14:30` in German.
 
 This only changes how times are shown. Schedules still run in the timezone set under
-**Settings → System Defaults**, the API's times are unchanged, and the browser's own date and time
+**Settings → General**, the API's times are unchanged, and the browser's own date and time
 pickers keep their regional format.
 
 ## Appearance
@@ -190,7 +190,7 @@ session ends straight away when:
   sessions, in every browser);
 - the user **changes their own password** (all their other sessions; the browser they
   changed it in stays signed in);
-- an admin uses **Sign out everywhere** on the account in **Settings → Users & Roles** (all of its
+- an admin uses **Sign out everywhere** on the account in **Settings → Users** (all of its
   sessions, displays included);
 - the account is **deleted**.
 
@@ -199,7 +199,7 @@ connections are checked again every minute and closed when their session has end
 terminal re-checks the account before it opens a shell. Before 0.24.46 a session kept its
 original role and access for its full 24 hours, whatever happened to the account.
 
-An admin who resets their *own* password from **Settings → Users & Roles** is signed out and
+An admin who resets their *own* password from **Settings → Users** is signed out and
 signs in again with the new one. API tokens are separate and unaffected: revoke those
 under **Settings → Automation → API Tokens**.
 
@@ -207,11 +207,11 @@ under **Settings → Automation → API Tokens**.
 
 A TV, projector or wall screen can sign in without anyone typing a password on it (#581):
 
-1. In **Settings → Users & Roles**, add a **Viewer** (or **Topology viewer**) account for the screen,
+1. In **Settings → Users**, add a **Viewer** (or **Topology viewer**) account for the screen,
    for example `lobby-tv`. One account per screen lets you sign one out without the others.
 2. On the screen, open the manager and choose **Sign in a TV or wall screen** on the sign-in
    page (or go straight to `/display`). It shows an 8-character code.
-3. On your own computer, in **Settings → Users & Roles**, choose **Pair a display**, enter the code
+3. On your own computer, in **Settings → Users**, choose **Pair a display**, enter the code
    and pick the account. The screen signs in by itself within a few seconds.
 
 A display session:
@@ -268,7 +268,7 @@ working at once rather than after 24 hours, also delete the `retiringJwtSecrets`
 
 ### Key rotation
 
-**Settings → System Defaults → Encryption key** shows where the key comes from, a short key ID (a
+**Settings → General → Encryption key** shows where the key comes from, a short key ID (a
 fingerprint, not the key), and how many stored values are under the current key, under an
 older key, or under no key the manager has.
 
@@ -307,7 +307,7 @@ manager to a new host with only a database dump: restore `secrets.json` and rest
 
 ## Backing up the manager
 
-**Settings → Server Backup & Restore** makes encrypted backups of the manager, on a schedule if you
+**Settings → Server Backup** makes encrypted backups of the manager, on a schedule if you
 like, and copies them to S3, SFTP or email. It also restores them, including onto a new
 server. See [Backing up MikroTik Manager](platform-backup.md), which also lists what to keep
 if you'd rather back up by hand.
@@ -321,7 +321,7 @@ These are edited in the Settings UI and take effect without a restart:
 | Change Guard | `change_guard_enabled`, `change_guard_mode`, `change_guard_timeout_sec` | [Change Guard](change-guard.md) |
 | Config Health | `config_health_enabled`, `config_health_interval_min` | [Change Guard](change-guard.md) |
 | Polling | fast / slow / log intervals, MAC scan, spectral and AP scan cadence | Settings → Polling |
-| Config snapshots | `config_snapshot_enabled`, `config_snapshot_on_change`, `config_snapshot_interval_min`, `config_snapshot_retention` | Settings → Change Safety |
+| Config snapshots | `config_snapshot_enabled`, `config_snapshot_on_change`, `config_snapshot_interval_min`, `config_snapshot_retention` | Settings → Change Control |
 | NetFlow | collector address and port, version, retention, top-N clients | Connectivity → Network Services → NetFlow |
 | Alerting | rules, thresholds, cooldowns, channels | [Alerting](alerting.md) |
 
@@ -403,7 +403,7 @@ and on such hosts the update left the databases restarting; 0.24.52 removes it.
 ## TLS
 
 A self-signed certificate is generated on first run. Replace it under
-**Settings → Web Certificate** by uploading a certificate and private key, or regenerate the
+**Settings → Certificate** by uploading a certificate and private key, or regenerate the
 self-signed one; nginx terminates TLS, picks up the new certificate within a few seconds, and
 redirects HTTP to HTTPS.
 
@@ -415,7 +415,7 @@ backend user (uid 100, gid 101) at every start, which also fixes existing instal
 
 With a public DNS name, the manager can get and renew its own certificate from Let's Encrypt
 (#420, contributed by eskyuu). Point the name at the host, make sure port 80 is reachable from the
-internet, keep `TLS_MODE=https`, and enter the name under **Settings → Web Certificate → Automatic HTTPS
+internet, keep `TLS_MODE=https`, and enter the name under **Settings → Certificate → Automatic HTTPS
 Certificate (ACME)**. The email is optional, but without one you get no expiry notices.
 
 - It starts within a few seconds of saving, with no restart. The certificate replaces the one
@@ -661,9 +661,9 @@ Base images and the database images are pinned by digest, so a tag moved upstrea
 what's built or run until an update is reviewed.
 
 
-## Dark Site Mode
+## Local-Only Mode
 
-**Settings → Dark Site Mode** lists every feature that makes a request to the
+**Settings → Local-Only Mode** lists every feature that makes a request to the
 internet on its own, with where each one goes and what stops working without it. Each can be
 turned off individually. All are **on** by default, except anonymous usage statistics, which
 is off unless a fleet admin turns it on (**Enable all** leaves it alone).

@@ -149,7 +149,7 @@ its traffic.
 Each address is named by the organisation that owns it (Google, Telegram, Cloudflare...), with
 its country, AS number and reverse DNS name. Private, CGNAT and multicast addresses say so
 instead. The names come from the [iptoasn.com](https://iptoasn.com) list (public domain): a copy
-is built into each release, and a newer one is downloaded weekly unless **Settings → Dark Site
+is built into each release, and a newer one is downloaded weekly unless **Settings → Local-Only
 Mode** turns that off. An organisation is who owns the address, not always the service: a CDN
 such as Cloudflare or Akamai carries many sites. The name the client actually looked up comes from
 the sources under [Names for addresses](#names-for-addresses).
@@ -165,7 +165,7 @@ then says when recording began, so the gap doesn't read as missing traffic.
 ### Names looked up (AdGuard Home and Pi-hole)
 
 NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-**Settings → DNS Query Log** (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
+**Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. **Test** checks
 the address and login first. MikroTik Manager then reads each query log every minute and keeps

@@ -163,7 +163,7 @@ function ScheduleCard({ schedule, min, destinations, onSaved }: { schedule: Plat
         <div><label className="label">Keep</label>
           <input type="number" min={1} max={365} className="input" value={f.keep} onChange={(e) => setF({ ...f, keep: Number(e.target.value) || 1 })} /></div>
       </div>
-      <p className="text-xs text-ink-3">The time is in the app’s time zone (Settings → System Defaults). Keep is how many scheduled and manual backups stay on this server; each destination keeps its own number.</p>
+      <p className="text-xs text-ink-3">The time is in the app’s time zone (Settings → General). Keep is how many scheduled and manual backups stay on this server; each destination keeps its own number.</p>
       <div><label className="label">Send to</label><DestinationPicker all={destinations} chosen={f.destination_ids} onChange={(ids) => setF({ ...f, destination_ids: ids })} /></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
         <div><label className="label">{schedule.has_passphrase ? 'New passphrase (leave empty to keep the saved one)' : `Passphrase (at least ${min} characters)`}</label>

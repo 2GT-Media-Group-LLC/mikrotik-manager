@@ -81,7 +81,7 @@ export default function RouterOsCveCard() {
 
       {data && !data.enabled && (
         <p className="px-5 py-4 text-sm text-gray-500 dark:text-slate-400">
-          Turned off in <Link to="/settings" className="text-blue-600 hover:underline">Dark Site Mode</Link>, so the list
+          Turned off in <Link to="/settings" className="text-blue-600 hover:underline">Local-Only Mode</Link>, so the list
           of known vulnerabilities isn&apos;t downloaded.
         </p>
       )}

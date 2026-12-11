@@ -6,7 +6,7 @@ import { apiErrorMessage } from '../../utils/apiError';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 
 /**
- * Settings → DNS query log (#366 step 3): AdGuard Home and Pi-hole servers
+ * Settings → DNS Logs (#366 step 3): AdGuard Home and Pi-hole servers
  * whose query logs show what clients look up and what was blocked; AdGuard
  * Home also gives destinations the domain the client asked for. Any number
  * per site, for resolvers that share the load. Fleet admins only.

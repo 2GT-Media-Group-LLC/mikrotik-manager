@@ -11,7 +11,7 @@ const POLL_MS = 3000;
 
 /**
  * Sign in a TV or wall screen (#581) with nothing typed on it: it shows a
- * code, an admin enters the code in Settings → Users & Roles, and the screen signs in
+ * code, an admin enters the code in Settings → Users, and the screen signs in
  * read-only. A code lasts ten minutes; the page fetches a new one when it runs out.
  */
 export default function DisplayPairPage() {
@@ -81,7 +81,7 @@ export default function DisplayPairPage() {
         <Tv className={`w-10 h-10 mx-auto mb-3 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
         <h1 className={`text-xl font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>Sign in this screen</h1>
         <p className={`text-sm mt-2 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-          On your own computer, open <b>Settings → Users &amp; Roles</b>, choose <b>Pair a display</b> and enter this code.
+          On your own computer, open <b>Settings → Users</b>, choose <b>Pair a display</b> and enter this code.
         </p>
         <div
           className={`my-8 font-mono font-bold tracking-[0.2em] text-5xl sm:text-6xl ${isDark ? 'text-white' : 'text-slate-900'}`}

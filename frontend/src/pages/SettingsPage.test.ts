@@ -66,20 +66,20 @@ describe('settings navigation', () => {
 
   it.each([
     ['security', 'Sign-in'],
-    ['users', 'Users &amp; Roles'],
-    ['sso', 'Single Sign-On'],
-    ['certificate', 'Web Certificate'],
+    ['users', 'Users'],
+    ['sso', 'SSO / OIDC'],
+    ['certificate', 'Certificate'],
     ['sshkeys', 'SSH Keys'],
     ['audit', 'Audit Log'],
     ['poller', 'Polling'],
     ['alerting', 'Alerting'],
     ['automation', 'Automation'],
     ['firewalllogs', 'Firewall Logs'],
-    ['dns', 'DNS Query Log'],
+    ['dns', 'DNS Logs'],
     ['tags', 'Tags'],
     ['maintenance', 'Maintenance'],
-    ['platformbackup', 'Server Backup &amp; Restore'],
-    ['darksite', 'Dark Site Mode'],
+    ['platformbackup', 'Server Backup'],
+    ['darksite', 'Local-Only Mode'],
     ['ai', 'AI Connections'],
   ])('preserves the %s deep link', (tab, heading) => {
     const html = renderSettings(tab);

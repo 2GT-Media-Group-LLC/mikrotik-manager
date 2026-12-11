@@ -183,7 +183,7 @@ export default function SitesPage() {
     staleTime: 300_000,
   });
   // Off until settings have loaded (outside review U6): unknown used to count as on,
-  // so a Dark Site install fetched map tiles and geocoding before, or without, the setting.
+  // so a local-only install fetched map tiles and geocoding before, or without, the setting.
   const mapsEnabled = settings !== undefined && settings['maps_enabled'] !== false;
 
   function openSite(id: number) {

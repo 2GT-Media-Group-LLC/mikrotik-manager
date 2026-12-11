@@ -84,7 +84,7 @@ building); 12 is about street level. Blank fits the map to what's on it, as befo
 - and by **Pick on map**. While picking, **Use the map's zoom** takes the zoom you've
 zoomed the picker to.
 
-If **Settings → Dark Site Mode → Maps and address lookup** is off, no geocoding or tile request is made and the map is
+If **Settings → Local-Only Mode → Maps and address lookup** is off, no geocoding or tile request is made and the map is
 hidden; addresses and typed positions are still stored.
 
 ## Site address and device locations
@@ -103,7 +103,7 @@ An account can be limited to particular sites, with its own role in each: **admi
 **operator** or **viewer**. Everyone else keeps fleet-wide access under their normal role,
 which is every account until you change it, so upgrading changes nothing.
 
-Set it under **Settings → Users & Roles**: click the globe icon on a user, choose
+Set it under **Settings → Users**: click the globe icon on a user, choose
 **Specific sites** (**Specific groups and sites** once there are groups), and pick a role for
 each. A role in a group reaches every site in it, including sites added to the group later; a
 site reached both ways gets the higher of the two roles. **Whole fleet** undoes it. It applies on

@@ -234,7 +234,7 @@ with a note saying so. For example, CVE-2025-6443 is a VXLAN flaw listed as "bef
 but RouterOS 6 has no VXLAN. If you find another, please
 [open an issue](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues) with the CVE id.
 
-**Dark Site Mode.** The download is listed under **Settings → Dark Site Mode** as
+**Local-Only Mode.** The download is listed under **Settings → Local-Only Mode** as
 *RouterOS vulnerability list*. Turned off, nothing is fetched and the card says so. The release
 notes also follow the *RouterOS changelogs* switch.
 

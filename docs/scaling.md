@@ -297,6 +297,6 @@ cost is at most one interval of freshness.
 
 ## Scheduled work and timezones
 
-Scheduled tasks are evaluated in the timezone set under **Settings → System Defaults**, not the
+Scheduled tasks are evaluated in the timezone set under **Settings → General**, not the
 container's. The container runs UTC, so without this a backup set for 02:00 would fire at
 02:00 UTC wherever you are — and on the wrong day far enough east.

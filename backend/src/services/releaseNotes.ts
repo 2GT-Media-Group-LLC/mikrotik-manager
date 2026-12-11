@@ -23,7 +23,7 @@ const USER_AGENT = 'mikrotik-manager (+https://github.com/2GT-Media-Group-LLC/mi
 /** The stable form of a version as devices report it: "6.49.22 (long-term)" -> "6.49.22". */
 const plain = (v: string | null | undefined) => (v ?? '').trim().replace(/\s*\(.*\)\s*$/, '');
 
-/** Is reading release notes allowed? Dark Site Mode turns it off with the changelog switch. */
+/** Is reading release notes allowed? Local-Only Mode turns it off with the changelog switch. */
 async function notesAllowed(): Promise<boolean> {
   const row = await query<{ value: unknown }>(
     `SELECT value FROM app_settings WHERE key = 'firmware_changelog_enabled'`

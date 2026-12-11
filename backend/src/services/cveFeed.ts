@@ -14,7 +14,7 @@ import { refreshReleaseNotes, refreshCveDetails, storedReleaseNotes, storedCveDe
  * The list comes from NIST's NVD (every CVE filed against RouterOS, with the
  * versions affected) and CISA's Known Exploited Vulnerabilities catalogue
  * (which of them attackers are using). It is fetched at most daily, by the
- * manager, and can be turned off in Dark Site Mode.
+ * manager, and can be turned off in Local-Only Mode.
  */
 
 const NVD_URL = 'https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=cpe:2.3:o:mikrotik:routeros&resultsPerPage=2000';
@@ -50,7 +50,7 @@ async function feedEnabled(): Promise<boolean> {
 
 /** Fetch both lists and replace the stored copy. Throws on failure, and records it. */
 export async function refreshCveFeed(): Promise<{ count: number; exploited: number }> {
-  if (!(await feedEnabled())) throw new Error('The vulnerability list is turned off in Dark Site Mode');
+  if (!(await feedEnabled())) throw new Error('The vulnerability list is turned off in Local-Only Mode');
   // MikroTik's release notes first (discussion #85): they name a fixed CVE long
   // before NVD lists its versions, and an NVD outage shouldn't hold them up.
   await refreshReleaseNotes().catch((e) => console.warn(`[cveFeed] release notes: ${(e as Error).message}`));

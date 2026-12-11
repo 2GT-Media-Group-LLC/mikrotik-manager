@@ -22,7 +22,7 @@ export function TelemetryPreview({ view }: { view: TelemetryView }) {
 }
 
 /**
- * Anonymous usage statistics (Settings → System Defaults, fleet admins): off unless
+ * Anonymous usage statistics (Settings → General, fleet admins): off unless
  * turned on, with exactly what's sent one click away.
  */
 export default function UsageStatsCard() {

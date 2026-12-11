@@ -28,7 +28,7 @@ export function displayRenewDue(token: string | null, now = Date.now()): boolean
 /**
  * Keep a display signed in (#581). Its session lasts 30 days; once a day,
  * while the screen is on, it swaps it for a fresh one, so it never runs out.
- * Ending the account's sessions in Settings → Users & Roles still signs it out.
+ * Ending the account's sessions in Settings → Users still signs it out.
  */
 export function useDisplayRenew(): void {
   const display = useAuthStore((s) => !!s.user?.display);

@@ -126,7 +126,7 @@ router.get('/version', (_req, res) => {
 
 router.get('/version-check', async (_req, res) => {
   try {
-    // Dark Site Mode. Answered without contacting GitHub, and flagged so the
+    // Local-Only Mode. Answered without contacting GitHub, and flagged so the
     // dashboard can say "check disabled" rather than "you are up to date",
     // which would be a claim it has no basis for.
     const flag = await query<{ value: unknown }>(

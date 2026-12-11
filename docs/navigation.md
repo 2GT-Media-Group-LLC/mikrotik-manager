@@ -51,12 +51,12 @@ available section and **Back to app** returns to the main workspace. On mobile, 
 the **Settings section** picker.
 
 - **My Account:** your time format and sign-in options. Fleet admins and operators can also set appearance for this browser.
-- **Access & security:** users, single sign-on, login limits, the manager’s web certificate, SSH keys, and the audit log.
-- **Fleet:** polling, alerting, automation, log sources, tags, maintenance, change safety, and device backup policy.
-- **Platform:** system defaults, data retention, server backup and restore, Dark Site Mode, and AI connections.
+- **Access & Security:** users, single sign-on, login limits, the manager’s web certificate, SSH keys, and the audit log.
+- **Fleet:** polling, log sources, alerting, automation, tags, maintenance, change control, and device backup policy.
+- **Platform:** general settings, data retention, server backup, Local-Only Mode, and AI connections.
 
 [Your role](configuration.md#who-sees-settings) determines which sections and controls are available.
-Device exports are listed under **Operations → Backups**. Use **Settings → Server Backup & Restore**
+Device exports are listed under **Operations → Backups**. Use **Settings → Server Backup**
 to back up or restore MikroTik Manager itself.
 
 ## Desktop and mobile

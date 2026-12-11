@@ -17,7 +17,7 @@ export default function DnsNamesList({ range, mac, limit = 30, className }: { ra
   if (!data.configured) {
     return (
       <div className="p-6 text-center text-sm text-gray-400 dark:text-slate-500">
-        Add your AdGuard Home or Pi-hole servers under <Link to="/settings?tab=dns" className="underline">Settings → DNS Query Log</Link> to see the names clients look up.
+        Add your AdGuard Home or Pi-hole servers under <Link to="/settings?tab=dns" className="underline">Settings → DNS Logs</Link> to see the names clients look up.
       </div>
     );
   }

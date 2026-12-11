@@ -154,7 +154,7 @@ export default function ApplicationsCard({ range, className }: { range: string; 
         )}
       <div className="px-5 py-2 border-t border-gray-100 dark:border-slate-800 text-[11px] text-gray-400 dark:text-slate-500">
         Named from the DNS names clients looked up and who owns each address; RouterOS can&apos;t see inside connections.
-        {data && !data.dns_configured && <> More is named with an AdGuard Home or Pi-hole source (<Link to="/settings?tab=dns" className="text-blue-500 hover:underline">Settings → DNS Query Log</Link>).</>}
+        {data && !data.dns_configured && <> More is named with an AdGuard Home or Pi-hole source (<Link to="/settings?tab=dns" className="text-blue-500 hover:underline">Settings → DNS Logs</Link>).</>}
       </div>
     </div>
   );

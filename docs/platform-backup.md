@@ -1,6 +1,6 @@
 # Backing up MikroTik Manager
 
-**Settings → Server Backup & Restore** (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
+**Settings → Server Backup** (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
 restore it after a mistake or move it to a new server. This is separate from
 [device backups](backups.md), which back up your routers and switches.
 
@@ -51,7 +51,7 @@ button.
 Turn on **Back up automatically** and choose:
 
 - **How often**: daily, weekly (on a chosen day) or monthly (on a day from 1 to 28).
-- **Time**: in the app's time zone (Settings → System Defaults).
+- **Time**: in the app's time zone (Settings → General).
 - **What**: configuration, or configuration + database.
 - **Keep**: how many backups stay on this server. Older ones are deleted after each
   backup. This counts manual and scheduled backups together.
@@ -129,7 +129,7 @@ backup from an older version restores fine.
 1. On the old server, make a **Configuration + database** backup and download it.
 2. Install MikroTik Manager on the new server, sign in with the first-run admin account,
    and change its password when asked. The restore replaces that account anyway.
-3. Go to **Settings → Server Backup & Restore**, click **Restore from a file…**, and restore with
+3. Go to **Settings → Server Backup**, click **Restore from a file…**, and restore with
    **Everything**.
 4. Sign in with your usual account. Users, devices and settings are as they were.
 5. Copy the `backups_data` volume across too if you want the device config backups, and

@@ -18,7 +18,7 @@ export default function ChangelogModal({ version, onClose }: { version: string; 
   });
 
   const fallbackUrl = `https://download.mikrotik.com/routeros/${encodeURIComponent(version)}/CHANGELOG`;
-  // Dark Site Mode answers 409 with disabled: true. That is a decision, not a
+  // Local-Only Mode answers 409 with disabled: true. That is a decision, not a
   // failure, so it gets its own wording instead of "couldn't load".
   const disabled = (error as { response?: { data?: { disabled?: boolean } } } | null)
     ?.response?.data?.disabled === true;
@@ -56,10 +56,10 @@ export default function ChangelogModal({ version, onClose }: { version: string; 
             <div className="flex flex-col items-center gap-2 py-8 text-center">
               <AlertCircle className="w-6 h-6 text-gray-400" />
               <p className="text-sm text-gray-600 dark:text-slate-300">
-                Changelogs are turned off in Dark Site Mode.
+                Changelogs are turned off in Local-Only Mode.
               </p>
               <p className="text-xs text-gray-400 dark:text-slate-500">
-                Settings → Dark Site Mode → RouterOS changelogs
+                Settings → Local-Only Mode → RouterOS changelogs
               </p>
             </div>
           ) : error || !data ? (

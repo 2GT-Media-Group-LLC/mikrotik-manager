@@ -7,7 +7,7 @@ import type { Site } from '../../store/siteStore';
 /**
  * Groups of sites (#306): one per customer. Choosing one in the site switcher
  * narrows every page to its sites, and access can be given per group under
- * Users & Roles. A site is put in a group here or when editing the site.
+ * Users. A site is put in a group here or when editing the site.
  * Managed by fleet-wide accounts.
  */
 export default function GroupsCard({ sites, canManage, onOpen }: {
@@ -76,7 +76,7 @@ export default function GroupsCard({ sites, canManage, onOpen }: {
       {groups.length === 0 && editing == null && (
         <p className="px-4 py-3 text-sm" style={{ color: 'var(--ink-3)' }}>
           A group is a set of sites belonging to one customer. Choose it in the site switcher to see just that customer, and give
-          people access to it under Users &amp; Roles.
+          people access to it under Users.
         </p>
       )}
       {error && <p className="px-4 pt-3 text-sm text-red-600 dark:text-red-400">{error}</p>}

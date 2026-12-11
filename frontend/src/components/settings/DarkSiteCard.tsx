@@ -5,7 +5,7 @@ import { systemApi, settingsApi } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 
 /**
- * Dark Site Mode: every feature that reaches the internet, in one place.
+ * Local-Only Mode: every feature that reaches the internet, in one place.
  *
  * These used to be found one at a time by a user on an isolated network: maps
  * first, then the dashboard map that ignored the maps switch, then the update

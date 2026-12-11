@@ -236,7 +236,7 @@ export async function scheduleTick(timeZone: string): Promise<void> {
   await query(`UPDATE platform_backup_settings SET last_run_at = NOW() WHERE id = 1`);
   let passphrase: string;
   try { passphrase = decrypt(s.passphrase_encrypted); } catch {
-    await alertService.dispatch('platform_backup_failed', 'The scheduled platform backup could not run: its saved passphrase could not be decrypted. Set it again in Settings → Backup & Restore.', { cooldownKey: 'platform_backup_failed:passphrase' });
+    await alertService.dispatch('platform_backup_failed', 'The scheduled platform backup could not run: its saved passphrase could not be decrypted. Set it again in Settings → Server Backup.', { cooldownKey: 'platform_backup_failed:passphrase' });
     return;
   }
   await runBackup({ contents: s.contents, passphrase, trigger: 'scheduled', destinationIds: s.destination_ids, keep: s.keep })

@@ -87,12 +87,12 @@ const accountSections: SettingsSection[] = [
 
 const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
   {
-    label: 'Access & security',
+    label: 'Access & Security',
     sections: [
-      { key: 'users', label: 'Users & Roles', icon: Users, description: 'Manage accounts, roles, and which sites each account can access.' },
-      { key: 'sso', label: 'Single Sign-On', icon: LogIn, description: 'Connect an OpenID Connect provider for this installation.' },
-      { key: 'loginlimits', label: 'Login Rate Limits', icon: Lock, description: 'Control password login attempts to this installation.', requiresSettings: true },
-      { key: 'certificate', label: 'Web Certificate', icon: Lock, description: 'Manage the HTTPS certificate served by MikroTik Manager.' },
+      { key: 'users', label: 'Users', icon: Users, description: 'Manage accounts, roles, and which sites each account can access.' },
+      { key: 'sso', label: 'SSO / OIDC', icon: LogIn, description: 'Connect an OpenID Connect provider for this installation.' },
+      { key: 'loginlimits', label: 'Login Limits', icon: Lock, description: 'Control password login attempts to this installation.', requiresSettings: true },
+      { key: 'certificate', label: 'Certificate', icon: Lock, description: 'Manage the HTTPS certificate served by MikroTik Manager.' },
       { key: 'sshkeys', label: 'SSH Keys', icon: Key, description: 'Manage SSH keys used to connect to managed devices.', adminOnly: true },
       { key: 'audit', label: 'Audit Log', icon: ClipboardList, description: 'Review recorded activity across this installation.' },
     ],
@@ -101,23 +101,23 @@ const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
     label: 'Fleet',
     sections: [
       { key: 'poller', label: 'Polling', icon: Activity, description: 'Inspect the poller and configure collection defaults for managed devices.', requiresSettings: true },
+      { key: 'firewalllogs', label: 'Firewall Logs', icon: Flame, description: 'Configure collection of firewall packet logs.' },
+      { key: 'dns', label: 'DNS Logs', icon: Waypoints, description: 'Connect DNS sources to show the names clients look up.' },
       { key: 'alerting', label: 'Alerting', icon: Bell, description: 'Choose what triggers an alert and where it goes.', requiresSettings: true },
       { key: 'automation', label: 'Automation', icon: Zap, description: 'Manage API tokens, scheduled reports, and outgoing webhooks.' },
-      { key: 'firewalllogs', label: 'Firewall Logs', icon: Flame, description: 'Configure collection of firewall packet logs.' },
-      { key: 'dns', label: 'DNS Query Log', icon: Waypoints, description: 'Connect DNS sources to show the names clients look up.' },
       { key: 'tags', label: 'Tags', icon: ShieldCheck, description: 'Manage the tags available for devices across the fleet.' },
       { key: 'maintenance', label: 'Maintenance', icon: Settings, description: 'Schedule maintenance windows for managed devices.', requiresSettings: true },
-      { key: 'changesafety', label: 'Change Safety', icon: ShieldAlert, description: 'Configure Change Guard, configuration snapshots, and config health.', requiresSettings: true },
+      { key: 'changesafety', label: 'Change Control', icon: ShieldAlert, description: 'Configure Change Guard, configuration snapshots, and config health.', requiresSettings: true },
       { key: 'devicebackups', label: 'Device Backups', icon: HardDrive, description: 'Schedule RouterOS configuration exports and choose whether to include secrets.', requiresSettings: true },
     ],
   },
   {
     label: 'Platform',
     sections: [
-      { key: 'defaults', label: 'System Defaults', icon: Settings, description: 'Manage installation-wide time settings, encryption, and usage reporting.', requiresSettings: true },
+      { key: 'defaults', label: 'General', icon: Settings, description: 'Manage installation-wide time settings, encryption, and usage reporting.', requiresSettings: true },
       { key: 'retention', label: 'Data Retention', icon: Database, description: 'Set how long this installation keeps collected data.', requiresSettings: true },
-      { key: 'platformbackup', label: 'Server Backup & Restore', icon: HardDrive, description: 'Back up or restore MikroTik Manager itself. Device configuration exports and metrics stay separate.' },
-      { key: 'darksite', label: 'Dark Site Mode', icon: Moon, description: 'Control which features can make external requests.' },
+      { key: 'platformbackup', label: 'Server Backup', icon: HardDrive, description: 'Back up or restore MikroTik Manager itself. Device configuration exports and metrics stay separate.' },
+      { key: 'darksite', label: 'Local-Only Mode', icon: Moon, description: 'Control which features can make external requests.' },
       { key: 'ai', label: 'AI Connections', icon: Bot, description: 'Manage the AI providers available to this installation.' },
     ],
   },
