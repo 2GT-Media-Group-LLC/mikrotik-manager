@@ -166,3 +166,76 @@ jobs:
       - name: Audit backend dependencies
         run: npx --yes audit-ci@^7 --high --skip-dev
         working-directory: backend
+
+  # Include chart validation in CI so publish.yml cannot publish after a chart
+  # failure.
+  helm-chart:
+    name: Helm chart — Lint, package and render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: 3.22.2
+
+      - name: Work out chart version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./frontend/package.json').version")
+          BACKEND_VERSION=$(node -p "require('./backend/package.json').version")
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+(\.[0-9]+)?)?$ ]]; then
+            echo "::error::frontend/package.json version '$VERSION' is not a release number"; exit 1
+          fi
+          if [ "$VERSION" != "$BACKEND_VERSION" ]; then
+            echo "::error::frontend version '$VERSION' does not match backend version '$BACKEND_VERSION'"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and package chart
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm lint --strict charts/mikrotik-manager
+          helm package charts/mikrotik-manager \
+            --version "$VERSION" \
+            --app-version "$VERSION" \
+            --destination "$RUNNER_TEMP"
+          PACKAGE="$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz"
+          helm show chart "$PACKAGE" > "$RUNNER_TEMP/chart-metadata.yaml"
+          grep -Fx "version: $VERSION" "$RUNNER_TEMP/chart-metadata.yaml"
+          grep -Fx "appVersion: $VERSION" "$RUNNER_TEMP/chart-metadata.yaml"
+          helm template mikrotik-manager "$PACKAGE" > "$RUNNER_TEMP/rendered.yaml"
+          grep -F "ghcr.io/2gt-media-group-llc/mikrotik-manager-backend:$VERSION" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "ghcr.io/2gt-media-group-llc/mikrotik-manager-nginx:$VERSION" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "name: mikrotik-manager-postgres" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "name: mikrotik-manager-redis" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "name: mikrotik-manager-influxdb" "$RUNNER_TEMP/rendered.yaml"
+
+      - name: Test component persistence and Secret overrides
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm template mikrotik-manager "$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz" \
+            --set backend.persistence.appData.existingClaim=custom-app-data \
+            --set postgres.auth.existingSecret=custom-postgres \
+            --set postgres.auth.passwordKey=pgpass \
+            --set redis.auth.existingSecret=custom-redis \
+            --set redis.auth.passwordKey=redispw \
+            --set influxdb.auth.existingSecret=custom-influxdb \
+            --set influxdb.auth.tokenKey=api-token \
+            --set influxdb.auth.adminPasswordKey=init-password \
+            > "$RUNNER_TEMP/custom-secrets.yaml"
+          for reference in \
+            'claimName: custom-app-data' \
+            'name: custom-postgres' 'key: pgpass' \
+            'name: custom-redis' 'key: redispw' \
+            'name: custom-influxdb' 'key: api-token' 'key: init-password'; do
+            grep -F "$reference" "$RUNNER_TEMP/custom-secrets.yaml"
+          done
