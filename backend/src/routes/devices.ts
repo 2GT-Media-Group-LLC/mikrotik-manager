@@ -39,6 +39,7 @@ import { withSafeApply, probeCapability, probeUndoCapability, GuardRequiredError
 import { captureSnapshot, resolveManagementPath, managerIpFromConntrack, type DeviceSnapshot } from '../services/changeGuard/pathModel';
 import { readApiConnections } from '../services/changeGuard/targetedReads';
 import { planPreset, topAnchor, bfDefaults, QUICK_PRESETS, type QuickOptions, type QuickPreset, type IfaceRef } from '../utils/firewallPresets';
+import { parseBulkRequest, planBulk } from '../utils/firewallBulk';
 import { managerAddressFromActive } from '../utils/logNoise';
 import { messagesFrom, SMS_ID } from '../utils/lteSms';
 import { readRules, analyseRules, routesByTable, parseRuleInput } from '../utils/routingRules';
@@ -1800,6 +1801,50 @@ router.post('/:id/firewall/move', requireWrite, async (req, res) => {
     : { kind: 'firewall.move', summary: 'Move firewall rule', change: { kind: 'firewall.move', ruleId, destination: dest } as PlannedChange };
   await withGuardedChange(req.params.id, req, res, meta,
     async (c) => { await c.moveFirewallRule(ruleId, dest, family); return { message: 'Rule moved' }; });
+});
+
+// POST /api/devices/:id/firewall/bulk[?family=ipv6]  { ids, action, position?, destination?, comment? }
+// Several filter rules at once (#591): enable, disable, delete, move or
+// comment them, as one change under Change Guard.
+router.post('/:id/firewall/bulk', requireWrite, async (req, res) => {
+  const family = familyOf(req, res);
+  if (!family) return;
+  if (await zoneManaged(req, res, family)) return;
+  const parsed = parseBulkRequest(req.body);
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  // Planned against the rules as they are now, read once over a short connection.
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [req.params.id]);
+  if (!deviceRow) return res.status(404).json({ error: 'Device not found' });
+  const reader = new DeviceCollector(deviceRow);
+  let rules: Record<string, string>[];
+  try {
+    await reader.connect();
+    rules = await reader.getFirewallRules(family);
+  } catch (err) {
+    return res.status(502).json({ error: `Couldn't read the firewall rules: ${(err as Error).message}` });
+  } finally {
+    reader.disconnect();
+  }
+  const plan = planBulk(rules, parsed, family);
+  if ('error' in plan) return res.status(409).json({ error: plan.error });
+  if (plan.steps.length === 0) return res.json({ message: 'Nothing to change: the rules are already that way.', changed: 0 });
+  const meta = family === 'ipv6'
+    ? await ipv6WriteMeta(req.params.id, `firewall.bulk-${parsed.action}`, plan.summary)
+    : { kind: `firewall.bulk-${parsed.action}`, summary: plan.summary, change: { kind: 'batch', changes: plan.changes } as PlannedChange };
+  await withGuardedChange(req.params.id, req, res, meta, async (c) => {
+    let wrote = false;
+    try {
+      for (const s of plan.steps) {
+        if (s.op === 'set') await c.updateFirewallRule(s.id, s.fields, family);
+        else if (s.op === 'remove') await c.deleteFirewallRule(s.id, family);
+        else await c.moveFirewallRule(s.id, s.destination, family);
+        wrote = true;
+      }
+    } catch (err) {
+      throw stepFailure(err, wrote);
+    }
+    return { message: plan.done, changed: plan.steps.length };
+  });
 });
 
 // ─── Quick rules (#330) ───────────────────────────────────────────────────────

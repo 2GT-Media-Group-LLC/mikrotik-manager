@@ -1108,6 +1108,12 @@ export const devicesApi = {
   // Firewall: reorder + counters (order is decisive in RouterOS)
   moveFirewallRule: (id: number, ruleId: string, destination?: string, confirmLockout = false, family?: FirewallFamily) =>
     api.post(`/devices/${id}/firewall/move`, { id: ruleId, destination, ...(confirmLockout ? { confirm_lockout: true } : {}) }, famParams(family)),
+  /** Several filter rules at once (#591): enable, disable, delete, move or comment them. */
+  bulkFirewallRules: (id: number, body: {
+    ids: string[]; action: 'enable' | 'disable' | 'delete' | 'move' | 'comment';
+    position?: 'top' | 'bottom' | 'before'; destination?: string; comment?: string; confirm_lockout?: boolean;
+  }, family?: FirewallFamily) =>
+    api.post<{ message: string; changed: number }>(`/devices/${id}/firewall/bulk`, body, { ...GUARDED, ...famParams(family) }),
   /** Count "outages this week" from now on (#85); history is kept. */
   resetOutages: (id: number) => api.post<{ message: string; outages_reset_at: string }>(`/devices/${id}/outages/reset`),
   /** Tag every rule that logs without a tag, filter and NAT (#369). */

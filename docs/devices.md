@@ -436,7 +436,7 @@ history, uptime figures and reports keep every outage. **Snooze** instead hides 
 | **VLANs** | The bridge VLAN table, copying VLANs between switches, and VLAN interfaces (`/interface vlan`) with their parent and addresses, which you can add, edit and remove |
 | **802.1X** | Port authentication on switches and routers, with RADIUS from User Manager or your own server. See [802.1X](#8021x) |
 | **Routing** | IPv4 and IPv6 routes, routing rules, OSPF, IS-IS, BGP, routing tables and filters |
-| **Firewall** | Filter and NAT rules and address lists, for IPv4 and IPv6 (the **IPv4** / **IPv6** switch at the top), with reordering and counters, and [Quick rules](#quick-firewall-rules). IPv6 NAT needs RouterOS 7 |
+| **Firewall** | Filter and NAT rules and address lists, for IPv4 and IPv6 (the **IPv4** / **IPv6** switch at the top), with reordering and counters, [several filter rules at once](#several-firewall-rules-at-once) and [Quick rules](#quick-firewall-rules). IPv6 NAT needs RouterOS 7 |
 | **Security** | Baseline hardening checks and the posture score |
 | **Bandwidth** | Queues (traffic shaping) and FastTrack. See [Bandwidth queues and FastTrack](#bandwidth-queues-and-fasttrack) |
 | **Connections** | The live connection tracking table: the total, and the first 200, 500 or 2,000 connections, filtered by protocol on the router. A busy router isn't asked for its whole table, and refreshing is on request unless you turn on auto-refresh (#300). Every column sorts, ports included (before 0.71.0, RouterOS 7.24's ports were missing) |
@@ -557,6 +557,25 @@ the Connections section draws it:
 ```
 /ip firewall mangle add chain=prerouting connection-state=new action=passthrough comment=mtm:new-conn
 ```
+
+## Several firewall rules at once
+
+On the **Firewall** tab, tick the filter rules to change, then pick what to do from the bar above
+the table ([#591](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/591)):
+
+- **Enable** or **Disable** them.
+- **Move…** them to the top, to the bottom, or before another rule. They keep their order, and
+  stay below RouterOS's own dynamic rules at the top.
+- **Comment…** sets the same comment on all of them; leave it empty to clear their comments.
+- **Delete** them, after a confirmation.
+
+The box in the table's header ticks every rule shown. Only the rules on screen change: with a
+chain or **Logged** filter on, ticked rules it hides are left alone. Dynamic rules can't be
+ticked, as RouterOS makes them itself.
+
+Each action is one change under [Change Guard](change-guard.md), checked as a whole for a
+lockout, and **Review changes** beside **Move** and **Set comment** shows the RouterOS commands
+first. With [zones](#zones) on, the rules change from the Zones card instead.
 
 ## Quick firewall rules
 

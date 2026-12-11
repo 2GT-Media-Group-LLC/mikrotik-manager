@@ -4,6 +4,7 @@ import { tagOf, logsUntagged, ruleLinesUrl } from '../../utils/ruleTags';
 import QuickRulesModal from './QuickRulesModal';
 import ZonesCard from './ZonesCard';
 import ReviewChangesButton from '../common/ReviewChangesButton';
+import FirewallBulkBar, { type BulkBody } from './FirewallBulkBar';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Trash2, Pencil, Power, AlertCircle, RefreshCw, Check, X, ArrowRightLeft, Shield, Zap,
@@ -518,8 +519,17 @@ function Counters({ r }: { r: Row }) {
 }
 
 // ─── Reusable rule table with reorder ────────────────────────────────────────────
+/** Ticking rules to change several at once (#591). */
+interface RuleSelection {
+  ticked: Set<string>;
+  onTick: (id: string) => void;
+  /** Tick or untick these rules all together. */
+  onTickAll: (ids: string[], on: boolean) => void;
+}
+const isDynamic = (r: Row) => r.dynamic === 'true';
+
 function RuleTable({
-  rows, fullOrder, canWrite, canReorder, summaryFn, onEdit, onToggle, onDelete, onMove, deviceId, highlight,
+  rows, fullOrder, canWrite, canReorder, summaryFn, onEdit, onToggle, onDelete, onMove, deviceId, highlight, selection,
 }: {
   rows: Row[]; fullOrder: Row[]; canWrite: boolean; canReorder: boolean;
   /** For links to a rule's log lines (#369). */
@@ -529,14 +539,25 @@ function RuleTable({
   summaryFn: (r: Row) => string;
   onEdit: (r: Row) => void; onToggle: (r: Row) => void; onDelete: (r: Row) => void;
   onMove: (r: Row, dir: 'up' | 'down') => void;
+  selection?: RuleSelection;
 }) {
   const picked = useRef<HTMLTableRowElement | null>(null);
+  const tickable = selection ? rows.filter((r) => !isDynamic(r)).map((r) => r['.id']) : [];
+  const tickedHere = selection ? tickable.filter((id) => selection.ticked.has(id)).length : 0;
   useEffect(() => { picked.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [highlight, rows.length]);
   return (
     <div className="card overflow-hidden overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
+            {selection && (
+              <th className="table-header pl-3 pr-0 py-2.5 w-6">
+                <input type="checkbox" aria-label="Tick every rule shown" disabled={tickable.length === 0}
+                  checked={tickable.length > 0 && tickedHere === tickable.length}
+                  ref={(el) => { if (el) el.indeterminate = tickedHere > 0 && tickedHere < tickable.length; }}
+                  onChange={() => selection.onTickAll(tickable, tickedHere < tickable.length)} />
+              </th>
+            )}
             <th className="table-header px-3 py-2.5 text-left w-8">#</th>
             <th className="table-header px-3 py-2.5 text-left">Action</th>
             <th className="table-header px-3 py-2.5 text-left">Rule</th>
@@ -553,7 +574,16 @@ function RuleTable({
             const isPicked = !!tag && tag === highlight;
             return (
               <tr key={r['.id'] ?? i} ref={isPicked ? picked : undefined}
-                className={clsx('hover:bg-gray-50 dark:hover:bg-slate-700/30', disabled && 'opacity-40', isPicked && 'ring-2 ring-inset ring-blue-500 bg-blue-50/60 dark:bg-blue-900/20')}>
+                className={clsx('hover:bg-gray-50 dark:hover:bg-slate-700/30', disabled && 'opacity-40', isPicked && 'ring-2 ring-inset ring-blue-500 bg-blue-50/60 dark:bg-blue-900/20',
+                  selection?.ticked.has(r['.id']) && 'bg-blue-50 dark:bg-blue-900/20')}>
+                {selection && (
+                  <td className="pl-3 pr-0 py-2">
+                    <input type="checkbox" checked={selection.ticked.has(r['.id'])} disabled={isDynamic(r)}
+                      aria-label={`Tick rule ${fullIdx >= 0 ? fullIdx + 1 : i + 1}`}
+                      title={isDynamic(r) ? "A dynamic rule, made by RouterOS: it can't be changed" : undefined}
+                      onChange={() => selection.onTick(r['.id'])} />
+                  </td>
+                )}
                 <td className="px-3 py-2 text-gray-400 text-xs">{fullIdx >= 0 ? fullIdx + 1 : i + 1}</td>
                 <td className={clsx('px-3 py-2 text-xs font-bold uppercase', ACTION_COLOR[r.action] ?? 'text-gray-500')}>
                   {r.action}{r['jump-target'] ? ` → ${r['jump-target']}` : ''}
@@ -957,6 +987,13 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
     onSuccess: done,
   });
   const resetMut = useMutation({ mutationFn: () => devicesApi.resetFirewallCounters(deviceId, family), onSuccess: invalidate });
+  // Ticked rules (#591), kept to the ones still on the device.
+  const [tickedIds, setTicked] = useState<Set<string>>(() => new Set());
+  const [bulkNote, setBulkNote] = useState('');
+  const bulkMut = useMutation({
+    mutationFn: (b: BulkBody & { confirm_lockout?: boolean }) => devicesApi.bulkFirewallRules(deviceId, b, family),
+    onSuccess: (res) => { done(res); setTicked(new Set()); setBulkNote(res.data?.message ?? ''); },
+  });
   const tagMut = useMutation({
     mutationFn: (confirm?: boolean) => devicesApi.tagLoggingRules(deviceId, family, confirm),
     onSuccess: (res) => { done(res); qc.invalidateQueries({ queryKey: fwKey('nat', deviceId, family) }); },
@@ -980,7 +1017,11 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
     delMut.mutate({ id }, { onError: guard.onError(() => delMut.mutate({ id, confirm: true }, { onError: fail }), fail) });
   const move = (id: string, destination?: string) =>
     moveMut.mutate({ id, destination }, { onError: guard.onError(() => moveMut.mutate({ id, destination, confirm: true }, { onError: fail }), fail) });
-  const anyPending = addMut.isPending || updMut.isPending || delMut.isPending || toggleMut.isPending || moveMut.isPending || tagMut.isPending;
+  const runBulk = (b: BulkBody) => {
+    setBulkNote('');
+    bulkMut.mutate(b, { onError: guard.onError(() => bulkMut.mutate({ ...b, confirm_lockout: true }, { onError: fail }), fail) });
+  };
+  const anyPending = addMut.isPending || updMut.isPending || delMut.isPending || toggleMut.isPending || moveMut.isPending || tagMut.isPending || bulkMut.isPending;
 
   const onMove = (r: Row, dir: 'up' | 'down') => { const d = moveDestination(rules, r, dir); if (d.ok) move(r['.id'], d.destination); };
 
@@ -989,6 +1030,13 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
   const byChain = chainFilter === 'all' ? rules : rules.filter(r => r.chain === chainFilter);
   const filtered = loggedOnly ? byChain.filter(logs) : byChain;
   const loggedCount = rules.filter(logs).length;
+  // Only the rules on screen: a chain or Logged filter never hides one that would change.
+  const ticked = filtered.filter((r) => tickedIds.has(r['.id'])).map((r) => r['.id']);
+  const selection: RuleSelection | undefined = canEdit ? {
+    ticked: new Set(ticked),
+    onTick: (id) => setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; }),
+    onTickAll: (ids, on) => setTicked((t) => { const n = new Set(t); for (const id of ids) { if (on) n.add(id); else n.delete(id); } return n; }),
+  } : undefined;
 
   if (isLoading) return <div className="text-center py-8 text-gray-400">Loading…</div>;
   if (unavailable) return <div className="card p-8 text-center text-sm text-gray-500 dark:text-slate-400">{unavailable}</div>;
@@ -1056,6 +1104,13 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
       )}
       {err && <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-600 dark:text-red-400">{err}</div>}
       <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={anyPending} />
+      {bulkNote && ticked.length === 0 && (
+        <p className="text-xs text-green-700 dark:text-green-400 flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /> {bulkNote}</p>
+      )}
+      {selection && ticked.length > 0 && (
+        <FirewallBulkBar ids={ticked} rules={rules} busy={anyPending} deviceName={deviceName} onRun={runBulk}
+          onReview={(b) => devicesApi.bulkFirewallRules(deviceId, b, family)} onClear={() => setTicked(new Set())} />
+      )}
       {zoned && (
         <p className="text-xs text-gray-500 dark:text-slate-400 flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5" /> {v6
@@ -1079,6 +1134,7 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
 
       {filtered.length === 0 ? <div className="card p-8 text-center text-gray-400">No {loggedOnly ? 'logging ' : ''}{v6 ? 'IPv6 ' : ''}firewall rules{chainFilter !== 'all' ? ` in "${chainFilter}"` : ''}.</div>
         : <RuleTable rows={filtered} fullOrder={rules} canWrite={canEdit} canReorder={chainFilter === 'all' && !loggedOnly} summaryFn={ruleSummary} deviceId={deviceId} highlight={highlight}
+            selection={selection}
             onEdit={r => { setForm(ruleToForm(r)); setErr(''); setEditing(r); }}
             onToggle={r => toggle(r['.id'], !(r.disabled === 'true'))}
             onDelete={r => { if (confirm('Delete this firewall rule?')) remove(r['.id']); }} onMove={onMove} />}
