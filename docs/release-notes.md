@@ -7,6 +7,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.19
+
+- **Firmware checks wait for the router's answer**
+  ([#586](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586)). The result of a
+  check for updates was read 3 seconds after asking. A router that hadn't heard back from
+  MikroTik yet had no version to give, and showed as **Not known** though an update was out. The
+  result is now read once the router has it, for up to 20 seconds.
+
 ## 1.1.18
 
 - **Channel Usage counts every SSID's clients**
