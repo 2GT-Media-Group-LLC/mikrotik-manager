@@ -61,6 +61,7 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
     registered_clients: number | null;
     controller_device_id: number | null; controller_name: string | null;
     capsman_channel: string | null; capsman_peers: number | null;
+    virtual_clients: number;
     site_id: number | null; site_name: string | null;
   }>(`
     SELECT wi.device_id, d.name AS device_name, wi.name, wi.ssid,
@@ -69,6 +70,7 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
            COALESCE(cd.name, CASE WHEN mr.id IS NOT NULL THEN d.name END) AS controller_name,
            COALESCE(cr.current_channel, mr.current_channel) AS capsman_channel,
            COALESCE(cr.registered_peers, mr.registered_peers) AS capsman_peers,
+           COALESCE(va.clients, 0)::int AS virtual_clients,
            d.site_id, s.name AS site_name
     FROM wireless_interfaces wi
     JOIN devices d ON d.id = wi.device_id
@@ -85,6 +87,15 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
          AND (r.interface_name = wi.name OR (wi.radio_mac IS NOT NULL AND r.radio_mac = wi.radio_mac))
        LIMIT 1
     ) mr ON cr.id IS NULL
+    -- Clients on the radio's other SSIDs (virtual interfaces, whose master is
+    -- this radio): they share its channel, so they count as its clients
+    -- (Discussion #85). The virtual rows themselves are left out below.
+    LEFT JOIN LATERAL (
+      SELECT SUM(v.registered_clients) AS clients
+        FROM wireless_interfaces v
+       WHERE v.device_id = wi.device_id AND v.disabled = FALSE
+         AND v.config_json->>'master-interface' = wi.name
+    ) va ON TRUE
     WHERE ${wirelessDeviceSql('d')}
       AND wi.disabled = FALSE
       AND (wi.config_json->>'master-interface') IS NULL
@@ -102,7 +113,7 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
   `, deviceId ? [deviceId] : []);
 
   // Resolve each radio's operating channel, preferring what the controller reports.
-  const resolved = rows.map(({ site_id, site_name, capsman_channel, capsman_peers, ...r }) => {
+  const resolved = rows.map(({ site_id, site_name, capsman_channel, capsman_peers, virtual_clients, ...r }) => {
     const fromController = parseChannelSpec(capsman_channel);
     const frequency = fromController?.frequency ?? r.frequency ?? 0;
     const channel_width = fromController ? `${fromController.widthMhz}mhz` : r.channel_width;
@@ -110,7 +121,9 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
       ...r,
       frequency,
       channel_width,
-      registered_clients: capsman_peers ?? r.registered_clients ?? 0,
+      // The controller's count is the whole radio's; a standalone radio's
+      // own row counts only its first SSID, so its other SSIDs are added.
+      registered_clients: capsman_peers ?? (r.registered_clients ?? 0) + virtual_clients,
       location_key: r.controller_device_id != null ? `c:${r.controller_device_id}` : `s:${site_id ?? 'none'}`,
       site_name,
     };
