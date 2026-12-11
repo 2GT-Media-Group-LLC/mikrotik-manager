@@ -33,9 +33,9 @@ function CopyButton({ text }: { text: string }) {
 function Endpoint({ label, url }: { label: string; url: string }) {
   return (
     <div>
-      <div className="text-xs text-gray-500 dark:text-slate-400 mb-1">{label}</div>
+      <div className="text-xs text-ink-3 mb-1">{label}</div>
       <div className="flex items-center gap-2">
-        <code className="flex-1 min-w-0 px-2 py-1.5 rounded bg-gray-50 dark:bg-slate-800 font-mono text-xs break-all text-gray-700 dark:text-slate-300">{url}</code>
+        <code className="flex-1 min-w-0 px-2 py-1.5 rounded bg-gray-50 dark:bg-slate-800 font-mono text-xs break-all text-ink-2">{url}</code>
         <CopyButton text={url} />
       </div>
     </div>
@@ -50,8 +50,8 @@ function Service({ title, blurb, on, onChange, children }: {
       <div className="flex items-start gap-3 px-4 py-3">
         <div className="pt-0.5"><Toggle checked={on} onChange={onChange} label={title} /></div>
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-gray-900 dark:text-white">{title}</div>
-          <p className="text-xs text-gray-500 dark:text-slate-400">{blurb}</p>
+          <div className="text-sm font-semibold text-ink">{title}</div>
+          <p className="text-xs text-ink-3">{blurb}</p>
         </div>
       </div>
       {on && <div className="px-4 pb-4 pt-1 space-y-3 border-t border-gray-100 dark:border-slate-700/60">{children}</div>}
@@ -70,8 +70,8 @@ export default function AiConnectionsSettings({ isAdmin, canRead }: { isAdmin: b
     queryFn: () => aiConnectionsApi.getConfig().then((r) => r.data),
     enabled: canRead,
   });
-  if (!canRead) return <div className="card p-6 text-sm text-gray-400 dark:text-slate-500">AI connections can only be set up by administrators.</div>;
-  if (!data) return <div className="card p-6 text-sm text-gray-400 dark:text-slate-500">Loading…</div>;
+  if (!canRead) return <div className="settings-section text-sm text-ink-3">AI connections can only be set up by administrators.</div>;
+  if (!data) return <div className="settings-section text-sm text-ink-3">Loading…</div>;
   return (
     <fieldset disabled={!isAdmin} className="min-w-0">
       <AiForm initial={data} />
@@ -113,20 +113,24 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
   });
 
   return (
-    <div className="space-y-4 max-w-3xl">
-      <div className="card overflow-hidden">
-        <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
-          <Bot className="w-4 h-4 text-blue-500" />
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">AI Connections</h3>
-          <span className="text-xs text-gray-400 dark:text-slate-500 hidden sm:inline">let AI tools review the fleet, read-only</span>
-          <div className="ml-auto flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+    <div className="settings-group">
+      <div className="settings-section-flush">
+        <div className="settings-section border-b border-line flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-2">
+            <Bot aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-blue-500" />
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Provider settings</h3>
+              <p className="mt-1 text-xs text-ink-3">Let AI tools review the fleet, read-only.</p>
+            </div>
+          </div>
+          <div className="ml-6 flex items-center gap-2 text-sm text-ink-2 sm:ml-0">
             {form.enabled ? 'On' : 'Off'}
             <Toggle checked={form.enabled} onChange={(v) => set('enabled', v)} label="AI connections" />
           </div>
         </div>
 
-        <div className="p-5 space-y-4">
-          <p className="text-sm text-gray-600 dark:text-slate-300">
+        <div className="settings-section space-y-4">
+          <p className="text-sm text-ink-2">
             AI tools can read what MikroTik Manager has already stored: sites, devices, security findings, config health,
             CVE matches, interfaces and event metadata. They can&apos;t change anything, run commands or connect to devices,
             and passwords, keys and raw configuration are never included. Each call is recorded in the audit log.{' '}
@@ -139,7 +143,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                 <label className="label">Public address</label>
                 <input className="input w-full" value={form.public_url} placeholder={window.location.origin}
                   onChange={(e) => set('public_url', e.target.value)} />
-                <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
+                <p className="mt-1 text-xs text-ink-3">
                   The address AI tools reach MikroTik Manager at. Blank uses this browser&apos;s address. OAuth needs it set.
                 </p>
               </div>
@@ -152,12 +156,12 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                     {([['token', 'AI connection token'], ['oauth', 'OAuth']] as [McpAuth, string][]).map(([value, label]) => (
                       <button key={value} type="button" role="radio" aria-checked={form.mcp_auth === value} onClick={() => set('mcp_auth', value)}
                         className={clsx('px-3 py-1 text-sm transition-colors', form.mcp_auth === value
-                          ? 'bg-sky-600 text-white' : 'text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700/60')}>
+                          ? 'bg-sky-600 text-white' : 'text-ink-2 hover:bg-gray-50 dark:hover:bg-slate-700/60')}>
                         {label}
                       </button>
                     ))}
                   </div>
-                  <p className="text-xs text-gray-500 dark:text-slate-400 leading-snug">
+                  <p className="text-xs text-ink-3 leading-snug">
                     {oauth
                       ? 'People sign in through your identity provider and see only their own sites. Needed for ChatGPT and other hosted services.'
                       : 'The tool sends a token made below as "Authorization: Bearer mtm_…". Simplest for tools on your own network.'}
@@ -180,7 +184,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                       <input className="input w-full" type="password" autoComplete="new-password" value={secret}
                         placeholder={form.has_oauth_secret ? '•••••••• (blank keeps it)' : ''} onChange={(e) => { setSecret(e.target.value); setJustSaved(false); }} />
                     </div>
-                    <p className="sm:col-span-2 text-xs text-gray-500 dark:text-slate-400 leading-snug">
+                    <p className="sm:col-span-2 text-xs text-ink-3 leading-snug">
                       A confidential client MikroTik Manager uses to check each token (token introspection). Tokens need the
                       scope <span className="font-mono">mcp:read</span> and the MCP server URL below as their audience. People
                       must already have a MikroTik Manager account they&apos;ve signed in to with SSO.
@@ -206,7 +210,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
 
               <Service title="OpenAPI" on={form.openapi_enabled} onChange={(v) => set('openapi_enabled', v)}
                 blurb="An OpenAPI tool server, for Open WebUI's tool servers and other tools that read an OpenAPI spec.">
-                <p className="text-xs text-gray-500 dark:text-slate-400 leading-snug">
+                <p className="text-xs text-ink-3 leading-snug">
                   Signs in with an AI connection token. In Open WebUI, add the server URL as an OpenAPI tool server, keep
                   the spec path <span className="font-mono">openapi.json</span>, and put the token in as a Bearer key.
                 </p>
@@ -256,13 +260,13 @@ function TokensCard() {
     : !allSites && chosen.length === 0 ? 'Choose at least one site.' : null;
 
   return (
-    <div className="card overflow-hidden">
-      <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
+    <div className="settings-section-flush">
+      <div className="settings-section border-b border-line flex items-center gap-2">
         <KeyRound className="w-4 h-4 text-blue-500" />
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">AI Connection Tokens</h3>
+        <h3 className="text-sm font-semibold text-ink">AI Connection Tokens</h3>
       </div>
-      <div className="p-5 space-y-4">
-        <p className="text-xs text-gray-500 dark:text-slate-400">
+      <div className="settings-section space-y-4">
+        <p className="text-xs text-ink-3">
           One per tool, so each can be revoked on its own. These reach only the AI connection endpoints; the rest of the
           API refuses them, and API tokens from Automation don&apos;t work here.
         </p>
@@ -289,12 +293,12 @@ function TokensCard() {
           </div>
           <div>
             <div className="label">Sites it can see</div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700 dark:text-slate-300">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
               <label className="flex items-center gap-1.5"><input type="radio" checked={allSites} onChange={() => setAllSites(true)} />All sites</label>
               <label className="flex items-center gap-1.5"><input type="radio" checked={!allSites} onChange={() => setAllSites(false)} />Only these:</label>
             </div>
             {!allSites && (
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700 dark:text-slate-300">
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
                 {sites.map((s) => (
                   <label key={s.id} className="flex items-center gap-1.5">
                     <input type="checkbox" checked={chosen.includes(s.id)}
@@ -312,10 +316,10 @@ function TokensCard() {
           <div className="divide-y divide-gray-100 dark:divide-slate-700/50 -mx-1">
             {tokens.map((t) => (
               <div key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 px-1">
-                <code className="font-mono text-xs text-gray-500 dark:text-slate-400">{t.prefix}…</code>
-                <span className="text-sm font-medium text-gray-900 dark:text-white">{t.name}</span>
-                <span className="text-xs text-gray-500 dark:text-slate-400">{t.site_ids ? (t.site_names.length ? t.site_names.join(', ') : 'no sites left') : 'all sites'}</span>
-                <span className="text-xs text-gray-400 dark:text-slate-500">
+                <code className="font-mono text-xs text-ink-3">{t.prefix}…</code>
+                <span className="text-sm font-medium text-ink">{t.name}</span>
+                <span className="text-xs text-ink-3">{t.site_ids ? (t.site_names.length ? t.site_names.join(', ') : 'no sites left') : 'all sites'}</span>
+                <span className="text-xs text-ink-3">
                   {t.last_used_at ? `used ${formatDistanceToNow(new Date(t.last_used_at))} ago` : 'never used'}
                   {t.expires_at ? ` · expires ${formatDistanceToNow(new Date(t.expires_at), { addSuffix: true })}` : ''}
                 </span>

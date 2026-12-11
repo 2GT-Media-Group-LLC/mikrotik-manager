@@ -1,12 +1,12 @@
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import NumberSetting from '../components/settings/NumberSetting';
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Settings, Users, Key, Plus, Trash2, CheckCircle, AlertCircle, Pencil, X,
   ShieldCheck, ShieldAlert, RefreshCw, Upload, Lock, Bell, Send, ClipboardList, Zap, LogIn,
-  Activity, Moon, Globe, HardDrive, Bot, Flame, Waypoints, Tv, LogOut } from 'lucide-react';
+  Activity, Moon, Globe, HardDrive, Bot, Flame, Waypoints, Tv, LogOut, Database, ArrowLeft, type LucideIcon } from 'lucide-react';
 import { settingsApi, authApi, certApi, alertsApi, auditLogApi, tagsApi } from '../services/api';
 import { docsUrl } from '../version';
 import MaintenanceWindowsCard from '../components/settings/MaintenanceWindowsCard';
@@ -71,6 +71,58 @@ interface EditUserState {
   confirmPassword: string;
 }
 
+interface SettingsSection {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  description: string;
+  adminOnly?: boolean;
+  requiresSettings?: boolean;
+}
+
+const accountSections: SettingsSection[] = [
+  { key: 'general', label: 'Preferences', icon: Settings, description: 'Personal display settings for this account and browser.' },
+  { key: 'security', label: 'Sign-in', icon: Key, description: 'Manage how you sign in to MikroTik Manager.' },
+];
+
+const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
+  {
+    label: 'Access & security',
+    sections: [
+      { key: 'users', label: 'Users & Roles', icon: Users, description: 'Manage accounts, roles, and which sites each account can access.' },
+      { key: 'sso', label: 'Single Sign-On', icon: LogIn, description: 'Connect an OpenID Connect provider for this installation.' },
+      { key: 'loginlimits', label: 'Login Rate Limits', icon: Lock, description: 'Control password login attempts to this installation.', requiresSettings: true },
+      { key: 'certificate', label: 'Web Certificate', icon: Lock, description: 'Manage the HTTPS certificate served by MikroTik Manager.' },
+      { key: 'sshkeys', label: 'SSH Keys', icon: Key, description: 'Manage SSH keys used to connect to managed devices.', adminOnly: true },
+      { key: 'audit', label: 'Audit Log', icon: ClipboardList, description: 'Review recorded activity across this installation.' },
+    ],
+  },
+  {
+    label: 'Fleet',
+    sections: [
+      { key: 'poller', label: 'Polling', icon: Activity, description: 'Inspect the poller and configure collection defaults for managed devices.', requiresSettings: true },
+      { key: 'alerting', label: 'Alerting', icon: Bell, description: 'Choose what triggers an alert and where it goes.', requiresSettings: true },
+      { key: 'automation', label: 'Automation', icon: Zap, description: 'Manage API tokens, scheduled reports, and outgoing webhooks.' },
+      { key: 'firewalllogs', label: 'Firewall Logs', icon: Flame, description: 'Configure collection of firewall packet logs.' },
+      { key: 'dns', label: 'DNS Query Log', icon: Waypoints, description: 'Connect DNS sources to show the names clients look up.' },
+      { key: 'tags', label: 'Tags', icon: ShieldCheck, description: 'Manage the tags available for devices across the fleet.' },
+      { key: 'maintenance', label: 'Maintenance', icon: Settings, description: 'Schedule maintenance windows for managed devices.', requiresSettings: true },
+      { key: 'changesafety', label: 'Change Safety', icon: ShieldAlert, description: 'Configure Change Guard, configuration snapshots, and config health.', requiresSettings: true },
+      { key: 'devicebackups', label: 'Device Backups', icon: HardDrive, description: 'Schedule RouterOS configuration exports and choose whether to include secrets.', requiresSettings: true },
+    ],
+  },
+  {
+    label: 'Platform',
+    sections: [
+      { key: 'defaults', label: 'System Defaults', icon: Settings, description: 'Manage installation-wide time settings, encryption, and usage reporting.', requiresSettings: true },
+      { key: 'retention', label: 'Data Retention', icon: Database, description: 'Set how long this installation keeps collected data.', requiresSettings: true },
+      { key: 'platformbackup', label: 'Server Backup & Restore', icon: HardDrive, description: 'Back up or restore MikroTik Manager itself. Device configuration exports and metrics stay separate.' },
+      { key: 'darksite', label: 'Dark Site Mode', icon: Moon, description: 'Control which features can make external requests.' },
+      { key: 'ai', label: 'AI Connections', icon: Bot, description: 'Manage the AI providers available to this installation.' },
+    ],
+  },
+];
+
 export default function SettingsPage() {
   const { formatDateTime, formatTime, timeFormat } = useDateTimeFormat();
   const queryClient = useQueryClient();
@@ -101,69 +153,41 @@ export default function SettingsPage() {
   // Who sees the fleet's settings: admins change them, operators read them.
   // Viewers and accounts limited to particular sites get their own account only.
   const settingsReader = (isAdmin || user?.role === 'operator') && !siteScoped;
-  // The tab is in the address (?tab=sshkeys), so other pages can link to one
-  // and a reload stays where it was.
   const [searchParams, setSearchParams] = useSearchParams();
-  const setActiveTab = (tab: string) => {
-    setSearchParams(tab === 'general' ? {} : { tab }, { replace: true });
-  };
+  const accountGroup = { label: 'My Account', sections: accountSections };
+  const tabGroups = settingsReader ? [accountGroup, ...fleetSettingsGroups.map((group) => ({
+    ...group,
+    sections: group.sections.filter((section) => isAdmin || !section.adminOnly),
+  }))] : [accountGroup];
+  const askedTab = searchParams.get('tab');
+  const activeGroup = tabGroups.find((group) => group.sections.some((section) => section.key === askedTab)) ?? accountGroup;
+  const activeSection = activeGroup.sections.find((section) => section.key === askedTab) ?? accountSections[0];
+  const activeTab = activeSection.key;
+  const accountSection = accountSections.includes(activeSection);
+  const sectionHeading = useRef<HTMLHeadingElement>(null);
+  const settingsNav = useRef<HTMLElement>(null);
+  const previousTab = useRef(activeTab);
+  useEffect(() => {
+    if (previousTab.current !== activeTab) {
+      previousTab.current = activeTab;
+      sectionHeading.current?.focus();
+    }
+    const nav = settingsNav.current;
+    const currentLink = nav?.querySelector('[aria-current="page"]');
+    if (!nav?.clientHeight || !currentLink) return;
 
-  // Tabs are grouped by audience: platform administration, the signed-in
-  // user's own account, and fleet-facing operational configuration.
-  // Site-scoped accounts can manage their own time format and password here.
-  // Fleet-wide controls remain hidden from those accounts (P1-7).
+    const bounds = nav.getBoundingClientRect();
+    const link = currentLink.getBoundingClientRect();
+    if (link.bottom > bounds.bottom) nav.scrollTop += link.bottom - bounds.bottom;
+    else if (link.top < bounds.top) nav.scrollTop -= bounds.top - link.top;
+  }, [activeTab]);
+
   const { data: loginHints } = useQuery({
     queryKey: ['login-hints'],
     queryFn: () => authApi.loginHints().then((r) => r.data),
     staleTime: 300_000,
   });
   const passwordLogin = loginHints?.password_login !== false;
-  const accountTab = { key: 'security' as const, label: passwordLogin ? 'My Password' : 'Sign-in', icon: Key };
-  const allTabGroups = [
-    {
-      label: 'Platform',
-      tabs: [
-        { key: 'general' as const, label: 'General', icon: Settings },
-        { key: 'users' as const, label: 'Users & Roles', icon: Users },
-        { key: 'sso' as const, label: 'SSO / OIDC', icon: LogIn },
-        { key: 'ai' as const, label: 'AI Connections', icon: Bot },
-        { key: 'certificate' as const, label: 'Certificate', icon: Lock },
-        { key: 'audit' as const, label: 'Audit Log', icon: ClipboardList },
-        { key: 'poller' as const, label: 'Polling', icon: Activity },
-        { key: 'platformbackup' as const, label: 'Backup & Restore', icon: HardDrive },
-        // Its own entry rather than a card inside General, where it sat six
-        // cards down and was not found (#159).
-        { key: 'darksite' as const, label: 'Dark Site Mode', icon: Moon },
-      ],
-    },
-    {
-      label: 'My Account',
-      tabs: [accountTab],
-    },
-    {
-      label: 'Fleet',
-      tabs: [
-        ...(isAdmin ? [{ key: 'sshkeys' as const, label: 'SSH Keys', icon: Key }] : []),
-        { key: 'alerting' as const, label: 'Alerting', icon: Bell },
-        { key: 'automation' as const, label: 'Automation', icon: Zap },
-        { key: 'firewalllogs' as const, label: 'Firewall Logs', icon: Flame },
-        // AdGuard Home sources (#366): the manager calls them with a saved login, so only fleet admins change them.
-        { key: 'dns' as const, label: 'DNS Query Log', icon: Waypoints },
-        { key: 'tags' as const, label: 'Tags', icon: ShieldCheck },
-        { key: 'maintenance' as const, label: 'Maintenance', icon: ShieldAlert },
-      ],
-    },
-  ];
-  const tabGroups = !settingsReader
-    ? [{ label: 'My Account', tabs: [
-        { key: 'general' as const, label: 'General', icon: Settings },
-        accountTab,
-      ] }]
-    : allTabGroups;
-  const askedTab = searchParams.get('tab');
-  const activeTab = askedTab && tabGroups.some((group) => group.tabs.some((tab) => tab.key === askedTab))
-    ? askedTab
-    : 'general';
 
   const [auditSearch, setAuditSearch] = useState('');
   const [auditPage, setAuditPage] = useState(1);
@@ -171,15 +195,20 @@ export default function SettingsPage() {
   const [newTagColor, setNewTagColor] = useState('#6366f1');
 
   // ─── App settings ─────────────────────────────────────────────────────────
-  const { data: settings = {} } = useQuery({
+  const appSettings = useQuery({
     queryKey: ['settings'],
     queryFn: () => settingsApi.get().then((r) => r.data),
+    enabled: settingsReader,
   });
+  const settings = appSettings.data ?? {};
+  const appTimezone = (settings['app_timezone'] as string) || 'UTC';
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) => settingsApi.update(data),
+    scope: { id: 'app-settings-update' },
+    mutationFn: ({ data }: { data: Record<string, unknown>; tab: string }) => settingsApi.update(data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings'] }),
   });
+  const saveSettings = (data: Record<string, unknown>) => updateSettingsMutation.mutate({ data, tab: activeTab });
 
   // ─── Users ────────────────────────────────────────────────────────────────
   const { data: users = [] } = useQuery({
@@ -555,115 +584,35 @@ export default function SettingsPage() {
   const setCfg = (key: string, val: unknown) =>
     setChForm((f) => ({ ...f, config: { ...f.config, [key]: val } }));
 
-  return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold text-gray-900 dark:text-white">Settings</h1>
+  const saveFeedback = (...prefixes: string[]) => {
+    const { variables, isPending, isSuccess, isError } = updateSettingsMutation;
+    if (variables?.tab !== activeTab || !Object.keys(variables.data).some((key) => prefixes.some((prefix) => key.startsWith(prefix)))) return null;
+    return (
+      <p role="status" className={clsx('my-2 text-sm', isError ? 'text-bad' : 'text-ink-2')}>
+        {isPending && 'Saving…'}
+        {isSuccess && 'Settings saved.'}
+        {isError && 'This change was not saved.'}
+      </p>
+    );
+  };
 
-      {/* Side navigation rather than a tab strip. Fourteen tabs across three
-          groups wrapped onto several lines above the content and scrolled out
-          of reach; down the side they stay put while a long tab scrolls. */}
-      <div className="flex flex-col md:flex-row gap-6 items-start">
-        {/* Phones get a dropdown. A sideways-scrolling strip showed two and a
-            half of fourteen tabs with nothing to say the rest existed. */}
-        <select
-          value={activeTab}
-          onChange={(e) => setActiveTab(e.target.value)}
-          className="input md:hidden w-full"
-          aria-label="Settings section"
-        >
-          {tabGroups.map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.tabs.map((tab) => (
-                <option key={tab.key} value={tab.key}>{tab.label}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-
-        <nav className="hidden md:flex md:w-52 flex-shrink-0 md:sticky md:top-2 flex-col gap-5">
-          {tabGroups.map((group) => (
-            <div key={group.label}>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-slate-500 select-none px-3 mb-1">
-                {group.label}
-              </div>
-              <div className="flex flex-col gap-0.5">
-                {group.tabs.map((tab) => (
-                  <button
-                    key={tab.key}
-                    onClick={() => setActiveTab(tab.key)}
-                    className={clsx(
-                      'px-3 py-1.5 text-sm font-medium rounded-md transition-colors flex items-center gap-2 whitespace-nowrap text-left',
-                      activeTab === tab.key
-                        ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-                        : 'text-gray-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 hover:text-gray-900 dark:hover:text-slate-200'
-                    )}
-                  >
-                    <tab.icon className="w-4 h-4 flex-shrink-0" />
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        <div className="flex-1 min-w-0 w-full space-y-4">
-
-      {settingsReader && !isAdmin && (
-        <p className="text-sm text-gray-500 dark:text-slate-400">
-          You can see these settings but not change them. Only an administrator can.
-        </p>
+  const sectionContent = (
+    <>
+      {activeTab === 'general' && (
+        <div className="settings-group">
+          <TimeFormatSetting />
+          {settingsReader && <AppearanceCard />}
+        </div>
       )}
 
-      {/* ── General ── */}
-      {activeTab === 'general' && (!settingsReader ? (
-        <div className="max-w-2xl"><TimeFormatSetting /></div>
-      ) : (
-        // Two flowing columns on wide screens. A single 512px column of eight
-        // cards left most of a monitor empty and made this the longest scroll in
-        // the app. Columns rather than a grid, so a short card such as
-        // Appearance does not leave a hole the height of its taller neighbour.
-        <div className="max-w-6xl xl:columns-2 xl:gap-4 [&>*]:mb-4 [&>*]:break-inside-avoid">
-          <TimeFormatSetting />
-          <fieldset disabled={!isAdmin} className="min-w-0"><EncryptionKeyCard /></fieldset>
-          <AppearanceCard />
-          {isAdmin && !(user as { siteRoles?: unknown } | null)?.siteRoles && <UsageStatsCard />}
-
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Polling Intervals</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              The defaults. A site (Sites → edit) or a device (its Overview tab) can override them.
-            </p>
-            <div className="space-y-3">
-              {[
-                { key: 'polling_fast_interval', label: 'Fast poll (interface stats, clients)', unit: 'sec' },
-                { key: 'polling_slow_interval', label: 'Slow poll (config, VLANs)', unit: 'sec' },
-                { key: 'polling_logs_interval', label: 'Log poll (events)', unit: 'sec' },
-              ].map(({ key, label, unit }) => (
-                <div key={key} className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
-                    <div className="text-xs text-gray-400">{unit}</div>
-                  </div>
-                  <NumberSetting
-                    className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
-                    value={settings[key] as number ?? ''}
-                    onCommit={(v) => updateSettingsMutation.mutate({ [key]: v })}
-                    min="10"
-                    step="10"
-                    disabled={!isAdmin}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
+      {activeTab === 'loginlimits' && (
+        <div className="settings-group">
           {/* Login Rate Limit */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Login Rate Limiting</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+          <div className="settings-section">
+            <p className="text-xs text-ink-3 mb-4">
               Limits login attempts per IP address to protect against brute-force attacks.
             </p>
+            {saveFeedback('login_rate_limit_')}
             <div className="space-y-3">
               {[
                 { key: 'login_rate_limit_max', label: 'Max attempts', unit: 'attempts' },
@@ -671,13 +620,14 @@ export default function SettingsPage() {
               ].map(({ key, label, unit }) => (
                 <div key={key} className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
-                    <div className="text-xs text-gray-400">{unit}</div>
+                    <label htmlFor={key} className="text-sm font-medium text-ink-2">{label}</label>
+                    <div className="text-xs text-ink-3">{unit}</div>
                   </div>
                   <NumberSetting
+                    id={key}
                     className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
                     value={settings[key] as number ?? ''}
-                    onCommit={(v) => updateSettingsMutation.mutate({ [key]: v })}
+                    onCommit={(v) => saveSettings({ [key]: v })}
                     min="1"
                     step="1"
                     disabled={!isAdmin}
@@ -686,108 +636,54 @@ export default function SettingsPage() {
               ))}
             </div>
           </div>
+        </div>
+      )}
 
-          {/* MAC Scan */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">MAC Scan</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Runs <code className="font-mono">/tool/mac-scan</code> on each switch to map MAC addresses to IP addresses, enriching the Clients section.
-            </p>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Enable MAC scan</div>
-                </div>
-                <button
-                  onClick={() => isAdmin && updateSettingsMutation.mutate({ mac_scan_enabled: !settings['mac_scan_enabled'] })}
-                  disabled={!isAdmin}
-                  className={clsx(
-                    'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                    isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                    settings['mac_scan_enabled'] ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                  )}
-                >
-                  <span className={clsx(
-                    'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                    settings['mac_scan_enabled'] ? 'translate-x-5' : 'translate-x-0'
-                  )} />
-                </button>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Scan interval</div>
-                  <div className="text-xs text-gray-400">seconds</div>
-                </div>
-                <NumberSetting
-                  className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
-                  value={settings['mac_scan_interval'] as number ?? 300}
-                  onCommit={(v) => updateSettingsMutation.mutate({ mac_scan_interval: v })}
-                  min="60"
-                  step="30"
-                  disabled={!isAdmin || !settings['mac_scan_enabled']}
-                />
-              </div>
-            </div>
-          </div>
-
+      {activeTab === 'changesafety' && (
+        <div className="settings-group">
           {/* Configuration Snapshots */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Configuration Snapshots</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Configuration Snapshots</h3>
+            <p className="text-xs text-ink-3 mb-4">
               Periodically captures each device&apos;s <code className="font-mono">/export</code> for the Config History / drift detection feature.
               This runs <strong>over SSH</strong>, so it only executes on devices that have <strong>SSH credentials configured</strong> — devices without them are skipped (no connection is attempted).
             </p>
+            {saveFeedback('config_snapshot_')}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Enable config snapshots</div>
-                <button
-                  onClick={() => isAdmin && updateSettingsMutation.mutate({ config_snapshot_enabled: settings['config_snapshot_enabled'] === false })}
+                <div className="text-sm font-medium text-ink-2">Enable config snapshots</div>
+                <SettingsToggle
+                  label="Enable config snapshots"
+                  checked={settings['config_snapshot_enabled'] !== false}
+                  onChange={() => saveSettings({ config_snapshot_enabled: settings['config_snapshot_enabled'] === false })}
                   disabled={!isAdmin}
-                  className={clsx(
-                    'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                    isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                    settings['config_snapshot_enabled'] !== false ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                  )}
-                >
-                  <span className={clsx(
-                    'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                    settings['config_snapshot_enabled'] !== false ? 'translate-x-5' : 'translate-x-0'
-                  )} />
-                </button>
+                />
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Only after a logged change</div>
-                  <div className="text-xs text-gray-400">
+                  <div className="text-sm font-medium text-ink-2">Only after a logged change</div>
+                  <div className="text-xs text-ink-3">
                     Each interval, export only if the device&apos;s log shows a configuration change since the last snapshot,
                     and at least once a day. Fewer SSH logins in the device&apos;s log. Off: export every interval.
                   </div>
                 </div>
-                <button
-                  onClick={() => isAdmin && updateSettingsMutation.mutate({ config_snapshot_on_change: settings['config_snapshot_on_change'] === false })}
+                <SettingsToggle
+                  label="Only after a logged change"
+                  checked={settings['config_snapshot_on_change'] !== false}
+                  onChange={() => saveSettings({ config_snapshot_on_change: settings['config_snapshot_on_change'] === false })}
                   disabled={!isAdmin || settings['config_snapshot_enabled'] === false}
-                  aria-label="Only after a logged change"
-                  className={clsx(
-                    'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                    isAdmin && settings['config_snapshot_enabled'] !== false ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                    settings['config_snapshot_on_change'] !== false ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                  )}
-                >
-                  <span className={clsx(
-                    'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                    settings['config_snapshot_on_change'] !== false ? 'translate-x-5' : 'translate-x-0'
-                  )} />
-                </button>
+                />
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Snapshot interval</div>
-                  <div className="text-xs text-gray-400">minutes</div>
+                  <label htmlFor="config-snapshot-interval" className="text-sm font-medium text-ink-2">Snapshot interval</label>
+                  <div className="text-xs text-ink-3">minutes</div>
                 </div>
                 <NumberSetting
+                  id="config-snapshot-interval"
                   className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
                   value={settings['config_snapshot_interval_min'] as number ?? 60}
-                  onCommit={(v) => updateSettingsMutation.mutate({ config_snapshot_interval_min: v })}
+                  onCommit={(v) => saveSettings({ config_snapshot_interval_min: v })}
                   min="15"
                   step="15"
                   disabled={!isAdmin || settings['config_snapshot_enabled'] === false}
@@ -795,13 +691,14 @@ export default function SettingsPage() {
               </div>
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Retention</div>
-                  <div className="text-xs text-gray-400">snapshots kept per device</div>
+                  <label htmlFor="config-snapshot-retention" className="text-sm font-medium text-ink-2">Retention</label>
+                  <div className="text-xs text-ink-3">snapshots kept per device</div>
                 </div>
                 <NumberSetting
+                  id="config-snapshot-retention"
                   className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
                   value={settings['config_snapshot_retention'] as number ?? 30}
-                  onCommit={(v) => updateSettingsMutation.mutate({ config_snapshot_retention: v })}
+                  onCommit={(v) => saveSettings({ config_snapshot_retention: v })}
                   min="1"
                   step="1"
                   disabled={!isAdmin || settings['config_snapshot_enabled'] === false}
@@ -811,34 +708,27 @@ export default function SettingsPage() {
           </div>
 
           {/* Change Guard */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Change Guard</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Change Guard</h3>
+            <p className="text-xs text-ink-3 mb-4">
               Before a change that could cut the manager off, the device arms its own revert. If the manager
               can&apos;t reach it afterwards, the device puts the change back by itself.
             </p>
+            {saveFeedback('change_guard_')}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Protect risky changes</div>
-                <button
-                  onClick={() => isAdmin && updateSettingsMutation.mutate({ change_guard_enabled: settings['change_guard_enabled'] === false })}
+                <div className="text-sm font-medium text-ink-2">Protect risky changes</div>
+                <SettingsToggle
+                  label="Protect risky changes"
+                  checked={settings['change_guard_enabled'] !== false}
+                  onChange={() => saveSettings({ change_guard_enabled: settings['change_guard_enabled'] === false })}
                   disabled={!isAdmin}
-                  className={clsx(
-                    'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                    isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                    settings['change_guard_enabled'] !== false ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                  )}
-                >
-                  <span className={clsx(
-                    'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                    settings['change_guard_enabled'] !== false ? 'translate-x-5' : 'translate-x-0'
-                  )} />
-                </button>
+                />
               </div>
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:gap-4">
                 <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">How it reverts</div>
-                  <div className="text-xs text-gray-400 dark:text-slate-500 mt-0.5 max-w-md">
+                  <label htmlFor="change-guard-mode" className="text-sm font-medium text-ink-2">How it reverts</label>
+                  <div className="text-xs text-ink-3 mt-0.5 max-w-md">
                     {settings['change_guard_mode'] === 'script'
                       ? 'Puts back only what the change touched, with no reboot. Works with a RouterOS login in the write group. Changes it can\u2019t cover (bulk commands, firmware, routing, WireGuard, wireless) use a full restore instead.'
                       : 'Restores the whole configuration from a backup taken just before the change, and reboots. Needs the policy permission on the RouterOS login (the full group has it).'}
@@ -846,9 +736,10 @@ export default function SettingsPage() {
                   </div>
                 </div>
                 <select
+                  id="change-guard-mode"
                   className="input w-44 disabled:opacity-50 disabled:cursor-not-allowed"
                   value={settings['change_guard_mode'] === 'script' ? 'script' : 'binary'}
-                  onChange={(e) => updateSettingsMutation.mutate({ change_guard_mode: e.target.value })}
+                  onChange={(e) => saveSettings({ change_guard_mode: e.target.value })}
                   disabled={!isAdmin || settings['change_guard_enabled'] === false}
                 >
                   <option value="binary">Full restore (reboots)</option>
@@ -857,13 +748,14 @@ export default function SettingsPage() {
               </div>
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Revert after</div>
-                  <div className="text-xs text-gray-400">seconds without contact (60 to 900)</div>
+                  <label htmlFor="change-guard-timeout" className="text-sm font-medium text-ink-2">Revert after</label>
+                  <div className="text-xs text-ink-3">seconds without contact (60 to 900)</div>
                 </div>
                 <NumberSetting
+                  id="change-guard-timeout"
                   className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
                   value={settings['change_guard_timeout_sec'] as number ?? 120}
-                  onCommit={(v) => updateSettingsMutation.mutate({ change_guard_timeout_sec: Math.min(900, Math.max(60, v)) })}
+                  onCommit={(v) => saveSettings({ change_guard_timeout_sec: Math.min(900, Math.max(60, v)) })}
                   min="60"
                   max="900"
                   step="10"
@@ -874,37 +766,31 @@ export default function SettingsPage() {
           </div>
 
           {/* Config Health */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Config Health</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Config Health</h3>
+            <p className="text-xs text-ink-3 mb-4">
               A standing audit of each device&apos;s live configuration for things RouterOS accepts but
               that don&apos;t work, shown on the Operations dashboard and each device&apos;s Config Health
               card. Read-only on the device.
             </p>
+            {saveFeedback('config_health_')}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Run the audit automatically</div>
-                <button
-                  onClick={() => isAdmin && updateSettingsMutation.mutate({ config_health_enabled: settings['config_health_enabled'] === false })}
+                <div className="text-sm font-medium text-ink-2">Run the audit automatically</div>
+                <SettingsToggle
+                  label="Run the audit automatically"
+                  checked={settings['config_health_enabled'] !== false}
+                  onChange={() => saveSettings({ config_health_enabled: settings['config_health_enabled'] === false })}
                   disabled={!isAdmin}
-                  className={clsx(
-                    'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                    isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                    settings['config_health_enabled'] !== false ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                  )}
-                >
-                  <span className={clsx(
-                    'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                    settings['config_health_enabled'] !== false ? 'translate-x-5' : 'translate-x-0'
-                  )} />
-                </button>
+                />
               </div>
               <div className="flex items-center justify-between gap-4">
-                <div className="text-sm font-medium text-gray-700 dark:text-slate-300">How often</div>
+                <label htmlFor="config-health-interval" className="text-sm font-medium text-ink-2">How often</label>
                 <select
+                  id="config-health-interval"
                   className="input w-36 disabled:opacity-50 disabled:cursor-not-allowed"
                   value={String(settings['config_health_interval_min'] ?? 60)}
-                  onChange={(e) => updateSettingsMutation.mutate({ config_health_interval_min: Number(e.target.value) })}
+                  onChange={(e) => saveSettings({ config_health_interval_min: Number(e.target.value) })}
                   disabled={!isAdmin || settings['config_health_enabled'] === false}
                 >
                   {[[15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Hourly'], [240, 'Every 4 hours'],
@@ -915,34 +801,195 @@ export default function SettingsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Reverse DNS */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Reverse DNS Lookup</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Performs PTR record lookups on client IP addresses to resolve hostnames. Runs every 5 minutes, filling in clients that have an IP but no hostname.
+      {activeTab === 'devicebackups' && (
+        <div className="settings-group">
+          {/* Scheduled Backups */}
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Scheduled Backups</h3>
+            <p className="text-xs text-ink-3 mb-4">
+              Automatically backs up all online devices on a schedule via SSH export.
+              Find the exports under <Link className="font-medium text-ink underline underline-offset-2" to="/backups">Operations → Backups</Link>.
             </p>
-            <div className="flex items-center justify-between">
-              <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Enable reverse DNS</div>
-              <button
-                onClick={() => isAdmin && updateSettingsMutation.mutate({ reverse_dns_enabled: !settings['reverse_dns_enabled'] })}
-                disabled={!isAdmin}
-                className={clsx(
-                  'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                  isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                  settings['reverse_dns_enabled'] ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                )}
-              >
-                <span className={clsx(
-                  'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                  settings['reverse_dns_enabled'] ? 'translate-x-5' : 'translate-x-0'
-                )} />
-              </button>
-            </div>
+            {saveFeedback('backup_schedule_')}
+            {(() => {
+              const enabled = !!settings['backup_schedule_enabled'];
+              const sched = parseBackupCron(settings['backup_schedule_cron'] as string);
+              const controlsDisabled = !isAdmin || !enabled;
+              // Showing the clock in the chosen zone makes a wrong setting
+              // obvious immediately, rather than at 2am three days later.
+              let currentTimeInAppTz = '';
+              try {
+                currentTimeInAppTz = formatTime(new Date(), { timeZone: appTimezone });
+              } catch { currentTimeInAppTz = 'unknown zone'; }
+              const apply = (next: typeof sched) =>
+                saveSettings({ backup_schedule_cron: scheduleToCron(next) });
+              return (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-medium text-ink-2">Enable scheduled backups</div>
+                    <SettingsToggle
+                      label="Enable scheduled backups"
+                      checked={enabled}
+                      onChange={() => saveSettings({ backup_schedule_enabled: !enabled })}
+                      disabled={!isAdmin}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {/* Frequency */}
+                    <div>
+                      <label htmlFor="device-backup-frequency" className="block text-xs font-medium text-ink-3 mb-1">Frequency</label>
+                      <select
+                        id="device-backup-frequency"
+                        className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        value={sched.frequency}
+                        disabled={controlsDisabled}
+                        onChange={(e) => apply({ ...sched, frequency: e.target.value as BackupFrequency })}
+                      >
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                      </select>
+                    </div>
+
+                    {/* Day selector — weekly or monthly */}
+                    {sched.frequency === 'weekly' && (
+                      <div>
+                        <label htmlFor="device-backup-weekday" className="block text-xs font-medium text-ink-3 mb-1">Day of week</label>
+                        <select
+                          id="device-backup-weekday"
+                          className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                          value={sched.weekday}
+                          disabled={controlsDisabled}
+                          onChange={(e) => apply({ ...sched, weekday: parseInt(e.target.value, 10) })}
+                        >
+                          {WEEKDAY_NAMES.map((name, i) => (
+                            <option key={i} value={i}>{name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {sched.frequency === 'monthly' && (
+                      <div>
+                        <label htmlFor="device-backup-monthday" className="block text-xs font-medium text-ink-3 mb-1">Day of month</label>
+                        <select
+                          id="device-backup-monthday"
+                          className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                          value={sched.dayOfMonth}
+                          disabled={controlsDisabled}
+                          onChange={(e) => apply({ ...sched, dayOfMonth: parseInt(e.target.value, 10) })}
+                        >
+                          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                            <option key={d} value={d}>{ordinal(d)}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Time of day */}
+                    <div>
+                      <label htmlFor="device-backup-time" className="block text-xs font-medium text-ink-3 mb-1">Time</label>
+                      <input
+                        id="device-backup-time"
+                        type="time"
+                        className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        value={`${String(sched.hour).padStart(2, '0')}:${String(sched.minute).padStart(2, '0')}`}
+                        disabled={controlsDisabled}
+                        onChange={(e) => {
+                          const [h, m] = e.target.value.split(':').map((n) => parseInt(n, 10));
+                          if (Number.isNaN(h) || Number.isNaN(m)) return;
+                          apply({ ...sched, hour: h, minute: m });
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-ink-3">
+                    {enabled
+                      ? <>Runs <span className="font-medium text-ink-2">{describeBackupSchedule(sched, timeFormat).toLowerCase()}</span>{' '}
+                          in <Link className="font-medium text-ink underline underline-offset-2" to="/settings?tab=defaults">{appTimezone}</Link>
+                          {' '}(currently {currentTimeInAppTz}).</>
+                      : 'Enable to choose a backup schedule.'}
+                  </p>
+                  {sched.frequency === 'monthly' && (
+                    <p className="text-xs text-ink-3">
+                      Days are limited to 1–28 so the backup runs every month, including February.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Data Retention</h3>
+          {/* Passwords and keys in backups (#172) */}
+          {(() => {
+            const on = settings['backup_include_secrets'] === true;
+            return (
+              <div className="settings-section">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="font-semibold text-ink mb-1">Include passwords and keys in backups</h3>
+                    <p className="text-xs text-ink-3">
+                      Without them, RouterOS v7 leaves Wi-Fi keys, VPN and PPP secrets, WireGuard private keys
+                      and SNMP communities out of a backup, so a restore can&apos;t bring a device back exactly.
+                      With them, those backups are encrypted on disk, marked in the Backups list, and only admins
+                      can view or download them. Config History never includes them. RouterOS v6 exports always
+                      include them, so v6 backups are handled the same way either way.
+                    </p>
+                    {saveFeedback('backup_include_secrets')}
+                  </div>
+                  <SettingsToggle
+                    label="Include passwords and keys in backups"
+                    checked={on}
+                    onChange={() => saveSettings({ backup_include_secrets: !on })}
+                    disabled={!isAdmin}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {activeTab === 'defaults' && (
+        <div className="settings-group">
+          <section className="settings-section space-y-3">
+            <div>
+              <h3 className="font-semibold text-ink">Scheduling time zone</h3>
+              <p className="text-sm text-ink-3">Used for backups, maintenance windows, and other scheduled work.</p>
+            </div>
+            {saveFeedback('app_timezone')}
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Scheduling time zone"
+                value={appTimezone}
+                disabled={!isAdmin}
+                onChange={(e) => saveSettings({ app_timezone: e.target.value })}
+                className="input max-w-full sm:w-auto"
+              >
+                {!timezoneOptions.includes(appTimezone) && <option value={appTimezone}>{appTimezone}</option>}
+                {timezoneOptions.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
+              </select>
+              {isAdmin && browserTimezone && browserTimezone !== appTimezone && (
+                <button type="button" className="btn-secondary text-sm" onClick={() => saveSettings({ app_timezone: browserTimezone })}>
+                  Use {browserTimezone}
+                </button>
+              )}
+            </div>
+          </section>
+          <TimeFormatSetting system />
+          <fieldset disabled={!isAdmin} className="settings-group min-w-0"><EncryptionKeyCard /></fieldset>
+          {isAdmin && <UsageStatsCard />}
+        </div>
+      )}
+
+      {activeTab === 'retention' && (
+        <div className="settings-group">
+          <div className="settings-section">
+            {saveFeedback('retention_', 'netflow_')}
             <div className="space-y-3">
               {[
                 { key: 'retention_events_days', label: 'Events retention', desc: 'Auto-delete non-firewall event log entries older than this many days' },
@@ -962,13 +1009,14 @@ export default function SettingsPage() {
               ].map(({ key, label, desc }) => (
                 <div key={key} className="flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
-                    <div className="text-xs text-gray-400">{desc}</div>
+                    <label htmlFor={key} className="text-sm font-medium text-ink-2">{label}</label>
+                    <div className="text-xs text-ink-3">{desc}</div>
                   </div>
                   <NumberSetting
+                    id={key}
                     className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
                     value={settings[key] as number ?? ''}
-                    onCommit={(v) => updateSettingsMutation.mutate({ [key]: v })}
+                    onCommit={(v) => saveSettings({ [key]: v })}
                     min="1"
                     max="3650"
                     disabled={!isAdmin}
@@ -977,237 +1025,129 @@ export default function SettingsPage() {
               ))}
             </div>
           </div>
-
-          {/* Passwords and keys in backups (#172) */}
-          {(() => {
-            const on = settings['backup_include_secrets'] === true;
-            return (
-              <div className="card p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Include passwords and keys in backups</h3>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      Without them, RouterOS v7 leaves Wi-Fi keys, VPN and PPP secrets, WireGuard private keys
-                      and SNMP communities out of a backup, so a restore can&apos;t bring a device back exactly.
-                      With them, those backups are encrypted on disk, marked in the Backups list, and only admins
-                      can view or download them. Config History never includes them. RouterOS v6 exports always
-                      include them, so v6 backups are handled the same way either way.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => isAdmin && updateSettingsMutation.mutate({ backup_include_secrets: !on })}
-                    disabled={!isAdmin}
-                    aria-label="Include passwords and keys in backups"
-                    className={clsx(
-                      'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                      isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                      on ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                    )}
-                  >
-                    <span className={clsx(
-                      'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                      on ? 'translate-x-5' : 'translate-x-0'
-                    )} />
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Scheduled Backups */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Scheduled Backups</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
-              Automatically backs up all online devices on a schedule via SSH export.
-              Backups appear in the Backups section with type <code className="font-mono">scheduled</code>.
-            </p>
-            {(() => {
-              const enabled = !!settings['backup_schedule_enabled'];
-              const sched = parseBackupCron(settings['backup_schedule_cron'] as string);
-              const controlsDisabled = !isAdmin || !enabled;
-              const appTimezone = (settings['app_timezone'] as string) || 'UTC';
-              // Showing the clock in the chosen zone makes a wrong setting
-              // obvious immediately, rather than at 2am three days later.
-              let currentTimeInAppTz = '';
-              try {
-                currentTimeInAppTz = formatTime(new Date(), { timeZone: appTimezone });
-              } catch { currentTimeInAppTz = 'unknown zone'; }
-              const apply = (next: typeof sched) =>
-                updateSettingsMutation.mutate({ backup_schedule_cron: scheduleToCron(next) });
-              return (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm font-medium text-gray-700 dark:text-slate-300">Enable scheduled backups</div>
-                    <button
-                      onClick={() => isAdmin && updateSettingsMutation.mutate({ backup_schedule_enabled: !enabled })}
-                      disabled={!isAdmin}
-                      className={clsx(
-                        'relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
-                        isAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
-                        enabled ? 'bg-blue-600' : 'bg-gray-300 dark:bg-slate-600'
-                      )}
-                    >
-                      <span className={clsx(
-                        'inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200',
-                        enabled ? 'translate-x-5' : 'translate-x-0'
-                      )} />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {/* Frequency */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Frequency</label>
-                      <select
-                        className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                        value={sched.frequency}
-                        disabled={controlsDisabled}
-                        onChange={(e) => apply({ ...sched, frequency: e.target.value as BackupFrequency })}
-                      >
-                        <option value="daily">Daily</option>
-                        <option value="weekly">Weekly</option>
-                        <option value="monthly">Monthly</option>
-                      </select>
-                    </div>
-
-                    {/* Day selector — weekly or monthly */}
-                    {sched.frequency === 'weekly' && (
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Day of week</label>
-                        <select
-                          className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                          value={sched.weekday}
-                          disabled={controlsDisabled}
-                          onChange={(e) => apply({ ...sched, weekday: parseInt(e.target.value, 10) })}
-                        >
-                          {WEEKDAY_NAMES.map((name, i) => (
-                            <option key={i} value={i}>{name}</option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    {sched.frequency === 'monthly' && (
-                      <div>
-                        <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Day of month</label>
-                        <select
-                          className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                          value={sched.dayOfMonth}
-                          disabled={controlsDisabled}
-                          onChange={(e) => apply({ ...sched, dayOfMonth: parseInt(e.target.value, 10) })}
-                        >
-                          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                            <option key={d} value={d}>{ordinal(d)}</option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-
-                    {/* Time of day */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Time</label>
-                      <input
-                        type="time"
-                        className="input w-full text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                        value={`${String(sched.hour).padStart(2, '0')}:${String(sched.minute).padStart(2, '0')}`}
-                        disabled={controlsDisabled}
-                        onChange={(e) => {
-                          const [h, m] = e.target.value.split(':').map((n) => parseInt(n, 10));
-                          if (Number.isNaN(h) || Number.isNaN(m)) return;
-                          apply({ ...sched, hour: h, minute: m });
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Timezone belongs beside the schedule, because it is the
-                      schedule's unit. Scheduled work used to be evaluated against
-                      the container clock — UTC in the shipped image — so "02:00"
-                      meant 02:00 UTC wherever you were (#117). */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-xs text-gray-500 dark:text-slate-400">Timezone</label>
-                    <select
-                      value={appTimezone}
-                      disabled={!isAdmin}
-                      onChange={(e) => updateSettingsMutation.mutate({ app_timezone: e.target.value })}
-                      className="input text-xs py-1 max-w-[260px]"
-                    >
-                      {!timezoneOptions.includes(appTimezone) && (
-                        <option value={appTimezone}>{appTimezone}</option>
-                      )}
-                      {timezoneOptions.map((tz) => <option key={tz} value={tz}>{tz}</option>)}
-                    </select>
-                    {browserTimezone && browserTimezone !== appTimezone && (
-                      <button
-                        type="button"
-                        disabled={!isAdmin}
-                        onClick={() => updateSettingsMutation.mutate({ app_timezone: browserTimezone })}
-                        className="text-xs underline text-blue-600 dark:text-blue-400 disabled:opacity-50"
-                      >
-                        Use {browserTimezone}
-                      </button>
-                    )}
-                  </div>
-
-                  <p className={clsx('text-xs', enabled ? 'text-gray-500 dark:text-slate-400' : 'text-gray-400 dark:text-slate-600')}>
-                    {enabled
-                      ? <>Runs <span className="font-medium text-gray-700 dark:text-slate-300">{describeBackupSchedule(sched, timeFormat).toLowerCase()}</span>{' '}
-                          in <span className="font-medium text-gray-700 dark:text-slate-300">{appTimezone}</span>
-                          {' '}(currently {currentTimeInAppTz}).</>
-                      : 'Enable to choose a backup schedule.'}
-                  </p>
-                  {sched.frequency === 'monthly' && (
-                    <p className="text-xs text-gray-400 dark:text-slate-500">
-                      Days are limited to 1–28 so the backup runs every month, including February.
-                    </p>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      ))}
-
-      {/* ── Users ── */}
-      {activeTab === 'firewalllogs' && (
-        <div className="max-w-2xl">
-          <FirewallLogSettingsCard isAdmin={isAdmin} />
         </div>
       )}
 
+      {activeTab === 'firewalllogs' && <FirewallLogSettingsCard isAdmin={isAdmin} />}
+
       {activeTab === 'dns' && settingsReader && (
-        <fieldset disabled={!isAdmin} className="max-w-2xl min-w-0">
+        <fieldset disabled={!isAdmin} className="min-w-0">
           <DnsSourcesCard />
         </fieldset>
       )}
 
-      {activeTab === 'darksite' && (
-        <div className="max-w-2xl">
-          <DarkSiteCard isAdmin={isAdmin} />
-        </div>
-      )}
+      {activeTab === 'darksite' && <DarkSiteCard isAdmin={isAdmin} />}
 
       {activeTab === 'poller' && (
-        <div className="space-y-4">
-          <div className="card p-5">
+        <div className="settings-group">
+          <div className="settings-section">
             <PollerHealthCard />
           </div>
-          <fieldset disabled={!isAdmin} className="space-y-4 min-w-0">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Polling Intervals</h3>
+            <p className="text-xs text-ink-3 mb-4">
+              The defaults. A site (Sites → edit) or a device (its Overview tab) can override them.
+            </p>
+            {saveFeedback('polling_fast_interval', 'polling_slow_interval', 'polling_logs_interval')}
+            <div className="space-y-3">
+              {[
+                { key: 'polling_fast_interval', label: 'Fast poll (interface stats, clients)', unit: 'sec' },
+                { key: 'polling_slow_interval', label: 'Slow poll (config, VLANs)', unit: 'sec' },
+                { key: 'polling_logs_interval', label: 'Log poll (events)', unit: 'sec' },
+              ].map(({ key, label, unit }) => (
+                <div key={key} className="flex items-center justify-between gap-4">
+                  <div>
+                    <label htmlFor={key} className="text-sm font-medium text-ink-2">{label}</label>
+                    <div className="text-xs text-ink-3">{unit}</div>
+                  </div>
+                  <NumberSetting
+                    id={key}
+                    className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
+                    value={settings[key] as number ?? ''}
+                    onCommit={(v) => saveSettings({ [key]: v })}
+                    min="10"
+                    step="10"
+                    disabled={!isAdmin}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* MAC Scan */}
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">MAC Scan</h3>
+            <p className="text-xs text-ink-3 mb-4">
+              Runs <code className="font-mono">/tool/mac-scan</code> on each switch to map MAC addresses to IP addresses, enriching the Clients section.
+            </p>
+            {saveFeedback('mac_scan_')}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium text-ink-2">Enable MAC scan</div>
+                </div>
+                <SettingsToggle
+                  label="Enable MAC scan"
+                  checked={!!settings['mac_scan_enabled']}
+                  onChange={() => saveSettings({ mac_scan_enabled: !settings['mac_scan_enabled'] })}
+                  disabled={!isAdmin}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <label htmlFor="mac-scan-interval" className="text-sm font-medium text-ink-2">Scan interval</label>
+                  <div className="text-xs text-ink-3">seconds</div>
+                </div>
+                <NumberSetting
+                  id="mac-scan-interval"
+                  className="input w-24 text-center disabled:opacity-50 disabled:cursor-not-allowed"
+                  value={settings['mac_scan_interval'] as number ?? 300}
+                  onCommit={(v) => saveSettings({ mac_scan_interval: v })}
+                  min="60"
+                  step="30"
+                  disabled={!isAdmin || !settings['mac_scan_enabled']}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Reverse DNS */}
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Reverse DNS Lookup</h3>
+            <p className="text-xs text-ink-3 mb-4">
+              Performs PTR record lookups on client IP addresses to resolve hostnames. Runs every 5 minutes, filling in clients that have an IP but no hostname.
+            </p>
+            {saveFeedback('reverse_dns_enabled')}
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-medium text-ink-2">Enable reverse DNS</div>
+              <SettingsToggle
+                label="Enable reverse DNS"
+                checked={!!settings['reverse_dns_enabled']}
+                onChange={() => saveSettings({ reverse_dns_enabled: !settings['reverse_dns_enabled'] })}
+                disabled={!isAdmin}
+              />
+            </div>
+          </div>
+
+          <fieldset disabled={!isAdmin} className="settings-group min-w-0">
             <PollModulesCard
               settings={settings}
-              onChange={(data) => updateSettingsMutation.mutate(data)}
+              onChange={saveSettings}
               saving={updateSettingsMutation.isPending}
             />
+            <div className="px-5 empty:hidden sm:px-7">{saveFeedback('poll_')}</div>
             <FirmwareTimeoutCard
               settings={settings}
-              onSave={(data) => updateSettingsMutation.mutate(data)}
+              onSave={saveSettings}
               saving={updateSettingsMutation.isPending}
             />
+            <div className="px-5 empty:hidden sm:px-7">{saveFeedback('firmware_')}</div>
           </fieldset>
         </div>
       )}
 
       {activeTab === 'users' && (
-        <div className="space-y-4">
+        <div className="settings-group">
           {accessUser && (
             <SiteAccessDialog
               user={{ ...accessUser, site_roles: siteRolesOf(accessUser), group_roles: groupRolesOf(accessUser) }}
@@ -1216,15 +1156,15 @@ export default function SettingsPage() {
             />
           )}
           {/* Role legend */}
-          <div className="card p-4">
-            <h3 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-3">
+          <div className="settings-section">
+            <h3 className="mb-4 font-semibold text-ink">
               Role Permissions
             </h3>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
               {(Object.entries(ROLE_META) as [RoleChoice, typeof ROLE_META[RoleChoice]][]).map(([role, meta]) => (
                 <div key={role} className="flex items-start gap-2">
                   <RoleBadge role={role} />
-                  <span className="text-xs text-gray-500 dark:text-slate-400">{meta.desc}</span>
+                  <span className="text-xs text-ink-3">{meta.desc}</span>
                 </div>
               ))}
             </div>
@@ -1232,9 +1172,9 @@ export default function SettingsPage() {
 
           {/* Users table */}
           {pairing && <PairDisplayDialog users={users as User[]} onClose={() => setPairing(false)} />}
-          <div className="card overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+          <div className="settings-section">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+              <h3 className="text-sm font-semibold text-ink">
                 System Users ({(users as User[]).length})
               </h3>
               {isAdmin && (
@@ -1244,119 +1184,121 @@ export default function SettingsPage() {
               )}
             </div>
             {usersNotice && (
-              <div className={clsx('px-4 py-2 text-sm border-b border-gray-200 dark:border-slate-700',
+              <div className={clsx('px-4 py-2 text-sm border-b border-line',
                 usersNotice.ok ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
                 {usersNotice.text}
               </div>
             )}
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 dark:border-slate-700">
-                  <th className="table-header px-4 py-2.5 text-left">Username</th>
-                  <th className="table-header px-4 py-2.5 text-left">Role</th>
-                  <th className="table-header px-4 py-2.5 text-left">Access</th>
-                  <th className="table-header px-4 py-2.5 text-left">Created</th>
-                  <th className="table-header px-4 py-2.5 w-20" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
-                {(users as User[]).map((u) => (
-                  <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
-                    <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">
-                      <div className="flex items-center gap-2">
-                        {u.username}
-                        {u.id === user?.id && (
-                          <span className="text-xs text-blue-500">(you)</span>
-                        )}
-                        {u.auth_provider === 'oidc' && (
-                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">SSO</span>
-                        )}
-                      </div>
-                      {u.email && (
-                        <div className="text-xs text-gray-400 dark:text-slate-500 font-normal">{u.email}</div>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {/* A site-limited account's roles are per site; its own role column doesn't apply (P1-7). */}
-                      {roleChoiceOf(u) === 'topology' ? <RoleBadge role="topology" />
-                        : isLimited(u) ? <span className="text-xs text-gray-500 dark:text-slate-400">per site</span> : <RoleBadge role={u.role} />}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-gray-600 dark:text-slate-300">
-                      {isLimited(u)
-                        ? [...groupRolesOf(u).map((r) => `${r.group_name} (group): ${r.role}`), ...siteRolesOf(u).map((r) => `${r.site_name}: ${r.role}`)].join(', ')
-                        : 'Whole fleet'}
-                    </td>
-                    <td className="px-4 py-2.5 text-xs text-gray-400 dark:text-slate-500">
-                      {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {isAdmin && (
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => {
-                              setEditError('');
-                              setEditUser({
-                                id: u.id,
-                                username: u.username,
-                                currentRole: roleChoiceOf(u),
-                                role: roleChoiceOf(u),
-                                password: '',
-                                confirmPassword: '',
-                              });
-                            }}
-                            className="p-1 rounded text-gray-400 hover:text-blue-500 transition-colors"
-                            title="Edit user"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setAccessUser(u)}
-                            className="p-1 rounded text-gray-400 hover:text-blue-500 transition-colors"
-                            title="Site access"
-                          >
-                            <Globe className="w-3.5 h-3.5" />
-                          </button>
-                          {u.id !== user?.id && (
-                            <button
-                              onClick={() => {
-                                if (confirm(`Sign "${u.username}" out everywhere? Every browser and display signed in as this account has to sign in again.`)) {
-                                  setUsersNotice(null);
-                                  signOutUserMutation.mutate(u.id);
-                                }
-                              }}
-                              disabled={signOutUserMutation.isPending}
-                              className="p-1 rounded text-gray-400 hover:text-amber-500 transition-colors"
-                              title="Sign out everywhere (displays too)"
-                              aria-label={`Sign ${u.username} out everywhere`}
-                            >
-                              <LogOut className="w-3.5 h-3.5" />
-                            </button>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line-soft">
+                    <th className="table-header px-4 py-2.5 text-left">Username</th>
+                    <th className="table-header px-4 py-2.5 text-left">Role</th>
+                    <th className="table-header px-4 py-2.5 text-left">Access</th>
+                    <th className="table-header px-4 py-2.5 text-left">Created</th>
+                    <th className="table-header px-4 py-2.5 w-20" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-soft table-zebra">
+                  {(users as User[]).map((u) => (
+                    <tr key={u.id} className="hover:bg-surface-2">
+                      <td className="px-4 py-2.5 font-medium text-ink">
+                        <div className="flex items-center gap-2">
+                          {u.username}
+                          {u.id === user?.id && (
+                            <span className="text-xs text-blue-500">(you)</span>
                           )}
-                          {u.id !== user?.id && (
-                            <button
-                              onClick={() => {
-                                if (confirm(`Delete user "${u.username}"?`)) {
-                                  deleteUserMutation.mutate(u.id);
-                                }
-                              }}
-                              className="p-1 rounded text-gray-400 hover:text-red-500 transition-colors"
-                              title="Delete user"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                          {u.auth_provider === 'oidc' && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">SSO</span>
                           )}
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        {u.email && (
+                          <div className="text-xs text-ink-3 font-normal">{u.email}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {/* A site-limited account's roles are per site; its own role column doesn't apply (P1-7). */}
+                        {roleChoiceOf(u) === 'topology' ? <RoleBadge role="topology" />
+                          : isLimited(u) ? <span className="text-xs text-ink-3">per site</span> : <RoleBadge role={u.role} />}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-ink-2">
+                        {isLimited(u)
+                          ? [...groupRolesOf(u).map((r) => `${r.group_name} (group): ${r.role}`), ...siteRolesOf(u).map((r) => `${r.site_name}: ${r.role}`)].join(', ')
+                          : 'Whole fleet'}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-ink-3">
+                        {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {isAdmin && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => {
+                                setEditError('');
+                                setEditUser({
+                                  id: u.id,
+                                  username: u.username,
+                                  currentRole: roleChoiceOf(u),
+                                  role: roleChoiceOf(u),
+                                  password: '',
+                                  confirmPassword: '',
+                                });
+                              }}
+                              className="p-1 rounded text-gray-400 hover:text-blue-500 transition-colors"
+                              title="Edit user"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setAccessUser(u)}
+                              className="p-1 rounded text-gray-400 hover:text-blue-500 transition-colors"
+                              title="Site access"
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                            </button>
+                            {u.id !== user?.id && (
+                              <button
+                                onClick={() => {
+                                  if (confirm(`Sign "${u.username}" out everywhere? Every browser and display signed in as this account has to sign in again.`)) {
+                                    setUsersNotice(null);
+                                    signOutUserMutation.mutate(u.id);
+                                  }
+                                }}
+                                disabled={signOutUserMutation.isPending}
+                                className="p-1 rounded text-gray-400 hover:text-amber-500 transition-colors"
+                                title="Sign out everywhere (displays too)"
+                                aria-label={`Sign ${u.username} out everywhere`}
+                              >
+                                <LogOut className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {u.id !== user?.id && (
+                              <button
+                                onClick={() => {
+                                  if (confirm(`Delete user "${u.username}"?`)) {
+                                    deleteUserMutation.mutate(u.id);
+                                  }
+                                }}
+                                className="p-1 rounded text-gray-400 hover:text-red-500 transition-colors"
+                                title="Delete user"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Add user form */}
-          {isAdmin && <div className="card p-5 max-w-lg">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Add User</h3>
+          {isAdmin && <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-4">Add User</h3>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1426,15 +1368,15 @@ export default function SettingsPage() {
 
       {/* ── My Password ── */}
       {activeTab === 'security' && !passwordLogin && (
-        <div className="card p-5 max-w-2xl text-sm text-gray-600 dark:text-slate-300">
+        <div className="settings-section text-sm text-ink-2">
           Password sign-in is turned off on this server, so accounts are managed through SSO.
         </div>
       )}
       {activeTab === 'security' && passwordLogin && (
-        <div className="max-w-md space-y-4">
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Change My Password</h3>
-            <div className="space-y-3">
+        <div className="settings-group">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-4">Change My Password</h3>
+            <div className="max-w-md space-y-3">
               <div>
                 <label className="label">Current Password</label>
                 <input
@@ -1496,8 +1438,8 @@ export default function SettingsPage() {
           </div>
 
           {/* ── TOTP / 2FA ── */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-500" />
               Two-Factor Authentication
             </h3>
@@ -1547,7 +1489,7 @@ export default function SettingsPage() {
                   Scan this QR code with your authenticator app, then enter the 6-digit code to confirm.
                 </p>
                 <div className="flex justify-center">
-                  <img src={totpSetupData.qr} alt="TOTP QR code" className="w-44 h-44 rounded-lg border border-gray-200 dark:border-slate-700" />
+                  <img src={totpSetupData.qr} alt="TOTP QR code" className="w-44 h-44 rounded-lg border border-line" />
                 </div>
                 <details className="text-xs text-gray-500 dark:text-gray-400">
                   <summary className="cursor-pointer select-none">Can&apos;t scan? Enter secret manually</summary>
@@ -1611,25 +1553,24 @@ export default function SettingsPage() {
 
       {/* ── Certificate ── */}
       {activeTab === 'certificate' && !certInfo && (
-        <div className="card p-5 max-w-2xl">
-          <p className="text-sm text-gray-500 dark:text-slate-400">
+        <div className="settings-section">
+          <p className="text-sm text-ink-3">
             {certLoading ? 'Loading...' : 'Could not load web certificate settings.'}
           </p>
         </div>
       )}
       {activeTab === 'certificate' && certInfo?.http_only && (
-        <div className="card p-5 max-w-2xl">
-          <h3 className="font-semibold text-gray-900 dark:text-white mb-2">Web Certificate</h3>
-          <p className="text-sm text-gray-500 dark:text-slate-400">
+        <div className="settings-section">
+          <p className="text-sm text-ink-3">
             The manager is running in HTTP-only mode. If you use a reverse proxy for HTTPS, manage the certificate there.
           </p>
         </div>
       )}
       {activeTab === 'certificate' && certInfo && !certInfo.http_only && (
-        <div className="space-y-4 max-w-2xl">
+        <div className="settings-group">
           {/* Current cert info */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-500" />
               Current Certificate
             </h3>
@@ -1638,11 +1579,11 @@ export default function SettingsPage() {
             ) : (
               <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                  <div className="text-gray-500 dark:text-slate-400">Subject</div>
-                  <div className="font-medium text-gray-900 dark:text-white">{certInfo.subject}</div>
+                  <div className="text-ink-3">Subject</div>
+                  <div className="font-medium text-ink">{certInfo.subject}</div>
 
-                  <div className="text-gray-500 dark:text-slate-400">Issuer</div>
-                  <div className="text-gray-700 dark:text-slate-300 flex items-center gap-2">
+                  <div className="text-ink-3">Issuer</div>
+                  <div className="text-ink-2 flex items-center gap-2">
                     {certInfo.issuer}
                     {certInfo.is_self_signed && (
                       <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
@@ -1656,12 +1597,12 @@ export default function SettingsPage() {
                     )}
                   </div>
 
-                  <div className="text-gray-500 dark:text-slate-400">Valid From</div>
-                  <div className="text-gray-700 dark:text-slate-300">
+                  <div className="text-ink-3">Valid From</div>
+                  <div className="text-ink-2">
                     {certInfo.valid_from ? new Date(certInfo.valid_from).toLocaleDateString() : '—'}
                   </div>
 
-                  <div className="text-gray-500 dark:text-slate-400">Expires</div>
+                  <div className="text-ink-3">Expires</div>
                   <div className={clsx(
                     'font-medium',
                     (certInfo.days_remaining ?? 0) < 30 ? 'text-red-500' :
@@ -1677,8 +1618,8 @@ export default function SettingsPage() {
 
                   {certInfo.san && (
                     <>
-                      <div className="text-gray-500 dark:text-slate-400">SANs</div>
-                      <div className="text-xs font-mono text-gray-600 dark:text-slate-400">{certInfo.san}</div>
+                      <div className="text-ink-3">SANs</div>
+                      <div className="text-xs font-mono text-ink-3">{certInfo.san}</div>
                     </>
                   )}
                 </div>
@@ -1687,13 +1628,13 @@ export default function SettingsPage() {
           </div>
 
           {settingsReader && (
-            <fieldset disabled={!isAdmin} className="card p-5 space-y-4 min-w-0">
+            <fieldset disabled={!isAdmin} className="settings-section space-y-4 min-w-0">
               <div>
-                <h3 className="font-semibold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
+                <h3 className="font-semibold text-ink mb-1 flex items-center gap-2">
                   <Globe className="w-4 h-4 text-blue-500" />
                   Automatic HTTPS Certificate (ACME)
                 </h3>
-                <p className="text-xs text-gray-500 dark:text-slate-400">
+                <p className="text-xs text-ink-3">
                   Request and renew a certificate for this web interface using HTTP-01. The domain must point to this host, port 80 must be reachable from the internet, and TLS_MODE must be https. Changes take effect without restarting the containers.
                 </p>
               </div>
@@ -1715,7 +1656,7 @@ export default function SettingsPage() {
                   setAcmeSuccess('');
                   acmeMutation.mutate(acmeForm);
                 }}>
-                  <p className="text-xs text-gray-500 dark:text-slate-400">
+                  <p className="text-xs text-ink-3">
                     {acmeSettings?.readOnly
                       ? 'All ACME environment variables are set. These settings are read-only; change .env and restart the containers to modify them.'
                       : acmeSettings?.source === 'web'
@@ -1730,12 +1671,12 @@ export default function SettingsPage() {
                     <div>
                       <label className="label" htmlFor="acme-email">Contact email (optional)</label>
                       <input id="acme-email" className="input w-full" type="email" value={acmeForm.email} onChange={(e) => setAcmeForm((s) => ({ ...s, email: e.target.value }))} placeholder="admin@example.com" />
-                      <p className="mt-1 text-xs text-gray-400">Without an email, you may not receive certificate expiry or account notices.</p>
+                      <p className="mt-1 text-xs text-ink-3">Without an email, you may not receive certificate expiry or account notices.</p>
                     </div>
                     <div className="sm:col-span-2">
                       <label className="label" htmlFor="acme-server">ACME directory URL</label>
                       <input id="acme-server" className="input w-full" type="url" value={acmeForm.server} onChange={(e) => setAcmeForm((s) => ({ ...s, server: e.target.value }))} placeholder="https://acme-v02.api.letsencrypt.org/directory" />
-                      <p className="mt-1 text-xs text-gray-400">Defaults to Let&apos;s Encrypt production.</p>
+                      <p className="mt-1 text-xs text-ink-3">Defaults to Let&apos;s Encrypt production.</p>
                     </div>
                   </fieldset>
                   {acmeError && (
@@ -1775,15 +1716,15 @@ export default function SettingsPage() {
             </fieldset>
           )}
 
-          {settingsReader && <fieldset disabled={!isAdmin} className="min-w-0"><AcmeCaBundleCard /></fieldset>}
+          {settingsReader && <fieldset disabled={!isAdmin} className="settings-group min-w-0"><AcmeCaBundleCard /></fieldset>}
 
           {/* Regenerate self-signed */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1 flex items-center gap-2">
               <RefreshCw className="w-4 h-4 text-gray-500" />
               Regenerate Self-Signed Certificate
             </h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+            <p className="text-xs text-ink-3 mb-4">
               Generates a new 10-year self-signed certificate. Use this to replace an expired self-signed cert
               or to reset back to defaults. Nginx reloads automatically within a few seconds.
             </p>
@@ -1802,12 +1743,12 @@ export default function SettingsPage() {
           </div>
 
           {/* Upload custom cert */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1 flex items-center gap-2">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1 flex items-center gap-2">
               <Upload className="w-4 h-4 text-gray-500" />
               Install Custom Certificate
             </h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+            <p className="text-xs text-ink-3 mb-4">
               Paste PEM-encoded certificate and private key, or use the file pickers to load from disk.
               The certificate and key must match. Nginx reloads automatically within a few seconds.
             </p>
@@ -1912,7 +1853,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="card p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+          <div className="settings-section">
             <p className="text-xs text-blue-700 dark:text-blue-300">
               <strong>Note:</strong> HTTP (port 80) automatically redirects to HTTPS (port 443).
               Browser warnings for self-signed certificates are normal and can be bypassed by accepting
@@ -1927,7 +1868,7 @@ export default function SettingsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="card w-full max-w-sm mx-4 p-5">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-gray-900 dark:text-white">
+              <h3 className="font-semibold text-ink">
                 Edit User: {editUser.username}
               </h3>
               <button onClick={() => setEditUser(null)} className="text-gray-400 hover:text-gray-600">
@@ -1950,7 +1891,7 @@ export default function SettingsPage() {
                   <option value="admin">Admin (full access)</option>
                 </select>
                 {editUser.id === user?.id && (
-                  <p className="text-xs text-gray-400 mt-1">Cannot change your own role</p>
+                  <p className="text-xs text-ink-3 mt-1">Cannot change your own role</p>
                 )}
               </div>
 
@@ -2004,16 +1945,16 @@ export default function SettingsPage() {
       {/* ── Alerting ── */}
       {activeTab === 'alerting' && (
         // Read-only for operators: every change here is an admin's (U10).
-        <fieldset disabled={!isAdmin} className="space-y-4 min-w-0">
+        <fieldset disabled={!isAdmin} className="settings-group min-w-0">
 
           {/* Hardware health limit (#168) */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Hardware Health</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-3">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Hardware Health</h3>
+            <p className="text-xs text-ink-3 mb-3">
               A device shows as degraded when a power supply or fan reports a failure, or a temperature
               reaches this limit. Readings can be ignored per device on its Overview tab.
             </p>
-            <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-sm text-ink-2">
               Temperature limit
               <input
                 key={String(settings['health_temp_limit_c'] ?? 85)}
@@ -2026,7 +1967,7 @@ export default function SettingsPage() {
                 onBlur={(e) => {
                   const v = Number(e.target.value);
                   if (Number.isInteger(v) && v >= 40 && v <= 150 && v !== Number(settings['health_temp_limit_c'] ?? 85)) {
-                    updateSettingsMutation.mutate({ health_temp_limit_c: v });
+                    saveSettings({ health_temp_limit_c: v });
                   }
                 }}
               />
@@ -2035,15 +1976,16 @@ export default function SettingsPage() {
           </div>
 
           {/* Alert Rules */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Alert Rules</h3>
-            <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-1">Alert Rules</h3>
+            <p className="text-xs text-ink-3 mb-4">
               Enable or disable each alert event. Threshold and cooldown apply where relevant.
             </p>
+            {saveFeedback('health_temp_limit_c')}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-gray-500 dark:text-slate-400 border-b border-gray-100 dark:border-slate-700">
+                  <tr className="text-left text-xs text-ink-3 border-b border-line-soft">
                     <th className="pb-2 pr-4 font-medium">Event</th>
                     <th className="pb-2 pr-4 font-medium text-center">Enabled</th>
                     <th className="pb-2 pr-4 font-medium text-center">Threshold</th>
@@ -2053,7 +1995,7 @@ export default function SettingsPage() {
                 <tbody className="table-zebra">
                   {alertRules.map((rule) => (
                     <tr key={rule.event_type} className="border-b border-gray-50 dark:border-slate-800">
-                      <td className="py-2.5 pr-4 text-gray-700 dark:text-slate-300">
+                      <td className="py-2.5 pr-4 text-ink-2">
                         {RULE_LABELS[rule.event_type] ?? rule.event_type}
                       </td>
                       <td className="py-2.5 pr-4 text-center">
@@ -2103,35 +2045,37 @@ export default function SettingsPage() {
             })()}
 
             {/* Optional fixed receive limits for optics (#249). */}
-            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-700 text-sm">
-              <p className="font-medium text-gray-900 dark:text-white">Optic receive limits</p>
-              <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 mb-2">
+            <div className="mt-4 pt-4 border-t border-line-soft text-sm">
+              <p className="font-medium text-ink">Optic receive limits</p>
+              <p className="text-xs text-ink-3 mt-0.5 mb-2">
                 Optional. A port turns red, and alerts under &quot;Optic light level&quot;, when its receive light goes under
                 the low limit or over the high one. Leave empty for off. Each port is always also judged against its own usual
                 level. The right limits depend on the optics: for 100G optics around -8 and +2 dBm, but a 10G LR link runs fine
                 near -12 dBm, so set them for the optics you run.
               </p>
+              {saveFeedback('optic_rx_')}
               <div className="flex flex-wrap items-center gap-4">
                 <DbmLimit label="Low limit" placeholder="-8" value={settings['optic_rx_low_dbm']} disabled={!isAdmin}
-                  onCommit={(v) => updateSettingsMutation.mutate({ optic_rx_low_dbm: v })} />
+                  onCommit={(v) => saveSettings({ optic_rx_low_dbm: v })} />
                 <DbmLimit label="High limit" placeholder="2" value={settings['optic_rx_high_dbm']} disabled={!isAdmin}
-                  onCommit={(v) => updateSettingsMutation.mutate({ optic_rx_high_dbm: v })} />
+                  onCommit={(v) => saveSettings({ optic_rx_high_dbm: v })} />
               </div>
             </div>
 
             {/* Offline only after several missed polls; one alert when a site goes quiet. */}
-            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-700 text-sm">
-              <p className="font-medium text-gray-900 dark:text-white">Missed polls before offline</p>
-              <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 mb-2">
+            <div className="mt-4 pt-4 border-t border-line-soft text-sm">
+              <p className="font-medium text-ink">Missed polls before offline</p>
+              <p className="text-xs text-ink-3 mt-0.5 mb-2">
                 A device is marked offline, and &quot;Device offline&quot; alerts, only after this many fast polls in a row
                 have failed. 1 marks it offline on the first failure, as before. When most of a site stops answering within
                 two minutes, one alert names the site instead of one alert per device.
               </p>
-              <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+              {saveFeedback('offline_after_failed_polls')}
+              <label className="flex items-center gap-2 text-xs text-ink-2">
                 <NumberSetting
                   className="input w-20 text-center py-1 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
                   value={(settings['offline_after_failed_polls'] as number | undefined) ?? 2}
-                  onCommit={(v) => updateSettingsMutation.mutate({ offline_after_failed_polls: v })}
+                  onCommit={(v) => saveSettings({ offline_after_failed_polls: v })}
                   min="1"
                   max="10"
                   disabled={!isAdmin}
@@ -2142,11 +2086,11 @@ export default function SettingsPage() {
           </div>
 
           {/* Alert Channels */}
-          <div className="card p-5">
+          <div className="settings-section">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-semibold text-gray-900 dark:text-white">Alert Channels</h3>
-                <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">Where to send alerts — email, Slack, Discord, or Telegram.</p>
+                <h3 className="font-semibold text-ink">Alert Channels</h3>
+                <p className="text-xs text-ink-3 mt-0.5">Where to send alerts — email, Slack, Discord, or Telegram.</p>
               </div>
               {isAdmin && (
                 <button
@@ -2159,19 +2103,19 @@ export default function SettingsPage() {
             </div>
 
             {alertChannels.length === 0 ? (
-              <p className="text-sm text-gray-400 dark:text-slate-500">No channels configured yet.</p>
+              <p className="text-sm text-ink-3">No channels configured yet.</p>
             ) : (
               <div className="space-y-2">
                 {alertChannels.map((ch) => (
-                  <div key={ch.id} className="p-3 rounded-lg border border-gray-100 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 space-y-2">
+                  <div key={ch.id} className="p-3 rounded-lg border border-line-soft bg-gray-50 dark:bg-slate-800/50 space-y-2">
                     <div className="flex items-center gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-sm text-gray-800 dark:text-white">{ch.name}</span>
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-gray-500 dark:text-slate-400 uppercase">{ch.type}</span>
+                          <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 dark:bg-slate-700 text-ink-3 uppercase">{ch.type}</span>
                           {!ch.enabled && <span className="text-xs text-amber-500">disabled</span>}
                           {!!ch.site_ids?.length && (
-                            <span className="text-xs text-gray-500 dark:text-slate-400" title="Gets only these sites' alerts">
+                            <span className="text-xs text-ink-3" title="Gets only these sites' alerts">
                               {ch.site_ids.length === 1 ? '1 site' : `${ch.site_ids.length} sites`}
                             </span>
                           )}
@@ -2185,7 +2129,7 @@ export default function SettingsPage() {
                               ? 'border-green-400 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20'
                               : chTestStatus[ch.id] === 'err'
                               ? 'border-red-400 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20'
-                              : 'border-gray-300 dark:border-slate-600 text-gray-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'
+                              : 'border-gray-300 dark:border-slate-600 text-ink-2 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'
                           )}
                           onClick={() => testChannel(ch.id)}
                           disabled={chTestStatus[ch.id] === 'testing'}
@@ -2237,15 +2181,15 @@ export default function SettingsPage() {
           </div>
 
           {/* Alert History */}
-          <div className="card p-5">
-            <h3 className="font-semibold text-gray-900 dark:text-white mb-3">Recent Alert History</h3>
+          <div className="settings-section">
+            <h3 className="font-semibold text-ink mb-3">Recent Alert History</h3>
             {alertHistory.length === 0 ? (
-              <p className="text-sm text-gray-400 dark:text-slate-500">No alerts sent yet.</p>
+              <p className="text-sm text-ink-3">No alerts sent yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="text-left text-gray-500 dark:text-slate-400 border-b border-gray-100 dark:border-slate-700">
+                    <tr className="text-left text-ink-3 border-b border-line-soft">
                       <th className="pb-2 pr-3 font-medium">Time</th>
                       <th className="pb-2 pr-3 font-medium">Event</th>
                       <th className="pb-2 pr-3 font-medium">Device</th>
@@ -2259,12 +2203,12 @@ export default function SettingsPage() {
                         <td className="py-2 pr-3 text-gray-400 whitespace-nowrap">
                           {formatDateTime(new Date(h.sent_at), { month: 'numeric', second: '2-digit' })}
                         </td>
-                        <td className="py-2 pr-3 font-mono text-gray-600 dark:text-slate-300 whitespace-nowrap">
+                        <td className="py-2 pr-3 font-mono text-ink-2 whitespace-nowrap">
                           {h.event_type}
                         </td>
-                        <td className="py-2 pr-3 text-gray-500 dark:text-slate-400">{h.device_name ?? '—'}</td>
-                        <td className="py-2 pr-3 text-gray-700 dark:text-slate-300 max-w-xs truncate">{h.message}</td>
-                        <td className="py-2 text-gray-500 dark:text-slate-400">
+                        <td className="py-2 pr-3 text-ink-3">{h.device_name ?? '—'}</td>
+                        <td className="py-2 pr-3 text-ink-2 max-w-xs truncate">{h.message}</td>
+                        <td className="py-2 text-ink-3">
                           {(h.channels_notified ?? []).join(', ') || '—'}
                         </td>
                       </tr>
@@ -2281,8 +2225,8 @@ export default function SettingsPage() {
       {chModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white dark:bg-slate-800 rounded-xl shadow-xl w-full max-w-lg overflow-y-auto max-h-[90vh]">
-            <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-slate-700">
-              <h3 className="font-semibold text-gray-900 dark:text-white">
+            <div className="flex items-center justify-between p-4 border-b border-line-soft">
+              <h3 className="font-semibold text-ink">
                 {chModal.mode === 'add' ? 'Add Alert Channel' : 'Edit Alert Channel'}
               </h3>
               <button onClick={() => setChModal(null)} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-slate-700">
@@ -2291,12 +2235,12 @@ export default function SettingsPage() {
             </div>
             <div className="p-4 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Name</label>
+                <label className="block text-xs font-medium text-ink-3 mb-1">Name</label>
                 <input className="input w-full" value={chForm.name} onChange={(e) => setChForm((f) => ({ ...f, name: e.target.value }))} placeholder="e.g. My Slack" />
               </div>
               <div className="flex gap-3">
                 <div className="flex-1">
-                  <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Type</label>
+                  <label className="block text-xs font-medium text-ink-3 mb-1">Type</label>
                   <select className="input w-full" value={chForm.type} onChange={(e) => setChForm((f) => ({ ...f, type: e.target.value as AlertChannel['type'], config: {} }))} disabled={chModal.mode === 'edit'}>
                     {(['slack', 'discord', 'telegram', 'ntfy', 'gotify', 'email'] as const).map((t) => (
                       <option key={t} value={t}>{t === 'ntfy' ? 'ntfy' : t.charAt(0).toUpperCase() + t.slice(1)}</option>
@@ -2304,7 +2248,7 @@ export default function SettingsPage() {
                   </select>
                 </div>
                 <div className="flex items-end pb-0.5 gap-2">
-                  <label className="text-xs font-medium text-gray-600 dark:text-slate-400">Enabled</label>
+                  <label className="text-xs font-medium text-ink-3">Enabled</label>
                   <button
                     type="button"
                     onClick={() => setChForm((f) => ({ ...f, enabled: !f.enabled }))}
@@ -2318,101 +2262,101 @@ export default function SettingsPage() {
               {/* Type-specific config fields */}
               {chForm.type === 'slack' || chForm.type === 'discord' ? (
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Webhook URL</label>
+                  <label className="block text-xs font-medium text-ink-3 mb-1">Webhook URL</label>
                   <input className="input w-full font-mono text-xs" value={cfgStr('webhook_url')} onChange={(e) => setCfg('webhook_url', e.target.value)} placeholder="https://hooks.slack.com/..." />
                 </div>
               ) : chForm.type === 'telegram' ? (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Bot Token</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Bot Token</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('bot_token')} onChange={(e) => setCfg('bot_token', e.target.value)} placeholder="123456:ABC-DEF..." />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Chat ID</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Chat ID</label>
                     <input className="input w-full" value={cfgStr('chat_id')} onChange={(e) => setCfg('chat_id', e.target.value)} placeholder="-100123456789" />
                   </div>
                 </>
               ) : chForm.type === 'gotify' ? (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Server URL</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Server URL</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('server_url')} onChange={(e) => setCfg('server_url', e.target.value)} placeholder="https://gotify.example.com" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">App Token</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">App Token</label>
                     <input type="password" className="input w-full font-mono text-xs" value={cfgStr('app_token')} onChange={(e) => setCfg('app_token', e.target.value)} placeholder="A1b2C3..." />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-1 text-[11px] text-ink-3">
                       In Gotify, create an application under Apps and copy its token. Outages are sent at priority 8, recoveries at 2.
                     </p>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Manager URL (optional)</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Manager URL (optional)</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('click_url')} onChange={(e) => setCfg('click_url', e.target.value)} placeholder="https://mikrotik.example.com" />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Makes each notification open the device it refers to.</p>
+                    <p className="mt-1 text-[11px] text-ink-3">Makes each notification open the device it refers to.</p>
                   </div>
                 </>
               ) : chForm.type === 'ntfy' ? (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Server URL</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Server URL</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('server_url')} onChange={(e) => setCfg('server_url', e.target.value)} placeholder="https://ntfy.sh" />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Leave blank for the public ntfy.sh, or point at your own instance.</p>
+                    <p className="mt-1 text-[11px] text-ink-3">Leave blank for the public ntfy.sh, or point at your own instance.</p>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Topic</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Topic</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('topic')} onChange={(e) => setCfg('topic', e.target.value)} placeholder="mikrotik-alerts" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Access Token</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Access Token</label>
                     <input type="password" className="input w-full font-mono text-xs" value={cfgStr('token')} onChange={(e) => setCfg('token', e.target.value)} placeholder="tk_..." />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">
+                    <p className="mt-1 text-[11px] text-ink-3">
                       Preferred over a username and password. Anyone who can publish to an unprotected topic can spoof your alerts.
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Username</label>
+                      <label className="block text-xs font-medium text-ink-3 mb-1">Username</label>
                       <input className="input w-full" value={cfgStr('username')} onChange={(e) => setCfg('username', e.target.value)} placeholder="(optional)" />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Password</label>
+                      <label className="block text-xs font-medium text-ink-3 mb-1">Password</label>
                       <input type="password" className="input w-full" value={cfgStr('password')} onChange={(e) => setCfg('password', e.target.value)} placeholder="••••••••" />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Manager URL (optional)</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Manager URL (optional)</label>
                     <input className="input w-full font-mono text-xs" value={cfgStr('click_url')} onChange={(e) => setCfg('click_url', e.target.value)} placeholder="https://mikrotik.example.com" />
-                    <p className="mt-1 text-[11px] text-gray-500 dark:text-slate-400">Makes each notification tappable, opening the device it refers to.</p>
+                    <p className="mt-1 text-[11px] text-ink-3">Makes each notification tappable, opening the device it refers to.</p>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">SMTP Host</label>
+                      <label className="block text-xs font-medium text-ink-3 mb-1">SMTP Host</label>
                       <input className="input w-full" value={cfgStr('smtp_host')} onChange={(e) => setCfg('smtp_host', e.target.value)} placeholder="smtp.example.com" />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Port</label>
+                      <label className="block text-xs font-medium text-ink-3 mb-1">Port</label>
                       <input type="number" className="input w-full" value={(chForm.config['smtp_port'] as number) ?? 587} onChange={(e) => setCfg('smtp_port', parseInt(e.target.value))} />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">SMTP User</label>
+                      <label className="block text-xs font-medium text-ink-3 mb-1">SMTP User</label>
                       <input className="input w-full" value={cfgStr('smtp_user')} onChange={(e) => setCfg('smtp_user', e.target.value)} placeholder="user@example.com" />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">SMTP Password</label>
+                      <label className="block text-xs font-medium text-ink-3 mb-1">SMTP Password</label>
                       <input type="password" className="input w-full" value={cfgStr('smtp_pass')} onChange={(e) => setCfg('smtp_pass', e.target.value)} placeholder="••••••••" />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">From Address</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">From Address</label>
                     <input className="input w-full" value={cfgStr('from_address')} onChange={(e) => setCfg('from_address', e.target.value)} placeholder="alerts@example.com" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">Recipients (comma-separated)</label>
+                    <label className="block text-xs font-medium text-ink-3 mb-1">Recipients (comma-separated)</label>
                     <input
                       className="input w-full"
                       value={(chForm.config['recipients'] as string[] | undefined)?.join(', ') ?? ''}
@@ -2422,12 +2366,12 @@ export default function SettingsPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <input type="checkbox" id="smtp_secure" checked={!!(chForm.config['smtp_secure'])} onChange={(e) => setCfg('smtp_secure', e.target.checked)} className="rounded" />
-                    <label htmlFor="smtp_secure" className="text-xs text-gray-600 dark:text-slate-400">Use TLS/SSL (port 465)</label>
+                    <label htmlFor="smtp_secure" className="text-xs text-ink-3">Use TLS/SSL (port 465)</label>
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
                       <input type="checkbox" id="smtp_tls_verify" checked={chForm.config['smtp_tls_verify'] !== false} onChange={(e) => setCfg('smtp_tls_verify', e.target.checked)} className="rounded" />
-                      <label htmlFor="smtp_tls_verify" className="text-xs text-gray-600 dark:text-slate-400">Check the server&apos;s certificate</label>
+                      <label htmlFor="smtp_tls_verify" className="text-xs text-ink-3">Check the server&apos;s certificate</label>
                     </div>
                     {chForm.config['smtp_tls_verify'] === false && (
                       <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 ml-6">
@@ -2460,7 +2404,7 @@ export default function SettingsPage() {
                             ? 'border-green-400 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20'
                             : chTestStatus[chModal.id!] === 'err'
                             ? 'border-red-400 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20'
-                            : 'border-gray-300 dark:border-slate-600 text-gray-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600'
+                            : 'border-gray-300 dark:border-slate-600 text-ink-2 hover:border-blue-400 hover:text-blue-600'
                         )}
                       >
                         {chTestStatus[chModal.id!] === 'testing' ? (
@@ -2507,9 +2451,9 @@ export default function SettingsPage() {
       {activeTab === 'ai' && <AiConnectionsSettings isAdmin={isAdmin} canRead={settingsReader} />}
       {/* ── Tags ── */}
       {activeTab === 'tags' && (
-        <div className="space-y-4">
-          <div className="card p-5">
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Device Tags</h3>
+        <div className="settings-group">
+          <div className="settings-section">
+            <h3 className="text-sm font-semibold text-ink mb-4">Device Tags</h3>
             {isAdmin && (
               <div className="flex items-center gap-2 mb-4">
                 <input
@@ -2545,7 +2489,7 @@ export default function SettingsPage() {
                 />
               ))}
               {tags.length === 0 && (
-                <p className="text-sm text-gray-400 dark:text-slate-500 text-center py-4">No tags created yet</p>
+                <p className="text-sm text-ink-3 text-center py-4">No tags created yet</p>
               )}
             </div>
           </div>
@@ -2554,22 +2498,21 @@ export default function SettingsPage() {
 
       {/* ── Maintenance Windows ── */}
       {activeTab === 'maintenance' && (
-        <div className="space-y-4">
-          <MaintenanceWindowsCard isAdmin={isAdmin} timeZone={(settings['app_timezone'] as string) || 'UTC'} />
-        </div>
+        <MaintenanceWindowsCard isAdmin={isAdmin} timeZone={appTimezone} />
       )}
 
       {/* ── Audit Log ── */}
       {activeTab === 'audit' && (
-        <div className="space-y-4">
-          <div className="card p-5">
+        <div className="settings-group">
+          <div className="settings-section">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-blue-500" />
-                Audit Log
+                Audit entries
               </h3>
               <input
                 type="text"
+                aria-label="Search audit log"
                 placeholder="Search user, path, IP…"
                 value={auditSearch}
                 onChange={(e) => { setAuditSearch(e.target.value); setAuditPage(1); }}
@@ -2579,7 +2522,7 @@ export default function SettingsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-gray-500 dark:text-slate-400 border-b border-gray-200 dark:border-slate-700">
+                  <tr className="text-left text-xs text-ink-3 border-b border-line">
                     <th className="pb-2 pr-4">Time</th>
                     <th className="pb-2 pr-4">User</th>
                     <th className="pb-2 pr-4">Action</th>
@@ -2590,8 +2533,8 @@ export default function SettingsPage() {
                 </thead>
                 <tbody>
                   {(auditData?.rows ?? []).map((row) => (
-                    <tr key={row.id} className="border-b border-gray-100 dark:border-slate-700/50">
-                      <td className="py-2 pr-4 font-mono text-xs text-gray-400 whitespace-nowrap">
+                    <tr key={row.id} className="border-b border-line-soft/50">
+                      <td className="py-2 pr-4 font-mono text-xs text-ink-3 whitespace-nowrap">
                         {formatDateTime(new Date(row.created_at), { month: 'numeric', second: '2-digit' })}
                       </td>
                       <td className="py-2 pr-4 font-medium">{row.username ?? '—'}</td>
@@ -2604,9 +2547,9 @@ export default function SettingsPage() {
                         )}>
                           {row.method}
                         </span>
-                        <span className="text-gray-500 dark:text-slate-400 truncate max-w-[200px] inline-block align-bottom" title={row.path}>{row.path}</span>
+                        <span className="text-ink-3 truncate max-w-[200px] inline-block align-bottom" title={row.path}>{row.path}</span>
                       </td>
-                      <td className="py-2 pr-4 text-gray-500 dark:text-slate-400">
+                      <td className="py-2 pr-4 text-ink-3">
                         {row.entity_type ? (row.entity_id ? `${row.entity_type}#${row.entity_id}` : row.entity_type) : '—'}
                       </td>
                       <td className="py-2 pr-4">
@@ -2619,12 +2562,12 @@ export default function SettingsPage() {
                           {row.status_code ?? '—'}
                         </span>
                       </td>
-                      <td className="py-2 font-mono text-xs text-gray-400">{row.ip_address ?? '—'}</td>
+                      <td className="py-2 font-mono text-xs text-ink-3">{row.ip_address ?? '—'}</td>
                     </tr>
                   ))}
                   {(auditData?.rows ?? []).length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-gray-400 dark:text-slate-500">
+                      <td colSpan={6} className="py-8 text-center text-ink-3">
                         No audit log entries yet
                       </td>
                     </tr>
@@ -2633,7 +2576,7 @@ export default function SettingsPage() {
               </table>
             </div>
             {(auditData?.total ?? 0) > 50 && (
-              <div className="flex items-center justify-between mt-4 text-sm text-gray-500 dark:text-slate-400">
+              <div className="flex items-center justify-between mt-4 text-sm text-ink-3">
                 <span>{(auditData?.total ?? 0).toLocaleString()} total entries</span>
                 {/* Jump straight to a page (discussion #85), not only one at a time. */}
                 <div className="flex items-center gap-2">
@@ -2680,9 +2623,103 @@ export default function SettingsPage() {
           </div>
         </div>
       )}
+    </>
+  );
+
+  return (
+    <div className="settings-workspace mx-auto grid max-w-[74rem] items-start gap-5 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-9">
+      <aside className="min-w-0 md:sticky md:top-2 md:border-r md:border-line md:pr-3">
+        <Link to="/" className="hidden min-h-8 w-fit items-center gap-2 rounded-md px-2 text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:inline-flex">
+          <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
+          Back to app
+        </Link>
+        <h1 className="mb-3 text-xl font-semibold tracking-tight text-ink md:mb-4 md:mt-3 md:px-2 md:text-lg">Settings</h1>
+        <div className="md:hidden">
+          <label htmlFor="settings-section" className="sr-only">Settings section</label>
+          <select
+            id="settings-section"
+            value={activeTab}
+            onChange={(e) => setSearchParams(e.target.value === 'general' ? {} : { tab: e.target.value })}
+            className="input min-h-9 w-full py-1 text-[13px]"
+          >
+            {tabGroups.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.sections.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+              </optgroup>
+            ))}
+          </select>
         </div>
-      </div>
+
+        <nav ref={settingsNav} aria-label="Settings sections" className="hidden space-y-3 md:block md:max-h-[calc(100dvh-11rem)] md:overflow-y-auto md:overscroll-contain md:pr-1">
+          {tabGroups.map((group, index) => (
+            <div key={group.label}>
+              <p id={`settings-group-${index}`} className="mb-1 px-2 text-xs font-medium text-ink-3">{group.label}</p>
+              <ul aria-labelledby={`settings-group-${index}`}>
+                {group.sections.map(({ key, label, icon: Icon }) => (
+                  <li key={key}>
+                    <Link
+                      to={key === 'general' ? '/settings' : `/settings?tab=${key}`}
+                      aria-current={activeTab === key ? 'page' : undefined}
+                      className={clsx(
+                        'flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-[13px] leading-5 motion-safe:transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
+                        activeTab === key
+                          ? 'bg-accent-soft font-semibold text-ink [&>svg]:text-accent'
+                          : 'font-medium text-ink-2 hover:bg-surface-3 hover:text-ink',
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <article className="settings-sheet" aria-labelledby="settings-panel-title">
+        <header className="settings-section border-b border-line">
+          <h2 id="settings-panel-title" ref={sectionHeading} tabIndex={-1} className="w-fit rounded text-xl font-semibold tracking-tight text-ink focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            {activeSection.label}
+          </h2>
+          <p className="mt-1 max-w-prose text-sm text-ink-3">{activeSection.description}</p>
+          {!accountSection && !isAdmin && (
+            <p className="mt-2 text-sm text-ink-2">Read-only. Only fleet administrators can change these settings.</p>
+          )}
+        </header>
+
+        {activeSection.requiresSettings && !appSettings.data ? (
+          <div className="settings-section text-sm text-ink-2">
+            {appSettings.isError ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p role="alert">Could not load these settings.</p>
+                <button type="button" className="btn-secondary" disabled={appSettings.isFetching}
+                  onClick={() => void appSettings.refetch()}>Try again</button>
+              </div>
+            ) : <p role="status">Loading settings…</p>}
+          </div>
+        ) : sectionContent}
+      </article>
     </div>
+  );
+}
+
+function SettingsToggle({ label, checked, onChange, disabled }: {
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={onChange}
+      className="flex min-h-8 w-9 shrink-0 items-center rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+      <span className={clsx('flex h-5 w-full items-center rounded-full border p-0.5 motion-safe:transition-colors',
+        checked ? 'border-accent bg-accent' : 'border-line bg-surface-3')}>
+        <span className={clsx('size-3.5 rounded-full motion-safe:transition-transform',
+          checked ? 'translate-x-4 bg-[var(--accent-fg)]' : 'bg-ink-3')} />
+      </span>
+    </button>
   );
 }
 
@@ -2702,7 +2739,7 @@ function DbmLimit({ label, value, placeholder, disabled, onCommit }: {
     if (String(n) !== saved) onCommit(n);
   };
   return (
-    <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+    <label className="flex items-center gap-2 text-xs text-ink-2">
       {label}
       <input className="input w-20 text-center py-1 text-xs" inputMode="decimal" placeholder={placeholder} disabled={disabled}
         value={draft ?? saved} onChange={(e) => setDraft(e.target.value)} onBlur={commit}

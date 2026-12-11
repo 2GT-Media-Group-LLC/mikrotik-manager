@@ -58,7 +58,7 @@ export default function TelemetryPrompt() {
               <span className="font-semibold">Share anonymous usage statistics?</span>{' '}
               Once a day, this install would send its version and how many devices, sites and clients it has, with a
               random id. No names, addresses or settings. It helps us see how MikroTik Manager is used. You can change
-              this any time in Settings → General.{' '}
+              this any time in Settings → System Defaults.{' '}
             </>
           )}
           <button onClick={() => setShowPreview((s) => !s)} className="underline hover:no-underline">

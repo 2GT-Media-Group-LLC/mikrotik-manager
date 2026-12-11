@@ -91,13 +91,13 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
   const err = save.error as { response?: { data?: { error?: string } } } | null;
 
   return (
-    <div className="space-y-4">
-      <div className="card p-5">
+    <div className="settings-group">
+      <div className="settings-section">
         <div className="flex items-center gap-2 mb-1">
           <ShieldCheck className="w-4 h-4 text-blue-500" />
-          <h3 className="font-semibold text-gray-900 dark:text-white">Row Colors</h3>
+          <h3 className="font-semibold text-ink">Row Colors</h3>
         </div>
-        <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+        <p className="text-xs text-ink-3 mb-4">
           Lines of this traffic are tinted on the Firewall Logs page, so the background noise stands apart. A DHCP
           discover to 255.255.255.255 counts as DHCP. A subnet&apos;s own broadcast address (192.168.88.255, say) isn&apos;t
           recognised, because the log line doesn&apos;t carry the mask.
@@ -106,8 +106,8 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
           <div className="space-y-4">
             {KINDS.map(({ kind, label, help }) => (
               <div key={kind}>
-                <div className="text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
-                <div className="text-[11px] text-gray-400 dark:text-slate-500 mb-2">{help}</div>
+                <div className="text-sm font-medium text-ink-2">{label}</div>
+                <div className="text-[11px] text-ink-3 mb-2">{help}</div>
                 <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${label} color`}>
                   {Object.entries(HIGHLIGHT_COLORS).map(([c, def]) => (
                     <button key={c} type="button" role="radio" aria-checked={colors[kind] === c}
@@ -115,8 +115,8 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
                       onClick={() => save.mutate({ firewall_log_colors: { ...colors, [kind]: c } })}
                       className={clsx('flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs disabled:cursor-not-allowed',
                         colors[kind] === c
-                          ? 'border-blue-500 ring-1 ring-blue-500 text-gray-900 dark:text-white'
-                          : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 enabled:hover:bg-gray-50 dark:enabled:hover:bg-slate-700/40')}>
+                          ? 'border-blue-500 ring-1 ring-blue-500 text-ink'
+                          : 'border-gray-200 dark:border-slate-700 text-ink-2 enabled:hover:bg-gray-50 dark:enabled:hover:bg-slate-700/40')}>
                       <span className={clsx('w-3 h-3 rounded-sm', def.swatch)} aria-hidden />
                       {def.label}
                     </button>
@@ -128,9 +128,9 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
         )}
       </div>
 
-      <div className="card p-5">
-        <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Port Names</h3>
-        <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
+      <div className="settings-section">
+        <h3 className="font-semibold text-ink mb-1">Port Names</h3>
+        <p className="text-xs text-ink-3 mb-4">
           The Application column names a line&apos;s destination port (or its source port, for a reply) from a built-in
           list based on /etc/services. Add a port here to name one it doesn&apos;t know, or list one it does to name it
           your way. A range such as 5000-5100 names every port in it, and a single port listed too keeps its own name. Names for ports Traffic counts as Other TCP or Other UDP name those applications too.
@@ -180,7 +180,7 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
               {save.isPending && <Loader2 className="w-4 h-4 animate-spin" />} Save
             </button>
             {dirty && (
-              <button type="button" className="text-sm text-gray-500 dark:text-slate-400 hover:underline"
+              <button type="button" className="text-sm text-ink-3 hover:underline"
                 onClick={() => setRows(null)}>
                 Undo changes
               </button>
@@ -209,7 +209,7 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
                   {builtinShown.map((s) => (
-                    <tr key={`${s.protocol}/${s.port}`} className={clsx(isOverridden(s) && 'line-through text-gray-400 dark:text-slate-500')}>
+                    <tr key={`${s.protocol}/${s.port}`} className={clsx(isOverridden(s) && 'line-through text-ink-3')}>
                       <td className="px-3 py-1 font-mono">{s.port}</td>
                       <td className="px-3 py-1 uppercase">{s.protocol === 'both' ? 'TCP, UDP' : s.protocol}</td>
                       <td className="px-3 py-1 font-mono">{s.name}</td>
@@ -218,7 +218,7 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
                 </tbody>
               </table>
             </div>
-            <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">Struck out: named your way above.</p>
+            <p className="text-[11px] text-ink-3 mt-1">Struck out: named your way above.</p>
           </div>
         )}
       </div>
