@@ -1,44 +1,25 @@
-name: Helm chart
+name: Validate Helm chart
 
 on:
   pull_request:
     paths:
       - 'charts/mikrotik-manager/**'
       - '.github/workflows/chart.yml'
+      - '.github/workflows/publish.yml'
       - 'frontend/package.json'
       - 'backend/package.json'
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main, dev]
-  workflow_dispatch:
-
-concurrency:
-  group: chart-${{ github.event.workflow_run.head_branch || github.ref_name }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   chart:
-    name: Validate and publish chart
+    name: Lint, package and render chart
     runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
-    permissions:
-      contents: read
-      packages: write
 
     steps:
-      - name: Checkout the commit CI tested
+      - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -52,8 +33,6 @@ jobs:
 
       - name: Work out chart version
         id: version
-        env:
-          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: |
           VERSION=$(node -p "require('./frontend/package.json').version")
           BACKEND_VERSION=$(node -p "require('./backend/package.json').version")
@@ -64,12 +43,6 @@ jobs:
             echo "::error::frontend version '$VERSION' does not match backend version '$BACKEND_VERSION'"; exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-          # Publish versioned packages on main and for product prereleases on dev.
-          PUBLISH_VERSION=false
-          if [ "$BRANCH" = "main" ]; then PUBLISH_VERSION=true; fi
-          case "$VERSION" in *-*) PUBLISH_VERSION=true ;; esac
-          echo "publish=$PUBLISH_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Lint and package chart
         env:
@@ -112,20 +85,3 @@ jobs:
             'name: custom-influxdb' 'key: api-token' 'key: init-password'; do
             grep -F "$reference" "$RUNNER_TEMP/custom-secrets.yaml"
           done
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request' && steps.version.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io \
-            --username "$GITHUB_ACTOR" \
-            --password-stdin
-
-      - name: Publish chart to GHCR
-        if: github.event_name != 'pull_request' && steps.version.outputs.publish == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          helm push "$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz" \
-            oci://ghcr.io/2gt-media-group-llc/charts
