@@ -1079,7 +1079,7 @@ export const devicesApi = {
       { params: { name, ...(confirmLockout ? { confirm_lockout: 'true' } : {}) } }),
   getIpv6Routes: (id: number) => api.get<{ supported: boolean; disabled?: boolean; routes: Ipv6Route[] }>(`/devices/${id}/routing/ipv6`),
   /** Switch chip VLAN edits (#278); each requires Change Guard's auto-revert. */
-  addSwitchVlan: (id: number, data: { switch: string; vlan_id: number; ports: string[]; disabled?: boolean }) =>
+  addSwitchVlan: (id: number, data: { switch?: string; vlan_id: number; ports: string[]; disabled?: boolean }) =>
     api.post(`/devices/${id}/switch-vlans`, data, { timeout: 120_000 }),
   updateSwitchVlan: (id: number, entryId: string, data: { vlan_id?: number; ports?: string[]; disabled?: boolean }) =>
     api.put(`/devices/${id}/switch-vlans/${encodeURIComponent(entryId)}`, data, { timeout: 120_000 }),
@@ -3609,6 +3609,10 @@ export interface SwitchVlanView {
   switches: { name: string; type: string }[];
   vlans: { id: string; switch: string; vlanId: number; ports: string[]; independentLearning: boolean; disabled: boolean }[];
   ports: { name: string; switch: string; vlanMode: string; vlanHeader: string; defaultVlanId: string }[];
+  /** Every port a VLAN entry can list (#592). */
+  memberPorts?: string[];
+  /** 'crs1xx': CRS1xx/2xx chips, whose entries name no switch and ports have no vlan-mode (#592). */
+  family?: 'classic' | 'crs1xx';
   inUse: boolean;
   filteringBridges: string[];
 }

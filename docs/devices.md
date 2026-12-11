@@ -876,6 +876,12 @@ card:
   it does. `secure` with `always-strip` and a default VLAN is a typical access port;
   `add-if-missing` a typical trunk.
 
+The CRS1xx/2xx switches (CRS112, CRS125, CRS226 and others) have a switch chip of their own kind
+([#592](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592)). Their entries
+name no switch, and their ports have no VLAN mode or header, so the card has the VLAN table
+alone. Tagging on those chips is set in the switch's egress VLAN tags and ingress VLAN
+translation, which MikroTik Manager doesn't edit yet: set them in WinBox (**Switch**).
+
 Every change runs through [Change Guard](change-guard.md) with auto-revert required. The
 lockout check can't model the switch chip, so it can't tell you in advance that a change is
 safe; instead, if the device stops answering, it restores its previous configuration. These
