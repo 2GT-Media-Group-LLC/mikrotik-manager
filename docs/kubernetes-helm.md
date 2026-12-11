@@ -11,11 +11,16 @@ and a Gateway controller; it does not install either. Configure the route to att
 to a Gateway in the release namespace and set its public/internal hostname.
 
 The `nginx` container is the application's frontend, not a Kubernetes ingress
-controller. It serves the compiled web interface and proxies API requests to the
-backend Service named `backend`. The Gateway handles external routing and TLS; the
-chart runs this frontend in proxy TLS mode and sends HTTP traffic from the Gateway
-to its Service. Keeping the frontend and backend in separate Pods also keeps the
-data services' NetworkPolicy from granting the frontend access to databases.
+controller. It serves the compiled web interface, including SPA fallback and
+static-asset caching. By default, the HTTPRoute sends `/api`, `/socket.io`, and the
+MCP OAuth discovery path directly to the backend Service; other paths go to nginx.
+This avoids an extra proxy hop for API traffic.
+
+Set `httpRoute.routeThroughNginx: true` to send the configured route matches through
+nginx instead. This retains the upstream nginx proxy behavior for deployments that
+need it. The Gateway handles external routing and TLS; nginx runs in proxy TLS mode
+and receives HTTP from the Gateway. The backend and frontend use separate Pods, so
+the data-services NetworkPolicy grants database access only to the backend.
 
 ## Install
 
@@ -144,8 +149,9 @@ reduce accidental data loss. Back up application data and databases independentl
   replacement. `persistence.backups` and `persistence.certs` mount the backend's
   corresponding data directories. Set `existingClaim` to use a pre-created PVC.
 - The backend needs the `NET_RAW` capability for its device discovery behavior.
-- Configure `nginx.trustedProxies` with the Gateway/controller source addresses so
-  forwarded client addresses and schemes are trusted correctly.
+- If `httpRoute.routeThroughNginx` is enabled, configure `nginx.trustedProxies` with
+  the Gateway/controller source addresses so forwarded client addresses and schemes
+  are trusted correctly.
 - NetFlow uses unauthenticated UDP. Its Service is disabled by default; if enabled,
   restrict the reachable sources using the network or load balancer, including
   `netflow.service.loadBalancerSourceRanges` for LoadBalancer Services.

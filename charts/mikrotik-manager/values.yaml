@@ -48,6 +48,7 @@ nginx:
 
 httpRoute:
   enabled: true
+  routeThroughNginx: false
   annotations: {}
   labels: {}
   parentRefs:
