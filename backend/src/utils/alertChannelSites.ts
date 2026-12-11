@@ -29,3 +29,32 @@ export function parseChannelSiteIds(v: unknown): number[] | null | undefined | {
   }
   return ids.length ? ids : null;
 }
+
+/**
+ * Alert channels per alert type (Discussion #589): a customer's chat can get
+ * a device going offline but not a configuration change. A channel with no
+ * types gets every alert, as before.
+ */
+export function channelTakesType(channelTypes: string[] | null | undefined, eventType: string): boolean {
+  if (!channelTypes || channelTypes.length === 0) return true;
+  return channelTypes.includes(eventType);
+}
+
+const EVENT_TYPE = /^[a-z][a-z0-9_]{0,63}$/;
+
+/**
+ * The type list from a request: undefined when it wasn't sent (keep what's
+ * saved), null for every type, else unique alert types. Anything else is an
+ * error message.
+ */
+export function parseChannelEventTypes(v: unknown): string[] | null | undefined | { error: string } {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  if (!Array.isArray(v)) return { error: 'event_types must be a list of alert types' };
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== 'string' || !EVENT_TYPE.test(x)) return { error: 'event_types must be a list of alert types' };
+    if (!out.includes(x)) out.push(x);
+  }
+  return out.length ? out : null;
+}

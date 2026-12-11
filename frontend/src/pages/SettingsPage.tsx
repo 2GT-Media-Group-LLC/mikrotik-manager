@@ -12,6 +12,7 @@ import { docsUrl } from '../version';
 import MaintenanceWindowsCard from '../components/settings/MaintenanceWindowsCard';
 import NewClientDevices from '../components/settings/NewClientDevices';
 import ChannelSitesField from '../components/settings/ChannelSitesField';
+import ChannelTypesField from '../components/settings/ChannelTypesField';
 import TimeFormatSetting from '../components/settings/TimeFormatSetting';
 import type { CertInfo, AlertRule, AlertChannel } from '../services/api';
 import PollerHealthCard from '../components/system/PollerHealthCard';
@@ -473,9 +474,10 @@ export default function SettingsPage() {
     enabled: boolean;
     config: Record<string, unknown>;
     site_ids: number[] | null;
+    event_types: string[] | null;
   };
 
-  const EMPTY_FORM: ChannelFormState = { name: '', type: 'slack', enabled: true, config: {}, site_ids: null };
+  const EMPTY_FORM: ChannelFormState = { name: '', type: 'slack', enabled: true, config: {}, site_ids: null, event_types: null };
   const [chModal, setChModal] = useState<{ mode: 'add' | 'edit'; id?: number } | null>(null);
   const [chForm, setChForm] = useState<ChannelFormState>(EMPTY_FORM);
   const [chError, setChError] = useState('');
@@ -550,6 +552,9 @@ export default function SettingsPage() {
     timed_change_failed: 'Timed change failed: a port change set to change back at a time didn’t: missed while the switch was off, not back as it was, or its scheduler entry removed early',
     device_cert_renewal_failed: 'Device certificate renewal failed: the manager couldn’t renew a certificate its CA issued to a device',
   };
+
+  /** A rule's name without its explanation: "Tunnel down", not the whole sentence. */
+  const shortRuleLabel = (t: string) => (RULE_LABELS[t] ?? t).split(':')[0].trim();
 
   const cfgStr = (key: string) => (chForm.config[key] as string) ?? '';
   const setCfg = (key: string, val: unknown) =>
@@ -2175,6 +2180,11 @@ export default function SettingsPage() {
                               {ch.site_ids.length === 1 ? '1 site' : `${ch.site_ids.length} sites`}
                             </span>
                           )}
+                          {!!ch.event_types?.length && (
+                            <span className="text-xs text-gray-500 dark:text-slate-400" title={`Gets only: ${ch.event_types.map(shortRuleLabel).join(', ')}`}>
+                              {ch.event_types.length === 1 ? '1 alert type' : `${ch.event_types.length} alert types`}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -2206,7 +2216,7 @@ export default function SettingsPage() {
                             className="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-400 hover:text-blue-500 transition-colors"
                             title="Edit channel"
                             onClick={() => {
-                              setChForm({ name: ch.name, type: ch.type, enabled: ch.enabled, config: ch.config, site_ids: ch.site_ids ?? null });
+                              setChForm({ name: ch.name, type: ch.type, enabled: ch.enabled, config: ch.config, site_ids: ch.site_ids ?? null, event_types: ch.event_types ?? null });
                               setChError('');
                               setChModal({ mode: 'edit', id: ch.id });
                             }}
@@ -2439,6 +2449,8 @@ export default function SettingsPage() {
               )}
 
               <ChannelSitesField value={chForm.site_ids} onChange={(ids) => setChForm((f) => ({ ...f, site_ids: ids }))} />
+              <ChannelTypesField value={chForm.event_types} onChange={(types) => setChForm((f) => ({ ...f, event_types: types }))}
+                types={[...alertRules.map((r) => r.event_type)].sort((a, b) => shortRuleLabel(a).localeCompare(shortRuleLabel(b))).map((t) => ({ type: t, label: shortRuleLabel(t) }))} />
 
               {chError && (
                 <div className="flex items-center gap-2 text-sm text-red-500">
@@ -2486,7 +2498,7 @@ export default function SettingsPage() {
                   <button onClick={() => setChModal(null)} className="btn-secondary">Cancel</button>
                   <button
                     onClick={() => saveChannelMutation.mutate()}
-                    disabled={!chForm.name || (chForm.site_ids != null && chForm.site_ids.length === 0) || saveChannelMutation.isPending}
+                    disabled={!chForm.name || (chForm.site_ids != null && chForm.site_ids.length === 0) || (chForm.event_types != null && chForm.event_types.length === 0) || saveChannelMutation.isPending}
                     className="btn-primary"
                   >
                     {saveChannelMutation.isPending ? 'Saving...' : 'Save Channel'}

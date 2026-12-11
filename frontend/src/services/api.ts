@@ -2400,6 +2400,8 @@ export interface AlertChannel {
   config: Record<string, unknown>;
   /** The sites this channel is limited to; null is every alert (#589). */
   site_ids: number[] | null;
+  /** The alert types this channel is limited to; null is every type (#589). */
+  event_types?: string[] | null;
   created_at: string;
   updated_at: string;
 }
@@ -2427,9 +2429,9 @@ export const alertsApi = {
   updateRule: (type: string, data: Partial<Pick<AlertRule, 'enabled' | 'threshold' | 'cooldown_min' | 'device_ids'>>) =>
     api.put<AlertRule>(`/alerts/rules/${encodeURIComponent(type)}`, data),
   getChannels: () => api.get<AlertChannel[]>('/alerts/channels'),
-  createChannel: (data: { name: string; type: AlertChannel['type']; enabled?: boolean; config?: Record<string, unknown>; site_ids?: number[] | null }) =>
+  createChannel: (data: { name: string; type: AlertChannel['type']; enabled?: boolean; config?: Record<string, unknown>; site_ids?: number[] | null; event_types?: string[] | null }) =>
     api.post<AlertChannel>('/alerts/channels', data),
-  updateChannel: (id: number, data: Partial<Pick<AlertChannel, 'name' | 'enabled' | 'config' | 'site_ids'>>) =>
+  updateChannel: (id: number, data: Partial<Pick<AlertChannel, 'name' | 'enabled' | 'config' | 'site_ids' | 'event_types'>>) =>
     api.put<AlertChannel>(`/alerts/channels/${id}`, data),
   deleteChannel: (id: number) => api.delete(`/alerts/channels/${id}`),
   testChannel: (id: number) => api.post<{ message: string }>(`/alerts/channels/${id}/test`),

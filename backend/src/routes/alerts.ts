@@ -4,7 +4,7 @@ import { requireAuth, requireAdmin, requireSettingsRead, fleetOnly } from '../mi
 import { alertService } from '../services/AlertService';
 import { maskConfig, mergeConfig, sealConfig, sealedSecretInput, PLAIN_SECRET_ERROR } from '../utils/alertChannelSecrets';
 import { queryLimit } from '../utils/queryLimit';
-import { parseChannelSiteIds } from '../utils/alertChannelSites';
+import { parseChannelSiteIds, parseChannelEventTypes } from '../utils/alertChannelSites';
 
 const router = Router();
 
@@ -139,7 +139,7 @@ router.put('/rules/:type', requireAdmin, async (req, res) => {
 /** GET /api/alerts/channels */
 router.get('/channels', requireSettingsRead, async (_req, res) => {
   const channels = await query(
-    `SELECT id, name, type, enabled, config, site_ids, created_at, updated_at
+    `SELECT id, name, type, enabled, config, site_ids, event_types, created_at, updated_at
      FROM alert_channels ORDER BY id`
   );
   // Mask sensitive fields before returning
@@ -162,6 +162,18 @@ async function channelSites(v: unknown): Promise<number[] | null | undefined | {
   return ids;
 }
 
+/**
+ * The alert types a channel is limited to (#589), from the request: undefined
+ * to keep what's saved, null for every type. Each must be a known alert type.
+ */
+async function channelTypes(v: unknown): Promise<string[] | null | undefined | { error: string }> {
+  const types = parseChannelEventTypes(v);
+  if (!types || 'error' in types) return types;
+  const known = await query<{ event_type: string }>(`SELECT event_type FROM alert_rules WHERE event_type = ANY($1::text[])`, [types]);
+  if (known.length !== types.length) return { error: 'One of the chosen alert types isn\'t known' };
+  return types;
+}
+
 /** POST /api/alerts/channels */
 router.post('/channels', requireAdmin, async (req, res) => {
   const { name, type, enabled = true, config = {} } = req.body;
@@ -177,12 +189,14 @@ router.post('/channels', requireAdmin, async (req, res) => {
   if (sealedSecretInput(type, config)) return res.status(400).json({ error: PLAIN_SECRET_ERROR });
   const siteIds = await channelSites(req.body.site_ids);
   if (siteIds && 'error' in siteIds) return res.status(400).json({ error: siteIds.error });
+  const eventTypes = await channelTypes(req.body.event_types);
+  if (eventTypes && 'error' in eventTypes) return res.status(400).json({ error: eventTypes.error });
 
   const rows = await query(
-    `INSERT INTO alert_channels (name, type, enabled, config, site_ids)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    `INSERT INTO alert_channels (name, type, enabled, config, site_ids, event_types)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
     // Secrets are stored encrypted (outside review S7).
-    [name, type, Boolean(enabled), JSON.stringify(sealConfig(type, config)), siteIds ?? null]
+    [name, type, Boolean(enabled), JSON.stringify(sealConfig(type, config)), siteIds ?? null, eventTypes ?? null]
   );
   const ch = rows[0] as Record<string, unknown>;
   res.status(201).json({
@@ -215,6 +229,8 @@ router.put('/channels/:id', requireAdmin, async (req, res) => {
   const mergedConfig = merge.merged;
   const siteIds = await channelSites(req.body.site_ids);
   if (siteIds && 'error' in siteIds) return res.status(400).json({ error: siteIds.error });
+  const eventTypes = await channelTypes(req.body.event_types);
+  if (eventTypes && 'error' in eventTypes) return res.status(400).json({ error: eventTypes.error });
 
   const rows = await query(
     `UPDATE alert_channels
@@ -222,10 +238,11 @@ router.put('/channels/:id', requireAdmin, async (req, res) => {
          enabled = COALESCE($3, enabled),
          config = $4,
          site_ids = CASE WHEN $5 THEN $6::int[] ELSE site_ids END,
+         event_types = CASE WHEN $7 THEN $8::text[] ELSE event_types END,
          updated_at = NOW()
      WHERE id = $1 RETURNING *`,
     [id, name ?? null, enabled !== undefined ? Boolean(enabled) : null, JSON.stringify(sealConfig(type, mergedConfig)),
-      siteIds !== undefined, siteIds ?? null]
+      siteIds !== undefined, siteIds ?? null, eventTypes !== undefined, eventTypes ?? null]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Channel not found' });
 

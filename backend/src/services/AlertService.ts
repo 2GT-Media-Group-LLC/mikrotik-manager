@@ -9,7 +9,7 @@ import { openConfig } from '../utils/alertChannelSecrets';
 import { resolveAlertTarget } from '../utils/alertTarget';
 import { isDeviceInMaintenance } from '../routes/maintenanceWindows';
 import { stripTrailingSlashes } from '../utils/trailingSlashes';
-import { channelTakesAlert } from '../utils/alertChannelSites';
+import { channelTakesAlert, channelTakesType } from '../utils/alertChannelSites';
 
 export type AlertEventType =
   | 'device_offline'
@@ -71,6 +71,8 @@ interface AlertChannel {
   config: Record<string, unknown>;
   /** The sites this channel is limited to; empty or null is every alert (#589). */
   site_ids?: number[] | null;
+  /** Alert types this channel gets; empty or null is every type (#589). */
+  event_types?: string[] | null;
 }
 
 // In-memory cooldown map (keyed by "eventType:deviceId")
@@ -175,10 +177,10 @@ export class AlertService {
         })
       ).catch(() => {});
 
-      // Get enabled channels, then keep those that take this alert's site (#589).
-      const enabled = await query<AlertChannel>(
+      // Get enabled channels, then keep those that take this alert's type and site (#589).
+      const enabled = (await query<AlertChannel>(
         `SELECT * FROM alert_channels WHERE enabled = true ORDER BY id`
-      );
+      )).filter((ch) => channelTakesType(ch.event_types, eventType));
       const siteId = enabled.some((ch) => ch.site_ids?.length) ? await this.alertSite(ctx) : null;
       const channels = enabled.filter((ch) => channelTakesAlert(ch.site_ids, siteId));
       if (channels.length === 0) return;

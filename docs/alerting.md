@@ -297,6 +297,14 @@ least one such channel so they reach someone.
 channel. A channel that was limited to that site alone is turned off, so it doesn't start
 receiving every alert. Turn it back on after choosing its new sites.
 
+### Channels per alert type
+
+A channel also gets every alert type unless you limit it under **Alert types**: choose **Only
+these** and tick the ones it should get (Discussion #589). With **Sites**, one bot can serve your
+team's channel with everything and a short channel per customer, for example only **Device goes
+offline**, **Device comes back online** and **Tunnel down** for their site. An alert still has to
+be turned on under **Alert rules** to reach any channel.
+
 ### Email
 
 Email checks the mail server's certificate, and when the channel signs in on port 587 it

@@ -2356,6 +2356,9 @@ CREATE TABLE IF NOT EXISTS rogue_trusted_ssids (
 -- Alert channels per site (Discussion #589): a channel limited to some sites
 -- gets only their alerts. Empty or NULL is every alert, as before.
 ALTER TABLE alert_channels ADD COLUMN IF NOT EXISTS site_ids INTEGER[];
+-- Alert channels per alert type (Discussion #589): a channel limited to some
+-- alert types gets only those. Empty or NULL is every type, as before.
+ALTER TABLE alert_channels ADD COLUMN IF NOT EXISTS event_types TEXT[];
 
 -- Port tags (#590): named, colored tags kept in the manager, put on ports of
 -- any device. Nothing is written to the router. port_color_mode chooses what
