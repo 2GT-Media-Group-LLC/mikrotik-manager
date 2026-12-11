@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1119" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.19
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1118" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2800,6 +2811,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1119" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.19
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1118" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4107,6 +4129,14 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1119">1.1.19<a class="headerlink" href="#1119" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Firmware checks wait for the router's answer</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/586">#586</a>). The result of a
+  check for updates was read 3 seconds after asking. A router that hadn't heard back from
+  MikroTik yet had no version to give, and showed as <strong>Not known</strong> though an update was out. The
+  result is now read once the router has it, for up to 20 seconds.</li>
+</ul>
 <h2 id="1118">1.1.18<a class="headerlink" href="#1118" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Channel Usage counts every SSID's clients</strong>
