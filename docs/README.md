@@ -8,6 +8,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Finding pages](navigation.md) | Sidebar sections, device shortcuts, site switching, and mobile navigation |
 | [Release notes](release-notes.md) | What's new in 1.1, upgrading from 1.0, and every release since 1.0 |
 | [Configuration](configuration.md) | Environment variables, secret management and key rotation |
+| [Kubernetes (Helm)](kubernetes-helm.md) | Installing with Gateway API HTTPRoute and bundled or external data services |
 | [Devices](devices.md) | The device list, the tabs on a device, ports and VLANs, and the per-device tools |
 | [Clients](clients.md) | Where client data comes from, identification, history, and per-port clients |
 | [Topology](topology.md) | How links are discovered, spanning-tree resolution, client devices, your own nodes and hand-drawn links |

@@ -1,0 +1,81 @@
+{{- if .Values.redis.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-redis
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mikrotik-manager.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: redis
+  template:
+    metadata:
+      labels:
+        {{- include "mikrotik-manager.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: redis
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      {{- include "mikrotik-manager.imagePullSecrets" (dict "root" $ "component" "redis" "path" (list "image")) | nindent 6 }}
+      containers:
+        - name: redis
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.redis.image.repository "tag" .Values.redis.image.tag "digest" .Values.redis.image.digest "registry" .Values.redis.image.registry) | quote }}
+          imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" $ "pullPolicy" .Values.redis.image.pullPolicy) }}
+          {{- if .Values.redis.auth.enabled }}
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "redis") }}
+                  key: {{ .Values.redis.auth.passwordKey }}
+          {{- end }}
+          command:
+            - sh
+            - -c
+            - |
+              set -- redis-server --appendonly yes --maxmemory {{ .Values.redis.maxMemory }} --maxmemory-policy noeviction
+              {{- if .Values.redis.auth.enabled }}
+              set -- "$@" --requirepass "$REDIS_PASSWORD"
+              {{- end }}
+              exec docker-entrypoint.sh "$@"
+          ports:
+            - name: redis
+              containerPort: 6379
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="${REDIS_PASSWORD:-}" redis-cli ping | grep -q PONG
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="${REDIS_PASSWORD:-}" redis-cli ping | grep -q PONG
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="${REDIS_PASSWORD:-}" redis-cli ping | grep -q PONG
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        {{- include "mikrotik-manager.dataVolume" (dict "root" . "name" "redis" "persistence" .Values.redis.persistence) | nindent 8 }}
+{{- end }}

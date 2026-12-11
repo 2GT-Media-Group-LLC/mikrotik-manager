@@ -1,0 +1,18 @@
+apiVersion: v2
+name: mikrotik-manager
+description: A self-hosted control plane for MikroTik fleets
+type: application
+# The chart workflow replaces both with the product version when packaging.
+version: 0.0.0
+appVersion: 0.0.0
+icon: https://raw.githubusercontent.com/2GT-Media-Group-LLC/mikrotik-manager/dev/frontend/public/logo-light.svg
+home: https://github.com/2GT-Media-Group-LLC/mikrotik-manager
+sources:
+  - https://github.com/2GT-Media-Group-LLC/mikrotik-manager
+keywords:
+  - mikrotik
+  - routeros
+  - network-management
+maintainers:
+  - name: MikroTik Manager contributors
+    url: https://github.com/2GT-Media-Group-LLC/mikrotik-manager

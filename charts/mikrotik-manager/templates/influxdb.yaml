@@ -1,0 +1,83 @@
+{{- if .Values.influxdb.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-influxdb
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: influxdb
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mikrotik-manager.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: influxdb
+  template:
+    metadata:
+      labels:
+        {{- include "mikrotik-manager.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: influxdb
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      {{- include "mikrotik-manager.imagePullSecrets" (dict "root" $ "component" "influxdb" "path" (list "image")) | nindent 6 }}
+      containers:
+        - name: influxdb
+          image: {{ include "mikrotik-manager.renderImage" (dict "root" $ "repository" .Values.influxdb.image.repository "tag" .Values.influxdb.image.tag "digest" .Values.influxdb.image.digest "registry" .Values.influxdb.image.registry) | quote }}
+          imagePullPolicy: {{ include "mikrotik-manager.imagePullPolicy" (dict "root" $ "pullPolicy" .Values.influxdb.image.pullPolicy) }}
+          env:
+            - name: DOCKER_INFLUXDB_INIT_MODE
+              value: setup
+            - name: DOCKER_INFLUXDB_INIT_USERNAME
+              value: {{ .Values.influxdb.auth.username | quote }}
+            - name: DOCKER_INFLUXDB_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "influxdb") }}
+                  key: {{ .Values.influxdb.auth.adminPasswordKey }}
+            - name: DOCKER_INFLUXDB_INIT_ORG
+              value: {{ .Values.influxdb.org | quote }}
+            - name: DOCKER_INFLUXDB_INIT_BUCKET
+              value: {{ .Values.influxdb.bucket | quote }}
+            - name: DOCKER_INFLUXDB_INIT_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "influxdb") }}
+                  key: {{ .Values.influxdb.auth.tokenKey }}
+          ports:
+            - name: influxdb
+              containerPort: 8086
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.influxdb.resources | nindent 12 }}
+          startupProbe:
+            exec:
+              command:
+                - influx
+                - ping
+            periodSeconds: 15
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - influx
+                - ping
+            periodSeconds: 15
+          livenessProbe:
+            exec:
+              command:
+                - influx
+                - ping
+            initialDelaySeconds: 45
+            periodSeconds: 30
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/influxdb2
+      volumes:
+        {{- include "mikrotik-manager.dataVolume" (dict "root" . "name" "influxdb" "persistence" .Values.influxdb.persistence) | nindent 8 }}
+{{- end }}

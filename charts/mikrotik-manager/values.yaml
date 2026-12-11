@@ -1,0 +1,272 @@
+# Optional release naming overrides.
+# nameOverride: mikrotik-manager
+# fullnameOverride: mikrotik-manager
+
+global:
+  image:
+    # Optional default registry; unset images fall back to docker.io.
+    # A component-specific registry takes precedence.
+    # registry: registry.example.internal
+    pullPolicy: IfNotPresent
+    # pullSecrets:
+    #   - name: private-registry
+
+app:
+  timezone: UTC
+  corsOrigin: https://mtm.example.com
+  passwordLogin: true
+
+backend:
+  image:
+    # Comment out here, or set to "" in a Helm override, to inherit global.image.registry.
+    registry: ghcr.io
+    # Repository paths omit the registry; tag defaults to the app version.
+    repository: 2gt-media-group-llc/mikrotik-manager-backend
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: backend-registry
+  waitForServices:
+    image:
+      repository: busybox
+      tag: 1.36.1
+      # registry: utility-registry.example.internal
+      # pullPolicy: Always
+  # Poller tuning; see docs/scaling.md.
+  pollerConcurrency: 12
+  pollerJobTimeoutMs: 45000
+  pollerIntervalMs: 10000
+  pollerJobRetentionSec: 3600
+  pollerJobRetentionCount: 5000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  # Set existingClaim to use a pre-created PVC. An omitted storageClassName uses
+  # the cluster's default StorageClass. Claims are retained on uninstall.
+  persistence:
+    appData:
+      enabled: true
+      # existingClaim: app-data-pvc
+      # storageClassName: fast-ssd
+      accessModes:
+        - ReadWriteOnce
+      size: 1Gi
+    backups:
+      enabled: true
+      # existingClaim: backups-pvc
+      # storageClassName: fast-ssd
+      accessModes:
+        - ReadWriteOnce
+      size: 10Gi
+    certs:
+      enabled: true
+      # existingClaim: certs-pvc
+      # storageClassName: fast-ssd
+      accessModes:
+        - ReadWriteOnce
+      size: 1Gi
+  # Add environment values or references to an existing Secret.
+  # extraEnv:
+  #   - name: FEATURE_FLAG
+  #     value: "true"
+  # extraEnvFrom:
+  #   - secretRef:
+  #       name: additional-settings
+
+nginx:
+  image:
+    # Comment out here, or set to "" in a Helm override, to inherit global.image.registry.
+    registry: ghcr.io
+    repository: 2gt-media-group-llc/mikrotik-manager-nginx
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: frontend-registry
+  # Needed only when httpRoute.routeThroughNginx is enabled.
+  # trustedProxies: 10.0.0.0/8
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+httpRoute:
+  enabled: true
+  # Set true to send the configured route through nginx instead of routing API
+  # and WebSocket requests directly to the backend.
+  # routeThroughNginx: true
+  # annotations:
+  #   example.com/owner: network-team
+  # labels:
+  #   app.kubernetes.io/part-of: mikrotik-manager
+  parentRefs:
+    - name: gateway
+  hostnames:
+    - mtm.example.com
+  # Non-API paths use nginx for the web UI.
+  matches:
+    - path:
+        type: PathPrefix
+        value: /
+  # Filters apply to the generated API and frontend rules.
+  # filters:
+  #   - type: RequestHeaderModifier
+  #     requestHeaderModifier:
+  #       add:
+  #         - name: X-Managed-By
+  #           value: Gateway
+  # HTTPRoute rule timeouts; requires Gateway API v1.2+ support.
+  # timeouts:
+  #   request: 1h
+  #   backendRequest: 1h
+  # Add additional HTTPRoute rules if needed.
+  # extraRules:
+  #   - matches:
+  #       - path:
+  #           type: PathPrefix
+  #           value: /custom
+  #     backendRefs:
+  #       - name: custom-service
+  #         port: 8080
+
+postgres:
+  enabled: true
+  image:
+    # Optional per-component registry override.
+    # registry: postgres-registry.example.internal
+    # Repository paths omit the registry; the default registry is docker.io.
+    repository: postgres
+    tag: 15-alpine
+    digest: sha256:aae6554de426ae1990f1a939ff183a0299146cf7142a6f4c379c3357af9cc2d8
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: postgres-registry
+  service:
+    port: 5432
+  auth:
+    username: mikrotik
+    database: mikrotik_manager
+    # existingSecret: postgres-credentials (defaults to <release-fullname>-postgres)
+    passwordKey: password
+  external:
+    # Required when postgres.enabled is false.
+    # host: postgres.example.internal
+    port: 5432
+    # sslMode: verify-full
+  persistence:
+    enabled: true
+    # existingClaim: postgres-data-pvc
+    # storageClassName: fast-ssd
+    accessModes:
+      - ReadWriteOnce
+    size: 8Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+redis:
+  enabled: true
+  image:
+    # Optional per-component registry override.
+    # registry: redis-registry.example.internal
+    # Repository paths omit the registry; the default registry is docker.io.
+    repository: redis
+    tag: 7-alpine
+    digest: sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: redis-registry
+  service:
+    port: 6379
+  auth:
+    enabled: true
+    # existingSecret: redis-credentials (defaults to <release-fullname>-redis)
+    passwordKey: password
+  maxMemory: 512mb
+  external:
+    # Required when redis.enabled is false.
+    # host: redis.example.internal
+    port: 6379
+    database: 0
+    # tls: true
+  persistence:
+    enabled: true
+    # existingClaim: redis-data-pvc
+    # storageClassName: fast-ssd
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+
+influxdb:
+  enabled: true
+  image:
+    # Optional per-component registry override.
+    # registry: influxdb-registry.example.internal
+    # Repository paths omit the registry; the default registry is docker.io.
+    repository: influxdb
+    tag: "2.7"
+    digest: sha256:b8d940ca9376f85118260f5b6bd236b8a00b1749c3350c5578d4cde8e27f31f2
+    # pullPolicy: Always
+    # pullSecrets:
+    #   - name: influxdb-registry
+  service:
+    port: 8086
+  org: mikrotik-manager
+  bucket: metrics
+  auth:
+    username: admin
+    # existingSecret: influxdb-credentials (defaults to <release-fullname>-influxdb)
+    tokenKey: token
+    adminPasswordKey: admin-password
+  external:
+    # Required when influxdb.enabled is false.
+    # host: influxdb.example.internal
+    port: 8086
+    scheme: http
+  persistence:
+    enabled: true
+    # existingClaim: influxdb-data-pvc
+    # storageClassName: fast-ssd
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+netflow:
+  service:
+    enabled: false
+    type: ClusterIP
+    port: 2055
+    # annotations:
+    #   example.com/owner: network-team
+    # Required sources should be restricted at the network/load balancer.
+    # loadBalancerSourceRanges:
+    #   - 192.0.2.0/24
+    # nodePort: 32055
+
+networkPolicy:
+  enabled: true

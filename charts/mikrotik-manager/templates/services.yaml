@@ -1,0 +1,127 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-nginx
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nginx
+spec:
+  type: {{ .Values.nginx.service.type }}
+  selector:
+    {{- include "mikrotik-manager.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: nginx
+  ports:
+    - name: http
+      port: {{ .Values.nginx.service.port }}
+      targetPort: http
+      protocol: TCP
+---
+# nginx/mtm-app.conf expects the backend service to be named "backend".
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "mikrotik-manager.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+  ports:
+    - name: api
+      port: 3001
+      targetPort: api
+      protocol: TCP
+{{- if .Values.postgres.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-postgres
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "mikrotik-manager.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+  ports:
+    - name: postgres
+      port: {{ .Values.postgres.service.port }}
+      targetPort: postgres
+      protocol: TCP
+{{- end }}
+{{- if .Values.redis.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-redis
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "mikrotik-manager.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+  ports:
+    - name: redis
+      port: {{ .Values.redis.service.port }}
+      targetPort: redis
+      protocol: TCP
+{{- end }}
+{{- if .Values.influxdb.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-influxdb
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: influxdb
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "mikrotik-manager.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: influxdb
+  ports:
+    - name: influxdb
+      port: {{ .Values.influxdb.service.port }}
+      targetPort: influxdb
+      protocol: TCP
+{{- end }}
+{{- if .Values.netflow.service.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mikrotik-manager.fullname" . }}-netflow
+  labels:
+    {{- include "mikrotik-manager.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+  {{- with .Values.netflow.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.netflow.service.type }}
+  selector:
+    {{- include "mikrotik-manager.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+  ports:
+    - name: netflow
+      port: {{ .Values.netflow.service.port }}
+      targetPort: netflow
+      protocol: UDP
+      {{- with .Values.netflow.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+  {{- with .Values.netflow.service.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
