@@ -3,6 +3,22 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.31
+
+- **Change several firewall rules at once**
+  ([#591](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/591)). Tick filter rules
+  on the **Firewall** tab, then enable, disable, delete, move or comment them together. A move
+  keeps their order. Each action is one change under Change Guard, with **Review changes** for
+  moves and comments. See [Several firewall rules at once](devices.md#several-firewall-rules-at-once).
+- **Add switch VLAN on CRS1xx/2xx switches**
+  ([#592](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592)). On a CRS112 and
+  its kin, a new switch chip VLAN had no ports to tick, so it couldn't be saved. Every switch
+  port is listed now. Also in 1.1.17.
+- **Bridge VLANs on switch-chip devices**
+  ([#593](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593)). **Add VLAN** and
+  **Copy from Switch** are back where the switch chip keeps its own VLAN table, with a note that
+  the CPU switches them there. Also in 1.1.17.
+
 ## 1.2.0-beta.30
 
 - **A new sidebar** ([#588](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/588),
@@ -581,6 +597,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.17
+
+- **Add switch VLAN on CRS1xx/2xx switches**
+  ([#592](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592)). On a CRS112 and
+  its kin, a new switch chip VLAN had no ports to tick, so it couldn't be saved, and saving would
+  have failed anyway. Every switch port is listed now. Tagging on these chips is still set in
+  WinBox.
+- **Bridge VLANs on switch-chip devices**
+  ([#593](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593)). **Add VLAN** and
+  **Copy from Switch** were hidden where the switch chip keeps its own VLAN table. They're back:
+  RouterOS allows bridge VLANs there, switched by the CPU.
 
 ## 1.1.16
 
