@@ -55,7 +55,9 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
   const qc = useQueryClient();
   const canWrite = useCanWrite();
   const chip = view.switches.map((s) => s.type).filter(Boolean).join(', ');
-  const allPorts = view.ports.map((p) => p.name);
+  // Every port an entry can list: on CRS1xx/2xx the ports have no VLAN settings, so view.ports is empty (#592).
+  const allPorts = view.memberPorts?.length ? view.memberPorts : view.ports.map((p) => p.name);
+  const crs1xx = view.family === 'crs1xx';
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; ports: string[]; disabled: boolean } | null>(null);
   const [adding, setAdding] = useState<{ vlan: string; ports: string[] } | null>(null);
@@ -70,7 +72,7 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
 
   const add = useMutation({
     mutationFn: (a: { vlan: number; ports: string[] }) =>
-      devicesApi.addSwitchVlan(deviceId, { switch: view.switches[0]?.name || 'switch1', vlan_id: a.vlan, ports: a.ports }),
+      devicesApi.addSwitchVlan(deviceId, { ...(crs1xx ? {} : { switch: view.switches[0]?.name || 'switch1' }), vlan_id: a.vlan, ports: a.ports }),
     onSuccess: (r) => { setAdding(null); done(r); }, onError: failed,
   });
   const update = useMutation({
@@ -119,6 +121,13 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
         bridge VLAN filtering, which on this chip moves switching to the CPU.
         {canWrite && ' Every change here runs with Change Guard’s auto-revert required, since these settings can cut the device off: if it stops answering, it restores its previous configuration and restarts.'}
       </p>
+      {crs1xx && (
+        <p className="text-xs text-gray-500 dark:text-slate-400">
+          On this chip (CRS1xx/2xx) this table sets which ports are in each VLAN. Tagging is set in the switch&apos;s
+          egress VLAN tags and ingress VLAN translation, which MikroTik Manager doesn&apos;t edit yet: use WinBox
+          (Switch) for those.
+        </p>
+      )}
 
       {note && (
         <div className={clsx('flex gap-2 p-2.5 rounded-lg border text-xs',
@@ -196,7 +205,7 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
                   onChange={(e) => setAdding({ ...adding, vlan: e.target.value.replace(/[^0-9]/g, '') })} />
               </td>
               <td className="py-2 pr-3"><PortPicker all={allPorts} chosen={adding.ports} onChange={(ports) => setAdding({ ...adding, ports })} /></td>
-              <td className="py-2 pr-3 font-mono text-gray-500 dark:text-slate-400 align-top">{view.switches[0]?.name}</td>
+              <td className="py-2 pr-3 font-mono text-gray-500 dark:text-slate-400 align-top">{crs1xx ? '' : view.switches[0]?.name}</td>
               <td className="py-2 align-top">
                 <div className="flex gap-1">
                   <button type="button" title="Add" disabled={busy || !adding.vlan || Number(adding.vlan) > 4095 || adding.ports.length === 0}

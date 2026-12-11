@@ -46,4 +46,23 @@ describe('switchVlanView', () => {
   it('is not supported on a device with no switch chip (wAP ax: everything empty)', () => {
     expect(switchVlanView([], [], [], []).supported).toBe(false);
   });
+
+  it('reads a CRS1xx/2xx chip, whose ports have no VLAN settings (#592)', () => {
+    // As reported from a CRS112-8P-4S (QCA-8511): entries name no switch.
+    const crsSwitches = [{ '.id': '*0', name: 'switch1', type: 'QCA-8511' }];
+    const crsTable = [{ '.id': '*1', 'vlan-id': '4095', ports: 'switch1-cpu,ether1,ether2,sfp9' }];
+    const crsPorts: Record<string, string>[] = [{ name: 'ether1', 'vlan-type': 'network-port' }, { name: 'ether2' }, { name: 'sfp9' }];
+    const v = switchVlanView(crsSwitches, crsTable, crsPorts, []);
+    expect(v.supported).toBe(true);
+    expect(v.family).toBe('crs1xx');
+    expect(v.ports).toEqual([]);
+    expect(v.memberPorts).toEqual(['ether1', 'ether2', 'sfp9', 'switch1-cpu']);
+    expect(switchVlanView(crsSwitches, [], crsPorts, []).supported).toBe(true);
+  });
+
+  it('calls the Atheros kind classic and lists its ports as members', () => {
+    const v = switchVlanView(switches, vlanTable, ports, []);
+    expect(v.family).toBe('classic');
+    expect(v.memberPorts).toEqual(['ether1', 'ether2', 'switch1-cpu', 'ether3']);
+  });
 });

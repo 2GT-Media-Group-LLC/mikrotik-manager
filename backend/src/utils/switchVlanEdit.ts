@@ -23,9 +23,10 @@ function portList(v: unknown): string | { error: string } {
 /** A switch VLAN entry, to add (`creating`) or change. */
 export function switchVlanEntry(body: Record<string, unknown>, creating: boolean): Result {
   const fields: Record<string, string> = {};
-  if (creating || body.switch !== undefined) {
-    const s = String(body.switch ?? '').trim();
-    if (!NAME.test(s)) return { error: 'switch is required, e.g. switch1' };
+  // CRS1xx/2xx VLAN entries name no switch (#592): there it is left out.
+  if (body.switch !== undefined && body.switch !== null && body.switch !== '') {
+    const s = String(body.switch).trim();
+    if (!NAME.test(s)) return { error: 'switch must be a switch name, e.g. switch1' };
     fields.switch = s;
   }
   if (creating || body.vlan_id !== undefined) {

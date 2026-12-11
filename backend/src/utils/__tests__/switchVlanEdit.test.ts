@@ -5,8 +5,10 @@ describe('switchVlanEntry', () => {
     expect(switchVlanEntry({ switch: 'switch1', vlan_id: 20, ports: ['ether2', 'switch1-cpu', 'ether2'] }, true))
       .toEqual({ fields: { switch: 'switch1', 'vlan-id': '20', ports: 'ether2,switch1-cpu' } });
   });
-  it('needs a switch, a VLAN and a port to add', () => {
-    expect(switchVlanEntry({ vlan_id: 20, ports: ['ether2'] }, true)).toHaveProperty('error');
+  it('needs a VLAN and a port to add', () => {
+    // CRS1xx/2xx entries name no switch (#592), so it may be left out.
+    expect(switchVlanEntry({ vlan_id: 20, ports: ['ether2'] }, true)).toEqual({ fields: { 'vlan-id': '20', ports: 'ether2' } });
+    expect(switchVlanEntry({ switch: 'bad name', vlan_id: 20, ports: ['ether2'] }, true)).toHaveProperty('error');
     expect(switchVlanEntry({ switch: 'switch1', vlan_id: 4096, ports: ['ether2'] }, true)).toHaveProperty('error');
     expect(switchVlanEntry({ switch: 'switch1', vlan_id: 20, ports: [] }, true)).toHaveProperty('error');
   });

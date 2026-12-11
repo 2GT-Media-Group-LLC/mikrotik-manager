@@ -32,6 +32,18 @@ export interface SwitchVlanView {
   switches: { name: string; type: string }[];
   vlans: SwitchVlanEntry[];
   ports: SwitchVlanPort[];
+  /**
+   * Every switch port a VLAN entry can list, whether or not it has the
+   * per-port VLAN settings above (CRS1xx/2xx ports don't, #592).
+   */
+  memberPorts: string[];
+  /**
+   * 'crs1xx': the CRS1xx/2xx chips (QCA-8511 and others), whose ports have no
+   * vlan-mode and whose VLAN entries name no switch; tagging there is in
+   * egress-vlan-tag and ingress-vlan-translation (#592). 'classic': the
+   * Atheros 8327 / QCA8337 kind, with vlan-mode, vlan-header and default-vlan-id.
+   */
+  family: 'classic' | 'crs1xx';
   /** Some port checks or tags VLANs: the table is in use. */
   inUse: boolean;
   /**
@@ -67,12 +79,21 @@ export function switchVlanView(switches: Row[], vlanTable: Row[] | null, switchP
     }))
     .filter((v) => Number.isFinite(v.vlanId))
     .sort((a, b) => a.vlanId - b.vlanId);
-  const supported = vlanTable !== null && (vlans.length > 0 || ports.length > 0);
+  // The ports themselves, then any an entry lists that the port menu didn't
+  // show (the CPU port, on some chips).
+  const memberPorts = [...new Set([
+    ...switchPorts.map((p) => p.name ?? '').filter(Boolean),
+    ...vlans.flatMap((v) => v.ports),
+  ])];
+  const family = vlanTable !== null && switchPorts.length > 0 && ports.length === 0 ? 'crs1xx' : 'classic';
+  const supported = vlanTable !== null && (vlans.length > 0 || ports.length > 0 || (family === 'crs1xx' && memberPorts.length > 0));
   return {
     supported,
     switches: switches.map((s) => ({ name: s.name ?? '', type: s.type ?? '' })),
     vlans,
     ports,
+    memberPorts,
+    family,
     inUse: vlans.some((v) => !v.disabled) || ports.some((p) => p.vlanMode !== '' && p.vlanMode !== 'disabled'),
     filteringBridges: supported ? bridges.filter((b) => isTrue(b['vlan-filtering'])).map((b) => b.name ?? '') : [],
   };
