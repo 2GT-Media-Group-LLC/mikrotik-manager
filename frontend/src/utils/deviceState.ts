@@ -29,10 +29,10 @@ export const STATE_LABEL: Record<DisplayState, string> = {
   unknown: 'unknown',
 };
 
-/** CSS colour for dots. */
+/** CSS color for dots. */
 export const STATE_COLOR: Record<DisplayState, string> = {
   online: 'var(--good)',
-  // Brighter than the --warn text colour, which reads as brown on a small dot.
+  // Brighter than the --warn text color, which reads as brown on a small dot.
   degraded: '#f59e0b',
   offline: 'var(--bad)',
   'expected-offline': 'var(--ink-4)',

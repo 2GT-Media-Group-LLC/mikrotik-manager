@@ -1,4 +1,4 @@
-// Firewall Logs: the application behind a port, and traffic worth a colour (#415).
+// Firewall Logs: the application behind a port, and traffic worth a color (#415).
 
 export type ServiceProto = 'tcp' | 'udp' | 'both';
 /** `to` makes it a range, `port` to `to` (#415). */
@@ -86,7 +86,7 @@ export function trafficKind(line: { protocol: string; dstIp: string; srcPort?: n
   return first >= 224 && first <= 239 ? 'multicast' : undefined;
 }
 
-/** The row colours an admin can pick. Literal class names, so Tailwind keeps them. */
+/** The row colors an admin can pick. Literal class names, so Tailwind keeps them. */
 export const HIGHLIGHT_COLORS: Record<string, { label: string; row: string; swatch: string }> = {
   none: { label: 'None', row: '', swatch: 'bg-transparent border border-dashed border-gray-300 dark:border-slate-600' },
   gray: { label: 'Gray', row: 'bg-gray-100/70 dark:bg-slate-700/40', swatch: 'bg-gray-300 dark:bg-slate-500' },
@@ -101,7 +101,7 @@ export const HIGHLIGHT_COLORS: Record<string, { label: string; row: string; swat
 };
 export const DEFAULT_COLORS: Record<TrafficKind, string> = { dhcp: 'cyan', multicast: 'violet' };
 
-/** The saved colours, each falling back to its default when missing or unknown. */
+/** The saved colors, each falling back to its default when missing or unknown. */
 export function highlightColors(saved: unknown): Record<TrafficKind, string> {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
   const pick = (k: TrafficKind) => {

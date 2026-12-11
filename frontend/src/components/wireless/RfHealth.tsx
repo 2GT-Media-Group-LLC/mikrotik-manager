@@ -402,7 +402,7 @@ export function TxRetries({ deviceId }: { deviceId?: number }) {
               const bg = retryColor((b.min + Math.min(b.max, 40)) / 2);
               return (
                 <div key={b.label} className="flex-1 text-center">
-                  {/* Dark or white text, whichever reads on the tile's colour; an empty tile is the surface. */}
+                  {/* Dark or white text, whichever reads on the tile's color; an empty tile is the surface. */}
                   <div className="h-9 rounded-md flex items-center justify-center text-sm font-bold"
                     style={b.count > 0 ? { backgroundColor: bg, color: textOn(bg) } : { backgroundColor: 'var(--surface-3)' }}>
                     {b.count || ''}

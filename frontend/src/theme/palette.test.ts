@@ -31,7 +31,7 @@ describe('accent palettes (#329)', () => {
     expect(fitPalette(PALETTES.violet)).toEqual(PALETTES.violet);
   });
 
-  it('builds a palette around any colour, light to dark', () => {
+  it('builds a palette around any color, light to dark', () => {
     for (const seed of ['#ff00ff', '#ffee00', '#00ffcc', '#202020', '#7c3aed']) {
       const p = paletteFrom(seed);
       expect(p).toHaveLength(11);
@@ -55,7 +55,7 @@ describe('accent palettes (#329)', () => {
 });
 
 describe('textOn', () => {
-  it('puts dark text on the bright status colours and white on dark ones', () => {
+  it('puts dark text on the bright status colors and white on dark ones', () => {
     for (const bg of ['#22c55e', '#84cc16', '#f59e0b', '#eab308', '#ef4444']) {
       expect(textOn(bg)).toBe('#111827');
       expect(contrast(bg, textOn(bg))).toBeGreaterThanOrEqual(4.5);

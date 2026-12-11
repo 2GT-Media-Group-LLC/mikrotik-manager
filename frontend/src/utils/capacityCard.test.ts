@@ -83,8 +83,8 @@ describe('pressure and sortCapacity', () => {
   });
 });
 
-describe('colours', () => {
-  it('greys normal load and colours from 50, 75 and 90', () => {
+describe('colors', () => {
+  it('greys normal load and colors from 50, 75 and 90', () => {
     expect(loadColor(12)).toBe('var(--ink-4)');
     expect(loadColor(50)).toBe('var(--accent)');
     expect(loadColor(75)).toBe('var(--warn)');

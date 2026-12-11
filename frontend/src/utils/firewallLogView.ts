@@ -26,9 +26,9 @@ const OTHERS = [
 ];
 
 /**
- * A zone badge's colour. The manager doesn't know which zone is trusted, so
- * the usual names get the usual colours (untrust/WAN red, trust/LAN green,
- * DMZ/guest amber), the router grey, and any other zone a colour of its own
+ * A zone badge's color. The manager doesn't know which zone is trusted, so
+ * the usual names get the usual colors (untrust/WAN red, trust/LAN green,
+ * DMZ/guest amber), the router grey, and any other zone a color of its own
  * that stays the same from page to page.
  */
 export function zoneColor(zone: string, router: boolean): string {

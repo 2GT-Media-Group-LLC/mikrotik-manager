@@ -7,7 +7,7 @@
  *
  * The alerting half of this already existed and had never been wired to
  * anything. `cert_expiry` is a declared event type with a label, an icon, Slack
- * and Discord colours, webhook delivery, and a default rule of "warn 14 days
+ * and Discord colors, webhook delivery, and a default rule of "warn 14 days
  * ahead, at most once a day" — all of it inert, because nothing ever read a
  * certificate. A user could enable the rule, set a threshold, and wait for an
  * alert that could not arrive. This supplies the missing half.

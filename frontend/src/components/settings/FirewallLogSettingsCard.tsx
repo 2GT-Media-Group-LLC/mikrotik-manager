@@ -9,7 +9,7 @@ import {
 } from '../../utils/portServices';
 
 /**
- * Settings → Firewall Logs (#415): the row colours for DHCP and multicast,
+ * Settings → Firewall Logs (#415): the row colors for DHCP and multicast,
  * and the port names the Application column shows, laid over a built-in list.
  * Everyone sees the same; only admins change it.
  */
@@ -95,7 +95,7 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
       <div className="card p-5">
         <div className="flex items-center gap-2 mb-1">
           <ShieldCheck className="w-4 h-4 text-blue-500" />
-          <h3 className="font-semibold text-gray-900 dark:text-white">Row Colours</h3>
+          <h3 className="font-semibold text-gray-900 dark:text-white">Row Colors</h3>
         </div>
         <p className="text-xs text-gray-400 dark:text-slate-500 mb-4">
           Lines of this traffic are tinted on the Firewall Logs page, so the background noise stands apart. A DHCP
@@ -108,7 +108,7 @@ export default function FirewallLogSettingsCard({ isAdmin }: { isAdmin: boolean 
               <div key={kind}>
                 <div className="text-sm font-medium text-gray-700 dark:text-slate-300">{label}</div>
                 <div className="text-[11px] text-gray-400 dark:text-slate-500 mb-2">{help}</div>
-                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${label} colour`}>
+                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${label} color`}>
                   {Object.entries(HIGHLIGHT_COLORS).map(([c, def]) => (
                     <button key={c} type="button" role="radio" aria-checked={colors[kind] === c}
                       disabled={!isAdmin || save.isPending}

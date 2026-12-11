@@ -27,7 +27,7 @@ describe('pageItems', () => {
 });
 
 describe('zoneColor', () => {
-  it('gives the usual names the usual colours', () => {
+  it('gives the usual names the usual colors', () => {
     expect(zoneColor('UNTRUST', false)).toContain('red');
     expect(zoneColor('WAN', false)).toContain('red');
     expect(zoneColor('TRUST', false)).toContain('green');
@@ -40,7 +40,7 @@ describe('zoneColor', () => {
     expect(zoneColor('Router', true)).toContain('gray');
   });
 
-  it('gives another zone the same colour every time', () => {
+  it('gives another zone the same color every time', () => {
     expect(zoneColor('cameras', false)).toBe(zoneColor('cameras', false));
     expect(zoneColor('cameras', false)).not.toMatch(/red|green|amber|gray/);
   });

@@ -68,7 +68,7 @@ export interface RssiBand { label: string; min: number; max: number; color: stri
  * (#154).
  *
  * This is not only a recalibration. The app already disagreed with itself:
- * RadiosTab coloured signals at −55/−70/−85 while this said −60/−70/−80, so
+ * RadiosTab colored signals at −55/−70/−85 while this said −60/−70/−80, so
  * the same client read differently on two pages. Both now come from here.
  *
  * Poor extends to −100 rather than stopping at −85 so that nothing falls

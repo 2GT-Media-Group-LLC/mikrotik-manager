@@ -121,7 +121,7 @@ function PortTile({
   onMouseEnter: () => void; onMouseLeave: () => void; onDoubleClick: () => void;
 }) {
   const state = portState(port);
-  // Errors outrank the up/down colours: a port can be up and failing (#249).
+  // Errors outrank the up/down colors: a port can be up and failing (#249).
   // Optics losing light count the same way (red past the threshold, yellow halfway).
   const errTone = errors?.state === 'alert' || optic?.state === 'alert' ? 'var(--bad)'
     : errors?.state === 'errors' || optic?.state === 'watch' ? 'var(--warn)' : null;
@@ -133,7 +133,7 @@ function PortTile({
   const ledBg = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : 'transparent';
   const portStyle = useThemeStore((s) => s.portStyle);
   const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
-  // A bond's ports sit in a box shaded in the bond's colour, so they read as one link.
+  // A bond's ports sit in a box shaded in the bond's color, so they read as one link.
   const bondShade = bond && !selected ? `color-mix(in srgb, ${bond.color} 18%, transparent)` : undefined;
   if (portStyle === 'ports') {
     // Drawn ports (#412): the jack or cage, with its label under it. Selection
@@ -1629,7 +1629,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const bridgePorts   = sortedPorts.filter((p) => isBridge(p));
   const bondPorts     = sortedPorts.filter((p) => isBond(p));
 
-  // Each member port → its bond, and each bond's colour.
+  // Each member port → its bond, and each bond's color.
   const bondMemberMap = bondMembers(bondPorts);
   // Port colors by VLAN (#590): what each port carries, a bond's members taking the bond's.
   const vlanFilteringOf = (bridge: string): boolean | null => {
@@ -1648,7 +1648,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames };
   const bondColorMap = bondColors(bondPorts);
   const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
-  // The port list's bond tag, in the bond's colour, readable in both themes.
+  // The port list's bond tag, in the bond's color, readable in both themes.
   const bondChip = (bond: string): React.CSSProperties => ({
     background: `color-mix(in srgb, ${bondColor(bond)} 16%, transparent)`,
     color: `color-mix(in srgb, ${bondColor(bond)} 70%, var(--ink))`,
@@ -2121,7 +2121,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               {([['up', 'var(--accent)', ports.filter(p => !p.disabled && p.running).length], ['down', 'var(--bad)', ports.filter(p => !p.disabled && !p.running).length], ['disabled', 'var(--ink-4)', ports.filter(p => p.disabled).length], ['selected', 'var(--accent)', selectedPorts.size]] as [string,string,number][]).map(([l, c, n]) => (
                 <span key={l} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
                   {portStyle === 'ports' ? (
-                    // Drawn ports: the swatch is a small port frame in that state's colours.
+                    // Drawn ports: the swatch is a small port frame in that state's colors.
                     <span style={{
                       width: 10, height: 10, borderRadius: 3, flexShrink: 0,
                       border: `1.5px ${l === 'disabled' ? 'dashed' : 'solid'} ${l === 'up' || l === 'selected' ? 'var(--accent)' : 'var(--port-frame-off)'}`,
@@ -2134,7 +2134,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {l} <span className="num-tab" style={{ color: 'var(--ink-2)' }}>{n}</span>
                 </span>
               ))}
-              {/* Each bond's colour, as its member ports are shaded on the faceplate. */}
+              {/* Each bond's color, as its member ports are shaded on the faceplate. */}
               {bondPorts.map((b) => (
                 <span key={b.name} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}
                   title={`Bond ${b.name}: ${(b.config_json?.slaves ?? '').split(',').map((x: string) => x.trim()).filter(Boolean).join(', ') || 'no members'}`}>

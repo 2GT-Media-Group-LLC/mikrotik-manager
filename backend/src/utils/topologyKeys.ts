@@ -1,5 +1,5 @@
 /**
- * What a saved topology map key refers to. The map's arrangement, link colours,
+ * What a saved topology map key refers to. The map's arrangement, link colors,
  * hidden links and neighbour names are stored by the ids the map draws with:
  * "12" (a device), "node-3", "hand-4", "ext-…", "clients-12", "client-<mac>",
  * the edge ids built from those ("cgedge-12", "cedge-<mac>", "cvedge-clients-12:vlan:10")

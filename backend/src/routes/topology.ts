@@ -27,7 +27,7 @@ router.use(requireAuth);
 /**
  * The devices, nodes, hand-drawn links and clients a site-scoped account's map
  * holds in these sites (P1-7): what it may see of the saved arrangement, hidden
- * links and colours, and change. Clients are read only when a key names one.
+ * links and colors, and change. Clients are read only when a key names one.
  */
 async function mapReach(scope: SiteScope, ext: Set<string> | null, keys: string[]): Promise<MapReach> {
   const inSite = siteScopeDevices(scope);
@@ -237,7 +237,7 @@ router.get('/', async (req, res) => {
     positions: Object.fromEntries(posRows.map((r) => [r.node_key, { x: Number(r.x), y: Number(r.y) }])),
     anchors: Object.fromEntries(anchorRows.filter((r) => r.source_handle || r.target_handle)
       .map((r) => [r.edge_key, { sourceHandle: r.source_handle, targetHandle: r.target_handle }])),
-    // A colour per link (#260).
+    // A color per link (#260).
     colors: Object.fromEntries(anchorRows.filter((r) => r.color).map((r) => [r.edge_key, r.color])),
   };
   // A name and type for neighbours discovery found (#260).
@@ -287,7 +287,7 @@ router.get('/', async (req, res) => {
   });
 
   // A site-scoped account sees only what's saved for its own part of the map:
-  // others' arrangement, colours, hidden links and neighbour names name their
+  // others' arrangement, colors, hidden links and neighbour names name their
   // devices and neighbours (P1-7).
   let hidden = hiddenRows;
   let overrides = neighbourOverrides;
@@ -576,7 +576,7 @@ router.put('/layout', requireWrite, async (req, res) => {
   if (await refuseKeysOutOfReach(req, res, [...pos, ...anc, ...col].map(([k]) => k))) return;
   for (const [k, v] of col) {
     if (!LAYOUT_KEY.test(k) || (v !== null && !/^#[0-9a-f]{6}$/i.test(String(v)))) {
-      return res.status(400).json({ error: 'A colour is #rrggbb, or null for the default' });
+      return res.status(400).json({ error: 'A color is #rrggbb, or null for the default' });
     }
   }
   const keys: string[] = []; const xs: number[] = []; const ys: number[] = [];
@@ -610,7 +610,7 @@ router.put('/layout', requireWrite, async (req, res) => {
        ON CONFLICT (edge_key) DO UPDATE SET source_handle = EXCLUDED.source_handle, target_handle = EXCLUDED.target_handle, updated_at = NOW()`,
       [setKeys, srcs, tgts]);
   }
-  // Clearing sides keeps a colour, and the other way round: one row holds both.
+  // Clearing sides keeps a color, and the other way round: one row holds both.
   if (clear.length) await query(`UPDATE topology_edge_anchors SET source_handle = NULL, target_handle = NULL, updated_at = NOW() WHERE edge_key = ANY($1::text[])`, [clear]);
   if (col.length) {
     await query(
@@ -630,7 +630,7 @@ router.post('/layout/reset', requireWrite, async (req, res) => {
   const edges = Array.isArray(req.body?.edges) ? (req.body.edges as unknown[]).map(String).filter((k) => LAYOUT_KEY.test(k)) : [];
   if (await refuseKeysOutOfReach(req, res, [...keys, ...edges].slice(0, MAX_LAYOUT_ENTRIES * 2))) return;
   if (keys.length) await query(`DELETE FROM topology_positions WHERE node_key = ANY($1::text[])`, [keys.slice(0, MAX_LAYOUT_ENTRIES)]);
-  // The sides links attach at; a colour someone chose is kept (#260).
+  // The sides links attach at; a color someone chose is kept (#260).
   if (edges.length) {
     await query(`UPDATE topology_edge_anchors SET source_handle = NULL, target_handle = NULL WHERE edge_key = ANY($1::text[])`, [edges.slice(0, MAX_LAYOUT_ENTRIES)]);
     await query(`DELETE FROM topology_edge_anchors WHERE source_handle IS NULL AND target_handle IS NULL AND color IS NULL`);

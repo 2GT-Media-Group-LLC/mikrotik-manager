@@ -66,7 +66,7 @@ function Tile({ Icon, badge, dot, chip, name, sub, title, look, ring }: {
   sub?: string | null;
   title: string;
   look: 'device' | 'neighbour' | 'manual';
-  /** Border colour of a device tile: amber for the spanning-tree root. */
+  /** Border color of a device tile: amber for the spanning-tree root. */
   ring?: string;
 }) {
   const Badge = badge;

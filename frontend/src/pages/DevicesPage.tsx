@@ -65,8 +65,8 @@ function CpuValue({ value }: { value: number | undefined }) {
 }
 
 /**
- * A single-colour sparkline says nothing about magnitude — an idle device and a
- * saturated one draw the same shape (issue #111). The line takes the colour of the
+ * A single-color sparkline says nothing about magnitude — an idle device and a
+ * saturated one draw the same shape (issue #111). The line takes the color of the
  * band its peak falls into, and is plotted against a fixed 0–100 scale so height
  * means load rather than "relative to this device's own worst moment".
  */

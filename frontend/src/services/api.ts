@@ -565,7 +565,7 @@ export interface LteDwell {
   cells: LteDwellTotal[];
 }
 
-/** A port tag (#590): a name and a colour, put on ports of any device. */
+/** A port tag (#590): a name and a color, put on ports of any device. */
 export interface PortTag { id: number; name: string; color: string; ports: number }
 
 export const portTagsApi = {
@@ -2150,7 +2150,7 @@ export const topologyApi = {
       layout: {
         positions: Record<string, { x: number; y: number }>;
         anchors: Record<string, { sourceHandle: 't' | 'b' | 'l' | 'r' | null; targetHandle: 't' | 'b' | 'l' | 'r' | null }>;
-        /** A colour per link, #rrggbb (#260). */
+        /** A color per link, #rrggbb (#260). */
         colors?: Record<string, string>;
       };
       /** What neighbours discovery found really are, set by hand (#260). */

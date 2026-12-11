@@ -38,7 +38,7 @@ describe('svgWithBackground', () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="100%" height="100%" fill="rgb(15, 23, 42)"/><foreignObject/></svg>');
     expect(out.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
   });
-  it('leaves anything else alone and keeps the colour inside its attribute', () => {
+  it('leaves anything else alone and keeps the color inside its attribute', () => {
     expect(svgWithBackground('not a data url', '#fff')).toBe('not a data url');
     const out = decodeURIComponent(svgWithBackground(url('<svg>x</svg>'), '"/><script>').split(',')[1]);
     expect(out).toBe('<svg><rect width="100%" height="100%" fill="/script"/>x</svg>');

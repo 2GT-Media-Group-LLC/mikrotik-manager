@@ -193,7 +193,7 @@ export default function FirewallEventsPage() {
     queryKey: ['devices'],
     queryFn: () => devicesApi.list().then((r) => r.data),
   });
-  // Port names and row colours from Settings → Firewall Logs (#415).
+  // Port names and row colors from Settings → Firewall Logs (#415).
   const { data: settings } = useQuery({
     queryKey: ['settings'],
     queryFn: () => settingsApi.get().then((r) => r.data),
@@ -418,8 +418,8 @@ export default function FirewallEventsPage() {
           Resolve names
         </button>
         <Link to="/settings?tab=firewalllogs" className="text-sm whitespace-nowrap" style={{ color: 'var(--accent)' }}
-          title="Name ports for the Application column, and colour DHCP and multicast lines">
-          Port names &amp; colours
+          title="Name ports for the Application column, and color DHCP and multicast lines">
+          Port names &amp; colors
         </Link>
         <div className="relative w-full sm:flex-1 sm:min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />

@@ -9,7 +9,7 @@ import type { Tag } from '../../types';
  *
  * `PUT /tags/:id` and `tagsApi.update()` both existed and nothing called them,
  * which is the same shape assignment had before it was wired up: a tag could
- * be created and deleted but not renamed or recoloured (#149). Each row keeps
+ * be created and deleted but not renamed or recolored (#149). Each row keeps
  * its own edit state so opening one does not disturb the others.
  */
 
@@ -29,7 +29,7 @@ export default function TagRow({ tag, canEdit, onDelete }: Props) {
     mutationFn: () => tagsApi.update(tag.id, { name: name.trim(), color }),
     onSuccess: () => {
       setEditing(false);
-      // Tag chips render from the device payloads, so a rename or recolour has
+      // Tag chips render from the device payloads, so a rename or recolor has
       // to reach every list that shows them, not just this one.
       qc.invalidateQueries({ queryKey: ['tags'] });
       qc.invalidateQueries({ queryKey: ['devices'] });
@@ -50,7 +50,7 @@ export default function TagRow({ tag, canEdit, onDelete }: Props) {
           value={color}
           onChange={(e) => setColor(e.target.value)}
           className="w-8 h-8 rounded cursor-pointer border border-gray-300 dark:border-slate-600 p-0.5 flex-shrink-0"
-          aria-label="Tag colour"
+          aria-label="Tag color"
         />
         <input
           type="text"
@@ -93,7 +93,7 @@ export default function TagRow({ tag, canEdit, onDelete }: Props) {
           <button
             onClick={start}
             className="p-1 rounded text-gray-400 hover:text-blue-500 transition-colors"
-            title="Rename or recolour"
+            title="Rename or recolor"
           >
             <Pencil className="w-4 h-4" />
           </button>

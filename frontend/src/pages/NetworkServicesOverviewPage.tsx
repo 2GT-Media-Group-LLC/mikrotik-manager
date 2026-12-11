@@ -69,7 +69,7 @@ function cellFor(row: DeviceServiceRow, key: ServiceKey): Cell {
   }
 }
 
-/** All on, some on (easy to miss among the greens, so it gets its own colour; #212), or none. */
+/** All on, some on (easy to miss among the greens, so it gets its own color; #212), or none. */
 function partOf(up: number, total: number): Cell['state'] {
   if (up <= 0) return 'off';
   return up < total ? 'partial' : 'on';

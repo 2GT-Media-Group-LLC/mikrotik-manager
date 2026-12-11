@@ -1,7 +1,7 @@
 /**
  * A site-scoped account sees and changes only its own part of the map, and only
  * the neighbours its own devices heard, against a real Postgres (P1-7). Before,
- * the discovered list was fleet-wide, and the map's saved arrangement, colours
+ * the discovered list was fleet-wide, and the map's saved arrangement, colors
  * and hidden links (which name devices and ports) were shared with every site.
  *
  * Runs when PG_E2E_URL names a test database (CI and the preflight start one).
@@ -156,7 +156,7 @@ suite('the map and discovered neighbours stay in their sites', () => {
     expect(Object.keys(res.body.layout.positions).sort()).toEqual([String(id.devA), String(id.devB)].sort());
   });
 
-  it("topology: A can't rearrange, colour, hide or show B's part of the map", async () => {
+  it("topology: A can't rearrange, color, hide or show B's part of the map", async () => {
     const posB = await request(app).put('/api/topology/layout').send({ positions: { [String(id.devB)]: { x: 9, y: 9 } } });
     expect(posB.status).toBe(403);
     const colB = await request(app).put('/api/topology/layout').send({ colors: { [keys.cableAB]: '#123456' } });

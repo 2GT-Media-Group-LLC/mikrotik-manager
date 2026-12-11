@@ -8,7 +8,7 @@ import type { BridgeVlanEntry } from '../types';
 export function vlanColor(id: number): string {
   // A mid grey: it has to show on the light faceplate as well as the dark one.
   if (id === 1) return '#94a3b8';
-  // The golden angle spreads neighbouring IDs (10, 20, 30) far apart on the
+  // The golden angle spreads neighboring IDs (10, 20, 30) far apart on the
   // wheel; three lightness steps keep IDs whose hues land close apart.
   const hue = Math.round((id * 137.508) % 360);
   const light = [50, 63, 76][id % 3];

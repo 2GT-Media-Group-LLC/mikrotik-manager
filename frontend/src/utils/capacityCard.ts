@@ -1,6 +1,6 @@
 /**
  * The dashboard's Capacity & health card (#368): which devices come first, how
- * their names are shortened, and what colour a load gets.
+ * their names are shortened, and what color a load gets.
  */
 
 export interface CapacityLoad {
@@ -9,7 +9,7 @@ export interface CapacityLoad {
   mem_low_7d?: number | null;
 }
 
-/** Memory is high from here: coloured, and it may count toward the order. */
+/** Memory is high from here: colored, and it may count toward the order. */
 export const MEM_HIGH = 75;
 /**
  * ...but only once it has grown this far above the device's own 7-day low. A
@@ -68,12 +68,12 @@ export function loadColor(v: number): string {
   return v >= 90 ? 'var(--bad)' : v >= 75 ? 'var(--warn)' : v >= 50 ? 'var(--accent)' : 'var(--ink-4)';
 }
 
-/** The number beside a bar: plain under 50 %, the bar's colour from there. */
+/** The number beside a bar: plain under 50 %, the bar's color from there. */
 export function loadText(v: number): string {
   return v >= 50 ? loadColor(v) : 'var(--ink-3)';
 }
 
-/** The memory figure: coloured once it's high, whether or not it counts toward the order. */
+/** The memory figure: colored once it's high, whether or not it counts toward the order. */
 export function memText(v: number): string {
   return v >= MEM_HIGH ? loadColor(v) : 'var(--ink-3)';
 }

@@ -223,7 +223,7 @@ Protocol classification is by port and protocol (MikroTik Manager has no deep pa
 what it is: anything on 443 reads as HTTPS whether or not it is a browser.
 
 Ports the built-in list doesn't know count as **Other TCP** or **Other UDP**. The port names
-added under **Settings → Firewall Logs** ([Port names](firewall-events.md#application-and-row-colours))
+added under **Settings → Firewall Logs** ([Port names](firewall-events.md#application-and-row-colors))
 name those too: add `udp 1198 OpenVPN` and a VPN on that port becomes a protocol of its own,
 in the chart, its clients and Where it goes, and its sessions read the right way round. A saved
 name never renames a port the built-in list already names (443 stays HTTPS), so the categories

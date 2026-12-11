@@ -5,7 +5,7 @@ import { ACCENTS, PALETTES, accentPalette, paletteFrom } from '../../theme/palet
 import type { TrafficUnits } from '../../utils/trafficUnits';
 
 /**
- * Theme, accent colour and dark surfaces, kept in this browser (#329, after
+ * Theme, accent color and dark surfaces, kept in this browser (#329, after
  * kraken-XIV's proposal). Blue on Slate is the look MTM has always had.
  */
 export default function AppearanceCard() {
@@ -40,10 +40,10 @@ export default function AppearanceCard() {
 
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">Accent colour</label>
+          <label className="text-sm font-medium text-gray-700 dark:text-slate-300">Accent color</label>
           <p className="text-xs text-gray-400 dark:text-slate-500">Buttons, links, selections and highlights</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap" role="radiogroup" aria-label="Accent colour">
+        <div className="flex items-center gap-2 flex-wrap" role="radiogroup" aria-label="Accent color">
           {ACCENTS.map((a) => (
             <button key={a.id} role="radio" aria-checked={accent === a.id} aria-label={a.label} title={a.label}
               onClick={() => setAccent(a.id)}
@@ -53,12 +53,12 @@ export default function AppearanceCard() {
               {accent === a.id && <Check className="w-3.5 h-3.5 text-white" />}
             </button>
           ))}
-          <label title="Your own colour"
+          <label title="Your own color"
             className={clsx('relative w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ring-offset-2 ring-offset-white dark:ring-offset-slate-800 overflow-hidden',
               accent === 'custom' ? 'ring-2 ring-gray-400 dark:ring-slate-400' : 'hover:ring-2 hover:ring-gray-200 dark:hover:ring-slate-600')}
             style={{ background: accent === 'custom' ? paletteFrom(customAccent)[6] : 'conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #ef4444)' }}>
             {accent === 'custom' && <Check className="w-3.5 h-3.5 text-white" />}
-            <input type="color" aria-label="Your own colour" value={customAccent}
+            <input type="color" aria-label="Your own color" value={customAccent}
               onChange={(e) => setCustomAccent(e.target.value)}
               className="absolute inset-0 opacity-0 cursor-pointer" />
           </label>

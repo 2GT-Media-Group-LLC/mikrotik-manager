@@ -1,5 +1,5 @@
 // Firewall Logs display settings (#415): the port names an admin adds or
-// overrides, and the row colours for DHCP and multicast/broadcast.
+// overrides, and the row colors for DHCP and multicast/broadcast.
 
 export const FIREWALL_LOG_SERVICES_KEY = 'firewall_log_services';
 export const FIREWALL_LOG_COLORS_KEY = 'firewall_log_colors';
@@ -47,7 +47,7 @@ export function servicesError(v: unknown): string | null {
   return null;
 }
 
-/** Why the saved colours would be refused, or null when they're fine. */
+/** Why the saved colors would be refused, or null when they're fine. */
 export function colorsError(v: unknown): string | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return 'firewall_log_colors must be an object.';
   for (const [k, c] of Object.entries(v)) {

@@ -227,7 +227,7 @@
 ## 1.2.0-beta.18
 
 - **Bonds: VLANs on the bond, not its members.** The bond is the bridge port, so that's where its
-  VLANs go. On the faceplate each bond has its own colour, shading its member ports (SFP and QSFP
+  VLANs go. On the faceplate each bond has its own color, shading its member ports (SFP and QSFP
   too, not only copper), the bond tile and its tags in the port table, with a legend above.
   Configuring a member port says which bond it's in and opens the bond instead of offering VLAN
   settings. The bond's own dialogs, edit and create, have the same access and trunk settings as a
@@ -812,12 +812,12 @@ here; the release candidate and beta entries below have every change, release by
 
 - Firewall Logs opens grouped: one line per device, rule, interfaces, protocol and port, with
   counts. **Raw** shows every line.
-- It reads in zones, with zones as coloured badges, and filters **From any zone** and **To any
+- It reads in zones, with zones as colored badges, and filters **From any zone** and **To any
   zone**.
 - A period (1 hour to 30 days), an **All rules** filter for one rule's lines, and **Hide rules**
   for everything but the rules you pick.
-- An **Application** column naming the service behind each port, with row colours for DHCP and
-  multicast. Port names, ranges and colours are set under **Settings → Firewall Logs**.
+- An **Application** column naming the service behind each port, with row colors for DHCP and
+  multicast. Port names, ranges and colors are set under **Settings → Firewall Logs**.
 - **Resolve names** shows client hostnames and reverse DNS in place of addresses.
 - The Firewall tab can show only the rules that log.
 - **Sessions**: one row per connection from NetFlow, with the client, server, NAT, bytes each way
@@ -942,7 +942,7 @@ here; the release candidate and beta entries below have every change, release by
 - **Let's Encrypt** certificates for the manager ([Let's Encrypt](configuration.md#lets-encrypt-acme)).
 - **12- or 24-hour time**, as a fleet default and per account
   ([Time display](configuration.md#time-display)).
-- **Appearance**: a System theme that follows your computer, seven accent colours or your own,
+- **Appearance**: a System theme that follows your computer, seven accent colors or your own,
   and Midnight dark surfaces ([Appearance](configuration.md#appearance)).
 - Source builds behind a network proxy (`HTTPS_PROXY`).
 - Settings tabs can be linked to and stay put on reload.
@@ -1026,7 +1026,7 @@ beta, sent a fix or reported a problem:
 - [@pimlie](https://github.com/pimlie): topology links from OSPF, and security reports.
 - [@dlemery](https://github.com/dlemery): editing the IPv6 firewall.
 - [@rvanderwouw](https://github.com/rvanderwouw): VLAN interfaces on the VLANs tab.
-- [@kraken-XIV](https://github.com/kraken-XIV): the System theme and accent colours.
+- [@kraken-XIV](https://github.com/kraken-XIV): the System theme and accent colors.
 - [@simonkrebsd3](https://github.com/simonkrebsd3): brute-force protection.
 - [@kamils777](https://github.com/kamils777): the Configuration changed alert's diff.
 - [@HectorUrrea24](https://github.com/HectorUrrea24) (Hector): PPP users and sessions.
@@ -1351,10 +1351,10 @@ update as soon as you can.
 ## 1.1.0-beta.65
 
 - **Chart text you couldn't read.** A client's Signal Strength chart drew its Excellent, Good
-  and Fair names over bars of the same colour; they sit beside the chart now. Every chart was
+  and Fair names over bars of the same color; they sit beside the chart now. Every chart was
   then checked in light, dark and Midnight: axis text is the theme's muted ink throughout,
   tooltips follow the theme, a client's traffic tooltips say Download and Upload again, RF Health
-  numbers are dark where white didn't read, and the roaming timeline shows signal as a coloured
+  numbers are dark where white didn't read, and the roaming timeline shows signal as a colored
   dot. Also in 1.0.22. Thanks to Stanley
   ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85)).
 
@@ -1363,7 +1363,7 @@ update as soon as you can.
 - **Port ranges in port names.** Under **Settings → Firewall Logs**, a port name can cover a
   range such as `5000-5100`, for TCP, UDP or both. It names every port in it in the Firewall Logs
   Application column and in Traffic; a single port listed too keeps its own name. See
-  [Firewall Logs](firewall-events.md#application-and-row-colours). Thanks to Ron
+  [Firewall Logs](firewall-events.md#application-and-row-colors). Thanks to Ron
   ([#415](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/415)).
 - **The only device is chosen for you.** On DHCP, DNS and NTP under Network Services, a site or
   group with one device opens on that device rather than asking you to choose it. Thanks to Ron
@@ -1489,12 +1489,12 @@ you can.
 
 ## 1.1.0-beta.56
 
-- **Firewall Logs: an Application column, and colours for DHCP and multicast**
+- **Firewall Logs: an Application column, and colors for DHCP and multicast**
   ([#415](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/415)). Each line names
   the service behind its port (443 HTTPS, 587 SUBMISSION, 8291 WINBOX) from a built-in list based
-  on `/etc/services`. DHCP lines and multicast/broadcast lines are tinted. Change the colours and
+  on `/etc/services`. DHCP lines and multicast/broadcast lines are tinted. Change the colors and
   add or rename ports under **Settings**, **Firewall Logs**
-  ([how](firewall-events.md#application-and-row-colours)). Thanks to Ron.
+  ([how](firewall-events.md#application-and-row-colors)). Thanks to Ron.
 - **Bridges: Q-in-Q and MVRP**
   ([#449](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/449)). A bridge's VLAN tag
   type (0x8100, the 802.1ad 0x88a8, or 0x9100) and MVRP, a port's tag stacking and MVRP applicant
@@ -1646,8 +1646,8 @@ you can.
 
 - **Firewall Logs looks more like Ron's mockup** in
   [#415](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/415): zones show as
-  coloured badges (untrust/WAN red, trust/LAN green, DMZ/guest amber, Router grey, any other zone
-  its own colour), each action has an icon, and the pager has page numbers with "Showing 1–100 of
+  colored badges (untrust/WAN red, trust/LAN green, DMZ/guest amber, Router grey, any other zone
+  its own color), each action has an icon, and the pager has page numbers with "Showing 1–100 of
   N". See [Zones](firewall-events.md#zones).
 - **NAT rules can name the WAN interface**, from Ron's request in
   [#440](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/440). The Custom pattern
@@ -1871,7 +1871,7 @@ data stays as it is.
 - **Drawn ports** on the Ports tab, from Ron's mockup in
   [#412](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/412): RJ45 jacks, SFP cages,
   QSFP28 and QSFP-DD cages, and broken-out cages as their lanes in one cage outline, with link and
-  activity lights. Up ports take your accent colour. **Settings → General → Appearance → Faceplate
+  activity lights. Up ports take your accent color. **Settings → General → Appearance → Faceplate
   ports → Tiles** brings back the old squares ([Appearance](configuration.md#appearance)).
 - Broken-out QSFP lanes are labelled `1/1`, `1/2` and so on again, rather than `qsfp`.
 - The faceplate's ports-per-row choice is remembered for each device, in this browser. A device
@@ -1898,7 +1898,7 @@ data stays as it is.
 ## 1.1.0-beta.31
 
 - **Appearance**: a **System** theme that follows your computer's light or dark setting, seven
-  accent colours or your own, and **Midnight** dark surfaces, under Settings → General, from
+  accent colors or your own, and **Midnight** dark surfaces, under Settings → General, from
   [@kraken-XIV](https://github.com/kraken-XIV)'s proposal in
   [#329](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/329)
   ([Appearance](configuration.md#appearance)). Blue on Slate looks exactly as before.
@@ -1914,7 +1914,7 @@ data stays as it is.
 - **Graphs**: VRRP interfaces are left out of the busiest pick (their traffic is already counted on
   the VLAN and bond under them), and a PPPoE client's utilisation uses its port's speed
   ([#402](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/402)).
-- **Topology**: a link coloured by hand still turns red when it goes down or is blocked
+- **Topology**: a link colored by hand still turns red when it goes down or is blocked
   ([#403](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/403)).
 - From 1.0.7: stale Change Guard restore points are cleared from devices, Postgres gets 256 MB of
   shared memory, and `minimatch` is updated in the build tooling.
@@ -2202,7 +2202,7 @@ count ([Backing up every device](backups.md#backing-up-every-device)).
 - Memory moves a device up only when it's 75 % or more **and** at least 10 points above that
   device's own lowest in the last 7 days. Access points such as the wAP ax sit near 90 % all
   week; they no longer fill the card and push the busy routers off it, and memory that climbs
-  (a leak) still comes first. High memory is still coloured, and its hover says which it is.
+  (a leak) still comes first. High memory is still colored, and its hover says which it is.
 - The shared name prefix is worked out from the rows on show, so one differently named device
   further down the list (an out-of-band `99-SITE-MGMT`) no longer stops `01-SITE-` being hidden.
 - Faster. The 14-day baselines behind the "unusual for this hour" insights were read again on
@@ -2629,8 +2629,8 @@ Released on Friday 20 November 2026. A security fix; update soon if you use per-
 - **Accounts limited to some sites saw, and could rearrange, other sites' parts of the map**
   ([GHSA-97cq-mgp7-9p5f](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-97cq-mgp7-9p5f)). The discovered-devices list showed neighbours
   heard anywhere in the fleet, with their addresses and the names of devices managed in other
-  sites, and the topology map sent every site's hidden links, positions and link colours. An
-  operator in one site could also move, recolour, hide or show links on another site's map. A
+  sites, and the topology map sent every site's hidden links, positions and link colors. An
+  operator in one site could also move, recolor, hide or show links on another site's map. A
   site-limited account now sees only what its own sites' devices heard and its own part of the
   saved map, and changes it only where it's an operator or admin. No device logins or settings
   were exposed. Found in the 1.1 security review.
@@ -2731,17 +2731,17 @@ Released on Thursday 19 November 2026.
 Released on Wednesday 18 November 2026.
 
 - **Chart text you couldn't read.** A client's Signal Strength chart drew its Excellent, Good
-  and Fair names in green and amber over bars of the same colour; they now sit beside the chart.
+  and Fair names in green and amber over bars of the same color; they now sit beside the chart.
   Thanks to Stanley ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85)).
   Going through every chart in light and dark mode found more, also fixed:
     - Axis numbers and titles were a faint grey on the dark theme. They now use the theme's
-      muted text colour everywhere.
+      muted text color everywhere.
     - Tooltips on the client page, Hardware, a port's packets and Radios were always dark, or
       had no background. They follow the theme now.
     - A client's traffic tooltips had lost the words Download and Upload.
     - RF Health on the Wireless page put white numbers on bright green, lime and amber. They're
       dark where that reads better, and empty retry tiles no longer show light grey in dark mode.
-    - The roaming timeline wrote signal values in those same bright colours; the colour is a dot
+    - The roaming timeline wrote signal values in those same bright colors; the color is a dot
       beside the value now.
     - The Dashboard's Connected Clients times fell back to a serif font.
 

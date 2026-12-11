@@ -1,5 +1,5 @@
 /**
- * Accent colours (theming, after kraken-XIV's proposal in #329).
+ * Accent colors (theming, after kraken-XIV's proposal in #329).
  *
  * The UI's accent is Tailwind's `blue` palette: `bg-blue-600` buttons,
  * `text-blue-600` links, `border-blue-500` focus and so on, about 900 uses.
@@ -11,7 +11,7 @@
  *
  * Primary buttons put white text on step 600 and links use 600 on white, so
  * a palette whose 600 is too light for that (amber, emerald, teal) is moved
- * a step darker from 500 down. A custom colour gets a palette built around
+ * a step darker from 500 down. A custom color gets a palette built around
  * it the same way.
  */
 
@@ -39,7 +39,7 @@ export const DEFAULT_CUSTOM = '#7c3aed';
 
 type Rgb = [number, number, number];
 
-/** Only an opaque six-digit hex colour crosses the storage → CSS boundary. */
+/** Only an opaque six-digit hex color crosses the storage → CSS boundary. */
 export function normalizeHex(v: unknown): string | null {
   return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
 }
@@ -61,7 +61,7 @@ function luminance([r, g, b]: Rgb): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** WCAG contrast ratio between two colours. */
+/** WCAG contrast ratio between two colors. */
 export function contrast(a: string, b: string): number {
   const [x, y] = [luminance(toRgb(a)), luminance(toRgb(b))].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
@@ -70,9 +70,9 @@ export function contrast(a: string, b: string): number {
 const TEXT_DARK = '#111827';
 
 /**
- * Text for a label drawn on a fixed colour (a green signal dot, an amber
+ * Text for a label drawn on a fixed color (a green signal dot, an amber
  * histogram tile): white or near-black, whichever reads better. White on the
- * bright status colours was about 2:1 (Discussion #85).
+ * bright status colors was about 2:1 (Discussion #85).
  */
 export function textOn(bg: string): string {
   return contrast(bg, '#ffffff') >= contrast(bg, TEXT_DARK) ? '#ffffff' : TEXT_DARK;
@@ -124,10 +124,10 @@ function fromHsl(h: number, s: number, l: number): Rgb {
 // Tailwind blue's lightness, step by step: the curve a built palette follows.
 const LIGHTNESS = [0.97, 0.93, 0.87, 0.78, 0.68, 0.6, 0.53, 0.48, 0.4, 0.33, 0.21];
 
-/** A palette for any colour: its hue and saturation along blue's lightness curve. */
+/** A palette for any color: its hue and saturation along blue's lightness curve. */
 export function paletteFrom(hex: string): string[] {
   const [h, s] = toHsl(toRgb(normalizeHex(hex) ?? DEFAULT_CUSTOM));
-  // A grey stays grey; a faint tint is given enough colour to read as an accent.
+  // A grey stays grey; a faint tint is given enough color to read as an accent.
   const sat = s < 0.05 ? 0 : Math.max(s, 0.45);
   return fitPalette(LIGHTNESS.map((l) => toHex(fromHsl(h, sat, l))));
 }

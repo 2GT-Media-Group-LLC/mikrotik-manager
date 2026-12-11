@@ -53,7 +53,7 @@ describe('servicesError', () => {
 });
 
 describe('colorsError', () => {
-  it('takes known colours', () => {
+  it('takes known colors', () => {
     expect(colorsError({ dhcp: 'none', multicast: 'violet' })).toBeNull();
     expect(colorsError({})).toBeNull();
   });

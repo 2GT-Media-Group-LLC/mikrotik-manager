@@ -9,7 +9,7 @@
  *   - does not alert when it goes offline
  *   - alerts once if it stays offline longer than its limit (0 = never)
  *   - sends a recovery alert only if that long-offline alert was sent
- * Its status is still recorded honestly; only alerting and colour change.
+ * Its status is still recorded honestly; only alerting and color change.
  */
 
 export const DEFAULT_INTERMITTENT_ALERT_AFTER_MIN = 24 * 60;

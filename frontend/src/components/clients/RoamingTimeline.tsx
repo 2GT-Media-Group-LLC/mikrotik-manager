@@ -23,7 +23,7 @@ const day = (iso: string) =>
 
 function Signal({ dbm }: { dbm: number | null }) {
   if (dbm == null) return <span className="text-gray-400">—</span>;
-  // The zone colour as a dot: as text, its bright green and amber were too
+  // The zone color as a dot: as text, its bright green and amber were too
   // faint on a light page (Discussion #85).
   return (
     <span className="mono num-tab inline-flex items-center gap-1">

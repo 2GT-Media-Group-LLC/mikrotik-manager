@@ -57,7 +57,7 @@ describe('inheritedVlanRole', () => {
   });
 });
 
-describe('bond colours', () => {
+describe('bond colors', () => {
   const ports = [
     { name: 'sfp28-11', type: 'ether' },
     { name: 'Core-to-ToR', type: 'bond', config_json: { slaves: 'sfp28-11,sfp28-12' } },
@@ -66,7 +66,7 @@ describe('bond colours', () => {
   it('maps each member to its bond', () => {
     expect([...bondMembers(ports)]).toEqual([['sfp28-11', 'Core-to-ToR'], ['sfp28-12', 'Core-to-ToR'], ['ether1', 'bond-a'], ['ether2', 'bond-a']]);
   });
-  it('gives each bond its own colour, in name order', () => {
+  it('gives each bond its own color, in name order', () => {
     const c = bondColors(ports);
     expect(c.get('bond-a')).toBe(BOND_COLORS[0]);
     expect(c.get('Core-to-ToR')).toBe(BOND_COLORS[1]);

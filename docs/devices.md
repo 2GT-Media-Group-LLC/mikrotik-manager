@@ -364,9 +364,9 @@ Tags can also be picked when adding a device, and set per row in a [CSV import](
 Fleet admins create tags under **Settings → Tags**. When no tags exist, **Create a tag**
 opens that tab from the device tag picker or the bulk tag bar.
 
-## Status colours
+## Status colors
 
-| Colour | Meaning |
+| Color | Meaning |
 |---|---|
 | Green | Online |
 | Amber | **Degraded**: online, but a power supply or fan reports a failure, or a temperature is at or over the limit |
@@ -1034,7 +1034,7 @@ switch the manager can't reach is checked again every few minutes.
 
 A bond's member ports don't take part in the bridge: the bond is the bridge port, so its PVID,
 VLANs, VLAN interfaces and addresses all go on the bond. The members keep only their link
-settings (speed, flow control, FEC). On the faceplate, each bond has its own colour: its member
+settings (speed, flow control, FEC). On the faceplate, each bond has its own color: its member
 ports are shaded in it, the bond tile and its tags in the port table use it, and the legend above
 the faceplate names each bond.
 

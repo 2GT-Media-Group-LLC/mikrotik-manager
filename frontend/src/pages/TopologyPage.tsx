@@ -57,10 +57,10 @@ const LARGE_MAP = 40;
 
 type Anchors = Record<string, { sourceHandle: Side | null; targetHandle: Side | null }>;
 
-/** React Flow edge for a graph edge: the colour says what kind of link it is. */
+/** React Flow edge for a graph edge: the color says what kind of link it is. */
 function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, string>, onDelete: (e: GraphEdge) => void, canWrite: boolean, curved: boolean, ports: PortLabels): Edge {
   const sides = anchors[e.id];
-  // A colour chosen for this link (#260) wins over the one its kind gives it,
+  // A color chosen for this link (#260) wins over the one its kind gives it,
   // but not over down or blocked: those stay red until the link is healthy (#403).
   const custom = colors[e.id] && !e.down && e.role !== 'blocked' ? { stroke: colors[e.id] } : {};
   const data: TopoEdgeData = { label: e.label, parallel: e.parallel, sourceSide: sides?.sourceHandle ?? null, targetSide: sides?.targetHandle ?? null, curved, folded: e.folded };
@@ -210,7 +210,7 @@ export default function TopologyPage() {
   const invalidate = useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['topology'] }); }, [queryClient]);
 
   const anchors: Anchors = useMemo(() => ({ ...(data?.layout?.anchors ?? {}), ...anchorEdits }), [data, anchorEdits]);
-  // Link colours (#260): saved ones, with edits made since the last load on top.
+  // Link colors (#260): saved ones, with edits made since the last load on top.
   const [colorEdits, setColorEdits] = useState<Record<string, string | null>>({});
   const colors = useMemo(() => {
     const merged: Record<string, string | null> = { ...(data?.layout?.colors ?? {}), ...colorEdits };
@@ -393,7 +393,7 @@ export default function TopologyPage() {
   }, []);
 
   // Arrange: the cards only. The sides links were told to attach at, and their
-  // colours, stay; Reset layout forgets those too.
+  // colors, stay; Reset layout forgets those too.
   const arrangeCards = useCallback(async () => {
     if (!window.confirm('Arrange the map automatically? Where cards were moved to is forgotten for everything in view, for everyone. The sides links attach to are kept.')) return;
     await topologyApi.resetLayout(nodesRef.current.map((n) => n.id), []);

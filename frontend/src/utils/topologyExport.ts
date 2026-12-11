@@ -37,7 +37,7 @@ export function exportFileName(scope: string, when: Date, format: ExportFormat =
   return `topology-${safe}-${day}.${format}`;
 }
 
-/** The first background colour that isn't transparent, from `el` up. */
+/** The first background color that isn't transparent, from `el` up. */
 export function backgroundOf(el: HTMLElement | null): string {
   for (let e = el; e; e = e.parentElement) {
     const c = getComputedStyle(e).backgroundColor;
@@ -47,9 +47,9 @@ export function backgroundOf(el: HTMLElement | null): string {
 }
 
 /**
- * The SVG with its background filled edge to edge. The library colours the
+ * The SVG with its background filled edge to edge. The library colors the
  * map's own element, which the frame moves into place, so a bare SVG had
- * strips of no colour along two sides; a PNG fills its canvas first.
+ * strips of no color along two sides; a PNG fills its canvas first.
  */
 export function svgWithBackground(dataUrl: string, color: string): string {
   const comma = dataUrl.indexOf(',');

@@ -158,15 +158,15 @@ each person, and each browser, can have their own.
   changes with it. The moon and sun in the top bar switch between light and dark. Your username
   at the right of the top bar opens **My Account** (your password and two-factor sign-in) and
   **Sign out** (#548, from [@hawkinslabdev](https://github.com/hawkinslabdev)).
-- **Accent colour:** blue (the default), indigo, violet, emerald, teal, amber, rose, or your own
-  colour from the rainbow swatch. Buttons, links, tabs, selections and highlights take it. Where a
-  colour is too light to carry white text, the manager uses a darker shade of it, so buttons stay
-  readable. Chart series, map pins and status colours (green, amber, red) don't change.
+- **Accent color:** blue (the default), indigo, violet, emerald, teal, amber, rose, or your own
+  color from the rainbow swatch. Buttons, links, tabs, selections and highlights take it. Where a
+  color is too light to carry white text, the manager uses a darker shade of it, so buttons stay
+  readable. Chart series, map pins and status colors (green, amber, red) don't change.
 - **Dark surfaces:** **Slate**, as before, or **Midnight**, near-black for dark rooms and OLED
   screens.
 - **Faceplate ports:** **Ports** (the default) draws each port on a device's Ports tab as the
   hardware looks: RJ45 jacks, SFP cages, QSFP28 and QSFP-DD cages, and broken-out cages as their
-  lanes inside one cage outline. Up ports take the accent colour, with a green link light. **Tiles**
+  lanes inside one cage outline. Up ports take the accent color, with a green link light. **Tiles**
   brings back the plain green and red squares.
 - **Traffic graphs:** **Volume** (the default) plots what each point of a traffic chart adds up,
   in bytes and packets: 4.2 GB at 19:45 is the traffic of the 15 minutes up to 19:45 on a 24-hour

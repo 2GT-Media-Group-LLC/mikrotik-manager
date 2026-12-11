@@ -5,8 +5,8 @@ import { classifyPort, portBasis, type PortLike } from '../../utils/portClass';
  * Faceplate ports drawn as the hardware looks (#412, after Ron's mockup):
  * an RJ45 jack, an SFP cage, a QSFP28 or QSFP-DD cage, one lane of a cage
  * that's broken out, or a virtual port with no jack at all. All 32 high; the
- * width follows the kind. Colours come from the theme, so up ports take the
- * accent colour.
+ * width follows the kind. Colors come from the theme, so up ports take the
+ * accent color.
  */
 export type GlyphKind = 'rj45' | 'sfp' | 'qsfp' | 'qsfpdd' | 'lane' | 'virtual';
 export type GlyphState = 'up' | 'down' | 'disabled';
@@ -42,7 +42,7 @@ export function glyphKind(port: PortLike & { link_rate?: string | null; speed?: 
 export default function PortGlyph({ kind, state, tone, watts }: {
   kind: GlyphKind;
   state: GlyphState;
-  /** Errors or low optic light: the frame and the "!" take this colour. */
+  /** Errors or low optic light: the frame and the "!" take this color. */
   tone?: string | null;
   /** PoE draw; shown as a badge when above zero. */
   watts?: number;

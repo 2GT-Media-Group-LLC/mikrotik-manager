@@ -1,4 +1,4 @@
-/** A device's tags as small coloured chips, the same everywhere they appear. */
+/** A device's tags as small colored chips, the same everywhere they appear. */
 export interface TagLike { id: number; name: string; color: string }
 
 export default function TagChips({ tags }: { tags?: TagLike[] | null }) {

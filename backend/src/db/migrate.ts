@@ -1808,7 +1808,7 @@ CREATE TABLE IF NOT EXISTS routing_peers (
 
 -- Editing the map by hand (#260): a name and type for a neighbour discovery
 -- found (a PC it labelled a switch), the ports at each end of a hand-drawn
--- link, and a colour for any link.
+-- link, and a color for any link.
 CREATE TABLE IF NOT EXISTS topology_neighbour_overrides (
   ext_id      VARCHAR(160) PRIMARY KEY,
   name        VARCHAR(255),

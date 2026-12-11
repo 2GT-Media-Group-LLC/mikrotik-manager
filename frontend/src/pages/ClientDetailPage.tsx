@@ -1125,7 +1125,7 @@ function SignalCard({ mac }: { mac: string }) {
               />
               {/* Quality threshold reference lines (offset to bar scale), named
                   in the margin to the right: drawn over bars of their own
-                  colour, the names couldn't be read (Discussion #85). */}
+                  color, the names couldn't be read (Discussion #85). */}
               <ReferenceLine y={refExcellent} stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.6}
                 label={{ value: 'Excellent', position: 'right', fontSize: 10 }} />
               <ReferenceLine y={refGood} stroke="#84cc16" strokeDasharray="3 3" strokeOpacity={0.6}

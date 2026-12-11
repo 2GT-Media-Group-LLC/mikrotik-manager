@@ -6,7 +6,7 @@ import { SIDES, type Side } from '../../utils/topologyGeometry';
  * What clicking a link offers (#147): which side of each card it attaches to,
  * and, for a link drawn by hand, removing it.
  */
-/** Colours a link can be given (#260); the first is the default for its kind. */
+/** Colors a link can be given (#260); the first is the default for its kind. */
 export const LINK_COLORS: { color: string | null; label: string }[] = [
   { color: null, label: 'Default' },
   { color: '#f97316', label: 'Orange' },
@@ -31,7 +31,7 @@ export default function EdgeMenu({ at, title, ports, sourceName, targetName, sou
   onRemove?: () => void;
   /** Hide a discovered link that's wrong (discussion #85). */
   onHide?: () => void;
-  /** The link's colour, and setting it (#260). */
+  /** The link's color, and setting it (#260). */
   color?: string | null;
   onColor?: (color: string | null) => void;
   /** For a link drawn by hand: its ports and label, and saving them (#260). */
@@ -72,7 +72,7 @@ export default function EdgeMenu({ at, title, ports, sourceName, targetName, sou
         {picker(targetName, targetSide, (v) => onSides(sourceSide, v))}
         {onColor && (
           <div>
-            <p className="text-[11px] text-gray-400 mb-1">Colour</p>
+            <p className="text-[11px] text-gray-400 mb-1">Color</p>
             <div className="flex items-center gap-1.5">
               {LINK_COLORS.map((c) => (
                 <button key={c.label} type="button" title={c.label} disabled={!canWrite}

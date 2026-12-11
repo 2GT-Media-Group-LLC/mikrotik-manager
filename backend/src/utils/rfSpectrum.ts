@@ -2,7 +2,7 @@
  * Wi-Fi spectrum occupancy and interference analysis.
  *
  * The channel map used to model a radio as occupying a *channel number*, and
- * coloured a channel amber when two radios sat on it. Both halves of that are
+ * colored a channel amber when two radios sat on it. Both halves of that are
  * wrong, and the result actively misleads spectrum planning
  * (github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/98).
  *

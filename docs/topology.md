@@ -240,10 +240,10 @@ and keeps the sides you chose for links to attach at. **Reset layout** forgets b
 cards were moved to and which sides links attach at. Either one changes the shared drawing, for
 everyone.
 
-Any link, discovered or drawn, can be given a colour from its menu, to pick out trunks, say
-(#260); **Default** goes back to the colour its kind gives it. A link that goes down or is
-blocked by spanning tree turns red whatever its colour, and gets its colour back once it's healthy
-(#403). Colours are kept when the layout is reset.
+Any link, discovered or drawn, can be given a color from its menu, to pick out trunks, say
+(#260); **Default** goes back to the color its kind gives it. A link that goes down or is
+blocked by spanning tree turns red whatever its color, and gets its color back once it's healthy
+(#403). Colors are kept when the layout is reset.
 
 Links are curved: they leave the bottom of the upper card and enter the top of the lower one, or
 run side to side between cards on the same row, and follow the cards as they move. **Display →
@@ -414,5 +414,5 @@ topology map and nothing else: no sidebar or search, only the site to map, the t
 | `POST` / `DELETE` | `/api/topology/manual-links` | The older form, for scripts: a link between two managed devices (`from_device_id`, `to_device_id`) |
 | `POST` | `/api/topology/hidden-links` | Hide a discovered link: `{"key": "cable:…", "label": "…"}`, the link's id from the map |
 | `DELETE` | `/api/topology/hidden-links?key=…` | Show a hidden link again |
-| `PUT` | `/api/topology/layout` | Save card positions (`positions: {id: {x, y}}`), link attachment sides (`anchors: {linkId: {sourceHandle, targetHandle}}`, `t`/`b`/`l`/`r`, or `null` for automatic) and link colours (`colors: {linkId: "#rrggbb" or null}`); merged into what's saved |
+| `PUT` | `/api/topology/layout` | Save card positions (`positions: {id: {x, y}}`), link attachment sides (`anchors: {linkId: {sourceHandle, targetHandle}}`, `t`/`b`/`l`/`r`, or `null` for automatic) and link colors (`colors: {linkId: "#rrggbb" or null}`); merged into what's saved |
 | `POST` | `/api/topology/layout/reset` | Forget the arrangement of the given cards (`keys`) and links (`edges`) |
