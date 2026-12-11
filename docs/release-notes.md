@@ -3,6 +3,21 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.34
+
+- **A new Settings page** ([#597](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/597),
+  thanks hawkinslabdev). Settings has its own sidebar, grouped by task (My Account, Access &
+  Security, Fleet, Platform), with one panel per page and a section picker on phones. Some
+  sections have shorter names: **Users**, **Login Limits**, **DNS Logs**, **Change Control**,
+  **General** and **Server Backup**. **Dark Site Mode** is now **Local-Only Mode**. Links to a
+  section (`?tab=…`) still work. [Finding pages](navigation.md) shows where each moved.
+- **PPPoE subscribers are clients**
+  ([Discussion #507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507),
+  thanks Chillwifi). On a PPPoE concentrator the subscribers have no ARP entries, so none of them
+  were clients and all their traffic went to **Unattributed (local)**. Each connected subscriber
+  is now a client by user name, shown as **PPPoE**, and their traffic is booked to them. See
+  [VPN users](clients.md#vpn-users).
+
 ## 1.2.0-beta.33
 
 - **Alert channels per alert type**
