@@ -7,6 +7,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.18
+
+- **Channel Usage counts every SSID's clients**
+  ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85),
+  thanks Stanley). A radio's other SSIDs were left out of the count, so an access point with two
+  SSIDs on one radio showed only the first one's clients. It now matches the Clients column on
+  Wireless.
+
 ## 1.1.17
 
 - **Add switch VLAN on CRS1xx/2xx switches**
