@@ -1080,7 +1080,7 @@ describe('collecting tunnels', () => {
     expect(off.params).toEqual([9310, []]);
   });
 
-  it('stores VPN users from the PPP sessions it read, not PPPoE subscribers (Discussion #486)', async () => {
+  it('stores VPN users and PPPoE subscribers from the PPP sessions it read (Discussions #486, #507)', async () => {
     const replies = empty();
     replies[3] = { rows: [
       { '.id': '*1', name: 'cust1', service: 'pppoe', address: '100.64.0.10' },
@@ -1089,8 +1089,8 @@ describe('collecting tunnels', () => {
     const { calls } = await run(replies);
     const insert = calls.find((c) => c.sql.includes('INSERT INTO clients'))!;
     const rows = JSON.parse(insert.params[1] as string) as { key: string; name: string; ip: string; vpn: { service: string } }[];
-    expect(rows.map((r) => [r.name, r.ip, r.vpn.service])).toEqual([['anna', '10.9.0.10', 'l2tp']]);
-    expect(rows[0].key).toMatch(/^vpn-[0-9a-f]{13}$/);
+    expect(rows.map((r) => [r.name, r.ip, r.vpn.service])).toEqual([['cust1', '100.64.0.10', 'pppoe'], ['anna', '10.9.0.10', 'l2tp']]);
+    expect(rows.every((r) => /^vpn-[0-9a-f]{13}$/.test(r.key))).toBe(true);
   });
 
   it('keeps what was stored when a read fails for another reason', async () => {
