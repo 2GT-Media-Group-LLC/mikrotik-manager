@@ -2,7 +2,9 @@ apiVersion: v2
 name: mikrotik-manager
 description: MikroTik Manager frontend and backend for Kubernetes
 type: application
+# The release workflow sets both versions from backend/package.json.
 version: 0.1.0
+appVersion: "latest"
 kubeVersion: ">=1.31.0-0"
 sources:
   - https://github.com/2GT-Media-Group-LLC/mikrotik-manager

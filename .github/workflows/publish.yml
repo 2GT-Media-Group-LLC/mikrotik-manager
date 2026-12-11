@@ -1,6 +1,6 @@
 name: Publish to GHCR
 
-# Images are built only from a commit that passed CI. This used to run on every
+# Releases are built from commits that passed CI. This used to run on every
 # push to main, in parallel with CI, so a commit that failed its tests was still
 # published as :latest, and anyone running the documented update command pulled
 # it. (The release trigger never fired: releases are created with the workflow
@@ -281,6 +281,9 @@ jobs:
       packages: write
       # Keyless signing: cosign proves the image came from this workflow.
       id-token: write
+    outputs:
+      version: ${{ steps.tags.outputs.version }}
+      version_tag: ${{ steps.tags.outputs.version_tag }}
 
     steps:
       - name: Checkout the commit CI tested
@@ -374,3 +377,66 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${{ env.FRONTEND_IMAGE }}@${DIGEST}"
+
+  publish-helm:
+    name: Publish Helm chart
+    runs-on: ubuntu-latest
+    needs: [publish-backend, publish-frontend]
+    # Publish only once both image tags referenced by the chart are available.
+    if: >-
+      github.repository == '2GT-Media-Group-LLC/mikrotik-manager' &&
+      needs.publish-frontend.outputs.version_tag == 'true' &&
+      (github.event_name != 'workflow_dispatch' ||
+       github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      CHART_REPOSITORY: ghcr.io/2gt-media-group-llc/charts
+      VERSION: ${{ needs.publish-frontend.outputs.version }}
+
+    steps:
+      - name: Checkout the commit that supplied the images
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: v4.3.1
+
+      - name: Package the chart
+        run: bash scripts/package-helm-chart.sh "$RUNNER_TEMP/helm"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the OCI chart
+        id: push
+        run: |
+          output=$(helm push "$RUNNER_TEMP/helm/mikrotik-manager-$VERSION.tgz" \
+            "oci://$CHART_REPOSITORY" --registry-config "${DOCKER_CONFIG:-$HOME/.docker}/config.json" 2>&1) || {
+            printf '%s\n' "$output" >&2
+            exit 1
+          }
+          printf '%s\n' "$output"
+          digest=$(awk '/^Digest: / { print $2 }' <<< "$output")
+          if ! [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Helm did not return a chart digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the chart
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$CHART_REPOSITORY/mikrotik-manager@$DIGEST"

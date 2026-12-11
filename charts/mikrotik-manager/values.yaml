@@ -26,7 +26,7 @@ controllers:
       backend:
         image:
           repository: ghcr.io/2gt-media-group-llc/mikrotik-manager-backend
-          tag: latest
+          tag: '{{ .Chart.AppVersion }}'
         ports:
           - name: http
             containerPort: 3001
@@ -93,7 +93,7 @@ controllers:
       frontend:
         image:
           repository: ghcr.io/2gt-media-group-llc/mikrotik-manager-frontend
-          tag: latest
+          tag: '{{ .Chart.AppVersion }}'
         ports:
           - name: http
             containerPort: 8080

@@ -67,17 +67,28 @@ route:
 ```
 
 Without `route.main.enabled`, the release exposes only internal Services.
-Set `controllers.backend.containers.backend.image.tag` and
-`controllers.frontend.containers.frontend.image.tag` to matching published
-tags when pinning a release. The chart defaults to `latest` for both images.
+Each published chart version defaults to the frontend and backend images
+with the same application version. Set `VERSION` to a published version
+without the leading `v`:
 
-From the repository root, fetch the pinned OCI dependency and install:
+```sh
+helm upgrade --install mtm oci://ghcr.io/2gt-media-group-llc/charts/mikrotik-manager \
+  --version "$VERSION" --namespace mikrotik-manager -f values.local.yaml
+```
+
+To install from a source checkout, fetch the pinned OCI dependency and use
+the local chart directory:
 
 ```sh
 helm dependency build charts/mikrotik-manager --skip-refresh --repository-config /dev/null
 helm upgrade --install mtm charts/mikrotik-manager \
   --namespace mikrotik-manager -f values.local.yaml
 ```
+
+The source checkout defaults both images to `latest`. Set
+`controllers.backend.containers.backend.image.tag` and
+`controllers.frontend.containers.frontend.image.tag` to pin image versions
+when installing from source.
 
 Settings such as `BACKEND_TRUSTED_PROXIES` go under
 `configMaps.backend.data`. Quote numeric and Boolean strings in that map.
@@ -190,8 +201,9 @@ instead.
 
 ## Upgrading
 
-For Helm, update both image tags in your values file and rerun
-`helm upgrade --install`. For Kustomize, update both tags in
+For a published Helm chart, set `VERSION` to the new version and rerun
+the install command. If you set explicit image tags in your values file,
+update those too. For Kustomize, update both tags in
 `k8s/kustomization.yaml` and rerun `kubectl apply -k k8s`.
 Migrations run on backend start. The backend uses
 `Recreate`, so expect a short API outage during the rollout; the frontend keeps
