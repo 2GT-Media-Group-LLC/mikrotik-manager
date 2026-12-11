@@ -87,6 +87,29 @@ jobs:
           helm template mikrotik-manager "$PACKAGE" > "$RUNNER_TEMP/rendered.yaml"
           grep -F "ghcr.io/2gt-media-group-llc/mikrotik-manager-backend:$VERSION" "$RUNNER_TEMP/rendered.yaml"
           grep -F "ghcr.io/2gt-media-group-llc/mikrotik-manager-nginx:$VERSION" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "name: mikrotik-manager-postgres" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "name: mikrotik-manager-redis" "$RUNNER_TEMP/rendered.yaml"
+          grep -F "name: mikrotik-manager-influxdb" "$RUNNER_TEMP/rendered.yaml"
+
+      - name: Test independent Secret overrides
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          helm template mikrotik-manager "$RUNNER_TEMP/mikrotik-manager-$VERSION.tgz" \
+            --set postgres.auth.existingSecret=custom-postgres \
+            --set postgres.auth.passwordKey=pgpass \
+            --set redis.auth.existingSecret=custom-redis \
+            --set redis.auth.passwordKey=redispw \
+            --set influxdb.auth.existingSecret=custom-influxdb \
+            --set influxdb.auth.tokenKey=api-token \
+            --set influxdb.auth.adminPasswordKey=init-password \
+            > "$RUNNER_TEMP/custom-secrets.yaml"
+          for reference in \
+            'name: custom-postgres' 'key: pgpass' \
+            'name: custom-redis' 'key: redispw' \
+            'name: custom-influxdb' 'key: api-token' 'key: init-password'; do
+            grep -F "$reference" "$RUNNER_TEMP/custom-secrets.yaml"
+          done
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request' && steps.version.outputs.publish == 'true'

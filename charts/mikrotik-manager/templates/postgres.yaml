@@ -37,8 +37,8 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ default .Values.secrets.existingSecret .Values.postgres.auth.existingSecret | required "postgres.auth.existingSecret or secrets.existingSecret is required" }}
-                  key: {{ default .Values.secrets.keys.postgresPassword .Values.postgres.auth.passwordKey }}
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "postgres") }}
+                  key: {{ .Values.postgres.auth.passwordKey }}
           ports:
             - name: postgres
               containerPort: 5432

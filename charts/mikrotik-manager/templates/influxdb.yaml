@@ -38,8 +38,8 @@ spec:
             - name: DOCKER_INFLUXDB_INIT_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ default .Values.secrets.existingSecret .Values.influxdb.auth.existingSecret | required "influxdb.auth.existingSecret or secrets.existingSecret is required" }}
-                  key: {{ default .Values.secrets.keys.influxdbAdminPassword .Values.influxdb.auth.adminPasswordKey }}
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "influxdb") }}
+                  key: {{ .Values.influxdb.auth.adminPasswordKey }}
             - name: DOCKER_INFLUXDB_INIT_ORG
               value: {{ .Values.influxdb.org | quote }}
             - name: DOCKER_INFLUXDB_INIT_BUCKET
@@ -47,8 +47,8 @@ spec:
             - name: DOCKER_INFLUXDB_INIT_ADMIN_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ default .Values.secrets.existingSecret .Values.influxdb.auth.existingSecret | required "influxdb.auth.existingSecret or secrets.existingSecret is required" }}
-                  key: {{ default .Values.secrets.keys.influxdbToken .Values.influxdb.auth.tokenKey }}
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "influxdb") }}
+                  key: {{ .Values.influxdb.auth.tokenKey }}
           ports:
             - name: influxdb
               containerPort: 8086

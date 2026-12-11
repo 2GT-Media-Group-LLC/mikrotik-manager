@@ -112,16 +112,6 @@ httpRoute:
   #       - name: custom-service
   #         port: 8080
 
-# These credentials must exist in the release namespace; the chart does not
-# create Secrets. See docs/kubernetes-helm.md for the required keys.
-secrets:
-  existingSecret: mikrotik-manager-credentials
-  keys:
-    postgresPassword: postgres-password
-    redisPassword: redis-password
-    influxdbToken: influxdb-token
-    influxdbAdminPassword: influxdb-admin-password
-
 # Set existingClaim to use a pre-created PVC. An omitted storageClassName uses
 # the cluster's default StorageClass. Claims created by this chart are retained
 # on uninstall to reduce accidental data loss.
@@ -165,8 +155,8 @@ postgres:
   auth:
     username: mikrotik
     database: mikrotik_manager
-    # existingSecret: postgres-credentials
-    # passwordKey: password
+    # existingSecret: postgres-credentials (defaults to <release-fullname>-postgres)
+    passwordKey: password
   external:
     # Required when postgres.enabled is false.
     # host: postgres.example.internal
@@ -203,8 +193,8 @@ redis:
     port: 6379
   auth:
     enabled: true
-    # existingSecret: redis-credentials
-    # passwordKey: password
+    # existingSecret: redis-credentials (defaults to <release-fullname>-redis)
+    passwordKey: password
   maxMemory: 512mb
   external:
     # Required when redis.enabled is false.
@@ -245,9 +235,9 @@ influxdb:
   bucket: metrics
   auth:
     username: admin
-    # existingSecret: influxdb-credentials
-    # tokenKey: token
-    # adminPasswordKey: admin-password
+    # existingSecret: influxdb-credentials (defaults to <release-fullname>-influxdb)
+    tokenKey: token
+    adminPasswordKey: admin-password
   external:
     # Required when influxdb.enabled is false.
     # host: influxdb.example.internal

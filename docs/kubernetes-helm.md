@@ -32,26 +32,52 @@ and [HTTP timeout guide](https://gateway-api.sigs.k8s.io/guides/user-guides/http
 
 ## Install
 
-Create a namespace and a Secret before installing. The chart never puts passwords
-or tokens into Helm values or creates the application Secret. By default, the
-chart expects one Secret named `mikrotik-manager-credentials` with these keys:
+Create a namespace and, with the bundled services enabled, three Secrets before
+installing. The chart never puts passwords or tokens into Helm values or creates
+Secrets. With the default release name `mikrotik-manager`, it expects:
 
-| Key | Used by |
-|---|---|
-| `postgres-password` | Bundled PostgreSQL and backend |
-| `redis-password` | Bundled Redis and backend |
-| `influxdb-token` | Bundled InfluxDB initialization and backend |
-| `influxdb-admin-password` | Bundled InfluxDB initial setup |
+| Secret | Key(s) | Used by |
+|---|---|---|
+| `mikrotik-manager-postgres` | `password` | PostgreSQL and backend |
+| `mikrotik-manager-redis` | `password` | Redis and backend |
+| `mikrotik-manager-influxdb` | `token`, `admin-password` | InfluxDB and backend |
 
-Use your cluster's secret-management system or create the Secret from a protected
-file kept outside source control. For example, a restricted env file can contain
-the four key/value pairs and be applied with:
+Use your cluster's secret-management system or create the Secrets from protected
+files kept outside source control. For example:
 
 ```sh
 kubectl create namespace mikrotik-manager
-kubectl --namespace mikrotik-manager create secret generic mikrotik-manager-credentials \
-  --from-env-file=/secure/path/mikrotik-manager-secrets.env
+kubectl --namespace mikrotik-manager create secret generic mikrotik-manager-postgres \
+  --from-file=password=/secure/path/postgres-password
+kubectl --namespace mikrotik-manager create secret generic mikrotik-manager-redis \
+  --from-file=password=/secure/path/redis-password
+kubectl --namespace mikrotik-manager create secret generic mikrotik-manager-influxdb \
+  --from-file=token=/secure/path/influxdb-token \
+  --from-file=admin-password=/secure/path/influxdb-admin-password
 ```
+
+Each Secret name and key can be configured independently under its component's
+`auth` values. The backend reads the same configured credentials as the
+corresponding service. To use different names or keys:
+
+```yaml
+postgres:
+  auth:
+    existingSecret: app-postgres-credentials
+    passwordKey: password
+redis:
+  auth:
+    existingSecret: app-redis-credentials
+    passwordKey: password
+influxdb:
+  auth:
+    existingSecret: app-influxdb-credentials
+    tokenKey: token
+    adminPasswordKey: admin-password
+```
+
+To share one Secret instead, set the components' `auth.existingSecret` values to
+the same name.
 
 Set chart values in a private values file, for example:
 
@@ -141,8 +167,6 @@ postgres:
   auth:
     username: mikrotik
     database: mikrotik_manager
-    existingSecret: mikrotik-manager-credentials
-    passwordKey: postgres-password
 
 redis:
   enabled: false
@@ -152,8 +176,6 @@ redis:
     tls: true
   auth:
     enabled: true
-    existingSecret: mikrotik-manager-credentials
-    passwordKey: redis-password
 
 influxdb:
   enabled: false
@@ -161,14 +183,10 @@ influxdb:
     host: influxdb.example.internal
     port: 8086
     scheme: https
-  auth:
-    existingSecret: mikrotik-manager-credentials
-    tokenKey: influxdb-token
 ```
 
-The chart also supports different Secret names/keys per component through each
-component's `auth.existingSecret` and key settings. If using a Redis endpoint
-without authentication, set `redis.auth.enabled: false`.
+If using a Redis endpoint without authentication, set
+`redis.auth.enabled: false`.
 
 The bundled PostgreSQL, Redis, and InfluxDB Deployments are single-instance
 installations with persistent storage; they are not substitutes for a managed

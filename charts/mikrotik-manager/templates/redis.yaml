@@ -32,8 +32,8 @@ spec:
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ default .Values.secrets.existingSecret .Values.redis.auth.existingSecret | required "redis.auth.existingSecret or secrets.existingSecret is required when Redis auth is enabled" }}
-                  key: {{ default .Values.secrets.keys.redisPassword .Values.redis.auth.passwordKey }}
+                  name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "redis") }}
+                  key: {{ .Values.redis.auth.passwordKey }}
           {{- end }}
           command:
             - sh

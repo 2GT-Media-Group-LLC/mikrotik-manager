@@ -39,6 +39,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
+Resolve the Secret for a component, defaulting to a release-specific name.
+*/}}
+{{- define "mikrotik-manager.componentSecretName" -}}
+{{- $componentValues := index .root.Values .component | default dict -}}
+{{- $auth := index $componentValues "auth" | default dict -}}
+{{- default (printf "%s-%s" (include "mikrotik-manager.fullname" .root) .component) (index $auth "existingSecret") -}}
+{{- end -}}
+
+{{/*
 Render a registry-qualified image reference. Repositories in values exclude registries.
 */}}
 {{- define "mikrotik-manager.renderImage" -}}
@@ -176,24 +185,24 @@ Environment for the API backend.
 - name: DB_PASSWORD
   valueFrom:
     secretKeyRef:
-      name: {{ default .Values.secrets.existingSecret .Values.postgres.auth.existingSecret | required "postgres.auth.existingSecret or secrets.existingSecret is required" }}
-      key: {{ default .Values.secrets.keys.postgresPassword .Values.postgres.auth.passwordKey }}
+      name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "postgres") }}
+      key: {{ .Values.postgres.auth.passwordKey }}
 - name: REDIS_URL
   value: {{ include "mikrotik-manager.redisUrl" . | quote }}
 {{- if .Values.redis.auth.enabled }}
 - name: REDIS_PASSWORD
   valueFrom:
     secretKeyRef:
-      name: {{ default .Values.secrets.existingSecret .Values.redis.auth.existingSecret | required "redis.auth.existingSecret or secrets.existingSecret is required when Redis auth is enabled" }}
-      key: {{ default .Values.secrets.keys.redisPassword .Values.redis.auth.passwordKey }}
+      name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "redis") }}
+      key: {{ .Values.redis.auth.passwordKey }}
 {{- end }}
 - name: INFLUXDB_URL
   value: {{ include "mikrotik-manager.influxdbUrl" . | quote }}
 - name: INFLUXDB_TOKEN
   valueFrom:
     secretKeyRef:
-      name: {{ default .Values.secrets.existingSecret .Values.influxdb.auth.existingSecret | required "influxdb.auth.existingSecret or secrets.existingSecret is required" }}
-      key: {{ default .Values.secrets.keys.influxdbToken .Values.influxdb.auth.tokenKey }}
+      name: {{ include "mikrotik-manager.componentSecretName" (dict "root" . "component" "influxdb") }}
+      key: {{ .Values.influxdb.auth.tokenKey }}
 - name: INFLUXDB_ORG
   value: {{ .Values.influxdb.org | quote }}
 - name: INFLUXDB_BUCKET
