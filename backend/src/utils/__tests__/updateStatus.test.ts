@@ -1,5 +1,5 @@
 import {
-  parseUpdateStatus, describeUpdateStatus, latestFromStream, peakPercent,
+  parseUpdateStatus, describeUpdateStatus, latestFromStream, peakPercent, updateCheckSettled,
 } from '../updateStatus';
 
 /**
@@ -129,5 +129,19 @@ describe('peakPercent', () => {
   it('is null when nothing reported a percentage', () => {
     expect(peakPercent(stream('calculating download size...'))).toBeNull();
     expect(peakPercent([])).toBeNull();
+  });
+});
+
+describe('updateCheckSettled (#586)', () => {
+  it('waits while the router is still finding out', () => {
+    expect(updateCheckSettled({ status: 'finding out latest version...', 'installed-version': '7.23.5' })).toBe(false);
+    expect(updateCheckSettled({ status: '' })).toBe(false);
+    expect(updateCheckSettled(undefined)).toBe(false);
+  });
+  it('is settled with a latest version or an answer', () => {
+    expect(updateCheckSettled({ status: 'New version is available', 'latest-version': '7.24.8' })).toBe(true);
+    expect(updateCheckSettled({ status: 'finding out latest version...', 'latest-version': '7.24.8' })).toBe(true);
+    expect(updateCheckSettled({ status: 'System is already up to date' })).toBe(true);
+    expect(updateCheckSettled({ status: 'ERROR: no internet connection' })).toBe(true);
   });
 });
