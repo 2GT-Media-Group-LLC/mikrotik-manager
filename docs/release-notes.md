@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.17
+
+- **Add switch VLAN on CRS1xx/2xx switches**
+  ([#592](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592)). On a CRS112 and
+  its kin, a new switch chip VLAN had no ports to tick, so it couldn't be saved, and saving would
+  have failed anyway. Every switch port is listed now. Tagging on these chips is still set in
+  WinBox.
+- **Bridge VLANs on switch-chip devices**
+  ([#593](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/593)). **Add VLAN** and
+  **Copy from Switch** were hidden where the switch chip keeps its own VLAN table. They're back:
+  RouterOS allows bridge VLANs there, switched by the CPU.
+
 ## 1.1.16
 
 - **2 4 6 on the faceplate's top row**
