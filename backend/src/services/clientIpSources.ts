@@ -13,6 +13,7 @@ import { query, queryOne } from '../config/database';
 import { encrypt, decrypt } from '../utils/crypto';
 import { logSafe } from '../utils/logSafe';
 import { arpMap, IP_NET_TO_MEDIA_PHYS, IP_NET_TO_PHYSICAL_PHYS } from '../utils/snmpArp';
+import { gatewayNetworks, IP_AD_ENT_IFINDEX, IP_AD_ENT_NETMASK, IF_NAME, IF_DESCR } from '../utils/ipam';
 import { INFRA_MAC } from '../utils/clientPorts';
 
 export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
@@ -156,6 +157,40 @@ export async function readArp(c: SourceConfig): Promise<Map<string, string>> {
   return arpMap(rows);
 }
 
+/**
+ * The gateway's own IPv4 networks (IP-MIB address table, IF-MIB names), for
+ * IPAM: a third-party router's or firewall's VLANs and gateways. Any brand
+ * that answers standard SNMP. Empty when the agent doesn't publish them.
+ */
+export async function readGatewayNetworks(c: SourceConfig): Promise<ReturnType<typeof gatewayNetworks>> {
+  const session = openSession(c);
+  const deadline = Date.now() + READ_BUDGET_MS;
+  const idx: { oid: string; value: Buffer }[] = [];
+  const masks: { oid: string; value: Buffer }[] = [];
+  const names: { oid: string; value: Buffer }[] = [];
+  try {
+    await walk(session, IP_AD_ENT_IFINDEX, idx, deadline).catch(() => undefined);
+    if (idx.length === 0) return [];
+    await walk(session, IP_AD_ENT_NETMASK, masks, deadline).catch(() => undefined);
+    await walk(session, IF_NAME, names, deadline).catch(() => undefined);
+    if (names.length === 0) await walk(session, IF_DESCR, names, deadline).catch(() => undefined);
+  } finally {
+    session.close();
+  }
+  return gatewayNetworks(idx, masks, names);
+}
+
+/** Store a source's networks, replacing what it reported before. */
+export async function storeGatewayNetworks(sourceId: number, nets: ReturnType<typeof gatewayNetworks>): Promise<void> {
+  await query(`DELETE FROM gateway_networks WHERE source_id = $1 AND NOT (cidr = ANY($2::cidr[]))`, [sourceId, nets.map((n) => n.cidr)]);
+  for (const n of nets) {
+    await query(
+      `INSERT INTO gateway_networks (source_id, cidr, gateway, iface, vlan_id, updated_at) VALUES ($1, $2, $3, $4, $5, NOW())
+       ON CONFLICT (source_id, cidr) DO UPDATE SET gateway = EXCLUDED.gateway, iface = EXCLUDED.iface, vlan_id = EXCLUDED.vlan_id, updated_at = NOW()`,
+      [sourceId, n.cidr, n.gateway, n.iface ? n.iface.slice(0, 64) : null, n.vlanId]);
+  }
+}
+
 /** How many of the site's clients an ARP table would give an address (new, or changed from an earlier SNMP read). */
 export async function wouldFill(siteId: number, map: Map<string, string>): Promise<number> {
   if (map.size === 0) return 0;
@@ -187,6 +222,8 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
   try {
     const map = await readArp(configOf(r));
     const filled = await fillClientIps(r.site_id, map);
+    // Its networks for IPAM; a gateway that doesn't publish them just has none.
+    await readGatewayNetworks(configOf(r)).then((nets) => storeGatewayNetworks(r.id, nets)).catch(() => undefined);
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
     if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);

@@ -2378,6 +2378,56 @@ CREATE TABLE IF NOT EXISTS port_tag_assignments (
 CREATE INDEX IF NOT EXISTS port_tag_assignments_device ON port_tag_assignments (device_id);
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS port_color_mode TEXT NOT NULL DEFAULT 'off'
   CHECK (port_color_mode IN ('off', 'tags', 'vlans'));
+
+-- IPAM: subnets and reservations. Subnets are mostly discovered (managed
+-- routers' interface addresses, SNMP gateways); a row here is one added by
+-- hand, or a discovered one's name, VLAN and notes. site_id NULL is "no site".
+CREATE TABLE IF NOT EXISTS ipam_subnets (
+  id SERIAL PRIMARY KEY,
+  site_id INTEGER REFERENCES sites(id) ON DELETE CASCADE,
+  cidr CIDR NOT NULL,
+  name TEXT,
+  vlan_id INTEGER CHECK (vlan_id BETWEEN 1 AND 4094),
+  gateway INET,
+  notes TEXT,
+  manual BOOLEAN NOT NULL DEFAULT TRUE,
+  hidden BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ipam_subnets_site_cidr ON ipam_subnets (COALESCE(site_id, 0), cidr);
+-- Reservations: MTM's own (a printer with a fixed address), and a copy of
+-- every static DHCP lease on a managed router, kept even if the lease goes,
+-- so a change on the router shows as a difference.
+CREATE TABLE IF NOT EXISTS ipam_reservations (
+  id SERIAL PRIMARY KEY,
+  site_id INTEGER REFERENCES sites(id) ON DELETE CASCADE,
+  address INET NOT NULL,
+  mac TEXT,
+  name TEXT,
+  note TEXT,
+  source TEXT NOT NULL DEFAULT 'mtm' CHECK (source IN ('mtm', 'dhcp')),
+  device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  dhcp_server TEXT,
+  on_router BOOLEAN,
+  router_mac TEXT,
+  router_name TEXT,
+  seen_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ipam_reservations_site_address ON ipam_reservations (COALESCE(site_id, 0), address);
+-- The networks an SNMP gateway reports (IP-MIB address table): a third-party
+-- firewall's VLANs and their gateways.
+CREATE TABLE IF NOT EXISTS gateway_networks (
+  source_id INTEGER NOT NULL REFERENCES client_ip_sources(id) ON DELETE CASCADE,
+  cidr CIDR NOT NULL,
+  gateway INET,
+  iface TEXT,
+  vlan_id INTEGER,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (source_id, cidr)
+);
 `;
 
 const DEFAULT_SETTINGS = [

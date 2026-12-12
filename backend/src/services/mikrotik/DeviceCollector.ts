@@ -152,6 +152,7 @@ import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/
 import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
 import { inheritClientOverrides } from '../../utils/clientOverrides';
 import { vpnClientsFrom, type WireguardPeerRow } from '../../utils/vpnClients';
+import { syncDhcpReservations } from '../ipam';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
@@ -1822,6 +1823,11 @@ export class DeviceCollector {
         && legacyRead !== null;
       const arpEntries = arpRead ?? [];
       const dhcpLeases = dhcpRead ?? [];
+      // IPAM keeps a copy of the static leases (services/ipam), only from a read that worked.
+      if (dhcpRead !== null) {
+        await syncDhcpReservations(this.device.id, (this.device as unknown as { site_id?: number | null }).site_id ?? null, dhcpRead)
+          .catch((e) => console.error(`[${this.device.name}] IPAM lease copy failed:`, (e as Error).message));
+      }
       const wirelessClients = [...(wirelessRead ?? []), ...(legacyRead ?? [])];
       // The name given to a client on the controller (the registration entry's
       // comment), used when DHCP doesn't name it.
