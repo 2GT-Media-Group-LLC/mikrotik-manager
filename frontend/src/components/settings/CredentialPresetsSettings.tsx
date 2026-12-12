@@ -15,6 +15,7 @@ import { parsePort } from '../../utils/parsePort';
 import { useSiteView } from '../../hooks/useSiteView';
 import { inView, newEntrySite } from '../../utils/siteView';
 import SiteViewNote from './SiteViewNote';
+import SshKeyField, { EMPTY_SSH_KEY, sshKeyFields, type SshKeyValue } from '../devices/SshKeyField';
 
 interface FormState {
   name: string;
@@ -29,6 +30,7 @@ interface FormState {
   allow_operator_use: boolean;
   /** '' = fleet-wide, else a site id (#228). */
   site_id: string;
+  ssh_key: SshKeyValue;
 }
 
 const EMPTY_FORM: FormState = {
@@ -44,6 +46,7 @@ const EMPTY_FORM: FormState = {
   // Admin-only until an admin chooses to share it (#516).
   allow_operator_use: false,
   site_id: '',
+  ssh_key: EMPTY_SSH_KEY,
 };
 
 function toInput(f: FormState, isEdit: boolean): CredentialPresetInput {
@@ -60,6 +63,7 @@ function toInput(f: FormState, isEdit: boolean): CredentialPresetInput {
   else if (isEdit && f.clear_ssh_password) input.clear_ssh_password = true;
   input.allow_operator_use = f.allow_operator_use;
   input.site_id = f.site_id ? Number(f.site_id) : null;
+  Object.assign(input, sshKeyFields(f.ssh_key));
   return input;
 }
 
@@ -111,6 +115,7 @@ export default function CredentialPresetsSettings() {
       clear_ssh_password: false,
       allow_operator_use: p.allow_operator_use !== false,
       site_id: p.site_id != null ? String(p.site_id) : '',
+      ssh_key: EMPTY_SSH_KEY,
     });
     setError('');
     setModal({ mode: 'edit', id: p.id });
@@ -221,6 +226,7 @@ export default function CredentialPresetsSettings() {
                         <div className="text-gray-400 dark:text-slate-500">
                           port {p.ssh_port ?? 22}
                           {p.has_ssh_password ? '' : ' · no password'}
+                          {p.ssh_key_fingerprint ? ' · key' : ''}
                         </div>
                       </>
                     ) : (
@@ -392,6 +398,13 @@ export default function CredentialPresetsSettings() {
                         Remove saved SSH password
                       </label>
                     )}
+                  </div>
+                  <div className="col-span-2">
+                    <SshKeyField
+                      saved={modal.mode === 'edit' ? presets.find((x) => x.id === modal.id)?.ssh_key_fingerprint : null}
+                      value={form.ssh_key}
+                      onChange={(v) => set('ssh_key', v)}
+                    />
                   </div>
                 </div>
               </div>

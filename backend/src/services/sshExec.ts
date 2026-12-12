@@ -54,7 +54,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  */
 export async function resolveAuth(device: SshExecDevice): Promise<{
   username: string;
-  auth: { password: string } | { privateKey: string };
+  auth: { password: string } | { privateKey: string; passphrase?: string };
   kind: 'key' | 'password';
 }> {
   const key = await queryOne<{
@@ -78,10 +78,30 @@ export async function resolveAuth(device: SshExecDevice): Promise<{
     return { username, auth: { privateKey: decrypt(key.private_key_encrypted) }, kind: 'key' };
   }
 
+  // A key brought by the user (#562), pasted on the device or from its
+  // preset. Read here, not from the caller's row, which may not carry it.
+  const own = await ownSshKey(device.id);
+  if (own) {
+    const username = device.ssh_username || device.api_username;
+    if (!username) throw new Error('No SSH username configured');
+    return { username, auth: own, kind: 'key' };
+  }
+
   const username = device.ssh_username || device.api_username;
   if (!username) throw new Error('No SSH username configured');
   if (choice === 'none' || !encryptedPassword) throw new Error('No SSH credential configured');
   return { username, auth: { password: decrypt(encryptedPassword) }, kind: 'password' };
+}
+
+/** The device's own SSH key and passphrase (#562), decrypted; null when it has none. */
+export async function ownSshKey(deviceId: number): Promise<{ privateKey: string; passphrase?: string } | null> {
+  const row = await queryOne<{ ssh_private_key_encrypted: string | null; ssh_key_passphrase_encrypted: string | null }>(
+    `SELECT ssh_private_key_encrypted, ssh_key_passphrase_encrypted FROM devices WHERE id = $1`, [deviceId]).catch(() => null);
+  if (!row?.ssh_private_key_encrypted) return null;
+  return {
+    privateKey: decrypt(row.ssh_private_key_encrypted),
+    ...(row.ssh_key_passphrase_encrypted ? { passphrase: decrypt(row.ssh_key_passphrase_encrypted) } : {}),
+  };
 }
 
 /**

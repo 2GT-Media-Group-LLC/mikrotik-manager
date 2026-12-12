@@ -145,6 +145,31 @@ export function isUsablePrivateKey(privateKey: string): boolean {
   return !(parsed instanceof Error);
 }
 
+/**
+ * A private key someone brings (#562): checked before it's stored, so a wrong
+ * passphrase or a public key pasted by mistake is said at once, not at the
+ * next backup. Returns the public half, for adding to the device's user.
+ */
+export function inspectPrivateKey(privateKey: string, passphrase?: string | null): {
+  ok: true; keyType: string; publicKey: string; fingerprint: string; encrypted: boolean;
+} | { ok: false; error: string } {
+  const text = privateKey.trim();
+  if (!text) return { ok: false, error: 'Paste the private key.' };
+  if (text.length > 16_384) return { ok: false, error: 'That is too long for an SSH private key.' };
+  if (/^(ssh-|ecdsa-)\S+ AAAA/.test(text)) return { ok: false, error: 'That is a public key. Paste the private key, the file without .pub.' };
+  const plain = sshUtils.parseKey(text);
+  const encrypted = plain instanceof Error && /encrypt|passphrase/i.test(plain.message);
+  if (encrypted && !passphrase) return { ok: false, error: 'This key has a passphrase: enter it too.' };
+  const parsed = passphrase ? sshUtils.parseKey(text, passphrase) : plain;
+  const one = Array.isArray(parsed) ? parsed[0] : parsed;
+  if (!one || one instanceof Error) {
+    return { ok: false, error: encrypted ? 'The passphrase doesn\'t open this key.' : 'That isn\'t a private key MikroTik Manager can read (OpenSSH, PEM or PuTTY).' };
+  }
+  if (one.isPrivateKey && !one.isPrivateKey()) return { ok: false, error: 'That is a public key. Paste the private key.' };
+  const publicKey = `${one.type} ${one.getPublicSSH().toString('base64')}`;
+  return { ok: true, keyType: one.type, publicKey, fingerprint: fingerprintPublicKey(publicKey), encrypted };
+}
+
 export type KeyStatus = 'pending' | 'deployed' | 'verified' | 'failed';
 
 /**

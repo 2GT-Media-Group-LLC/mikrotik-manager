@@ -123,6 +123,11 @@ async function updateOne(
             updated_at = NOW()
       WHERE id = $1`,
     [d.id, apiUser, encrypt(apiPass), sshGiven, sshUser || null, sshPass ? encrypt(sshPass) : null]);
+  // A preset replaces the SSH login wholesale, its key too (#562).
+  if (preset) {
+    await query(`UPDATE devices SET ssh_private_key_encrypted = $2, ssh_key_passphrase_encrypted = $3, ssh_key_fingerprint = $4 WHERE id = $1`,
+      [d.id, preset.ssh_key?.privateKey ?? null, preset.ssh_key?.passphrase ?? null, preset.ssh_key?.fingerprint ?? null]);
+  }
   console.log(`[bulk-credentials] ${logSafe(d.name)}: login updated`);
   return { id: d.id, name: d.name, ok: true };
 }

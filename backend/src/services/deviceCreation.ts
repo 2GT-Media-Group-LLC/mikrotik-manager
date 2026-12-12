@@ -52,6 +52,8 @@ export async function loadCredentialPreset(
   ssh_username: string | null;
   ssh_password: string | null;
   ssh_port: number | null;
+  /** Its SSH key (#562), still encrypted: copied onto the device as it is. */
+  ssh_key: { privateKey: string; passphrase: string | null; fingerprint: string | null } | null;
 } | null> {
   if (id === null || id === undefined) return null;
   const preset = await queryOne<CredentialPresetRow>(
@@ -82,7 +84,18 @@ export async function loadCredentialPreset(
     ssh_username: preset.ssh_username,
     ssh_password: preset.ssh_password_encrypted ? decrypt(preset.ssh_password_encrypted) : null,
     ssh_port: preset.ssh_port,
+    ssh_key: preset.ssh_private_key_encrypted
+      ? { privateKey: preset.ssh_private_key_encrypted, passphrase: preset.ssh_key_passphrase_encrypted ?? null, fingerprint: preset.ssh_key_fingerprint ?? null }
+      : null,
   };
+}
+
+/** Put a preset's SSH key (#562) on a device; nothing when the preset has none. */
+export async function copyPresetSshKey(deviceId: number, key: { privateKey: string; passphrase: string | null; fingerprint: string | null } | null | undefined): Promise<void> {
+  if (!key) return;
+  await query(
+    `UPDATE devices SET ssh_private_key_encrypted = $2, ssh_key_passphrase_encrypted = $3, ssh_key_fingerprint = $4 WHERE id = $1`,
+    [deviceId, key.privateKey, key.passphrase, key.fingerprint]);
 }
 
 export interface CreateDeviceInput {
@@ -455,6 +468,7 @@ async function createDevice(
         ]
       );
 
+      await copyPresetSshKey(existingBySerial.id, preset?.ssh_key);
       if (pollerService) {
         await pollerService.scheduleDeviceSync(existingBySerial.id, 'full');
       }
@@ -520,6 +534,7 @@ async function createDevice(
   }
 
   const newId = rows[0].id;
+  await copyPresetSshKey(newId, preset?.ssh_key);
   if (tlsFingerprint) await pinIdentity(newId, 'api-tls', tlsFingerprint).catch(() => {});
   // The SSH host key seen while adding is pinned the same way (#174).
   if (addedOverSsh && sshHostKey) await pinIdentity(newId, 'ssh-host', sshHostKey).catch(() => {});

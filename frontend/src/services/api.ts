@@ -1314,6 +1314,8 @@ export interface CredentialPreset {
   allow_operator_use: boolean;
   has_api_password: boolean;
   has_ssh_password: boolean;
+  /** Its SSH key's fingerprint (#562); null when it has none. */
+  ssh_key_fingerprint?: string | null;
   /** The site it belongs to; null = fleet-wide (#228). */
   site_id?: number | null;
   site_name?: string | null;
@@ -1335,6 +1337,10 @@ export interface CredentialPresetInput {
   clear_ssh_password?: boolean;
   allow_operator_use?: boolean;
   site_id?: number | null;
+  /** An SSH key (#562): set one, with its passphrase, or remove the saved one. */
+  ssh_private_key?: string;
+  ssh_key_passphrase?: string;
+  clear_ssh_key?: boolean;
 }
 
 export const credentialPresetsApi = {

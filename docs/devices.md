@@ -221,7 +221,7 @@ The import runs as the same server-side job as **Try All**, so the tab can be cl
 ## Device credentials
 
 Use **Security & Access → Credentials** to save a RouterOS username and password, with an
-optional SSH login, as a preset. Select the preset when you add a device. Passwords are
+optional SSH login and [SSH key](ssh-keys.md#a-key-you-already-have), as a preset. Select the preset when you add a device. Passwords are
 encrypted and never sent back to the browser.
 
 A preset is either **fleet-wide** or belongs to **one site**:

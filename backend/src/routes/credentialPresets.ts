@@ -3,6 +3,7 @@ import { query, queryOne } from '../config/database';
 import { requireAuth } from '../middleware/auth';
 import { presetCaller, canManagePresetSite, canSeePreset, type PresetCaller } from '../utils/presetAccess';
 import { encrypt } from '../utils/crypto';
+import { sshKeyFromBody } from '../utils/sshKeyInput';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 
 const router = Router();
@@ -23,6 +24,9 @@ export interface CredentialPresetRow {
   ssh_username: string | null;
   ssh_password_encrypted: string | null;
   ssh_port: number | null;
+  ssh_private_key_encrypted?: string | null;
+  ssh_key_passphrase_encrypted?: string | null;
+  ssh_key_fingerprint?: string | null;
   notes: string | null;
   /** When false, only admins may use this preset when adding/updating devices. */
   allow_operator_use: boolean;
@@ -46,6 +50,8 @@ interface CredentialPresetPublic {
   allow_operator_use: boolean;
   has_api_password: boolean;
   has_ssh_password: boolean;
+  /** An SSH key for its devices (#562): which one, never the key. */
+  ssh_key_fingerprint: string | null;
   site_id: number | null;
   site_name: string | null;
   /** Whether the requesting account may edit or delete it. */
@@ -66,6 +72,7 @@ function toPublic(row: CredentialPresetRow, caller: PresetCaller): CredentialPre
     allow_operator_use: row.allow_operator_use !== false,
     has_api_password: !!row.api_password_encrypted,
     has_ssh_password: !!row.ssh_password_encrypted,
+    ssh_key_fingerprint: row.ssh_private_key_encrypted ? (row.ssh_key_fingerprint ?? 'set') : null,
     site_id: row.site_id ?? null,
     site_name: row.site_name ?? null,
     can_manage: canManagePresetSite(caller, row.site_id ?? null),
@@ -148,6 +155,8 @@ router.post('/', presetMutationLimiter, async (req, res) => {
     return res.status(409).json({ error: 'A preset with this name already exists' });
   }
 
+  const key = sshKeyFromBody(req.body);
+  if (key && 'error' in key) return res.status(400).json({ error: key.error });
   const encApi = encrypt(api_password);
   const encSsh = ssh_password ? encrypt(ssh_password) : null;
 
@@ -158,8 +167,9 @@ router.post('/', presetMutationLimiter, async (req, res) => {
   const rows = await query<CredentialPresetRow>(
     `INSERT INTO credential_presets
        (name, api_username, api_password_encrypted, api_port,
-        ssh_username, ssh_password_encrypted, ssh_port, notes, allow_operator_use, site_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        ssh_username, ssh_password_encrypted, ssh_port, notes, allow_operator_use, site_id,
+        ssh_private_key_encrypted, ssh_key_passphrase_encrypted, ssh_key_fingerprint)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      RETURNING *`,
     [
       name,
@@ -172,6 +182,9 @@ router.post('/', presetMutationLimiter, async (req, res) => {
       notes || null,
       allowOp,
       siteId,
+      key && 'set' in key ? key.set.privateKey : null,
+      key && 'set' in key ? key.set.passphrase : null,
+      key && 'set' in key ? key.set.fingerprint : null,
     ]
   );
   return res.status(201).json(toPublic(rows[0], caller));
@@ -232,6 +245,8 @@ router.put('/:id', presetMutationLimiter, async (req, res) => {
   // database. Writing back values read at the start of the request let a
   // notes-only edit overwrite a password another admin had just changed
   // (outside review S10).
+  const key = sshKeyFromBody(req.body);
+  if (key && 'error' in key) return res.status(400).json({ error: key.error });
   const sent = (v: unknown): boolean => v !== undefined;
   const newApiPass = api_password ? encrypt(api_password) : null;
   const newSshPass = ssh_password ? encrypt(ssh_password) : null;
@@ -267,6 +282,13 @@ router.put('/:id', presetMutationLimiter, async (req, res) => {
       movedTo !== undefined, movedTo === undefined ? null : movedTo,
     ]
   );
+
+  if (key) {
+    const k = 'set' in key ? key.set : { privateKey: null, passphrase: null, fingerprint: null };
+    await query(
+      `UPDATE credential_presets SET ssh_private_key_encrypted = $2, ssh_key_passphrase_encrypted = $3, ssh_key_fingerprint = $4 WHERE id = $1`,
+      [id, k.privateKey, k.passphrase, k.fingerprint]);
+  }
 
   const updated = await queryOne<CredentialPresetRow>(
     `SELECT p.*, s.name AS site_name FROM credential_presets p LEFT JOIN sites s ON s.id = p.site_id WHERE p.id = $1`,

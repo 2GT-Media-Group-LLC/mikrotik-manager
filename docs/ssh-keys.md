@@ -112,3 +112,30 @@ password otherwise. [Bulk commands](commands.md) use the same resolution.
 
 Only a *verified* key is used. One that was generated or pushed but never authenticated is
 not evidence the device will accept it.
+
+## A key you already have
+
+Where password SSH is already off, or one management key is used across many devices, give
+MikroTik Manager that key instead of having it make one (#562):
+
+- **One device:** **Edit Device → SSH Credentials → SSH Key**. Paste the private key (OpenSSH, PEM or
+  PuTTY; Ed25519, RSA or ECDSA) and its passphrase if it has one.
+- **Many devices:** put the key on a [credential preset](devices.md#device-credentials) under
+  **Security & Access → Credentials**. A device gets it with the rest of the preset's login, when it's
+  added with the preset, when the preset is chosen in **Edit Device**, or through **Change Login**
+  on several devices at once. Like the passwords, it's copied onto each device then: changing
+  the preset's key later doesn't change devices that already have it.
+
+The key is checked before it's saved: a passphrase missing or wrong, or a public key pasted by
+mistake, is refused there and then. It's stored encrypted like the passwords, and only its
+fingerprint is ever shown again; **Replace** and **Remove** are beside it.
+
+MikroTik Manager doesn't install this key on the device: its public half must already be on the
+user it logs in as (`/user ssh-keys import`). SSH then uses it for backups and exports, bulk
+commands, the terminal, packet capture and file uploads. A key MikroTik Manager made and
+verified for the device comes first; without one, this key; without either, the password.
+Backups try the password if the device refuses the key; nothing else does, because a password
+attempt on a user with a key is refused anyway and counts as a failed login.
+
+The RouterOS API, the main connection, always logs in with a password, so the device's user
+still needs one for the API.

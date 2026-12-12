@@ -116,6 +116,8 @@ export interface Device {
   api_username: string;
   ssh_port?: number;
   ssh_username?: string;
+  /** The fingerprint of an SSH key brought for it (#562); the key itself never leaves the server. */
+  ssh_key_fingerprint?: string | null;
   model?: string;
   serial_number?: string;
   firmware_version?: string;

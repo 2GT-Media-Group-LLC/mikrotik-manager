@@ -1,5 +1,6 @@
 import { PartialApplyError, isPartialApply, stepFailure } from '../services/changeGuard/partialApply';
 import { resolveAuth } from '../services/sshExec';
+import { sshKeyFromBody } from '../utils/sshKeyInput';
 import { readSshInfo, refreshOverSsh, promoteToApi, type SshOnlyDevice } from '../services/sshOnly';
 import { checkApi, recordApiCheck } from '../services/apiCheck';
 import { describeSshFailure } from '../utils/sshOnly';
@@ -165,7 +166,9 @@ router.get('/', async (req, res) => {
             routerboard_upgrade_available, upgrade_firmware_version,
             location_address, location_lat::float8 AS location_lat, location_lng::float8 AS location_lng,
             -- The sidebar shows User Manager only where a device runs it.
-            rack_name, rack_slot, wifi_role, user_manager, created_at
+            rack_name, rack_slot, wifi_role, user_manager, created_at,
+            -- Which SSH key it was given (#562), not the key.
+            ssh_key_fingerprint
      FROM devices ${where} ORDER BY name ASC`
   );
 
@@ -174,7 +177,8 @@ router.get('/', async (req, res) => {
   // the device payload query never names a credential column.
   const loginRows = await query<{ id: number; has_password: boolean; has_ssh_key: boolean }>(
     `SELECT id, (COALESCE(api_password_encrypted, '') <> '') AS has_password,
-            EXISTS (SELECT 1 FROM device_ssh_keys k WHERE k.device_id = devices.id AND k.status = 'verified') AS has_ssh_key
+            (ssh_private_key_encrypted IS NOT NULL
+             OR EXISTS (SELECT 1 FROM device_ssh_keys k WHERE k.device_id = devices.id AND k.status = 'verified')) AS has_ssh_key
      FROM devices ${where}`
   );
   const loginById = new Map(loginRows.map((r) => [r.id, r]));
@@ -569,7 +573,7 @@ router.get('/bulk-add/jobs/:jobId', requireWrite, async (req, res) => {
 router.get('/:id', async (req, res) => {
   const device = await queryOne(
     `SELECT ${DEVICE_BASE_COLUMNS},
-            ssh_port, ssh_username, latest_ros_version, reported_update_channel,
+            ssh_port, ssh_username, ssh_key_fingerprint, latest_ros_version, reported_update_channel,
             firmware_update_available, routerboard_upgrade_available, upgrade_firmware_version,
             location_address,
             location_lat::float8 AS location_lat,
@@ -864,6 +868,12 @@ router.put('/:id', requireWrite, async (req, res) => {
     }
   }
 
+  // An SSH key the user brings (#562): pasted here, or the preset's. Checked
+  // before anything is saved. Unlike a password it can follow the device to a
+  // new address: a key login sends a signature for that session, not the key.
+  const sshKey = preset ? null : sshKeyFromBody(req.body);
+  if (sshKey && 'error' in sshKey) return res.status(400).json({ error: sshKey.error, field: 'ssh_private_key' });
+
   const encPass = api_password ? encrypt(api_password) : existing.api_password_encrypted;
   const encSshPass = ssh_password ? encrypt(ssh_password) : null;
   // Applying a preset replaces the SSH login wholesale, including clearing it
@@ -899,6 +909,16 @@ router.put('/:id', requireWrite, async (req, res) => {
     [name, nameLockedUpdate, ip_address, api_port, api_username, encPass, ssh_port, ssh_username, encSshPass, device_type, notes, req.params.id, replaceSsh, api_tls, !keepSavedSshPassword,
      jump_host_id, clearSsh]
   );
+
+  if (preset) {
+    // A preset replaces the SSH login wholesale, its key included (or none).
+    await query(`UPDATE devices SET ssh_private_key_encrypted = $2, ssh_key_passphrase_encrypted = $3, ssh_key_fingerprint = $4 WHERE id = $1`,
+      [req.params.id, preset.ssh_key?.privateKey ?? null, preset.ssh_key?.passphrase ?? null, preset.ssh_key?.fingerprint ?? null]);
+  } else if (sshKey) {
+    const k = 'set' in sshKey ? sshKey.set : null;
+    await query(`UPDATE devices SET ssh_private_key_encrypted = $2, ssh_key_passphrase_encrypted = $3, ssh_key_fingerprint = $4 WHERE id = $1`,
+      [req.params.id, k?.privateKey ?? null, k?.passphrase ?? null, k?.fingerprint ?? null]);
+  }
 
   // Unlocking asks to follow the router's identity again — resync promptly
   // rather than leaving the old name showing until the next slow poll (up to

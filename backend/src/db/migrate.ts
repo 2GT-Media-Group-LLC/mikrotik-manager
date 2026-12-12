@@ -1190,6 +1190,15 @@ DO $$ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_credential_presets_site_name ON credential_presets (COALESCE(site_id, 0), name);
 CREATE INDEX IF NOT EXISTS idx_devices_site ON devices(site_id);
+-- An SSH key someone brings (#562): pasted on the device, or copied from a
+-- credential preset with the rest of its login, so many devices share one key.
+-- Encrypted like the passwords; the fingerprint is for showing which key.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS ssh_private_key_encrypted TEXT;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS ssh_key_passphrase_encrypted TEXT;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS ssh_key_fingerprint VARCHAR(80);
+ALTER TABLE credential_presets ADD COLUMN IF NOT EXISTS ssh_private_key_encrypted TEXT;
+ALTER TABLE credential_presets ADD COLUMN IF NOT EXISTS ssh_key_passphrase_encrypted TEXT;
+ALTER TABLE credential_presets ADD COLUMN IF NOT EXISTS ssh_key_fingerprint VARCHAR(80);
 -- Quick maintenance from the top bar (D589): one site (every device in it, also
 -- ones added while it's on), who turned it on, and that it's the quick kind.
 ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS site_id INTEGER REFERENCES sites(id) ON DELETE CASCADE;

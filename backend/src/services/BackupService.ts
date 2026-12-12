@@ -9,7 +9,7 @@ import type { DeviceRow } from './mikrotik/DeviceCollector';
 import { randomBytes } from 'crypto';
 import { PartialApplyRevertError } from './changeGuard/partialApply';
 import { withSafeApply, type GuardDevice, type GuardOutcome } from './changeGuard/ChangeGuard';
-import { resolveAuth, type SshExecDevice } from './sshExec';
+import { resolveAuth, ownSshKey, type SshExecDevice } from './sshExec';
 import { parseImportOutput, type ImportResult } from '../utils/importResult';
 import { filterSections, wrapForSkip, extractSkips, supportsOnError, type RscSectionKey, type SkippedLine } from '../utils/rscRestore';
 import { sshHostCheck, explainSshError } from './sshHostCheck';
@@ -142,7 +142,7 @@ export class BackupService {
   private async sshExportConfig(device: BackupDevice, plan: ExportPlan): Promise<{ text: string; containsSecrets: boolean }> {
     const sshUser = device.ssh_username || device.api_username;
     const port = device.ssh_port || 22;
-    const run = async (user: string, auth: { password: string } | { privateKey: string }) =>
+    const run = async (user: string, auth: { password: string } | { privateKey: string; passphrase?: string }) =>
       ({ text: await this.sshExport(device, port, user, auth, plan.command), containsSecrets: plan.containsSecrets });
 
     const key = await queryOne<{ private_key_encrypted: string; ssh_username: string | null }>(
@@ -169,6 +169,18 @@ export class BackupService {
         } catch (pwErr) {
           throw new Error(`the device refused the SSH key (${(e as Error).message}), and the password too (${(pwErr as Error).message})`, { cause: pwErr });
         }
+      }
+    }
+
+    // A key the user brought (#562): password SSH is often off where one is
+    // used, so the password is only tried when the device refuses the key.
+    const own = await ownSshKey(device.id);
+    if (own) {
+      try {
+        return await run(sshUser, own);
+      } catch (e) {
+        if (!isAuthRejection(e)) throw e;
+        console.warn(`[Backup] ${device.name}: the device refused its SSH key, trying the password: ${(e as Error).message}`);
       }
     }
 
@@ -320,7 +332,7 @@ export class BackupService {
     device: SshExecDevice,
     port: number,
     username: string,
-    auth: { password: string } | { privateKey: string },
+    auth: { password: string } | { privateKey: string; passphrase?: string },
     command = '/export compact'
   ): Promise<string> {
     const host = device.ip_address;

@@ -10,6 +10,7 @@ import { API_SSL_PORT, portFieldError } from '../../utils/apiTls';
 import { isValidDeviceAddress, classifyAddress, addressFieldValue, sameAddress } from '../../utils/deviceAddress';
 import type { Device, DeviceType, IpAddress } from '../../types';
 import JumpHostField from './JumpHostField';
+import SshKeyField, { EMPTY_SSH_KEY, sshKeyFields, type SshKeyValue } from './SshKeyField';
 
 interface Props {
   device: Device;
@@ -50,6 +51,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
     device_type: device.device_type,
     notes: device.notes ?? '',
   });
+  const [sshKey, setSshKey] = useState<SshKeyValue>(EMPTY_SSH_KEY);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
@@ -178,6 +180,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
       }
       if (form.api_password) payload.api_password = form.api_password;
       if (form.ssh_password) payload.ssh_password = form.ssh_password;
+      if (!selectedPreset) Object.assign(payload, sshKeyFields(sshKey));
       await devicesApi.update(device.id, payload);
       onSuccess();
     } catch (err: unknown) {
@@ -460,6 +463,9 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
                   onChange={(e) => set('ssh_password', e.target.value)}
                   autoComplete="new-password"
                 />
+              </div>
+              <div className="col-span-2">
+                <SshKeyField saved={device.ssh_key_fingerprint} value={sshKey} onChange={setSshKey} />
               </div>
             </div>
           </details>
