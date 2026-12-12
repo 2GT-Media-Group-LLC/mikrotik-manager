@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.35
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta34" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -825,6 +836,34 @@
     
   
     Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
   
 
     
@@ -2004,6 +2043,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.35
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta34" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2400,6 +2450,18 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta35">1.2.0-beta.35<a class="headerlink" href="#120-beta35" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Kubernetes and a Helm chart</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/513">#513</a>,
+  <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/599">#599</a>, thanks judahrand).
+  Reference manifests and a Helm chart run the frontend and backend on Kubernetes behind a
+  Gateway API route, with PostgreSQL, Redis and InfluxDB of your own. The chart is published at
+  <code>oci://ghcr.io/2gt-media-group-llc/charts/mikrotik-manager</code>, with a new static
+  <code>mikrotik-manager-frontend</code> image beside the backend. Compose installs are unchanged. See
+  <a href="../kubernetes/">Kubernetes</a>.</li>
+<li><strong>Headings in title case.</strong> The <strong>Security &amp; Access</strong> menu section and some 35 card and dialog
+  headings that were in sentence case now match the rest.</li>
+</ul>
 <h2 id="120-beta34">1.2.0-beta.34<a class="headerlink" href="#120-beta34" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A new Settings page</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/597">#597</a>,
@@ -2461,8 +2523,8 @@
 <ul>
 <li><strong>A new sidebar</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/588">#588</a>,
   thanks hawkinslabdev). The same pages, grouped under <strong>Monitor</strong>, <strong>Inventory</strong>,
-  <strong>Connectivity</strong>, <strong>Security &amp; access</strong> and <strong>Operations</strong>. Credentials and Certificates are
-  now under Security &amp; access, and Sites under Inventory. <a href="../navigation/">Finding pages</a> maps
+  <strong>Connectivity</strong>, <strong>Security &amp; Access</strong> and <strong>Operations</strong>. Credentials and Certificates are
+  now under Security &amp; Access, and Sites under Inventory. <a href="../navigation/">Finding pages</a> maps
   every page to its place.</li>
 <li><strong>Readings on the device Overview charts</strong>
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/587">#587</a>, thanks
@@ -3403,6 +3465,13 @@ here; the release candidate and beta entries below have every change, release by
 <li>Device Logs and Firewall events open quickly on large log tables.</li>
 <li>New major versions underneath: Express 5, BullMQ, openid-client 6, recharts 3, zustand 5 and
   TypeScript 6, and property-based fuzz tests on code that reads outside input.</li>
+</ul>
+<p><strong>Kubernetes</strong> (<a href="../kubernetes/">Kubernetes</a>)</p>
+<ul>
+<li>Reference manifests for the frontend and backend Deployments, persistent claims, and an
+  Envoy Gateway route with explicit timeouts.</li>
+<li><code>BACKEND_TRUSTED_PROXIES</code> lets the API believe a Gateway's forwarded client address and
+  scheme. Compose is unchanged: its nginx container still serves the SPA and proxies the API.</li>
 </ul>
 <h3 id="changes-you-may-notice">Changes you may notice<a class="headerlink" href="#changes-you-may-notice" title="Permanent link">&para;</a></h3>
 <ul>

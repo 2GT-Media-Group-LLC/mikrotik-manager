@@ -11,7 +11,7 @@
       
       
       
-        <link rel="prev" href="../configuration/">
+        <link rel="prev" href="../kubernetes/">
       
       
         <link rel="next" href="../clients/">
@@ -404,6 +404,34 @@
     
   
     Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
   
 
     
@@ -3254,7 +3282,7 @@ Unknown columns are listed and ignored.</p>
 means re-entering every device password; see <a href="../configuration/">Configuration</a>.</p>
 </div>
 <h2 id="device-credentials">Device credentials<a class="headerlink" href="#device-credentials" title="Permanent link">&para;</a></h2>
-<p>Use <strong>Security &amp; access → Credentials</strong> to save a RouterOS username and password, with an
+<p>Use <strong>Security &amp; Access → Credentials</strong> to save a RouterOS username and password, with an
 optional SSH login, as a preset. Select the preset when you add a device. Passwords are
 encrypted and never sent back to the browser.</p>
 <p>A preset is either <strong>fleet-wide</strong> or belongs to <strong>one site</strong>:</p>
@@ -3670,15 +3698,15 @@ own default configuration (#330). Pick a preset:</p>
 </thead>
 <tbody>
 <tr>
-<td><strong>Input basics</strong></td>
+<td><strong>Input Basics</strong></td>
 <td>Accept established, related and untracked; drop invalid; accept ping (ICMP, or ICMPv6 with traceroute and DHCPv6 prefix delegation for IPv6); accept to the loopback (IPv4, for CAPsMAN); then drop everything else not coming from the LAN</td>
 </tr>
 <tr>
-<td><strong>Management access</strong></td>
+<td><strong>Management Access</strong></td>
 <td>An address list (<code>mtm-management</code> unless you name another) holding the manager's own address and any you add, an accept for WinBox, SSH, the API and WebFig from that list, and a drop for those ports from anywhere else. Only services that are enabled are covered, on their configured ports</td>
 </tr>
 <tr>
-<td><strong>Forward basics</strong></td>
+<td><strong>Forward Basics</strong></td>
 <td>For the traffic passing through: accept established, related and untracked; drop invalid; drop new connections from the WAN that aren't port forwards (IPv6: drop everything not from the LAN). <strong>FastTrack</strong> is optional; with it, IPsec traffic is accepted first so it isn't FastTracked</td>
 </tr>
 <tr>
@@ -3686,7 +3714,7 @@ own default configuration (#330). Pick a preset:</p>
 <td>NAT out of the WAN, for a WAN address that changes</td>
 </tr>
 <tr>
-<td><strong>Brute-force protection</strong></td>
+<td><strong>Brute-Force Protection</strong></td>
 <td>Bans an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. See <a href="#brute-force-protection">Brute-force protection</a></td>
 </tr>
 </tbody>
@@ -3768,7 +3796,7 @@ button that opens Quick rules on Input basics.</p>
 <p>The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
 <code>login failure for user admin from 203.0.113.9 via ssh</code>, and MikroTik Manager collects those lines.
-<strong>Security &amp; access → Security → Ban after failed logins</strong> bans from them, the way fail2ban does (#405):</p>
+<strong>Security &amp; Access → Security → Ban after failed logins</strong> bans from them, the way fail2ban does (#405):</p>
 <ul>
 <li><strong>Failed logins … within (minutes):</strong> that many failures from one address within that time
   (5 within 10 minutes unless changed) bans it. Failures are counted as they arrive, whatever
@@ -4453,7 +4481,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 <li>Removing a VRF puts its interfaces back in <code>main</code>; its static routes stay in their table until
   you remove them.</li>
 </ul>
-<p><strong>Route leaks</strong> lists the static routes that cross between VRFs: a route in one table whose
+<p><strong>Route Leaks</strong> lists the static routes that cross between VRFs: a route in one table whose
 gateway is in another. To add one, use <strong>IPv4 Routes</strong>: when the device has VRFs and the gateway
 is an address, <strong>Gateway is in</strong> chooses the table it resolves in. It defaults to the route's own
 VRF (RouterOS resolves a gateway in <code>main</code> unless told otherwise, so MikroTik Manager adds

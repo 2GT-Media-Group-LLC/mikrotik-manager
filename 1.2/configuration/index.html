@@ -14,7 +14,7 @@
         <link rel="prev" href="../navigation/">
       
       
-        <link rel="next" href="../devices/">
+        <link rel="next" href="../kubernetes/">
       
       
         
@@ -761,6 +761,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2455,9 +2483,9 @@ password in the app to rotate it.</p>
 <h2 id="time-display">Time display<a class="headerlink" href="#time-display" title="Permanent link">&para;</a></h2>
 <p>Times show in 24-hour format unless you choose otherwise, in <strong>Settings → Preferences</strong> and <strong>Settings → General</strong>.</p>
 <ul>
-<li><strong>Default time format</strong>, for fleet admins: <strong>24-hour</strong> (the default), <strong>12-hour (AM/PM)</strong>, or
+<li><strong>Default Time Format</strong>, for fleet admins: <strong>24-hour</strong> (the default), <strong>12-hour (AM/PM)</strong>, or
   <strong>Browser default</strong>, which follows each browser's language settings.</li>
-<li><strong>My time format</strong>, for every account, including site-scoped and SSO-only ones: follow the
+<li><strong>My Time Format</strong>, for every account, including site-scoped and SSO-only ones: follow the
   system default, or pick one of the three for yourself. It's saved to your account, so it
   follows you to other browsers, and changing the system default doesn't override it.</li>
 </ul>
@@ -2525,7 +2553,7 @@ under <strong>Settings → Automation → API Tokens</strong>.</p>
    for example <code>lobby-tv</code>. One account per screen lets you sign one out without the others.</li>
 <li>On the screen, open the manager and choose <strong>Sign in a TV or wall screen</strong> on the sign-in
    page (or go straight to <code>/display</code>). It shows an 8-character code.</li>
-<li>On your own computer, in <strong>Settings → Users</strong>, choose <strong>Pair a display</strong>, enter the code
+<li>On your own computer, in <strong>Settings → Users</strong>, choose <strong>Pair a Display</strong>, enter the code
    and pick the account. The screen signs in by itself within a few seconds.</li>
 </ol>
 <p>A display session:</p>
@@ -2778,6 +2806,11 @@ CORS_ORIGIN=https://mtm.example.com
 <td>Your proxy's address or range (CIDR), comma-separated, IPv4 or IPv6. Only requests from these addresses may say who the client is (<code>X-Forwarded-For</code>) and that the browser used HTTPS (<code>X-Forwarded-Proto</code>).</td>
 </tr>
 <tr>
+<td><code>BACKEND_TRUSTED_PROXIES</code></td>
+<td><em>unset (one hop)</em></td>
+<td>The same allowlist for requests that reach the API directly, such as through a multi-hop proxy chain. Only these peers' <code>X-Forwarded-*</code> headers are believed.</td>
+</tr>
+<tr>
 <td><code>CORS_ORIGIN</code></td>
 <td></td>
 <td>The address people type in the browser, as the proxy serves it. The browser sends it with every request, and the API refuses origins not on the list.</td>
@@ -2826,9 +2859,18 @@ Audit Log</strong>. A proxy on the same host usually arrives from the Docker net
 <p><strong>A proxy in Docker</strong> can join the manager's network instead of going through a published
 port. Its upstream is then <code>http://nginx:80</code>, and <code>TRUSTED_PROXIES</code> is the proxy container's
 address, or the network's range such as <code>172.18.0.0/16</code>.</p>
+<p><strong>Multi-hop proxies.</strong> Compose's nginx is trusted as exactly one hop. When traffic reaches
+the backend through more than one proxy — a second proxy hop, a service mesh, or a load
+balancer that does not go through the nginx edge — set <code>BACKEND_TRUSTED_PROXIES</code> on the
+backend to the addresses or CIDR range of the proxy that connects to it, for example
+<code>BACKEND_TRUSTED_PROXIES=10.0.0.0/8</code>. The API walks the socket peer's forwarded chain from
+right to left and stops at the first address outside the list, so a client cannot claim an
+address by adding its own <code>X-Forwarded-For</code> entries. A malformed entry stops startup rather
+than silently widening what is believed.</p>
 <p><strong>SSO</strong> builds its redirect address from the host and scheme the proxy forwards, so it works
-as long as <code>TRUSTED_PROXIES</code> is right. If your provider still rejects the callback, set
-<strong>Public base URL</strong> in the SSO settings (see <a href="../sso-oidc/">SSO</a>).</p>
+as long as <code>TRUSTED_PROXIES</code> (or <code>BACKEND_TRUSTED_PROXIES</code> on the direct path) is right. If
+your provider still rejects the callback, set <strong>Public base URL</strong> in the SSO settings (see
+<a href="../sso-oidc/">SSO</a>).</p>
 <h3 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h3>
 <p>Nginx Proxy Manager: a proxy host with scheme <code>http</code>, the manager's address and <code>HTTP_PORT</code>,
 <strong>Websockets Support</strong> on, and your certificate on the SSL tab.</p>
