@@ -22,7 +22,7 @@ router.use(requireAuth);
 type Stored = { id: number; site_id: number | null; cidr: string; name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null; manual: boolean; hidden: boolean };
 type Reservation = { id: number; site_id: number | null; address: string; mac: string | null; name: string | null; note: string | null; source: 'mtm' | 'dhcp'; device_id: number | null; device_name: string | null; dhcp_server: string | null; on_router: boolean | null; router_mac: string | null; router_name: string | null; seen_at: string | null };
 type ClientRow = { site_id: number | null; ip: string; mac: string; hostname: string | null; last_seen: string | null; active: boolean; device_name: string };
-type Pool = { site_id: number | null; device_name: string; name: string; ranges: string; size: number | null; used: number | null };
+type Pool = { site_id: number | null; device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null };
 
 const key = (siteId: number | null, cidr: string) => `${siteId ?? 0}|${cidr}`;
 const MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/;
@@ -56,7 +56,7 @@ async function load(req: Request) {
          FROM devices d CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.ip_addresses_jsonb, '[]'::jsonb)) a
         ${devFilter ? `WHERE ${devFilter}` : ''}
        UNION SELECT d.site_id, d.id, d.name, d.ip_address FROM devices d ${devFilter ? `WHERE ${devFilter}` : ''}`),
-    query<Pool>(`SELECT d.site_id, d.name AS device_name, p.name, p.ranges, p.size, p.used FROM dhcp_pool_usage p JOIN devices d ON d.id = p.device_id ${devFilter ? `WHERE ${devFilter}` : ''}`),
+    query<Pool>(`SELECT d.site_id, d.id AS device_id, d.name AS device_name, p.name, p.ranges, p.size, p.used FROM dhcp_pool_usage p JOIN devices d ON d.id = p.device_id ${devFilter ? `WHERE ${devFilter}` : ''}`),
     query<{ id: number; name: string }>(`SELECT id, name FROM sites`),
   ]);
   return { scope, sites, routerNets, snmpNets, stored, reservations, clients, devices, pools, siteNames: new Map(siteRows.map((s) => [s.id, s.name])) };
@@ -67,7 +67,7 @@ interface SubnetView {
   name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null;
   stored_id: number | null; manual: boolean; hidden: boolean;
   sources: { source: DiscoveredNet['source']; via: string | null; iface: string | null }[];
-  pools: { device_name: string; name: string; ranges: string; size: number | null; used: number | null }[];
+  pools: { device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null }[];
   counts: { usable: number; used: number; free: number; clients: number; devices: number; reservations: number; pool: number };
   overlaps: string[];
   /** A public network: usually a router's internet uplink. */
@@ -114,7 +114,7 @@ function buildSubnets(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
       const r = parseRanges(p.ranges);
       const net = parseCidr(v.cidr);
       if (!same(p.site_id) || !net || !r.some(([lo]) => inSubnet(ipToIp(lo), v.cidr))) continue;
-      v.pools.push({ device_name: p.device_name, name: p.name, ranges: p.ranges, size: p.size, used: p.used });
+      v.pools.push({ device_id: p.device_id, device_name: p.device_name, name: p.name, ranges: p.ranges, size: p.size, used: p.used });
       ranges.push(...r);
     }
     const f = freeSummary(v.cidr, used, ranges);

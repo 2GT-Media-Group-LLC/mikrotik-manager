@@ -568,6 +568,38 @@ export interface LteDwell {
 /** A port tag (#590): a name and a color, put on ports of any device. */
 export interface PortTag { id: number; name: string; color: string; ports: number }
 
+/** IPAM (Inventory → IPAM): subnets, addresses and reservations. IPv4. */
+export type IpamSource = 'router' | 'snmp' | 'manual';
+export interface IpamSubnet {
+  key: string; site_id: number | null; site_name: string | null; cidr: string;
+  name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null;
+  stored_id: number | null; manual: boolean; hidden: boolean; public: boolean;
+  sources: { source: IpamSource; via: string | null; iface: string | null }[];
+  pools: { device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null }[];
+  counts: { usable: number; used: number; free: number; clients: number; devices: number; reservations: number; pool: number };
+  overlaps: string[];
+}
+export interface IpamReservation {
+  id: number; site_id: number | null; address: string; mac: string | null; name: string | null; note: string | null;
+  source: 'mtm' | 'dhcp'; device_id: number | null; device_name: string | null; dhcp_server: string | null;
+  on_router: boolean | null; router_mac: string | null; router_name: string | null; seen_at: string | null;
+}
+export interface IpamAddress {
+  ip: string; kind: ('gateway' | 'device' | 'client' | 'reserved')[]; name: string | null; macs: string[];
+  last_seen: string | null; device_name: string | null; reservation: IpamReservation | null; in_pool: boolean;
+}
+export const ipamApi = {
+  subnets: () => api.get<{ subnets: IpamSubnet[]; unassigned: { siteId: number | null; site_name: string | null; cidr: string; count: number }[]; problems: { kind: string; text: string; cidr?: string; site_id?: number | null }[] }>('/ipam/subnets'),
+  subnet: (siteId: number | null, cidr: string) => api.get<{ subnet: IpamSubnet; addresses: IpamAddress[]; free: { usable: number; used: number; free: number; freeRanges: string[]; nextFree: string | null }; problems: string[]; first: string; last: string }>(
+    '/ipam/subnet', { params: { cidr, ...(siteId != null ? { site: siteId } : {}) } }),
+  saveSubnet: (data: { site_id: number | null; cidr: string; name?: string | null; vlan_id?: number | null; gateway?: string | null; notes?: string | null; hidden?: boolean }) => api.post<{ id: number }>('/ipam/subnets', data),
+  updateSubnet: (id: number, data: { name?: string | null; vlan_id?: number | null; gateway?: string | null; notes?: string | null; hidden?: boolean }) => api.put(`/ipam/subnets/${id}`, data),
+  deleteSubnet: (id: number) => api.delete(`/ipam/subnets/${id}`),
+  addReservation: (data: { site_id: number | null; address: string; mac?: string | null; name?: string | null; note?: string | null }) => api.post<{ id: number }>('/ipam/reservations', data),
+  updateReservation: (id: number, data: { mac?: string | null; name?: string | null; note?: string | null; accept_router?: boolean }) => api.put(`/ipam/reservations/${id}`, data),
+  deleteReservation: (id: number) => api.delete(`/ipam/reservations/${id}`),
+};
+
 export const portTagsApi = {
   list: () => api.get<{ tags: PortTag[]; palette: string[] }>('/port-tags'),
   create: (data: { name: string; color?: string }) => api.post<PortTag>('/port-tags', data),

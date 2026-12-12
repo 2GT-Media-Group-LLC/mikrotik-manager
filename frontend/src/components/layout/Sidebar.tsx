@@ -386,6 +386,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
             <NavItem to="/devices" icon={Router} label="Devices" isCollapsed={isCollapsed} onClick={handleNavClick} />
           )}
           <NavItem to="/clients" icon={Users} label="Clients" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          <NavItem to="/ipam" icon={Network} label="IPAM" isCollapsed={isCollapsed} onClick={handleNavClick} />
           {siteItems.map(item => (
             <NavItem key={item.to} {...item} isCollapsed={isCollapsed} onClick={handleNavClick} />
           ))}

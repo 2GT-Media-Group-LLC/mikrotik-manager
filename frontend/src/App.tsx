@@ -6,6 +6,8 @@ import TopologyOnlyLayout from './components/layout/TopologyOnlyLayout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import SitesPage from './pages/SitesPage';
+import IpamPage from './pages/IpamPage';
+import IpamSubnetPage from './pages/IpamSubnetPage';
 import SiteLanding from './components/SiteLanding';
 import DevicesPage from './pages/DevicesPage';
 import DeviceDetailPage from './pages/DeviceDetailPage';
@@ -112,6 +114,8 @@ export default function App() {
           <Route path="timed-changes" element={<TimedChangesPage />} />
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="sites" element={<SitesPage />} />
+          <Route path="ipam" element={<IpamPage />} />
+          <Route path="ipam/subnet" element={<IpamSubnetPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy routes — consolidated in the v0.16.4 UI reorganization */}
           <Route path="switches" element={<Navigate to="/devices?type=SW" replace />} />
