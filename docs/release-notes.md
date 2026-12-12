@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.35
+
+- **Kubernetes and a Helm chart** ([#513](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/513),
+  [#599](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/599), thanks judahrand).
+  Reference manifests and a Helm chart run the frontend and backend on Kubernetes behind a
+  Gateway API route, with PostgreSQL, Redis and InfluxDB of your own. The chart is published at
+  `oci://ghcr.io/2gt-media-group-llc/charts/mikrotik-manager`, with a new static
+  `mikrotik-manager-frontend` image beside the backend. Compose installs are unchanged. See
+  [Kubernetes](kubernetes.md).
+- **Headings in title case.** The **Security & Access** menu section and some 35 card and dialog
+  headings that were in sentence case now match the rest.
+
 ## 1.2.0-beta.34
 
 - **A new Settings page** ([#597](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/597),
