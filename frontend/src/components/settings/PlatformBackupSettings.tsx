@@ -79,7 +79,7 @@ function BackupNowCard({ hasSaved, min, destinations, onDone }: { hasSaved: bool
   });
   return (
     <div className="settings-section space-y-4">
-      <h3 className="font-semibold text-ink">Manual backup</h3>
+      <h3 className="font-semibold text-ink">Manual Backup</h3>
       <div className="flex flex-wrap gap-4 text-sm">
         {(Object.keys(CONTENTS_LABEL) as PlatformBackupContents[]).map((c) => (
           <label key={c} className="flex items-center gap-2 text-ink-2">

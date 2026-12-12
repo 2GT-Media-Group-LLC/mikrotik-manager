@@ -79,7 +79,7 @@ export default function DisplayPairPage() {
         isDark ? 'bg-slate-900/80 border border-slate-700/60' : 'bg-white/80 border border-slate-300/60'
       }`}>
         <Tv className={`w-10 h-10 mx-auto mb-3 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
-        <h1 className={`text-xl font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>Sign in this screen</h1>
+        <h1 className={`text-xl font-semibold ${isDark ? 'text-white' : 'text-slate-800'}`}>Sign In This Screen</h1>
         <p className={`text-sm mt-2 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
           On your own computer, open <b>Settings → Users</b>, choose <b>Pair a display</b> and enter this code.
         </p>

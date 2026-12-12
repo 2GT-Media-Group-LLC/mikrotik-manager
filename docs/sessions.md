@@ -1,6 +1,6 @@
 # Sessions
 
-**Security & access → Security → Sessions** lists connections from NetFlow, one row
+**Security & Access → Security → Sessions** lists connections from NetFlow, one row
 per connection. It reads like the traffic log on a Palo Alto or Check Point firewall.
 Each row shows:
 

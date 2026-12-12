@@ -13,7 +13,7 @@ interface LoginBan {
 const DEFAULTS: LoginBan = { enabled: false, failures: 5, windowMin: 10, ban: '1d', scope: 'device', includePrivate: false };
 
 /**
- * Ban after failed logins (#405): fail2ban for RouterOS, from the failed
+ * Ban After Failed Logins (#405): fail2ban for RouterOS, from the failed
  * logins in the devices' logs. Bans go on the brute-force preset's list, so
  * they take effect where that preset (or another rule dropping the list) is.
  * Fleet admins change it; fleet operators see it.
@@ -47,7 +47,7 @@ export default function LoginBanCard() {
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <UserX className="w-4 h-4 text-red-500" />
-            <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">Ban after failed logins</h2>
+            <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">Ban After Failed Logins</h2>
           </div>
           <p className="text-xs text-gray-500 dark:text-slate-400 max-w-3xl">
             Like fail2ban: the devices log every failed login (SSH, WinBox, WebFig, API, FTP, Telnet) with where it came from.

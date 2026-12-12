@@ -246,7 +246,7 @@ export default function PollerHealthCard() {
       {/* Which devices are actually being missed */}
       <div>
         <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-2">
-          Devices not polled recently {staleDevices.length > 0 && `(${staleDevices.length})`}
+          Devices Not Polled Recently {staleDevices.length > 0 && `(${staleDevices.length})`}
         </h4>
         {staleDevices.length === 0 ? (
           <p className="text-xs text-gray-500 dark:text-slate-400">

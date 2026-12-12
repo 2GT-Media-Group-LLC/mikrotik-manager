@@ -64,7 +64,7 @@ export default function DarkSiteCard({ isAdmin }: Props) {
     <div className="settings-section">
       <div className="flex items-center gap-2 mb-1">
         <Moon className="w-4 h-4 text-blue-500" />
-        <h3 className="font-semibold text-ink">External requests</h3>
+        <h3 className="font-semibold text-ink">External Requests</h3>
         {offCount > 0 && (
           <span className="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-ink-2">
             {offCount} of {features.filter((f) => !f.optIn).length} off

@@ -31,10 +31,10 @@ export default function PairDisplayDialog({ users, onClose }: { users: User[]; o
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="card w-full max-w-md mx-4 p-5 space-y-4" role="dialog" aria-label="Pair a display">
+      <div className="card w-full max-w-md mx-4 p-5 space-y-4" role="dialog" aria-label="Pair a Display">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-            <Tv className="w-4 h-4" /> Pair a display
+            <Tv className="w-4 h-4" /> Pair a Display
           </h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-slate-200" aria-label="Close">
             <X className="w-5 h-5" />

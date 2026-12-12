@@ -425,7 +425,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
           </NavGroup>
         </NavSection>
 
-        <NavSection label="Security & access">
+        <NavSection label="Security & Access">
           <NavGroup
             to="/security"
             icon={Shield}

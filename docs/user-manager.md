@@ -4,7 +4,7 @@
 
 User Manager is RouterOS's RADIUS server. Many networks run it on a CHR or router so
 that switches, firewalls and access points (MikroTik or not) authenticate logins against
-one place. The **User Manager** page under **Security & access** shows it for the whole network
+one place. The **User Manager** page under **Security & Access** shows it for the whole network
 (#251). It's in the sidebar only once a device in the selected site is found running it.
 
 ## Which devices are shown

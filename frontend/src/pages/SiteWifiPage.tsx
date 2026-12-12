@@ -60,7 +60,7 @@ function NetworkModal({ siteId, network, onClose }: { siteId: number; network?: 
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="card w-full max-w-md mx-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{network ? `Edit ${network.ssid}` : 'New network'}</h2>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{network ? `Edit ${network.ssid}` : 'New Network'}</h2>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
         <form className="p-5 space-y-4" onSubmit={(e) => { e.preventDefault(); setTouched(true); if (valid) save.mutate(); }}>
@@ -197,7 +197,7 @@ function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: Sit
   return (
     <div className="card">
       <div className="p-4 border-b border-gray-200 dark:border-slate-700">
-        <h2 className="font-semibold text-gray-900 dark:text-white">Radio settings</h2>
+        <h2 className="font-semibold text-gray-900 dark:text-white">Radio Settings</h2>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
           Channel width and channel are the radio&rsquo;s, not an SSID&rsquo;s: every SSID on a radio shares them. MTM sets them on each AP radio
           that carries this site&rsquo;s networks, so they change all the SSIDs on those radios. Older devices often only work on 20 MHz.
@@ -405,7 +405,7 @@ export default function SiteWifiPage() {
 
       <div className="card">
         <div className="flex items-center justify-between gap-2 p-4 border-b border-gray-200 dark:border-slate-700 flex-wrap">
-          <h2 className="font-semibold text-gray-900 dark:text-white">Access points</h2>
+          <h2 className="font-semibold text-gray-900 dark:text-white">Access Points</h2>
           <div className="flex items-center gap-2">
             <button className="btn-secondary text-sm inline-flex items-center gap-1.5" onClick={() => aps.refetch()} disabled={aps.isFetching || running != null}>
               <RefreshCw className={clsx('w-4 h-4', aps.isFetching && 'animate-spin')} />Check again

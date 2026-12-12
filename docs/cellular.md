@@ -160,7 +160,7 @@ under **Replies come from**. Spaces, dashes, brackets and letter case don't matt
 
 ## SMS inbox
 
-The **SMS inbox** card on the LTE tab shows the modem's inbox: sender, time and text, read from the
+The **SMS Inbox** card on the LTE tab shows the modem's inbox: sender, time and text, read from the
 device when the tab opens and never stored. The header shows how many messages there are; click
 **Show** to read them. Delete one message, every message from one sender, or
 all of them. A text can hold anything sent to the SIM, codes included, so the card is only there

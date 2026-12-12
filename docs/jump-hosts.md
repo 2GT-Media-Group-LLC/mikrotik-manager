@@ -33,7 +33,7 @@ connections coming from the router's own address, so their API and SSH services 
 
 ## Adding one
 
-Open **Security & access → Credentials** and scroll to **Jump Hosts**. Fill in the
+Open **Security & Access → Credentials** and scroll to **Jump Hosts**. Fill in the
 following fields.
 
 - **Address and SSH port** of the router, as the manager reaches it.

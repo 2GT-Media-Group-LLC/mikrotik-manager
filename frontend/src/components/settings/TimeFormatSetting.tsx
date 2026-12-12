@@ -37,7 +37,7 @@ export default function TimeFormatSetting({ system = false }: { system?: boolean
       {system ? (
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div className="max-w-md">
-            <h3 className="font-semibold text-ink"><label htmlFor="system-time-format">Default time format</label></h3>
+            <h3 className="font-semibold text-ink"><label htmlFor="system-time-format">Default Time Format</label></h3>
             <p id="system-time-format-hint" className="mt-1 text-sm text-ink-3">Used by accounts that follow the system default. Personal choices are preserved.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -60,7 +60,7 @@ export default function TimeFormatSetting({ system = false }: { system?: boolean
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div className="max-w-md">
-            <h3 className="font-semibold text-ink"><label htmlFor="time-format">My time format</label></h3>
+            <h3 className="font-semibold text-ink"><label htmlFor="time-format">My Time Format</label></h3>
             <p id="time-format-hint" className="mt-1 text-sm text-ink-3">Saved to your account across browsers.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">

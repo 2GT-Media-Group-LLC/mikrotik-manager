@@ -7,7 +7,7 @@ export default function HiddenLinksTable({ links, canWrite, onShow }: {
   return (
     <div className="card overflow-hidden">
       <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Links hidden by hand ({links.length})</h3>
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Links Hidden by Hand ({links.length})</h3>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Discovered links someone marked as not a real cable. They stay hidden as discovery runs.</p>
       </div>
       <div className="overflow-x-auto max-h-[320px] overflow-y-auto">

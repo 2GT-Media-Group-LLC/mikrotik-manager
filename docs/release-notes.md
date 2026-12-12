@@ -64,8 +64,8 @@
 
 - **A new sidebar** ([#588](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/588),
   thanks hawkinslabdev). The same pages, grouped under **Monitor**, **Inventory**,
-  **Connectivity**, **Security & access** and **Operations**. Credentials and Certificates are
-  now under Security & access, and Sites under Inventory. [Finding pages](navigation.md) maps
+  **Connectivity**, **Security & Access** and **Operations**. Credentials and Certificates are
+  now under Security & Access, and Sites under Inventory. [Finding pages](navigation.md) maps
   every page to its place.
 - **Readings on the device Overview charts**
   ([#587](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/587), thanks

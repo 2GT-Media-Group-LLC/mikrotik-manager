@@ -119,7 +119,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
           <div className="flex items-start gap-2">
             <Bot aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-blue-500" />
             <div>
-              <h3 className="text-sm font-semibold text-ink">Provider settings</h3>
+              <h3 className="text-sm font-semibold text-ink">Provider Settings</h3>
               <p className="mt-1 text-xs text-ink-3">Let AI tools review the fleet, read-only.</p>
             </div>
           </div>

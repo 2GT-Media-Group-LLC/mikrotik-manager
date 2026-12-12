@@ -113,7 +113,7 @@ export default function SupportFilesPage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <div className="card p-4">
-          <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100 mb-1">Open a support file</h2>
+          <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100 mb-1">Open a Support File</h2>
           <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">From Winbox (Files → Make Supout.rif), or one someone sent you.</p>
           <input ref={fileInput} type="file" accept=".rif" className="hidden"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) void open(f, f.name); e.target.value = ''; }} />
@@ -122,7 +122,7 @@ export default function SupportFilesPage() {
           </button>
         </div>
         <div className="card p-4">
-          <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100 mb-1">Make one on a device</h2>
+          <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100 mb-1">Make One on a Device</h2>
           <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">
             RouterOS 7.13 or later. It&apos;s heavy work for the device: seconds on most, minutes on a slow one. The file is
             removed from the device once it&apos;s read. Needs the admin role in the device&apos;s site.

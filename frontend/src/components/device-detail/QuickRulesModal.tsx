@@ -14,15 +14,15 @@ import { apiErrorMessage } from '../../utils/apiError';
  * what's added, where, and what's skipped because it's already there.
  */
 const PRESETS: { id: QuickPreset; title: string; text: string; v6: boolean }[] = [
-  { id: 'input-basics', title: 'Input basics', v6: true,
+  { id: 'input-basics', title: 'Input Basics', v6: true,
     text: 'Protect the router itself: accept established and related, drop invalid, accept ping, drop everything else not from the LAN.' },
-  { id: 'management-access', title: 'Management access', v6: true,
+  { id: 'management-access', title: 'Management Access', v6: true,
     text: 'Allow WinBox, SSH, the API and WebFig only from addresses you choose (the manager\'s own is added for you).' },
-  { id: 'forward-basics', title: 'Forward basics', v6: true,
+  { id: 'forward-basics', title: 'Forward Basics', v6: true,
     text: 'Protect what\'s behind the router: accept established and related, drop invalid, drop new connections from the WAN that aren\'t port forwards. FastTrack optional.' },
   { id: 'masquerade', title: 'Masquerade', v6: false,
     text: 'NAT the LAN out of the WAN interface, for a WAN address that changes.' },
-  { id: 'brute-force', title: 'Brute-force protection', v6: true,
+  { id: 'brute-force', title: 'Brute-Force Protection', v6: true,
     text: 'Ban an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. The manager is never banned.' },
 ];
 

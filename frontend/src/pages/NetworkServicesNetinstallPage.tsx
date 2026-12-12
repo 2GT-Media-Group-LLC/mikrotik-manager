@@ -426,7 +426,7 @@ function ServerCard({ device, onPackage }: { device: NetinstallFleetDevice; onPa
             {/* Server entries */}
             <section>
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Server entries ({view.entries.length})</h3>
+                <h3 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Server Entries ({view.entries.length})</h3>
                 {canWrite && (
                   <button onClick={() => setEntryForm('new')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg">
                     <Plus className="w-3 h-3" />Add entry
@@ -480,7 +480,7 @@ function ServerCard({ device, onPackage }: { device: NetinstallFleetDevice; onPa
             {/* Devices it sees */}
             <section>
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Devices seen ({view.devices.length})</h3>
+                <h3 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Devices Seen ({view.devices.length})</h3>
                 {canWrite && view.devices.length > 0 && (
                   <button onClick={() => write.mutate(() => netinstallApi.clearDevices(device.id))} className="text-xs text-gray-500 hover:text-gray-700 underline">Clear list</button>
                 )}

@@ -168,7 +168,7 @@ export default function VrfSubTab({ deviceId, deviceName }: { deviceId: number; 
       )}
 
       <div className="card p-4">
-        <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Route leaks</h4>
+        <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Route Leaks</h4>
         <p className="text-xs text-gray-500 dark:text-slate-400 mb-2">Static routes in one table whose gateway is in another: how traffic crosses between VRFs.</p>
         {data.leaks.length === 0 ? <p className="text-sm text-gray-400">None.</p> : (
           <table className="w-full text-sm">

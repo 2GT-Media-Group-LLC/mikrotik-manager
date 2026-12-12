@@ -1,5 +1,5 @@
 /**
- * Security & access → Certificates: the manager's CA and the device certificates it
+ * Security & Access → Certificates: the manager's CA and the device certificates it
  * issues (#200). Fleet admins only; listing follows the site switcher.
  */
 import { Router, Request, Response } from 'express';

@@ -116,7 +116,7 @@ export function PendingIdentityCard() {
   return (
     <div className="space-y-2">
       <h2 className="text-sm font-semibold text-red-700 dark:text-red-400 flex items-center gap-2">
-        <ShieldAlert className="w-4 h-4" /> {pending.length} device{pending.length === 1 ? '' : 's'} with a changed certificate, host key or serial number
+        <ShieldAlert className="w-4 h-4" /> {pending.length} Device{pending.length === 1 ? '' : 's'} With a Changed Certificate, Host Key or Serial Number
       </h2>
       {pending.map((p) => (
         <ChangeDetails key={`${p.device_id}-${p.kind}`} pin={p} deviceId={p.device_id} deviceName={p.device_name} />

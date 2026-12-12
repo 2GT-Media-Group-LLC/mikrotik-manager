@@ -220,7 +220,7 @@ The import runs as the same server-side job as **Try All**, so the tab can be cl
 
 ## Device credentials
 
-Use **Security & access → Credentials** to save a RouterOS username and password, with an
+Use **Security & Access → Credentials** to save a RouterOS username and password, with an
 optional SSH login, as a preset. Select the preset when you add a device. Passwords are
 encrypted and never sent back to the browser.
 
@@ -584,11 +584,11 @@ own default configuration (#330). Pick a preset:
 
 | Preset | Adds |
 |---|---|
-| **Input basics** | Accept established, related and untracked; drop invalid; accept ping (ICMP, or ICMPv6 with traceroute and DHCPv6 prefix delegation for IPv6); accept to the loopback (IPv4, for CAPsMAN); then drop everything else not coming from the LAN |
-| **Management access** | An address list (`mtm-management` unless you name another) holding the manager's own address and any you add, an accept for WinBox, SSH, the API and WebFig from that list, and a drop for those ports from anywhere else. Only services that are enabled are covered, on their configured ports |
-| **Forward basics** | For the traffic passing through: accept established, related and untracked; drop invalid; drop new connections from the WAN that aren't port forwards (IPv6: drop everything not from the LAN). **FastTrack** is optional; with it, IPsec traffic is accepted first so it isn't FastTracked |
+| **Input Basics** | Accept established, related and untracked; drop invalid; accept ping (ICMP, or ICMPv6 with traceroute and DHCPv6 prefix delegation for IPv6); accept to the loopback (IPv4, for CAPsMAN); then drop everything else not coming from the LAN |
+| **Management Access** | An address list (`mtm-management` unless you name another) holding the manager's own address and any you add, an accept for WinBox, SSH, the API and WebFig from that list, and a drop for those ports from anywhere else. Only services that are enabled are covered, on their configured ports |
+| **Forward Basics** | For the traffic passing through: accept established, related and untracked; drop invalid; drop new connections from the WAN that aren't port forwards (IPv6: drop everything not from the LAN). **FastTrack** is optional; with it, IPsec traffic is accepted first so it isn't FastTracked |
 | **Masquerade** (IPv4) | NAT out of the WAN, for a WAN address that changes |
-| **Brute-force protection** | Bans an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. See [Brute-force protection](#brute-force-protection) |
+| **Brute-Force Protection** | Bans an address that keeps opening new connections to SSH, WinBox, FTP, Telnet or a VPN server. See [Brute-force protection](#brute-force-protection) |
 
 You choose what the LAN and WAN are: an interface list (the form starts on `LAN` and `WAN` when the
 device has them, as defconf makes) or a single interface. Before anything is added, the dialog shows
@@ -656,7 +656,7 @@ button that opens Quick rules on Input basics.
 The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
 `login failure for user admin from 203.0.113.9 via ssh`, and MikroTik Manager collects those lines.
-**Security & access → Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
+**Security & Access → Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
 
 - **Failed logins … within (minutes):** that many failures from one address within that time
   (5 within 10 minutes unless changed) bans it. Failures are counted as they arrive, whatever
@@ -1389,7 +1389,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 - Removing a VRF puts its interfaces back in `main`; its static routes stay in their table until
   you remove them.
 
-**Route leaks** lists the static routes that cross between VRFs: a route in one table whose
+**Route Leaks** lists the static routes that cross between VRFs: a route in one table whose
 gateway is in another. To add one, use **IPv4 Routes**: when the device has VRFs and the gateway
 is an address, **Gateway is in** chooses the table it resolves in. It defaults to the route's own
 VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroTik Manager adds

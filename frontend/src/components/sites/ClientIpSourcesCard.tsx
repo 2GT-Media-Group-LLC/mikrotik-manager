@@ -93,7 +93,7 @@ export default function ClientIpSourcesCard({ sites }: { sites: Site[] }) {
   return (
     <div className="card p-5" id="client-ip-sources">
       <div className="flex items-start justify-between gap-3 mb-1">
-        <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2"><Network className="w-4 h-4" /> Client IP sources</h3>
+        <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2"><Network className="w-4 h-4" /> Client IP Sources</h3>
         {editable.length > 0 && !form && (
           <button className="btn-secondary text-sm inline-flex items-center gap-1.5" onClick={startAdd}><Plus className="w-3.5 h-3.5" /> Add</button>
         )}

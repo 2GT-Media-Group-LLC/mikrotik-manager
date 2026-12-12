@@ -23,7 +23,7 @@ describe('time format settings card', () => {
   it.each(['viewer', 'operator'])('offers %s a personal override without fleet controls', role => {
     state.user.role = role;
     const html = render({ preference: 'system', system_default: '24h' });
-    expect(html).toContain('My time format');
+    expect(html).toContain('My Time Format');
     expect(html).toContain('Saved to your account across browsers');
     expect(html).not.toContain('Save default');
     expect(html).toContain('14:30');
@@ -34,7 +34,7 @@ describe('time format settings card', () => {
     const html = render(preferences, 7, true);
     expect(html).toContain('Save default');
     expect(html).toContain('system-time-format');
-    expect(html).not.toContain('My time format');
+    expect(html).not.toContain('My Time Format');
     expect(render(preferences)).not.toContain('system-time-format');
   });
   it('lets fleet operators read the system default without being able to save it', () => {
@@ -47,7 +47,7 @@ describe('time format settings card', () => {
     state.user.role = 'admin';
     state.user.siteRoles = { '1': 'admin' };
     const html = render({ preference: 'system', system_default: '24h' });
-    expect(html).toContain('My time format');
+    expect(html).toContain('My Time Format');
     expect(html).not.toContain('Save default');
   });
   it('lets an account override the global hour cycle', () => {

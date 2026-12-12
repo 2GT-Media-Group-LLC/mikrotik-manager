@@ -1,6 +1,6 @@
 # Firewall logs
 
-Open **Security & access → Security → Firewall Logs** to read RouterOS firewall
+Open **Security & Access → Security → Firewall Logs** to read RouterOS firewall
 packet logs as structured events.
 
 Each row can show:

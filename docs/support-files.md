@@ -18,7 +18,7 @@ the sections that mention what you typed, with how many times, and highlights it
 
 ## Making one on a device
 
-**Make one on a device** (or **Support file** on a device's page) makes the file on the device,
+**Make One on a Device** (or **Support file** on a device's page) makes the file on the device,
 reads it back and opens it, in one step:
 
 - It needs RouterOS 7.13 or later, which can hand files over the API. On older versions, and

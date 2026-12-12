@@ -5,7 +5,7 @@
 The Security page brings together the fleet's firewall posture, certificates, and known
 vulnerabilities in the RouterOS versions it runs.
 
-Select **Security & access → Security** to open this page. Use the chevron beside
+Select **Security & Access → Security** to open this page. Use the chevron beside
 **Security** to show [Firewall Logs](firewall-events.md) and [Sessions](sessions.md).
 
 Each device's checks are read in the background, a few devices at a time, and kept for up to

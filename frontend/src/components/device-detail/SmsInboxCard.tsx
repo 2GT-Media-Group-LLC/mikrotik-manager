@@ -6,7 +6,7 @@ import { useCanWrite } from '../../hooks/useCanWrite';
 import { apiErrorMessage } from '../../utils/apiError';
 
 /**
- * The modem's SMS inbox (discussion #85): carriers answer the data-cap SMS,
+ * The modem's SMS Inbox (discussion #85): carriers answer the data-cap SMS,
  * sometimes many times a day, and the replies fill the SIM. Read live from the
  * device and never stored; only users who can change the device see it, since
  * a text can hold anything.
@@ -38,7 +38,7 @@ export default function SmsInboxCard({ deviceId }: { deviceId: number }) {
       <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 text-left">
         <Inbox className="w-5 h-5 text-gray-400 dark:text-slate-500" />
         <h3 className="font-semibold text-gray-900 dark:text-white flex-1">
-          SMS inbox{data ? <span className="text-gray-400 font-normal text-sm"> ({messages.length})</span> : null}
+          SMS Inbox{data ? <span className="text-gray-400 font-normal text-sm"> ({messages.length})</span> : null}
         </h3>
         <span className="text-xs text-gray-400">{open ? 'Hide' : 'Show'}</span>
       </button>

@@ -134,9 +134,9 @@ password in the app to rotate it.
 
 Times show in 24-hour format unless you choose otherwise, in **Settings → Preferences** and **Settings → General**.
 
-- **Default time format**, for fleet admins: **24-hour** (the default), **12-hour (AM/PM)**, or
+- **Default Time Format**, for fleet admins: **24-hour** (the default), **12-hour (AM/PM)**, or
   **Browser default**, which follows each browser's language settings.
-- **My time format**, for every account, including site-scoped and SSO-only ones: follow the
+- **My Time Format**, for every account, including site-scoped and SSO-only ones: follow the
   system default, or pick one of the three for yourself. It's saved to your account, so it
   follows you to other browsers, and changing the system default doesn't override it.
 
@@ -211,7 +211,7 @@ A TV, projector or wall screen can sign in without anyone typing a password on i
    for example `lobby-tv`. One account per screen lets you sign one out without the others.
 2. On the screen, open the manager and choose **Sign in a TV or wall screen** on the sign-in
    page (or go straight to `/display`). It shows an 8-character code.
-3. On your own computer, in **Settings → Users**, choose **Pair a display**, enter the code
+3. On your own computer, in **Settings → Users**, choose **Pair a Display**, enter the code
    and pick the account. The screen signs in by itself within a few seconds.
 
 A display session:

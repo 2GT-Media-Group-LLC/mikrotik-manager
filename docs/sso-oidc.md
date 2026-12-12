@@ -258,7 +258,7 @@ admin account.
 provider names in each sign-in and the user's ID there (the subject). Moving the provider to
 a new address changes its issuer, so its users can't sign in, and the login page says their
 account is linked to the provider's old address. Point **Issuer URL** at the new address
-and save; **Accounts on an old issuer** then appears below the form, listing the accounts
+and save; **Accounts on an Old Issuer** then appears below the form, listing the accounts
 still on the old one. **Move to the current issuer** moves them, and each keeps its role and
 sites. Only do this when it's the same provider and it kept its users' IDs: another provider's
 IDs could belong to different people. An account whose user already has a second account on

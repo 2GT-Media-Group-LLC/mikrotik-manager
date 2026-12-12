@@ -936,7 +936,7 @@ export default function SettingsPage() {
               <div className="settings-section">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="font-semibold text-ink mb-1">Include passwords and keys in backups</h3>
+                    <h3 className="font-semibold text-ink mb-1">Include Passwords and Keys in Backups</h3>
                     <p className="text-xs text-ink-3">
                       Without them, RouterOS v7 leaves Wi-Fi keys, VPN and PPP secrets, WireGuard private keys
                       and SNMP communities out of a backup, so a restore can&apos;t bring a device back exactly.
@@ -947,7 +947,7 @@ export default function SettingsPage() {
                     {saveFeedback('backup_include_secrets')}
                   </div>
                   <SettingsToggle
-                    label="Include passwords and keys in backups"
+                    label="Include Passwords and Keys in Backups"
                     checked={on}
                     onChange={() => saveSettings({ backup_include_secrets: !on })}
                     disabled={!isAdmin}
@@ -963,13 +963,13 @@ export default function SettingsPage() {
         <div className="settings-group">
           <section className="settings-section space-y-3">
             <div>
-              <h3 className="font-semibold text-ink">Scheduling time zone</h3>
+              <h3 className="font-semibold text-ink">Scheduling Time Zone</h3>
               <p className="text-sm text-ink-3">Used for backups, maintenance windows, and other scheduled work.</p>
             </div>
             {saveFeedback('app_timezone')}
             <div className="flex flex-wrap items-center gap-2">
               <select
-                aria-label="Scheduling time zone"
+                aria-label="Scheduling Time Zone"
                 value={appTimezone}
                 disabled={!isAdmin}
                 onChange={(e) => saveSettings({ app_timezone: e.target.value })}
@@ -2520,7 +2520,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
               <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-blue-500" />
-                Audit entries
+                Audit Entries
               </h3>
               <input
                 type="text"

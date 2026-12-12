@@ -120,7 +120,7 @@ function SetupWizard({ deviceId, interfaces, isAP, capsman, onDone }: {
       <div className="card p-6 max-w-2xl">
         <div className="flex items-center gap-2 mb-3">
           <CheckCircle className="w-5 h-5 text-green-500" />
-          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Guest network created — review these</h2>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">Guest Network Created — Review These</h2>
         </div>
         <div className="space-y-2 mb-4">
           {warnings.map((w, i) => (
@@ -341,7 +341,7 @@ function VoucherGenerator({ deviceId, userProfiles, networkName, onCreated }: {
           <div className="card w-full max-w-lg p-5" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-3">
               <CheckCircle className="w-5 h-5 text-green-500" />
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{result.length} voucher{result.length !== 1 ? 's' : ''} created</h3>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{result.length} Voucher{result.length !== 1 ? 's' : ''} Created</h3>
               <button className="ml-auto text-gray-400 hover:text-gray-600" onClick={() => setResult(null)}><X className="w-4 h-4" /></button>
             </div>
             <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto mb-4">
@@ -606,7 +606,7 @@ export default function GuestWifiPage() {
           <div className="card overflow-hidden">
             <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
               <Users className="w-4 h-4 text-blue-500" />
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Guests online ({active.length})</h3>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Guests Online ({active.length})</h3>
             </div>
             {active.length === 0 ? (
               <div className="p-6 text-center text-sm text-gray-400 dark:text-slate-500">No guests connected right now.</div>

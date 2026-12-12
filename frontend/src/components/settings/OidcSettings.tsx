@@ -310,7 +310,7 @@ function LinkedAccounts() {
     <div className="settings-section-flush">
       <div className="settings-section border-b border-line flex items-center gap-2">
         <Users className="w-4 h-4 text-amber-500" />
-        <h3 className="text-sm font-semibold text-ink">Accounts on an old issuer</h3>
+        <h3 className="text-sm font-semibold text-ink">Accounts on an Old Issuer</h3>
       </div>
       <div className="settings-section space-y-4 text-sm">
         <p className="text-gray-600 dark:text-slate-400">

@@ -138,7 +138,7 @@ export default function IsisSubTab({ deviceId }: { deviceId: number }) {
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Link-state database</h3>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Link-State Database</h3>
           <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">
             Every router&apos;s LSPs as this one holds them. Open one for the neighbours and prefixes it advertises, with their metrics.
             An LSP ending in a pseudonode number other than 00 is the designated router speaking for a LAN.
@@ -163,8 +163,8 @@ export default function IsisSubTab({ deviceId }: { deviceId: number }) {
                       <tr>
                         <td colSpan={9} className="px-4 py-3 bg-gray-50/60 dark:bg-slate-800/40 space-y-3">
                           <ReachList title="Neighbors" items={l.neighbors} />
-                          <ReachList title="IPv4 prefixes" items={l.ipv4} />
-                          <ReachList title="IPv6 prefixes" items={l.ipv6} />
+                          <ReachList title="IPv4 Prefixes" items={l.ipv4} />
+                          <ReachList title="IPv6 Prefixes" items={l.ipv6} />
                           {l.neighbors.length + l.ipv4.length + l.ipv6.length === 0 && <p className="text-xs text-gray-400">Nothing advertised.</p>}
                         </td>
                       </tr>

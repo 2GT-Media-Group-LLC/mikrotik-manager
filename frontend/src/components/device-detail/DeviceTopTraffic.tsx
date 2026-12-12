@@ -50,7 +50,7 @@ export default function DeviceTopTraffic({ deviceId }: { deviceId: number }) {
     <div className="card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
-          <span className="text-sm font-semibold text-gray-900 dark:text-white">Top traffic</span>
+          <span className="text-sm font-semibold text-gray-900 dark:text-white">Top Traffic</span>
           <span className="ml-2 text-xs text-gray-500 dark:text-slate-400">
             {data.scope === 'site' ? 'this router’s site' : `clients connected here${data.clientCount ? ` (${data.clientCount})` : ''}`}
             {' · '}{formatBytes(data.totalBytes)} in {range}

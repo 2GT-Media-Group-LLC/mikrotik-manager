@@ -205,7 +205,7 @@ export default function IpsecTunnelModal({ tunnel, onClose }: { tunnel?: IpsecTu
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="card w-full max-w-3xl mx-4 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{editing ? `Edit IPsec tunnel ${tunnel.name}` : 'New site-to-site IPsec tunnel'}</h2>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{editing ? `Edit IPsec Tunnel ${tunnel.name}` : 'New Site-to-Site IPsec Tunnel'}</h2>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300" aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
         <div className="p-5 space-y-4">
@@ -356,7 +356,7 @@ export default function IpsecTunnelModal({ tunnel, onClose }: { tunnel?: IpsecTu
 
           {plan && (
             <div className="space-y-3 border-t border-gray-200 dark:border-slate-700 pt-4">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">The plan</h3>
+              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">The Plan</h3>
               {plan.warnings.map((w) => (
                 <p key={w} className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />{w}</p>
               ))}

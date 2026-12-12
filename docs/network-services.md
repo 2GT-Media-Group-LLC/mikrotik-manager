@@ -405,7 +405,7 @@ commands first. Script and mode files aren't offered yet.
 
 ### Installing a device
 
-A device that etherboots to a server is listed under **Devices seen**, with its model,
+A device that etherboots to a server is listed under **Devices Seen**, with its model,
 architecture and progress. The list refreshes every five seconds while it has devices in it.
 When the MAC address is one a managed device has, the device is named.
 **Reinstall…** starts the install. You can choose a version and packages, and it asks you to
@@ -443,7 +443,7 @@ Configuration of the exporters on each device, and the collector built into the 
 [Traffic analytics](traffic.md) for what is done with the data.
 
 The **Sessions** switch on each device keeps one row per connection from its flows, on
-**Security & access → Security → [Sessions](sessions.md)**. It is MikroTik Manager's own setting; nothing is written
+**Security & Access → Security → [Sessions](sessions.md)**. It is MikroTik Manager's own setting; nothing is written
 to the device.
 
 ## Discovery and SNMP

@@ -59,9 +59,9 @@ describe('settings navigation', () => {
   it.each(['', 'general', 'unknown'])('lands on Preferences from the default or legacy tab "%s"', (tab) => {
     const html = renderSettings(tab);
     expect(html).toMatch(/<h2\b[^>]*>Preferences<\/h2>/);
-    expect(html).toContain('My time format');
-    expect(html).not.toContain('Default time format');
-    expect(html).not.toContain('Scheduling time zone');
+    expect(html).toContain('My Time Format');
+    expect(html).not.toContain('Default Time Format');
+    expect(html).not.toContain('Scheduling Time Zone');
   });
 
   it.each([
@@ -94,14 +94,14 @@ describe('settings navigation', () => {
     ['poller', 'Polling Intervals', 'MAC Scan'],
     ['loginlimits', 'Each IP address gets a set number of sign-in attempts', 'login_rate_limit_max'],
     ['changesafety', 'Configuration Snapshots', 'Change Guard'],
-    ['devicebackups', 'Scheduled Backups', 'Include passwords and keys in backups'],
-    ['defaults', 'Scheduling time zone', 'Default time format'],
+    ['devicebackups', 'Scheduled Backups', 'Include Passwords and Keys in Backups'],
+    ['defaults', 'Scheduling Time Zone', 'Default Time Format'],
     ['retention', 'Events retention', 'DNS lookup retention'],
   ])('puts the former General controls in %s', (tab, firstControl, secondControl) => {
     const html = renderSettings(tab);
     expect(html).toContain(firstControl);
     expect(html).toContain(secondControl);
-    expect(html).not.toContain('My time format');
+    expect(html).not.toContain('My Time Format');
   });
 
   it('waits for loaded values before showing an editable settings panel', () => {
@@ -131,7 +131,7 @@ describe('settings access', () => {
     expect(html).toMatch(/<h2\b[^>]*>Preferences<\/h2>/);
     expect(html).not.toContain('tab=platformbackup');
     expect(html).not.toContain('Appearance');
-    expect(html).toContain('My time format');
+    expect(html).toContain('My Time Format');
   });
 
   it('retains the sign-in deep link when password login is disabled', () => {

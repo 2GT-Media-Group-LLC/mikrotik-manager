@@ -22,7 +22,7 @@ export function TelemetryPreview({ view }: { view: TelemetryView }) {
 }
 
 /**
- * Anonymous usage statistics (Settings → General, fleet admins): off unless
+ * Anonymous Usage Statistics (Settings → General, fleet admins): off unless
  * turned on, with exactly what's sent one click away.
  */
 export default function UsageStatsCard() {
@@ -48,7 +48,7 @@ export default function UsageStatsCard() {
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <BarChart3 className="w-4 h-4 text-blue-500" />
-            <h3 className="font-semibold text-ink">Anonymous usage statistics</h3>
+            <h3 className="font-semibold text-ink">Anonymous Usage Statistics</h3>
           </div>
           <p className="text-xs text-ink-3">
             Helps the developers see how MikroTik Manager is used and how large installs get. Once a day this

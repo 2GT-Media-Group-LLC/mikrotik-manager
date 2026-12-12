@@ -189,7 +189,7 @@ export default function TimedChangesList({ deviceId, openOnly = false, asCard = 
     <div className="card p-4 space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-          <CalendarClock className="w-4 h-4 text-blue-500" /> Timed changes
+          <CalendarClock className="w-4 h-4 text-blue-500" /> Timed Changes
         </h3>
         <Link to="/timed-changes" className="text-xs text-blue-600 dark:text-blue-400 hover:underline">All timed changes</Link>
       </div>

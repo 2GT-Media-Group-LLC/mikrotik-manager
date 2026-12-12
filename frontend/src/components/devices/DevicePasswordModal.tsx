@@ -60,7 +60,7 @@ export default function DevicePasswordModal({ devices, onClose }: { devices: Dev
       <div className="card w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-            <KeySquare className="w-4 h-4" /> Change Device Password{one ? '' : ` on ${devices.length} devices`}
+            <KeySquare className="w-4 h-4" /> Change Device Password{one ? '' : ` on ${devices.length} Devices`}
           </h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>
         </div>

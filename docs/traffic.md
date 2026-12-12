@@ -111,7 +111,7 @@ client used too little to keep one by one, shows as a total at the bottom.
 
 ### On a device's page
 
-A device's **Overview** tab shows **Top traffic**: its five busiest clients, protocols and
+A device's **Overview** tab shows **Top Traffic**: its five busiest clients, protocols and
 [applications](#applications) over 1h, 24h or 7d, each with a bar for its share of the busiest one (#524). NetFlow
 records traffic by client and site, not by the router that exported it, so:
 
