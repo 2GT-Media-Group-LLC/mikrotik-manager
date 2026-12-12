@@ -73,6 +73,7 @@ nav:
       - Security page: security.md
       - Firewall logs: firewall-events.md
       - Sessions: sessions.md
+      - Client isolation: client-isolation.md
       - Polling and scaling: scaling.md
       - Alerting: alerting.md
       - SSH keys: ssh-keys.md

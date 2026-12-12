@@ -6449,6 +6449,23 @@ export class DeviceCollector {
   }
 
   /** A bridge port's own settings, by its interface (#449). Static entries only. */
+  /**
+   * One horizon on several bridge ports (#590), from one read of the port
+   * list. Ports that aren't bridge ports are skipped and returned.
+   */
+  async setBridgePortsHorizon(ifaces: string[], horizon: string): Promise<{ set: string[]; skipped: string[] }> {
+    const ports = (await this.client.execute('/interface/bridge/port/print'))
+      .filter((p) => p['dynamic'] !== 'true');
+    const set: string[] = []; const skipped: string[] = [];
+    for (const iface of ifaces) {
+      const port = ports.find((p) => p['interface'] === iface);
+      if (!port?.['.id']) { skipped.push(iface); continue; }
+      await this.setItem('/interface/bridge/port', port['.id'], { horizon });
+      set.push(iface);
+    }
+    return { set, skipped };
+  }
+
   async updateBridgePort(iface: string, fields: Record<string, string>): Promise<void> {
     const port = (await this.client.execute('/interface/bridge/port/print'))
       .find((p) => p['interface'] === iface && p['dynamic'] !== 'true');

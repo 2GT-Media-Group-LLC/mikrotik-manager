@@ -938,6 +938,8 @@ you click it. Type a name and click **Add** for a new tag, picking its color fro
 leaving the next free one. The color square beside a tag changes its color, and the bin deletes the
 tag from every port on every device. Set **Port colors** to **Tags** to see them.
 
+A tag can also keep clients on its ports apart: see [Client isolation](client-isolation.md).
+
 ### A port's MTU
 
 A port's edit form takes its MTU, from 576 up to what the port's hardware takes. RouterOS calls

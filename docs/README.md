@@ -14,6 +14,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Traffic analytics](traffic.md) | The NetFlow collector, top talkers, protocol breakdown, retention |
 | [Firewall logs](firewall-events.md) | Structured RouterOS firewall events and per-rule monitoring |
 | [Sessions](sessions.md) | One row per connection from NetFlow: client, server, NAT, bytes each way, how it ended |
+| [Client isolation](client-isolation.md) | Keep clients on tagged ports from reaching each other, across devices |
 | [Wireless](wireless.md) | Radios and SSIDs, RF health, signal bands, rogue APs, guest WiFi |
 | [Antenna aligner](antenna-aligner.md) | Wireless Systems, live signal from both ends of a PTP link and alignment tone |
 | [Network services](network-services.md) | DHCP, DNS, NTP, WireGuard, routing, tunnels and PPP, MLAG, Netinstall, logging, discovery and SNMP |

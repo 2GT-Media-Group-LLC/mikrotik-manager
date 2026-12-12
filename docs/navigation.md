@@ -15,8 +15,8 @@ at the bottom.
 | **Operations** | [Firmware](firmware.md), [Bulk Commands](commands.md), [Timed Changes](devices.md#timed-changes), [Templates](commands.md#templates), [Backups](backups.md), [Support Files](support-files.md) |
 
 **Monitor → Events** opens Device Logs. For firewall packet logs or connection records,
-expand **Security** with its chevron and choose [Firewall Logs](firewall-events.md)
-or [Sessions](sessions.md). The **Security** label opens the security overview.
+expand **Security** with its chevron and choose [Firewall Logs](firewall-events.md),
+[Sessions](sessions.md) or [Client Isolation](client-isolation.md). The **Security** label opens the security overview.
 **Certificates** is available to fleet admins. **User Manager** appears where
 MikroTik Manager has found a device running it in the current scope.
 

@@ -8,7 +8,7 @@ import {
   Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
   Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
   LayoutGrid, TerminalSquare, KeyRound, UserCheck, CalendarClock,
-  Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy, type LucideIcon,
+  Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy, ShieldOff, type LucideIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
@@ -36,6 +36,7 @@ const siteItems = [
 const securitySubItems = [
   { to: '/firewall-events', icon: ShieldCheck,    label: 'Firewall Logs' },
   { to: '/sessions',        icon: ArrowRightLeft, label: 'Sessions' },
+  { to: '/client-isolation', icon: ShieldOff,     label: 'Client Isolation' },
 ];
 
 const wirelessSubItems = [
@@ -267,7 +268,8 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   const securityActive =
     location.pathname.startsWith('/security') ||
     location.pathname === '/firewall-events' ||
-    location.pathname === '/sessions';
+    location.pathname === '/sessions' ||
+    location.pathname === '/client-isolation';
   const [securityOpenPref, setSecurityOpenPref] = useState<boolean | null>(null);
   const securityOpen = securityOpenPref ?? securityActive;
 

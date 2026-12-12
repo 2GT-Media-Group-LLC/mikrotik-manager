@@ -568,6 +568,23 @@ export interface LteDwell {
 /** A port tag (#590): a name and a color, put on ports of any device. */
 export interface PortTag { id: number; name: string; color: string; ports: number }
 
+/** Client isolation by port tag (Security → Client Isolation, #590). */
+export interface IsolationTag {
+  id: number; name: string; color: string;
+  isolation_horizon: string | null; isolation_on: boolean;
+  devices: number; ports: number;
+}
+export interface IsolationPortView { name: string; bridge?: string | null; horizon?: string | null; hw?: boolean; wanted?: string | null; change?: boolean }
+export interface IsolationDeviceView { id: number; name: string; status: string; error?: string; ports: IsolationPortView[] }
+export const clientIsolationApi = {
+  list: () => api.get<{ tags: IsolationTag[] }>('/client-isolation'),
+  save: (tagId: number, body: { on: boolean; horizon: string }) => api.put<IsolationTag>(`/client-isolation/tags/${tagId}`, body),
+  plan: (tagId: number) => api.get<{ devices: IsolationDeviceView[] }>('/client-isolation/plan', { params: { tag: tagId }, timeout: 120_000 }),
+  apply: (deviceId: number, tagId: number, confirmLockout = false) =>
+    api.post<{ message: string; ports: string[] }>('/client-isolation/apply',
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId, tag: tagId }, ...GUARDED }),
+};
+
 /** IPAM (Inventory → IPAM): subnets, addresses and reservations. IPv4. */
 export type IpamSource = 'router' | 'snmp' | 'manual';
 export interface IpamSubnet {
