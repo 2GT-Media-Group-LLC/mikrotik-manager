@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.36
+
+- **IPAM**, under **Inventory**. Every IPv4 subnet MTM can see, from managed routers' own
+  addresses, from any router or firewall that answers standard SNMP (a client IP source), or
+  added by hand. Each subnet shows its VLAN, gateway, DHCP pools, usage, free ranges and the next
+  free address, and lists every address in use: the gateway, managed devices and clients.
+  Static DHCP leases on managed routers are kept as reservations, and MTM flags one that changes
+  or disappears on the router. You can reserve addresses in MTM too, and create the static lease
+  on the router from the same dialog. It also flags addresses used by two devices, overlapping
+  subnets and nearly full DHCP pools, and groups client addresses outside any subnet so each group
+  can become one. See [IPAM](ipam.md).
+
 ## 1.2.0-beta.35
 
 - **Kubernetes and a Helm chart** ([#513](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/513),
