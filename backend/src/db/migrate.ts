@@ -2448,6 +2448,22 @@ CREATE TABLE IF NOT EXISTS gateway_networks (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (source_id, cidr)
 );
+
+-- IPv6 for IPAM: routers' own IPv6 addresses (like ip_addresses_jsonb), and
+-- the IPv6 neighbours (clients) routers and SNMP gateways see, address and
+-- MAC. Link-local ones aren't kept. A day unseen and a neighbour is dropped.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS ipv6_addresses_jsonb JSONB;
+CREATE TABLE IF NOT EXISTS ipv6_neighbors (
+  site_id     INTEGER REFERENCES sites(id) ON DELETE CASCADE,
+  address     INET NOT NULL,
+  mac         VARCHAR(17) NOT NULL,
+  device_id   INTEGER REFERENCES devices(id) ON DELETE CASCADE,
+  source_id   INTEGER REFERENCES client_ip_sources(id) ON DELETE CASCADE,
+  iface       VARCHAR(64),
+  seen_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ipv6_neighbors_key ON ipv6_neighbors (COALESCE(device_id, 0), COALESCE(source_id, 0), address, mac);
+CREATE INDEX IF NOT EXISTS ipv6_neighbors_site ON ipv6_neighbors (site_id, seen_at);
 `;
 
 const DEFAULT_SETTINGS = [

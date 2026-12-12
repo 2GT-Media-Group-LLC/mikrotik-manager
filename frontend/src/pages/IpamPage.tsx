@@ -12,8 +12,10 @@ function errText(e: unknown): string {
 export const SOURCE_LABEL: Record<string, string> = { router: 'Router', snmp: 'SNMP', manual: 'Added by hand' };
 
 /** Used, DHCP pool and free, as one bar. */
-export function UsageBar({ s }: { s: Pick<IpamSubnet, 'counts'> }) {
+export function UsageBar({ s }: { s: Pick<IpamSubnet, 'counts' | 'family'> }) {
   const { usable, used, pool } = s.counts;
+  // An IPv6 subnet is too big to count free addresses: say how many are in use.
+  if (s.family === 6) return <div className="text-xs text-gray-600 dark:text-slate-300">{used} address{used === 1 ? '' : 'es'} in use</div>;
   if (!usable) return null;
   const pct = (n: number) => `${Math.min(100, (n / usable) * 100)}%`;
   const usedPct = Math.round((used / usable) * 100);
@@ -64,7 +66,7 @@ export function SubnetModal({ form, setForm, onClose, onSaved }: {
                   {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select></div>
               <div><label className="label" htmlFor="ipam-cidr">Subnet</label>
-                <input id="ipam-cidr" className="input font-mono" placeholder="192.168.10.0/24" value={form.cidr} onChange={(e) => set('cidr', e.target.value)} required /></div>
+                <input id="ipam-cidr" className="input font-mono" placeholder="192.168.10.0/24 or 2001:db8:10::/64" value={form.cidr} onChange={(e) => set('cidr', e.target.value)} required /></div>
             </>
           )}
           <div><label className="label" htmlFor="ipam-name">Name</label>

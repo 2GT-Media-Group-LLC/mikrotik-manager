@@ -117,6 +117,7 @@ export default function IpamSubnetPage() {
   if (isLoading) return <div className="p-8 text-center text-gray-400">Loading…</div>;
   if (error || !data) return <div className="card p-8 text-center text-gray-500">{errText(error)} · <Link to="/ipam" className="text-blue-600 hover:underline">Back to IPAM</Link></div>;
   const s = data.subnet;
+  const v6 = s.family === 6;
   const leaseRouter = s.pools[0] ? { device_id: s.pools[0].device_id, device_name: s.pools[0].device_name } : null;
   const reserve = (a: Partial<IpamAddress> & { ip: string }) => setRes({ id: null, address: a.ip, mac: a.macs?.[0] ?? '', name: a.name ?? '', note: '', lease: !!leaseRouter });
   const editRes = (r: IpamReservation) => setRes({ id: r.id, address: r.address, mac: r.mac ?? '', name: r.name ?? '', note: r.note ?? '', lease: false });
@@ -148,12 +149,20 @@ export default function IpamSubnetPage() {
         <div className="card p-4 space-y-2">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Usage</h2>
           <UsageBar s={s} />
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-            <dt className="text-gray-500 dark:text-slate-400">Usable</dt><dd>{data.free.usable}</dd>
-            <dt className="text-gray-500 dark:text-slate-400">In use</dt><dd>{data.free.used}</dd>
-            <dt className="text-gray-500 dark:text-slate-400">DHCP pools</dt><dd>{s.counts.pool}</dd>
-            <dt className="text-gray-500 dark:text-slate-400">Free</dt><dd>{data.free.free}</dd>
-          </dl>
+          {v6 ? (
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+              <dt className="text-gray-500 dark:text-slate-400">Clients</dt><dd>{s.counts.clients}</dd>
+              <dt className="text-gray-500 dark:text-slate-400">Devices</dt><dd>{s.counts.devices}</dd>
+              <dt className="text-gray-500 dark:text-slate-400">Reserved</dt><dd>{s.counts.reservations}</dd>
+            </dl>
+          ) : (
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+              <dt className="text-gray-500 dark:text-slate-400">Usable</dt><dd>{data.free.usable}</dd>
+              <dt className="text-gray-500 dark:text-slate-400">In use</dt><dd>{data.free.used}</dd>
+              <dt className="text-gray-500 dark:text-slate-400">DHCP pools</dt><dd>{s.counts.pool}</dd>
+              <dt className="text-gray-500 dark:text-slate-400">Free</dt><dd>{data.free.free}</dd>
+            </dl>
+          )}
         </div>
         <div className="card p-4 space-y-2">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white">Free Addresses</h2>
@@ -166,7 +175,8 @@ export default function IpamSubnetPage() {
               </button>
               {canWrite && <button className="btn-secondary text-xs py-1" onClick={() => reserve({ ip: data.free.nextFree! })}>Reserve It</button>}
             </div>
-          ) : <p className="text-sm text-gray-500 dark:text-slate-400">No free address outside the DHCP pools.</p>}
+          ) : <p className="text-sm text-gray-500 dark:text-slate-400">{v6 ? 'No free address in the first 65,536.' : 'No free address outside the DHCP pools.'}</p>}
+          {v6 && <p className="text-xs text-gray-500 dark:text-slate-400">The first address from ::1 up that nothing here uses, for a fixed address.</p>}
           <ul className="text-xs font-mono text-gray-600 dark:text-slate-300 space-y-0.5 max-h-32 overflow-y-auto">
             {data.free.freeRanges.map((r) => <li key={r}>{r}</li>)}
           </ul>
@@ -178,7 +188,9 @@ export default function IpamSubnetPage() {
               <div>{p.name} on {p.device_name}</div>
               <div className="text-xs font-mono text-gray-500 dark:text-slate-400">{p.ranges}{p.size ? ` · ${p.used ?? 0}/${p.size} leased` : ''}</div>
             </div>
-          )) : <p className="text-sm text-gray-500 dark:text-slate-400">No DHCP pool on a managed router covers this subnet.</p>}
+          )) : <p className="text-sm text-gray-500 dark:text-slate-400">{v6
+            ? 'IPv6 clients usually set their own addresses (SLAAC). Those listed are the ones routers and SNMP gateways see as neighbours.'
+            : 'No DHCP pool on a managed router covers this subnet.'}</p>}
         </div>
       </div>
 

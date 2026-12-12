@@ -152,7 +152,7 @@ import { smsMessages, messagesFrom, SMS_ID, type SmsMessage } from '../../utils/
 import { portMonitorDesignated, bridgeIdOf } from '../../utils/stpUpstream';
 import { inheritClientOverrides } from '../../utils/clientOverrides';
 import { vpnClientsFrom, type WireguardPeerRow } from '../../utils/vpnClients';
-import { syncDhcpReservations } from '../ipam';
+import { syncDhcpReservations, storeNeighbors6 } from '../ipam';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
@@ -1662,6 +1662,32 @@ export class DeviceCollector {
       );
     } catch (err) {
       console.error(`[${this.device.name}] Failed to cache IP addresses:`, err);
+    }
+    await this.collectIpv6ForIpam().catch((err) => console.error(`[${this.device.name}] Failed to read IPv6 for IPAM:`, err));
+  }
+
+  /**
+   * IPv6 for IPAM: the device's own IPv6 addresses, and the IPv6 neighbours
+   * it sees (clients, address and MAC). Link-local ones are left out. A device
+   * without the IPv6 package, or with IPv6 off, has neither.
+   */
+  async collectIpv6ForIpam(): Promise<void> {
+    const [addrs, neigh] = await Promise.all([
+      this.client.execute('/ipv6/address/print', { detail: '' }).catch(() => null),
+      this.client.execute('/ipv6/neighbor/print', { detail: '' }).catch(() => null),
+    ]);
+    if (addrs !== null) {
+      const kept = addrs
+        .filter((r) => r['disabled'] !== 'true' && r['invalid'] !== 'true' && r['link-local'] !== 'true')
+        .map((r) => ({ address: (r['address'] || '').trim(), interface: (r['interface'] || '').trim(), dynamic: r['dynamic'] === 'true' }))
+        .filter((x) => x.address && !/^fe80:/i.test(x.address));
+      await query(`UPDATE devices SET ipv6_addresses_jsonb = $1::jsonb WHERE id = $2`, [JSON.stringify(kept), this.device.id]);
+    }
+    if (neigh !== null) {
+      const rows = neigh
+        .filter((r) => r['mac-address'] && r['address'] && !/^fe80:/i.test(r['address']) && r['status'] !== 'failed' && r['status'] !== 'noarp')
+        .map((r) => ({ ip: r['address'].split('%')[0], mac: r['mac-address'], iface: r['interface'] ?? null }));
+      await storeNeighbors6({ deviceId: this.device.id }, (this.device as { site_id?: number | null }).site_id ?? null, rows);
     }
   }
 

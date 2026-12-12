@@ -591,6 +591,8 @@ export interface IpamSubnet {
   key: string; site_id: number | null; site_name: string | null; cidr: string;
   name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null;
   stored_id: number | null; manual: boolean; hidden: boolean; public: boolean;
+  /** 6: an IPv6 subnet, where counts.used is the addresses in use and nothing is counted free. */
+  family?: 4 | 6;
   sources: { source: IpamSource; via: string | null; iface: string | null }[];
   pools: { device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null }[];
   counts: { usable: number; used: number; free: number; clients: number; devices: number; reservations: number; pool: number };

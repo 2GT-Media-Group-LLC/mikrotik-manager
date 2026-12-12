@@ -14,6 +14,8 @@ import { encrypt, decrypt } from '../utils/crypto';
 import { logSafe } from '../utils/logSafe';
 import { arpMap, IP_NET_TO_MEDIA_PHYS, IP_NET_TO_PHYSICAL_PHYS } from '../utils/snmpArp';
 import { gatewayNetworks, IP_AD_ENT_IFINDEX, IP_AD_ENT_NETMASK, IF_NAME, IF_DESCR } from '../utils/ipam';
+import { gatewayNetworks6, neighbors6, IP_ADDRESS_IFINDEX, IP_ADDRESS_PREFIX } from '../utils/ipam6';
+import { storeNeighbors6 } from './ipam';
 import { INFRA_MAC } from '../utils/clientPorts';
 
 export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
@@ -180,6 +182,32 @@ export async function readGatewayNetworks(c: SourceConfig): Promise<ReturnType<t
   return gatewayNetworks(idx, masks, names);
 }
 
+/**
+ * The gateway's IPv6 side for IPAM (IP-MIB ipAddressTable and
+ * ipNetToPhysicalTable): its own IPv6 networks, and the IPv6 neighbours it
+ * sees with their MACs. Empty when the agent publishes neither.
+ */
+export async function readGateway6(c: SourceConfig): Promise<{ nets: ReturnType<typeof gatewayNetworks6>; neighbors: { ip: string; mac: string }[] }> {
+  const session = openSession(c);
+  const deadline = Date.now() + READ_BUDGET_MS;
+  const idx: { oid: string; value: Buffer }[] = [];
+  const prefixes: { oid: string; value: Buffer }[] = [];
+  const names: { oid: string; value: Buffer }[] = [];
+  const neigh: { oid: string; value: Buffer }[] = [];
+  try {
+    await walk(session, IP_ADDRESS_IFINDEX, idx, deadline).catch(() => undefined);
+    if (idx.length) {
+      await walk(session, IP_ADDRESS_PREFIX, prefixes, deadline).catch(() => undefined);
+      await walk(session, IF_NAME, names, deadline).catch(() => undefined);
+      if (names.length === 0) await walk(session, IF_DESCR, names, deadline).catch(() => undefined);
+    }
+    await walk(session, IP_NET_TO_PHYSICAL_PHYS, neigh, deadline).catch(() => undefined);
+  } finally {
+    session.close();
+  }
+  return { nets: gatewayNetworks6(idx, prefixes, names), neighbors: neighbors6(neigh) };
+}
+
 /** Store a source's networks, replacing what it reported before. */
 export async function storeGatewayNetworks(sourceId: number, nets: ReturnType<typeof gatewayNetworks>): Promise<void> {
   await query(`DELETE FROM gateway_networks WHERE source_id = $1 AND NOT (cidr = ANY($2::cidr[]))`, [sourceId, nets.map((n) => n.cidr)]);
@@ -222,8 +250,13 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
   try {
     const map = await readArp(configOf(r));
     const filled = await fillClientIps(r.site_id, map);
-    // Its networks for IPAM; a gateway that doesn't publish them just has none.
-    await readGatewayNetworks(configOf(r)).then((nets) => storeGatewayNetworks(r.id, nets)).catch(() => undefined);
+    // Its networks for IPAM, IPv4 and IPv6, and its IPv6 neighbours; a
+    // gateway that doesn't publish them just has none.
+    const v4 = await readGatewayNetworks(configOf(r)).catch(() => null);
+    const v6 = await readGateway6(configOf(r)).catch(() => null);
+    // A failed read keeps what was stored: replacing it with nothing would empty IPAM.
+    if (v4 !== null) await storeGatewayNetworks(r.id, [...v4, ...(v6?.nets ?? [])]).catch(() => undefined);
+    if (v6) await storeNeighbors6({ sourceId: r.id }, r.site_id, v6.neighbors).catch(() => undefined);
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
     if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);

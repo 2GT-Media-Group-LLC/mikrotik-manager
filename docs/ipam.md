@@ -1,7 +1,8 @@
 # IPAM
 
-**Inventory → IPAM** shows every IPv4 subnet MikroTik Manager can see, what's in use in each, what's
-free, and the addresses reserved for particular devices. IPv6 comes later.
+**Inventory → IPAM** shows every subnet MikroTik Manager can see, IPv4 and IPv6, what's in use in each,
+what's free, and the addresses reserved for particular devices. See [IPv6](#ipv6) for how IPv6
+subnets differ.
 
 ## Where subnets come from
 
@@ -63,3 +64,28 @@ router, it comes back at the next poll.
 - **Overlapping subnets**, within a site or between sites.
 - **A DHCP pool 90% or more used.**
 - **A reservation that differs from its router.**
+
+## IPv6
+
+IPv6 subnets come from the same three places: managed routers' IPv6 addresses
+(2001:db8:10::1/64 gives 2001:db8:10::/64), SNMP gateways' IPv6 addresses (the standard IP-MIB
+address table), and **Add Subnet**, which takes a prefix from /16 to /126. Link-local addresses
+(fe80::) never make a subnet and aren't listed: every interface has one. A unique local prefix
+(fd00::/8) is private like RFC 1918 space; anything else is marked **Internet**.
+
+An IPv6 subnet has far too many addresses to count the free ones, so its row says how many are in
+use, and its page lists them:
+
+- the gateway, and managed devices' own IPv6 addresses;
+- **clients**: the IPv6 neighbours managed routers (`/ipv6 neighbor`) and SNMP gateways (the
+  standard neighbour table) see, with their MACs, named from the Clients list where the MAC is
+  known. One unseen for a day drops off;
+- reservations, which take an IPv6 address too.
+
+**Next free** is the first address from ::1 up that nothing uses, which is where fixed addresses
+usually go. IPv6 clients mostly set their own addresses (SLAAC), so there are no DHCP pools or
+static leases to show. Problems cover an address used by two devices at once. A /64 inside its
+site's /56 or /48 is the usual plan, so nested IPv6 prefixes aren't flagged as overlapping.
+
+Neighbours outside any IPv6 subnet are grouped by /64 under **Addresses Outside Any Subnet**.
+

@@ -3,7 +3,10 @@ import { requireAuth, requireWrite } from '../middleware/auth';
 import { activeSite, writableScope } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { siteList, siteScopeDevices } from '../utils/siteScope';
-import { routerNetworks, snmpNetworks } from '../services/ipam';
+import { routerNetworks, routerNetworks6, snmpNetworks } from '../services/ipam';
+import {
+  parseCidr6, cidrText6, inSubnet6, nextFree6, unassignedGroups6, parse6, text6, isUla6, compare6,
+} from '../utils/ipam6';
 import {
   parseRanges, freeSummary, overlaps, inSubnet, unassignedGroups, duplicateAddresses, inRanges, hostBounds,
   type DiscoveredNet,
@@ -14,7 +17,8 @@ import { INFRA_MAC } from '../utils/clientPorts';
 /**
  * IPAM (Inventory → IPAM): subnets discovered from managed routers and SNMP
  * gateways or added by hand, the addresses in each, and reservations (MTM's
- * own and copies of routers' static DHCP leases). IPv4 for now.
+ * own and copies of routers' static DHCP leases). IPv4, and IPv6 alongside
+ * (utils/ipam6.ts): IPv6 subnets list the addresses in use, not free counts.
  */
 const router = Router();
 router.use(requireAuth);
@@ -23,6 +27,8 @@ type Stored = { id: number; site_id: number | null; cidr: string; name: string |
 type Reservation = { id: number; site_id: number | null; address: string; mac: string | null; name: string | null; note: string | null; source: 'mtm' | 'dhcp'; device_id: number | null; device_name: string | null; dhcp_server: string | null; on_router: boolean | null; router_mac: string | null; router_name: string | null; seen_at: string | null };
 type ClientRow = { site_id: number | null; ip: string; mac: string; hostname: string | null; last_seen: string | null; active: boolean; device_name: string };
 type Pool = { site_id: number | null; device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null };
+type Neighbor6 = { site_id: number | null; ip: string; mac: string; hostname: string | null; seen_at: string; via: string | null };
+const isV6 = (cidrOrIp: string) => cidrOrIp.includes(':');
 
 const key = (siteId: number | null, cidr: string) => `${siteId ?? 0}|${cidr}`;
 const MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/;
@@ -35,7 +41,7 @@ async function load(req: Request) {
   const devFilter = siteScopeDevices(scope, 'd');
   const siteCond = (col: string) => (sites ? `${col} = ANY($1::int[])` : 'TRUE');
   const params = sites ? [sites] : [];
-  const [routerNets, snmpNets, stored, reservations, clients, devices, pools, siteRows] = await Promise.all([
+  const [routerNets, snmpAll, stored, reservations, clients, devices, pools, siteRows, routerNets6, devices6, neighbors6] = await Promise.all([
     routerNetworks(devFilter),
     snmpNetworks(sites),
     query<Stored>(`SELECT id, site_id, cidr::text AS cidr, name, vlan_id, host(gateway) AS gateway, notes, manual, hidden FROM ipam_subnets WHERE ${sites ? 'site_id = ANY($1::int[])' : 'TRUE'}`, params),
@@ -58,12 +64,33 @@ async function load(req: Request) {
        UNION SELECT d.site_id, d.id, d.name, d.ip_address FROM devices d ${devFilter ? `WHERE ${devFilter}` : ''}`),
     query<Pool>(`SELECT d.site_id, d.id AS device_id, d.name AS device_name, p.name, p.ranges, p.size, p.used FROM dhcp_pool_usage p JOIN devices d ON d.id = p.device_id ${devFilter ? `WHERE ${devFilter}` : ''}`),
     query<{ id: number; name: string }>(`SELECT id, name FROM sites`),
+    routerNetworks6(devFilter),
+    query<{ site_id: number | null; id: number; name: string; ip: string }>(
+      `SELECT d.site_id, d.id, d.name, split_part(a->>'address', '/', 1) AS ip
+         FROM devices d CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.ipv6_addresses_jsonb, '[]'::jsonb)) a
+        ${devFilter ? `WHERE ${devFilter}` : ''}`),
+    // One row per address and MAC, the latest sighting, named from the Clients list.
+    query<Neighbor6>(
+      `SELECT DISTINCT ON (n.site_id, n.address, n.mac) n.site_id, host(n.address) AS ip, n.mac, n.seen_at,
+              (SELECT COALESCE(NULLIF(c.custom_name, ''), c.hostname) FROM clients c WHERE LOWER(c.mac_address) = n.mac
+                ORDER BY c.last_seen DESC NULLS LAST LIMIT 1) AS hostname,
+              COALESCE(d.name, s.name, s.address) AS via
+         FROM ipv6_neighbors n LEFT JOIN devices d ON d.id = n.device_id LEFT JOIN client_ip_sources s ON s.id = n.source_id
+        WHERE ${siteCond('n.site_id')}
+        ORDER BY n.site_id, n.address, n.mac, n.seen_at DESC`, params),
   ]);
-  return { scope, sites, routerNets, snmpNets, stored, reservations, clients, devices, pools, siteNames: new Map(siteRows.map((s) => [s.id, s.name])) };
+  const snmpNets = snmpAll.filter((n) => !isV6(n.cidr));
+  const snmpNets6 = snmpAll.filter((n) => isV6(n.cidr));
+  return {
+    scope, sites, routerNets, snmpNets, stored, reservations, clients, devices, pools, siteNames: new Map(siteRows.map((s) => [s.id, s.name])),
+    routerNets6, snmpNets6, devices6, neighbors6,
+  };
 }
 
 interface SubnetView {
   key: string; site_id: number | null; site_name: string | null; cidr: string;
+  /** 6: counts.usable and counts.free mean nothing; counts.used is the addresses in use. */
+  family: 4 | 6;
   name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null;
   stored_id: number | null; manual: boolean; hidden: boolean;
   sources: { source: DiscoveredNet['source']; via: string | null; iface: string | null }[];
@@ -80,7 +107,7 @@ function buildSubnets(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
     key: key(siteId, cidr), site_id: siteId, site_name: siteId != null ? d.siteNames.get(siteId) ?? null : null, cidr,
     name: null, vlan_id: null, gateway: null, notes: null, stored_id: null, manual: false, hidden: false, sources: [], pools: [],
     counts: { usable: 0, used: 0, free: 0, clients: 0, devices: 0, reservations: 0, pool: 0 }, overlaps: [],
-    public: !isPrivate(cidr),
+    public: !isPrivate(cidr), family: 4,
   });
   for (const n of [...d.snmpNets, ...d.routerNets]) {
     const v = map.get(key(n.siteId, n.cidr)) ?? blank(n.siteId, n.cidr);
@@ -92,6 +119,7 @@ function buildSubnets(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
     map.set(v.key, v);
   }
   for (const s of d.stored) {
+    if (isV6(s.cidr)) continue;
     const v = map.get(key(s.site_id, s.cidr)) ?? blank(s.site_id, s.cidr);
     v.stored_id = s.id; v.manual = s.manual; v.hidden = s.hidden; v.notes = s.notes;
     if (s.manual && !v.sources.some((x) => x.source === 'manual')) v.sources.push({ source: 'manual', via: null, iface: null });
@@ -108,7 +136,7 @@ function buildSubnets(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
     for (const c of d.clients) if (same(c.site_id) && inSubnet(c.ip, v.cidr)) { macs.add(c.mac); add(c.ip); }
     v.counts.clients = macs.size;
     for (const x of d.devices) if (same(x.site_id) && x.ip && inSubnet(x.ip, v.cidr)) { v.counts.devices++; add(x.ip); }
-    for (const r of d.reservations) if (same(r.site_id) && inSubnet(r.address, v.cidr)) { v.counts.reservations++; add(r.address); }
+    for (const r of d.reservations) if (same(r.site_id) && !isV6(r.address) && inSubnet(r.address, v.cidr)) { v.counts.reservations++; add(r.address); }
     const ranges: [number, number][] = [];
     for (const p of d.pools) {
       const r = parseRanges(p.ranges);
@@ -127,6 +155,47 @@ function buildSubnets(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
   return list.sort((a, b) => (a.site_name ?? '').localeCompare(b.site_name ?? '') || (ipToInt(a.cidr.split('/')[0])! - ipToInt(b.cidr.split('/')[0])!));
 }
 
+/** IPv6 subnets: the same merge, with the addresses in use counted instead of free ones. */
+function buildSubnets6(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
+  const map = new Map<string, SubnetView>();
+  const blank = (siteId: number | null, cidr: string): SubnetView => ({
+    key: key(siteId, cidr), site_id: siteId, site_name: siteId != null ? d.siteNames.get(siteId) ?? null : null, cidr, family: 6,
+    name: null, vlan_id: null, gateway: null, notes: null, stored_id: null, manual: false, hidden: false, sources: [], pools: [],
+    counts: { usable: 0, used: 0, free: 0, clients: 0, devices: 0, reservations: 0, pool: 0 }, overlaps: [],
+    public: !isUla6(parse6(cidr.split('/')[0]) ?? 0n),
+  });
+  for (const n of [...d.snmpNets6, ...d.routerNets6]) {
+    const v = map.get(key(n.siteId, n.cidr)) ?? blank(n.siteId, n.cidr);
+    if (!v.sources.some((x) => x.source === n.source && x.via === n.via)) v.sources.push({ source: n.source, via: n.via, iface: n.iface });
+    v.gateway ??= n.gateway;
+    v.vlan_id ??= n.vlanId;
+    map.set(v.key, v);
+  }
+  for (const s of d.stored) {
+    if (!isV6(s.cidr)) continue;
+    const v = map.get(key(s.site_id, s.cidr)) ?? blank(s.site_id, s.cidr);
+    v.stored_id = s.id; v.manual = s.manual; v.hidden = s.hidden; v.notes = s.notes;
+    if (s.manual && !v.sources.some((x) => x.source === 'manual')) v.sources.push({ source: 'manual', via: null, iface: null });
+    v.name = s.name ?? v.name; v.vlan_id = s.vlan_id ?? v.vlan_id; v.gateway = s.gateway ?? v.gateway;
+    map.set(v.key, v);
+  }
+  const list = [...map.values()];
+  for (const v of list) {
+    const used = new Set<string>();
+    const same = (siteId: number | null) => siteId === v.site_id;
+    if (v.gateway) used.add(v.gateway);
+    const macs = new Set<string>();
+    for (const n of d.neighbors6) if (same(n.site_id) && inSubnet6(n.ip, v.cidr)) { macs.add(n.mac); used.add(n.ip); }
+    v.counts.clients = macs.size;
+    for (const x of d.devices6) if (same(x.site_id) && x.ip && inSubnet6(x.ip, v.cidr)) { v.counts.devices++; used.add(x.ip); }
+    for (const r of d.reservations) if (same(r.site_id) && isV6(r.address) && inSubnet6(r.address, v.cidr)) { v.counts.reservations++; used.add(r.address); }
+    v.counts.used = used.size;
+  }
+  // Two IPv6 prefixes only overlap by one holding the other, a /64 in its
+  // site's /56 or /48, which is the usual plan, not a mistake: not flagged.
+  return list.sort((a, b) => (a.site_name ?? '').localeCompare(b.site_name ?? '') || compare6(a.cidr, b.cidr));
+}
+
 /** RFC 1918 and CGNAT space; anything else is someone's public range. */
 function isPrivate(cidr: string): boolean {
   const n = ipToInt(cidr.split('/')[0]);
@@ -143,6 +212,13 @@ function conflictRows(clients: ClientRow[]): { ip: string; mac: string }[] {
     .map((c) => ({ ip: `${c.site_id ?? 0}|${c.ip}`, mac: c.mac.split(':').slice(0, 5).join(':') }));
 }
 
+/** The same for IPv6 neighbours seen in the last half hour. */
+function conflictRows6(rows: Neighbor6[]): { ip: string; mac: string }[] {
+  const cutoff = Date.now() - 30 * 60_000;
+  return rows.filter((n) => new Date(n.seen_at).getTime() >= cutoff)
+    .map((n) => ({ ip: `${n.site_id ?? 0}|${n.ip}`, mac: n.mac.split(':').slice(0, 5).join(':') }));
+}
+
 function ipToIp(n: number): string {
   return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
 }
@@ -150,14 +226,18 @@ function ipToIp(n: number): string {
 /** GET /api/ipam/subnets — every subnet in view, addresses no subnet covers, and problems. */
 router.get('/subnets', async (req, res) => {
   const d = await load(req);
-  const subnets = buildSubnets(d);
-  const unassigned = unassignedGroups(d.clients.map((c) => ({ siteId: c.site_id, ip: c.ip })), subnets.map((s) => ({ siteId: s.site_id, cidr: s.cidr })))
-    .map((g) => ({ ...g, site_name: g.siteId != null ? d.siteNames.get(g.siteId) ?? null : null }));
-  const dups = duplicateAddresses(conflictRows(d.clients));
+  const subnets4 = buildSubnets(d);
+  const subnets6 = buildSubnets6(d);
+  const subnets = [...subnets4, ...subnets6];
+  const unassigned = [
+    ...unassignedGroups(d.clients.map((c) => ({ siteId: c.site_id, ip: c.ip })), subnets4.map((s) => ({ siteId: s.site_id, cidr: s.cidr }))),
+    ...unassignedGroups6(d.neighbors6.map((n) => ({ siteId: n.site_id, ip: n.ip })), subnets6.map((s) => ({ siteId: s.site_id, cidr: s.cidr }))),
+  ].map((g) => ({ ...g, site_name: g.siteId != null ? d.siteNames.get(g.siteId) ?? null : null }));
+  const dups = duplicateAddresses([...conflictRows(d.clients), ...conflictRows6(d.neighbors6)]);
   const problems: { kind: string; text: string; cidr?: string; site_id?: number | null }[] = [];
   for (const [k, macs] of dups) {
     const [site, ip] = k.split('|');
-    const s = subnets.find((x) => String(x.site_id ?? 0) === site && inSubnet(ip, x.cidr));
+    const s = subnets.find((x) => String(x.site_id ?? 0) === site && (isV6(ip) ? x.family === 6 && inSubnet6(ip, x.cidr) : x.family === 4 && inSubnet(ip, x.cidr)));
     problems.push({ kind: 'duplicate', text: `${ip} is in use by ${macs.length} devices right now`, cidr: s?.cidr, site_id: s?.site_id ?? (site === '0' ? null : Number(site)) });
   }
   for (const s of subnets) {
@@ -173,6 +253,7 @@ router.get('/subnets', async (req, res) => {
 
 /** GET /api/ipam/subnet?site=&cidr= — one subnet's addresses. */
 router.get('/subnet', async (req, res) => {
+  if (isV6(String(req.query.cidr ?? ''))) return subnet6(req, res);
   const net = parseCidr(String(req.query.cidr ?? ''));
   if (!net) return res.status(400).json({ error: 'cidr must be a subnet such as 192.168.1.0/24' });
   const cidr = cidrText(net);
@@ -212,6 +293,50 @@ router.get('/subnet', async (req, res) => {
   res.json({ subnet, addresses: list, free, problems, first: ipToIp(lo), last: ipToIp(hi) });
 });
 
+/** One IPv6 subnet's addresses: gateway, devices, neighbours and reservations; no free ranges, but the next free from ::1. */
+async function subnet6(req: Request, res: import('express').Response) {
+  const net = parseCidr6(String(req.query.cidr ?? ''));
+  if (!net) return res.status(400).json({ error: 'cidr must be a subnet such as 2001:db8:1::/64' });
+  const cidr = cidrText6(net);
+  const siteId = req.query.site ? Number(req.query.site) : null;
+  const d = await load(req);
+  if (siteId != null && d.sites && !d.sites.includes(siteId)) return res.status(404).json({ error: 'Subnet not found' });
+  const subnet = buildSubnets6(d).find((s) => s.site_id === siteId && s.cidr === cidr);
+  if (!subnet) return res.status(404).json({ error: 'Subnet not found' });
+  const same = (s: number | null) => s === siteId;
+  type Row = { ip: string; kind: string[]; name: string | null; macs: string[]; last_seen: string | null; device_name: string | null; reservation: Reservation | null; in_pool: boolean };
+  const rows = new Map<string, Row>();
+  const row = (ip: string): Row => {
+    const t = text6(parse6(ip)!);
+    let r = rows.get(t);
+    if (!r) { r = { ip: t, kind: [], name: null, macs: [], last_seen: null, device_name: null, reservation: null, in_pool: false }; rows.set(t, r); }
+    return r;
+  };
+  if (subnet.gateway) { const g = row(subnet.gateway); g.kind.push('gateway'); g.name = subnet.sources.find((x) => x.source === 'snmp')?.via ?? null; }
+  for (const x of d.devices6) if (same(x.site_id) && x.ip && inSubnet6(x.ip, cidr)) { const r = row(x.ip); if (!r.kind.includes('device')) r.kind.push('device'); r.name ??= x.name; }
+  for (const n of d.neighbors6) if (same(n.site_id) && inSubnet6(n.ip, cidr)) {
+    const r = row(n.ip); if (!r.kind.includes('client')) r.kind.push('client');
+    r.name ??= n.hostname; if (!r.macs.includes(n.mac)) r.macs.push(n.mac);
+    if (!r.last_seen || n.seen_at > r.last_seen) r.last_seen = n.seen_at;
+    r.device_name ??= n.via;
+  }
+  for (const rv of d.reservations) if (same(rv.site_id) && isV6(rv.address) && inSubnet6(rv.address, cidr)) { const r = row(rv.address); r.kind.push('reserved'); r.reservation = rv; r.name ??= rv.name; }
+  const list = [...rows.values()].sort((a, b) => compare6(a.ip, b.ip));
+  const problems: string[] = [];
+  const recent = conflictRows6(d.neighbors6.filter((n) => same(n.site_id)));
+  for (const r of list) {
+    const macs = new Set(recent.filter((x) => x.ip.endsWith(`|${r.ip}`)).map((x) => x.mac));
+    if (macs.size > 1) problems.push(`${r.ip} is in use by more than one device right now (${r.macs.join(', ')})`);
+  }
+  const nextFree = nextFree6(cidr, new Set(list.map((r) => r.ip)));
+  const size = 128 - net.prefix;
+  res.json({
+    subnet, addresses: list, problems,
+    free: { usable: 0, used: list.length, free: 0, freeRanges: [], nextFree },
+    first: text6(net.base), last: size >= 128 ? text6((1n << 128n) - 1n) : text6(net.base + (1n << BigInt(size)) - 1n),
+  });
+}
+
 function checkSite(req: Request, siteId: number | null): string | null {
   const allowed = siteList(writableScope(req));
   if (allowed && (siteId == null || !allowed.includes(siteId))) return 'You can’t change that site';
@@ -221,22 +346,31 @@ function checkSite(req: Request, siteId: number | null): string | null {
 /** POST /api/ipam/subnets { site_id, cidr, name?, vlan_id?, gateway?, notes?, hidden? } — add one, or name a discovered one. */
 router.post('/subnets', requireWrite, async (req, res) => {
   const b = req.body ?? {};
-  const net = parseCidr(String(b.cidr ?? ''));
-  if (!net || net.prefix < 8 || net.prefix > 30) return res.status(400).json({ error: 'A subnet is an IPv4 network from /8 to /30, such as 192.168.1.0/24.' });
+  const given = String(b.cidr ?? '').trim();
+  let cidr: string;
+  if (isV6(given)) {
+    const n6 = parseCidr6(given);
+    if (!n6 || n6.prefix < 16 || n6.prefix > 126) return res.status(400).json({ error: 'An IPv6 subnet is a prefix from /16 to /126, such as 2001:db8:1::/64.' });
+    cidr = cidrText6(n6);
+  } else {
+    const net = parseCidr(given);
+    if (!net || net.prefix < 8 || net.prefix > 30) return res.status(400).json({ error: 'A subnet is an IPv4 network from /8 to /30, such as 192.168.1.0/24, or an IPv6 prefix such as 2001:db8:1::/64.' });
+    cidr = cidrText(net);
+  }
   const siteId = b.site_id == null || b.site_id === '' ? null : Number(b.site_id);
   const denied = checkSite(req, siteId); if (denied) return res.status(403).json({ error: denied });
   const vlan = b.vlan_id == null || b.vlan_id === '' ? null : Number(b.vlan_id);
   if (vlan != null && !(Number.isInteger(vlan) && vlan >= 1 && vlan <= 4094)) return res.status(400).json({ error: 'A VLAN is 1 to 4094.' });
   const gateway = b.gateway ? String(b.gateway).trim() : null;
-  if (gateway && !inSubnet(gateway, cidrText(net))) return res.status(400).json({ error: 'The gateway must be an address in the subnet.' });
+  if (gateway && !(isV6(cidr) ? inSubnet6(gateway, cidr) : inSubnet(gateway, cidr))) return res.status(400).json({ error: 'The gateway must be an address in the subnet.' });
   const d = await load(req);
-  const discovered = [...d.routerNets, ...d.snmpNets].some((x) => x.siteId === siteId && x.cidr === cidrText(net));
+  const discovered = [...d.routerNets, ...d.snmpNets, ...d.routerNets6, ...d.snmpNets6].some((x) => x.siteId === siteId && x.cidr === cidr);
   const row = await queryOne(
     `INSERT INTO ipam_subnets (site_id, cidr, name, vlan_id, gateway, notes, manual, hidden) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (COALESCE(site_id, 0), cidr) DO UPDATE SET name = EXCLUDED.name, vlan_id = EXCLUDED.vlan_id, gateway = EXCLUDED.gateway,
        notes = EXCLUDED.notes, hidden = EXCLUDED.hidden, updated_at = NOW()
      RETURNING id`,
-    [siteId, cidrText(net), text(b.name, 80), vlan, gateway, text(b.notes, 1000), !discovered, b.hidden === true]);
+    [siteId, cidr, text(b.name, 80), vlan, gateway, text(b.notes, 1000), !discovered, b.hidden === true]);
   return res.status(201).json(row);
 });
 
@@ -249,7 +383,7 @@ router.put('/subnets/:id', requireWrite, async (req, res) => {
   const vlan = b.vlan_id == null || b.vlan_id === '' ? null : Number(b.vlan_id);
   if (vlan != null && !(Number.isInteger(vlan) && vlan >= 1 && vlan <= 4094)) return res.status(400).json({ error: 'A VLAN is 1 to 4094.' });
   const gateway = b.gateway ? String(b.gateway).trim() : null;
-  if (gateway && !inSubnet(gateway, cur.cidr)) return res.status(400).json({ error: 'The gateway must be an address in the subnet.' });
+  if (gateway && !(isV6(cur.cidr) ? inSubnet6(gateway, cur.cidr) : inSubnet(gateway, cur.cidr))) return res.status(400).json({ error: 'The gateway must be an address in the subnet.' });
   await query(`UPDATE ipam_subnets SET name = $2, vlan_id = $3, gateway = $4, notes = $5, hidden = $6, updated_at = NOW() WHERE id = $1`,
     [cur.id, text(b.name, 80), vlan, gateway, text(b.notes, 1000), b.hidden === true]);
   return res.json({ id: cur.id });
@@ -267,8 +401,10 @@ router.delete('/subnets/:id', requireWrite, async (req, res) => {
 /** POST /api/ipam/reservations { site_id, address, mac?, name?, note? } — a reservation kept in MTM. */
 router.post('/reservations', requireWrite, async (req, res) => {
   const b = req.body ?? {};
-  const address = String(b.address ?? '').trim();
-  if (ipToInt(address) === null) return res.status(400).json({ error: 'The address must be an IPv4 address.' });
+  const raw = String(b.address ?? '').trim();
+  const v6 = parse6(raw);
+  if (ipToInt(raw) === null && v6 === null) return res.status(400).json({ error: 'The address must be an IPv4 or IPv6 address.' });
+  const address = v6 !== null ? text6(v6) : raw;
   const siteId = b.site_id == null || b.site_id === '' ? null : Number(b.site_id);
   const denied = checkSite(req, siteId); if (denied) return res.status(403).json({ error: denied });
   const mac = b.mac ? String(b.mac).trim().toLowerCase().replace(/-/g, ':') : null;

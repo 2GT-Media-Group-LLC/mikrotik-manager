@@ -6,6 +6,7 @@
 import { query } from '../config/database';
 import { networkOf, vlanFromInterface, type DiscoveredNet } from '../utils/ipam';
 import { ipToInt } from '../utils/ipv4Renumber';
+import { network6 } from '../utils/ipam6';
 
 const isStatic = (l: Record<string, string>) => l['dynamic'] === 'false' || l['dynamic'] === 'no';
 
@@ -66,4 +67,39 @@ export async function snmpNetworks(siteIds: number[] | null): Promise<Discovered
     siteId: r.site_id, cidr: r.cidr, gateway: r.gateway, vlanId: r.vlan_id, source: 'snmp' as const,
     via: r.name || r.address, iface: r.iface,
   }));
+}
+
+/**
+ * Keep the IPv6 neighbours one router or SNMP gateway sees now (address and
+ * MAC, link-local left out by the caller). Rows it no longer reports age out
+ * after a day, so a client that went quiet a minute ago still shows.
+ */
+export async function storeNeighbors6(
+  from: { deviceId: number } | { sourceId: number }, siteId: number | null,
+  rows: { ip: string; mac: string; iface?: string | null }[],
+): Promise<void> {
+  const deviceId = 'deviceId' in from ? from.deviceId : null;
+  const sourceId = 'sourceId' in from ? from.sourceId : null;
+  for (const r of rows.slice(0, 5000)) {
+    await query(
+      `INSERT INTO ipv6_neighbors (site_id, address, mac, device_id, source_id, iface, seen_at) VALUES ($1, $2, $3, $4, $5, $6, NOW())
+       ON CONFLICT (COALESCE(device_id, 0), COALESCE(source_id, 0), address, mac) DO UPDATE SET seen_at = NOW(), site_id = EXCLUDED.site_id, iface = EXCLUDED.iface`,
+      [siteId, r.ip, r.mac.toLowerCase(), deviceId, sourceId, r.iface ? r.iface.slice(0, 64) : null]);
+  }
+  await query(`DELETE FROM ipv6_neighbors WHERE seen_at < NOW() - INTERVAL '1 day'`);
+}
+
+/** IPv6 subnets from managed routers' own IPv6 addresses. */
+export async function routerNetworks6(siteFilter: string | null): Promise<DiscoveredNet[]> {
+  const rows = await query<{ site_id: number | null; name: string; ips: { address: string; interface?: string }[] | null }>(
+    `SELECT d.site_id, d.name, d.ipv6_addresses_jsonb AS ips FROM devices d WHERE d.ipv6_addresses_jsonb IS NOT NULL ${siteFilter ? `AND ${siteFilter}` : ''}`);
+  const out: DiscoveredNet[] = [];
+  for (const r of rows) {
+    for (const a of r.ips ?? []) {
+      const net = network6(a.address ?? '');
+      if (!net) continue;
+      out.push({ siteId: r.site_id, cidr: net.cidr, gateway: net.gateway, vlanId: vlanFromInterface(a.interface), source: 'router', via: r.name, iface: a.interface ?? null });
+    }
+  }
+  return out;
 }
