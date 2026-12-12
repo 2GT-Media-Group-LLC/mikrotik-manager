@@ -1,0 +1,10 @@
+{{- include "bjw-s.common.loader.init" . -}}
+{{- if .Values.route.main.enabled -}}
+  {{- if not .Values.route.main.parentRefs -}}
+    {{- fail "Set route.main.parentRefs to attach the HTTPRoute to a Gateway." -}}
+  {{- end -}}
+  {{- if not .Values.route.main.hostnames -}}
+    {{- fail "Set route.main.hostnames for the HTTPRoute." -}}
+  {{- end -}}
+{{- end -}}
+{{ include "bjw-s.common.loader.generate" . }}

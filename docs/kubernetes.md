@@ -1,8 +1,9 @@
 # Kubernetes
 
-The manifests in [`k8s/`](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/tree/dev/k8s)
-run the frontend and backend Deployments and the Gateway route. PostgreSQL,
-Redis and InfluxDB are yours, along with the backend credentials Secret.
+Install with Helm or use the manifests in
+[`k8s/`](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/tree/dev/k8s).
+Both use your PostgreSQL, Redis and InfluxDB instances and an existing backend
+credentials Secret.
 
 The Gateway handles TLS and routing. The frontend is just static files; there is
 no nginx edge container as in Compose.
@@ -20,7 +21,7 @@ no nginx edge container as in Compose.
   external-TLS mode lands, leave that card alone. Device certificates are
   unaffected.
 
-## Configure
+## Backend credentials
 
 Create the namespace and the backend credentials Secret:
 
@@ -35,6 +36,80 @@ kubectl -n mikrotik-manager create secret generic mikrotik-manager-backend \
 Add `REDIS_PASSWORD`, `JWT_SECRET` or `ENCRYPTION_KEY` to the same Secret if you
 want to pin them. Otherwise the JWT and encryption keys are generated into
 `/app/data` on first start.
+
+## Install with Helm
+
+The chart in `charts/mikrotik-manager` uses the
+[bjw-s common library](https://bjw-s-labs.github.io/helm-charts/docs/app-template/)
+and requires Kubernetes 1.31 or later. Create a `values.local.yaml` with your
+store endpoints, public origin and Gateway settings:
+
+```yaml
+backendSecretName: mikrotik-manager-backend
+
+configMaps:
+  backend:
+    data:
+      CORS_ORIGIN: https://mtm.example.com
+      DATABASE_URL: postgresql://mikrotik@postgres:5432/mikrotik_manager
+      REDIS_URL: redis://redis:6379
+      INFLUXDB_URL: http://influxdb:8086
+
+route:
+  main:
+    enabled: true
+    parentRefs:
+      - name: eg
+        namespace: default
+        sectionName: https
+    hostnames:
+      - mtm.example.com
+```
+
+Without `route.main.enabled`, the release exposes only internal Services.
+Each published chart version defaults to the frontend and backend images
+with the same application version. Set `VERSION` to a published version
+without the leading `v`:
+
+```sh
+helm upgrade --install mtm oci://ghcr.io/2gt-media-group-llc/charts/mikrotik-manager \
+  --version "$VERSION" --namespace mikrotik-manager -f values.local.yaml
+```
+
+To install from a source checkout, fetch the pinned OCI dependency and use
+the local chart directory:
+
+```sh
+helm dependency build charts/mikrotik-manager --skip-refresh --repository-config /dev/null
+helm upgrade --install mtm charts/mikrotik-manager \
+  --namespace mikrotik-manager -f values.local.yaml
+```
+
+The source checkout defaults both images to `latest`. Set
+`controllers.backend.containers.backend.image.tag` and
+`controllers.frontend.containers.frontend.image.tag` to pin image versions
+when installing from source.
+
+Settings such as `BACKEND_TRUSTED_PROXIES` go under
+`configMaps.backend.data`. Quote numeric and Boolean strings in that map.
+The backend rolls out when the ConfigMap changes. Restart the backend
+Deployment after changing the external Secret.
+
+Set `persistence.data.storageClass` and `persistence.backups.storageClass` to
+select storage classes, or set `existingClaim` under each to mount existing
+claims. Helm retains chart-created PVCs on uninstall. Set
+`service.netflow.enabled: true` for an internal UDP Service. For collectors
+outside the cluster, choose a Service type that exposes UDP on your cluster.
+
+To move an existing Kustomize installation to Helm, use a distinct release name
+such as `mtm` in the same namespace. Set `persistence.data.existingClaim` to
+`mikrotik-manager-data` and `persistence.backups.existingClaim` to
+`mikrotik-manager-backups`. Reuse the credentials Secret and carry over your
+ConfigMap settings. During the cutover, stop the old backend and wait for its
+pod to exit before the Helm release mounts the claims. Remove the old HTTPRoute
+before enabling the Helm route for the same hostname.
+
+## Install with Kustomize
 
 Edit `k8s/backend-configmap.yaml` for your database, Redis and InfluxDB
 addresses and `CORS_ORIGIN`. Then set the image tags in
@@ -126,7 +201,10 @@ instead.
 
 ## Upgrading
 
-Update the two image tags in `k8s/kustomization.yaml`, then run
-`kubectl apply -k k8s`. Migrations run on backend start. The backend uses
+For a published Helm chart, set `VERSION` to the new version and rerun
+the install command. If you set explicit image tags in your values file,
+update those too. For Kustomize, update both tags in
+`k8s/kustomization.yaml` and rerun `kubectl apply -k k8s`.
+Migrations run on backend start. The backend uses
 `Recreate`, so expect a short API outage during the rollout; the frontend keeps
 serving its static files.
