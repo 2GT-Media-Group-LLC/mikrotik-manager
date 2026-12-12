@@ -313,8 +313,13 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
     // A failed read keeps what was stored: replacing it with nothing would empty IPAM.
     if (v4 !== null) await storeGatewayNetworks(r.id, [...v4, ...(v6?.nets ?? [])]).catch(() => undefined);
     if (v6) await storeNeighbors6({ sourceId: r.id }, r.site_id, v6.neighbors).catch(() => undefined);
-    // Its own status for the Gateways page.
-    await readGatewayStatus(configOf(r), r.id).catch(() => undefined);
+    // Its own status for the Gateways page, read once per gateway: one
+    // firewall serving several sites is a source on each, and the one with
+    // the lowest id reads it for all.
+    const first = await queryOne<{ id: number }>(
+      `SELECT MIN(id) AS id FROM client_ip_sources WHERE enabled AND lower(address) = lower($1)`, [r.address]);
+    if (!first?.id || first.id === r.id) await readGatewayStatus(configOf(r), r.id).catch(() => undefined);
+    else await query(`DELETE FROM gateway_status WHERE source_id = $1`, [r.id]).catch(() => undefined);
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
     if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);

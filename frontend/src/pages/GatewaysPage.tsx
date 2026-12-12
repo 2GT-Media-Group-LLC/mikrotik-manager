@@ -58,7 +58,7 @@ function Gateway({ g }: { g: GatewayView }) {
           <p className="text-sm text-ink-3">{s?.system.description ?? 'No status read yet.'}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3 mt-1">
             <span className="font-mono">{g.address}</span>
-            {g.site_name && <span>Site {g.site_name}</span>}
+            {g.sites.length > 0 && <span>{g.sites.length === 1 ? 'Site' : 'Sites'} {g.sites.map((x) => x.name ?? `#${x.id}`).join(', ')}</span>}
             {s?.system.location && <span>{s.system.location}</span>}
             {s?.system.contact && <span>{s.system.contact}</span>}
             <span>Up {uptime(s?.system.uptimeSec ?? null)}</span>
@@ -97,7 +97,7 @@ function Gateway({ g }: { g: GatewayView }) {
                     <LineChart data={history.data.traffic}>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
                       <XAxis dataKey="time" tickFormatter={tick} tick={{ fontSize: 11 }} minTickGap={40} />
-                      <YAxis tickFormatter={(v: number) => formatBitRate(v)} tick={{ fontSize: 11 }} width={70} />
+                      <YAxis tickFormatter={(v: number) => formatBitRate(v)} tick={{ fontSize: 11 }} width={84} />
                       <Tooltip labelFormatter={(t) => formatDateTime(String(t))} formatter={(v) => formatBitRate(Number(v))} />
                       <Legend />
                       <Line dataKey="rx" name="In" stroke="var(--info)" dot={false} isAnimationActive={false} />

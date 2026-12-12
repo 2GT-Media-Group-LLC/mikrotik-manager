@@ -9,7 +9,7 @@ at the bottom.
 | Section | Pages |
 | --- | --- |
 | **Monitor** | **Dashboard**, [Topology](topology.md), [Traffic](traffic.md), **Events** |
-| **Inventory** | [Devices](devices.md), [Clients](clients.md), [IPAM](ipam.md), [Gateways](gateways.md), [Sites](sites.md) |
+| **Inventory** | [Devices](devices.md), [Clients](clients.md), [IPAM](ipam.md), [Sites](sites.md) |
 | **Connectivity** | [Wireless](wireless.md), [Network Services](network-services.md) |
 | **Security & Access** | [Security](security.md), [Credentials](devices.md#device-credentials), [User Manager](user-manager.md), [Certificates](certificates.md) |
 | **Operations** | [Firmware](firmware.md), [Bulk Commands](commands.md), [Timed Changes](devices.md#timed-changes), [Templates](commands.md#templates), [Backups](backups.md), [Support Files](support-files.md) |
@@ -24,8 +24,9 @@ MikroTik Manager has found a device running it in the current scope.
 ## Device shortcuts
 
 Open **Inventory → Devices**. If multiple device type shortcuts are available,
-expand **Devices** and choose **All Devices**, **Routers**, **Switches**, or
-**Wireless APs**. The shortcuts depend on the devices in your current scope.
+expand **Devices** and choose **All Devices**, **Routers**, **Switches** or
+**Wireless APs**. The shortcuts depend on the devices in your current scope. **Gateways** is there
+too once a third-party router or firewall is read over SNMP ([Gateways](gateways.md)).
 For **Wireless Systems**, use the type filter on the Devices page.
 
 ## Wireless and network services

@@ -582,7 +582,9 @@ export interface GatewayInterfaceView {
   inErrors: number | null; outErrors: number | null; rxBps: number | null; txBps: number | null;
 }
 export interface GatewayView {
-  id: number; name: string | null; address: string; site_id: number; site_name: string | null; enabled: boolean;
+  id: number; name: string | null; address: string; enabled: boolean;
+  /** Every site it's a client IP source on: one gateway can serve several. */
+  sites: { id: number; name: string | null }[];
   last_run_at: string | null; last_error: string | null; read_at: string | null;
   status: {
     system: { name: string | null; description: string | null; uptimeSec: number | null; location: string | null; contact: string | null };

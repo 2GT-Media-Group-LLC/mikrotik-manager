@@ -268,7 +268,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   // Collapsible groups: until the user touches the chevron (pref === null) a
   // group is open exactly when its section is active; after that the manual
   // choice wins, so collapse always works — even inside the active section.
-  const devicesActive = location.pathname.startsWith('/devices');
+  const devicesActive = location.pathname.startsWith('/devices') || location.pathname === '/gateways';
   const currentDeviceType = new URLSearchParams(location.search).get('type');
   const [devicesOpenPref, setDevicesOpenPref] = useState<boolean | null>(null);
   const devicesOpen = devicesOpenPref ?? devicesActive;
@@ -298,14 +298,21 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   };
 
   // Devices sub-links deep-link into the type-filtered device list.
+  const typeLink = (type: string | null, icon: LucideIcon, label: string) => ({
+    to: type ? `/devices?type=${type}` : '/devices', icon, label,
+    active: location.pathname === '/devices' && currentDeviceType === type,
+  });
   const deviceTypeLinks = [
-    { type: null, icon: LayoutGrid, label: 'All Devices' },
-    ...(hasRouters ? [{ type: 'RTR', icon: Router, label: 'Routers' }] : []),
-    ...(hasSwitches ? [{ type: 'SW', icon: Layers, label: 'Switches' }] : []),
-    ...(hasWireless ? [{ type: 'AP', icon: Wifi, label: 'Wireless APs' }] : []),
+    typeLink(null, LayoutGrid, 'All Devices'),
+    ...(hasRouters ? [typeLink('RTR', Router, 'Routers')] : []),
+    ...(hasSwitches ? [typeLink('SW', Layers, 'Switches')] : []),
+    ...(hasWireless ? [typeLink('AP', Wifi, 'Wireless APs')] : []),
+    // Third-party routers and firewalls read over SNMP, where any are set up.
+    ...(gatewayCount > 0 || location.pathname === '/gateways'
+      ? [{ to: '/gateways', icon: Server, label: 'Gateways', active: location.pathname === '/gateways' }] : []),
   ];
-  // With a single device type the sub-links add nothing over the plain entry.
-  const showDevicesGroup = deviceTypeLinks.length > 2;
+  // With a single device type and no gateways the sub-links add nothing over the plain entry.
+  const showDevicesGroup = deviceTypeLinks.length > 2 || deviceTypeLinks.some((l) => l.to === '/gateways');
   const onlineLabel = `${onlineCount} of ${devices.length} ${devices.length === 1 ? 'device' : 'devices'} online`;
 
   return (
@@ -377,12 +384,11 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
               onToggle={() => setDevicesOpenPref(!devicesOpen)}
               onNavigate={handleNavClick}
             >
-              {deviceTypeLinks.map(({ type, icon: Icon, label }) => {
-                const isActive = location.pathname === '/devices' && currentDeviceType === type;
+              {deviceTypeLinks.map(({ to, icon: Icon, label, active: isActive }) => {
                 return (
                   <Link
                     key={label}
-                    to={type ? `/devices?type=${type}` : '/devices'}
+                    to={to}
                     onClick={handleNavClick}
                     aria-current={isActive ? 'page' : undefined}
                     className={clsx(navRowClass, 'text-xs', isActive ? activeNavClass : inactiveNavClass)}
@@ -398,9 +404,6 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
           )}
           <NavItem to="/clients" icon={Users} label="Clients" isCollapsed={isCollapsed} onClick={handleNavClick} />
           <NavItem to="/ipam" icon={Network} label="IPAM" isCollapsed={isCollapsed} onClick={handleNavClick} />
-          {(gatewayCount > 0 || location.pathname === '/gateways') && (
-            <NavItem to="/gateways" icon={Server} label="Gateways" isCollapsed={isCollapsed} onClick={handleNavClick} />
-          )}
           {siteItems.map(item => (
             <NavItem key={item.to} {...item} isCollapsed={isCollapsed} onClick={handleNavClick} />
           ))}
