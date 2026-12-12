@@ -10,6 +10,8 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Configuration](configuration.md) | Environment variables, secret management and key rotation |
 | [Devices](devices.md) | The device list, the tabs on a device, ports and VLANs, and the per-device tools |
 | [Clients](clients.md) | Where client data comes from, identification, history, and per-port clients |
+| [IPAM](ipam.md) | Subnets, the addresses in use and free in each, and reservations, IPv4 and IPv6 |
+| [Gateways](gateways.md) | Third-party routers and firewalls over SNMP: interfaces, traffic, CPU and memory |
 | [Topology](topology.md) | How links are discovered, spanning-tree resolution, client devices, your own nodes and hand-drawn links |
 | [Traffic analytics](traffic.md) | The NetFlow collector, top talkers, protocol breakdown, retention |
 | [Firewall logs](firewall-events.md) | Structured RouterOS firewall events and per-rule monitoring |

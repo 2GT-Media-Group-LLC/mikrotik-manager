@@ -2465,6 +2465,15 @@ CREATE TABLE IF NOT EXISTS ipv6_neighbors (
 CREATE UNIQUE INDEX IF NOT EXISTS ipv6_neighbors_key ON ipv6_neighbors (COALESCE(device_id, 0), COALESCE(source_id, 0), address, mac);
 CREATE INDEX IF NOT EXISTS ipv6_neighbors_site ON ipv6_neighbors (site_id, seen_at);
 
+-- An SNMP gateway's own status (any brand): system information, interfaces
+-- with their counters and rates, CPU and memory, as last read. Graphs go to
+-- InfluxDB (gateway_iface, gateway_health).
+CREATE TABLE IF NOT EXISTS gateway_status (
+  source_id   INTEGER PRIMARY KEY REFERENCES client_ip_sources(id) ON DELETE CASCADE,
+  status      JSONB NOT NULL,
+  read_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Country and AS address lists (#594): a RouterOS address-list MikroTik
 -- Manager fills from its IP-to-ASN database on the chosen routers. Entries it
 -- adds carry the comment mtm-geo; others in the same list are left alone.

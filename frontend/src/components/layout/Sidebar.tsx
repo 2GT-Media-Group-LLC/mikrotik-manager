@@ -14,7 +14,7 @@ import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
 import './Sidebar.css';
 import { APP_VERSION } from '../../version';
-import { devicesApi, mlagApi } from '../../services/api';
+import { devicesApi, mlagApi, gatewaysApi } from '../../services/api';
 
 const monitorItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -256,6 +256,13 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
     staleTime: 300_000,
   });
 
+  // Gateways only where an SNMP gateway is set up.
+  const { data: gatewayCount = 0 } = useQuery({
+    queryKey: ['gateways', 'count'],
+    queryFn: () => gatewaysApi.list().then((r) => r.data.length),
+    staleTime: 300_000,
+  });
+
   const onlineCount = devices.filter(d => d.status === 'online').length;
 
   // Collapsible groups: until the user touches the chevron (pref === null) a
@@ -391,6 +398,9 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
           )}
           <NavItem to="/clients" icon={Users} label="Clients" isCollapsed={isCollapsed} onClick={handleNavClick} />
           <NavItem to="/ipam" icon={Network} label="IPAM" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          {(gatewayCount > 0 || location.pathname === '/gateways') && (
+            <NavItem to="/gateways" icon={Server} label="Gateways" isCollapsed={isCollapsed} onClick={handleNavClick} />
+          )}
           {siteItems.map(item => (
             <NavItem key={item.to} {...item} isCollapsed={isCollapsed} onClick={handleNavClick} />
           ))}

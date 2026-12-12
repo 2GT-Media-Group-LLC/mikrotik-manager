@@ -16,6 +16,9 @@ import { arpMap, IP_NET_TO_MEDIA_PHYS, IP_NET_TO_PHYSICAL_PHYS } from '../utils/
 import { gatewayNetworks, IP_AD_ENT_IFINDEX, IP_AD_ENT_NETMASK, IF_NAME, IF_DESCR } from '../utils/ipam';
 import { gatewayNetworks6, neighbors6, IP_ADDRESS_IFINDEX, IP_ADDRESS_PREFIX } from '../utils/ipam6';
 import { storeNeighbors6 } from './ipam';
+import { Point } from '@influxdata/influxdb-client';
+import { getWriteApi } from '../config/influxdb';
+import { gatewayStatus, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD, type GatewayStatus } from '../utils/snmpGateway';
 import { INFRA_MAC } from '../utils/clientPorts';
 
 export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
@@ -208,6 +211,59 @@ export async function readGateway6(c: SourceConfig): Promise<{ nets: ReturnType<
   return { nets: gatewayNetworks6(idx, prefixes, names), neighbors: neighbors6(neigh) };
 }
 
+/**
+ * The gateway's own status (system, interfaces, CPU and memory), stored with
+ * rates from the last read, and graph points written to InfluxDB. Any brand:
+ * a table the agent doesn't publish is just missing from the result.
+ */
+export async function readGatewayStatus(c: SourceConfig, sourceId: number): Promise<GatewayStatus> {
+  const session = openSession(c);
+  const deadline = Date.now() + READ_BUDGET_MS;
+  const rows: { oid: string; value: Buffer }[] = [];
+  try {
+    // The system values by GET: a bulk walk of the group also takes sysORTable,
+    // whose long strings overflow a response on some agents (the EFG's), and
+    // the walk then gives nothing at all.
+    const sysOids = [1, 3, 4, 5, 6].map((n) => `${SYSTEM}.${n}.0`);
+    await new Promise<void>((resolve) => {
+      session.get(sysOids, (err: Error | null, vbs?: snmp.Varbind[]) => {
+        if (!err) for (const vb of vbs ?? []) if (!snmp.isVarbindError(vb)) rows.push({ oid: vb.oid, value: vb.value as Buffer });
+        resolve();
+      });
+    });
+    for (const oid of [IF_TABLE, IF_X_TABLE, UCD_MEM, UCD_LOAD, '1.3.6.1.4.1.2021.11']) {
+      await walk(session, oid, rows, deadline).catch(() => undefined);
+    }
+    if (!rows.some((r) => r.oid === UCD_CPU_IDLE)) await walk(session, HR_PROCESSOR_LOAD, rows, deadline).catch(() => undefined);
+  } finally {
+    session.close();
+  }
+  if (!rows.length) throw new Error('no answer');
+  const prev = await queryOne<{ status: GatewayStatus; read_at: string }>(`SELECT status, read_at FROM gateway_status WHERE source_id = $1`, [sourceId]);
+  const now = Date.now();
+  const status = gatewayStatus(rows, prev ? { at: new Date(prev.read_at).getTime(), interfaces: prev.status.interfaces ?? [] } : null, now);
+  await query(
+    `INSERT INTO gateway_status (source_id, status, read_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))
+     ON CONFLICT (source_id) DO UPDATE SET status = EXCLUDED.status, read_at = EXCLUDED.read_at`,
+    [sourceId, JSON.stringify(status), now]);
+  try {
+    const w = getWriteApi();
+    const at = new Date(now);
+    for (const i of status.interfaces) {
+      if (i.rxBps === null && i.txBps === null) continue;
+      w.writePoint(new Point('gateway_iface').tag('source_id', String(sourceId)).tag('iface', i.name)
+        .floatField('rx_bps', i.rxBps ?? 0).floatField('tx_bps', i.txBps ?? 0).timestamp(at));
+    }
+    if (status.cpuPct !== null || status.memPct !== null) {
+      const p = new Point('gateway_health').tag('source_id', String(sourceId)).timestamp(at);
+      if (status.cpuPct !== null) p.floatField('cpu', status.cpuPct);
+      if (status.memPct !== null) p.floatField('mem', status.memPct);
+      w.writePoint(p);
+    }
+  } catch { /* InfluxDB down: the latest status is still stored */ }
+  return status;
+}
+
 /** Store a source's networks, replacing what it reported before. */
 export async function storeGatewayNetworks(sourceId: number, nets: ReturnType<typeof gatewayNetworks>): Promise<void> {
   await query(`DELETE FROM gateway_networks WHERE source_id = $1 AND NOT (cidr = ANY($2::cidr[]))`, [sourceId, nets.map((n) => n.cidr)]);
@@ -257,6 +313,8 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
     // A failed read keeps what was stored: replacing it with nothing would empty IPAM.
     if (v4 !== null) await storeGatewayNetworks(r.id, [...v4, ...(v6?.nets ?? [])]).catch(() => undefined);
     if (v6) await storeNeighbors6({ sourceId: r.id }, r.site_id, v6.neighbors).catch(() => undefined);
+    // Its own status for the Gateways page.
+    await readGatewayStatus(configOf(r), r.id).catch(() => undefined);
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
     if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);

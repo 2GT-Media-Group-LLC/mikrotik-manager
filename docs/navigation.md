@@ -9,7 +9,7 @@ at the bottom.
 | Section | Pages |
 | --- | --- |
 | **Monitor** | **Dashboard**, [Topology](topology.md), [Traffic](traffic.md), **Events** |
-| **Inventory** | [Devices](devices.md), [Clients](clients.md), [IPAM](ipam.md), [Sites](sites.md) |
+| **Inventory** | [Devices](devices.md), [Clients](clients.md), [IPAM](ipam.md), [Gateways](gateways.md), [Sites](sites.md) |
 | **Connectivity** | [Wireless](wireless.md), [Network Services](network-services.md) |
 | **Security & Access** | [Security](security.md), [Credentials](devices.md#device-credentials), [User Manager](user-manager.md), [Certificates](certificates.md) |
 | **Operations** | [Firmware](firmware.md), [Bulk Commands](commands.md), [Timed Changes](devices.md#timed-changes), [Templates](commands.md#templates), [Backups](backups.md), [Support Files](support-files.md) |

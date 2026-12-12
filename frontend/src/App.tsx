@@ -17,6 +17,7 @@ import FirewallEventsPage from './pages/FirewallEventsPage';
 import SessionsPage from './pages/SessionsPage';
 import ClientIsolationPage from './pages/ClientIsolationPage';
 import GeoListsPage from './pages/GeoListsPage';
+import GatewaysPage from './pages/GatewaysPage';
 import TopologyPage from './pages/TopologyPage';
 import BackupsPage from './pages/BackupsPage';
 import FirmwarePage from './pages/FirmwarePage';
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="sites" element={<SitesPage />} />
           <Route path="ipam" element={<IpamPage />} />
+          <Route path="gateways" element={<GatewaysPage />} />
           <Route path="ipam/subnet" element={<IpamSubnetPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy routes — consolidated in the v0.16.4 UI reorganization */}

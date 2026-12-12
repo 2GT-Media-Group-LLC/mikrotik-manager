@@ -576,6 +576,26 @@ export interface IsolationTag {
 }
 export interface IsolationPortView { name: string; bridge?: string | null; horizon?: string | null; hw?: boolean; wanted?: string | null; change?: boolean }
 export interface IsolationDeviceView { id: number; name: string; status: string; error?: string; ports: IsolationPortView[] }
+/** SNMP gateways (Inventory → Gateways): any brand's router or firewall set up as a client IP source. */
+export interface GatewayInterfaceView {
+  index: string; name: string; alias: string | null; up: boolean; disabled: boolean; speedMbps: number | null;
+  inErrors: number | null; outErrors: number | null; rxBps: number | null; txBps: number | null;
+}
+export interface GatewayView {
+  id: number; name: string | null; address: string; site_id: number; site_name: string | null; enabled: boolean;
+  last_run_at: string | null; last_error: string | null; read_at: string | null;
+  status: {
+    system: { name: string | null; description: string | null; uptimeSec: number | null; location: string | null; contact: string | null };
+    interfaces: GatewayInterfaceView[]; cpuPct: number | null; memPct: number | null; memTotalKb: number | null; load: [number, number, number] | null;
+  } | null;
+}
+export const gatewaysApi = {
+  list: () => api.get<GatewayView[]>('/gateways'),
+  history: (id: number, range: string, iface?: string) =>
+    api.get<{ traffic: { time: string; rx: number; tx: number }[]; health: { time: string; cpu: number | null; mem: number | null }[] }>(
+      `/gateways/${id}/history`, { params: { range, ...(iface ? { iface } : {}) } }),
+};
+
 /** Country and AS address lists (Security → Country & AS Lists, #594). */
 export interface GeoList { id: number; name: string; kind: 'country' | 'asn'; codes: string[]; family: 'ipv4' | 'ipv6' | 'both'; notes: string | null; deleting: boolean }
 export interface GeoListDevice {
