@@ -3253,8 +3253,18 @@ export interface MaintenanceWindow {
   recurring_cron: string | null;
   active: boolean;
   created_at: string;
+  /** Quick maintenance (D589): the site it covers, null for all sites. */
+  site_id?: number | null;
+  quick?: boolean;
+  created_by?: string | null;
+  site_name?: string | null;
 }
 export const maintenanceApi = {
+  /** The quick maintenance on now for the site in view (D589). */
+  quick: () => api.get<MaintenanceWindow[]>('/maintenance-windows/quick'),
+  /** Pause alerts for the site in view; minutes null = until turned off. */
+  startQuick: (minutes: 30 | 60 | 120 | null) => api.post<MaintenanceWindow>('/maintenance-windows/quick', { minutes }),
+  endQuick: (id: number) => api.delete(`/maintenance-windows/quick/${id}`),
   list: () => api.get<MaintenanceWindow[]>('/maintenance-windows'),
   create: (data: Omit<MaintenanceWindow, 'id' | 'created_at'>) =>
     api.post<MaintenanceWindow>('/maintenance-windows', data),

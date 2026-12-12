@@ -395,5 +395,20 @@ globally and forgotten. Managed under **Settings → Maintenance**.
 
 Through the API a window can repeat on any cron expression (`recurring_cron`, five fields).
 
+### Quick maintenance
+
+For work that starts now, the wrench in the top bar pauses alerts for the site in view without
+setting up a window: pick **30 minutes**, **1 hour**, **2 hours** or **Until I turn it off**
+(D589). While it's on, the button reads **Maintenance** and a banner under the top bar says which
+site, until when and who turned it on, with **Turn off**. Choosing a length again while it's on
+changes how long it lasts.
+
+- It covers every device in the site, also ones added while it's on. With **All sites** in view
+  it covers every device; that's for accounts not limited to particular sites.
+- It needs operator access to the site; everyone sees the banner.
+- It's a maintenance window underneath, listed under **Settings → Maintenance** marked
+  **Quick**, so it holds back everything a window does, offline alerts included. Turning it on
+  and off is in the audit log, and quick windows over for a week are cleared away.
+
 Before 0.24.37, windows made in the UI suppressed nothing: the form saved an empty device
 list, which matched no device, and repeating windows only ever worked once.

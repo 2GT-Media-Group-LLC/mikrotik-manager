@@ -37,4 +37,12 @@ describe('windowCovers', () => {
     expect(windowCovers(daily, 8, at('2026-09-20T06:30:00Z'), 'America/New_York')).toBe(true);
     expect(windowCovers(daily, 8, at('2026-09-20T02:30:00Z'), 'America/New_York')).toBe(false);
   });
+
+  it('covers every device of one site for a quick maintenance (D589)', () => {
+    const quick = w({ start_at: '2026-09-01T00:00:00Z', end_at: '2026-09-01T02:00:00Z', site_id: 3 });
+    expect(windowCovers(quick, 8, at('2026-09-01T01:00:00Z'), 'UTC', 3)).toBe(true);
+    expect(windowCovers(quick, 8, at('2026-09-01T01:00:00Z'), 'UTC', 4)).toBe(false);
+    expect(windowCovers(quick, 8, at('2026-09-01T01:00:00Z'))).toBe(false);
+    expect(windowCovers(quick, 8, at('2026-09-01T03:00:00Z'), 'UTC', 3)).toBe(false);
+  });
 });

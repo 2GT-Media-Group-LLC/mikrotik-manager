@@ -4,6 +4,7 @@ import { Sun, Moon, LogOut, Menu, BookOpen, ChevronDown, UserRound } from 'lucid
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 import GlobalSearch from './GlobalSearch';
+import { QuickMaintenanceButton } from './QuickMaintenance';
 import { docsUrl } from '../../version';
 import { useQuery } from '@tanstack/react-query';
 import { settingsApi, signOut } from '../../services/api';
@@ -110,6 +111,8 @@ export default function TopBar({ menuButtonRef, menuOpen, onMenuClick }: TopBarP
       </div>
 
       <div className="flex items-center gap-1 flex-shrink-0 sm:gap-2">
+        <QuickMaintenanceButton />
+
         {/* Theme toggle */}
         <button
           onClick={toggleTheme}

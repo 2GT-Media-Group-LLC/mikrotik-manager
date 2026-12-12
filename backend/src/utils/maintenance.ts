@@ -15,6 +15,8 @@ import { cronMatches } from './cron';
 
 export interface MaintenanceWindowRow {
   device_ids: number[] | null;
+  /** A site's quick maintenance (D589): every device in that site, now and added later. */
+  site_id?: number | null;
   start_at: string | Date;
   end_at: string | Date;
   recurring_cron: string | null;
@@ -25,9 +27,11 @@ export interface MaintenanceWindowRow {
 const MAX_OCCURRENCE_MIN = 7 * 24 * 60;
 
 export function windowCovers(
-  w: MaintenanceWindowRow, deviceId: number, now: Date = new Date(), timeZone = 'UTC'
+  w: MaintenanceWindowRow, deviceId: number, now: Date = new Date(), timeZone = 'UTC',
+  deviceSiteId: number | null = null,
 ): boolean {
   if (!w.active) return false;
+  if (w.site_id != null && w.site_id !== deviceSiteId) return false;
   const ids = w.device_ids ?? [];
   if (ids.length > 0 && !ids.includes(deviceId)) return false;
 

@@ -1190,6 +1190,11 @@ DO $$ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_credential_presets_site_name ON credential_presets (COALESCE(site_id, 0), name);
 CREATE INDEX IF NOT EXISTS idx_devices_site ON devices(site_id);
+-- Quick maintenance from the top bar (D589): one site (every device in it, also
+-- ones added while it's on), who turned it on, and that it's the quick kind.
+ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS site_id INTEGER REFERENCES sites(id) ON DELETE CASCADE;
+ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS quick BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS created_by VARCHAR(150);
 
 -- Config History snapshots that may hold secrets. RouterOS v6 exported them by
 -- default, so snapshots taken from v6 (or a device whose version was unknown)

@@ -182,14 +182,19 @@ export default function MaintenanceWindowsCard({ isAdmin, timeZone }: { isAdmin:
                   <span className="text-sm font-medium text-ink">{mw.name}</span>
                   {isActive && <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">Active</span>}
                   {isPast && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400">Expired</span>}
+                  {mw.quick && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300" title={mw.created_by ? `Turned on from the top bar by ${mw.created_by}` : 'Turned on from the top bar'}>Quick</span>}
                   {!mw.active && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-400 dark:bg-slate-700 dark:text-slate-500">Disabled</span>}
                 </div>
                 <div className="text-xs text-ink-3 mt-0.5">
                   {repeating
                     ? `${describeRepeat(mw.recurring_cron!, timeZone, formatClockTime)} for ${formatSpan(end.getTime() - start.getTime())}, from ${start.toLocaleDateString()}`
-                    : `${formatDateTime(start, { month: 'numeric', second: '2-digit' })} – ${formatDateTime(end, { month: 'numeric', second: '2-digit' })}`}
+                    : end.getTime() - start.getTime() > 10 * 365 * 86_400_000
+                      ? `From ${formatDateTime(start, { month: 'numeric', second: '2-digit' })} until turned off`
+                      : `${formatDateTime(start, { month: 'numeric', second: '2-digit' })} – ${formatDateTime(end, { month: 'numeric', second: '2-digit' })}`}
                   {' · '}
-                  {mw.device_ids.length === 0
+                  {mw.site_id != null
+                    ? `Every device in ${mw.site_name ?? 'one site'}`
+                    : mw.device_ids.length === 0
                     ? 'All devices'
                     : mw.device_ids.length <= 3
                       ? mw.device_ids.map(deviceName).join(', ')

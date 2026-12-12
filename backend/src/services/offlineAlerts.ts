@@ -31,7 +31,7 @@ export async function expectReboot(deviceId: number): Promise<void> {
 export async function plannedOutages(deviceIds: number[]): Promise<Map<number, string>> {
   const reasons = new Map<number, string>();
   if (!deviceIds.length) return reasons;
-  const [rebooting, rollouts, windows, tz] = await Promise.all([
+  const [rebooting, rollouts, windows, tz, sites] = await Promise.all([
     query<{ id: number }>(
       `SELECT id FROM devices WHERE id = ANY($1::int[]) AND reboot_expected_until > NOW()`, [deviceIds]).catch(() => []),
     // Started recently, so a rollout the manager died in the middle of doesn't hold it forever.
@@ -41,11 +41,13 @@ export async function plannedOutages(deviceIds: number[]): Promise<Map<number, s
       [deviceIds, ROLLOUT_DOWN_STEPS]).catch(() => []),
     query<MaintenanceWindowRow>(`SELECT * FROM maintenance_windows WHERE active = true`).catch(() => []),
     query<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = 'app_timezone'`).catch(() => []),
+    query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [deviceIds]).catch(() => []),
   ]);
   const timeZone = typeof tz[0]?.value === 'string' ? tz[0].value : 'UTC';
   const now = new Date();
+  const siteOf = new Map(sites.map((d) => [d.id, d.site_id]));
   for (const id of deviceIds) {
-    if (windows.some((w) => windowCovers(w, id, now, timeZone))) reasons.set(id, 'a maintenance window');
+    if (windows.some((w) => windowCovers(w, id, now, timeZone, siteOf.get(id) ?? null))) reasons.set(id, 'a maintenance window');
   }
   for (const r of rollouts) reasons.set(r.device_id, 'a firmware upgrade');
   for (const r of rebooting) reasons.set(r.id, 'a reboot sent by the manager');

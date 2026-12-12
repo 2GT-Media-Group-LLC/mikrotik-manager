@@ -6,6 +6,7 @@ import TopBar from './TopBar';
 import SecurityBanners from '../SecurityBanners';
 import TelemetryPrompt from '../TelemetryPrompt';
 import UpdatedBanner from '../UpdatedBanner';
+import { QuickMaintenanceBanner } from './QuickMaintenance';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
 import { useDisplayRenew } from '../../hooks/useDisplayRenew';
 
@@ -53,6 +54,7 @@ export default function AppLayout() {
       >
         <TopBar menuButtonRef={menuButton} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
         <UpdatedBanner />
+        <QuickMaintenanceBanner />
         <SecurityBanners />
         <TelemetryPrompt />
         <main className={inSettings ? 'flex-1 overflow-auto px-4 py-5 sm:px-7' : 'flex-1 overflow-auto px-7 py-[22px]'}>
