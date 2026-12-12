@@ -2464,6 +2464,37 @@ CREATE TABLE IF NOT EXISTS ipv6_neighbors (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ipv6_neighbors_key ON ipv6_neighbors (COALESCE(device_id, 0), COALESCE(source_id, 0), address, mac);
 CREATE INDEX IF NOT EXISTS ipv6_neighbors_site ON ipv6_neighbors (site_id, seen_at);
+
+-- Country and AS address lists (#594): a RouterOS address-list MikroTik
+-- Manager fills from its IP-to-ASN database on the chosen routers. Entries it
+-- adds carry the comment mtm-geo; others in the same list are left alone.
+CREATE TABLE IF NOT EXISTS geo_address_lists (
+  id          SERIAL PRIMARY KEY,
+  name        VARCHAR(63) NOT NULL UNIQUE,
+  kind        TEXT NOT NULL CHECK (kind IN ('country', 'asn')),
+  codes       TEXT[] NOT NULL,
+  family      TEXT NOT NULL DEFAULT 'ipv4' CHECK (family IN ('ipv4', 'ipv6', 'both')),
+  notes       TEXT,
+  -- Being deleted: its entries are coming off its routers first.
+  deleting    BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS geo_address_list_devices (
+  list_id     INTEGER NOT NULL REFERENCES geo_address_lists(id) ON DELETE CASCADE,
+  device_id   INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  -- pending: not written yet; removing: taking its entries off before it goes.
+  state       TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'running', 'done', 'failed', 'removing')),
+  entries     INTEGER,
+  added       INTEGER,
+  removed     INTEGER,
+  progress    INTEGER,
+  total       INTEGER,
+  error       TEXT,
+  started_at  TIMESTAMPTZ,
+  synced_at   TIMESTAMPTZ,
+  PRIMARY KEY (list_id, device_id)
+);
 `;
 
 const DEFAULT_SETTINGS = [

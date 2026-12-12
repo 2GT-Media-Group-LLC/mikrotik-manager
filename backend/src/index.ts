@@ -116,6 +116,8 @@ import tunnelsRoutes from './routes/tunnels';
 import ipsecTunnelsRoutes from './routes/ipsecTunnels';
 import zerotierRoutes from './routes/zerotier';
 import clientIsolationRoutes from './routes/clientIsolation';
+import geoListRoutes from './routes/geoLists';
+import { resyncStaleLists } from './services/geoLists';
 import siteWifiRoutes from './routes/siteWifi';
 import vrfRoutes from './routes/vrf';
 import reverseProxyRoutes from './routes/reverseProxy';
@@ -516,6 +518,7 @@ app.use('/api/tunnels', tunnelsRoutes);
 app.use('/api/ipsec-tunnels', ipsecTunnelsRoutes);
 app.use('/api/zerotier', zerotierRoutes);
 app.use('/api/client-isolation', clientIsolationRoutes);
+app.use('/api/geo-lists', geoListRoutes);
 app.use('/api/site-wifi', siteWifiRoutes);
 app.use('/api/vrf', vrfRoutes);
 app.use('/api/reverse-proxy', reverseProxyRoutes);
@@ -690,6 +693,10 @@ async function start(): Promise<void> {
   startAsnDatabase(() => query<{ value: unknown }>(
     `SELECT value FROM app_settings WHERE key = 'asn_download_enabled'`
   ).then((r) => r[0]?.value !== false).catch(() => false));
+  // Country and AS lists (#594) follow the database: synced again when it's
+  // newer, or a week on. Checked every six hours, first ten minutes in.
+  setTimeout(() => { void resyncStaleLists().catch(() => {}); }, 600_000).unref();
+  setInterval(() => { void resyncStaleLists().catch(() => {}); }, 6 * 3_600_000).unref();
 
   // Wait for Redis: queues made before it answers never recover (D507)
   await waitForRedis();

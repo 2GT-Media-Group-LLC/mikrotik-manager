@@ -74,6 +74,7 @@ nav:
       - Firewall logs: firewall-events.md
       - Sessions: sessions.md
       - Client isolation: client-isolation.md
+      - Country and AS lists: geo-lists.md
       - Polling and scaling: scaling.md
       - Alerting: alerting.md
       - SSH keys: ssh-keys.md

@@ -1,0 +1,159 @@
+/**
+ * Country and AS address lists (#594), without I/O: which address ranges a
+ * selection of countries or autonomous systems covers, in the fewest CIDRs,
+ * and what to add and remove to bring a router's list in line.
+ *
+ * The country is the one the AS is registered in (iptoasn.com), not where
+ * each address is used: close for most networks, not a geolocation database.
+ */
+import type { AsnTable } from './asnDatabase';
+
+export type ListKind = 'country' | 'asn';
+export type ListFamily = 'ipv4' | 'ipv6' | 'both';
+
+/** Entries MikroTik Manager keeps in a list carry this comment; any others are left alone. */
+export const LIST_MARKER = 'mtm-geo';
+/** More than this many entries in one list is refused: a router holds them in RAM and in its config. */
+export const MAX_ENTRIES = 200_000;
+
+/** A RouterOS address-list name MikroTik Manager may own. */
+export function listNameError(name: string): string | null {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name)) return 'A list name is 1 to 63 letters, digits, dots, dashes or underscores, such as geo-allow.';
+  if (name === 'mtm-banned') return 'That list is brute-force protection\'s.';
+  return null;
+}
+
+/** Country codes ("nl", "US ") or AS numbers ("AS13335", "15169"), checked and normalised. */
+export function parseCodes(kind: ListKind, raw: unknown): { ok: true; codes: string[] } | { ok: false; error: string } {
+  const items = (Array.isArray(raw) ? raw : String(raw ?? '').split(/[\s,;]+/)).map((x) => String(x).trim()).filter(Boolean);
+  if (!items.length) return { ok: false, error: kind === 'country' ? 'Choose at least one country.' : 'Give at least one AS number.' };
+  if (items.length > 300) return { ok: false, error: 'At most 300 at a time.' };
+  const out = new Set<string>();
+  for (const it of items) {
+    if (kind === 'country') {
+      const c = it.toUpperCase();
+      if (!/^[A-Z]{2}$/.test(c)) return { ok: false, error: `${it} isn't a two-letter country code.` };
+      out.add(c);
+    } else {
+      const m = /^(?:AS)?(\d{1,10})$/i.exec(it);
+      const n = m ? Number(m[1]) : NaN;
+      if (!(n >= 1 && n <= 4294967295)) return { ok: false, error: `${it} isn't an AS number.` };
+      out.add(String(n));
+    }
+  }
+  return { ok: true, codes: [...out].sort() };
+}
+
+const big = (hi: bigint, lo: bigint) => (hi << 64n) | lo;
+
+/** The ranges a selection covers, merged where they touch: IPv4 as numbers, IPv6 as BigInt. */
+export function selectionRanges(t: AsnTable, kind: ListKind, codes: string[]): { v4: [number, number][]; v6: [bigint, bigint][] } {
+  const want = new Set(codes);
+  const match = (asn: number) => (kind === 'asn' ? want.has(String(asn)) : want.has(t.orgs.get(asn)?.country ?? ''));
+  const v4: [number, number][] = [];
+  for (let i = 0; i < t.v4Start.length; i++) {
+    if (!match(t.v4Asn[i])) continue;
+    const s = t.v4Start[i]; const e = t.v4End[i];
+    const last = v4[v4.length - 1];
+    if (last && s <= last[1] + 1) { if (e > last[1]) last[1] = e; } else v4.push([s, e]);
+  }
+  const v6: [bigint, bigint][] = [];
+  for (let i = 0; i < t.v6StartHi.length; i++) {
+    if (!match(t.v6Asn[i])) continue;
+    const s = big(t.v6StartHi[i], t.v6StartLo[i]); const e = big(t.v6EndHi[i], t.v6EndLo[i]);
+    const last = v6[v6.length - 1];
+    if (last && s <= last[1] + 1n) { if (e > last[1]) last[1] = e; } else v6.push([s, e]);
+  }
+  return { v4, v6 };
+}
+
+const v4Text = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+function v6Text(n: bigint): string {
+  const g: number[] = [];
+  for (let i = 7; i >= 0; i--) g.push(Number((n >> BigInt(i * 16)) & 0xffffn));
+  let best = -1; let len = 0;
+  for (let i = 0; i < 8;) {
+    if (g[i] !== 0) { i++; continue; }
+    let j = i; while (j < 8 && g[j] === 0) j++;
+    if (j - i > len && j - i > 1) { best = i; len = j - i; }
+    i = j;
+  }
+  const h = g.map((x) => x.toString(16));
+  return best < 0 ? h.join(':') : `${h.slice(0, best).join(':')}::${h.slice(best + len).join(':')}`;
+}
+
+/** A range as the fewest CIDRs; a single address without /32 or /128, as RouterOS shows it. */
+export function rangeToCidrs(lo: bigint, hi: bigint, bits: 32 | 128): string[] {
+  const out: string[] = [];
+  const text = (n: bigint) => (bits === 32 ? v4Text(Number(n)) : v6Text(n));
+  let cur = lo;
+  while (cur <= hi) {
+    // The largest block aligned at cur that doesn't pass hi.
+    let size = 0;
+    while (size < bits && ((cur >> BigInt(size)) & 1n) === 0n && cur + (1n << BigInt(size + 1)) - 1n <= hi) size++;
+    const prefix = bits - size;
+    out.push(prefix === bits ? text(cur) : `${text(cur)}/${prefix}`);
+    cur += 1n << BigInt(size);
+  }
+  return out;
+}
+
+/** The entries a list should hold for a family choice. */
+export function desiredEntries(t: AsnTable, kind: ListKind, codes: string[], family: ListFamily): { v4: string[]; v6: string[] } {
+  const r = selectionRanges(t, kind, codes);
+  return {
+    v4: family === 'ipv6' ? [] : r.v4.flatMap(([lo, hi]) => rangeToCidrs(BigInt(lo), BigInt(hi), 32)),
+    v6: family === 'ipv4' ? [] : r.v6.flatMap(([lo, hi]) => rangeToCidrs(lo, hi, 128)),
+  };
+}
+
+/** How RouterOS writes an entry: no /32 or /128, IPv6 in lower case. */
+export function entryKey(address: string): string {
+  const a = address.trim().toLowerCase();
+  return a.includes(':') ? a.replace(/\/128$/, '') : a.replace(/\/32$/, '');
+}
+
+/**
+ * What to change in a router's list: add what's missing, remove MikroTik
+ * Manager's own entries that shouldn't be there. Entries someone else added
+ * (another comment, or dynamic ones) are never removed, and not added again.
+ */
+export function planListSync(current: Record<string, string>[], desired: string[]): { add: string[]; remove: string[] } {
+  const want = new Set(desired.map(entryKey));
+  const have = new Set<string>();
+  const remove: string[] = [];
+  for (const r of current) {
+    const k = entryKey(r['address'] ?? '');
+    const ours = r['comment'] === LIST_MARKER && r['dynamic'] !== 'true';
+    if (ours && (!want.has(k) || have.has(k))) { if (r['.id']) remove.push(r['.id']); continue; }
+    have.add(k);
+  }
+  return { add: desired.filter((d) => !have.has(entryKey(d))), remove };
+}
+
+/** Whether an address falls in any of the entries (CIDRs or single addresses), for the lockout check. */
+export function inEntries(ip: string, entries: string[]): boolean {
+  const toBig = (s: string): { n: bigint; bits: 32 | 128 } | null => {
+    if (s.includes(':')) {
+      const parts = s.split('::');
+      const head = parts[0] ? parts[0].split(':') : [];
+      const tail = parts.length > 1 && parts[1] ? parts[1].split(':') : [];
+      const groups = parts.length > 1 ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail] : head;
+      if (groups.length !== 8) return null;
+      return { n: groups.reduce((a, g) => (a << 16n) | BigInt(parseInt(g || '0', 16)), 0n), bits: 128 };
+    }
+    const o = s.split('.').map(Number);
+    if (o.length !== 4 || o.some((x) => !(x >= 0 && x <= 255))) return null;
+    return { n: BigInt(((o[0] << 24) >>> 0) + (o[1] << 16) + (o[2] << 8) + o[3]), bits: 32 };
+  };
+  const a = toBig(ip);
+  if (!a) return false;
+  return entries.some((e) => {
+    const [base, len] = e.split('/');
+    const b = toBig(base);
+    if (!b || b.bits !== a.bits) return false;
+    const prefix = len === undefined ? b.bits : Number(len);
+    const shift = BigInt(b.bits - prefix);
+    return (a.n >> shift) === (b.n >> shift);
+  });
+}

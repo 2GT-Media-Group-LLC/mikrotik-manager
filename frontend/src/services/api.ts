@@ -576,6 +576,27 @@ export interface IsolationTag {
 }
 export interface IsolationPortView { name: string; bridge?: string | null; horizon?: string | null; hw?: boolean; wanted?: string | null; change?: boolean }
 export interface IsolationDeviceView { id: number; name: string; status: string; error?: string; ports: IsolationPortView[] }
+/** Country and AS address lists (Security → Country & AS Lists, #594). */
+export interface GeoList { id: number; name: string; kind: 'country' | 'asn'; codes: string[]; family: 'ipv4' | 'ipv6' | 'both'; notes: string | null; deleting: boolean }
+export interface GeoListDevice {
+  list_id: number; device_id: number; device_name: string; device_status: string;
+  state: 'pending' | 'running' | 'done' | 'failed' | 'removing';
+  entries: number | null; added: number | null; removed: number | null; progress: number | null; total: number | null;
+  error: string | null; started_at: string | null; synced_at: string | null;
+}
+export interface GeoListInput { name: string; kind: 'country' | 'asn'; codes: string[]; family: 'ipv4' | 'ipv6' | 'both'; device_ids: number[]; notes?: string }
+export const geoListsApi = {
+  list: () => api.get<{ lists: GeoList[]; devices: GeoListDevice[]; asn: { loaded: boolean; builtAt: string | null } }>('/geo-lists'),
+  countries: () => api.get<{ loaded: boolean; countries: { code: string; ranges: number }[] }>('/geo-lists/countries'),
+  asn: (q: string) => api.get<{ networks: { asn: number; org: string; country: string }[] }>('/geo-lists/asn', { params: { q } }),
+  preview: (kind: string, codes: string[], family: string) =>
+    api.get<{ v4: number; v6: number; sample: string[]; max: number }>('/geo-lists/preview', { params: { kind, codes: codes.join(','), family } }),
+  create: (body: GeoListInput) => api.post<{ id: number }>('/geo-lists', body),
+  update: (id: number, body: GeoListInput) => api.put(`/geo-lists/${id}`, body),
+  sync: (id: number, deviceId?: number) => api.post(`/geo-lists/${id}/sync`, deviceId != null ? { device_id: deviceId } : {}),
+  remove: (id: number) => api.delete(`/geo-lists/${id}`),
+};
+
 export const clientIsolationApi = {
   list: () => api.get<{ tags: IsolationTag[] }>('/client-isolation'),
   save: (tagId: number, body: { on: boolean; horizon: string }) => api.put<IsolationTag>(`/client-isolation/tags/${tagId}`, body),

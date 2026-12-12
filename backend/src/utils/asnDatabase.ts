@@ -317,6 +317,11 @@ export function asnStatus(): { loaded: boolean; ranges: number; builtAt: string 
   };
 }
 
+/** The table in use, for building country and AS address lists (#594); null until one is loaded. */
+export function currentAsnTable(): AsnTable | null {
+  return table;
+}
+
 /** For tests. */
 export function setAsnTableForTest(t: AsnTable | null): void {
   table = t;

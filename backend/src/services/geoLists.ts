@@ -1,0 +1,182 @@
+/**
+ * Country and AS address lists (#594): writing a list onto routers and keeping
+ * it current. The ranges come from the IP-to-ASN database (utils/geoLists.ts);
+ * each router gets only the difference from what it has, one entry at a time
+ * over the API, in the background, with progress stored for the page.
+ *
+ * Pure address data can only cut the manager off one way: the manager reaches
+ * the router from a public address that a firewall rule matches through this
+ * list, and the change moves that address into or out of it. That is checked
+ * first, and the sync refused when it would happen.
+ */
+import { query, queryOne } from '../config/database';
+import { decrypt } from '../utils/crypto';
+import { logSafe } from '../utils/logSafe';
+import { usesApiTls } from '../utils/apiTls';
+import { routeOf } from './jumpHosts';
+import { RouterOSClient } from './mikrotik/RouterOSClient';
+import { currentAsnTable, specialKind } from '../utils/asnDatabase';
+import { managerAddressesFor } from '../utils/managerAddresses';
+import {
+  desiredEntries, planListSync, inEntries, entryKey, LIST_MARKER, MAX_ENTRIES, type ListKind, type ListFamily,
+} from '../utils/geoLists';
+
+export interface GeoListRow { id: number; name: string; kind: ListKind; codes: string[]; family: ListFamily; notes: string | null }
+
+type DeviceRow = {
+  id: number; name: string; ip_address: string; api_port: number; api_tls: boolean | null;
+  api_username: string; api_password_encrypted: string; jump_host_id: number | null; status: string;
+};
+
+/** One router at a time per list and device; a second request while one runs is ignored. */
+const running = new Set<string>();
+const PROGRESS_EVERY = 200;
+
+const MENU = { v4: '/ip/firewall/address-list', v6: '/ipv6/firewall/address-list' } as const;
+const RULE_MENUS = { v4: ['/ip/firewall/filter', '/ip/firewall/raw'], v6: ['/ipv6/firewall/filter', '/ipv6/firewall/raw'] } as const;
+
+async function setState(listId: number, deviceId: number, fields: Record<string, unknown>): Promise<void> {
+  const keys = Object.keys(fields);
+  await query(
+    `UPDATE geo_address_list_devices SET ${keys.map((k, i) => `${k} = $${i + 3}`).join(', ')} WHERE list_id = $1 AND device_id = $2`,
+    [listId, deviceId, ...keys.map((k) => fields[k])]);
+}
+
+/** The addresses this manager logs in from, as the router sees them: remembered, else its API sessions now. */
+async function managerAddresses(c: RouterOSClient, d: DeviceRow): Promise<string[]> {
+  const known = [...managerAddressesFor(d.id)];
+  if (known.length) return known;
+  const active = await c.execute('/user/active/print', { '.proplist': 'name,address,via' }).catch(() => [] as Record<string, string>[]);
+  return active.filter((a) => a['via'] === 'api' && a['name'] === d.api_username && a['address']).map((a) => a['address']);
+}
+
+/**
+ * Bring one router's list in line: `remove` takes all of MikroTik Manager's
+ * entries off instead (the list or the router left the list). Throws on a
+ * lockout or a failure; the state row says what happened either way.
+ */
+export async function syncListOnDevice(listId: number, deviceId: number, remove = false): Promise<void> {
+  const key = `${listId}:${deviceId}`;
+  if (running.has(key)) return;
+  running.add(key);
+  try {
+    const list = await queryOne<GeoListRow>(`SELECT id, name, kind, codes, family, notes FROM geo_address_lists WHERE id = $1`, [listId]);
+    const d = await queryOne<DeviceRow>(
+      `SELECT id, name, ip_address, api_port, api_tls, api_username, api_password_encrypted, jump_host_id, status FROM devices WHERE id = $1`, [deviceId]);
+    if (!list || !d) return;
+    let desired = { v4: [] as string[], v6: [] as string[] };
+    if (!remove) {
+      const table = currentAsnTable();
+      if (!table) throw new Error('The IP-to-ASN database isn\'t loaded yet. Try again in a minute.');
+      desired = desiredEntries(table, list.kind, list.codes, list.family);
+      if (desired.v4.length + desired.v6.length > MAX_ENTRIES) {
+        throw new Error(`That's ${desired.v4.length + desired.v6.length} entries, more than the ${MAX_ENTRIES} a router should hold in one list. Choose fewer countries or networks.`);
+      }
+    }
+    await setState(listId, deviceId, { state: remove ? 'removing' : 'running', started_at: new Date(), progress: 0, error: null });
+    const c = new RouterOSClient(d.ip_address, d.api_port, d.api_username, decrypt(d.api_password_encrypted), 15_000, 60_000, usesApiTls(d), routeOf(d));
+    try {
+      await c.connect();
+      // A family the list doesn't cover still has its old entries taken off (the family changed).
+      const fams = (['v4', 'v6'] as const);
+      const plans = { v4: { add: [] as string[], remove: [] as string[] }, v6: { add: [] as string[], remove: [] as string[] } };
+      const currentOf = { v4: [] as Record<string, string>[], v6: [] as Record<string, string>[] };
+      for (const f of fams) {
+        // No IPv6 package: nothing to read, and nothing can be written there.
+        const rows = await c.execute(`${MENU[f]}/print`, { '.proplist': '.id,address,comment,dynamic' }, [`?list=${list.name}`])
+          .catch((e) => { if (f === 'v6' && !desired.v6.length) return [] as Record<string, string>[]; throw e; });
+        currentOf[f] = rows;
+        plans[f] = planListSync(rows, desired[f]);
+      }
+
+      // The lockout check: only a public manager address matters, since the
+      // database holds only public ranges, and only where a rule uses the list.
+      for (const f of fams) {
+        if (!plans[f].add.length && !plans[f].remove.length) continue;
+        const mine = (await managerAddresses(c, d)).filter((ip) => (f === 'v6') === ip.includes(':') && specialKind(ip) === null);
+        if (!mine.length) continue;
+        const rules: Record<string, string>[] = [];
+        for (const m of RULE_MENUS[f]) {
+          rules.push(...await c.execute(`${m}/print`, { '.proplist': 'src-address-list,dst-address-list,disabled' }).catch(() => []));
+        }
+        const uses = rules.some((r) => r['disabled'] !== 'true'
+          && [r['src-address-list'], r['dst-address-list']].some((l) => (l ?? '').replace(/^!/, '') === list.name));
+        if (!uses) continue;
+        const removed = new Set(plans[f].remove);
+        const before = currentOf[f].filter((r) => r['disabled'] !== 'true').map((r) => entryKey(r['address'] ?? ''));
+        const after = [...currentOf[f].filter((r) => r['disabled'] !== 'true' && !removed.has(r['.id'])).map((r) => entryKey(r['address'] ?? '')), ...plans[f].add];
+        for (const ip of mine) {
+          if (inEntries(ip, before) !== inEntries(ip, after)) {
+            throw new Error(`MikroTik Manager reaches ${d.name} from ${ip}, which this change would move ${inEntries(ip, after) ? 'into' : 'out of'} ${list.name}, and a firewall rule uses that list. Nothing was changed: it could cut MikroTik Manager off. Add ${ip} to an exception before the rule, or reach the router another way.`);
+          }
+        }
+      }
+
+      const total = plans.v4.add.length + plans.v4.remove.length + plans.v6.add.length + plans.v6.remove.length;
+      await setState(listId, deviceId, { total, progress: 0 });
+      let done = 0; let added = 0; let removedN = 0;
+      for (const f of fams) {
+        const ids = plans[f].remove;
+        for (let i = 0; i < ids.length; i += 100) {
+          const chunk = ids.slice(i, i + 100);
+          await c.execute(`${MENU[f]}/remove`, { '.id': chunk.join(',') });
+          removedN += chunk.length; done += chunk.length;
+          await setState(listId, deviceId, { progress: done });
+        }
+        for (const address of plans[f].add) {
+          try {
+            await c.execute(`${MENU[f]}/add`, { list: list.name, address, comment: LIST_MARKER });
+            added++;
+          } catch (e) {
+            // Already there (a dynamic or disabled entry the plan didn't count): fine.
+            if (!/already have/i.test((e as Error).message)) throw e;
+          }
+          done++;
+          if (done % PROGRESS_EVERY === 0) await setState(listId, deviceId, { progress: done });
+        }
+      }
+      if (remove) {
+        await query(`DELETE FROM geo_address_list_devices WHERE list_id = $1 AND device_id = $2`, [listId, deviceId]);
+      } else {
+        await setState(listId, deviceId, {
+          state: 'done', progress: done, entries: desired.v4.length + desired.v6.length, added, removed: removedN, synced_at: new Date(), error: null,
+        });
+      }
+      if (total) console.log(`[geo-lists] ${logSafe(list.name)} on ${logSafe(d.name)}: ${added} added, ${removedN} removed`);
+    } finally {
+      c.disconnect();
+    }
+  } catch (err) {
+    await setState(listId, deviceId, { state: 'failed', error: ((err as Error).message || 'Failed').slice(0, 500) }).catch(() => {});
+    console.warn(`[geo-lists] list ${listId} on device ${deviceId}: ${logSafe((err as Error).message)}`);
+  } finally {
+    running.delete(key);
+  }
+}
+
+/** Every router of a list (or the ones given), one after another, in the background. */
+export function startListSync(listId: number, deviceIds?: number[]): void {
+  void (async () => {
+    const rows = await query<{ device_id: number; state: string }>(
+      `SELECT device_id, state FROM geo_address_list_devices WHERE list_id = $1 ${deviceIds ? 'AND device_id = ANY($2::int[])' : ''}`,
+      deviceIds ? [listId, deviceIds] : [listId]);
+    for (const r of rows) await syncListOnDevice(listId, r.device_id, r.state === 'removing');
+    // A list being deleted goes once its routers are clear.
+    await query(`DELETE FROM geo_address_lists WHERE id = $1 AND deleting AND NOT EXISTS (SELECT 1 FROM geo_address_list_devices WHERE list_id = $1)`, [listId]).catch(() => {});
+  })().catch((e) => console.warn(`[geo-lists] ${logSafe((e as Error).message)}`));
+}
+
+/**
+ * Keep lists current: the database is refreshed weekly, so a list synced more
+ * than a week ago, or before the copy in use was published, is synced again.
+ * Routers that failed are tried again too.
+ */
+export async function resyncStaleLists(): Promise<void> {
+  const table = currentAsnTable();
+  if (!table) return;
+  const rows = await query<{ list_id: number; device_id: number }>(
+    `SELECT g.list_id, g.device_id FROM geo_address_list_devices g JOIN devices d ON d.id = g.device_id
+      WHERE d.status = 'online' AND g.state IN ('done', 'failed', 'pending')
+        AND (g.synced_at IS NULL OR g.synced_at < NOW() - INTERVAL '7 days' OR g.synced_at < $1)`, [table.builtAt]).catch(() => []);
+  for (const r of rows) await syncListOnDevice(r.list_id, r.device_id);
+}

@@ -1,0 +1,166 @@
+import { Router, type Request } from 'express';
+import { requireAuth, requireWrite } from '../middleware/auth';
+import { activeSite, writableScope } from '../middleware/site';
+import { query, queryOne } from '../config/database';
+import { siteList } from '../utils/siteScope';
+import { strictIdList } from '../utils/siteAccess';
+import { currentAsnTable, asnStatus } from '../utils/asnDatabase';
+import { listNameError, parseCodes, desiredEntries, MAX_ENTRIES, type ListKind, type ListFamily } from '../utils/geoLists';
+import { startListSync } from '../services/geoLists';
+
+/**
+ * Country and AS address lists (Security → Country & AS Lists, #594). A list
+ * is a RouterOS address-list name, countries or AS numbers, and the routers
+ * that get it; services/geoLists.ts writes it.
+ */
+const router = Router();
+router.use(requireAuth);
+
+const FAMILIES: ListFamily[] = ['ipv4', 'ipv6', 'both'];
+
+/** Device ids the caller may write to; null = any. */
+async function writableDevices(req: Request, ids: number[]): Promise<number[] | string> {
+  if (!ids.length) return ids;
+  const rows = await query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [ids]);
+  if (rows.length !== ids.length) return 'One of those devices doesn\'t exist.';
+  const allowed = siteList(writableScope(req));
+  if (allowed && rows.some((r) => r.site_id == null || !allowed.includes(r.site_id))) return 'You can only add routers in sites you manage.';
+  return ids;
+}
+
+/** GET /api/geo-lists — every list and, for the routers in view, how each is doing. */
+router.get('/', async (req, res) => {
+  const sites = siteList(activeSite(req));
+  const [lists, devices] = await Promise.all([
+    query(`SELECT id, name, kind, codes, family, notes, deleting, updated_at FROM geo_address_lists ORDER BY lower(name)`),
+    query(
+      `SELECT g.list_id, g.device_id, d.name AS device_name, d.status AS device_status, g.state, g.entries, g.added, g.removed,
+              g.progress, g.total, g.error, g.started_at, g.synced_at
+         FROM geo_address_list_devices g JOIN devices d ON d.id = g.device_id
+        ${sites ? 'WHERE d.site_id = ANY($1::int[])' : ''} ORDER BY lower(d.name)`, sites ? [sites] : []),
+  ]);
+  res.json({ lists, devices, asn: asnStatus() });
+});
+
+/** GET /api/geo-lists/countries — the countries the database has, with how many ranges, for the picker. */
+router.get('/countries', (_req, res) => {
+  const t = currentAsnTable();
+  if (!t) return res.json({ countries: [], loaded: false });
+  const count = new Map<string, number>();
+  const add = (asn: number) => { const c = t.orgs.get(asn)?.country; if (c && /^[A-Z]{2}$/.test(c)) count.set(c, (count.get(c) ?? 0) + 1); };
+  for (const a of t.v4Asn) add(a);
+  for (const a of t.v6Asn) add(a);
+  res.json({ loaded: true, countries: [...count].map(([code, ranges]) => ({ code, ranges })).sort((a, b) => a.code.localeCompare(b.code)) });
+});
+
+/** GET /api/geo-lists/asn?q= — networks by number or name, for the picker. */
+router.get('/asn', (req, res) => {
+  const t = currentAsnTable();
+  const q = String(req.query.q ?? '').trim().toLowerCase().replace(/^as(?=\d)/, '');
+  if (!t || q.length < 2) return res.json({ networks: [] });
+  const out: { asn: number; org: string; country: string }[] = [];
+  for (const [asn, o] of t.orgs) {
+    if (String(asn) === q || String(asn).startsWith(q) || o.org.toLowerCase().includes(q)) out.push({ asn, org: o.org, country: o.country });
+    if (out.length >= 50) break;
+  }
+  res.json({ networks: out.sort((a, b) => (String(a.asn) === q ? -1 : String(b.asn) === q ? 1 : a.asn - b.asn)) });
+});
+
+/** GET /api/geo-lists/preview?kind=&codes=&family= — how many entries a selection makes. */
+router.get('/preview', (req, res) => {
+  const kind = req.query.kind === 'asn' ? 'asn' : 'country';
+  const codes = parseCodes(kind, req.query.codes);
+  if (!codes.ok) return res.status(400).json({ error: codes.error });
+  const family = FAMILIES.includes(req.query.family as ListFamily) ? req.query.family as ListFamily : 'ipv4';
+  const t = currentAsnTable();
+  if (!t) return res.status(503).json({ error: 'The IP-to-ASN database isn\'t loaded yet.' });
+  const d = desiredEntries(t, kind, codes.codes, family);
+  res.json({ v4: d.v4.length, v6: d.v6.length, sample: [...d.v4.slice(0, 5), ...d.v6.slice(0, 3)], max: MAX_ENTRIES });
+});
+
+function parseBody(b: Record<string, unknown>): { name: string; kind: ListKind; codes: string[]; family: ListFamily; notes: string | null; deviceIds: number[] } | string {
+  const name = String(b.name ?? '').trim();
+  const nameErr = listNameError(name);
+  if (nameErr) return nameErr;
+  const kind: ListKind = b.kind === 'asn' ? 'asn' : 'country';
+  const codes = parseCodes(kind, b.codes);
+  if (!codes.ok) return codes.error;
+  const family = FAMILIES.includes(b.family as ListFamily) ? b.family as ListFamily : 'ipv4';
+  const deviceIds = strictIdList(b.device_ids ?? []);
+  if (!deviceIds) return 'device_ids must be device ids.';
+  const notes = typeof b.notes === 'string' && b.notes.trim() ? b.notes.trim().slice(0, 1000) : null;
+  return { name, kind, codes: codes.codes, family, notes, deviceIds: [...new Set(deviceIds)] };
+}
+
+/** POST /api/geo-lists { name, kind, codes, family, device_ids, notes? } — make a list and write it to its routers. */
+router.post('/', requireWrite, async (req, res) => {
+  const p = parseBody(req.body ?? {});
+  if (typeof p === 'string') return res.status(400).json({ error: p });
+  const devs = await writableDevices(req, p.deviceIds);
+  if (typeof devs === 'string') return res.status(403).json({ error: devs });
+  let row: { id: number } | null;
+  try {
+    row = await queryOne<{ id: number }>(
+      `INSERT INTO geo_address_lists (name, kind, codes, family, notes) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [p.name, p.kind, p.codes, p.family, p.notes]);
+  } catch (err) {
+    if ((err as { code?: string }).code === '23505') return res.status(409).json({ error: `There's already a list called ${p.name}.` });
+    throw err;
+  }
+  for (const id of devs) await query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)`, [row!.id, id]);
+  startListSync(row!.id);
+  res.status(201).json(row);
+});
+
+/** PUT /api/geo-lists/:id — change it; routers taken off have its entries removed, the rest are synced again. */
+router.put('/:id', requireWrite, async (req, res) => {
+  const id = Number(req.params.id);
+  const cur = await queryOne<{ id: number; name: string; deleting: boolean }>(`SELECT id, name, deleting FROM geo_address_lists WHERE id = $1`, [id]);
+  if (!cur || cur.deleting) return res.status(404).json({ error: 'List not found' });
+  const p = parseBody(req.body ?? {});
+  if (typeof p === 'string') return res.status(400).json({ error: p });
+  // Renaming would leave the old list's entries behind on every router.
+  if (p.name !== cur.name) return res.status(400).json({ error: 'A list can\'t be renamed: delete it and make a new one.' });
+  const before = (await query<{ device_id: number }>(`SELECT device_id FROM geo_address_list_devices WHERE list_id = $1`, [id])).map((r) => r.device_id);
+  const changed = [...p.deviceIds.filter((x) => !before.includes(x)), ...before.filter((x) => !p.deviceIds.includes(x))];
+  const devs = await writableDevices(req, changed);
+  if (typeof devs === 'string') return res.status(403).json({ error: devs });
+  await query(`UPDATE geo_address_lists SET kind = $2, codes = $3, family = $4, notes = $5, updated_at = NOW() WHERE id = $1`,
+    [id, p.kind, p.codes, p.family, p.notes]);
+  for (const d of p.deviceIds) {
+    await query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)
+                 ON CONFLICT (list_id, device_id) DO UPDATE SET state = CASE WHEN geo_address_list_devices.state = 'removing' THEN 'pending' ELSE geo_address_list_devices.state END`, [id, d]);
+  }
+  await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND NOT (device_id = ANY($2::int[]))`, [id, p.deviceIds]);
+  startListSync(id);
+  res.json({ id });
+});
+
+/** POST /api/geo-lists/:id/sync { device_id? } — write it now. */
+router.post('/:id/sync', requireWrite, async (req, res) => {
+  const id = Number(req.params.id);
+  const rows = await query<{ device_id: number }>(`SELECT device_id FROM geo_address_list_devices WHERE list_id = $1`, [id]);
+  if (!rows.length) return res.status(404).json({ error: 'List not found, or it has no routers' });
+  const one = req.body?.device_id != null ? Number(req.body.device_id) : null;
+  const ids = one != null ? rows.map((r) => r.device_id).filter((d) => d === one) : rows.map((r) => r.device_id);
+  const devs = await writableDevices(req, ids);
+  if (typeof devs === 'string') return res.status(403).json({ error: devs });
+  startListSync(id, devs);
+  res.status(202).json({ message: 'Syncing' });
+});
+
+/** DELETE /api/geo-lists/:id — take its entries off every router, then forget it. */
+router.delete('/:id', requireWrite, async (req, res) => {
+  const id = Number(req.params.id);
+  const ids = (await query<{ device_id: number }>(`SELECT device_id FROM geo_address_list_devices WHERE list_id = $1`, [id])).map((r) => r.device_id);
+  const devs = await writableDevices(req, ids);
+  if (typeof devs === 'string') return res.status(403).json({ error: devs });
+  const row = await queryOne(`UPDATE geo_address_lists SET deleting = TRUE WHERE id = $1 RETURNING id`, [id]);
+  if (!row) return res.status(404).json({ error: 'List not found' });
+  if (!ids.length) { await query(`DELETE FROM geo_address_lists WHERE id = $1`, [id]); return res.status(204).end(); }
+  await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1`, [id]);
+  startListSync(id);
+  res.status(202).json({ message: 'Removing its entries from its routers' });
+});
+
+export default router;
