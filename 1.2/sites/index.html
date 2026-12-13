@@ -779,6 +779,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#floor-plans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Floor plans
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Floor plans">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#satellite-imagery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Satellite imagery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#per-site-access" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1970,6 +1998,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#floor-plans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Floor plans
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Floor plans">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#satellite-imagery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Satellite imagery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#per-site-access" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2128,6 +2184,48 @@ location under <strong>Overview → Physical Details</strong> only when it isn't
 example another building. Clear it to go back to the site's address.</p>
 <p>Nothing is copied into the devices, so changing a site's address updates every device that
 uses it.</p>
+<h2 id="floor-plans">Floor plans<a class="headerlink" href="#floor-plans" title="Permanent link">&para;</a></h2>
+<p>A site's floor plans show where its gear really is. Open them from <strong>Inventory → Sites</strong> with
+the floor plans button on the site's row. Each floor is either:</p>
+<ul>
+<li><strong>An uploaded plan:</strong> a PNG or JPEG of the floor, up to 20 MB and 16384 pixels on a side.
+  <strong>Replace plan</strong> swaps the picture; everything placed keeps its spot, since positions are kept
+  as a share of the plan's width and height. Use a replacement of the same shape.</li>
+<li><strong>A satellite view:</strong> the satellite map, for a campus, a yard or outdoor gear. It needs
+  <a href="#satellite-imagery">satellite imagery</a> set up. It opens at the site's map pin; pan and zoom
+  to the building and choose <strong>Save this view</strong> so it always opens there.</li>
+</ul>
+<p><strong>Place gear</strong> opens the list of what can go on the floor:</p>
+<ul>
+<li>the site's managed devices,</li>
+<li>its SNMP gateways (<a href="../gateways/">Gateways</a>),</li>
+<li>nodes drawn on the <a href="../topology/">topology map</a>,</li>
+<li>neighbours discovery saw but MikroTik Manager doesn't manage, such as cameras or other brands'
+  switches,</li>
+<li>labels, such as "IDF closet".</li>
+</ul>
+<p>Drag one onto the floor, or pick it and click where it goes. Drag a pin to move it; click one to
+select it and take it off the floor. Each thing has one place in the site, so placing something
+that's on another floor moves it. A device moved to another site leaves this site's floors.</p>
+<p>Pins show live status: green online, red offline (pulsing), amber unknown. Gateways are green
+while their SNMP reads work. Topology nodes and neighbours aren't monitored and show grey.
+Outside <strong>Place gear</strong>, clicking a device opens its page, and the page refreshes every 30 seconds.</p>
+<p>Anyone who can see the site sees its floor plans. Operators and admins of the site change them.
+Floors and their plans are saved in MikroTik Manager's database, so they're the same in every
+browser and included in <a href="../platform-backup/">server backups</a>.</p>
+<h3 id="satellite-imagery">Satellite imagery<a class="headerlink" href="#satellite-imagery" title="Permanent link">&para;</a></h3>
+<p>OpenStreetMap has no satellite imagery, so satellite floors use a provider you have a key for:
+<strong>Mapbox</strong> or <strong>MapTiler</strong>, set by an admin under <strong>Settings → General → Satellite Imagery</strong>.</p>
+<p>The browser loads the tiles straight from the provider. Their terms don't allow serving tiles
+through a server, so the key reaches every browser that opens a satellite floor. That's how
+both providers expect their keys to be used:</p>
+<ul>
+<li><strong>Mapbox:</strong> use a public token (starting <code>pk.</code>), never a secret one, and add your MikroTik
+  Manager address to the token's URL restrictions.</li>
+<li><strong>MapTiler:</strong> add your MikroTik Manager address to the key's allowed HTTP origins.</li>
+</ul>
+<p>If <strong>Settings → Local-Only Mode → Maps and address lookup</strong> is off, satellite floors aren't shown.
+Uploaded plans still work, since they come from MikroTik Manager itself.</p>
 <h2 id="per-site-access">Per-site access<a class="headerlink" href="#per-site-access" title="Permanent link">&para;</a></h2>
 <p>An account can be limited to particular sites, with its own role in each: <strong>admin</strong>,
 <strong>operator</strong> or <strong>viewer</strong>. Everyone else keeps fleet-wide access under their normal role,

@@ -1944,7 +1944,11 @@ within 10 seconds of each other stay unidentified.</p>
 </tbody>
 </table>
 <p>Top Talkers can be filtered by IP, name, MAC or vendor, and sorted. Selecting a client opens
-its detail page — see <a href="../clients/">Clients</a>.</p>
+what it did in the range, on the same page (#524): its traffic over time, and tabs for its
+<strong>Protocols</strong>, <strong>Applications</strong>, <strong>Where it goes</strong> and <strong>Names looked up</strong>. Select a protocol to
+see where that protocol's traffic went. <strong>Open client</strong> goes to its detail page (see
+<a href="../clients/">Clients</a>); selecting the client again closes it. <strong>Unattributed (local)</strong> opens the
+same way.</p>
 <p>On the Dashboard, select the <strong>Top Talkers</strong> title or its chevron to open <strong>Traffic</strong>. Other linked card titles open the matching page, e.g. <strong>Connected Clients</strong> for <strong>Clients</strong>
 and <strong>Activity</strong> for <strong>Events</strong> with the same severity filters.</p>
 <p><strong>Unattributed (local)</strong> is traffic whose local end is a private, CGNAT or link-local address
@@ -1997,8 +2001,8 @@ such as with NetFlow off or no clients on the device.</p>
 <h3 id="zooming-in-on-a-time">Zooming in on a time<a class="headerlink" href="#zooming-in-on-a-time" title="Permanent link">&para;</a></h3>
 <p>To look into a spike, drag across it on the <strong>Network Traffic</strong> or <strong>Inbound Packets</strong> chart
 (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #463). The whole page then covers just that
-window: the totals, both charts, Top Talkers, Traffic by Protocol and the clients behind a
-protocol, Top Destinations and the names looked up. A bar at the top shows the window, and
+window: the totals, both charts, Top Talkers and the client opened from it, Traffic by Protocol
+and the clients behind a protocol, Top Destinations and the names looked up. A bar at the top shows the window, and
 <strong>Back to</strong> returns to the range you were on. Picking another range does the same.</p>
 <p>The charts redraw in finer steps for the window, down to a minute, so you can drag again to
 narrow it further. A window can be from a minute to 31 days long. A zoomed view doesn't
