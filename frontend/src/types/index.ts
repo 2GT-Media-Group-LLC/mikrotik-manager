@@ -485,6 +485,25 @@ export interface ExternalTopologyNode {
   host?: boolean;
 }
 
+/** A gateway's WAN: the interface it reports a public address on. */
+export interface GatewayWan {
+  iface: string | null;
+  /** Empty for a topology viewer. */
+  address: string;
+  up: boolean | null;
+  speedMbps: number | null;
+}
+
+/** The internet above a site's SNMP gateway, where discovery put the gateway on the map. */
+export interface TopologyInternet {
+  /** The neighbour node that is the gateway. */
+  extId: string;
+  gateway: string;
+  /** Its last SNMP read worked. */
+  ok: boolean;
+  wan: GatewayWan[];
+}
+
 export interface MetricsSummary {
   devices: { total: number; online: number; offline: number; degraded?: number; intermittent_offline?: number };
   clients: { total: number; active: number };

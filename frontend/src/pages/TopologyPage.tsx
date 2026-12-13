@@ -74,6 +74,14 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
       style: { stroke: '#8b5cf6', strokeWidth: 2, strokeDasharray: '6,3', ...custom },
     };
   }
+  // A gateway's WAN, up to the internet: sky blue, red and dashed while every WAN is down.
+  if (e.kind === 'internet') {
+    return {
+      id: e.id, source: e.source, target: e.target, type: 'topo',
+      data: { ...data, label: e.down ? `${e.label ? `${e.label} ` : ''}[down]` : e.label, fullLabel: e.label ? `WAN: ${e.label}` : 'WAN' },
+      style: e.down ? { stroke: '#ef4444', strokeWidth: 2, strokeDasharray: '6,3' } : { stroke: '#0ea5e9', strokeWidth: 2, ...custom },
+    };
+  }
   if (e.kind === 'client') {
     return { id: e.id, source: e.source, target: e.target, type: 'topo', data: { ...data, label: undefined }, style: { stroke: '#7dd3fc', strokeWidth: 1 } };
   }
@@ -257,6 +265,7 @@ export default function TopologyPage() {
     return buildTopologyGraph({
       devices: (data.devices as TopologyDevice[]) || [],
       externalNodes: data.externalNodes || [],
+      internet: data.internet ?? [],
       links: data.links || [],
       bridges: (data.bridges as BridgeInfo[]) || [],
       upstreams: (data.upstreams as StpUpstream[]) || [],
@@ -470,6 +479,7 @@ export default function TopologyPage() {
   const onNodeDoubleClick = useCallback((_: unknown, n: Node) => {
     if (viewOnly) return;
     if (n.type === 'device') navigate(`/devices/${n.id}`);
+    else if (n.type === 'internet') navigate('/gateways');
   }, [navigate, viewOnly]);
 
   const exportMap = async (format: ExportFormat) => {
@@ -774,6 +784,9 @@ export default function TopologyPage() {
             )}
             <div className="flex items-center gap-1.5"><div className="w-4 h-4 rounded border-dashed border border-gray-400" /><span>Seen by discovery, not managed</span></div>
             <div className="flex items-center gap-1.5"><div className="w-4 h-4 rounded border-dashed border border-violet-500" /><span>Your own node</span></div>
+            {graph?.edges.some((e) => e.kind === 'internet') && (
+              <div className="flex items-center gap-1.5"><div className="w-4 h-0.5 bg-sky-500" /><span>Gateway WAN to the internet</span></div>
+            )}
             {graph?.edges.some((e) => e.logical === 'tunnel') && (
               <div className="flex items-center gap-1.5"><div style={{ width: 16, borderTop: '2px dotted #94a3b8' }} /><span>Tunnel (WireGuard, EoIP, GRE...)</span></div>
             )}

@@ -54,4 +54,9 @@ describe('topologyForViewer', () => {
     expect(siteGroupsForViewer([{ id: 4, name: 'East', notes: 'n', site_ids: [1], device_count: 3 }]))
       .toEqual([{ id: 4, name: 'East', site_ids: [1] }]);
   });
+
+  it('the internet: whether the WAN is up, not its interface or address', () => {
+    const out = topologyForViewer({ internet: [{ extId: 'ext-efg', sourceId: 2, gateway: 'EFG', ok: true, wan: [{ iface: 'eth2', address: '203.0.113.7', up: true, speedMbps: 10000 }] }] });
+    expect(out.internet).toEqual([{ extId: 'ext-efg', gateway: 'EFG', ok: true, wan: [{ iface: null, address: '', up: true, speedMbps: null }] }]);
+  });
 });

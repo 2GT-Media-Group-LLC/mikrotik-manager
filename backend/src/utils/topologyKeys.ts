@@ -2,7 +2,8 @@
  * What a saved topology map key refers to. The map's arrangement, link colors,
  * hidden links and neighbour names are stored by the ids the map draws with:
  * "12" (a device), "node-3", "hand-4", "ext-…", "clients-12", "client-<mac>",
- * the edge ids built from those ("cgedge-12", "cedge-<mac>", "cvedge-clients-12:vlan:10")
+ * the edge ids built from those ("cgedge-12", "cedge-<mac>", "cvedge-clients-12:vlan:10"),
+ * the internet above a gateway neighbour and its link ("internet-ext-…", "inetedge-ext-…")
  * and "cable:<end>@<port>|<end>@<port>[.n]". A site-scoped account may only see
  * and change the entries whose every end is in its own sites (P1-7).
  */
@@ -18,7 +19,7 @@ export type KeyEnd =
 function endOf(token: string): KeyEnd {
   let t = token;
   // Edge ids name the node they lead to.
-  const edge = /^(cgedge|hostedge|cvedge|cedge)-(.+)$/.exec(t);
+  const edge = /^(cgedge|hostedge|cvedge|cedge|internet|inetedge)-(.+)$/.exec(t);
   if (edge) {
     if (edge[1] === 'cedge') return { kind: 'client', mac: edge[2].toLowerCase() };
     t = edge[2];

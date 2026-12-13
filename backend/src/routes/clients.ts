@@ -16,7 +16,7 @@ import { parseRoamLine, buildSessions, flappingSessions } from '../utils/roaming
 import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
-import { clientPath, deviceOwningMac, type PathHop } from '../services/topology/clientPath';
+import { clientPath, deviceOwningMac, withGateway, type PathHop } from '../services/topology/clientPath';
 import { activeBlock, blockClient, blockRefusal, blockTargets, listBlocks, unblockClient } from '../services/clientBlock';
 
 // Effective category: the user's override wins; otherwise the fingerprint.
@@ -419,10 +419,13 @@ router.get('/:mac', async (req, res) => {
   // A step into a site the viewer can't see is named but not identified.
   const user = req.user;
   const canSee = (siteId: number | null) => !!user && roleInSite(user, siteId) != null;
-  const path = await clientPath(start, canSee).catch((e) => {
-    console.warn('[Clients] path for %s: %s', logSafe(mac), logSafe((e as Error).message));
-    return [] as PathHop[];
-  });
+  // Then the site's SNMP gateway and the internet, where discovery shows the way.
+  const path = await clientPath(start, canSee)
+    .then((hops) => withGateway(start, hops).catch(() => hops))
+    .catch((e) => {
+      console.warn('[Clients] path for %s: %s', logSafe(mac), logSafe((e as Error).message));
+      return [] as PathHop[];
+    });
   const first = path[0];
   return res.json({
     ...row,

@@ -1558,6 +1558,12 @@ export interface ClientPathHop {
   port: string | null;
   /** Spanning tree named this step, or neighbour discovery's ranking chose it. */
   how: 'stp' | 'discovery';
+  /** The site's SNMP gateway, or the internet past it. */
+  kind?: 'gateway' | 'internet';
+  /** The internet step: the gateway's WAN interfaces with a public address. */
+  wan?: import('../types').GatewayWan[];
+  /** The gateway step: its last SNMP read worked. */
+  ok?: boolean;
 }
 
 export interface PresencePoint { time: string; online: number; }
@@ -2308,6 +2314,8 @@ export const topologyApi = {
       devices: Device[];
       links: import('../types').TopologyLink[];
       externalNodes: import('../types').ExternalTopologyNode[];
+      /** The internet above each SNMP gateway on the map. From 1.2.0-beta.42. */
+      internet?: import('../types').TopologyInternet[];
       /** What each bridge reports about the spanning tree (#131). */
       bridges: import('../utils/stpRoot').BridgeInfo[];
       /** Each device's upstream as resolved from spanning tree, server-side. */

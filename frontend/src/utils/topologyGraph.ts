@@ -5,7 +5,7 @@
  * turns the result into React Flow nodes and edges and owns all styling.
  */
 import type {
-  TopologyDevice, TopologyLink, ExternalTopologyNode, TopologyNode, HandLink, HandLinkEnd, TopologyClient,
+  TopologyDevice, TopologyLink, ExternalTopologyNode, TopologyNode, HandLink, HandLinkEnd, TopologyClient, TopologyInternet,
 } from '../types';
 import { resolveStpRoot, type BridgeInfo, type RootVerdict } from './stpRoot';
 import { layoutForest, DEFAULT_LAYOUT, type LayoutOptions } from './topologyLayout';
@@ -39,6 +39,8 @@ export interface StpDomainInfo {
 export interface GraphInput {
   devices: TopologyDevice[];
   externalNodes: ExternalTopologyNode[];
+  /** The internet above each SNMP gateway discovery put on the map: drawn as the top of its part. */
+  internet?: TopologyInternet[];
   links: TopologyLink[];
   bridges: BridgeInfo[];
   upstreams: StpUpstream[];
@@ -71,7 +73,7 @@ export interface GraphInput {
 
 export type LayoutDirection = 'down' | 'right';
 
-export type GraphNodeKind = 'device' | 'external' | 'manual' | 'clientGroup' | 'client';
+export type GraphNodeKind = 'device' | 'external' | 'manual' | 'clientGroup' | 'client' | 'internet';
 
 export interface GraphNode {
   id: string;
@@ -86,7 +88,7 @@ export interface GraphNode {
   parent?: string;
 }
 
-export type GraphEdgeKind = 'discovered' | 'hand' | 'client';
+export type GraphEdgeKind = 'discovered' | 'hand' | 'client' | 'internet';
 
 export interface GraphEdge {
   id: string;
@@ -150,6 +152,8 @@ export const nodeId = {
   manual: (id: number) => `node-${id}`,
   clientGroup: (deviceId: number | string) => `clients-${deviceId}`,
   client: (mac: string) => `client-${mac}`,
+  /** The internet above a gateway neighbour. */
+  internet: (extId: string) => `internet-${extId}`,
 };
 
 /** The map node an end of a hand-drawn link refers to. */
@@ -304,6 +308,27 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     const reached = new Set([...cables.flatMap((c) => [c.source, c.target]), ...handLinks.flatMap((hl) => [endId(hl.a), endId(hl.b)])]);
     for (const e of externalNodes) if (!reached.has(e.id)) adj.delete(e.id);
     externalNodes = externalNodes.filter((e) => reached.has(e.id));
+  }
+
+  // ── The internet, above the site's SNMP gateway ──────────────────────────
+  // Only where discovery put the gateway on the map: the line from it to the
+  // internet is its WAN, named by the interfaces it has a public address on.
+  const internetNodes: GraphNode[] = [];
+  const internetEdges: GraphEdge[] = [];
+  /** Internet node → the gateway under it, for placing it over an arranged map. */
+  const internetOver = new Map<string, string>();
+  for (const i of input.internet ?? []) {
+    const id = nodeId.internet(i.extId);
+    if (!adj.has(i.extId) || adj.has(id)) continue;
+    ensure(id); connect(id, i.extId);
+    internetOver.set(id, i.extId);
+    internetNodes.push({ id, kind: 'internet', x: 0, y: 0, data: { gateway: i.gateway, ok: i.ok, wan: i.wan } });
+    const ifaces = i.wan.map((w) => w.iface).filter((n): n is string => !!n);
+    internetEdges.push({
+      id: `inetedge-${i.extId}`, kind: 'internet', source: id, target: i.extId, parallel: 0,
+      label: ifaces.length ? ifaces.join(' · ') : undefined,
+      ...(i.wan.length && i.wan.every((w) => w.up === false) ? { down: true } : {}),
+    });
   }
 
   // ── Clients hang off the device they connect through ─────────────────────
@@ -468,7 +493,8 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     // Where someone added the Internet, their modem, firewall or a router the
     // manager doesn't manage, that's the top, and everything hangs below it.
     // A neighbour discovery found, told what it really is (#260), counts too.
-    const edgeRank = (id: string) => EDGE_KINDS.indexOf(manualById.get(id)?.kind ?? overrideKind.get(id) ?? '');
+    // The internet above an SNMP gateway counts as one drawn by hand.
+    const edgeRank = (id: string) => (internetOver.has(id) ? 0 : EDGE_KINDS.indexOf(manualById.get(id)?.kind ?? overrideKind.get(id) ?? ''));
     const edge = comp.filter((id) => edgeRank(id) >= 0).sort((a, b) => edgeRank(a) - edgeRank(b) || a.localeCompare(b))[0];
     const deviceTops = !edge && upParent ? pickTops(comp.filter((id) => deviceIds.has(id)), compParent, tierOf, before) : [];
     for (const t of deviceTops) if (tierOf(t) === 0) gateways.add(t);
@@ -604,6 +630,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   // a device added), and a card could sit exactly on one arranged by hand.
   const cardIds = new Set([
     ...deviceIds, ...externalNodes.filter((e) => !chipHosts.has(e.id)).map((e) => e.id), ...nodes.map((n) => nodeId.manual(n.id)),
+    ...internetOver.keys(),
   ]);
   const takenCards = new Map(Object.entries(saved).filter(([id]) => cardIds.has(id)));
   const overlaps = (id: string, at: { x: number; y: number }) => [...takenCards].some(([other, q]) =>
@@ -627,7 +654,14 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     if (saved[id]) out = saved[id];
     else {
       const parent = parentOf.get(id);
-      if (parent && depth < 64 && hasSavedAncestor(parent)) {
+      // The internet goes above its gateway wherever that was put: it's the
+      // top of the tree, so it has no parent to go by.
+      const under = internetOver.get(id);
+      if (under && !parent && depth < 64 && hasSavedAncestor(under)) {
+        const pu = resolve(under, depth + 1);
+        const a = auto(id); const au = auto(under);
+        out = { x: pu.x + (a.x - au.x), y: pu.y + (a.y - au.y) };
+      } else if (parent && depth < 64 && hasSavedAncestor(parent)) {
         const pp = resolve(parent, depth + 1);
         const a = auto(id); const ap = auto(parent);
         out = { x: pp.x + (a.x - ap.x), y: pp.y + (a.y - ap.y) };
@@ -667,6 +701,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
       return { id, kind: 'manual' as const, ...pos(id), data: { ...n, orphan: loose.includes(id) } as Record<string, unknown> };
     }),
     ...clientNodes.map((c) => ({ ...c, ...pos(c.id) })),
+    ...internetNodes.map((n) => ({ ...n, ...pos(n.id) })),
   ].map((n) => {
     const parent = parentOf.get(n.id);
     const withParent = parent && !parent.startsWith(VIRTUAL_TOP) ? { ...n, parent } : n;
@@ -698,6 +733,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   }
   for (const e of clientEdges) edges.push(e);
   for (const e of hostChipEdges) edges.push(e);
+  for (const e of internetEdges) edges.push({ ...e, parallel: nextParallel(e.source, e.target) });
 
   const orphanCount = devices.filter((d) => !hasEdge.has(nodeId.device(d.id)) && loose.includes(nodeId.device(d.id))).length;
   return { nodes: outNodes, edges, orphanCount, hiddenNeighbours };

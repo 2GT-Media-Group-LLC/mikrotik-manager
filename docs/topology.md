@@ -202,6 +202,15 @@ unmanaged switch, so the top is its best guess. A device's way up only counts wh
 on the map between the two: CDP and MNDP can be heard through an unmanaged switch, which made
 devices look as if they went up to a switch they aren't cabled to.
 
+A site's SNMP [gateway](gateways.md), when discovery has it on the map, gets an **Internet** card
+above it, which becomes the top of that part of the map. The line between them is the gateway's
+WAN: the interfaces it reports a public address on, with the address on the card. It turns red
+and dashed while every WAN is down by the gateway's last read. The gateway is the neighbour
+whose address is one of the gateway's own, or whose name is its SNMP system name; the
+[client's connection path](clients.md#where-the-data-comes-from) ends the same way. Double-click
+the card to open **Gateways**. On a map you've arranged, it goes above the gateway wherever you
+put that. A topology viewer account sees whether the WAN is up, not its address.
+
 **Display → Layout** lays the map out **Top down** (the default) or **Left to right**, the same
 tree turned on its side. It applies to cards you haven't moved; **Arrange** lays out the rest.
 The choice is remembered in your browser. Every detailed card is the same width, so a device
@@ -415,7 +424,7 @@ topology map and nothing else: no sidebar or search, only the site to map, the t
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/topology` | The map: devices, links, spanning tree, your nodes, hand-drawn links (`handLinks`), the saved arrangement (`layout`) and hidden links (`hiddenLinks`). Add `?clients=1` for client devices |
+| `GET` | `/api/topology` | The map: devices, links, spanning tree, your nodes, hand-drawn links (`handLinks`), the saved arrangement (`layout`), hidden links (`hiddenLinks`) and the internet above each SNMP gateway on the map (`internet`: the gateway's neighbour id `extId`, and its WAN interfaces with public addresses). Add `?clients=1` for client devices |
 | `POST` | `/api/topology/nodes` | Add a node: `name`, `kind`, optional `address` and `notes` |
 | `PUT` / `DELETE` | `/api/topology/nodes/:id` | Edit or delete a node (its links go with it) |
 | `POST` | `/api/topology/hand-links` | Draw a link: `{"a": {"kind": "device", "ref": 1}, "b": {"kind": "node", "ref": 4}, "label": "WAN"}`. `kind` is `device`, `node` or `external` (a neighbour's map id, `ext-…`, with an optional `name`) |

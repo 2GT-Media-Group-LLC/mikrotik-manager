@@ -28,6 +28,7 @@ import { query } from '../../config/database';
 import { resolveStpUpstreams, type StpBridge, type StpLink, type UpstreamVerdict } from '../../utils/stpUpstream';
 import { UPSTREAM_CANDIDATE, UPSTREAM_IS_TOP, UPSTREAM_LINK_ORDER, deviceTier } from '../../utils/clientPorts';
 import { loadBondMembers } from './bondMembers';
+import { siteGateways, isGatewayNeighbour, type GatewayWan, type SiteGateway } from './siteGateway';
 
 export interface PathHop {
   /** The managed device at this step, or null for equipment the manager doesn't manage (or the viewer can't see). */
@@ -44,6 +45,12 @@ export interface PathHop {
   port: string | null;
   /** Spanning tree named this step, or neighbour discovery's ranking chose it. */
   how: 'stp' | 'discovery';
+  /** The site's SNMP gateway, or the internet past it (withGateway). */
+  kind?: 'gateway' | 'internet';
+  /** The internet step: the gateway's WAN interfaces with a public address. */
+  wan?: GatewayWan[];
+  /** The gateway step: its last SNMP read worked. */
+  ok?: boolean;
 }
 
 /** How far a path goes before it's taken as a loop in the data. */
@@ -241,4 +248,47 @@ export async function deviceOwningMac(mac: string, scope: string | null): Promis
     [mac.toLowerCase()],
   ).catch(() => [] as DeviceRow[]);
   return rows[0] ?? null;
+}
+
+/**
+ * Past the top of the path, the site's SNMP gateway and then the internet,
+ * when discovery shows the gateway cabled to the top: the step it already
+ * reached (an unmanaged neighbour that is the gateway), or a neighbour of the
+ * managed device the path ends at. The path up to there is left as it is.
+ * Nothing is added without that link: a guess would draw a cable no one saw.
+ */
+export async function withGateway(startDeviceId: number, hops: PathHop[]): Promise<PathHop[]> {
+  const last = hops[hops.length - 1];
+  if (last?.other_site) return hops;
+  const topId = last ? last.device_id : startDeviceId;
+  // The site is the top device's, or for an unmanaged top, the last managed step's.
+  const siteOf = topId ?? [...hops].reverse().find((h) => h.device_id != null)?.device_id ?? startDeviceId;
+  const site = (await query<{ site_id: number | null }>(`SELECT site_id FROM devices WHERE id = $1`, [siteOf]))[0]?.site_id;
+  if (site == null) return hops;
+  const gateways = await siteGateways([site]);
+  if (!gateways.length) return hops;
+
+  const internet = (g: SiteGateway): PathHop => ({
+    device_id: null, name: 'Internet', device_type: null, ip: null, managed: false,
+    from_port: g.wan.length === 1 ? g.wan[0].iface : null, port: null, how: 'discovery', kind: 'internet', wan: g.wan,
+  });
+  const gatewayHop = (g: SiteGateway, fromPort: string | null, port: string | null): PathHop => ({
+    device_id: null, name: g.name, device_type: null, ip: g.address, managed: false,
+    from_port: fromPort, port, how: 'discovery', kind: 'gateway', ok: g.ok,
+  });
+
+  if (topId == null) {
+    // The path already ended at an unmanaged step: the gateway, if it's the one.
+    const g = gateways.find((x) => isGatewayNeighbour(x, { address: last.ip, name: last.name }));
+    return g ? [...hops.slice(0, -1), { ...gatewayHop(g, last.from_port, last.port), how: last.how }, internet(g)] : hops;
+  }
+  const links = await query<{ from_interface: string | null; to_interface: string | null; neighbor_address: string | null; neighbor_identity: string | null }>(
+    `SELECT from_interface, to_interface, neighbor_address, neighbor_identity FROM topology_links
+      WHERE from_device_id = $1 AND to_device_id IS NULL
+      ORDER BY (link_type = 'lldp') DESC, discovered_at DESC`, [topId]).catch(() => []);
+  for (const l of links) {
+    const g = gateways.find((x) => isGatewayNeighbour(x, { address: l.neighbor_address, name: l.neighbor_identity }));
+    if (g) return [...hops, gatewayHop(g, portName(l.from_interface), portName(l.to_interface)), internet(g)];
+  }
+  return hops;
 }

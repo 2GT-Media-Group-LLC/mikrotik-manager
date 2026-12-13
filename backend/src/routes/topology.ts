@@ -5,7 +5,8 @@ import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
 import { CLIENT_SIGHTINGS, INFRA_MAC } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
-import { siteScopeDevices, siteScopeByDevice, type SiteScope } from '../utils/siteScope';
+import { siteScopeDevices, siteScopeByDevice, siteList, type SiteScope } from '../utils/siteScope';
+import { siteGateways, isGatewayNeighbour } from '../services/topology/siteGateway';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
 import { stpDomains, resolveStpUpstreams } from '../utils/stpUpstream';
 import { deviceWaysUp } from '../services/topology/wayUp';
@@ -286,6 +287,17 @@ router.get('/', async (req, res) => {
     return [];
   });
 
+  // The internet above each site's SNMP gateway, where discovery put the
+  // gateway on the map: its WAN interfaces and public addresses.
+  const externalNodes = [...graph.externalNodes, ...ospf.externalNodes];
+  const internet: { extId: string; sourceId: number; gateway: string; ok: boolean; wan: Awaited<ReturnType<typeof siteGateways>>[number]['wan'] }[] = [];
+  for (const g of await siteGateways(siteList(siteId)).catch(() => [])) {
+    for (const n of externalNodes) {
+      if (internet.some((i) => i.extId === n.id) || !isGatewayNeighbour(g, { address: n.address, name: n.name })) continue;
+      internet.push({ extId: n.id, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
+    }
+  }
+
   // A site-scoped account sees only what's saved for its own part of the map:
   // others' arrangement, colors, hidden links and neighbour names name their
   // devices and neighbours (P1-7).
@@ -310,7 +322,8 @@ router.get('/', async (req, res) => {
     waysUp,
     stpDomains: stpDomains(bridges, allLinks),
     links: [...graph.links, ...stpLinks, ...ospf.links],
-    externalNodes: [...graph.externalNodes, ...ospf.externalNodes],
+    externalNodes,
+    internet,
     segConns: graph.segConns,
     ambiguous: graph.ambiguous,
     nodes,

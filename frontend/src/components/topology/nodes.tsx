@@ -6,7 +6,7 @@ import {
   RadioTower,
 } from 'lucide-react';
 import clsx from 'clsx';
-import type { TopologyDevice, ExternalTopologyNode, TopologyNode, TopologyClient } from '../../types';
+import type { TopologyDevice, ExternalTopologyNode, TopologyNode, TopologyClient, GatewayWan } from '../../types';
 import { capsLabel, neighbourType } from '../../utils/neighbourType';
 
 /** The node cards on the topology map (#147). */
@@ -207,6 +207,49 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
   );
 }
 
+/** One WAN line: interface and public address, or "down". */
+const wanLine = (w: GatewayWan) => [w.iface, w.address || null, w.up === false ? 'down' : null].filter(Boolean).join(' · ');
+
+/**
+ * The internet above a site's SNMP gateway: its WAN interfaces with a public
+ * address, and whether they're up by the gateway's last read.
+ */
+function InternetNode({ data }: { data: Record<string, unknown> }) {
+  const node = data as unknown as { gateway: string; ok: boolean; wan: GatewayWan[]; compact?: boolean };
+  const viewOnly = useContext(ViewOnlyContext);
+  const down = node.wan.length > 0 && node.wan.every((w) => w.up === false);
+  const dot = !node.ok ? '#94a3b8' : down ? '#ef4444' : node.wan.some((w) => w.up) ? '#22c55e' : '#94a3b8';
+  const title = [
+    `Internet, through ${node.gateway}`,
+    ...node.wan.map((w) => `WAN ${wanLine(w)}`),
+    node.wan.length ? null : 'The gateway reports no public address: behind an ISP modem or CGNAT',
+    node.ok ? null : 'The gateway’s last SNMP read failed',
+    viewOnly ? null : 'Double-click to open Gateways',
+  ].filter(Boolean).join('\n');
+  if (node.compact) {
+    return (
+      <div>
+        <Handles connectable={false} />
+        <Tile Icon={Globe} dot={dot} chip="Internet" name={node.wan[0]?.address || 'Internet'} sub={node.wan[0]?.iface ?? null} title={title} look="device" />
+      </div>
+    );
+  }
+  return (
+    <div className="card px-3 py-2 w-[200px] text-xs shadow-md select-none" style={{ borderColor: '#0ea5e9', borderWidth: 2 }} title={title}>
+      <Handles connectable={false} />
+      <div className="flex items-start gap-1.5 mb-1">
+        <Globe className="w-3.5 h-3.5 mt-px text-sky-500 flex-shrink-0" />
+        <span className="w-2 h-2 mt-1 rounded-full flex-shrink-0" style={{ background: dot }} />
+        <span className="font-semibold min-w-0 leading-tight text-gray-900 dark:text-white">Internet</span>
+      </div>
+      {node.wan.map((w) => (
+        <div key={`${w.iface}-${w.address}`} className={clsx('font-mono truncate', w.up === false ? 'text-red-500' : 'text-gray-400 dark:text-slate-500')}>{wanLine(w)}</div>
+      ))}
+      {!node.wan.length && <div className="text-gray-400 dark:text-slate-500">through {node.gateway}</div>}
+    </div>
+  );
+}
+
 /** A node added by hand (#147). */
 function ManualNode({ data }: { data: Record<string, unknown> }) {
   const node = data as unknown as TopologyNode & { connectMode: boolean; orphan: boolean; compact?: boolean };
@@ -304,4 +347,4 @@ function ClientNode({ data }: { data: Record<string, unknown> }) {
 }
 
 
-export const nodeTypes = { device: DeviceNode, external: ExternalNode, manual: ManualNode, clientGroup: ClientGroupNode, client: ClientNode };
+export const nodeTypes = { device: DeviceNode, external: ExternalNode, manual: ManualNode, clientGroup: ClientGroupNode, client: ClientNode, internet: InternetNode };

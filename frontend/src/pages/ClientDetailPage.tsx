@@ -8,7 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, Wifi, Network, Router, Layers, Activity,
   Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box, Pin,
-  KeyRound,
+  KeyRound, Globe, Shield,
 } from 'lucide-react';
 import { isVpnKey, vpnServiceLabel, sessionClientKind } from '../utils/vpnClient';
 import { useCanWrite } from '../hooks/useCanWrite';
@@ -184,8 +184,8 @@ function NodeLabel({ text, to }: { text: string; to?: string }) {
 
 /** One box on the path: an icon, the name (linked when managed), and what's under it. */
 function PathNode({ icon: Icon, tone, name, to, lines }: {
-  icon: typeof Router; tone: 'client' | 'device' | 'up' | 'unmanaged' | 'offline';
-  name: string; to?: string; lines: { text: string; mono?: boolean; accent?: boolean }[];
+  icon: typeof Router; tone: 'client' | 'device' | 'up' | 'unmanaged' | 'offline' | 'internet';
+  name: string; to?: string; lines: { text: string; mono?: boolean; accent?: boolean; bad?: boolean }[];
 }) {
   const [box, ink] = (() => {
     switch (tone) {
@@ -193,6 +193,7 @@ function PathNode({ icon: Icon, tone, name, to, lines }: {
       case 'device': return ['bg-blue-100 dark:bg-blue-900/30', 'text-blue-600 dark:text-blue-400'];
       case 'up': return ['bg-purple-100 dark:bg-purple-900/30', 'text-purple-600 dark:text-purple-400'];
       case 'unmanaged': return ['bg-gray-100 dark:bg-slate-700', 'text-gray-500 dark:text-slate-400'];
+      case 'internet': return ['bg-sky-100 dark:bg-sky-900/30', 'text-sky-600 dark:text-sky-400'];
       default: return ['bg-gray-100 dark:bg-slate-700', 'text-gray-400'];
     }
   })();
@@ -204,7 +205,7 @@ function PathNode({ icon: Icon, tone, name, to, lines }: {
       <NodeLabel text={name} to={to} />
       {lines.map((l) => (
         <span key={l.text} className={clsx('text-[10px]', l.mono && 'font-mono',
-          l.accent ? 'text-blue-500 dark:text-blue-400 font-medium' : 'text-gray-400 dark:text-slate-500')}>{l.text}</span>
+          l.bad ? 'text-red-500 font-medium' : l.accent ? 'text-blue-500 dark:text-blue-400 font-medium' : 'text-gray-400 dark:text-slate-500')}>{l.text}</span>
       ))}
     </div>
   );
@@ -265,15 +266,31 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
         {path.map((h, i) => (
           <Fragment key={`${h.device_id ?? h.name}-${i}`}>
             <PathArrow port={h.from_port}
-              title={h.how === 'stp' ? 'Spanning tree names this as the way up' : 'Chosen from neighbour discovery: no spanning-tree answer here'} />
-            <PathNode icon={!h.managed || h.other_site ? Box : deviceIcon(h.device_type ?? undefined)}
+              title={h.kind === 'internet' ? 'The gateway’s WAN'
+                : h.kind === 'gateway' ? 'Neighbour discovery shows the site’s SNMP gateway here'
+                  : h.how === 'stp' ? 'Spanning tree names this as the way up' : 'Chosen from neighbour discovery: no spanning-tree answer here'} />
+            {h.kind === 'internet' ? (
+              <PathNode icon={Globe} tone="internet" name="Internet"
+                lines={(h.wan ?? []).flatMap((w) => [
+                  ...(w.address ? [{ text: w.address, mono: true }] : []),
+                  ...(w.up === false ? [{ text: `${w.iface ?? 'WAN'} down`, bad: true }] : []),
+                ])} />
+            ) : h.kind === 'gateway' ? (
+              <PathNode icon={Shield} tone="up" name={h.name} to="/gateways"
+                lines={[
+                  ...(h.port ? [{ text: h.port, mono: true }] : []),
+                  { text: 'SNMP gateway' },
+                  ...(h.ip ? [{ text: h.ip, mono: true }] : []),
+                  ...(h.ok === false ? [{ text: 'last read failed', bad: true }] : []),
+                ]} />
+            ) : <PathNode icon={!h.managed || h.other_site ? Box : deviceIcon(h.device_type ?? undefined)}
               tone={h.managed && !h.other_site ? 'up' : 'unmanaged'}
               name={h.name} to={h.device_id ? `/devices/${h.device_id}` : undefined}
               lines={[
                 ...(h.port ? [{ text: h.port, mono: true }] : []),
                 ...(h.other_site ? [{ text: 'in a site you can’t see' }] : !h.managed ? [{ text: 'not managed' }] : []),
                 ...(h.ip && !h.managed ? [{ text: h.ip, mono: true }] : []),
-              ]} />
+              ]} />}
           </Fragment>
         ))}
       </div>

@@ -459,3 +459,41 @@ describe('OSPF links (#373)', () => {
     expect(edge).toMatchObject({ ospf: 'OSPF', down: true });
   });
 });
+
+describe('the internet above an SNMP gateway', () => {
+  const efg = { id: 'ext-efg', name: 'gw-efg', address: '192.168.0.1', platform: '', mac: 'B4' };
+  const toEfg: TopologyLink = { id: 9, from_device_id: 1, from_interface: 'sfp28-1', to_interface: 'eth4',
+    neighbor_address: '192.168.0.1', link_type: 'lldp', discovered_at: '2026-12-13T00:00:00Z' };
+  const internet = [{ extId: 'ext-efg', gateway: 'UniFi EFG', ok: true, wan: [{ iface: 'eth2', address: '203.0.113.7', up: true, speedMbps: 10000 }] }];
+  const input = (over: Partial<GraphInput> = {}) => base({
+    devices: [dev(1, 'core'), dev(2, 'access')], externalNodes: [efg], internet,
+    links: [toEfg, link(1, 2, 1, 'ether1', 'ether2', 'root')], ...over,
+  });
+  const at = (g: ReturnType<typeof buildTopologyGraph>, id: string) => g.nodes.find((n) => n.id === id)!;
+
+  it('tops the map, over the gateway, joined by its WAN', () => {
+    const g = buildTopologyGraph(input());
+    const top = at(g, 'internet-ext-efg');
+    expect(top).toMatchObject({ kind: 'internet', data: { gateway: 'UniFi EFG' } });
+    expect(top.y).toBeLessThan(at(g, 'ext-efg').y);
+    expect(at(g, 'ext-efg').y).toBeLessThan(at(g, '1').y);
+    expect(g.edges.find((e) => e.kind === 'internet')).toMatchObject({ id: 'inetedge-ext-efg', source: 'internet-ext-efg', target: 'ext-efg', label: 'eth2' });
+  });
+
+  it('goes above the gateway where the map was arranged by hand', () => {
+    const g = buildTopologyGraph(input({ saved: { 'ext-efg': { x: 900, y: 40 }, 1: { x: 900, y: 200 }, 2: { x: 900, y: 360 } } }));
+    expect(at(g, 'internet-ext-efg')).toMatchObject({ x: 900 });
+    expect(at(g, 'internet-ext-efg').y).toBeLessThan(40);
+  });
+
+  it('is drawn down when every WAN is down', () => {
+    const down = [{ ...internet[0], wan: [{ ...internet[0].wan[0], up: false }] }];
+    expect(buildTopologyGraph(input({ internet: down })).edges.find((e) => e.kind === 'internet')).toMatchObject({ down: true });
+  });
+
+  it('is left off when the gateway is not on the map', () => {
+    const g = buildTopologyGraph(input({ externalNodes: [], links: [link(1, 2, 1, 'ether1', 'ether2', 'root')] }));
+    expect(g.nodes.some((n) => n.kind === 'internet')).toBe(false);
+    expect(g.edges.some((e) => e.kind === 'internet')).toBe(false);
+  });
+});

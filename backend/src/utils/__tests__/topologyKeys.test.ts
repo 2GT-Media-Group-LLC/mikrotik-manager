@@ -47,4 +47,10 @@ describe('keyInReach', () => {
     expect(keyInReach('ext-2gtnwap4', reach({ ext: null }))).toBe(true);
     expect(keyInReach('cable:8@ether1|ext-2gtnwap4@', reach({ ext: null }))).toBe(false);
   });
+
+  it('reads the internet above a gateway and its link as that neighbour', () => {
+    expect(keyInReach('internet-ext-2gtnwap4', reach({ ext: new Set(['ext-2gtnwap4']) }))).toBe(true);
+    expect(keyInReach('inetedge-ext-2gtnwap4', reach({ ext: new Set(['ext-2gtnwap4']) }))).toBe(true);
+    expect(keyInReach('internet-ext-2gtnwap4', reach({ ext: new Set() }))).toBe(false);
+  });
 });
