@@ -3,6 +3,24 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.38
+
+- **Floor plans.** Each site can have floors, opened with the floor plans button on its row
+  under **Inventory → Sites**. A floor is an uploaded PNG or JPEG of its plan, or a satellite
+  view. **Place gear** puts the site's devices, SNMP gateways, topology nodes, neighbours
+  discovery saw, and your own labels where they really are: drag them on, or pick one and click.
+  Pins show live status, and clicking a device opens it. Floors are kept in the database, so
+  they're the same in every browser and included in server backups. Satellite floors use your
+  own Mapbox or MapTiler key, set under **Settings → General → Satellite Imagery**. See
+  [Floor plans](sites.md#floor-plans).
+- **Top Talkers opens on the Traffic page**
+  ([#524](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/524), thanks
+  hawkinslabdev). Selecting a client shows what it did in the range on the same page: its
+  traffic over time, and its protocols, applications, destinations and names looked up.
+  **Open client** goes to its page. See [Traffic analytics](traffic.md).
+- **Settings stays on the left.** On a wide screen the Settings page was centered, while every
+  other page starts at the left.
+
 ## 1.2.0-beta.37
 
 - **Gateways**, under **Devices**. Any brand's router or firewall set up as a client IP source
