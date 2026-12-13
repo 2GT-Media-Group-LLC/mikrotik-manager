@@ -19,7 +19,7 @@ import { SessionTracker } from './sessions';
 import { writeSessions } from './sessionStore';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import {
-  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isDeviceAddress, isLocalAddress, matchClient,
+  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isDeviceAddress, isExporterAddress, isLocalAddress, matchClient,
   type AttributionMaps, type ClientRow, type DeviceRow, type ExporterInfo,
   canonicalIp,
 } from './attribution';
@@ -466,8 +466,11 @@ export class NetflowCollector {
     const dstMac = dst.mac;
     const srcLocal = srcMac !== undefined || isLocalAddress(srcAddr);
     const dstLocal = dstMac !== undefined || isLocalAddress(dstAddr);
-    const srcDevice = srcMac === undefined && isDeviceAddress(this.maps, exporter, srcAddr);
-    const dstDevice = dstMac === undefined && isDeviceAddress(this.maps, exporter, dstAddr);
+    // A subscriber's session address held by a managed CPE is matched to the
+    // subscriber, so it isn't the device's own traffic (Discussion #507),
+    // unless that CPE is the exporter.
+    const srcDevice = (srcMac === undefined && isDeviceAddress(this.maps, exporter, srcAddr)) || isExporterAddress(this.maps, exporter, srcAddr);
+    const dstDevice = (dstMac === undefined && isDeviceAddress(this.maps, exporter, dstAddr)) || isExporterAddress(this.maps, exporter, dstAddr);
     if ((srcDevice && !dstLocal) || (dstDevice && !srcLocal)) return;
 
     const add = (side: { mac?: string; siteId: number | null }, direction: Direction, app: string) => {

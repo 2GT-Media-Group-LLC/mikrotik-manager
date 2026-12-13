@@ -66,3 +66,40 @@ describe("a router's own traffic with the internet (Discussion #486)", () => {
     expect(added.map((a) => [a.clientKey, a.direction])).toEqual([['aa:aa:aa:00:00:01', 'download']]);
   });
 });
+
+describe('a PPPoE subscriber whose CPE is a managed device (Discussion #507)', () => {
+  // The concentrator (1) exports; the subscriber's CPE (3) is managed in the
+  // same site and holds the session address on its pppoe-out.
+  const sub = 'vpn-0123456789abc';
+  const siteDevices: DeviceRow[] = [
+    { id: 1, name: 'core', site_id: 1, ip_address: '10.0.0.1', ip_addresses_jsonb: [{ address: '203.0.113.2/30' }, { address: '172.16.0.1/32' }] },
+    { id: 3, name: 'cpe', site_id: 1, ip_address: '10.20.0.3', ip_addresses_jsonb: [{ address: '172.16.5.23/32' }] },
+  ];
+  const siteClients: ClientRow[] = [{ site_id: 1, ip_address: '172.16.5.23', mac_address: sub }];
+  const core = { deviceId: 1, deviceName: 'core', siteId: 1 };
+  const cpe = { deviceId: 3, deviceName: 'cpe', siteId: 1 };
+  function run(exporter: typeof core, flows: Array<[string, string]>) {
+    const c = new NetflowCollector() as unknown as {
+      maps: ReturnType<typeof buildAttributionMaps>;
+      aggregator: { add: (r: { clientKey: string; direction: string }) => void };
+      attribute: (id: number, exp: typeof core | null, src: string, dst: string, sp: number, dp: number, proto: number, bytes: number, packets: number) => void;
+    };
+    c.maps = buildAttributionMaps(siteDevices, siteClients);
+    const added: Array<[string, string]> = [];
+    c.aggregator.add = (r) => { added.push([r.clientKey, r.direction]); };
+    for (const [src, dst] of flows) c.attribute(exporter.deviceId, exporter, src, dst, 50000, 443, 6, 1500, 1);
+    return added;
+  }
+
+  it("books the subscriber's internet traffic to them, both ways", () => {
+    expect(run(core, [['172.16.5.23', '1.1.1.1'], ['1.1.1.1', '172.16.5.23']])).toEqual([[sub, 'upload'], [sub, 'download']]);
+  });
+
+  it("still leaves out the CPE's own traffic when the CPE is the exporter", () => {
+    expect(run(cpe, [['172.16.5.23', '1.1.1.1'], ['1.1.1.1', '172.16.5.23']])).toEqual([]);
+  });
+
+  it("still leaves out the concentrator's own traffic", () => {
+    expect(run(core, [['203.0.113.2', '1.1.1.1'], ['10.20.0.3', '162.159.200.1']])).toEqual([]);
+  });
+});

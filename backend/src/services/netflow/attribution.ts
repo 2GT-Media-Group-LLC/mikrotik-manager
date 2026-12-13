@@ -10,6 +10,7 @@
 
 import { isIPv6 } from 'net';
 import { BOOT_DRIFT_MS } from '../../utils/bootTime';
+import { isVpnKey } from '../../utils/vpnClients';
 
 export interface ExporterInfo {
   deviceId: number;
@@ -123,14 +124,18 @@ export function buildAttributionMaps(devices: DeviceRow[], clients: ClientRow[])
     if (!c.ip_address) continue;
     const key = siteKey(c.site_id);
     // A device's own addresses are not client endpoints we can bill to a MAC.
-    if (deviceIpsBySite.get(key)?.has(c.ip_address)) continue;
+    // Except a PPPoE or VPN session's: a managed CPE dialling in holds its
+    // subscriber's address on its own pppoe-out, and everyone behind it is
+    // NATed to it, so that address is the subscriber (Discussion #507).
+    const session = isVpnKey(c.mac_address);
+    if (!session && deviceIpsBySite.get(key)?.has(c.ip_address)) continue;
     let map = clientBySite.get(key);
     if (!map) { map = new Map(); clientBySite.set(key, map); }
     if (map.has(c.ip_address)) continue; // an older holder of the address in this site
     const mac = c.mac_address.toLowerCase();
     map.set(c.ip_address, mac);
 
-    if (allDeviceIps.has(c.ip_address)) continue;
+    if (!session && allDeviceIps.has(c.ip_address)) continue;
     const any = clientAnySite.get(c.ip_address);
     if (any === undefined) clientAnySite.set(c.ip_address, { siteId: c.site_id, mac });
     else if (any !== AMBIGUOUS && any.siteId !== c.site_id) clientAnySite.set(c.ip_address, AMBIGUOUS);
@@ -202,6 +207,17 @@ export function matchClient(maps: AttributionMaps, exporter: ExporterInfo | null
 export function isDeviceAddress(maps: AttributionMaps, exporter: ExporterInfo | null, ip: string): boolean {
   if (exporter) return maps.deviceIpsBySite.get(siteKey(exporter.siteId))?.has(ip) ?? false;
   return maps.allDeviceIps.has(ip);
+}
+
+/**
+ * Whether `ip` is the exporting device's own address. Its traffic with the
+ * internet is the router's own even when the address is also a PPPoE or VPN
+ * subscriber's at a concentrator in the same site (Discussion #486, #507).
+ */
+export function isExporterAddress(maps: AttributionMaps, exporter: ExporterInfo | null, ip: string): boolean {
+  if (!exporter) return false;
+  const own = maps.exporterByIp.get(ip);
+  return own !== undefined && own !== AMBIGUOUS && own.deviceId === exporter.deviceId;
 }
 
 /**
