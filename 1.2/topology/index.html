@@ -2398,6 +2398,16 @@ of those types counts the same. Without one, the manager can only see as far up 
 unmanaged switch, so the top is its best guess. A device's way up only counts when there's a link
 on the map between the two: CDP and MNDP can be heard through an unmanaged switch, which made
 devices look as if they went up to a switch they aren't cabled to.</p>
+<p>A site's SNMP <a href="../gateways/">gateway</a>, when discovery has it on the map, gets an <strong>Internet</strong> cloud
+above it, which becomes the top of that part of the map. The line between them is the gateway's
+WAN: the interfaces it reports a public address on. The cloud shows the address and the ISP that
+owns it, from the IP-to-ASN database that names traffic destinations, with the AS number on
+hover. It turns red
+and dashed while every WAN is down by the gateway's last read. The gateway is the neighbour
+whose address is one of the gateway's own, or whose name is its SNMP system name; the
+<a href="../clients/#where-the-data-comes-from">client's connection path</a> ends the same way. Double-click
+the card to open <strong>Gateways</strong>. On a map you've arranged, it goes above the gateway wherever you
+put that. A topology viewer account sees whether the WAN is up and the ISP's name, not the address.</p>
 <p><strong>Display → Layout</strong> lays the map out <strong>Top down</strong> (the default) or <strong>Left to right</strong>, the same
 tree turned on its side. It applies to cards you haven't moved; <strong>Arrange</strong> lays out the rest.
 The choice is remembered in your browser. Every detailed card is the same width, so a device
@@ -2580,7 +2590,7 @@ topology map and nothing else: no sidebar or search, only the site to map, the t
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/topology</code></td>
-<td>The map: devices, links, spanning tree, your nodes, hand-drawn links (<code>handLinks</code>), the saved arrangement (<code>layout</code>) and hidden links (<code>hiddenLinks</code>). Add <code>?clients=1</code> for client devices</td>
+<td>The map: devices, links, spanning tree, your nodes, hand-drawn links (<code>handLinks</code>), the saved arrangement (<code>layout</code>), hidden links (<code>hiddenLinks</code>) and the internet above each SNMP gateway on the map (<code>internet</code>: the gateway's neighbour id <code>extId</code>, and its WAN interfaces with public addresses). Add <code>?clients=1</code> for client devices</td>
 </tr>
 <tr>
 <td><code>POST</code></td>

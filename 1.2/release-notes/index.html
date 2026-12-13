@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.42
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta41" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2221,6 +2232,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.42
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta41" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2694,6 +2716,19 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta42">1.2.0-beta.42<a class="headerlink" href="#120-beta42" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The connection path and the map go on to the internet.</strong> Where a site has an SNMP
+  <a href="../gateways/">gateway</a> and neighbour discovery shows it cabled to the top of the site, a
+  client's <strong>Connection Path</strong> goes past the spanning-tree root to the gateway, with the ports at
+  each end, and then to <strong>Internet</strong>. The topology map draws the internet as a cloud above the
+  gateway, joined by its WAN, red and dashed while the WAN is down; double-click it to open
+  <strong>Gateways</strong>. The WAN is the interface the gateway reports a public address on, and the ISP
+  that owns that address and its AS number come from the IP-to-ASN database that names traffic
+  destinations, so nothing is looked up online. A topology viewer account sees the ISP's name and
+  whether the WAN is up, not the address. See <a href="../clients/#where-the-data-comes-from">Where the data comes from</a>
+  and <a href="../topology/#layout">Layout</a>.</li>
+</ul>
 <h2 id="120-beta41">1.2.0-beta.41<a class="headerlink" href="#120-beta41" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Lock the topology map.</strong> The lock button with the map's zoom buttons, at the bottom left,
