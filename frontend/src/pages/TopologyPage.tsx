@@ -6,6 +6,7 @@ import {
   ReactFlow,
   MiniMap,
   Controls,
+  ControlButton,
   Background,
   useNodesState,
   useEdgesState,
@@ -17,7 +18,7 @@ import {
   ConnectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { RefreshCw, GitBranch, Link2, Link2Off, AlertCircle, Plus, Users, ChevronUp, RotateCcw, Crosshair, Building2, Download, Monitor, Workflow } from 'lucide-react';
+import { RefreshCw, GitBranch, Link2, Link2Off, AlertCircle, Plus, Users, ChevronUp, RotateCcw, Crosshair, Building2, Download, Monitor, Workflow, Lock, LockOpen } from 'lucide-react';
 import { topologyApi, sitesApi, devicesApi } from '../services/api';
 import { useSiteStore } from '../store/siteStore';
 import { nodesWithinHops } from '../utils/topologyFocus';
@@ -46,6 +47,7 @@ const SHOW_CLIENTS_KEY = 'topology.showClients';
 const BY_VLAN_KEY = 'topology.clientsByVlan';
 const LINKS_KEY = 'topology.links';
 const CARDS_KEY = 'topology.cards';
+const LOCKED_KEY = 'topology.locked';
 const PORTS_KEY = 'topology.ports';
 const DIRECTION_KEY = 'topology.direction';
 const NEIGHBOURS_KEY = 'topology.neighbours';
@@ -126,6 +128,15 @@ export default function TopologyPage() {
   const chooseLinks = (value: string) => {
     setCurved(value === 'curved');
     try { localStorage.setItem(LINKS_KEY, value); } catch { /* private mode */ }
+  };
+  // Locked: nothing on the map moves, so scrolling the page past it or a stray
+  // drag can't zoom or shift it. Clicks still open things, and the zoom and
+  // fit buttons still work. Remembered in this browser.
+  const [locked, setLocked] = useState(() => { try { return localStorage.getItem(LOCKED_KEY) === '1'; } catch { return false; } });
+  const toggleLocked = () => {
+    const next = !locked;
+    setLocked(next);
+    try { localStorage.setItem(LOCKED_KEY, next ? '1' : '0'); } catch { /* private mode */ }
   };
   // Detailed cards, or compact icon tiles (#367), remembered in this browser.
   const [compact, setCompact] = useState(() => { try { return localStorage.getItem(CARDS_KEY) === 'compact'; } catch { return false; } });
@@ -582,7 +593,8 @@ export default function TopologyPage() {
               <Plus className="w-4 h-4" />Add node
             </button>
             <button
-              onClick={() => setConnectMode((v) => !v)}
+              // Drawing a link needs dragging: starting it unlocks the map.
+              onClick={() => { if (!connectMode && locked) toggleLocked(); setConnectMode((v) => !v); }}
               className={clsx(
                 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors',
                 connectMode
@@ -685,11 +697,18 @@ export default function TopologyPage() {
                 edges={shownEdges}
                 onNodesChange={onNodesChange}
                 onEdgesChange={onEdgesChange}
-                onConnect={connectMode && canWrite ? onConnect : undefined}
+                onConnect={connectMode && canWrite && !locked ? onConnect : undefined}
+                nodesConnectable={!locked}
                 connectionMode={ConnectionMode.Loose}
                 onEdgeClick={onEdgeClick}
                 onNodeDragStop={onNodeDragStop}
-                nodesDraggable={!viewOnly}
+                nodesDraggable={!viewOnly && !locked}
+                panOnDrag={!locked}
+                zoomOnScroll={!locked}
+                zoomOnPinch={!locked}
+                zoomOnDoubleClick={!locked}
+                // Locked, the wheel scrolls the page instead of being kept by the map.
+                preventScrolling={!locked}
                 onPaneClick={() => setMenu(null)}
                 onNodeClick={onNodeClick}
                 onNodeDoubleClick={onNodeDoubleClick}
@@ -706,14 +725,24 @@ export default function TopologyPage() {
                 className={clsx(
                   'topology-reactflow h-full min-h-[400px] bg-slate-50 dark:bg-slate-800',
                   theme === 'dark' && 'dark',
-                  connectMode && 'cursor-crosshair'
+                  connectMode && 'cursor-crosshair',
+                  locked && 'select-none'
                 )}
               >
-                <Controls className="topology-controls !shadow-md" />
+                <Controls className="topology-controls !shadow-md" showInteractive={false}>
+                  <ControlButton
+                    onClick={toggleLocked}
+                    title={locked ? 'Unlock the map' : 'Lock the map: no dragging or scroll zoom'}
+                    aria-label={locked ? 'Unlock the map' : 'Lock the map'}
+                    aria-pressed={locked}
+                  >
+                    {locked ? <Lock /> : <LockOpen />}
+                  </ControlButton>
+                </Controls>
                 <MiniMap
                   className="!shadow-md"
-                  pannable
-                  zoomable
+                  pannable={!locked}
+                  zoomable={!locked}
                   nodeColor={(n) => {
                     if (n.type === 'device') return statusColor[(n.data as unknown as TopologyDevice).status] || '#94a3b8';
                     if (n.type === 'manual') return '#8b5cf6';
@@ -751,7 +780,9 @@ export default function TopologyPage() {
               <div className="flex items-center gap-1.5"><Monitor className="w-3.5 h-3.5 text-slate-500" /><span>Computers that send LLDP (click to show each)</span></div>
             )}
             {showClients && <div className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-sky-500" /><span>Clients (click to show each)</span></div>}
-            {!viewOnly && <span className="ml-auto text-gray-400">Drag cards to arrange the map (saved for everyone) · click a link to choose where it attaches · hover a device to light up its links</span>}
+            {!viewOnly && <span className="ml-auto text-gray-400">{locked
+              ? 'Map locked: unlock it with the lock at the bottom left to move or zoom · click a link to choose where it attaches · hover a device to light up its links'
+              : 'Drag cards to arrange the map (saved for everyone) · click a link to choose where it attaches · hover a device to light up its links'}</span>}
           </div>
         </>
       )}

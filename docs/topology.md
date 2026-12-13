@@ -240,6 +240,13 @@ and keeps the sides you chose for links to attach at. **Reset layout** forgets b
 cards were moved to and which sides links attach at. Either one changes the shared drawing, for
 everyone.
 
+The lock button with the map's zoom buttons, at the bottom left, locks the map. Locked, nothing
+on it moves: dragging doesn't pan the map or move cards, the scroll wheel and a pinch don't zoom,
+and the minimap doesn't move the view, so scrolling down the page past the map leaves it as it
+is. Clicking a card or a link still opens it, and the zoom and fit buttons still work. The lock
+is remembered in your browser. Turning on **Connect Mode** unlocks the map, since drawing a link
+needs dragging.
+
 Any link, discovered or drawn, can be given a color from its menu, to pick out trunks, say
 (#260); **Default** goes back to the color its kind gives it. A link that goes down or is
 blocked by spanning tree turns red whatever its color, and gets its color back once it's healthy
