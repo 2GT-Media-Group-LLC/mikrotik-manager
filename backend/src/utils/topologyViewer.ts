@@ -31,11 +31,14 @@ export function topologyForViewer<T extends Row>(body: T): T {
       ...pick(n, ['id', 'name', 'caps', 'host']), address: '', platform: '', mac: '',
     }));
   }
-  // The internet above a gateway: whether its WAN is up, not where it is.
+  // The internet above a gateway: whether its WAN is up and the ISP's name, not the address.
   if (Array.isArray(body.internet)) {
     out.internet = (body.internet as Row[]).map((i) => ({
       extId: i.extId, gateway: i.gateway, ok: i.ok,
-      wan: Array.isArray(i.wan) ? (i.wan as Row[]).map((w) => ({ iface: null, address: '', up: w.up ?? null, speedMbps: null })) : [],
+      wan: Array.isArray(i.wan) ? (i.wan as Row[]).map((w) => ({
+        iface: null, address: '', up: w.up ?? null, speedMbps: null,
+        isp: w.isp && typeof w.isp === 'object' ? { asn: null, org: (w.isp as Row).org ?? null, country: null } : null,
+      })) : [],
     }));
   }
   if (Array.isArray(body.nodes)) {

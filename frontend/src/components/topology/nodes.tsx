@@ -210,42 +210,63 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
 /** One WAN line: interface and public address, or "down". */
 const wanLine = (w: GatewayWan) => [w.iface, w.address || null, w.up === false ? 'down' : null].filter(Boolean).join(' · ');
 
+/** The ISPs behind a gateway's WANs, by name, once each. */
+const ispNames = (wan: GatewayWan[]) => [...new Set(wan.map((w) => w.isp?.org).filter((o): o is string => !!o))];
+
+/** A cloud outline, stretched to fill its box: the internet on the map. */
+function CloudShape({ stroke, dashed }: { stroke: string; dashed?: boolean }) {
+  return (
+    <svg className="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 200 120" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        d="M50 119 C20 119 4 98 10 76 C14 60 28 52 42 54 C44 30 66 12 92 18 C106 4 136 4 150 26 C172 22 194 42 190 64 C200 78 196 119 164 119 Z"
+        className="fill-sky-50 dark:fill-sky-950/60" stroke={stroke} strokeWidth={2} strokeDasharray={dashed ? '6 4' : undefined}
+        vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /**
- * The internet above a site's SNMP gateway: its WAN interfaces with a public
- * address, and whether they're up by the gateway's last read.
+ * The internet above a site's SNMP gateway, drawn as a cloud: the ISP that
+ * owns its WAN address, the WAN interfaces with that address, and whether
+ * they're up by the gateway's last read.
  */
 function InternetNode({ data }: { data: Record<string, unknown> }) {
   const node = data as unknown as { gateway: string; ok: boolean; wan: GatewayWan[]; compact?: boolean };
   const viewOnly = useContext(ViewOnlyContext);
   const down = node.wan.length > 0 && node.wan.every((w) => w.up === false);
   const dot = !node.ok ? '#94a3b8' : down ? '#ef4444' : node.wan.some((w) => w.up) ? '#22c55e' : '#94a3b8';
+  const isps = ispNames(node.wan);
   const title = [
     `Internet, through ${node.gateway}`,
-    ...node.wan.map((w) => `WAN ${wanLine(w)}`),
+    ...node.wan.map((w) => `WAN ${wanLine(w)}${w.isp?.org ? ` (${w.isp.org}${w.isp.asn ? `, AS${w.isp.asn}` : ''})` : ''}`),
     node.wan.length ? null : 'The gateway reports no public address: behind an ISP modem or CGNAT',
     node.ok ? null : 'The gateway’s last SNMP read failed',
     viewOnly ? null : 'Double-click to open Gateways',
   ].filter(Boolean).join('\n');
-  if (node.compact) {
-    return (
-      <div>
-        <Handles connectable={false} />
-        <Tile Icon={Globe} dot={dot} chip="Internet" name={node.wan[0]?.address || 'Internet'} sub={node.wan[0]?.iface ?? null} title={title} look="device" />
-      </div>
-    );
-  }
+  const stroke = down ? '#ef4444' : '#0ea5e9';
   return (
-    <div className="card px-3 py-2 w-[200px] text-xs shadow-md select-none" style={{ borderColor: '#0ea5e9', borderWidth: 2 }} title={title}>
+    <div className={clsx('relative flex flex-col items-center justify-center text-center select-none',
+      node.compact ? 'w-[136px] h-[84px] px-4 pt-4 pb-1' : 'w-[200px] h-[120px] px-6 pt-6 pb-2')} title={title}>
+      <CloudShape stroke={stroke} dashed={down} />
       <Handles connectable={false} />
-      <div className="flex items-start gap-1.5 mb-1">
-        <Globe className="w-3.5 h-3.5 mt-px text-sky-500 flex-shrink-0" />
-        <span className="w-2 h-2 mt-1 rounded-full flex-shrink-0" style={{ background: dot }} />
-        <span className="font-semibold min-w-0 leading-tight text-gray-900 dark:text-white">Internet</span>
+      <div className="relative flex items-center gap-1">
+        <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: dot }} />
+        <span className={clsx('font-semibold text-gray-900 dark:text-white', node.compact ? 'text-[11px]' : 'text-xs')}>Internet</span>
       </div>
-      {node.wan.map((w) => (
-        <div key={`${w.iface}-${w.address}`} className={clsx('font-mono truncate', w.up === false ? 'text-red-500' : 'text-gray-400 dark:text-slate-500')}>{wanLine(w)}</div>
+      {isps.length > 0 && (
+        <div className={clsx('relative font-medium text-sky-700 dark:text-sky-300 leading-tight max-w-full truncate', node.compact ? 'text-[10px]' : 'text-[11px]')}>
+          {isps.join(' · ')}
+        </div>
+      )}
+      {!node.compact && node.wan.map((w) => (
+        <div key={`${w.iface}-${w.address}`} className={clsx('relative text-[10px] font-mono max-w-full truncate', w.up === false ? 'text-red-500' : 'text-gray-500 dark:text-slate-400')}>
+          {wanLine(w)}
+        </div>
       ))}
-      {!node.wan.length && <div className="text-gray-400 dark:text-slate-500">through {node.gateway}</div>}
+      {node.compact && node.wan[0]?.address && (
+        <div className="relative text-[10px] font-mono text-gray-500 dark:text-slate-400 max-w-full truncate">{node.wan[0].address}</div>
+      )}
+      {!node.wan.length && <div className="relative text-[10px] text-gray-500 dark:text-slate-400 truncate max-w-full">through {node.gateway}</div>}
     </div>
   );
 }

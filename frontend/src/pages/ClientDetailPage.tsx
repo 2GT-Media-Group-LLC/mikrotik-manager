@@ -8,7 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, Wifi, Network, Router, Layers, Activity,
   Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box, Pin,
-  KeyRound, Globe, Shield,
+  KeyRound, Cloud, Shield,
 } from 'lucide-react';
 import { isVpnKey, vpnServiceLabel, sessionClientKind } from '../utils/vpnClient';
 import { useCanWrite } from '../hooks/useCanWrite';
@@ -270,8 +270,9 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
                 : h.kind === 'gateway' ? 'Neighbour discovery shows the site’s SNMP gateway here'
                   : h.how === 'stp' ? 'Spanning tree names this as the way up' : 'Chosen from neighbour discovery: no spanning-tree answer here'} />
             {h.kind === 'internet' ? (
-              <PathNode icon={Globe} tone="internet" name="Internet"
+              <PathNode icon={Cloud} tone="internet" name="Internet"
                 lines={(h.wan ?? []).flatMap((w) => [
+                  ...(w.isp?.org ? [{ text: w.isp.asn ? `${w.isp.org} (AS${w.isp.asn})` : w.isp.org, accent: true }] : []),
                   ...(w.address ? [{ text: w.address, mono: true }] : []),
                   ...(w.up === false ? [{ text: `${w.iface ?? 'WAN'} down`, bad: true }] : []),
                 ])} />

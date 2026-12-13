@@ -63,7 +63,9 @@ the path, the path goes on past the top: the gateway, with the ports at each end
 **Internet**. The gateway is the neighbour whose address is one of the gateway's own (the
 address it's polled at, or one of its networks' gateway addresses), or whose name is its SNMP
 system name. The arrow to the internet is the gateway's WAN, the interface it reports a public
-address on, and the address is under **Internet**; a WAN the gateway reports down says so.
+address on, and the address is under **Internet** with the ISP that owns it and its AS number,
+from the same IP-to-ASN database that names traffic destinations (nothing is looked up online).
+A WAN the gateway reports down says so.
 A gateway behind an ISP modem or carrier-grade NAT has no public address, so **Internet**
 shows none. Without a discovered link to the gateway the path stops where it did: it doesn't
 guess at a cable no one saw.

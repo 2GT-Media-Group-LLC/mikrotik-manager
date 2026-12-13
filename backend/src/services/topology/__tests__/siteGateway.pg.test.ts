@@ -91,6 +91,17 @@ suite('the SNMP gateway and the internet on the client path', () => {
     });
   });
 
+  it('names the ISP that owns the WAN address, from the IP-to-ASN database', async () => {
+    const asn = require('../../../utils/asnDatabase');
+    asn.setAsnTableForTest(asn.parseAsnTsv('203.0.113.0\t203.0.113.255\t64500\tUS\tEXFIBER - Example Fiber\n'));
+    try {
+      const out = await withGateway(id.core, []);
+      expect(out[1].wan?.[0].isp).toEqual({ asn: 64500, org: 'Example Fiber', country: 'US' });
+    } finally {
+      asn.setAsnTableForTest(null);
+    }
+  });
+
   it('knows the gateway by its SNMP name when discovery heard another address', async () => {
     const out = await withGateway(id.byname, []);
     expect(out.map((h) => h.kind)).toEqual(['gateway', 'internet']);

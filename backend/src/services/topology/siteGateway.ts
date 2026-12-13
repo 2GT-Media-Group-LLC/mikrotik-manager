@@ -8,9 +8,12 @@
  * gateway's SNMP system name. The WAN is the interface the gateway reports a
  * public address on (IP-MIB, stored in gateway_networks); a gateway behind an
  * ISP modem or CGNAT has none, and then the internet is shown without one.
+ * The ISP is whoever owns that address, from the IP-to-ASN database the
+ * traffic pages use (utils/asnDatabase): looked up here, nothing is sent out.
  */
 import { query } from '../../config/database';
 import { isLocalAddress } from '../netflow/attribution';
+import { lookupAsn } from '../../utils/asnDatabase';
 
 export interface GatewayWan {
   /** The gateway's interface, as IF-MIB names it. */
@@ -20,6 +23,8 @@ export interface GatewayWan {
   /** Up by the gateway's last status read; null when it isn't known. */
   up: boolean | null;
   speedMbps: number | null;
+  /** Who the address belongs to, from the IP-to-ASN database: the ISP. Null until it's loaded, or unknown. */
+  isp: { asn: number; org: string; country: string | null } | null;
 }
 
 export interface SiteGateway {
@@ -71,7 +76,11 @@ export function gatewayOf(r: Row): SiteGateway {
     if (isLocalAddress(n.gateway) || seen.has(n.gateway)) continue;
     seen.add(n.gateway);
     const i = ifaces.find((x) => n.iface && x.name === n.iface);
-    wan.push({ iface: n.iface, address: n.gateway, up: i ? !!i.up : null, speedMbps: i?.speedMbps ?? null });
+    const a = lookupAsn(n.gateway);
+    wan.push({
+      iface: n.iface, address: n.gateway, up: i ? !!i.up : null, speedMbps: i?.speedMbps ?? null,
+      isp: a ? { asn: a.asn, org: a.org, country: a.country || null } : null,
+    });
   }
   const sysName = r.status?.system?.name?.trim() || null;
   return {

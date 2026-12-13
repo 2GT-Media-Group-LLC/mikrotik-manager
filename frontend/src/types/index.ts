@@ -492,6 +492,8 @@ export interface GatewayWan {
   address: string;
   up: boolean | null;
   speedMbps: number | null;
+  /** The ISP: who owns the address, from the IP-to-ASN database. A topology viewer gets the name only. */
+  isp?: { asn: number | null; org: string | null; country: string | null } | null;
 }
 
 /** The internet above a site's SNMP gateway, where discovery put the gateway on the map. */
