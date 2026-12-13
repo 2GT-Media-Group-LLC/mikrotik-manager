@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta37" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.37
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta36" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1038,6 +1049,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../gateways/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateways
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../adoption/" class="md-nav__link">
         
   
@@ -1242,6 +1281,62 @@
     
   
     Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../client-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../geo-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Country and AS lists
   
 
     
@@ -2082,6 +2177,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta37" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.37
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta36" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2500,6 +2606,42 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta37">1.2.0-beta.37<a class="headerlink" href="#120-beta37" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Gateways</strong>, under <strong>Devices</strong>. Any brand's router or firewall set up as a client IP source
+  now has its own page, built from standard SNMP. It shows the maker, and the model, serial number
+  and software where the agent gives them, plus uptime, CPU, memory, temperatures and fans. Every
+  interface is listed with its traffic graph. One gateway serving several sites is shown and read
+  once. <strong>Save SNMP walk</strong> downloads everything it publishes, with addresses, names and the
+  community masked, to attach to an issue asking for deeper support for that make and model.
+  See <a href="../gateways/">Gateways</a>.</li>
+<li><strong>IPv6 in IPAM.</strong> Routers' IPv6 addresses and neighbors, and SNMP gateways' IPv6 tables, now
+  give IPv6 subnets and the addresses in use in each, beside IPv4. See <a href="../ipam/">IPAM</a>.</li>
+<li><strong>Interface lists in firewall and NAT rules</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/600">#600</a>, thanks glassynet).
+  In and out interface can each be an interface or an interface list, with <strong>Not</strong> for RouterOS's
+  <code>!</code>, in filter rules and every NAT pattern. Rule summaries show the lists too.</li>
+<li><strong>Client isolation across devices</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590">#590</a>, thanks cybr4nx).
+  Under <strong>Security &amp; Access → Security → Client Isolation</strong>, turn it on for a port tag, and every
+  port with that tag gets the same bridge horizon on every device, so clients reach the uplink but
+  not each other. See
+  <a href="../client-isolation/">Client isolation</a>.</li>
+<li><strong>Country and AS address lists</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/594">#594</a>, thanks
+  FingerlessGlov3s). Fill a RouterOS address list with every range of the countries or AS numbers
+  you pick, kept current weekly, for use in firewall rules. MTM refuses a list that could lock it
+  out. See <a href="../geo-lists/">Country and AS lists</a>.</li>
+<li><strong>SSH with a key you already have</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/562">#562</a>, thanks pglusenko).
+  Paste a private key and its passphrase on a device, or on a credential preset to share it. MTM
+  checks it before saving and stores it encrypted. See
+  <a href="../ssh-keys/#a-key-you-already-have">SSH keys</a>.</li>
+<li><strong>Quick maintenance</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589">Discussion #589</a>,
+  thanks Chillwifi). A switch in the top bar pauses the alerts of the site in view for 30 minutes,
+  1 hour, 2 hours or until you turn it off, with a banner while it's on. See
+  <a href="../alerting/#quick-maintenance">Alerting</a>.</li>
+</ul>
 <h2 id="120-beta36">1.2.0-beta.36<a class="headerlink" href="#120-beta36" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>IPAM</strong>, under <strong>Inventory</strong>. Every IPv4 subnet MTM can see, from managed routers' own

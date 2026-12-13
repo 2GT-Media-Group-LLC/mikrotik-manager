@@ -597,6 +597,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../gateways/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateways
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../adoption/" class="md-nav__link">
         
   
@@ -801,6 +829,62 @@
     
   
     Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../client-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../geo-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Country and AS lists
   
 
     
@@ -1121,6 +1205,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Maintenance windows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#quick-maintenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2117,6 +2218,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Maintenance windows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#quick-maintenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -2636,6 +2754,20 @@ globally and forgotten. Managed under <strong>Settings → Maintenance</strong>.
 <li>A device that went offline during a window and is still offline when it ends alerts then.</li>
 </ul>
 <p>Through the API a window can repeat on any cron expression (<code>recurring_cron</code>, five fields).</p>
+<h3 id="quick-maintenance">Quick maintenance<a class="headerlink" href="#quick-maintenance" title="Permanent link">&para;</a></h3>
+<p>For work that starts now, the wrench in the top bar pauses alerts for the site in view without
+setting up a window: pick <strong>30 minutes</strong>, <strong>1 hour</strong>, <strong>2 hours</strong> or <strong>Until I turn it off</strong>
+(D589). While it's on, the button reads <strong>Maintenance</strong> and a banner under the top bar says which
+site, until when and who turned it on, with <strong>Turn off</strong>. Choosing a length again while it's on
+changes how long it lasts.</p>
+<ul>
+<li>It covers every device in the site, also ones added while it's on. With <strong>All sites</strong> in view
+  it covers every device; that's for accounts not limited to particular sites.</li>
+<li>It needs operator access to the site; everyone sees the banner.</li>
+<li>It's a maintenance window underneath, listed under <strong>Settings → Maintenance</strong> marked
+  <strong>Quick</strong>, so it holds back everything a window does, offline alerts included. Turning it on
+  and off is in the audit log, and quick windows over for a week are cleared away.</li>
+</ul>
 <p>Before 0.24.37, windows made in the UI suppressed nothing: the form saved an empty device
 list, which matched no device, and repeating windows only ever worked once.</p>
 

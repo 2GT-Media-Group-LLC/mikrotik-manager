@@ -597,6 +597,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../gateways/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateways
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../adoption/" class="md-nav__link">
         
   
@@ -821,6 +849,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../client-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../geo-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Country and AS lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../scaling/" class="md-nav__link">
         
   
@@ -1007,6 +1091,17 @@
     <span class="md-ellipsis">
       
         What uses a key
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-key-you-already-have" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A key you already have
       
     </span>
   </a>
@@ -1841,6 +1936,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#a-key-you-already-have" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A key you already have
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1976,6 +2082,29 @@ runs inside one request and times out on large fleets.</p>
 password otherwise. <a href="../commands/">Bulk commands</a> use the same resolution.</p>
 <p>Only a <em>verified</em> key is used. One that was generated or pushed but never authenticated is
 not evidence the device will accept it.</p>
+<h2 id="a-key-you-already-have">A key you already have<a class="headerlink" href="#a-key-you-already-have" title="Permanent link">&para;</a></h2>
+<p>Where password SSH is already off, or one management key is used across many devices, give
+MikroTik Manager that key instead of having it make one (#562):</p>
+<ul>
+<li><strong>One device:</strong> <strong>Edit Device → SSH Credentials → SSH Key</strong>. Paste the private key (OpenSSH, PEM or
+  PuTTY; Ed25519, RSA or ECDSA) and its passphrase if it has one.</li>
+<li><strong>Many devices:</strong> put the key on a <a href="../devices/#device-credentials">credential preset</a> under
+  <strong>Security &amp; Access → Credentials</strong>. A device gets it with the rest of the preset's login, when it's
+  added with the preset, when the preset is chosen in <strong>Edit Device</strong>, or through <strong>Change Login</strong>
+  on several devices at once. Like the passwords, it's copied onto each device then: changing
+  the preset's key later doesn't change devices that already have it.</li>
+</ul>
+<p>The key is checked before it's saved: a passphrase missing or wrong, or a public key pasted by
+mistake, is refused there and then. It's stored encrypted like the passwords, and only its
+fingerprint is ever shown again; <strong>Replace</strong> and <strong>Remove</strong> are beside it.</p>
+<p>MikroTik Manager doesn't install this key on the device: its public half must already be on the
+user it logs in as (<code>/user ssh-keys import</code>). SSH then uses it for backups and exports, bulk
+commands, the terminal, packet capture and file uploads. A key MikroTik Manager made and
+verified for the device comes first; without one, this key; without either, the password.
+Backups try the password if the device refuses the key; nothing else does, because a password
+attempt on a user with a key is refused anyway and counts as a failed login.</p>
+<p>The RouterOS API, the main connection, always logs in with a password, so the device's user
+still needs one for the API.</p>
 
 
 

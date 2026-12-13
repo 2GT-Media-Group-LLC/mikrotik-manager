@@ -14,7 +14,7 @@
         <link rel="prev" href="../clients/">
       
       
-        <link rel="next" href="../adoption/">
+        <link rel="next" href="../gateways/">
       
       
         
@@ -683,10 +683,49 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#ipv6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IPv6
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateways/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateways
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -903,6 +942,62 @@
     
   
     Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../client-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../geo-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Country and AS lists
   
 
     
@@ -1797,6 +1892,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#ipv6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IPv6
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1818,8 +1924,9 @@
 
 
 <h1 id="ipam">IPAM<a class="headerlink" href="#ipam" title="Permanent link">&para;</a></h1>
-<p><strong>Inventory → IPAM</strong> shows every IPv4 subnet MikroTik Manager can see, what's in use in each, what's
-free, and the addresses reserved for particular devices. IPv6 comes later.</p>
+<p><strong>Inventory → IPAM</strong> shows every subnet MikroTik Manager can see, IPv4 and IPv6, what's in use in each,
+what's free, and the addresses reserved for particular devices. See <a href="#ipv6">IPv6</a> for how IPv6
+subnets differ.</p>
 <h2 id="where-subnets-come-from">Where subnets come from<a class="headerlink" href="#where-subnets-come-from" title="Permanent link">&para;</a></h2>
 <p>You don't have to enter anything to start. Subnets come from three places, merged by site:</p>
 <ul>
@@ -1872,6 +1979,26 @@ router, it comes back at the next poll.</p>
 <li><strong>A DHCP pool 90% or more used.</strong></li>
 <li><strong>A reservation that differs from its router.</strong></li>
 </ul>
+<h2 id="ipv6">IPv6<a class="headerlink" href="#ipv6" title="Permanent link">&para;</a></h2>
+<p>IPv6 subnets come from the same three places: managed routers' IPv6 addresses
+(2001:db8:10::1/64 gives 2001:db8:10::/64), SNMP gateways' IPv6 addresses (the standard IP-MIB
+address table), and <strong>Add Subnet</strong>, which takes a prefix from /16 to /126. Link-local addresses
+(fe80::) never make a subnet and aren't listed: every interface has one. A unique local prefix
+(fd00::/8) is private like RFC 1918 space; anything else is marked <strong>Internet</strong>.</p>
+<p>An IPv6 subnet has far too many addresses to count the free ones, so its row says how many are in
+use, and its page lists them:</p>
+<ul>
+<li>the gateway, and managed devices' own IPv6 addresses;</li>
+<li><strong>clients</strong>: the IPv6 neighbours managed routers (<code>/ipv6 neighbor</code>) and SNMP gateways (the
+  standard neighbour table) see, with their MACs, named from the Clients list where the MAC is
+  known. One unseen for a day drops off;</li>
+<li>reservations, which take an IPv6 address too.</li>
+</ul>
+<p><strong>Next free</strong> is the first address from ::1 up that nothing uses, which is where fixed addresses
+usually go. IPv6 clients mostly set their own addresses (SLAAC), so there are no DHCP pools or
+static leases to show. Problems cover an address used by two devices at once. A /64 inside its
+site's /56 or /48 is the usual plan, so nested IPv6 prefixes aren't flagged as overlapping.</p>
+<p>Neighbours outside any IPv6 subnet are grouped by /64 under <strong>Addresses Outside Any Subnet</strong>.</p>
 
 
 

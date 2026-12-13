@@ -1326,6 +1326,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../gateways/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateways
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../adoption/" class="md-nav__link">
         
   
@@ -1530,6 +1558,62 @@
     
   
     Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../client-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../geo-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Country and AS lists
   
 
     
@@ -3311,7 +3395,7 @@ means re-entering every device password; see <a href="../configuration/">Configu
 </div>
 <h2 id="device-credentials">Device credentials<a class="headerlink" href="#device-credentials" title="Permanent link">&para;</a></h2>
 <p>Use <strong>Security &amp; Access → Credentials</strong> to save a RouterOS username and password, with an
-optional SSH login, as a preset. Select the preset when you add a device. Passwords are
+optional SSH login and <a href="../ssh-keys/#a-key-you-already-have">SSH key</a>, as a preset. Select the preset when you add a device. Passwords are
 encrypted and never sent back to the browser.</p>
 <p>A preset is either <strong>fleet-wide</strong> or belongs to <strong>one site</strong>:</p>
 <ul>
@@ -3600,7 +3684,9 @@ The Config tab edits the first two NTP servers and keeps any others the device h
 <p>Clearing a field clears it on the device. Emptying a firewall or NAT rule's address, port or
 comment, a queue's comment, or a WireGuard peer's endpoint removes that setting from the item.
 Switching a rule's source or destination between an address and an address list removes the
-other one. Before 0.24.39 an emptied field was left out of the save and the device kept the old
+other one. The same goes for a rule's in and out interface: each can be an <strong>Interface</strong> or an
+<strong>Interface List</strong> (WAN, LAN or your own), with <strong>Not</strong> to match everything except it, in filter
+rules and every NAT pattern. Before 0.24.39 an emptied field was left out of the save and the device kept the old
 value, while the page showed it gone.</p>
 <p>On a switch port, changing flow control in one direction leaves the other direction alone.</p>
 <p>On the Firewall tab, <strong>Address Lists</strong> entries can be turned off and on with the power button
@@ -4096,6 +4182,7 @@ put it on them, untick it to take it off; a half-ticked tag is on some of them, 
 you click it. Type a name and click <strong>Add</strong> for a new tag, picking its color from the dots first or
 leaving the next free one. The color square beside a tag changes its color, and the bin deletes the
 tag from every port on every device. Set <strong>Port colors</strong> to <strong>Tags</strong> to see them.</p>
+<p>A tag can also keep clients on its ports apart: see <a href="../client-isolation/">Client isolation</a>.</p>
 <h3 id="a-ports-mtu">A port's MTU<a class="headerlink" href="#a-ports-mtu" title="Permanent link">&para;</a></h3>
 <p>A port's edit form takes its MTU, from 576 up to what the port's hardware takes. RouterOS calls
 that <code>max-l2mtu</code>, and the field shows it ("up to 10218 on this port"). It varies by port: most
