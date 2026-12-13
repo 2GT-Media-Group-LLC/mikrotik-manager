@@ -397,10 +397,11 @@ Through the API a window can repeat on any cron expression (`recurring_cron`, fi
 
 ### Quick maintenance
 
-For work that starts now, the wrench in the top bar pauses alerts for the site in view without
-setting up a window: pick **30 minutes**, **1 hour**, **2 hours** or **Until I turn it off**
-(D589). While it's on, the button reads **Maintenance** and a banner under the top bar says which
-site, until when and who turned it on, with **Turn off**. Choosing a length again while it's on
+For work that starts now, the **Maintenance** button in the top bar pauses alerts for the site in
+view without setting up a window: pick **30 minutes**, **1 hour**, **2 hours** or **Until I turn
+it off** (D589). It's outlined while off and turns amber while on, and a banner under the top bar
+says which site, until when and who turned it on, with **Turn off**. On a phone the button is just
+the wrench. Choosing a length again while it's on
 changes how long it lasts.
 
 - It covers every device in the site, also ones added while it's on. With **All sites** in view

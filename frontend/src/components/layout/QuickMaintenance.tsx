@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Wrench } from 'lucide-react';
+import clsx from 'clsx';
 import { maintenanceApi, type MaintenanceWindow } from '../../services/api';
 import { useSiteStore } from '../../store/siteStore';
 import { useCanWrite, useIsSiteScoped } from '../../hooks/useCanWrite';
@@ -69,14 +70,19 @@ export function QuickMaintenanceButton() {
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) menu.current?.removeAttribute('open'); }}
       onKeyDown={(e) => { if (e.key === 'Escape') menu.current?.removeAttribute('open'); }}>
       <summary
-        className={mine
-          ? 'flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md bg-amber-100 px-2.5 text-[13px] font-medium text-amber-900 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-100 sm:min-h-9 [&::-webkit-details-marker]:hidden'
-          : 'topbar-utility cursor-pointer list-none [&::-webkit-details-marker]:hidden'}
+        // Labelled when off too, outlined, so it's found among the icons (D589).
+        className={clsx(
+          'flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium sm:min-h-9 [&::-webkit-details-marker]:hidden',
+          'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]',
+          mine
+            ? 'border-transparent bg-amber-100 text-amber-900 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-100'
+            : 'border-[var(--line)] text-[var(--ink-2)] hover:bg-[var(--surface-2)]',
+        )}
         title={mine ? `Maintenance is on for ${where}, ${remaining(mine)}` : `Maintenance: pause alerts for ${where}`}
         aria-label={mine ? `Maintenance is on for ${where}` : `Maintenance: pause alerts for ${where}`}
       >
         <Wrench className="h-4 w-4" />
-        {mine && <span className="hidden sm:inline">Maintenance</span>}
+        <span className="hidden sm:inline">Maintenance</span>
       </summary>
       <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-lg">
         {mine ? (
