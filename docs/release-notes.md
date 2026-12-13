@@ -3,6 +3,15 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.39
+
+- **The Maintenance button is labelled while it's off**
+  ([Discussion #589](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589),
+  thanks Chillwifi-dev). The top bar button now reads **Maintenance** in an outline when alerts
+  aren't paused, so it's easier to find next to the theme and docs icons, and turns amber while
+  maintenance is on. Phones still show just the wrench. See
+  [Quick maintenance](alerting.md#quick-maintenance).
+
 ## 1.2.0-beta.38
 
 - **Floor plans.** Each site can have floors, opened with the floor plans button on its row

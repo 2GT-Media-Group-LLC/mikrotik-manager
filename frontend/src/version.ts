@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v1.2.0-beta.38';
+export const APP_VERSION = 'v1.2.0-beta.39';
 
 /**
  * Documentation for *this* build.
