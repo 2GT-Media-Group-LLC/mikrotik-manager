@@ -4699,6 +4699,28 @@ export class DeviceCollector {
   }
 
   /**
+   * Interface and interface-list names, for picking them in a firewall or NAT
+   * rule (#600). The built-in lists (all, none, dynamic, static) come last.
+   */
+  async getInterfaceNames(): Promise<{ interfaces: string[]; interface_lists: string[] }> {
+    const res = await this.client.executeMany([
+      { command: '/interface/print', params: { '.proplist': 'name' } },
+      { command: '/interface/list/print', params: { '.proplist': 'name,builtin' } },
+    ]);
+    if (res[0].error) throw res[0].error;
+    const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+    const lists = (res[1]?.rows ?? []).filter((r) => r.name);
+    const builtin = (r: Record<string, string>) => r.builtin === 'true' || ['all', 'none', 'dynamic', 'static'].includes(r.name);
+    return {
+      interfaces: (res[0].rows ?? []).map((r) => r.name).filter(Boolean).sort(byName),
+      interface_lists: [
+        ...lists.filter((r) => !builtin(r)).map((r) => r.name).sort(byName),
+        ...lists.filter(builtin).map((r) => r.name),
+      ],
+    };
+  }
+
+  /**
    * What zone mode (#369) plans against, in one round trip: the IPv4 filter
    * table, interface lists and members, interfaces, addresses, services and
    * the RouterOS version.

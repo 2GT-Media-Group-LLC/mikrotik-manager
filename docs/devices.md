@@ -465,7 +465,9 @@ The Config tab edits the first two NTP servers and keeps any others the device h
 Clearing a field clears it on the device. Emptying a firewall or NAT rule's address, port or
 comment, a queue's comment, or a WireGuard peer's endpoint removes that setting from the item.
 Switching a rule's source or destination between an address and an address list removes the
-other one. Before 0.24.39 an emptied field was left out of the save and the device kept the old
+other one. The same goes for a rule's in and out interface: each can be an **Interface** or an
+**Interface List** (WAN, LAN or your own), with **Not** to match everything except it, in filter
+rules and every NAT pattern. Before 0.24.39 an emptied field was left out of the save and the device kept the old
 value, while the page showed it gone.
 
 On a switch port, changing flow control in one direction leaves the other direction alone.

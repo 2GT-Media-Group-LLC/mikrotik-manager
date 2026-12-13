@@ -1082,6 +1082,9 @@ export const devicesApi = {
   // The firewall calls take an optional family: 'ipv6' works on /ipv6/firewall (#312).
   getFirewall: (id: number, family?: FirewallFamily) =>
     api.get<Record<string, string>[]>(`/devices/${id}/firewall`, famParams(family)),
+  /** Interface and interface-list names for the rule editors' pickers (#600). */
+  getFirewallInterfaces: (id: number) =>
+    api.get<{ interfaces: string[]; interface_lists: string[] }>(`/devices/${id}/firewall/interfaces`),
   addFirewallRule: (id: number, data: Record<string, unknown>, family?: FirewallFamily) =>
     api.post<Record<string, string>[]>(`/devices/${id}/firewall`, data, famParams(family)),
   // Quick rules (#330): the plan for a preset (changes nothing), and applying it.

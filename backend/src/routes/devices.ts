@@ -1420,6 +1420,7 @@ const FW_FIELD_MAP: Record<string, string> = {
   src_address: 'src-address', dst_address: 'dst-address',
   src_port: 'src-port', dst_port: 'dst-port',
   in_interface: 'in-interface', out_interface: 'out-interface',
+  in_interface_list: 'in-interface-list', out_interface_list: 'out-interface-list',
   connection_state: 'connection-state', jump_target: 'jump-target',
   log: 'log', log_prefix: 'log-prefix',
   src_address_list: 'src-address-list', dst_address_list: 'dst-address-list',
@@ -1961,6 +1962,20 @@ async function quickPlanFor(collector: DeviceCollector, device: DeviceRow, famil
   return { live, managerIp: managerIp && net.isIP(managerIp) === (family === 'ipv6' ? 6 : 4) ? managerIp : null, plan };
 }
 
+// GET /api/devices/:id/firewall/interfaces — interface and interface-list names
+// for the rule editors' pickers (#600). Changes nothing.
+router.get('/:id/firewall/interfaces', async (req, res) => {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [req.params.id]);
+  if (!deviceRow) return res.status(404).json({ error: 'Device not found' });
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    return res.json(await collector.getInterfaceNames());
+  } finally {
+    collector.disconnect();
+  }
+});
+
 // GET /api/devices/:id/firewall/quick?family=&preset=&lan=&lan_kind=&wan=&wan_kind=&fasttrack=&list=&addresses=&services=
 // The plan, and what the form offers (interface lists, interfaces, services). Changes nothing.
 router.get('/:id/firewall/quick', async (req, res) => {
@@ -2091,6 +2106,7 @@ const NAT_FIELD_MAP: Record<string, string> = {
   src_address: 'src-address', dst_address: 'dst-address',
   src_port: 'src-port', dst_port: 'dst-port',
   in_interface: 'in-interface', out_interface: 'out-interface',
+  in_interface_list: 'in-interface-list', out_interface_list: 'out-interface-list',
   to_addresses: 'to-addresses', to_ports: 'to-ports',
   log: 'log', log_prefix: 'log-prefix',
 };

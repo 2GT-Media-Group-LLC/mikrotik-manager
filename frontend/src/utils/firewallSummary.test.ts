@@ -57,3 +57,16 @@ describe('formatBytes / formatCount', () => {
     expect(formatCount(3_400_000)).toBe('3.4M');
   });
 });
+
+describe('interface lists in summaries (#600)', () => {
+  it('names an interface list as a rule endpoint', () => {
+    expect(ruleSummary({ action: 'drop', chain: 'input', 'in-interface-list': '!LAN' })).toBe('Drop any from if-list:!LAN to any');
+    expect(ruleSummary({ action: 'accept', 'in-interface-list': 'LAN', 'out-interface-list': 'WAN' })).toBe('Allow any from if-list:LAN to if-list:WAN');
+    // An address still wins over the interface, as before.
+    expect(ruleSummary({ action: 'accept', 'src-address': '10.0.0.0/8', 'in-interface-list': 'LAN' })).toBe('Allow any from 10.0.0.0/8 to any');
+  });
+  it('names an interface list in NAT summaries', () => {
+    expect(natSummary({ action: 'masquerade', chain: 'srcnat', 'out-interface-list': 'WAN' })).toBe('Masquerade any out list WAN');
+    expect(natSummary({ action: 'src-nat', chain: 'srcnat', 'to-addresses': '203.0.113.5', 'out-interface-list': 'WAN' })).toBe('Source-NAT any → 203.0.113.5 out list WAN');
+  });
+});

@@ -28,12 +28,17 @@ const ACTION_VERB: Record<string, string> = {
 
 type Ruleish = Record<string, string | undefined>;
 
-function endpoint(addr?: string, list?: string, iface?: string): string {
+function endpoint(addr?: string, list?: string, iface?: string, ifaceList?: string): string {
   if (list) return `list:${list}`;
   if (addr) return addr;
   if (iface) return `if:${iface}`;
+  if (ifaceList) return `if-list:${ifaceList}`;
   return 'any';
 }
+
+/** An interface, or an interface list (#600), for a NAT summary's "out"/"in". */
+const ifaceOf = (r: Ruleish, dir: 'in' | 'out'): string | undefined =>
+  r[`${dir}-interface`] || (r[`${dir}-interface-list`] ? `list ${r[`${dir}-interface-list`]}` : undefined);
 
 // Build a readable one-liner for a firewall filter rule. Accepts RouterOS
 // dashed keys (e.g. 'src-address') as returned by the API.
@@ -41,8 +46,8 @@ export function ruleSummary(r: Ruleish): string {
   const action = (r.action ?? '').toLowerCase();
   const verb = ACTION_VERB[action] ?? action ?? 'rule';
   const proto = r.protocol ? r.protocol.toUpperCase() : 'any';
-  const src = endpoint(r['src-address'], r['src-address-list'], r['in-interface']);
-  const dst = endpoint(r['dst-address'], r['dst-address-list'], r['out-interface']);
+  const src = endpoint(r['src-address'], r['src-address-list'], r['in-interface'], r['in-interface-list']);
+  const dst = endpoint(r['dst-address'], r['dst-address-list'], r['out-interface'], r['out-interface-list']);
   const port = r['dst-port'] ? ` on ${r['dst-port']}` : '';
   const state = r['connection-state'] ? ` [${r['connection-state']}]` : '';
   const tgt = action === 'jump' && r['jump-target'] ? ` ${r['jump-target']}` : '';
@@ -53,17 +58,17 @@ export function ruleSummary(r: Ruleish): string {
 export function natSummary(r: Ruleish): string {
   const action = (r.action ?? '').toLowerCase();
   if (action === 'masquerade') {
-    return `Masquerade ${endpoint(r['src-address'])} out ${r['out-interface'] || 'any'}`;
+    return `Masquerade ${endpoint(r['src-address'])} out ${ifaceOf(r, 'out') || 'any'}`;
   }
   if (action === 'dst-nat') {
     const proto = r.protocol ? r.protocol.toUpperCase() : '';
     const ext = r['dst-port'] ? `:${r['dst-port']}` : '';
     const to = [r['to-addresses'], r['to-ports'] && `:${r['to-ports']}`].filter(Boolean).join('');
-    return `Forward ${proto} ${endpoint(r['dst-address'], undefined, r['in-interface'])}${ext} → ${to || 'target'}`;
+    return `Forward ${proto} ${endpoint(r['dst-address'], undefined, r['in-interface'], r['in-interface-list'])}${ext} → ${to || 'target'}`;
   }
   // The WAN a source translation leaves by, or a destination one arrives on (#440).
-  const out = r['out-interface'] ? ` out ${r['out-interface']}` : '';
-  const via = r['in-interface'] ? ` in ${r['in-interface']}` : '';
+  const out = ifaceOf(r, 'out') ? ` out ${ifaceOf(r, 'out')}` : '';
+  const via = ifaceOf(r, 'in') ? ` in ${ifaceOf(r, 'in')}` : '';
   if (action === 'src-nat') {
     return `Source-NAT ${endpoint(r['src-address'])} → ${r['to-addresses'] || 'target'}${out}`;
   }
