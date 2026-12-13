@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.42
+
+- **The connection path and the map go on to the internet.** Where a site has an SNMP
+  [gateway](gateways.md) and neighbour discovery shows it cabled to the top of the site, a
+  client's **Connection Path** goes past the spanning-tree root to the gateway, with the ports at
+  each end, and then to **Internet**. The topology map draws the internet as a cloud above the
+  gateway, joined by its WAN, red and dashed while the WAN is down; double-click it to open
+  **Gateways**. The WAN is the interface the gateway reports a public address on, and the ISP
+  that owns that address and its AS number come from the IP-to-ASN database that names traffic
+  destinations, so nothing is looked up online. A topology viewer account sees the ISP's name and
+  whether the WAN is up, not the address. See [Where the data comes from](clients.md#where-the-data-comes-from)
+  and [Layout](topology.md#layout).
+
 ## 1.2.0-beta.41
 
 - **Lock the topology map.** The lock button with the map's zoom buttons, at the bottom left,
