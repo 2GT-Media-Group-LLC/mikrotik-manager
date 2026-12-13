@@ -3,6 +3,22 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.40
+
+- **Pause alerts moved to the Operations dashboard**
+  ([#601](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/601), thanks
+  hawkinslabdev). Quick maintenance is now **Pause alerts** among the quick actions under
+  **Dashboard → Operations**, naming the site it covers before you pick how long. While alerts
+  are paused it reads **Manage alert pause**, and the banner under the top bar still shows the
+  site, the end time and who turned it on, with **Turn off**. The top bar button is gone, so the
+  full search box fits on small screens again. See [Quick maintenance](alerting.md#quick-maintenance).
+- **PPPoE subscribers behind a managed CPE get their traffic**
+  ([Discussion #507](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/507),
+  thanks Chillwifi-dev). When the subscriber's CPE was itself a managed device, its PPPoE address
+  counted as the device's own, so the concentrator's flows for it were left out as router
+  traffic and the subscriber showed none. That address now belongs to the subscriber; only the
+  exporting router's own addresses are still left out.
+
 ## 1.2.0-beta.39
 
 - **The Maintenance button is labelled while it's off**
