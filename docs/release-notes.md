@@ -3,6 +3,42 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.37
+
+- **Gateways**, under **Devices**. Any brand's router or firewall set up as a client IP source
+  now has its own page, built from standard SNMP. It shows the maker, and the model, serial number
+  and software where the agent gives them, plus uptime, CPU, memory, temperatures and fans. Every
+  interface is listed with its traffic graph. One gateway serving several sites is shown and read
+  once. **Save SNMP walk** downloads everything it publishes, with addresses, names and the
+  community masked, to attach to an issue asking for deeper support for that make and model.
+  See [Gateways](gateways.md).
+- **IPv6 in IPAM.** Routers' IPv6 addresses and neighbors, and SNMP gateways' IPv6 tables, now
+  give IPv6 subnets and the addresses in use in each, beside IPv4. See [IPAM](ipam.md).
+- **Interface lists in firewall and NAT rules**
+  ([#600](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/600), thanks glassynet).
+  In and out interface can each be an interface or an interface list, with **Not** for RouterOS's
+  `!`, in filter rules and every NAT pattern. Rule summaries show the lists too.
+- **Client isolation across devices**
+  ([#590](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590), thanks cybr4nx).
+  Under **Security & Access → Security → Client Isolation**, turn it on for a port tag, and every
+  port with that tag gets the same bridge horizon on every device, so clients reach the uplink but
+  not each other. See
+  [Client isolation](client-isolation.md).
+- **Country and AS address lists**
+  ([#594](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/594), thanks
+  FingerlessGlov3s). Fill a RouterOS address list with every range of the countries or AS numbers
+  you pick, kept current weekly, for use in firewall rules. MTM refuses a list that could lock it
+  out. See [Country and AS lists](geo-lists.md).
+- **SSH with a key you already have**
+  ([#562](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/562), thanks pglusenko).
+  Paste a private key and its passphrase on a device, or on a credential preset to share it. MTM
+  checks it before saving and stores it encrypted. See
+  [SSH keys](ssh-keys.md#a-key-you-already-have).
+- **Quick maintenance** ([Discussion #589](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589),
+  thanks Chillwifi). A switch in the top bar pauses the alerts of the site in view for 30 minutes,
+  1 hour, 2 hours or until you turn it off, with a banner while it's on. See
+  [Alerting](alerting.md#quick-maintenance).
+
 ## 1.2.0-beta.36
 
 - **IPAM**, under **Inventory**. Every IPv4 subnet MTM can see, from managed routers' own

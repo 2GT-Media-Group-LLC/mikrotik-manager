@@ -28,7 +28,7 @@ about itself over standard SNMP, the same on any brand:
 
 Graphs fill in from the first two reads on.
 
-## Deeper Support for Your Make and Model
+## Deeper support for your make and model
 
 Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
 publishes them in its own. MikroTik Manager reads only the standard ones so far, and support for a
