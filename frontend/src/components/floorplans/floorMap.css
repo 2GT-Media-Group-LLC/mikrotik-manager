@@ -1,0 +1,78 @@
+/* Floor plans: pins drawn as a dot with its name, labels as a tag. */
+.floor-map {
+  background: var(--surface-3, #eef0f3);
+  z-index: 0;
+}
+.fp-armed .floor-map,
+.fp-armed .floor-map .leaflet-interactive,
+.fp-armed .floor-map.leaflet-grab {
+  cursor: crosshair;
+}
+.fp-icon {
+  background: none;
+  border: none;
+}
+.fp-pin {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.fp-dot {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35), 0 1px 3px rgba(15, 23, 42, 0.4);
+  background: #94a3b8;
+}
+.fp-gateway .fp-dot { border-radius: 3px; }
+.fp-node .fp-dot,
+.fp-external .fp-dot { border-radius: 3px; transform: rotate(45deg) scale(0.85); }
+.fp-online .fp-dot { background: #16a34a; }
+.fp-offline .fp-dot { background: #dc2626; }
+.fp-unknown .fp-dot { background: #f59e0b; }
+.fp-none .fp-dot { background: #64748b; }
+.fp-offline .fp-dot { animation: fp-pulse 1.6s ease-in-out infinite; }
+@keyframes fp-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35), 0 0 0 0 rgba(220, 38, 38, 0.55); }
+  50% { box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35), 0 0 0 6px rgba(220, 38, 38, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-offline .fp-dot { animation: none; }
+}
+.fp-name {
+  font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif;
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 4px;
+  padding: 1px 5px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font: 600 12px/1.2 ui-sans-serif, system-ui, sans-serif;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.78);
+  border-radius: 4px;
+  padding: 2px 7px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-selected .fp-dot,
+.fp-label.fp-selected {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+.fp-selected .fp-name { box-shadow: 0 0 0 2px #2563eb; }

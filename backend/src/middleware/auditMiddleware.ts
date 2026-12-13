@@ -22,6 +22,7 @@ function extractEntity(path: string): { entityType: string | null; entityId: num
     'ssh-keys': 'ssh_keys',
     'device-certs': 'device_cert',
     users: 'user',
+    'floor-plans': 'floor_plan',
   };
   const entityType = resourceMap[segments[0]] ?? segments[0] ?? null;
   const idRaw = segments[1];

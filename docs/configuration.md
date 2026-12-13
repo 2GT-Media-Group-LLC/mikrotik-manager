@@ -681,7 +681,7 @@ is off unless a fleet admin turns it on (**Enable all** leaves it alone).
 
 | Feature | Destination | When off |
 |---|---|---|
-| Maps and address lookup | `*.tile.openstreetmap.org`, `nominatim.openstreetmap.org` | No location maps; addresses are kept as text |
+| Maps and address lookup | `*.tile.openstreetmap.org`, `nominatim.openstreetmap.org`, and `api.mapbox.com` or `api.maptiler.com` when [satellite imagery](sites.md#satellite-imagery) is set up | No location maps or satellite floor plans; addresses are kept as text, uploaded floor plans still work |
 | Platform update check | `raw.githubusercontent.com` | The dashboard does not report newer releases |
 | Daily RouterOS update check | MikroTik's update servers, contacted **by each device** | Devices are not asked daily; the on-demand button still works |
 | RouterOS changelogs | `download.mikrotik.com` | Release notes are not shown |

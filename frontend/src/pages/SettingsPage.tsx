@@ -29,6 +29,7 @@ import PollModulesCard from '../components/settings/PollModulesCard';
 import TagRow from '../components/settings/TagRow';
 import DarkSiteCard from '../components/settings/DarkSiteCard';
 import UsageStatsCard from '../components/settings/UsageStatsCard';
+import SatelliteImageryCard from '../components/settings/SatelliteImageryCard';
 import FirewallLogSettingsCard from '../components/settings/FirewallLogSettingsCard';
 import DnsSourcesCard from '../components/settings/DnsSourcesCard';
 import FleetSshKeysCard from '../components/settings/FleetSshKeysCard';
@@ -988,6 +989,7 @@ export default function SettingsPage() {
           <TimeFormatSetting system />
           <fieldset disabled={!isAdmin} className="settings-group min-w-0"><EncryptionKeyCard /></fieldset>
           {isAdmin && <UsageStatsCard />}
+          <SatelliteImageryCard canEdit={isAdmin} />
         </div>
       )}
 

@@ -6,6 +6,7 @@ import TopologyOnlyLayout from './components/layout/TopologyOnlyLayout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import SitesPage from './pages/SitesPage';
+import FloorPlansPage from './pages/FloorPlansPage';
 import IpamPage from './pages/IpamPage';
 import IpamSubnetPage from './pages/IpamSubnetPage';
 import SiteLanding from './components/SiteLanding';
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="timed-changes" element={<TimedChangesPage />} />
           <Route path="templates" element={<TemplatesPage />} />
           <Route path="sites" element={<SitesPage />} />
+          <Route path="sites/:siteId/floor-plans" element={<FloorPlansPage />} />
           <Route path="ipam" element={<IpamPage />} />
           <Route path="gateways" element={<GatewaysPage />} />
           <Route path="ipam/subnet" element={<IpamSubnetPage />} />

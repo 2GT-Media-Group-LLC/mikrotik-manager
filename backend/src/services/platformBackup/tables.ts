@@ -45,6 +45,8 @@ export const CONFIG_TABLES = [
   'topology_hidden_links',
   'topology_neighbour_overrides',
   'topology_edge_anchors',
+  'floor_plans',
+  'floor_plan_pins',
 ] as const;
 
 /**

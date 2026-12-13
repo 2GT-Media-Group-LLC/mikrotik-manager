@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import L from 'leaflet';
 import clsx from 'clsx';
-import { Building2, MapPin, Plus, Pencil, Trash2, Check, X, AlertCircle, RefreshCw } from 'lucide-react';
+import { Building2, MapPin, Plus, Pencil, Trash2, Check, X, AlertCircle, RefreshCw, Layers } from 'lucide-react';
 import { sitesApi, settingsApi, siteGroupsApi, jumpHostsApi } from '../services/api';
 import { useSiteStore, type Site } from '../store/siteStore';
 import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
@@ -440,7 +440,7 @@ export default function SitesPage() {
               <th className="px-4 py-2.5 font-medium">Address</th>
               <th className="px-4 py-2.5 font-medium text-right">Devices</th>
               <th className="px-4 py-2.5 font-medium text-right">Online</th>
-              {canWrite && <th className="px-4 py-2.5 w-20" />}
+              <th className="px-4 py-2.5 w-28" />
             </tr>
           </thead>
           <tbody>
@@ -483,9 +483,17 @@ export default function SitesPage() {
                     {s.online_count}
                   </span>
                 </td>
-                {canWrite && (
-                  <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+                <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => navigate(`/sites/${s.id}/floor-plans`)}
+                        className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-400 hover:text-blue-600"
+                        title="Floor plans"
+                        aria-label={`Floor plans for ${s.name}`}
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                      </button>
+                      {canWrite && (<>
                       <button
                         onClick={() => startEdit(s)}
                         className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-400"
@@ -500,9 +508,9 @@ export default function SitesPage() {
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
+                      </>)}
                     </div>
                   </td>
-                )}
               </tr>
             ))}
           </tbody>

@@ -600,6 +600,64 @@ export interface GatewayIdentityView {
   vendor: string | null; product: string | null; model: string | null; serial: string | null; firmware: string | null;
   objectId: string | null; enterprise: number | null;
 }
+// ─── Floor plans (Sites → a site → Floor Plans) ──────────────────────────────
+
+export type FloorPinKind = 'device' | 'gateway' | 'node' | 'external' | 'label';
+export interface FloorPlanFloor {
+  id: number; name: string; position: number; kind: 'image' | 'satellite';
+  /** The uploaded plan; null until one is uploaded (or on a satellite floor). */
+  image: { width: number; height: number; version: string } | null;
+  center: { lat: number; lng: number } | null;
+  zoom: number | null;
+}
+export interface FloorPlanPin {
+  id: number; floor_id: number; kind: FloorPinKind;
+  /** Device or node id, gateway address or neighbour id; null for a label. */
+  ref: number | string | null;
+  name: string;
+  /** Managed devices and gateways; null for the rest. */
+  status: 'online' | 'offline' | 'unknown' | null;
+  detail: string | null;
+  /** A fraction of the plan's width and height, or longitude and latitude. */
+  x: number; y: number;
+}
+export interface SatelliteTilesView { url: string; attribution: string; maxNativeZoom: number; maxZoom: number; provider: string }
+export interface FloorPlansView {
+  site: { id: number; name: string; location: { lat: number; lng: number } | null; map_zoom: number | null } | null;
+  can_write: boolean;
+  satellite: SatelliteTilesView | null;
+  maps_enabled: boolean;
+  floors: FloorPlanFloor[];
+  pins: FloorPlanPin[];
+  available?: {
+    devices: { id: number; name: string; detail: string; status: string; floor_id: number | null }[];
+    gateways: { address: string; name: string; floor_id: number | null }[];
+    nodes: { id: number; name: string; kind: string; floor_id: number | null }[];
+    externals_placed: Record<string, number>;
+  };
+}
+export interface SatelliteSetting { provider: 'none' | 'mapbox' | 'maptiler'; key?: string }
+
+export const floorPlansApi = {
+  get: (siteId: number) => api.get<FloorPlansView>('/floor-plans', { params: { site_id: siteId } }),
+  create: (siteId: number, name: string, kind: 'image' | 'satellite') =>
+    api.post<{ id: number }>('/floor-plans', { site_id: siteId, name, kind }),
+  update: (id: number, data: { name?: string; center?: { lat: number; lng: number }; zoom?: number }) =>
+    api.patch(`/floor-plans/${id}`, data),
+  reorder: (siteId: number, ids: number[]) => api.put('/floor-plans/order', { site_id: siteId, ids }),
+  remove: (id: number) => api.delete(`/floor-plans/${id}`),
+  /** The plan as the request body: PNG or JPEG, up to 20 MB. */
+  uploadImage: (id: number, file: Blob) =>
+    api.put<{ width: number; height: number }>(`/floor-plans/${id}/image`, file, { headers: { 'Content-Type': file.type || 'application/octet-stream' }, timeout: 120_000 }),
+  image: (id: number, version: string) =>
+    api.get<Blob>(`/floor-plans/${id}/image`, { params: { v: version }, responseType: 'blob', timeout: 120_000 }),
+  place: (floorId: number, pin: { kind: FloorPinKind; ref?: number | string | null; name?: string; x: number; y: number }) =>
+    api.post<{ id: number }>(`/floor-plans/${floorId}/pins`, pin),
+  movePin: (pinId: number, data: { x?: number; y?: number; floor_id?: number; name?: string }) =>
+    api.patch(`/floor-plans/pins/${pinId}`, data),
+  removePin: (pinId: number) => api.delete(`/floor-plans/pins/${pinId}`),
+};
+
 export const gatewaysApi = {
   list: () => api.get<GatewayView[]>('/gateways'),
   history: (id: number, range: string, iface?: string) =>

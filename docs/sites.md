@@ -97,6 +97,55 @@ example another building. Clear it to go back to the site's address.
 Nothing is copied into the devices, so changing a site's address updates every device that
 uses it.
 
+## Floor plans
+
+A site's floor plans show where its gear really is. Open them from **Inventory → Sites** with
+the floor plans button on the site's row. Each floor is either:
+
+- **An uploaded plan:** a PNG or JPEG of the floor, up to 20 MB and 16384 pixels on a side.
+  **Replace plan** swaps the picture; everything placed keeps its spot, since positions are kept
+  as a share of the plan's width and height. Use a replacement of the same shape.
+- **A satellite view:** the satellite map, for a campus, a yard or outdoor gear. It needs
+  [satellite imagery](#satellite-imagery) set up. It opens at the site's map pin; pan and zoom
+  to the building and choose **Save this view** so it always opens there.
+
+**Place gear** opens the list of what can go on the floor:
+
+- the site's managed devices,
+- its SNMP gateways ([Gateways](gateways.md)),
+- nodes drawn on the [topology map](topology.md),
+- neighbours discovery saw but MikroTik Manager doesn't manage, such as cameras or other brands'
+  switches,
+- labels, such as "IDF closet".
+
+Drag one onto the floor, or pick it and click where it goes. Drag a pin to move it; click one to
+select it and take it off the floor. Each thing has one place in the site, so placing something
+that's on another floor moves it. A device moved to another site leaves this site's floors.
+
+Pins show live status: green online, red offline (pulsing), amber unknown. Gateways are green
+while their SNMP reads work. Topology nodes and neighbours aren't monitored and show grey.
+Outside **Place gear**, clicking a device opens its page, and the page refreshes every 30 seconds.
+
+Anyone who can see the site sees its floor plans. Operators and admins of the site change them.
+Floors and their plans are saved in MikroTik Manager's database, so they're the same in every
+browser and included in [server backups](platform-backup.md).
+
+### Satellite imagery
+
+OpenStreetMap has no satellite imagery, so satellite floors use a provider you have a key for:
+**Mapbox** or **MapTiler**, set by an admin under **Settings → General → Satellite Imagery**.
+
+The browser loads the tiles straight from the provider. Their terms don't allow serving tiles
+through a server, so the key reaches every browser that opens a satellite floor. That's how
+both providers expect their keys to be used:
+
+- **Mapbox:** use a public token (starting `pk.`), never a secret one, and add your MikroTik
+  Manager address to the token's URL restrictions.
+- **MapTiler:** add your MikroTik Manager address to the key's allowed HTTP origins.
+
+If **Settings → Local-Only Mode → Maps and address lookup** is off, satellite floors aren't shown.
+Uploaded plans still work, since they come from MikroTik Manager itself.
+
 ## Per-site access
 
 An account can be limited to particular sites, with its own role in each: **admin**,

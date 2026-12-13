@@ -13,6 +13,7 @@ import { AI_SETTINGS_KEY } from '../services/mcp/settings';
 import { isTimeFormat } from '../utils/timeFormat';
 import { LOGIN_BAN_KEY, loginBanProblem, loginBanSettings } from '../utils/loginBans';
 import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servicesError } from '../utils/firewallLogSettings';
+import { SATELLITE_SETTING_KEY, satelliteProblem, normalizeSatellite } from '../utils/satelliteImagery';
 
 const router = Router();
 router.use(requireAuth);
@@ -92,6 +93,12 @@ router.put('/', requireAdmin, async (req, res) => {
   if (FIREWALL_LOG_COLORS_KEY in updates) {
     const err = colorsError(updates[FIREWALL_LOG_COLORS_KEY]);
     if (err) return res.status(400).json({ error: err });
+  }
+  // Satellite imagery for floor plans: the provider and its key.
+  if (SATELLITE_SETTING_KEY in updates) {
+    const err = satelliteProblem(updates[SATELLITE_SETTING_KEY]);
+    if (err) return res.status(400).json({ error: err });
+    updates[SATELLITE_SETTING_KEY] = normalizeSatellite(updates[SATELLITE_SETTING_KEY]);
   }
   for (const [key, value] of Object.entries(updates)) {
     if (PROTECTED_SETTING_KEYS.has(key)) continue;

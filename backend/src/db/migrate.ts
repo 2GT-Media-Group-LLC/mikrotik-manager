@@ -2504,6 +2504,51 @@ CREATE TABLE IF NOT EXISTS geo_address_list_devices (
   synced_at   TIMESTAMPTZ,
   PRIMARY KEY (list_id, device_id)
 );
+
+-- Floor plans: a site's floors, each an uploaded plan (PNG or JPEG) or a
+-- satellite view (the centre and zoom it opens at), with things placed on them.
+CREATE TABLE IF NOT EXISTS floor_plans (
+  id            SERIAL PRIMARY KEY,
+  site_id       INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  name          VARCHAR(100) NOT NULL,
+  position      INTEGER NOT NULL DEFAULT 0,
+  kind          TEXT NOT NULL CHECK (kind IN ('image', 'satellite')),
+  image         BYTEA,
+  image_type    TEXT CHECK (image_type IN ('image/png', 'image/jpeg')),
+  image_width   INTEGER,
+  image_height  INTEGER,
+  center_lat    NUMERIC(10,7),
+  center_lng    NUMERIC(10,7),
+  zoom          NUMERIC(4,2),
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_floor_plans_site ON floor_plans(site_id, position);
+-- What's placed on a floor, once per site: a managed device, an SNMP gateway
+-- (by address, as the Gateways page shows it), a node drawn on the topology,
+-- a neighbour discovery saw (by its topology id, name kept), or a label.
+-- x and y: a fraction of the plan's width and height, or longitude and latitude.
+CREATE TABLE IF NOT EXISTS floor_plan_pins (
+  id              SERIAL PRIMARY KEY,
+  floor_id        INTEGER NOT NULL REFERENCES floor_plans(id) ON DELETE CASCADE,
+  site_id         INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  kind            TEXT NOT NULL CHECK (kind IN ('device', 'gateway', 'node', 'external', 'label')),
+  device_id       INTEGER REFERENCES devices(id) ON DELETE CASCADE,
+  gateway_address VARCHAR(255),
+  node_id         INTEGER REFERENCES topology_nodes(id) ON DELETE CASCADE,
+  external_ref    VARCHAR(160),
+  name            VARCHAR(255),
+  x               DOUBLE PRECISION NOT NULL,
+  y               DOUBLE PRECISION NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_floor_plan_pins_floor ON floor_plan_pins(floor_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_device ON floor_plan_pins(device_id) WHERE device_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_gateway ON floor_plan_pins(site_id, lower(gateway_address)) WHERE gateway_address IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_node ON floor_plan_pins(node_id) WHERE node_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_external ON floor_plan_pins(site_id, external_ref) WHERE external_ref IS NOT NULL;
 `;
 
 const DEFAULT_SETTINGS = [
