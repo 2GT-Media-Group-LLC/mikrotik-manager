@@ -182,7 +182,7 @@ export default function MaintenanceWindowsCard({ isAdmin, timeZone }: { isAdmin:
                   <span className="text-sm font-medium text-ink">{mw.name}</span>
                   {isActive && <span className="text-xs px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">Active</span>}
                   {isPast && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-400">Expired</span>}
-                  {mw.quick && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300" title={mw.created_by ? `Turned on from the top bar by ${mw.created_by}` : 'Turned on from the top bar'}>Quick</span>}
+                  {mw.quick && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300" title={mw.created_by ? `Quick maintenance started by ${mw.created_by}` : 'Quick maintenance'}>Quick</span>}
                   {!mw.active && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-400 dark:bg-slate-700 dark:text-slate-500">Disabled</span>}
                 </div>
                 <div className="text-xs text-ink-3 mt-0.5">

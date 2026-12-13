@@ -1,8 +1,8 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Wrench } from 'lucide-react';
+import { BellOff, Wrench } from 'lucide-react';
 import clsx from 'clsx';
-import { maintenanceApi, type MaintenanceWindow } from '../../services/api';
+import { maintenanceApi, sitesApi, type MaintenanceWindow } from '../../services/api';
 import { useSiteStore } from '../../store/siteStore';
 import { useCanWrite, useIsSiteScoped } from '../../hooks/useCanWrite';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
@@ -44,70 +44,125 @@ function useRemaining() {
   };
 }
 
-/** The top bar's button: on/off and how long, for the site in view. */
-export function QuickMaintenanceButton() {
+const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent';
+const actionClass = clsx(
+  'inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-surface-2 px-3 text-xs text-ink-2 hover:bg-surface-3 disabled:opacity-50 md:min-h-8',
+  focusClass,
+);
+
+/** Pause or resume delivery for the site scope shown in Operations. */
+export function QuickMaintenanceControl() {
   const canWrite = useCanWrite();
   const scoped = useIsSiteScoped();
   const siteId = useSiteStore((s) => s.currentSiteId);
   const groupId = useSiteStore((s) => s.currentGroupId);
   const qc = useQueryClient();
-  const { data: on = [] } = useQuick();
+  const available = canWrite && groupId == null && (!scoped || siteId != null);
+  const { data: on, isPending, isError } = useQuick();
+  const { data: sites } = useQuery({
+    queryKey: ['sites'],
+    queryFn: () => sitesApi.list().then((r) => r.data),
+    staleTime: 60_000,
+    enabled: available && siteId != null,
+  });
   const remaining = useRemaining();
-  const menu = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function closePanel() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
   // The site in view's own, or the all-sites one when that's the view.
-  const mine = on.find((w) => w.site_id === siteId) ?? null;
-  const done = () => { menu.current?.removeAttribute('open'); void qc.invalidateQueries({ queryKey: ['quick-maintenance'] }); };
-  const start = useMutation({ mutationFn: (m: 30 | 60 | 120 | null) => maintenanceApi.startQuick(m), onSuccess: done });
-  const end = useMutation({ mutationFn: (id: number) => maintenanceApi.endQuick(id), onSuccess: done });
+  const mine = on?.find((w) => w.site_id === siteId);
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['quick-maintenance'] }); };
+  const start = useMutation({
+    mutationFn: (m: 30 | 60 | 120 | null) => maintenanceApi.startQuick(m),
+    onSuccess: refresh,
+    meta: { inlineError: true },
+  });
+  const end = useMutation({
+    mutationFn: (id: number) => maintenanceApi.endQuick(id),
+    onSuccess: refresh,
+    meta: { inlineError: true },
+  });
 
   // Nothing to turn on: a viewer, a group view, or all sites for a site-scoped account.
-  if (!canWrite || groupId != null || (scoped && siteId == null)) return null;
-  const where = siteId == null ? 'all sites' : 'this site';
+  if (!available) return null;
+  const siteName = sites?.find((site) => site.id === siteId)?.name;
+  const where = siteId == null ? 'all sites' : (siteName ?? 'the selected site');
   const error = (start.error ?? end.error) as { response?: { data?: { error?: string } } } | null;
+  const saving = start.isPending || end.isPending;
 
   return (
-    <details ref={menu} className="relative"
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) menu.current?.removeAttribute('open'); }}
-      onKeyDown={(e) => { if (e.key === 'Escape') menu.current?.removeAttribute('open'); }}>
-      <summary
-        // Labelled when off too, outlined, so it's found among the icons (D589).
-        className={clsx(
-          'flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md border px-2.5 text-[13px] font-medium sm:min-h-9 [&::-webkit-details-marker]:hidden',
-          'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]',
-          mine
-            ? 'border-transparent bg-amber-100 text-amber-900 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-100'
-            : 'border-[var(--line)] text-[var(--ink-2)] hover:bg-[var(--surface-2)]',
-        )}
-        title={mine ? `Maintenance is on for ${where}, ${remaining(mine)}` : `Maintenance: pause alerts for ${where}`}
-        aria-label={mine ? `Maintenance is on for ${where}` : `Maintenance: pause alerts for ${where}`}
+    <div
+      className="contents"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closePanel();
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen(!open)}
+        className={actionClass}
       >
-        <Wrench className="h-4 w-4" />
-        <span className="hidden sm:inline">Maintenance</span>
-      </summary>
-      <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-lg">
-        {mine ? (
+        <BellOff aria-hidden="true" className={clsx('size-3.5 shrink-0', mine && 'text-[var(--warn)]')} />
+        {mine ? 'Manage alert pause' : 'Pause alerts'}
+      </button>
+      <div id={panelId} hidden={!open} className="basis-full rounded-lg border border-line bg-surface p-3">
+        {isPending && <p role="status" className="text-sm text-ink-3">Loading maintenance status…</p>}
+        {!on && isError && <p role="alert" className="text-sm text-bad">Could not load maintenance status.</p>}
+        {on && (
           <>
-            <p className="px-2.5 py-1.5 text-xs text-[var(--ink-3)]">
-              Alerts for {where} are paused {remaining(mine)}{mine.created_by ? `, turned on by ${mine.created_by}` : ''}.
+            <p className="break-words text-sm text-ink-2">
+              {mine ? (
+                <>Alerts for <strong>{where}</strong> are paused {remaining(mine)}{mine.created_by ? `, turned on by ${mine.created_by}` : ''}.</>
+              ) : (
+                <>Pause alerts for <strong>{where}</strong></>
+              )}
             </p>
-            <button type="button" onClick={() => end.mutate(mine.id)} disabled={end.isPending}
-              className="flex min-h-10 w-full items-center rounded-md px-2.5 text-start text-sm font-medium text-[var(--ink-2)] hover:bg-[var(--surface-2)]">
-              Turn maintenance off
-            </button>
-            <p className="px-2.5 pb-1 pt-2 text-xs text-[var(--ink-3)]">Change how long:</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label={mine ? 'Change duration' : 'Pause duration'}>
+              {CHOICES.map((choice) => (
+                <button
+                  key={choice.label}
+                  type="button"
+                  className={actionClass}
+                  disabled={saving}
+                  onClick={() => {
+                    end.reset();
+                    start.mutate(choice.minutes, { onSuccess: closePanel });
+                  }}
+                >
+                  {choice.label}
+                </button>
+              ))}
+              {mine && (
+                <button
+                  type="button"
+                  className={actionClass}
+                  disabled={saving}
+                  onClick={() => {
+                    start.reset();
+                    end.mutate(mine.id, { onSuccess: closePanel });
+                  }}
+                >
+                  Turn maintenance off
+                </button>
+              )}
+            </div>
+            {error && <p role="alert" className="mt-2 text-sm text-bad">{error.response?.data?.error ?? 'Could not change maintenance.'}</p>}
           </>
-        ) : (
-          <p className="px-2.5 py-1.5 text-xs text-[var(--ink-3)]">Pause alerts for {where}:</p>
         )}
-        {CHOICES.map((c) => (
-          <button key={c.label} type="button" onClick={() => start.mutate(c.minutes)} disabled={start.isPending}
-            className="flex min-h-10 w-full items-center rounded-md px-2.5 text-start text-sm text-[var(--ink-2)] hover:bg-[var(--surface-2)]">
-            {c.label}
-          </button>
-        ))}
-        {error && <p className="px-2.5 py-1.5 text-xs text-[var(--bad)]">{error.response?.data?.error ?? 'That didn’t work.'}</p>}
       </div>
-    </details>
+    </div>
   );
 }
 
