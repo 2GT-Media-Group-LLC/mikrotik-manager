@@ -3,6 +3,21 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.41
+
+- **Lock the topology map.** The lock button with the map's zoom buttons, at the bottom left,
+  stops the map from moving: dragging doesn't pan it or move cards, the scroll wheel and a pinch
+  don't zoom, and the minimap doesn't move the view, so scrolling down the page past the map
+  leaves it alone. Clicking a card or a link still opens it, and the zoom and fit buttons still
+  work. The lock is remembered in your browser; **Connect Mode** unlocks it. See
+  [Arranging the map](topology.md#arranging-the-map).
+- **Pause alerts from the Topology page**
+  ([Discussion #589](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589),
+  thanks Chillwifi-dev). The toolbar has the same **Pause alerts** as the Operations dashboard,
+  for the site in view, and reads **Manage alert pause** while it's on. The toolbar now wraps onto
+  a second line instead of running off the page. See
+  [Quick maintenance](alerting.md#quick-maintenance).
+
 ## 1.2.0-beta.40
 
 - **Pause alerts moved to the Operations dashboard**
