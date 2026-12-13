@@ -15,6 +15,7 @@ import type { OpsAttentionItem, OpsCapacityRow, OpsActivityItem } from '../servi
 import TerminalModal from '../components/TerminalModal';
 import ProxyUsageCard from '../components/ProxyUsageCard';
 import DashboardCardLink from '../components/dashboard/DashboardCardLink';
+import { QuickMaintenanceControl } from '../components/layout/QuickMaintenance';
 import { useSocket } from '../hooks/useSocket';
 import { useCanWrite } from '../hooks/useCanWrite';
 import { useRowsHeight } from '../hooks/useRowsHeight';
@@ -911,6 +912,7 @@ function OperationsView({
             {actionMsg.text}
           </span>
         )}
+        <QuickMaintenanceControl />
       </div>
 
       {/* The devices a fleet action didn't reach, and why (#392). */}

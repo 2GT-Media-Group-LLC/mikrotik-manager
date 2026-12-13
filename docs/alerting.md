@@ -397,12 +397,13 @@ Through the API a window can repeat on any cron expression (`recurring_cron`, fi
 
 ### Quick maintenance
 
-For work that starts now, the **Maintenance** button in the top bar pauses alerts for the site in
-view without setting up a window: pick **30 minutes**, **1 hour**, **2 hours** or **Until I turn
-it off** (D589). It's outlined while off and turns amber while on, and a banner under the top bar
-says which site, until when and who turned it on, with **Turn off**. On a phone the button is just
-the wrench. Choosing a length again while it's on
-changes how long it lasts.
+For work that starts now, open **Dashboard → Operations** for the site you're maintaining. Choose
+**Pause alerts**, then pick **30 minutes**, **1 hour**, **2 hours**, or **Until I turn it off**
+for the scope shown in the control (D589).
+
+While alerts are paused, the banner under the top bar shows the scope, when the pause ends, and
+who started it. Use **Turn off** in the banner to resume alerts, or choose **Manage alert pause**
+on the Operations dashboard to change the duration.
 
 - It covers every device in the site, also ones added while it's on. With **All sites** in view
   it covers every device; that's for accounts not limited to particular sites.
