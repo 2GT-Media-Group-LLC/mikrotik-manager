@@ -9,8 +9,15 @@
  *   IF-MIB ifXTable          ifName .31.1.1.1.1, ifHCInOctets .6, ifHCOutOctets .10, ifHighSpeed .15, ifAlias .18
  *   UCD-SNMP                 ssCpuIdle 1.3.6.1.4.1.2021.11.11.0, memTotalReal .4.5.0, memAvailReal .4.6.0,
  *                            memBuffer .4.14.0, memCached .4.15.0, laLoad .10.1.3.{1,2,3}
- *   HOST-RESOURCES-MIB       hrProcessorLoad 1.3.6.1.2.1.25.3.3.1.2 (CPU where UCD isn't there)
+ *   HOST-RESOURCES-MIB       hrProcessorLoad 1.3.6.1.2.1.25.3.3.1.2 (CPU where UCD isn't there),
+ *                            hrStorageTable 1.3.6.1.2.1.25.2.3.1 (memory where UCD isn't there: the
+ *                            hrStorageRam row's .4 allocation units, .5 size, .6 used)
+ *   UCD-SNMP lmSensors       1.3.6.1.4.1.2021.13.16: .2 temperatures (millidegrees), .3 fans (rpm);
+ *                            each table's .1.2 name and .1.3 value
+ *   ENTITY-MIB               entPhysicalTable 1.3.6.1.2.1.47.1.1.1.1: the chassis row (.5 class 3)'s
+ *                            .13 model, .11 serial, .10 software version
  */
+import { identify, type GatewayIdentity } from './snmpVendors';
 
 export const SYSTEM = '1.3.6.1.2.1.1';
 export const IF_TABLE = '1.3.6.1.2.1.2.2.1';
@@ -19,6 +26,11 @@ export const UCD_CPU_IDLE = '1.3.6.1.4.1.2021.11.11.0';
 export const UCD_MEM = '1.3.6.1.4.1.2021.4';
 export const UCD_LOAD = '1.3.6.1.4.1.2021.10.1.3';
 export const HR_PROCESSOR_LOAD = '1.3.6.1.2.1.25.3.3.1.2';
+export const HR_STORAGE = '1.3.6.1.2.1.25.2.3.1';
+export const HR_STORAGE_RAM = '1.3.6.1.2.1.25.2.1.2';
+export const LM_SENSORS = '1.3.6.1.4.1.2021.13.16';
+export const ENT_PHYSICAL = '1.3.6.1.2.1.47.1.1.1.1';
+export const ENT_CLASS_CHASSIS = 3;
 
 export interface GatewayInterface {
   index: string;
@@ -38,12 +50,16 @@ export interface GatewayInterface {
 }
 
 export interface GatewayStatus {
-  system: { name: string | null; description: string | null; uptimeSec: number | null; location: string | null; contact: string | null };
+  system: { name: string | null; description: string | null; uptimeSec: number | null; location: string | null; contact: string | null; objectId: string | null };
+  identity: GatewayIdentity;
   interfaces: GatewayInterface[];
   cpuPct: number | null;
   memPct: number | null;
   memTotalKb: number | null;
   load: [number, number, number] | null;
+  /** Sensors that read something: a 0 is a sensor the board doesn't have. */
+  temperatures: { name: string; celsius: number }[];
+  fans: { name: string; rpm: number }[];
 }
 
 type Row = { oid: string; value: unknown };
@@ -122,20 +138,61 @@ export function gatewayStatus(rows: Row[], prev: { at: number; interfaces: Gatew
   const idle = num(by.get(UCD_CPU_IDLE));
   const hr = rows.filter((r) => r.oid.startsWith(HR_PROCESSOR_LOAD + '.')).map((r) => num(r.value)).filter((n): n is number => n !== null);
   const cpuPct = idle !== null ? Math.max(0, Math.min(100, 100 - idle)) : hr.length ? Math.round(hr.reduce((a, b) => a + b, 0) / hr.length) : null;
-  const total = num(by.get(`${UCD_MEM}.5.0`));
+  let total = num(by.get(`${UCD_MEM}.5.0`));
   const avail = num(by.get(`${UCD_MEM}.6.0`));
   const buffers = num(by.get(`${UCD_MEM}.14.0`)) ?? 0;
   const cached = num(by.get(`${UCD_MEM}.15.0`)) ?? 0;
   // Linux counts buffers and cache as used; they're free for the taking.
-  const memPct = total && avail !== null ? Math.max(0, Math.min(100, Math.round(((total - avail - buffers - cached) / total) * 100))) : null;
+  let memPct = total && avail !== null ? Math.max(0, Math.min(100, Math.round(((total - avail - buffers - cached) / total) * 100))) : null;
+  if (memPct === null) {
+    // HOST-RESOURCES: Windows, BSD, and appliances without UCD. Sizes are in allocation units.
+    const ram = rows.find((r) => r.oid.startsWith(`${HR_STORAGE}.2.`) && String(r.value).replace(/^\./, '') === HR_STORAGE_RAM);
+    const idx = ram?.oid.slice(`${HR_STORAGE}.2.`.length);
+    const units = idx ? num(by.get(`${HR_STORAGE}.4.${idx}`)) : null;
+    const size = idx ? num(by.get(`${HR_STORAGE}.5.${idx}`)) : null;
+    const used = idx ? num(by.get(`${HR_STORAGE}.6.${idx}`)) : null;
+    if (units && size && used !== null) {
+      memPct = Math.max(0, Math.min(100, Math.round((used / size) * 100)));
+      total = Math.round((size * units) / 1024);
+    }
+  }
   const loads = [1, 2, 3].map((i) => num(by.get(`${UCD_LOAD}.${i}`)));
   const uptime = num(sys(3));
+  const objectId = sys(2) != null ? text(sys(2)).replace(/^\./, '') || null : null;
+  const description = text(sys(1)) || null;
+
+  const sensors = (table: number) => {
+    const names = new Map<string, string>();
+    const values: { idx: string; v: number }[] = [];
+    const base = `${LM_SENSORS}.${table}.1.`;
+    for (const r of rows) {
+      if (!r.oid.startsWith(base)) continue;
+      const [col, idx] = r.oid.slice(base.length).split('.');
+      if (col === '2') names.set(idx, text(r.value));
+      if (col === '3') { const v = num(r.value); if (v) values.push({ idx, v }); }
+    }
+    return values.map((x) => ({ name: names.get(x.idx) || `#${x.idx}`, v: x.v }));
+  };
+  const temperatures = sensors(2).map((x) => ({ name: x.name, celsius: Math.round(x.v / 100) / 10 }))
+    // A reading past 150 °C is a sensor reporting something else, not a temperature.
+    .filter((t) => t.celsius > 0 && t.celsius < 150);
+  const fans = sensors(3).map((x) => ({ name: x.name, rpm: x.v }));
+
+  // The chassis: the first entPhysicalTable row of class chassis.
+  const chassis = rows
+    .filter((r) => r.oid.startsWith(`${ENT_PHYSICAL}.5.`) && num(r.value) === ENT_CLASS_CHASSIS)
+    .map((r) => r.oid.slice(`${ENT_PHYSICAL}.5.`.length))
+    .sort((a, b) => Number(a) - Number(b))[0];
+  const ent = (col: number) => (chassis ? text(by.get(`${ENT_PHYSICAL}.${col}.${chassis}`)) || null : null);
+
   return {
     system: {
-      description: text(sys(1)) || null, uptimeSec: uptime !== null ? Math.floor(uptime / 100) : null,
-      contact: text(sys(4)) || null, name: text(sys(5)) || null, location: text(sys(6)) || null,
+      description, uptimeSec: uptime !== null ? Math.floor(uptime / 100) : null,
+      contact: text(sys(4)) || null, name: text(sys(5)) || null, location: text(sys(6)) || null, objectId,
     },
+    identity: identify(objectId, description, { model: ent(13), serial: ent(11), firmware: ent(10) }),
     interfaces, cpuPct, memPct, memTotalKb: total,
     load: loads.every((l) => l !== null) ? (loads as [number, number, number]) : null,
+    temperatures, fans,
   };
 }

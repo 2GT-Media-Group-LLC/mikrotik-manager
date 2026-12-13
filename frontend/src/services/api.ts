@@ -589,13 +589,24 @@ export interface GatewayView {
   status: {
     system: { name: string | null; description: string | null; uptimeSec: number | null; location: string | null; contact: string | null };
     interfaces: GatewayInterfaceView[]; cpuPct: number | null; memPct: number | null; memTotalKb: number | null; load: [number, number, number] | null;
+    /** Missing on a status read before 1.2.0-beta.37, until the next read. */
+    identity?: GatewayIdentityView;
+    temperatures?: { name: string; celsius: number }[];
+    fans?: { name: string; rpm: number }[];
   } | null;
+}
+/** Who made it: from sysObjectID and sysDescr, and ENTITY-MIB where the agent has it. */
+export interface GatewayIdentityView {
+  vendor: string | null; product: string | null; model: string | null; serial: string | null; firmware: string | null;
+  objectId: string | null; enterprise: number | null;
 }
 export const gatewaysApi = {
   list: () => api.get<GatewayView[]>('/gateways'),
   history: (id: number, range: string, iface?: string) =>
     api.get<{ traffic: { time: string; rx: number; tx: number }[]; health: { time: string; cpu: number | null; mem: number | null }[] }>(
       `/gateways/${id}/history`, { params: { range, ...(iface ? { iface } : {}) } }),
+  /** A full SNMP walk with addresses and names masked, as a text file. Up to two minutes. */
+  walk: (id: number) => api.get<Blob>(`/gateways/${id}/walk`, { responseType: 'blob', timeout: 180_000 }),
 };
 
 /** Country and AS address lists (Security → Country & AS Lists, #594). */

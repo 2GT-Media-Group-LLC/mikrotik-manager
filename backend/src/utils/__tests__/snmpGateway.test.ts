@@ -1,4 +1,7 @@
-import { gatewayStatus, counter64, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD } from '../snmpGateway';
+import {
+  gatewayStatus, counter64, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD,
+  HR_STORAGE, HR_STORAGE_RAM, LM_SENSORS, ENT_PHYSICAL,
+} from '../snmpGateway';
 
 const rows = (inOct: number, outOct: number) => [
   { oid: `${SYSTEM}.1.0`, value: Buffer.from('Linux 2GT-EFG 5.4') },
@@ -28,7 +31,7 @@ const rows = (inOct: number, outOct: number) => [
 describe('SNMP gateway status', () => {
   it('reads system, interfaces, CPU and memory', () => {
     const s = gatewayStatus(rows(1000, 5000), null);
-    expect(s.system).toEqual({ description: 'Linux 2GT-EFG 5.4', uptimeSec: 3600, contact: null, name: '2GT-EFG', location: 'Garage' });
+    expect(s.system).toEqual({ description: 'Linux 2GT-EFG 5.4', uptimeSec: 3600, contact: null, name: '2GT-EFG', location: 'Garage', objectId: null });
     expect(s.interfaces).toHaveLength(1);
     expect(s.interfaces[0]).toMatchObject({ name: 'eth0', alias: 'WAN', up: true, disabled: false, speedMbps: 1000, inErrors: 2, inOctets: '1000', outOctets: '5000', rxBps: null });
     expect(s.cpuPct).toBe(7);
@@ -55,5 +58,48 @@ describe('SNMP gateway status', () => {
     expect(counter64(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0]))).toBe(1n << 56n);
     expect(counter64(42)).toBe(42n);
     expect(counter64(Buffer.alloc(9))).toBeNull();
+  });
+
+  it('names the maker, model and serial number', () => {
+    const efg = gatewayStatus([
+      { oid: `${SYSTEM}.1.0`, value: Buffer.from('Ubiquiti UniFi EFG 6.1.7 Linux 5.15.72 cn9670') },
+      { oid: `${SYSTEM}.2.0`, value: '1.3.6.1.4.1.8072.3.2.10' },
+    ], null);
+    expect(efg.identity).toMatchObject({ vendor: 'Ubiquiti', product: 'UniFi EFG', enterprise: 8072, objectId: '1.3.6.1.4.1.8072.3.2.10' });
+    const forti = gatewayStatus([
+      { oid: `${SYSTEM}.1.0`, value: Buffer.from('') },
+      { oid: `${SYSTEM}.2.0`, value: '1.3.6.1.4.1.12356.101.1.60' },
+      { oid: `${ENT_PHYSICAL}.5.2`, value: 9 },
+      { oid: `${ENT_PHYSICAL}.5.1`, value: 3 },
+      { oid: `${ENT_PHYSICAL}.13.1`, value: Buffer.from('FGT_60F') },
+      { oid: `${ENT_PHYSICAL}.11.1`, value: Buffer.from('FGT60FTK0000000') },
+      { oid: `${ENT_PHYSICAL}.10.1`, value: Buffer.from('v7.4.3') },
+    ], null);
+    expect(forti.identity).toMatchObject({ vendor: 'Fortinet', product: null, model: 'FGT_60F', serial: 'FGT60FTK0000000', firmware: 'v7.4.3', enterprise: 12356 });
+  });
+
+  it('reads memory from HOST-RESOURCES where UCD-SNMP is missing', () => {
+    const s = gatewayStatus([
+      { oid: `${HR_STORAGE}.2.1`, value: '1.3.6.1.2.1.25.2.1.4' },
+      { oid: `${HR_STORAGE}.2.2`, value: HR_STORAGE_RAM },
+      { oid: `${HR_STORAGE}.4.2`, value: 4096 },
+      { oid: `${HR_STORAGE}.5.2`, value: 2_097_152 }, // 8 GiB in 4 KiB units
+      { oid: `${HR_STORAGE}.6.2`, value: 524_288 },
+    ], null);
+    expect(s.memPct).toBe(25);
+    expect(s.memTotalKb).toBe(8_388_608);
+  });
+
+  it('reads temperatures and fans, skipping sensors the board lacks', () => {
+    const s = gatewayStatus([
+      { oid: `${LM_SENSORS}.2.1.2.1`, value: Buffer.from('temp-CPU') },
+      { oid: `${LM_SENSORS}.2.1.2.5`, value: Buffer.from('temp1') },
+      { oid: `${LM_SENSORS}.2.1.3.1`, value: 83250 },
+      { oid: `${LM_SENSORS}.2.1.3.5`, value: 0 },
+      { oid: `${LM_SENSORS}.3.1.2.1`, value: Buffer.from('fan-Fan1') },
+      { oid: `${LM_SENSORS}.3.1.3.1`, value: 3643 },
+    ], null);
+    expect(s.temperatures).toEqual([{ name: 'temp-CPU', celsius: 83.3 }]);
+    expect(s.fans).toEqual([{ name: 'fan-Fan1', rpm: 3643 }]);
   });
 });

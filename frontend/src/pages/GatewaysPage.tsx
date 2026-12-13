@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Cpu, Loader2, Router } from 'lucide-react';
+import { AlertTriangle, Cpu, Download, Fan, Loader2, Router, Thermometer } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { gatewaysApi, type GatewayView } from '../services/api';
 import { formatBitRate } from '../utils/trafficUnits';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
+import { useCanWrite } from '../hooks/useCanWrite';
 import { apiErrorMessage } from '../utils/apiError';
+import { docsUrl } from '../version';
 
 /**
- * SNMP gateways (Inventory → Gateways): routers and firewalls of any brand
+ * SNMP gateways (Devices → Gateways): routers and firewalls of any brand
  * set up as client IP sources, with what their standard SNMP says about
  * them: system information, interfaces and traffic, CPU and memory.
  */
@@ -34,9 +36,57 @@ function Bar({ label, pct }: { label: string; pct: number | null }) {
   );
 }
 
+/** An error from a blob request arrives as a Blob too. */
+async function blobError(err: unknown): Promise<string> {
+  const data = (err as { response?: { data?: unknown } })?.response?.data;
+  if (data instanceof Blob) {
+    try { const j = JSON.parse(await data.text()) as { error?: string }; if (j.error) return j.error; } catch { /* not JSON */ }
+  }
+  return apiErrorMessage(err, 'The walk failed.');
+}
+
+/**
+ * Save SNMP walk: everything the gateway publishes, masked, as a file to
+ * attach to a GitHub issue so its make and model can get deeper support.
+ */
+function SaveWalk({ id }: { id: number }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    setBusy(true); setError('');
+    try {
+      const r = await gatewaysApi.walk(id);
+      const name = /filename="([^"]+)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'snmp-walk.txt';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(r.data);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    } catch (e) {
+      setError(await blobError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="text-right">
+      <button type="button" className="btn-secondary text-xs flex items-center gap-1.5 ml-auto" onClick={() => void save()} disabled={busy}
+        title="Everything this gateway publishes over SNMP, with addresses and names masked, to attach to a GitHub issue asking for deeper support for its make and model.">
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}{busy ? 'Reading the gateway…' : 'Save SNMP walk'}
+      </button>
+      {error && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
+    </div>
+  );
+}
+
 function Gateway({ g }: { g: GatewayView }) {
   const { formatTime, formatDateTime } = useDateTimeFormat();
+  const canWrite = useCanWrite();
   const s = g.status;
+  const idn = s?.identity;
+  const maker = [idn?.vendor, idn?.product ?? idn?.model].filter(Boolean).join(' ');
+  const hardware = [idn?.product && idn.model ? `Model ${idn.model}` : null, idn?.serial ? `Serial ${idn.serial}` : null, idn?.firmware ? `Software ${idn.firmware}` : null].filter(Boolean);
+  const temps = [...(s?.temperatures ?? [])].sort((a, b) => b.celsius - a.celsius).slice(0, 3);
   // The busiest real port by default: not a shaping (ifb), loopback, dummy or tunnel pseudo-interface.
   const busiest = s?.interfaces.filter((i) => i.up && !i.disabled && !PSEUDO.test(i.name)).sort((a, b) => ((b.rxBps ?? 0) + (b.txBps ?? 0)) - ((a.rxBps ?? 0) + (a.txBps ?? 0)))[0];
   const [iface, setIface] = useState<string | null>(null);
@@ -54,8 +104,12 @@ function Gateway({ g }: { g: GatewayView }) {
     <div className="card p-4 space-y-4">
       <div className="flex items-start gap-3 flex-wrap">
         <div className="flex-1 min-w-0">
-          <h2 className="font-semibold text-ink flex items-center gap-2"><Router className="w-4 h-4" />{s?.system.name || g.name || g.address}</h2>
+          <h2 className="font-semibold text-ink flex items-center gap-2 flex-wrap">
+            <Router className="w-4 h-4" />{s?.system.name || g.name || g.address}
+            {maker && <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-ink-2">{maker}</span>}
+          </h2>
           <p className="text-sm text-ink-3">{s?.system.description ?? 'No status read yet.'}</p>
+          {hardware.length > 0 && <p className="text-xs text-ink-3">{hardware.join(' · ')}</p>}
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3 mt-1">
             <span className="font-mono">{g.address}</span>
             {g.sites.length > 0 && <span>{g.sites.length === 1 ? 'Site' : 'Sites'} {g.sites.map((x) => x.name ?? `#${x.id}`).join(', ')}</span>}
@@ -71,8 +125,19 @@ function Gateway({ g }: { g: GatewayView }) {
             <Bar label="CPU" pct={s.cpuPct} />
             <Bar label={`Memory${s.memTotalKb ? ` of ${Math.round(s.memTotalKb / 1_048_576)} GB` : ''}`} pct={s.memPct} />
             {s.load && <div className="text-xs text-ink-3 flex items-center gap-1"><Cpu className="w-3.5 h-3.5" />Load {s.load.map((l) => l.toFixed(2)).join(' · ')}</div>}
+            {temps.length > 0 && (
+              <div className="text-xs text-ink-3 flex items-start gap-1" title={(s.temperatures ?? []).map((t) => `${t.name}: ${t.celsius} °C`).join('\n')}>
+                <Thermometer className="w-3.5 h-3.5 shrink-0" />{temps.map((t) => `${t.name.replace(/^temp-/i, '')} ${Math.round(t.celsius)}\u00a0°C`).join(' · ')}
+              </div>
+            )}
+            {(s.fans?.length ?? 0) > 0 && (
+              <div className="text-xs text-ink-3 flex items-center gap-1" title={s.fans!.map((f) => `${f.name}: ${f.rpm} rpm`).join('\n')}>
+                <Fan className="w-3.5 h-3.5" />{s.fans!.length === 1 ? 'Fan' : 'Fans'} {s.fans!.map((f) => f.rpm.toLocaleString()).join(' · ')} rpm
+              </div>
+            )}
           </div>
         )}
+        {s && canWrite && <SaveWalk id={g.id} />}
       </div>
 
       {s && (
@@ -178,6 +243,10 @@ export default function GatewaysPage() {
           Routers and firewalls MikroTik Manager reads over SNMP, any brand: what they say about themselves, their interfaces
           and traffic, and CPU and memory. Read every five minutes. Add one as a client IP source on its site
           (<Link to="/sites" className="underline">Sites</Link> → edit → Client IP sources).
+        </p>
+        <p className="text-sm text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
+          Want more from your make and model, like sessions, VPN tunnels or HA state? Save an SNMP walk and attach it to a
+          GitHub issue (<a href={docsUrl('gateways/#deeper-support-for-your-make-and-model')} target="_blank" rel="noreferrer" className="underline">how</a>).
         </p>
       </div>
       {isLoading && <p className="text-sm text-ink-3"><Loader2 className="w-4 h-4 animate-spin inline mr-1" />Loading…</p>}

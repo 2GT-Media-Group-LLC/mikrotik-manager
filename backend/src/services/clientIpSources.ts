@@ -18,7 +18,11 @@ import { gatewayNetworks6, neighbors6, IP_ADDRESS_IFINDEX, IP_ADDRESS_PREFIX } f
 import { storeNeighbors6 } from './ipam';
 import { Point } from '@influxdata/influxdb-client';
 import { getWriteApi } from '../config/influxdb';
-import { gatewayStatus, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD, type GatewayStatus } from '../utils/snmpGateway';
+import {
+  gatewayStatus, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD, HR_STORAGE, LM_SENSORS,
+  ENT_PHYSICAL, ENT_CLASS_CHASSIS, type GatewayStatus,
+} from '../utils/snmpGateway';
+import { WALK_ROOTS, isLeftOut, type WalkRow } from '../utils/snmpWalkFile';
 import { INFRA_MAC } from '../utils/clientPorts';
 
 export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
@@ -139,6 +143,74 @@ function walk(session: snmp.Session, oid: string, rows: { oid: string; value: Bu
   });
 }
 
+/**
+ * Values by GET. The system group is read this way: a bulk walk of it also
+ * takes sysORTable, whose long strings overflow a response on some agents
+ * (the EFG's), and the walk then gives nothing at all.
+ */
+function getInto(session: snmp.Session, oids: string[], rows: { oid: string; value: Buffer }[]): Promise<void> {
+  return new Promise((resolve) => {
+    session.get(oids, (err: Error | null, vbs?: snmp.Varbind[]) => {
+      if (!err) for (const vb of vbs ?? []) if (!snmp.isVarbindError(vb)) rows.push({ oid: vb.oid, value: vb.value as Buffer });
+      resolve();
+    });
+  });
+}
+
+const oidParts = (oid: string) => oid.split('.').map(Number);
+/** a > b in OID order. */
+function oidAfter(a: string, b: string): boolean {
+  const x = oidParts(a); const y = oidParts(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return x.length > y.length;
+}
+
+/**
+ * Everything the gateway publishes under the standard and vendor trees, for
+ * a walk file (utils/snmpWalkFile.ts). Tables left out of the file are
+ * stepped over rather than read, so a router with a full routing table
+ * doesn't spend the time on it. Small bulk requests: some agents can't fit
+ * fifty of their longer rows in a response.
+ */
+export async function readWalk(c: SourceConfig, budgetMs = 120_000, maxRows = 100_000): Promise<{ rows: WalkRow[]; complete: boolean }> {
+  const session = openSession(c);
+  const deadline = Date.now() + budgetMs;
+  const rows: WalkRow[] = [];
+  let complete = true;
+  const bulk = (oid: string) => new Promise<snmp.Varbind[]>((resolve, reject) => {
+    session.getBulk([oid], 0, 10, (err: Error | null, vbs?: (snmp.Varbind | snmp.Varbind[])[]) => {
+      if (err) reject(err); else resolve(((vbs?.[0] ?? []) as snmp.Varbind[]));
+    });
+  });
+  try {
+    for (const root of WALK_ROOTS) {
+      let next = root;
+      for (;;) {
+        if (Date.now() > deadline || rows.length >= maxRows) { complete = false; break; }
+        let vbs: snmp.Varbind[];
+        try { vbs = await bulk(next); } catch (e) {
+          if (rows.length === 0 && root === WALK_ROOTS[0]) throw e;
+          complete = false; break;
+        }
+        let moved = false;
+        let done = false;
+        for (const vb of vbs) {
+          if (snmp.isVarbindError(vb) || !vb.oid.startsWith(root + '.')) { done = true; break; }
+          if (!oidAfter(vb.oid, next)) { done = true; break; } // an agent going backwards would loop forever
+          next = vb.oid; moved = true;
+          const out = isLeftOut(vb.oid);
+          if (out) { next = `${out}.4294967295`; break; } // step over the whole table
+          rows.push({ oid: vb.oid, type: vb.type as number, value: vb.value });
+        }
+        if (done || !moved) break;
+      }
+    }
+  } finally {
+    session.close();
+  }
+  return { rows, complete };
+}
+
 /** The gateway's ARP table, MAC → IPv4. Throws when it can't be read at all. */
 export async function readArp(c: SourceConfig): Promise<Map<string, string>> {
   const session = openSession(c);
@@ -221,20 +293,23 @@ export async function readGatewayStatus(c: SourceConfig, sourceId: number): Prom
   const deadline = Date.now() + READ_BUDGET_MS;
   const rows: { oid: string; value: Buffer }[] = [];
   try {
-    // The system values by GET: a bulk walk of the group also takes sysORTable,
-    // whose long strings overflow a response on some agents (the EFG's), and
-    // the walk then gives nothing at all.
-    const sysOids = [1, 3, 4, 5, 6].map((n) => `${SYSTEM}.${n}.0`);
-    await new Promise<void>((resolve) => {
-      session.get(sysOids, (err: Error | null, vbs?: snmp.Varbind[]) => {
-        if (!err) for (const vb of vbs ?? []) if (!snmp.isVarbindError(vb)) rows.push({ oid: vb.oid, value: vb.value as Buffer });
-        resolve();
-      });
-    });
-    for (const oid of [IF_TABLE, IF_X_TABLE, UCD_MEM, UCD_LOAD, '1.3.6.1.4.1.2021.11']) {
+    // The system values by GET (see getInto).
+    await getInto(session, [1, 2, 3, 4, 5, 6].map((n) => `${SYSTEM}.${n}.0`), rows);
+    for (const oid of [IF_TABLE, IF_X_TABLE, UCD_MEM, UCD_LOAD, '1.3.6.1.4.1.2021.11', LM_SENSORS]) {
       await walk(session, oid, rows, deadline).catch(() => undefined);
     }
+    // HOST-RESOURCES where UCD-SNMP isn't there (Windows, BSD, most appliances).
     if (!rows.some((r) => r.oid === UCD_CPU_IDLE)) await walk(session, HR_PROCESSOR_LOAD, rows, deadline).catch(() => undefined);
+    if (!rows.some((r) => r.oid === `${UCD_MEM}.5.0`)) await walk(session, HR_STORAGE, rows, deadline).catch(() => undefined);
+    // ENTITY-MIB: the class column to find the chassis, then its model, serial and software version.
+    const classes: { oid: string; value: Buffer }[] = [];
+    await walk(session, `${ENT_PHYSICAL}.5`, classes, Math.min(deadline, Date.now() + 10_000)).catch(() => undefined);
+    const chassis = classes.find((r) => Number(r.value) === ENT_CLASS_CHASSIS);
+    if (chassis) {
+      rows.push(chassis);
+      const idx = chassis.oid.slice(`${ENT_PHYSICAL}.5.`.length);
+      await getInto(session, [10, 11, 13].map((col) => `${ENT_PHYSICAL}.${col}.${idx}`), rows);
+    }
   } finally {
     session.close();
   }

@@ -1,13 +1,17 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireWrite } from '../middleware/auth';
 import { activeSite } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { siteList } from '../utils/siteScope';
 import { getQueryApi, bucket } from '../config/influxdb';
 import { fluxString } from '@influxdata/influxdb-client';
+import { configOf, readWalk, type SourceRow } from '../services/clientIpSources';
+import { walkFile } from '../utils/snmpWalkFile';
+import type { GatewayStatus } from '../utils/snmpGateway';
+import { logSafe } from '../utils/logSafe';
 
 /**
- * SNMP gateways (Inventory → Gateways): third-party routers and firewalls set
+ * SNMP gateways (Devices → Gateways): third-party routers and firewalls set
  * up as client IP sources, with what their standard SNMP says about
  * themselves (services/clientIpSources.ts readGatewayStatus).
  */
@@ -89,6 +93,53 @@ router.get('/:id/history', async (req, res) => {
     });
   } catch { /* InfluxDB not available or nothing yet */ }
   res.json({ traffic, health });
+});
+
+/** Gateways being walked now, by address: one walk at a time each. */
+const walking = new Set<string>();
+
+/**
+ * GET /api/gateways/:id/walk — everything the gateway publishes over SNMP, as
+ * a file to attach to an issue asking for deeper support for its make and
+ * model, with addresses and names masked (utils/snmpWalkFile.ts). Up to two
+ * minutes. Operators and admins: it reads the whole agent.
+ */
+router.get('/:id/walk', requireWrite, async (req, res) => {
+  const id = Number(req.params.id);
+  const sites = siteList(activeSite(req));
+  const src = await queryOne<SourceRow>(
+    `SELECT s.* FROM client_ip_sources s
+      WHERE s.id = $1 AND EXISTS (SELECT 1 FROM client_ip_sources v WHERE lower(v.address) = lower(s.address)
+        ${sites ? 'AND v.site_id = ANY($2::int[])' : ''})`, sites ? [id, sites] : [id]);
+  if (!src) return res.status(404).json({ error: 'Gateway not found' });
+  const key = src.address.toLowerCase();
+  if (walking.has(key)) return res.status(409).json({ error: 'A walk of this gateway is already running. Wait for it to finish.' });
+  walking.add(key);
+  try {
+    const cfg = configOf(src);
+    const status = (await queryOne<{ status: GatewayStatus }>(`SELECT status FROM gateway_status WHERE source_id = $1`, [id]))?.status;
+    const { rows, complete } = await readWalk(cfg);
+    if (!rows.length) return res.status(502).json({ error: 'The gateway gave nothing back.' });
+    const sysName = rows.find((r) => r.oid === '1.3.6.1.2.1.1.5.0');
+    const name = sysName ? String(Buffer.isBuffer(sysName.value) ? sysName.value.toString('utf8') : sysName.value).trim() : status?.system.name ?? '';
+    const words = [
+      ...(cfg.community ? [{ find: cfg.community, put: '(community)' }] : []),
+      ...(cfg.v3_user ? [{ find: cfg.v3_user, put: '(user)' }] : []),
+      ...(name ? [{ find: name, put: '(name)' }, { find: name.split('.')[0], put: '(name)' }] : []),
+    ];
+    const idn = status?.identity;
+    const agent = idn ? [idn.vendor, idn.product, idn.model].filter(Boolean).join(' ') || null : null;
+    const file = walkFile(rows, { at: new Date(), agent, objectId: idn?.objectId ?? status?.system.objectId ?? null, complete, addresses: [src.address], words });
+    const slug = (agent ?? 'gateway').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'gateway';
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="snmp-walk-${slug}-${new Date().toISOString().slice(0, 10)}.txt"`);
+    res.send(file);
+  } catch (err) {
+    console.warn(`[gateways] walk of source ${id}: ${logSafe((err as Error).message)}`);
+    res.status(502).json({ error: `The walk failed: ${(err as Error).message}` });
+  } finally {
+    walking.delete(key);
+  }
 });
 
 export default router;
