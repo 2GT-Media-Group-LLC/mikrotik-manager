@@ -62,7 +62,11 @@ within 10 seconds of each other stay unidentified.
 | **Time series** | Throughput across the selected range |
 
 Top Talkers can be filtered by IP, name, MAC or vendor, and sorted. Selecting a client opens
-its detail page — see [Clients](clients.md).
+what it did in the range, on the same page (#524): its traffic over time, and tabs for its
+**Protocols**, **Applications**, **Where it goes** and **Names looked up**. Select a protocol to
+see where that protocol's traffic went. **Open client** goes to its detail page (see
+[Clients](clients.md)); selecting the client again closes it. **Unattributed (local)** opens the
+same way.
 
 On the Dashboard, select the **Top Talkers** title or its chevron to open **Traffic**. Other linked card titles open the matching page, e.g. **Connected Clients** for **Clients**
 and **Activity** for **Events** with the same severity filters.
@@ -126,8 +130,8 @@ such as with NetFlow off or no clients on the device.
 
 To look into a spike, drag across it on the **Network Traffic** or **Inbound Packets** chart
 (from [@ronchan44](https://github.com/ronchan44)'s #463). The whole page then covers just that
-window: the totals, both charts, Top Talkers, Traffic by Protocol and the clients behind a
-protocol, Top Destinations and the names looked up. A bar at the top shows the window, and
+window: the totals, both charts, Top Talkers and the client opened from it, Traffic by Protocol
+and the clients behind a protocol, Top Destinations and the names looked up. A bar at the top shows the window, and
 **Back to** returns to the range you were on. Picking another range does the same.
 
 The charts redraw in finer steps for the window, down to a minute, so you can drag again to

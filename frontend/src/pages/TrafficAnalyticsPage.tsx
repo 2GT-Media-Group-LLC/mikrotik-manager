@@ -1,5 +1,5 @@
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { useRowsHeight } from '../hooks/useRowsHeight';
 import { useRememberedRange } from '../hooks/useRememberedRange';
 import { Link } from 'react-router-dom';
@@ -15,10 +15,11 @@ import { Activity, ArrowDown, ArrowUp, BarChart3, Router as RouterIcon, Settings
 import { format, parseISO, formatDistanceToNow } from 'date-fns';
 import type { DateTimeFormatters } from '../utils/dateTimeFormat';
 import clsx from 'clsx';
-import { trafficApi, type TrafficApp } from '../services/api';
+import { trafficApi, type TrafficApp, type TrafficTopClient } from '../services/api';
 import ApplicationsCard from '../components/traffic/ApplicationsCard';
 import DestinationsList from '../components/traffic/DestinationsList';
 import DnsNamesList from '../components/traffic/DnsNamesList';
+import ClientTrafficCard from '../components/traffic/ClientTrafficCard';
 import { useThemeStore } from '../store/themeStore';
 import { trafficFormat } from '../utils/trafficUnits';
 
@@ -77,6 +78,15 @@ function clientLabel(c: { mac: string; custom_name: string | null; hostname: str
   if (c.mac === 'other') return 'Other clients';
   return c.custom_name || c.hostname || c.vendor || c.mac;
 }
+
+// Tailwind's lg breakpoint, where the cards sit in two columns.
+const WIDE = '(min-width: 1024px)';
+const subscribeWide = (onChange: () => void) => {
+  const media = window.matchMedia(WIDE);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+};
+const isWide = () => window.matchMedia(WIDE).matches;
 
 /**
  * Dragging across a chart picks a window to zoom to (#463). Both charts share
@@ -222,6 +232,9 @@ export default function TrafficAnalyticsPage() {
   // A window in the past doesn't change; only a preset keeps up with now.
   const refetch = zoom ? false : 60_000;
   const [selectedApp, setSelectedApp] = useState<string | null>(null);
+  // A top talker opened on the page (#524), instead of leaving for its client page.
+  const [selectedClient, setSelectedClient] = useState<TrafficTopClient | null>(null);
+  const wide = useSyncExternalStore(subscribeWide, isWide);
   // Top Talkers was a fixed list of ten with no way to look anything up, which
   // is unusable on a network of any size — you could see the loudest ten and
   // nothing else. Filtering happens client-side because the rows are already
@@ -232,7 +245,6 @@ export default function TrafficAnalyticsPage() {
   // Top Talkers shows five rows and scrolls for the rest, so it stays the
   // height of Traffic by Protocol beside it.
   const [talkerListRef, talkerListPx] = useRowsHeight(5, 64, 1);
-  const navigate = useNavigate();
 
   const { data: series = [], isLoading: seriesLoading, isError: seriesError, error: seriesErr } = useQuery({
     queryKey: ['traffic-timeseries', view],
@@ -281,6 +293,12 @@ export default function TrafficAnalyticsPage() {
   const totalDownload = series.reduce((s, p) => s + p.download, 0);
   const totalAppBytes = apps.reduce((s, a) => s + a.bytes, 0);
   const maxClientBytes = topClients[0]?.total_bytes || 1;
+  // The opened talker with the latest totals; it stays open if it drops out of the list.
+  const pickedClient = selectedClient ? topClients.find((c) => c.mac === selectedClient.mac) ?? selectedClient : null;
+  const pickClient = (c: TrafficTopClient) => setSelectedClient((cur) => (cur?.mac === c.mac ? null : c));
+  const clientCard = pickedClient && (
+    <ClientTrafficCard client={pickedClient} range={view} days={showDays} onClose={() => setSelectedClient(null)} />
+  );
 
   // Match on anything the row actually shows — name, IP, MAC or vendor — so a
   // search for "192.168.1." or "apple" both behave the way people expect.
@@ -502,13 +520,17 @@ export default function TrafficAnalyticsPage() {
                   <div ref={talkerListRef} className="divide-y divide-gray-100 dark:divide-slate-800 overflow-y-auto" style={{ height: talkerListPx }}>
                     {visibleClients.map(c => {
                       const isReal = c.mac !== 'unknown' && c.mac !== 'other';
+                      const picked = pickedClient?.mac === c.mac;
                       return (
-                        <div key={c.mac}
-                          onClick={() => isReal && navigate(`/clients/${encodeURIComponent(c.mac)}`)}
-                          className={clsx('px-5 py-2', isReal && 'cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-700/40 transition-colors')}>
-                          <div className="flex items-center justify-between mb-1">
-                            <div className="min-w-0">
-                              <span className="text-sm font-medium text-gray-900 dark:text-white truncate">{clientLabel(c)}</span>
+                        <div key={c.mac} role="button" tabIndex={0} aria-pressed={picked}
+                          title={`What ${clientLabel(c)} did in this range`}
+                          onClick={() => pickClient(c)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickClient(c); } }}
+                          className={clsx('px-5 py-2 cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-700/40 transition-colors',
+                            picked && 'bg-blue-50 dark:bg-blue-900/20')}>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <div className="min-w-0 truncate">
+                              <span className="text-sm font-medium text-gray-900 dark:text-white">{clientLabel(c)}</span>
                               {isReal && (
                                 <span className="ml-2 font-mono text-xs text-gray-400 dark:text-slate-500">{c.ip_address || c.mac}</span>
                               )}
@@ -528,6 +550,9 @@ export default function TrafficAnalyticsPage() {
                   </div>
                 )}
             </div>
+
+            {/* The opened talker, right under the list on a phone; on wide screens it heads the column below. */}
+            {!wide && clientCard}
 
             {/* App categories: beside Top Talkers and the same height. On wide
                 screens contain:size keeps its own content out of the row's sizing,
@@ -679,6 +704,7 @@ export default function TrafficAnalyticsPage() {
 
             {/* Applications (#524 step 2) and where the site's traffic goes (#366 step 2), under Top Talkers */}
             <div className="space-y-6 self-start lg:col-start-1 lg:row-start-2">
+            {wide && clientCard}
             <ApplicationsCard range={view} />
             <div className="card overflow-hidden">
               <div className="px-5 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
