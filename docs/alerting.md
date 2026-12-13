@@ -397,13 +397,13 @@ Through the API a window can repeat on any cron expression (`recurring_cron`, fi
 
 ### Quick maintenance
 
-For work that starts now, open **Dashboard → Operations** for the site you're maintaining. Choose
-**Pause alerts**, then pick **30 minutes**, **1 hour**, **2 hours**, or **Until I turn it off**
-for the scope shown in the control (D589).
+For work that starts now, open **Dashboard → Operations** or the **Topology** page for the site
+you're maintaining. Choose **Pause alerts**, then pick **30 minutes**, **1 hour**, **2 hours**, or
+**Until I turn it off** for the scope shown in the control (D589).
 
 While alerts are paused, the banner under the top bar shows the scope, when the pause ends, and
 who started it. Use **Turn off** in the banner to resume alerts, or choose **Manage alert pause**
-on the Operations dashboard to change the duration.
+on the Operations dashboard or the Topology page to change the duration.
 
 - It covers every device in the site, also ones added while it's on. With **All sites** in view
   it covers every device; that's for accounts not limited to particular sites.

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellOff, Wrench } from 'lucide-react';
 import clsx from 'clsx';
@@ -50,8 +50,11 @@ const actionClass = clsx(
   focusClass,
 );
 
-/** Pause or resume delivery for the site scope shown in Operations. */
-export function QuickMaintenanceControl() {
+/**
+ * Pause or resume delivery for the site scope in view. Inline in Operations;
+ * `menu` drops the panel down under a toolbar button instead (Topology).
+ */
+export function QuickMaintenanceControl({ menu = false }: { menu?: boolean }) {
   const canWrite = useCanWrite();
   const scoped = useIsSiteScoped();
   const siteId = useSiteStore((s) => s.currentSiteId);
@@ -69,6 +72,17 @@ export function QuickMaintenanceControl() {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  // As a menu, a click anywhere else closes it.
+  useEffect(() => {
+    if (!menu || !open) return;
+    const away = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [menu, open]);
 
   function closePanel() {
     setOpen(false);
@@ -98,7 +112,8 @@ export function QuickMaintenanceControl() {
 
   return (
     <div
-      className="contents"
+      ref={box}
+      className={menu ? 'relative' : 'contents'}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return;
         event.preventDefault();
@@ -112,12 +127,21 @@ export function QuickMaintenanceControl() {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}
-        className={actionClass}
+        className={menu ? 'btn-secondary flex items-center gap-2' : actionClass}
+        title={menu ? 'Pause alerts while you work on the network' : undefined}
       >
-        <BellOff aria-hidden="true" className={clsx('size-3.5 shrink-0', mine && 'text-[var(--warn)]')} />
+        <BellOff aria-hidden="true" className={clsx(menu ? 'size-4' : 'size-3.5', 'shrink-0', mine && 'text-[var(--warn)]')} />
         {mine ? 'Manage alert pause' : 'Pause alerts'}
       </button>
-      <div id={panelId} hidden={!open} className="basis-full rounded-lg border border-line bg-surface p-3">
+      <div
+        id={panelId}
+        hidden={!open}
+        className={clsx(
+          'rounded-lg border border-line bg-surface p-3',
+          // On a phone the menu spans the screen under the button.
+          menu ? 'z-20 mt-1 shadow-lg max-sm:fixed max-sm:inset-x-4 sm:absolute sm:right-0 sm:w-80' : 'basis-full',
+        )}
+      >
         {isPending && <p role="status" className="text-sm text-ink-3">Loading maintenance status…</p>}
         {!on && isError && <p role="alert" className="text-sm text-bad">Could not load maintenance status.</p>}
         {on && (

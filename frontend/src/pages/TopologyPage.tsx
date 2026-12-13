@@ -41,6 +41,7 @@ import HiddenLinksTable from '../components/topology/HiddenLinksTable';
 import SpanningTreeCard from '../components/topology/SpanningTreeCard';
 import NeighbourEditor from '../components/topology/NeighbourEditor';
 import DisplaySettings from '../components/topology/DisplaySettings';
+import { QuickMaintenanceControl } from '../components/layout/QuickMaintenance';
 
 const edgeTypes = { topo: TopoEdge };
 const SHOW_CLIENTS_KEY = 'topology.showClients';
@@ -545,8 +546,9 @@ export default function TopologyPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Network Topology</h1>
-        <div className="flex flex-wrap items-center gap-3 flex-shrink-0">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-white shrink-0 whitespace-nowrap">Network Topology</h1>
+        {/* Wraps onto a second line rather than running off the page. */}
+        <div className="flex flex-wrap items-center gap-3 min-w-0 sm:justify-end">
           {!viewOnly && <button
             onClick={toggleClients}
             className={clsx('flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors',
@@ -589,6 +591,8 @@ export default function TopologyPage() {
             )}
           </div>
           {canWrite && <>
+            {/* Before a reboot or a change, where people are looking (D589). */}
+            <QuickMaintenanceControl menu />
             <button onClick={() => { void saveArrangement(); setEditing('new'); }} className="btn-secondary flex items-center gap-2" title="Add something the manager doesn't manage: ISP modem, server, unmanaged switch">
               <Plus className="w-4 h-4" />Add node
             </button>

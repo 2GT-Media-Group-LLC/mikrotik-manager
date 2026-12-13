@@ -24,12 +24,14 @@ function renderControl({
   role = 'operator',
   siteRoles,
   activeSiteIds = [],
+  menu = false,
 }: {
   siteId?: number | null;
   groupId?: number | null;
   role?: User['role'];
   siteRoles?: User['siteRoles'];
   activeSiteIds?: (number | null)[];
+  menu?: boolean;
 } = {}) {
   state.auth.user = { id: 1, username: 'operator', role, siteRoles };
   state.site.currentSiteId = siteId;
@@ -43,7 +45,7 @@ function renderControl({
   return renderToStaticMarkup(createElement(
     QueryClientProvider,
     { client },
-    createElement(QuickMaintenanceControl),
+    createElement(QuickMaintenanceControl, { menu }),
   ));
 }
 
@@ -74,4 +76,12 @@ it.each([
   { siteId: 2, siteRoles: { 1: 'operator', 2: 'viewer' } },
 ] satisfies Parameters<typeof renderControl>[0][])('hides the action without write access to a supported scope (%j)', (scope) => {
   expect(renderControl(scope)).toBe('');
+});
+
+it('drops down from a toolbar button on the Topology page (D589)', () => {
+  const html = renderControl({ menu: true, activeSiteIds: [1] });
+  expect(html).toMatch(/^<div class="relative">/);
+  expect(html).toContain('class="btn-secondary flex items-center gap-2"');
+  expect(html).toContain('Manage alert pause');
+  expect(html).toContain('sm:absolute sm:right-0');
 });

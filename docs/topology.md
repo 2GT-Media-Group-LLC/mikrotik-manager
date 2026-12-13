@@ -247,6 +247,10 @@ is. Clicking a card or a link still opens it, and the zoom and fit buttons still
 is remembered in your browser. Turning on **Connect Mode** unlocks the map, since drawing a link
 needs dragging.
 
+**Pause alerts** in the toolbar pauses the site's alerts before you reboot or change something,
+the same as on the Operations dashboard: see
+[Quick maintenance](alerting.md#quick-maintenance).
+
 Any link, discovered or drawn, can be given a color from its menu, to pick out trunks, say
 (#260); **Default** goes back to the color its kind gives it. A link that goes down or is
 blocked by spanning tree turns red whatever its color, and gets its color back once it's healthy
