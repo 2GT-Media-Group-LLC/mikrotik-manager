@@ -719,6 +719,13 @@ matched. The manager keeps one list per name, called `mtm-zone-<name>`, holding 
 commented `mtm zone host`, and removes it once no rule uses the name. If the router can't
 resolve a name, rules using it match nothing.
 
+Or switch the source or destination from **address** to **list** to match one of the router's
+address lists (from [@ronchan44](https://github.com/ronchan44)'s #600): a list you keep by hand,
+a [country list](geo-lists.md), or brute-force protection's `mtm-banned`. The box suggests the
+lists the router already has. The rule matches `src-address-list` or `dst-address-list`, and,
+since a list can hold both IPv4 and IPv6 addresses, goes in both tables when **Also IPv6** is
+on. The manager doesn't change the list itself.
+
 Tick **Log** on a custom rule to log the connections it accepts (from
 [@ronchan44](https://github.com/ronchan44)'s #369). The manager puts an `action=log` rule with
 the same protocol, ports and addresses just before the accept, with the log prefix

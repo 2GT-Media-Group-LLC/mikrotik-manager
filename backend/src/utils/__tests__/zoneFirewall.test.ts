@@ -1,7 +1,7 @@
 import {
   parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, unzoned, signature, pairChain,
   addressError, ROUTER, type ZoneConfig, type ZonePolicy,
-  endpointError, isHostname, zoneHosts, planHostLists, hostList, ZONE_HOST_COMMENT,
+  endpointError, isHostname, zoneHosts, planHostLists, hostList, ZONE_HOST_COMMENT, listNameError,
   DROP_LOG_LIMIT, ACCEPT_LOG_LIMIT, zoneRulesOutdated,
 } from '../zoneFirewall';
 import { evaluateInputChain, type MgmtConnection } from '../../services/changeGuard/firewallPath';
@@ -265,6 +265,38 @@ describe('hostnames in custom rules (#369)', () => {
     const want = { chain: 'x', action: 'accept', 'dst-address-list': 'mtm-zone-a.com', comment: 'c' };
     expect(signature({ ...want, 'dst-address-list': 'mtm-zone-b.com' })).not.toBe(signature(want));
     expect(signature({ '.id': '*9', ...want })).toBe(signature(want));
+  });
+});
+
+describe('address lists in custom rules (#600)', () => {
+  const pair = (custom: unknown[]) => body({ policies: { 'LAN>WAN': { action: 'services', services: [], custom } as ZonePolicy } });
+
+  it('matches a list on the router, from or to, in both tables', () => {
+    const { input, errors } = parseZoneInput(pair([{ protocol: 'tcp', ports: '443', srcList: 'office-pcs', dstList: 'geo-allow', src: '10.0.0.1' }]), live);
+    expect(errors).toEqual({});
+    // A list wins over an address left in the same box.
+    expect(input!.config.policies['LAN>WAN'].custom[0]).toEqual({ protocol: 'tcp', ports: '443', srcList: 'office-pcs', dstList: 'geo-allow' });
+    const rule = compileZones(input!.config, ctx).find((r) => r.params['dst-port'] === '443')!;
+    expect(rule.params).toEqual(expect.objectContaining({
+      'src-address-list': 'office-pcs', 'dst-address-list': 'geo-allow', comment: 'mtm zone: LAN to WAN: tcp 443 from list office-pcs to list geo-allow',
+    }));
+    expect(rule.params['src-address']).toBeUndefined();
+    const v6 = compileZones({ ...input!.config, ipv6: true } as ZoneConfig, { ...ctx, family: 'ipv6', managerIp: '2001:db8::5' });
+    expect(v6.some((r) => r.params['src-address-list'] === 'office-pcs')).toBe(true);
+    // Not a hostname list zones keep.
+    expect(zoneHosts(input!.config)).toEqual([]);
+  });
+
+  it('takes a list alone, with any protocol', () => {
+    const { input, errors } = parseZoneInput(pair([{ protocol: 'any', ports: '', srcList: 'mgmt' }]), live);
+    expect(errors).toEqual({});
+    expect(compileZones(input!.config, ctx).find((r) => r.params['src-address-list'] === 'mgmt')!.params.protocol).toBeUndefined();
+  });
+
+  it('refuses a name RouterOS wouldn\'t take', () => {
+    expect(listNameError('geo-allow')).toBeNull();
+    expect(listNameError('two words')).toMatch(/isn't an address list name/);
+    expect(parseZoneInput(pair([{ protocol: 'tcp', ports: '', dstList: 'a"b' }]), live).errors['pair:LAN>WAN']).toMatch(/address list name/);
   });
 });
 

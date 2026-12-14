@@ -88,6 +88,11 @@ export function icmpError(value: string): string | null {
 const PROTOCOL_NAMES: Record<number, string> = { 2: 'IGMP', 4: 'IPIP (ipencap)', 41: 'IPv6 in IPv4', 47: 'GRE', 50: 'IPsec ESP', 51: 'IPsec AH', 89: 'OSPF', 94: 'IPIP', 103: 'PIM', 112: 'VRRP', 115: 'L2TP', 132: 'SCTP' };
 export const protocolName = (n: string): string | null => PROTOCOL_NAMES[Number(n)] ?? null;
 
+/** An address list's name, as the server checks it (#600). */
+export function listNameError(value: string): string | null {
+  return /^[A-Za-z0-9_.:@+-]{1,63}$/.test(value) ? null : 'An address list name: letters, digits and . _ - : @ +, up to 63.';
+}
+
 /**
  * A custom rule's problem, if any. Ports are needed only without an address;
  * with "any" protocol there are none. ICMP and a protocol number stand alone.
@@ -95,9 +100,13 @@ export const protocolName = (n: string): string | null => PROTOCOL_NAMES[Number(
 export function customError(c: ZoneCustomService): string | null {
   const ports = c.ports.replace(/\s+/g, '');
   // As the server reads them: every space dropped, not only the ends.
-  const src = (c.src ?? '').replace(/\s+/g, '');
-  const dst = (c.dst ?? '').replace(/\s+/g, '');
-  const addresses = (src ? endpointError(src) : null) ?? (dst ? endpointError(dst) : null);
+  // An address list in place of an address (#600): the list wins, as on the server.
+  const srcList = (c.srcList ?? '').replace(/\s+/g, '');
+  const dstList = (c.dstList ?? '').replace(/\s+/g, '');
+  const src = srcList ? '' : (c.src ?? '').replace(/\s+/g, '');
+  const dst = dstList ? '' : (c.dst ?? '').replace(/\s+/g, '');
+  const addresses = (src ? endpointError(src) : null) ?? (dst ? endpointError(dst) : null)
+    ?? (srcList ? listNameError(srcList) : null) ?? (dstList ? listNameError(dstList) : null);
   if (c.protocol === 'icmp') {
     const icmp = (c.icmp ?? '').replace(/\s+/g, '');
     return (icmp ? icmpError(icmp) : null) ?? addresses;
@@ -109,7 +118,7 @@ export function customError(c: ZoneCustomService): string | null {
     return addresses;
   }
   if (c.protocol === 'any' && ports) return 'Ports need TCP or UDP.';
-  if (!ports && !src && !dst) return c.protocol === 'any' ? 'Enter a source or destination address.' : 'Enter a port, or an address.';
+  if (!ports && !src && !dst && !srcList && !dstList) return c.protocol === 'any' ? 'Enter a source or destination address.' : 'Enter a port, or an address.';
   return (ports ? portsError(ports) : null) ?? addresses;
 }
 
@@ -119,7 +128,9 @@ export function customLabel(c: ZoneCustomService): string {
     ? (protocolName(c.number ?? '') ?? `Protocol ${c.number ?? ''}`)
     : c.protocol === 'icmp' ? ['ICMP', c.icmp ? `type ${c.icmp}` : ''].filter(Boolean).join(' ')
       : [c.protocol.toUpperCase(), c.ports].filter(Boolean).join(' ');
-  return [what, c.src ? `from ${c.src}` : '', c.dst ? `to ${c.dst}` : '', c.log ? '(logged)' : ''].filter(Boolean).join(' ');
+  const from = c.srcList ? `from list ${c.srcList}` : c.src ? `from ${c.src}` : '';
+  const to = c.dstList ? `to list ${c.dstList}` : c.dst ? `to ${c.dst}` : '';
+  return [what, from, to, c.log ? '(logged)' : ''].filter(Boolean).join(' ');
 }
 
 export function zoneNameError(name: string, existing: string[]): string | null {

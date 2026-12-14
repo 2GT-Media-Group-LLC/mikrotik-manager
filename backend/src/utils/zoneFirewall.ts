@@ -48,6 +48,13 @@ export interface CustomService {
   src?: string;
   dst?: string;
   /**
+   * Or an address list on the router instead of an address (#600, Ron): the
+   * rule matches src-address-list / dst-address-list. A list can hold both
+   * families, so the rule goes in both tables.
+   */
+  srcList?: string;
+  dstList?: string;
+  /**
    * Log the connections this rule accepts (#369): a rate-limited log rule
    * with the same matchers goes just before the accept, prefixed
    * "zone accept", so Firewall Logs shows them as accepted.
@@ -267,6 +274,12 @@ export function endpointError(value: string): string | null {
     : `"${v}" isn't an address or a hostname. Use an address, a subnet such as 10.0.0.0/24, a range, or a name such as smtp.office365.com.`;
 }
 
+/** An address list's name, as a custom rule takes it (#600). */
+export function listNameError(value: string): string | null {
+  return /^[A-Za-z0-9_.:@+-]{1,63}$/.test(value) ? null
+    : `"${value}" isn't an address list name. Use letters, digits and . _ - : @ +, up to 63.`;
+}
+
 /** The family of a custom rule's address: 'ipv6', 'ip', or null for a hostname (both families resolve it). */
 const endpointFamily = (v: string | undefined): 'ip' | 'ipv6' | null =>
   !v || isHostname(v) ? null : v.includes(':') ? 'ipv6' : 'ip';
@@ -298,7 +311,7 @@ export function planHostLists(current: Ros[], hosts: string[]): { add: Ros[]; re
 export function customText(cs: CustomService): string {
   const proto = cs.protocol === 'other' ? (PROTOCOL_NAMES[Number(cs.number)] ?? `protocol ${cs.number}`) : cs.protocol;
   const parts = [proto, cs.protocol === 'icmp' ? (cs.icmp ? `type ${cs.icmp}` : '') : cs.ports || '',
-    cs.src ? `from ${cs.src}` : '', cs.dst ? `to ${cs.dst}` : ''];
+    cs.srcList ? `from list ${cs.srcList}` : cs.src ? `from ${cs.src}` : '', cs.dstList ? `to list ${cs.dstList}` : cs.dst ? `to ${cs.dst}` : ''];
   return parts.filter(Boolean).join(' ');
 }
 
@@ -374,22 +387,28 @@ export function parseZoneInput(body: unknown, live: ZoneLive): { input: ZoneInpu
         const icmp = protocol === 'icmp' && !chosenOther ? clean(r.icmp) : '';
         // A hostname is kept in lower case: the list is named after it.
         const endpoint = (v: unknown) => { const e = clean(v); return isHostname(e) ? e.toLowerCase() : e; };
-        const src = endpoint(r.src);
-        const dst = endpoint(r.dst);
+        // An address list in place of an address (#600): one or the other.
+        const srcList = clean(r.srcList);
+        const dstList = clean(r.dstList);
+        const src = srcList ? '' : endpoint(r.src);
+        const dst = dstList ? '' : endpoint(r.dst);
         // An empty row is left out, as before. ICMP and a protocol number say
         // enough on their own.
-        if (!clean(r.ports) && !src && !dst && protocol !== 'icmp' && !chosenOther) continue;
+        if (!clean(r.ports) && !src && !dst && !srcList && !dstList && protocol !== 'icmp' && !chosenOther) continue;
         const e = (clean(r.ports) && (protocol === 'any' || (protocol === 'other' && !asNamed)) ? 'Ports need TCP or UDP.' : null)
           ?? (protocol === 'other' && !(/^\d{1,3}$/.test(number) && Number(number) >= 1 && Number(number) <= 255)
             ? `${number ? `"${number}" isn't` : 'Enter'} an IP protocol number, 1 to 255 (89 is OSPF).` : null)
           ?? (ports ? portsError(ports) : null)
           ?? (icmp ? icmpError(icmp) : null)
           ?? (src ? endpointError(src) : null)
-          ?? (dst ? endpointError(dst) : null);
+          ?? (dst ? endpointError(dst) : null)
+          ?? (srcList ? listNameError(srcList) : null)
+          ?? (dstList ? listNameError(dstList) : null);
         if (e) { errors[`pair:${key}`] = e; continue; }
         custom.push({
           protocol, ports, ...(icmp ? { icmp } : {}), ...(number ? { number: String(Number(number)) } : {}),
           ...(src ? { src } : {}), ...(dst ? { dst } : {}),
+          ...(srcList ? { srcList } : {}), ...(dstList ? { dstList } : {}),
           ...(r.log === true ? { log: true } : {}),
         });
       }
@@ -461,6 +480,8 @@ function customRules(cs: CustomService, chain: string, label: string, accept: bo
     ...(cs.icmp ? { 'icmp-options': cs.icmp } : {}),
     ...(cs.src ? (isHostname(cs.src) ? { 'src-address-list': hostList(cs.src) } : { 'src-address': cs.src }) : {}),
     ...(cs.dst ? (isHostname(cs.dst) ? { 'dst-address-list': hostList(cs.dst) } : { 'dst-address': cs.dst }) : {}),
+    ...(cs.srcList ? { 'src-address-list': cs.srcList } : {}),
+    ...(cs.dstList ? { 'dst-address-list': cs.dstList } : {}),
   };
   const shown = `${label}: ${text.replace(/^(tcp|udp|any|icmp|ospf|gre|vrrp)\b/, (m) => m.toUpperCase())}`;
   // Only new connections reach a pair's chain (established ones are

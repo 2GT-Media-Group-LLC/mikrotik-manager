@@ -180,3 +180,14 @@ describe('IPv6 addresses in custom rules (#565)', () => {
     expect(endpointError('10.0.0.0/24')).toBeNull();
   });
 });
+
+describe('address lists in custom rules (#600)', () => {
+  it('takes a list for either end, and refuses a bad name as the server does', () => {
+    expect(customError({ protocol: 'any', ports: '', srcList: 'office-pcs' })).toBeNull();
+    expect(customError({ protocol: 'tcp', ports: '', dstList: 'geo-allow' })).toBeNull();
+    expect(customError({ protocol: 'tcp', ports: '', dstList: 'a"b' })).toMatch(/address list name/);
+    // An empty list box is like an empty address.
+    expect(customError({ protocol: 'tcp', ports: '', srcList: '' })).toMatch(/port, or an address/);
+    expect(customLabel({ protocol: 'tcp', ports: '443', srcList: 'office-pcs', dst: '10.0.0.1' })).toBe('TCP 443 from list office-pcs to 10.0.0.1');
+  });
+});

@@ -2433,6 +2433,8 @@ export type ZoneAction = 'deny' | 'allow' | 'services';
 /** `icmp` is a type or type:code for ICMP; `number` an IP protocol number for "other" (#369). */
 export interface ZoneCustomService {
   protocol: 'tcp' | 'udp' | 'any' | 'icmp' | 'other'; ports: string; icmp?: string; number?: string; src?: string; dst?: string;
+  /** An address list on the router in place of an address (#600). */
+  srcList?: string; dstList?: string;
   /** Log the connections it accepts (#369). */
   log?: boolean;
 }

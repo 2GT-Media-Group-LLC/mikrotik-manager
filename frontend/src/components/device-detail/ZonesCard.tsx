@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronDown, ChevronRight, Layers, Pencil, Plus, Power, Trash2, X } from 'lucide-react';
-import { zonesApi, type ZonePlan, type ZonePolicy, type ZoneRequest, type ZonesData } from '../../services/api';
+import { devicesApi, zonesApi, type ZoneCustomService, type ZonePlan, type ZonePolicy, type ZoneRequest, type ZonesData } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
@@ -25,6 +25,12 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
   const { formatDateTime } = useDateTimeFormat();
   const { data, isLoading, error } = useQuery({
     queryKey: ['firewall-zones', deviceId], queryFn: () => zonesApi.get(deviceId).then((r) => r.data), retry: false,
+  });
+  // The router's address lists, offered for a custom rule's source or destination (#600).
+  const { data: addressLists = [] } = useQuery({
+    queryKey: ['zone-address-lists', deviceId],
+    queryFn: () => devicesApi.getAddressLists(deviceId).then((r) => [...new Set((r.data as { list?: string }[]).map((e) => e.list ?? '').filter(Boolean))].sort()),
+    retry: false, staleTime: 60_000,
   });
   const [setup, setSetup] = useState(false);
   const [draft, setDraft] = useState<ZoneRequest | null>(null);
@@ -115,6 +121,7 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
   return (
     <div className="card p-4 space-y-4">
       {header}
+      <datalist id={ZONE_LISTS_ID}>{addressLists.map((n) => <option key={n} value={n} />)}</datalist>
       {open && <>
         {data.drift && !dirty && (
           <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300 space-y-1">
@@ -493,13 +500,9 @@ function PolicyEditor({ from, to, policy, options, editable, error, onChange, on
                         onChange={(e) => edit({ ports: e.target.value })} />
                     )}
                     <span className="text-[11px] text-gray-500 dark:text-slate-400">from</span>
-                    <input className="input text-xs py-1 w-36 font-mono" disabled={!editable} value={c.src ?? ''}
-                      title="An address, a subnet, a range, or a hostname such as smtp.office365.com"
-                      placeholder="anywhere" aria-label="Source address" onChange={(e) => edit({ src: e.target.value })} />
+                    <Endpoint c={c} end="src" editable={editable} onEdit={edit} />
                     <span className="text-[11px] text-gray-500 dark:text-slate-400">to</span>
-                    <input className="input text-xs py-1 w-36 font-mono" disabled={!editable} value={c.dst ?? ''}
-                      title="An address, a subnet, a range, or a hostname such as smtp.office365.com"
-                      placeholder="anywhere" aria-label="Destination address" onChange={(e) => edit({ dst: e.target.value })} />
+                    <Endpoint c={c} end="dst" editable={editable} onEdit={edit} />
                     {p.action === 'services' && (
                       <label className="flex items-center gap-1 text-[11px] text-gray-600 dark:text-slate-300"
                         title="Log each connection this rule accepts (up to 20 a second), shown as accepted in Firewall Logs">
@@ -568,5 +571,40 @@ function PlanSummary({ plan, fetching }: { plan: ZonePlan; fetching: boolean }) 
         </div>
       )}
     </div>
+  );
+}
+
+/** The router's address list names, one datalist for every rule's list box. */
+const ZONE_LISTS_ID = 'zone-address-lists';
+
+/**
+ * A custom rule's source or destination: an address, subnet, range or
+ * hostname, or one of the router's address lists (#600, Ron). The rule holds
+ * one or the other.
+ */
+function Endpoint({ c, end, editable, onEdit }: {
+  c: ZoneCustomService; end: 'src' | 'dst'; editable: boolean;
+  onEdit: (patch: Partial<ZoneCustomService>) => void;
+}) {
+  const listKey = end === 'src' ? 'srcList' : 'dstList';
+  const asList = c[listKey] !== undefined;
+  const which = end === 'src' ? 'Source' : 'Destination';
+  return (
+    <span className="flex items-center">
+      <select className="input text-[11px] py-1 pl-1.5 pr-5 w-[4.5rem] rounded-r-none border-r-0" disabled={!editable} value={asList ? 'list' : 'address'}
+        aria-label={`${which}: address or address list`}
+        onChange={(e) => onEdit(e.target.value === 'list' ? { [end]: undefined, [listKey]: '' } : { [listKey]: undefined, [end]: '' })}>
+        <option value="address">address</option><option value="list">list</option>
+      </select>
+      {asList ? (
+        <input className="input text-xs py-1 w-32 font-mono rounded-l-none" disabled={!editable} value={c[listKey] ?? ''} list={ZONE_LISTS_ID}
+          title="An address list on the router, such as one a country list keeps" placeholder="list name"
+          aria-label={`${which} address list`} onChange={(e) => onEdit({ [listKey]: e.target.value })} />
+      ) : (
+        <input className="input text-xs py-1 w-32 font-mono rounded-l-none" disabled={!editable} value={c[end] ?? ''}
+          title="An address, a subnet, a range, or a hostname such as smtp.office365.com"
+          placeholder="anywhere" aria-label={`${which} address`} onChange={(e) => onEdit({ [end]: e.target.value })} />
+      )}
+    </span>
   );
 }
