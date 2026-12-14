@@ -7,6 +7,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.21
+
+- **The ASN database download no longer hangs when the connection drops**
+  ([#623](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/623), thanks
+  ofri-peretz). If the download server dropped the connection partway through, the download
+  never finished or failed: the status never said it failed, and a partial file stayed behind.
+  It now fails the way other download errors do, and the partial file is removed.
+
 ## 1.1.20
 
 - **Interface graphs at 7 and 30 days on a busy router**
