@@ -29,6 +29,11 @@ describe('OSPF areas and ranges (#606)', () => {
     if ('error' in plain) throw new Error(plain.error);
     // A normal area has no default cost or summaries setting to keep.
     expect(areaParams(plain, true)).toEqual({ name: 'branch', 'area-id': '0.0.0.10', type: 'default', comment: '' });
+    // A stub with summaries: the flag is unset, never sent as no (RouterOS 7.25 keeps it on).
+    const stub = parseOspfArea({ name: 'b', area_id: '1', type: 'stub' });
+    if ('error' in stub) throw new Error(stub.error);
+    expect(areaParams(stub, true)['no-summaries']).toBeUndefined();
+    expect(areaUnset(stub)).toEqual(['default-cost', 'no-summaries']);
     expect(areaUnset(plain)).toEqual(['default-cost', 'no-summaries']);
   });
 

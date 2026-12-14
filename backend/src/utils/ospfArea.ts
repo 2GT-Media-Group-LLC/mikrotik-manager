@@ -105,18 +105,23 @@ export function parseOspfRange(body: Record<string, unknown>): OspfRangeInput | 
 export function areaParams(a: OspfAreaInput, editing: boolean): Record<string, string> {
   const p: Record<string, string> = { name: a.name, 'area-id': a.areaId, type: a.type };
   if (a.instance) p.instance = a.instance;
-  if (a.type !== 'default') p['no-summaries'] = a.noSummaries ? 'yes' : 'no';
+  // A flag: RouterOS 7 keeps it set after no-summaries=no, so off is an unset (areaUnset).
+  if (a.noSummaries) p['no-summaries'] = 'yes';
   if (a.defaultCost !== null) p['default-cost'] = String(a.defaultCost);
   if (a.comment !== null) p.comment = a.comment;
   else if (editing) p.comment = '';
   return p;
 }
 
-/** The properties to unset when editing: what the form left empty. */
+/**
+ * The properties to unset when editing, before the set: what the form left
+ * empty or off. First, because RouterOS refuses type=default while
+ * no-summaries is still on ("only valid for stubby areas"), checked on 7.25.
+ */
 export function areaUnset(a: OspfAreaInput): string[] {
   const out: string[] = [];
   if (a.defaultCost === null) out.push('default-cost');
-  if (a.type === 'default') out.push('no-summaries');
+  if (!a.noSummaries) out.push('no-summaries');
   return out;
 }
 

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Pencil, RefreshCw } from 'lucide-react';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { devicesApi } from '../../services/api';
-import { areaFormProblem, rangeFormProblem, areaFormOf, rangeFormOf, type AreaForm, type RangeForm } from '../../utils/ospfArea';
+import { areaFormProblem, rangeFormProblem, areaFormOf, rangeFormOf, flagOn, type AreaForm, type RangeForm } from '../../utils/ospfArea';
 
 const dApi = devicesApi as typeof devicesApi & {
   addOspfArea: (id: number, d: Record<string, unknown>) => Promise<unknown>;
@@ -137,7 +137,7 @@ export default function OspfAreas({ deviceId, areas, ranges, instances, canWrite
                     <td className={td}>{a['instance'] || '—'}</td>
                     <td className={td}>
                       {TYPE_LABEL[a['type'] ?? 'default'] ?? a['type']}
-                      {yes(a['no-summaries']) && <span className="text-xs"> · no summaries</span>}
+                      {flagOn(a['no-summaries']) && <span className="text-xs"> · no summaries</span>}
                       {a['default-cost'] && a['type'] !== 'default' && <span className="text-xs"> · default cost {a['default-cost']}</span>}
                     </td>
                     <td className={td}>{a['comment'] || ''}</td>

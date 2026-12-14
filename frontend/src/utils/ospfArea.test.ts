@@ -19,6 +19,9 @@ describe('OSPF area and range forms (#606)', () => {
   });
 
   it('starts an edit from what the router has', () => {
+    // RouterOS 7.25 prints the flag with an empty value when it's on.
+    expect(areaFormOf({ name: 'b', 'area-id': '0.0.0.2', type: 'stub', 'no-summaries': '' }).no_summaries).toBe(true);
+    expect(areaFormOf({ name: 'b', 'area-id': '0.0.0.2', type: 'stub' }).no_summaries).toBe(false);
     expect(areaFormOf({ '.id': '*1', name: 'b', 'area-id': '0.0.0.2', type: 'nssa', 'no-summaries': 'true', 'default-cost': '7' }))
       .toEqual({ name: 'b', area_id: '0.0.0.2', instance: '', type: 'nssa', default_cost: '7', no_summaries: true, comment: '' });
     expect(rangeFormOf({ area: 'b', prefix: '10.0.0.0/8', advertise: 'false', cost: 'calculated' }))

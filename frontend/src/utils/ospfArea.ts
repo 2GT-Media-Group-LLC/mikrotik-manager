@@ -42,6 +42,8 @@ export function rangeFormProblem(f: RangeForm): string | null {
 }
 
 const yes = (v: string | undefined) => v === 'true' || v === 'yes';
+/** A RouterOS flag such as no-summaries: printed with an empty value when on, left out when off. */
+export const flagOn = (v: string | undefined) => v !== undefined && v !== 'false' && v !== 'no';
 
 /** A RouterOS area row as the form's starting point. */
 export function areaFormOf(r: Record<string, string>): AreaForm {
@@ -49,7 +51,7 @@ export function areaFormOf(r: Record<string, string>): AreaForm {
   return {
     name: r['name'] ?? '', area_id: r['area-id'] ?? r['area'] ?? '', instance: r['instance'] ?? '',
     type: t === 'stub' || t === 'nssa' ? t : 'default', default_cost: r['default-cost'] ?? '',
-    no_summaries: yes(r['no-summaries']), comment: r['comment'] ?? '',
+    no_summaries: flagOn(r['no-summaries']), comment: r['comment'] ?? '',
   };
 }
 

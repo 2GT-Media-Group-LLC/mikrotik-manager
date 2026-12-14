@@ -7507,10 +7507,14 @@ export class DeviceCollector {
     await this.client.execute('/routing/ospf/area/remove', { '.id': id });
   }
 
-  /** Change an area (#606): what the form left empty goes back to RouterOS's default. */
+  /**
+   * Change an area (#606): what the form left empty goes back to RouterOS's
+   * default, first, as RouterOS won't make an area normal while it still has
+   * no-summaries.
+   */
   async setOspfArea(id: string, params: Record<string, string>, unset: string[]): Promise<void> {
-    await this.client.execute('/routing/ospf/area/set', { '.id': id, ...params });
     for (const k of unset) await this.client.execute('/routing/ospf/area/unset', { numbers: id, 'value-name': k }).catch(() => undefined);
+    await this.client.execute('/routing/ospf/area/set', { '.id': id, ...params });
   }
 
   async addOspfRange(params: Record<string, string>): Promise<void> {
