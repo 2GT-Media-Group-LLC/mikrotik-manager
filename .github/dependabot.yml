@@ -88,3 +88,9 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # CodeQL's init, autobuild and analyze must be the same version: bumped
+    # one at a time, each PR fails ("configuration for 4.39.6, running 4.39.5").
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
