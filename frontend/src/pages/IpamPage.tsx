@@ -211,8 +211,8 @@ export default function IpamPage() {
         <div className="card p-4">
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Addresses Outside Any Subnet</h2>
           <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">
-            Clients whose address isn&apos;t in a known subnet, grouped by /24. Add one as a subnet, or add an SNMP source for the
-            router that owns it (Sites → edit → Client IP sources).
+            Clients whose address isn&apos;t in a known subnet, grouped by /24. Add one as a subnet, or add the router that owns it
+            as an SNMP device with the Gateway role (Devices → Add device → SNMP device).
           </p>
           <ul className="divide-y divide-gray-100 dark:divide-slate-700">
             {data.unassigned.map((g) => (

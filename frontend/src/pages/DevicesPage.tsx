@@ -6,13 +6,16 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, RefreshCw, Router, Trash2, ChevronRight,
   Radar, Pencil, ShieldQuestion, Upload, Power} from 'lucide-react';
-import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi} from '../services/api';
+import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi, gatewaysApi } from '../services/api';
 import type { Device } from '../types';
 import type { DiscoveredDevice, AdoptionCandidate} from '../services/api';
 import { useCanWrite, useIsSiteScoped, useAdminIn } from '../hooks/useCanWrite';
 import { useSocket } from '../hooks/useSocket';
 import clsx from 'clsx';
 import AddDeviceModal from '../components/devices/AddDeviceModal';
+import AddAnyDeviceModal from '../components/snmp/AddAnyDeviceModal';
+import SnmpDeviceGroup, { GroupHeading } from '../components/snmp/SnmpDeviceGroup';
+import { filterSnmp } from '../utils/snmpDevices';
 import AdoptDeviceModal from '../components/devices/AdoptDeviceModal';
 import EditDeviceModal from '../components/devices/EditDeviceModal';
 import BulkCredentialsModal from '../components/devices/BulkCredentialsModal';
@@ -181,11 +184,12 @@ export default function DevicesPage() {
     dir: 'desc',
   });
   const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'updates'>('all');
-  // Type filter lives in the URL (?type=AP|WISP|SW|RTR) so the sidebar and legacy
-  // /routers and /switches routes can deep-link to a pre-filtered view.
+  // Type filter lives in the URL (?type=AP|WISP|SW|RTR|GW) so the sidebar and legacy
+  // /routers, /switches and /gateways routes can deep-link to a pre-filtered view.
+  // GW is SNMP gateways only (#607): no MikroTik is one.
   const [searchParams, setSearchParams] = useSearchParams();
   const rawType = searchParams.get('type');
-  const typeFilter = rawType === 'AP' || rawType === 'SW' || rawType === 'RTR' || rawType === 'WISP' ? rawType : null;
+  const typeFilter = rawType === 'AP' || rawType === 'SW' || rawType === 'RTR' || rawType === 'WISP' || rawType === 'GW' ? rawType : null;
   const setTypeFilter = (t: string | null) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -194,6 +198,9 @@ export default function DevicesPage() {
     }, { replace: true });
   };
   const [tagFilter, setTagFilter] = useState<number | null>(null);
+  // ?add=snmp (Sites → Client IP Sources): Add Device open on SNMP device, until closed.
+  const addSnmpFromUrl = searchParams.get('add') === 'snmp';
+  const closeAddSnmp = () => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('add'); return next; }, { replace: true });
 
   const { data: devices = [], isLoading } = useQuery({
     queryKey: ['devices'],
@@ -310,6 +317,7 @@ export default function DevicesPage() {
       if (typeFilter === 'WISP' && d.device_type !== 'wisp') return false;
       if (typeFilter === 'SW' && d.device_type !== 'switch') return false;
       if (typeFilter === 'RTR' && d.device_type !== 'router') return false;
+      if (typeFilter === 'GW') return false;
       if (tagFilter != null && !d.tags?.some(t => t.id === tagFilter)) return false;
       if (apiFilter && apiKind(d) !== apiFilter) return false;
       if (loginFilter && loginKind(d) !== loginFilter) return false;
@@ -343,6 +351,18 @@ export default function DevicesPage() {
     });
     return sorted;
   }, [devices, search, statusFilter, typeFilter, tagFilter, rackFilter, locationFilter, apiFilter, loginFilter, deviceSort]);
+
+  // Other makes read over SNMP (#607), in their role's collection: a group of their own in the same card.
+  const { data: snmpDevices = [] } = useQuery({
+    queryKey: ['gateways'],
+    queryFn: () => gatewaysApi.list().then((r) => r.data),
+    refetchInterval: 60_000,
+  });
+  const snmpFiltered = useMemo(() => filterSnmp(snmpDevices, {
+    type: typeFilter, search, status: statusFilter,
+    mikrotikOnly: tagFilter != null || !!rackFilter || !!locationFilter || !!apiFilter || !!loginFilter,
+  }), [snmpDevices, typeFilter, search, statusFilter, tagFilter, rackFilter, locationFilter, apiFilter, loginFilter]);
+  const hasSnmpGateways = snmpDevices.some((g) => (g.role ?? 'gateway') === 'gateway');
 
   // Bulk actions only ever apply to devices the operator can see. A selection
   // made before narrowing the filters must not quietly include hidden rows.
@@ -502,13 +522,13 @@ export default function DevicesPage() {
           );
         })}
         <div className="w-px h-[18px] mx-1" style={{ background: 'var(--line)' }} />
-        {(['AP', 'WISP', 'SW', 'RTR'] as const).map(t => {
-          const colors: Record<string, string> = { AP: 'var(--info)', WISP: 'var(--warn)', SW: 'var(--accent)', RTR: 'var(--violet)' };
+        {(['AP', 'WISP', 'SW', 'RTR', ...(hasSnmpGateways || typeFilter === 'GW' ? ['GW'] as const : [])] as const).map(t => {
+          const colors: Record<string, string> = { AP: 'var(--info)', WISP: 'var(--warn)', SW: 'var(--accent)', RTR: 'var(--violet)', GW: 'var(--ok)' };
           return (
             <button
               key={t}
               onClick={() => setTypeFilter(typeFilter === t ? null : t)}
-              title={typeFilter === t ? 'Show every type' : `Show only ${t === 'AP' ? 'access points' : t === 'SW' ? 'switches' : 'routers'}`}
+              title={typeFilter === t ? 'Show every type' : `Show only ${t === 'AP' ? 'access points' : t === 'SW' ? 'switches' : t === 'GW' ? 'gateways read over SNMP' : t === 'WISP' ? 'WISP devices' : 'routers'}`}
               aria-pressed={typeFilter === t}
               className="mono text-[11px] px-[8px] py-[4px] rounded-[5px] transition-colors"
               style={{
@@ -540,7 +560,7 @@ export default function DevicesPage() {
       {/* Device table */}
       {isLoading ? (
         <div className="flex items-center justify-center h-48" style={{ color: 'var(--ink-4)' }}>Loading…</div>
-      ) : filtered.length === 0 ? (
+      ) : filtered.length === 0 && snmpFiltered.length === 0 ? (
         <div className="card p-12 flex flex-col items-center gap-4 text-center">
           <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'var(--surface-2)' }}>
             <Router className="w-8 h-8" style={{ color: 'var(--ink-4)' }} />
@@ -566,6 +586,9 @@ export default function DevicesPage() {
               onChangePassword={selectedVisible.every((d) => adminIn(d.site_id)) ? () => setBulkPasswordOpen(true) : undefined}
             />
           )}
+          {/* MikroTik first, then other makes read over SNMP (#607), each with its own columns. */}
+          {filtered.length > 0 && snmpFiltered.length > 0 && <GroupHeading label="MikroTik" count={filtered.length} />}
+          {filtered.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -856,6 +879,8 @@ export default function DevicesPage() {
               </tbody>
             </table>
           </div>
+          )}
+          <SnmpDeviceGroup devices={snmpFiltered} topBorder={filtered.length > 0} />
         </div>
       )}
 
@@ -1055,7 +1080,19 @@ export default function DevicesPage() {
         />
       )}
 
-      {showAddModal && (
+      {((showAddModal && !addPrefill) || addSnmpFromUrl) && (
+        <AddAnyDeviceModal
+          initialKind={addSnmpFromUrl ? 'snmp' : 'mikrotik'}
+          onClose={() => { setShowAddModal(false); closeAddSnmp(); }}
+          onSuccess={() => {
+            setShowAddModal(false);
+            closeAddSnmp();
+            queryClient.invalidateQueries({ queryKey: ['devices'] });
+            queryClient.invalidateQueries({ queryKey: ['devices-discovered'] });
+          }}
+        />
+      )}
+      {showAddModal && addPrefill && (
         <AddDeviceModal
           prefill={addPrefill}
           onClose={() => setShowAddModal(false)}

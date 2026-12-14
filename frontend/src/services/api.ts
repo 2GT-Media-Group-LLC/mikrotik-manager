@@ -576,15 +576,23 @@ export interface IsolationTag {
 }
 export interface IsolationPortView { name: string; bridge?: string | null; horizon?: string | null; hw?: boolean; wanted?: string | null; change?: boolean }
 export interface IsolationDeviceView { id: number; name: string; status: string; error?: string; ports: IsolationPortView[] }
-/** SNMP gateways (Inventory → Gateways): any brand's router or firewall set up as a client IP source. */
+/**
+ * What an SNMP device is (#607). Only a gateway is a site's way out (the
+ * internet on the map, WAN, the client's path); every role is monitored.
+ */
+export type SnmpRole = 'gateway' | 'switch' | 'ap' | 'other';
+/** SNMP devices (Inventory → Devices, in their role's collection): any brand's device read over SNMP. */
 export interface GatewayInterfaceView {
   index: string; name: string; alias: string | null; up: boolean; disabled: boolean; speedMbps: number | null;
   inErrors: number | null; outErrors: number | null; rxBps: number | null; txBps: number | null;
 }
 export interface GatewayView {
   id: number; name: string | null; address: string; enabled: boolean;
+  role: SnmpRole;
   /** Every site it's a client IP source on: one gateway can serve several. */
   sites: { id: number; name: string | null }[];
+  /** Its source in each of those sites (the one in `id` among them). */
+  source_ids: number[];
   last_run_at: string | null; last_error: string | null; read_at: string | null;
   status: {
     system: { name: string | null; description: string | null; uptimeSec: number | null; location: string | null; contact: string | null };
@@ -618,6 +626,8 @@ export interface FloorPlanPin {
   /** Managed devices and gateways; null for the rest. */
   status: 'online' | 'offline' | 'unknown' | null;
   detail: string | null;
+  /** An SNMP device's role (#607), for its icon. */
+  role?: SnmpRole;
   /** A fraction of the plan's width and height, or longitude and latitude. */
   x: number; y: number;
 }
@@ -631,7 +641,7 @@ export interface FloorPlansView {
   pins: FloorPlanPin[];
   available?: {
     devices: { id: number; name: string; detail: string; status: string; floor_id: number | null }[];
-    gateways: { address: string; name: string; floor_id: number | null }[];
+    gateways: { address: string; name: string; role?: SnmpRole; floor_id: number | null }[];
     nodes: { id: number; name: string; kind: string; floor_id: number | null }[];
     externals_placed: Record<string, number>;
   };
@@ -2319,6 +2329,7 @@ export const topologyApi = {
       externalNodes: import('../types').ExternalTopologyNode[];
       /** The internet above each SNMP gateway on the map. From 1.2.0-beta.42. */
       internet?: import('../types').TopologyInternet[];
+      snmp?: import('../types').TopologySnmpDevice[];
       /** What each bridge reports about the spanning tree (#131). */
       bridges: import('../utils/stpRoot').BridgeInfo[];
       /** Each device's upstream as resolved from spanning tree, server-side. */
@@ -3486,21 +3497,22 @@ export interface SitePayload {
 /** RoMON settings: a fleet default, and per group or site (#311). Secrets are write-only. */
 export interface RomonSettingRow { scope: 'fleet' | 'group' | 'site'; id: number | null; name: string | null; enabled: boolean; has_secret: boolean }
 export interface ClientIpSource {
-  id: number; site_id: number; name: string | null; address: string; port: number; version: 'v2c' | 'v3';
+  id: number; site_id: number; name: string | null; role: SnmpRole; address: string; port: number; version: 'v2c' | 'v3';
   v3_user: string | null; v3_auth_protocol: string | null; v3_priv_protocol: string | null;
   has_community: boolean; has_auth_key: boolean; has_priv_key: boolean;
   enabled: boolean; last_run_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
 }
 /** The form: a secret left out keeps the stored one, '' removes it. */
 export interface ClientIpSourceInput {
-  id?: number; site_id: number; name?: string; address: string; port?: number; version: 'v2c' | 'v3'; enabled?: boolean;
+  id?: number; site_id: number; name?: string; role?: SnmpRole; address: string; port?: number; version: 'v2c' | 'v3'; enabled?: boolean;
   community?: string; v3_user?: string; v3_auth_protocol?: string; v3_auth_key?: string; v3_priv_protocol?: string; v3_priv_key?: string;
 }
 export const clientIpSourcesApi = {
   list: () => api.get<ClientIpSource[]>('/client-ip-sources'),
   missing: () => api.get<{ site_id: number; missing: number; total: number; sources: number }[]>('/client-ip-sources/missing'),
   suggest: (siteId: number) => api.get<{ address: string; name: string | null }[]>('/client-ip-sources/suggest', { params: { site_id: siteId } }),
-  test: (body: ClientIpSourceInput) => api.post<{ found: number; would_fill: number }>('/client-ip-sources/test', body, { timeout: 120_000 }),
+  /** A gateway or switch: its ARP table, read once. Another role: what answered. */
+  test: (body: ClientIpSourceInput) => api.post<{ found?: number; would_fill?: number; identity?: { name: string | null; description: string | null } }>('/client-ip-sources/test', body, { timeout: 120_000 }),
   create: (body: ClientIpSourceInput) => api.post<ClientIpSource>('/client-ip-sources', body, { timeout: 120_000 }),
   update: (id: number, body: Partial<ClientIpSourceInput>) => api.put<ClientIpSource>(`/client-ip-sources/${id}`, body),
   remove: (id: number) => api.delete(`/client-ip-sources/${id}`),

@@ -5,13 +5,14 @@
  * turns the result into React Flow nodes and edges and owns all styling.
  */
 import type {
-  TopologyDevice, TopologyLink, ExternalTopologyNode, TopologyNode, HandLink, HandLinkEnd, TopologyClient, TopologyInternet,
+  TopologyDevice, TopologyLink, ExternalTopologyNode, TopologyNode, HandLink, HandLinkEnd, TopologyClient, TopologyInternet, TopologySnmpDevice,
 } from '../types';
 import { resolveStpRoot, type BridgeInfo, type RootVerdict } from './stpRoot';
 import { layoutForest, DEFAULT_LAYOUT, type LayoutOptions } from './topologyLayout';
 import { portKind, linkKind, type PortKind } from './topologyPorts';
 import { wayUpParents, pickTops, deviceTier, type WayUp } from './topologyTiers';
 import { isNetworkGear } from './neighbourType';
+import { ROLE_KIND } from './snmpDevices';
 
 /** Upstream verdict as returned by /api/topology; resolved server-side. */
 export interface StpUpstream {
@@ -41,6 +42,8 @@ export interface GraphInput {
   externalNodes: ExternalTopologyNode[];
   /** The internet above each SNMP gateway discovery put on the map: drawn as the top of its part. */
   internet?: TopologyInternet[];
+  /** Neighbours that are SNMP devices (#607): named and iconed by their role, always shown. */
+  snmp?: TopologySnmpDevice[];
   links: TopologyLink[];
   bridges: BridgeInfo[];
   upstreams: StpUpstream[];
@@ -205,10 +208,11 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   // One linked by hand is someone's interest and stays; one typed by hand
   // follows that type.
   let hiddenNeighbours = 0;
+  const snmpBy = new Map((input.snmp ?? []).map((x) => [x.extId, x]));
   if (input.networkGearOnly) {
     const handEnds = new Set(handLinks.flatMap((hl) => [endId(hl.a), endId(hl.b)]));
     const before = externalNodes.length;
-    externalNodes = externalNodes.filter((e) => handEnds.has(e.id) || isNetworkGear(e, input.neighbourOverrides?.[e.id]?.kind));
+    externalNodes = externalNodes.filter((e) => handEnds.has(e.id) || snmpBy.has(e.id) || isNetworkGear(e, input.neighbourOverrides?.[e.id]?.kind));
     hiddenNeighbours = before - externalNodes.length;
   }
   const manualById = new Map(nodes.map((n) => [nodeId.manual(n.id), n]));
@@ -322,7 +326,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     if (!adj.has(i.extId) || adj.has(id)) continue;
     ensure(id); connect(id, i.extId);
     internetOver.set(id, i.extId);
-    internetNodes.push({ id, kind: 'internet', x: 0, y: 0, data: { gateway: i.gateway, ok: i.ok, wan: i.wan } });
+    internetNodes.push({ id, kind: 'internet', x: 0, y: 0, data: { gateway: i.gateway, ok: i.ok, wan: i.wan, sourceId: i.sourceId } });
     const ifaces = i.wan.map((w) => w.iface).filter((n): n is string => !!n);
     internetEdges.push({
       id: `inetedge-${i.extId}`, kind: 'internet', source: id, target: i.extId, parallel: 0,
@@ -693,8 +697,16 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     }),
     ...externalNodes.map((e) => {
       const o = input.neighbourOverrides?.[e.id];
+      // An SNMP device (#607) goes by its own name and its role's icon, unless named or typed by hand.
+      const sn = snmpBy.get(e.id);
+      const name = o?.name || sn?.name || null;
       return { id: e.id, kind: 'external' as const, ...pos(e.id),
-        data: { ...e, ...(o?.name ? { name: o.name, discoveredName: e.name } : {}), overrideKind: o?.kind ?? null, ...(chipHosts.has(e.id) ? { inChip: true } : {}) } as Record<string, unknown> };
+        data: {
+          ...e, ...(name && name !== e.name ? { name, discoveredName: e.name } : {}),
+          overrideKind: o?.kind ?? (sn ? ROLE_KIND[sn.role] : null),
+          ...(sn ? { snmp: { sourceId: sn.sourceId, role: sn.role, ok: sn.ok } } : {}),
+          ...(chipHosts.has(e.id) ? { inChip: true } : {}),
+        } as Record<string, unknown> };
     }),
     ...nodes.map((n) => {
       const id = nodeId.manual(n.id);

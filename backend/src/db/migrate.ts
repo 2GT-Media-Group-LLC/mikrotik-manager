@@ -2315,6 +2315,11 @@ CREATE TABLE IF NOT EXISTS client_ip_sources (
 -- Where a client's address came from, when not from a MikroTik: 'snmp' may be
 -- replaced by the next SNMP read; a MikroTik's own reading clears it.
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS ip_source VARCHAR(16);
+-- What an SNMP device is (#607): only a gateway is a site's way out (internet,
+-- WAN, the client's path) and has its ARP read; every role is monitored. A
+-- source from before roles was a gateway.
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS role VARCHAR(8) NOT NULL DEFAULT 'gateway'
+  CHECK (role IN ('gateway', 'switch', 'ap', 'other'));
 
 -- Site Wi-Fi (1.2): the SSIDs MTM writes onto every access point in a site.
 -- The password is encrypted like a device password.

@@ -6,7 +6,7 @@ import { query, queryOne } from '../config/database';
 import { CLIENT_SIGHTINGS, INFRA_MAC } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, siteList, type SiteScope } from '../utils/siteScope';
-import { siteGateways, isGatewayNeighbour } from '../services/topology/siteGateway';
+import { siteSnmpDevices, isGatewayNeighbour } from '../services/topology/siteGateway';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
 import { stpDomains, resolveStpUpstreams } from '../utils/stpUpstream';
 import { deviceWaysUp } from '../services/topology/wayUp';
@@ -290,11 +290,16 @@ router.get('/', async (req, res) => {
   // The internet above each site's SNMP gateway, where discovery put the
   // gateway on the map: its WAN interfaces and public addresses.
   const externalNodes = [...graph.externalNodes, ...ospf.externalNodes];
-  const internet: { extId: string; sourceId: number; gateway: string; ok: boolean; wan: Awaited<ReturnType<typeof siteGateways>>[number]['wan'] }[] = [];
-  for (const g of await siteGateways(siteList(siteId)).catch(() => [])) {
+  // Every SNMP device discovery put there keeps its name and gets its role's
+  // icon (#607); only a gateway has the internet above it.
+  type SnmpDevice = Awaited<ReturnType<typeof siteSnmpDevices>>[number];
+  const internet: { extId: string; sourceId: number; gateway: string; ok: boolean; wan: SnmpDevice['wan'] }[] = [];
+  const snmp: { extId: string; sourceId: number; name: string; role: SnmpDevice['role']; ok: boolean }[] = [];
+  for (const g of await siteSnmpDevices(siteList(siteId)).catch(() => [])) {
     for (const n of externalNodes) {
-      if (internet.some((i) => i.extId === n.id) || !isGatewayNeighbour(g, { address: n.address, name: n.name })) continue;
-      internet.push({ extId: n.id, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
+      if (snmp.some((i) => i.extId === n.id) || !isGatewayNeighbour(g, { address: n.address, name: n.name })) continue;
+      snmp.push({ extId: n.id, sourceId: g.sourceId, name: g.name, role: g.role, ok: g.ok });
+      if (g.role === 'gateway') internet.push({ extId: n.id, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
     }
   }
 
@@ -324,6 +329,7 @@ router.get('/', async (req, res) => {
     links: [...graph.links, ...stpLinks, ...ospf.links],
     externalNodes,
     internet,
+    snmp,
     segConns: graph.segConns,
     ambiguous: graph.ambiguous,
     nodes,

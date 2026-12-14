@@ -243,10 +243,16 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
     staleTime: 60_000,
   });
 
-  const hasSwitches  = devices.some(d => d.device_type === 'switch');
+  // Other makes read over SNMP (#607) sit in their role's collection too.
+  const { data: snmpRoles = [] } = useQuery({
+    queryKey: ['gateways', 'roles'],
+    queryFn: () => gatewaysApi.list().then((r) => r.data.map((g) => g.role ?? 'gateway')),
+    staleTime: 300_000,
+  });
+  const hasSwitches  = devices.some(d => d.device_type === 'switch') || snmpRoles.includes('switch');
   const hasRouters   = devices.some(d => d.device_type === 'router');
   // Radios of their own count too: an all-in-one router added as a router is an AP as well.
-  const hasWireless  = devices.some(isWirelessDevice);
+  const hasWireless  = devices.some(isWirelessDevice) || snmpRoles.includes('ap');
   // User Manager (#251) only once the daily check has found it on a device here.
   const hasUserManager = devices.some(d => d.user_manager === true);
   // MLAG (#376) only where a bridge has an MLAG peer port.
@@ -257,18 +263,14 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   });
 
   // Gateways only where an SNMP gateway is set up.
-  const { data: gatewayCount = 0 } = useQuery({
-    queryKey: ['gateways', 'count'],
-    queryFn: () => gatewaysApi.list().then((r) => r.data.length),
-    staleTime: 300_000,
-  });
+  const gatewayCount = snmpRoles.filter((r) => r === 'gateway').length;
 
   const onlineCount = devices.filter(d => d.status === 'online').length;
 
   // Collapsible groups: until the user touches the chevron (pref === null) a
   // group is open exactly when its section is active; after that the manual
   // choice wins, so collapse always works — even inside the active section.
-  const devicesActive = location.pathname.startsWith('/devices') || location.pathname === '/gateways';
+  const devicesActive = location.pathname.startsWith('/devices') || location.pathname.startsWith('/snmp-devices');
   const currentDeviceType = new URLSearchParams(location.search).get('type');
   const [devicesOpenPref, setDevicesOpenPref] = useState<boolean | null>(null);
   const devicesOpen = devicesOpenPref ?? devicesActive;
@@ -307,12 +309,11 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
     ...(hasRouters ? [typeLink('RTR', Router, 'Routers')] : []),
     ...(hasSwitches ? [typeLink('SW', Layers, 'Switches')] : []),
     ...(hasWireless ? [typeLink('AP', Wifi, 'Wireless APs')] : []),
-    // Third-party routers and firewalls read over SNMP, where any are set up.
-    ...(gatewayCount > 0 || location.pathname === '/gateways'
-      ? [{ to: '/gateways', icon: Server, label: 'Gateways', active: location.pathname === '/gateways' }] : []),
+    // Other makes' routers and firewalls read over SNMP (#607), where any are set up.
+    ...(gatewayCount > 0 || currentDeviceType === 'GW' ? [typeLink('GW', Server, 'Gateways')] : []),
   ];
   // With a single device type and no gateways the sub-links add nothing over the plain entry.
-  const showDevicesGroup = deviceTypeLinks.length > 2 || deviceTypeLinks.some((l) => l.to === '/gateways');
+  const showDevicesGroup = deviceTypeLinks.length > 2 || deviceTypeLinks.some((l) => l.to === '/devices?type=GW');
   const onlineLabel = `${onlineCount} of ${devices.length} ${devices.length === 1 ? 'device' : 'devices'} online`;
 
   return (

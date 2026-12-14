@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Cpu, Download, Fan, Loader2, Router, Thermometer } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { gatewaysApi, type GatewayView } from '../services/api';
-import { formatBitRate } from '../utils/trafficUnits';
-import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
-import { useCanWrite } from '../hooks/useCanWrite';
-import { apiErrorMessage } from '../utils/apiError';
-import { docsUrl } from '../version';
+import { AlertTriangle, Box, Cpu, Download, Fan, Loader2, Network, Router, Thermometer, Wifi } from 'lucide-react';
+import { gatewaysApi, type GatewayView, type SnmpRole } from '../../services/api';
+import { formatBitRate } from '../../utils/trafficUnits';
+import { apiErrorMessage } from '../../utils/apiError';
+import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
+import { useCanWrite } from '../../hooks/useCanWrite';
 
 /**
- * SNMP gateways (Devices → Gateways): routers and firewalls of any brand
- * set up as client IP sources, with what their standard SNMP says about
- * them: system information, interfaces and traffic, CPU and memory.
+ * An SNMP device's details (#607): what its standard SNMP says about it, any
+ * brand: system information, interfaces and traffic, CPU and memory, sensors.
+ * Its device page (SnmpDevicePage) shows it.
  */
+
+export const ROLE_ICON: Record<SnmpRole, typeof Router> = { gateway: Router, switch: Network, ap: Wifi, other: Box };
 
 const RANGES = ['2h', '24h', '7d'] as const;
 const PSEUDO = /^(ifb|lo$|dummy|imq|teql|gre0|gretap0|erspan0|sit0|ip6tnl0|ip6gre0|tunl0|ip_vti0|ip6_vti0|bond0$)/i;
@@ -46,7 +46,7 @@ async function blobError(err: unknown): Promise<string> {
 }
 
 /**
- * Save SNMP walk: everything the gateway publishes, masked, as a file to
+ * Save SNMP walk: everything the device publishes, masked, as a file to
  * attach to a GitHub issue so its make and model can get deeper support.
  */
 function SaveWalk({ id }: { id: number }) {
@@ -71,15 +71,15 @@ function SaveWalk({ id }: { id: number }) {
   return (
     <div className="text-right">
       <button type="button" className="btn-secondary text-xs flex items-center gap-1.5 ml-auto" onClick={() => void save()} disabled={busy}
-        title="Everything this gateway publishes over SNMP, with addresses and names masked, to attach to a GitHub issue asking for deeper support for its make and model.">
-        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}{busy ? 'Reading the gateway…' : 'Save SNMP walk'}
+        title="Everything this device publishes over SNMP, with addresses and names masked, to attach to a GitHub issue asking for deeper support for its make and model.">
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}{busy ? 'Reading the device…' : 'Save SNMP walk'}
       </button>
       {error && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
     </div>
   );
 }
 
-function Gateway({ g }: { g: GatewayView }) {
+export function SnmpDeviceDetails({ g }: { g: GatewayView }) {
   const { formatTime, formatDateTime } = useDateTimeFormat();
   const canWrite = useCanWrite();
   const s = g.status;
@@ -105,7 +105,7 @@ function Gateway({ g }: { g: GatewayView }) {
       <div className="flex items-start gap-3 flex-wrap">
         <div className="flex-1 min-w-0">
           <h2 className="font-semibold text-ink flex items-center gap-2 flex-wrap">
-            <Router className="w-4 h-4" />{s?.system.name || g.name || g.address}
+            {(() => { const Icon = ROLE_ICON[g.role ?? 'gateway']; return <Icon className="w-4 h-4" />; })()}{s?.system.name || g.name || g.address}
             {maker && <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-ink-2">{maker}</span>}
           </h2>
           <p className="text-sm text-ink-3">{s?.system.description ?? 'No status read yet.'}</p>
@@ -169,7 +169,7 @@ function Gateway({ g }: { g: GatewayView }) {
                       <Line dataKey="tx" name="Out" stroke="var(--violet)" dot={false} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
-                ) : <p className="text-sm text-ink-3 pt-8 text-center">{history.isLoading ? 'Loading…' : 'Graphs fill in as the gateway is read, every five minutes.'}</p>}
+                ) : <p className="text-sm text-ink-3 pt-8 text-center">{history.isLoading ? 'Loading…' : 'Graphs fill in as the device is read, every five minutes.'}</p>}
               </div>
             </div>
             <div>
@@ -225,34 +225,6 @@ function Gateway({ g }: { g: GatewayView }) {
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-export default function GatewaysPage() {
-  const { data = [], isLoading, error } = useQuery({
-    queryKey: ['gateways'],
-    queryFn: () => gatewaysApi.list().then((r) => r.data),
-    refetchInterval: 60_000,
-  });
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Router className="w-6 h-6" />Gateways</h1>
-        <p className="text-sm text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
-          Routers and firewalls MikroTik Manager reads over SNMP, any brand: what they say about themselves, their interfaces
-          and traffic, and CPU and memory. Read every five minutes. Add one as a client IP source on its site
-          (<Link to="/sites" className="underline">Sites</Link> → edit → Client IP sources).
-        </p>
-        <p className="text-sm text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
-          Want more from your make and model, like sessions, VPN tunnels or HA state? Save an SNMP walk and attach it to a
-          GitHub issue (<a href={docsUrl('gateways/#deeper-support-for-your-make-and-model')} target="_blank" rel="noreferrer" className="underline">how</a>).
-        </p>
-      </div>
-      {isLoading && <p className="text-sm text-ink-3"><Loader2 className="w-4 h-4 animate-spin inline mr-1" />Loading…</p>}
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{apiErrorMessage(error)}</p>}
-      {!isLoading && !data.length && <div className="card p-6 text-sm text-ink-3">No SNMP gateways here yet.</div>}
-      {data.map((g) => <Gateway key={g.id} g={g} />)}
     </div>
   );
 }

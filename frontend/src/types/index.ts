@@ -500,10 +500,22 @@ export interface GatewayWan {
 export interface TopologyInternet {
   /** The neighbour node that is the gateway. */
   extId: string;
+  /** One of its sources: opens its device page (#607). */
+  sourceId?: number;
   gateway: string;
   /** Its last SNMP read worked. */
   ok: boolean;
   wan: GatewayWan[];
+}
+
+/** A neighbour node that is an SNMP device (#607): its name, role and device page. */
+export interface TopologySnmpDevice {
+  extId: string;
+  /** One of its sources: opens its device page. */
+  sourceId: number;
+  name: string;
+  role: 'gateway' | 'switch' | 'ap' | 'other';
+  ok: boolean;
 }
 
 export interface MetricsSummary {

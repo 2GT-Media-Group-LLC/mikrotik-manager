@@ -277,7 +277,7 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
                   ...(w.up === false ? [{ text: `${w.iface ?? 'WAN'} down`, bad: true }] : []),
                 ])} />
             ) : h.kind === 'gateway' ? (
-              <PathNode icon={Shield} tone="up" name={h.name} to="/gateways"
+              <PathNode icon={Shield} tone="up" name={h.name} to={h.ip ? `/snmp-devices/${encodeURIComponent(h.ip)}` : '/devices?type=GW'}
                 lines={[
                   ...(h.port ? [{ text: h.port, mono: true }] : []),
                   { text: 'SNMP gateway' },
@@ -567,7 +567,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
         <DetailRow label="IP Address">
           <span className="font-mono">{client.ip_address || '—'}</span>
           {client.ip_address && client.ip_source === 'snmp' && (
-            <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Read from a gateway's ARP table over SNMP (Sites, Client IP sources)">from the gateway</span>
+            <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Read from a gateway's ARP table over SNMP">from the gateway</span>
           )}
           {client.ip_address && client.client_type !== 'vpn' && <ClientLeaseStatus client={client} canWrite={canWrite} />}
           {/* Firewall address lists for this address (#145). */}

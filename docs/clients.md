@@ -58,11 +58,12 @@ device's own, no other device in the fleet has it, and it calls itself by that d
 The path then goes on in the other site. If you can't see that site, the step shows the name
 discovery heard, marked **in a site you can't see**, and the path stops there.
 
-Where the site has an SNMP [gateway](gateways.md) and discovery shows it cabled to the top of
+Where the site has an [SNMP device](gateways.md) with the Gateway role and discovery shows it cabled to the top of
 the path, the path goes on past the top: the gateway, with the ports at each end, and then
 **Internet**. The gateway is the neighbour whose address is one of the gateway's own (the
 address it's polled at, or one of its networks' gateway addresses), or whose name is its SNMP
-system name. The arrow to the internet is the gateway's WAN, the interface it reports a public
+system name when no other SNMP device in the site shares it. An SNMP switch or access point is
+never taken for the way out. The arrow to the internet is the gateway's WAN, the interface it reports a public
 address on, and the address is under **Internet** with the ISP that owns it and its AS number,
 from the same IP-to-ASN database that names traffic destinations (nothing is looked up online).
 A WAN the gateway reports down says so.

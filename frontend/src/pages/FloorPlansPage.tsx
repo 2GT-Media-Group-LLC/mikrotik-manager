@@ -257,7 +257,7 @@ export default function FloorPlansPage() {
   const openPin = (pin: FloorPlanPin) => {
     if (editing) { setSelectedPinId((cur) => (cur === pin.id ? null : pin.id)); return; }
     if (pin.kind === 'device' && pin.ref != null) navigate(`/devices/${pin.ref}`);
-    else if (pin.kind === 'gateway') navigate('/gateways');
+    else if (pin.kind === 'gateway') navigate(pin.ref ? `/snmp-devices/${encodeURIComponent(String(pin.ref))}` : '/devices');
     else if (pin.kind === 'node' || pin.kind === 'external') navigate('/topology');
   };
   // Escape drops a picked item, then the selection.

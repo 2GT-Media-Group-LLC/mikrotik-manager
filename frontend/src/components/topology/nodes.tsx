@@ -8,6 +8,8 @@ import {
 import clsx from 'clsx';
 import type { TopologyDevice, ExternalTopologyNode, TopologyNode, TopologyClient, GatewayWan } from '../../types';
 import { capsLabel, neighbourType } from '../../utils/neighbourType';
+import { ROLE_KIND, roleLabel } from '../../utils/snmpDevices';
+import type { SnmpRole } from '../../services/api';
 
 /** The node cards on the topology map (#147). */
 
@@ -178,18 +180,21 @@ function DeviceNode({ data }: { data: Record<string, unknown> }) {
 }
 
 function ExternalNode({ data }: { data: Record<string, unknown> }) {
-  const node = data as unknown as ExternalTopologyNode & { connectMode: boolean; overrideKind?: string | null; compact?: boolean };
-  // A type set by hand (#260) wins over what discovery says.
-  const cl = node.overrideKind ? kindInfo(node.overrideKind).label : neighbourType(node.caps, node.platform, node.description);
+  const node = data as unknown as ExternalTopologyNode & { connectMode: boolean; overrideKind?: string | null; compact?: boolean; snmp?: { ok: boolean; role: SnmpRole } };
+  // A type set by hand (#260) wins over what discovery says; an SNMP device's role (#607) is its own label.
+  const cl = node.snmp && node.overrideKind === ROLE_KIND[node.snmp.role] ? roleLabel(node.snmp.role)
+    : node.overrideKind ? kindInfo(node.overrideKind).label : neighbourType(node.caps, node.platform, node.description);
   const gone = node.caps === 'gone';
+  // An SNMP device (#607): read, not managed; double-click opens its page.
+  const how = node.snmp ? (node.snmp.ok ? 'Read over SNMP · double-click to open' : 'Read over SNMP, last read failed') : gone ? 'No longer seen by discovery' : 'Seen by discovery, not managed';
   if (node.compact) {
     const Icon = node.overrideKind ? kindInfo(node.overrideKind).Icon : NEIGHBOUR_ICONS[cl] ?? Box;
     const title = [node.name + (cl ? ` (${cl})` : ''), node.address, node.platform, node.description?.slice(0, 120),
-      gone ? 'No longer seen by discovery' : 'Seen by discovery, not managed'].filter(Boolean).join('\n');
+      how].filter(Boolean).join('\n');
     return (
       <div>
         <Handles connectable={!!node.connectMode} />
-        <Tile Icon={Icon} chip={gone ? 'no longer seen' : 'not managed'} name={node.name} sub={node.address || null} title={title} look="neighbour" />
+        <Tile Icon={Icon} chip={node.snmp ? 'SNMP' : gone ? 'no longer seen' : 'not managed'} name={node.name} sub={node.address || null} title={title} look="neighbour" />
       </div>
     );
   }
@@ -202,7 +207,7 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
       </div>
       {node.address && <div className="font-mono text-gray-400 dark:text-slate-500">{node.address}</div>}
       {node.platform && <div className="text-gray-400 dark:text-slate-500 truncate" title={node.description || undefined}>{node.platform}</div>}
-      <div className="text-gray-400 dark:text-slate-500 mt-0.5">{gone ? 'No longer seen by discovery' : 'Seen by discovery, not managed'}</div>
+      <div className={node.snmp && !node.snmp.ok ? 'text-red-500 mt-0.5' : 'text-gray-400 dark:text-slate-500 mt-0.5'}>{how}</div>
     </div>
   );
 }

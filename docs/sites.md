@@ -112,7 +112,7 @@ the floor plans button on the site's row. Each floor is either:
 **Place gear** opens the list of what can go on the floor:
 
 - the site's managed devices,
-- its SNMP gateways ([Gateways](gateways.md)),
+- its SNMP devices, any role ([SNMP devices](gateways.md)),
 - nodes drawn on the [topology map](topology.md),
 - neighbours discovery saw but MikroTik Manager doesn't manage, such as cameras or other brands'
   switches,

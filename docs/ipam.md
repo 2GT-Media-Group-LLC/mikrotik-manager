@@ -10,8 +10,8 @@ You don't have to enter anything to start. Subnets come from three places, merge
 
 - **Managed routers.** Each address on a MikroTik interface (192.168.88.1/24 on a bridge) gives its
   subnet (192.168.88.0/24).
-- **SNMP gateways.** When a third-party router or firewall is set up as a client IP source for a site
-  (**Sites → edit → Client IP sources**), MikroTik Manager also reads its own addresses from the
+- **SNMP gateways and switches.** When another make's router, firewall or layer 3 switch is added as
+  an [SNMP device](gateways.md) with the Gateway or Switch role, MikroTik Manager also reads its own addresses from the
   standard SNMP address table. Any brand that answers standard SNMP works: UniFi, pfSense, OPNsense,
   Fortinet, Cisco, plain Linux. Its address on a subnet is taken as that subnet's gateway.
 - **Added by hand.** **Add Subnet** for a network MikroTik Manager can't read.

@@ -1,32 +1,65 @@
-# Gateways
+# SNMP devices
 
 [← Documentation index](README.md)
 
-**Inventory → Devices → Gateways** shows the routers and firewalls MikroTik Manager reads over SNMP
-that aren't MikroTiks: a UniFi gateway, pfSense, OPNsense, a FortiGate, a Cisco, plain Linux. It
-appears under **Devices** once one is set up.
+MikroTik Manager reads other makes' devices over SNMP (read-only): a UniFi gateway or access
+point, pfSense, OPNsense, a FortiGate, a Cisco switch, a UPS, plain Linux. They're listed with your
+MikroTik devices under **Inventory → Devices**, in their own **SNMP-connected** group below the
+MikroTik one, in the same card, with the columns SNMP gives: role, make and model, address, site,
+CPU, memory and uptime.
 
-A gateway is added as a **client IP source** on its site (**Sites → edit → Client IP sources**),
-which already gives clients their IP addresses from its ARP table and
-[IPAM](ipam.md) its subnets. One firewall serving several sites is a source on each, so each
-site's clients get their IPs; it's still shown once here, with its sites, and read once. Every five minutes MikroTik Manager also reads what the gateway says
-about itself over standard SNMP, the same on any brand:
+## Adding one
+
+**Add device → SNMP device** (a site's admin): pick its **role**, its site, address and SNMP
+login (v2c community, or v3 user and keys). **Test** reads it once without saving. Its role decides
+what it does and where it's listed:
+
+| Role | Listed under | What MikroTik Manager does with it |
+|---|---|---|
+| **Gateway** | Gateways | The site's way out: the **Internet** cloud above it on the [topology map](topology.md), its WAN and ISP, and the end of the [client's connection path](clients.md#where-the-data-comes-from). Its ARP table fills in client IP addresses and its subnets go to [IPAM](ipam.md). |
+| **Switch** | Switches | Monitored. A layer 3 switch's ARP table fills in client IPs and its subnets go to IPAM. |
+| **Access point** | Wireless APs | Monitored. |
+| **Other** | All Devices | Monitored: a UPS, server, printer or anything else. |
+
+Every role is monitored, named and given its role's icon on the topology map, can be placed on a
+[floor plan](sites.md), and raises the usual **device offline** and **back online** alerts when it
+stops or starts answering. Only a gateway gets the internet above it, so an access point that keeps
+a vendor's dummy address on its own bridge (a Grandstream's 2.2.2.2) isn't taken for a WAN.
+
+A device that serves several sites (one firewall for several sites' VLANs) is added on each site,
+so each site's clients get their IPs; it's listed once, with its sites, read once, and its role is
+the same in all of them. Installs from before roles had only gateways, so their devices start as
+gateways.
+
+## Its page
+
+Click a device's row, or double-click it on the topology map, for its page. Every five minutes
+MikroTik Manager reads what it says about itself over standard SNMP, the same on any brand:
 
 - **System**: its name, description (model and software), location, contact and uptime.
 - **Make and model**: the maker, from the number every SNMP agent reports for it (sysObjectID),
-  or from the description where the gateway runs a stock Linux or BSD agent (pfSense, OPNsense,
-  UniFi). Where the agent has ENTITY-MIB, as most firewalls and enterprise routers do, also the
+  or from the description where the device runs a stock Linux or BSD agent (pfSense, OPNsense,
+  UniFi). Where the agent has ENTITY-MIB, as most firewalls and enterprise devices do, also the
   model, serial number and software version.
 - **Interfaces**: each one's status (up, down, or turned off), speed, traffic in and out now, and
   errors. Click one for its traffic graph over 2 hours, 24 hours or 7 days. The busiest real port
   is shown first; shaping, loopback and tunnel pseudo-interfaces are listed but not chosen.
 - **CPU and memory**, with a graph, and the load average, where the agent publishes them
-  (UCD-SNMP, as Linux-based gateways do; otherwise HOST-RESOURCES, as Windows, BSD and many
+  (UCD-SNMP, as Linux-based devices do; otherwise HOST-RESOURCES, as Windows, BSD and many
   appliances do). Memory counts buffers and cache as free, as Linux does.
 - **Temperatures and fans**, where the agent publishes them through UCD-SNMP's sensor tables (a
   UniFi gateway does). The three hottest sensors are shown; hover for all of them.
 
-Graphs fill in from the first two reads on.
+Graphs fill in from the first two reads on. A site's admin can **Read now**, **Edit** (role, name,
+SNMP login) or **Remove** it there; client addresses it already filled in stay.
+
+## On the map
+
+Discovery hears an SNMP device as a neighbour: the neighbour whose address is one of the device's
+own takes its name and its role's icon, and is shown even with **Network gear only** on. A name or
+type you give the neighbour by hand still wins. The device's SNMP system name is used too, but
+only when no other SNMP device in the site reports the same one: models that all call themselves
+by their make (every Grandstream AP says "Grandstream") are known by address alone.
 
 ## Deeper support for your make and model
 
@@ -34,12 +67,12 @@ Firewall sessions, VPN tunnels, failover state and the like aren't in the standa
 publishes them in its own. MikroTik Manager reads only the standard ones so far, and support for a
 maker's own data gets built one make at a time, from what real boxes say. To ask for yours:
 
-1. On **Gateways**, click **Save SNMP walk** on the gateway (operators and admins). MikroTik
-   Manager reads everything the gateway publishes over SNMP, which takes up to two minutes, and
+1. On the device's page, click **Save SNMP walk** (operators and admins). MikroTik
+   Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
    saves it as a text file.
 2. Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
    time, so tables still line up), and the system name, contact, location, interface descriptions
-   and community are removed. ARP and neighbour tables, routes, connections and the gateway's own
+   and community are removed. ARP and neighbour tables, routes, connections and the device's own
    address tables are left out altogether. Names inside the maker's own tables, such as VPN user
    names, can't all be told apart from other data, so look for anything you'd rather not share.
 3. Open an issue on

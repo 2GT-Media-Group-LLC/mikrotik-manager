@@ -18,7 +18,7 @@ import FirewallEventsPage from './pages/FirewallEventsPage';
 import SessionsPage from './pages/SessionsPage';
 import ClientIsolationPage from './pages/ClientIsolationPage';
 import GeoListsPage from './pages/GeoListsPage';
-import GatewaysPage from './pages/GatewaysPage';
+import SnmpDevicePage from './pages/SnmpDevicePage';
 import TopologyPage from './pages/TopologyPage';
 import BackupsPage from './pages/BackupsPage';
 import FirmwarePage from './pages/FirmwarePage';
@@ -122,7 +122,9 @@ export default function App() {
           <Route path="sites" element={<SitesPage />} />
           <Route path="sites/:siteId/floor-plans" element={<FloorPlansPage />} />
           <Route path="ipam" element={<IpamPage />} />
-          <Route path="gateways" element={<GatewaysPage />} />
+          {/* SNMP gateways are a collection of the Devices page (#607). */}
+          <Route path="gateways" element={<Navigate to="/devices?type=GW" replace />} />
+          <Route path="snmp-devices/:id" element={<SnmpDevicePage />} />
           <Route path="ipam/subnet" element={<IpamSubnetPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy routes — consolidated in the v0.16.4 UI reorganization */}

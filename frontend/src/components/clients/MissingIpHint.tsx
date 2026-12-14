@@ -38,8 +38,8 @@ export default function MissingIpHint() {
       <Info className="w-4 h-4 flex-shrink-0" />
       <span className="flex-1">
         {site.missing} of {site.total} online clients in {name} have no IP address. If a firewall or router that isn&apos;t a
-        MikroTik routes them, add it under <Link to="/sites#client-ip-sources" className="underline">Sites, Client IP sources</Link> and
-        its ARP table fills them in.
+        MikroTik routes them, <Link to="/devices?add=snmp" className="underline">add it as an SNMP device</Link> with the Gateway
+        role and its ARP table fills them in.
       </span>
       <button onClick={dismiss} title="Don’t show this for this site" className="text-blue-500 hover:text-blue-700"><X className="w-3.5 h-3.5" /></button>
     </div>

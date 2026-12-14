@@ -14,6 +14,7 @@
 import { query } from '../../config/database';
 import { isLocalAddress } from '../netflow/attribution';
 import { lookupAsn } from '../../utils/asnDatabase';
+import type { SnmpRole } from '../clientIpSources';
 
 export interface GatewayWan {
   /** The gateway's interface, as IF-MIB names it. */
@@ -39,20 +40,32 @@ export interface SiteGateway {
   wan: GatewayWan[];
   /** Its last status read worked. */
   ok: boolean;
+  /** What it is (#607): only a gateway is a way out. */
+  role: SnmpRole;
+  /**
+   * No other SNMP device in its site reports the same system name: only then
+   * is the name enough to know it by (#607: every Grandstream AP is "Grandstream").
+   */
+  nameUnique: boolean;
 }
 
 const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
 
 interface Row {
-  id: number; site_id: number; name: string | null; address: string; last_error: string | null; enabled: boolean;
+  id: number; site_id: number; name: string | null; address: string; last_error: string | null; enabled: boolean; role?: SnmpRole;
   status: { system?: { name?: string | null }; interfaces?: { name: string; up: boolean; speedMbps: number | null }[] } | null;
   nets: { cidr: string; gateway: string | null; iface: string | null }[] | null;
 }
 
-/** The SNMP gateways of these sites (null: every site). */
+/** The SNMP gateways of these sites (null: every site): the ways out. */
 export async function siteGateways(siteIds: number[] | null): Promise<SiteGateway[]> {
+  return (await siteSnmpDevices(siteIds)).filter((g) => g.role === 'gateway');
+}
+
+/** Every SNMP device of these sites (null: every site), whatever its role: for the map. */
+export async function siteSnmpDevices(siteIds: number[] | null): Promise<SiteGateway[]> {
   const rows = await query<Row>(
-    `SELECT s.id, s.site_id, s.name, s.address, s.last_error, s.enabled,
+    `SELECT s.id, s.site_id, s.name, s.address, s.last_error, s.enabled, s.role,
             (SELECT gs.status FROM gateway_status gs JOIN client_ip_sources o ON o.id = gs.source_id
               WHERE lower(o.address) = lower(s.address) ORDER BY gs.read_at DESC LIMIT 1) AS status,
             (SELECT json_agg(json_build_object('cidr', n.cidr::text, 'gateway', host(n.gateway), 'iface', n.iface))
@@ -61,7 +74,18 @@ export async function siteGateways(siteIds: number[] | null): Promise<SiteGatewa
        FROM client_ip_sources s
       WHERE s.enabled ${siteIds ? 'AND s.site_id = ANY($1::int[])' : ''}
       ORDER BY s.id`, siteIds ? [siteIds] : []).catch(() => [] as Row[]);
-  return rows.map((r) => gatewayOf(r));
+  return withUniqueNames(rows.map((r) => gatewayOf(r)));
+}
+
+/** Marks the devices whose system name another device in the same site shares (another address). */
+export function withUniqueNames(list: SiteGateway[]): SiteGateway[] {
+  const addresses = new Map<string, Set<string>>();
+  for (const g of list) {
+    if (!g.sysName) continue;
+    const k = `${g.siteId}|${norm(g.sysName)}`;
+    addresses.set(k, (addresses.get(k) ?? new Set()).add(norm(g.address)));
+  }
+  return list.map((g) => ({ ...g, nameUnique: !g.sysName || (addresses.get(`${g.siteId}|${norm(g.sysName)}`)?.size ?? 0) <= 1 }));
 }
 
 /** One source row as a gateway: exported for tests. */
@@ -85,12 +109,15 @@ export function gatewayOf(r: Row): SiteGateway {
   const sysName = r.status?.system?.name?.trim() || null;
   return {
     sourceId: Number(r.id), siteId: Number(r.site_id), name: r.name?.trim() || sysName || r.address, address: r.address,
-    sysName, ownAddresses: own, wan, ok: !r.last_error,
+    sysName, ownAddresses: own, wan, ok: !r.last_error, role: r.role ?? 'gateway', nameUnique: true,
   };
 }
 
-/** Whether a neighbour discovery heard (by address and name) is this gateway. */
+/**
+ * Whether a neighbour discovery heard (by address and name) is this device:
+ * by address, or by its system name when no other device in its site shares it.
+ */
 export function isGatewayNeighbour(g: SiteGateway, n: { address?: string | null; name?: string | null }): boolean {
   if (n.address && g.ownAddresses.has(norm(n.address))) return true;
-  return !!g.sysName && norm(n.name) === norm(g.sysName);
+  return !!g.sysName && g.nameUnique && norm(n.name) === norm(g.sysName);
 }

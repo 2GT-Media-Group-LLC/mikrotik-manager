@@ -26,7 +26,8 @@ MikroTik Manager has found a device running it in the current scope.
 Open **Inventory → Devices**. If multiple device type shortcuts are available,
 expand **Devices** and choose **All Devices**, **Routers**, **Switches** or
 **Wireless APs**. The shortcuts depend on the devices in your current scope. **Gateways** is there
-too once a third-party router or firewall is read over SNMP ([Gateways](gateways.md)).
+too once another make's router or firewall is read over SNMP. Devices read over SNMP are listed in
+their role's shortcut, in their own group below the MikroTik ones ([SNMP devices](gateways.md)).
 For **Wireless Systems**, use the type filter on the Devices page.
 
 ## Wireless and network services

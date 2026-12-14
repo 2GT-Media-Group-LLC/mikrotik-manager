@@ -266,6 +266,7 @@ export default function TopologyPage() {
       devices: (data.devices as TopologyDevice[]) || [],
       externalNodes: data.externalNodes || [],
       internet: data.internet ?? [],
+      snmp: data.snmp ?? [],
       links: data.links || [],
       bridges: (data.bridges as BridgeInfo[]) || [],
       upstreams: (data.upstreams as StpUpstream[]) || [],
@@ -479,7 +480,13 @@ export default function TopologyPage() {
   const onNodeDoubleClick = useCallback((_: unknown, n: Node) => {
     if (viewOnly) return;
     if (n.type === 'device') navigate(`/devices/${n.id}`);
-    else if (n.type === 'internet') navigate('/gateways');
+    // An SNMP device (#607), or the internet above a gateway: its device page.
+    else if (n.type === 'internet') {
+      const id = (n.data as { sourceId?: number }).sourceId;
+      navigate(id ? `/snmp-devices/${id}` : '/devices?type=GW');
+    } else if (n.type === 'external' && (n.data as { snmp?: { sourceId: number } }).snmp) {
+      navigate(`/snmp-devices/${(n.data as { snmp: { sourceId: number } }).snmp.sourceId}`);
+    }
   }, [navigate, viewOnly]);
 
   const exportMap = async (format: ExportFormat) => {

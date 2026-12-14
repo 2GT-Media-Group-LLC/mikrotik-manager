@@ -106,8 +106,9 @@ router.get('/', async (req, res) => {
        LEFT JOIN devices d ON d.id = p.device_id
        LEFT JOIN topology_nodes n ON n.id = p.node_id
       WHERE p.site_id = $1 ORDER BY p.id`, [siteId]);
-  const gateways = await query<{ address: string; name: string | null; enabled: boolean; failing: boolean }>(
-    `SELECT min(address) AS address, min(name) AS name, bool_or(enabled) AS enabled,
+  // Every SNMP device of the site, whatever its role (#607): an access point is what most want on a floor.
+  const gateways = await query<{ address: string; name: string | null; enabled: boolean; failing: boolean; role: string }>(
+    `SELECT min(address) AS address, min(name) AS name, bool_or(enabled) AS enabled, min(role) AS role,
             bool_and(last_error IS NOT NULL) AS failing
        FROM client_ip_sources WHERE site_id = $1 GROUP BY lower(address) ORDER BY 1`, [siteId]);
   const gwByAddress = new Map(gateways.map((g) => [g.address.toLowerCase(), g]));
@@ -124,7 +125,7 @@ router.get('/', async (req, res) => {
       case 'gateway': {
         const g = gwByAddress.get((p.gateway_address ?? '').toLowerCase());
         const status = !g || !g.enabled ? 'unknown' : g.failing ? 'offline' : 'online';
-        return { ...base, ref: p.gateway_address, name: g?.name || p.name || p.gateway_address, status, detail: p.gateway_address };
+        return { ...base, ref: p.gateway_address, name: g?.name || p.name || p.gateway_address, status, detail: p.gateway_address, role: g?.role ?? 'gateway' };
       }
       case 'node':
         return { ...base, ref: p.node_id, name: p.n_name ?? p.name ?? 'Node', status: null, detail: p.n_kind };
@@ -149,7 +150,7 @@ router.get('/', async (req, res) => {
       `SELECT id, name, kind FROM topology_nodes WHERE site_id = $1 ORDER BY lower(name), id`, [siteId]);
     available = {
       devices: devices.map((d) => ({ id: d.id, name: d.name, detail: [d.model, d.ip_address].filter(Boolean).join(' · '), status: d.status, floor_id: devPlaced.get(String(d.id)) ?? null })),
-      gateways: gateways.map((g) => ({ address: g.address, name: g.name || g.address, floor_id: gwPlaced.get(g.address.toLowerCase()) ?? null })),
+      gateways: gateways.map((g) => ({ address: g.address, name: g.name || g.address, role: g.role, floor_id: gwPlaced.get(g.address.toLowerCase()) ?? null })),
       nodes: nodes.map((n) => ({ id: n.id, name: n.name, kind: n.kind, floor_id: nodePlaced.get(String(n.id)) ?? null })),
       // Neighbours come from the topology map; these are the ones already placed.
       externals_placed: Object.fromEntries(extPlaced),

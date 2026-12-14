@@ -11,25 +11,27 @@ import type { GatewayStatus } from '../utils/snmpGateway';
 import { logSafe } from '../utils/logSafe';
 
 /**
- * SNMP gateways (Devices → Gateways): third-party routers and firewalls set
- * up as client IP sources, with what their standard SNMP says about
- * themselves (services/clientIpSources.ts readGatewayStatus).
+ * SNMP devices (#607; Devices, in their role's collection): third-party
+ * gateways, switches, access points and others, stored as client IP sources,
+ * with what their standard SNMP says about themselves
+ * (services/clientIpSources.ts readGatewayStatus).
  */
 const router = Router();
 router.use(requireAuth);
 
 /**
- * GET /api/gateways — every SNMP gateway in view and its latest status. One
- * gateway serving several sites is a source on each: shown once, by address,
- * with its sites, and the status whichever of its sources read it.
+ * GET /api/gateways — every SNMP device in view, whatever its role, and its
+ * latest status. One device serving several sites is a source on each: shown
+ * once, by address, with its sites and source ids, and the status whichever
+ * of its sources read it.
  */
 router.get('/', async (req, res) => {
   const sites = siteList(activeSite(req));
   const rows = await query<{
-    id: number; name: string | null; address: string; site_id: number; site_name: string | null; enabled: boolean;
+    id: number; name: string | null; address: string; site_id: number; site_name: string | null; enabled: boolean; role: string;
     last_run_at: string | null; last_error: string | null; status: unknown; read_at: string | null; status_id: number | null;
   }>(
-    `SELECT s.id, s.name, s.address, s.site_id, st.name AS site_name, s.enabled, s.last_run_at, s.last_error,
+    `SELECT s.id, s.name, s.address, s.site_id, st.name AS site_name, s.enabled, s.role, s.last_run_at, s.last_error,
             g.status, g.read_at, g.source_id AS status_id
        FROM client_ip_sources s LEFT JOIN sites st ON st.id = s.site_id
        LEFT JOIN LATERAL (
@@ -38,17 +40,18 @@ router.get('/', async (req, res) => {
        ) g ON TRUE
       ${sites ? 'WHERE s.site_id = ANY($1::int[])' : ''}
       ORDER BY s.id`, sites ? [sites] : []);
-  const byAddress = new Map<string, Record<string, unknown> & { sites: { id: number; name: string | null }[] }>();
+  const byAddress = new Map<string, Record<string, unknown> & { sites: { id: number; name: string | null }[]; source_ids: number[] }>();
   for (const r of rows) {
     const k = r.address.toLowerCase();
     const g = byAddress.get(k);
     if (!g) {
       byAddress.set(k, {
-        id: r.status_id ?? r.id, name: r.name, address: r.address, enabled: r.enabled, last_run_at: r.last_run_at,
-        last_error: r.last_error, status: r.status, read_at: r.read_at, sites: [{ id: r.site_id, name: r.site_name }],
+        id: r.status_id ?? r.id, name: r.name, address: r.address, enabled: r.enabled, role: r.role, last_run_at: r.last_run_at,
+        last_error: r.last_error, status: r.status, read_at: r.read_at, sites: [{ id: r.site_id, name: r.site_name }], source_ids: [r.id],
       });
     } else {
       g.sites.push({ id: r.site_id, name: r.site_name });
+      g.source_ids.push(r.id);
       // Any source still working counts; an error shows only if they all fail.
       if (!r.last_error) g.last_error = null;
       g.enabled = g.enabled || r.enabled;

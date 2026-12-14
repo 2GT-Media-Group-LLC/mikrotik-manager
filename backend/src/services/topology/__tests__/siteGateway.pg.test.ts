@@ -122,6 +122,23 @@ suite('the SNMP gateway and the internet on the client path', () => {
     expect(await withGateway(id.branchcore, [])).toEqual([]);
   });
 
+  it('takes only a gateway as the way out, not an access point read over SNMP (#607)', async () => {
+    const ap = (await db.query<{ id: number }>(
+      `INSERT INTO client_ip_sources (site_id, name, address, version, role) VALUES ($1, 'AP01', '192.168.0.50', 'v2c', 'ap') RETURNING id`,
+      [id.hq]))[0].id;
+    await db.query(`INSERT INTO gateway_networks (source_id, cidr, gateway, iface) VALUES ($1, '2.2.2.0/24', '2.2.2.2', 'br-lan0_zone0')`, [ap]);
+    await db.query(
+      `INSERT INTO topology_links (from_device_id, from_interface, to_interface, neighbor_address, neighbor_identity, link_type)
+       VALUES ($1, 'ether5', 'eth0', '192.168.0.50', 'Grandstream', 'lldp')`, [id.access]);
+    try {
+      // The access switch is cabled to the AP, not to the gateway: no gateway and no internet past it.
+      expect(await withGateway(id.access, [])).toEqual([]);
+    } finally {
+      await db.query(`DELETE FROM topology_links WHERE from_device_id = $1 AND neighbor_address = '192.168.0.50'`, [id.access]);
+      await db.query(`DELETE FROM client_ip_sources WHERE id = $1`, [ap]);
+    }
+  });
+
   it('leaves a path that went into a site the viewer can’t see', async () => {
     const away: PathHop = { device_id: null, name: 'elsewhere', device_type: null, ip: '192.168.0.1', managed: true, other_site: true, from_port: null, port: null, how: 'discovery' };
     expect(await withGateway(id.access, [away])).toEqual([away]);

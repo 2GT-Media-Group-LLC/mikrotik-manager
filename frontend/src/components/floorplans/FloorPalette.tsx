@@ -4,6 +4,7 @@ import { Search, Tag, Trash2, X } from 'lucide-react';
 import type { FloorPlanFloor, FloorPlanPin, FloorPlansView } from '../../services/api';
 import type { ExternalTopologyNode } from '../../types';
 import { FLOOR_DRAG_TYPE, type PlaceItem } from './FloorMap';
+import { roleLabel } from '../../utils/snmpDevices';
 
 interface Entry extends PlaceItem { key: string; detail: string | null; status: string | null; floorId: number | null }
 
@@ -39,7 +40,8 @@ export default function FloorPalette({ available, neighbours, floors, floorId, p
       key: `d${d.id}`, kind: 'device', ref: d.id, name: d.name, detail: d.detail || null, status: d.status, floorId: d.floor_id,
     }));
     const gateways: Entry[] = available.gateways.map((g) => ({
-      key: `g${g.address}`, kind: 'gateway', ref: g.address, name: g.name, detail: g.name !== g.address ? g.address : null, status: null, floorId: g.floor_id,
+      key: `g${g.address}`, kind: 'gateway', ref: g.address, name: g.name,
+      detail: [roleLabel(g.role), g.name !== g.address ? g.address : null].filter(Boolean).join(' · '), status: null, floorId: g.floor_id,
     }));
     const nodes: Entry[] = available.nodes.map((n) => ({
       key: `n${n.id}`, kind: 'node', ref: n.id, name: n.name, detail: n.kind, status: null, floorId: n.floor_id,
@@ -57,7 +59,7 @@ export default function FloorPalette({ available, neighbours, floors, floorId, p
     }
     return [
       { title: 'Devices', items: devices },
-      { title: 'Gateways', items: gateways },
+      { title: 'SNMP devices', items: gateways },
       { title: 'Topology nodes', items: nodes },
       { title: 'Neighbours', items: externals, loading: neighbours === undefined },
     ];
@@ -131,7 +133,7 @@ export default function FloorPalette({ available, neighbours, floors, floorId, p
       <div className="p-3 border-b border-gray-200 dark:border-slate-700 space-y-2">
         <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input className="input text-xs py-1.5 pl-8" placeholder="Find a device, gateway or neighbour…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input text-xs py-1.5 pl-8" placeholder="Find a device or neighbour…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); const t = label.trim(); if (t) onArm({ kind: 'label', ref: null, name: t }); }}>
           <input className="input text-xs py-1 flex-1" placeholder="Label, e.g. IDF closet" value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} />

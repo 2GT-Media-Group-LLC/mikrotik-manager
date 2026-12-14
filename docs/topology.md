@@ -202,15 +202,17 @@ unmanaged switch, so the top is its best guess. A device's way up only counts wh
 on the map between the two: CDP and MNDP can be heard through an unmanaged switch, which made
 devices look as if they went up to a switch they aren't cabled to.
 
-A site's SNMP [gateway](gateways.md), when discovery has it on the map, gets an **Internet** cloud
+A site's [SNMP device](gateways.md) with the **Gateway** role, when discovery has it on the map, gets an **Internet** cloud
 above it, which becomes the top of that part of the map. The line between them is the gateway's
 WAN: the interfaces it reports a public address on. The cloud shows the address and the ISP that
 owns it, from the IP-to-ASN database that names traffic destinations, with the AS number on
 hover. It turns red
 and dashed while every WAN is down by the gateway's last read. The gateway is the neighbour
-whose address is one of the gateway's own, or whose name is its SNMP system name; the
+whose address is one of the gateway's own, or whose name is its SNMP system name when no other
+SNMP device in the site shares it; the
 [client's connection path](clients.md#where-the-data-comes-from) ends the same way. Double-click
-the card to open **Gateways**. On a map you've arranged, it goes above the gateway wherever you
+the card to open the gateway's page. SNMP devices with another role (a switch, an access point)
+take their name and role's icon on the map, without a cloud. On a map you've arranged, it goes above the gateway wherever you
 put that. A topology viewer account sees whether the WAN is up and the ISP's name, not the address.
 
 **Display → Layout** lays the map out **Top down** (the default) or **Left to right**, the same

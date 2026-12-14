@@ -24,15 +24,27 @@ import {
 } from '../utils/snmpGateway';
 import { WALK_ROOTS, isLeftOut, type WalkRow } from '../utils/snmpWalkFile';
 import { INFRA_MAC } from '../utils/clientPorts';
+import { alertService } from './AlertService';
 
 export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
 export type PrivProtocol = 'des' | 'aes' | 'aes256b' | 'aes256r';
+/**
+ * What an SNMP device is (#607). Only a gateway is a site's way out: the
+ * internet above it on the map, its WAN and ISP, the client's path out. A
+ * gateway or a (layer 3) switch has its ARP table and networks read; an
+ * access point or anything else is only monitored.
+ */
+export type SnmpRole = 'gateway' | 'switch' | 'ap' | 'other';
+export const SNMP_ROLES: SnmpRole[] = ['gateway', 'switch', 'ap', 'other'];
+/** Roles whose ARP table, networks and IPv6 neighbours are read. */
+export const readsArp = (role: SnmpRole | null | undefined) => (role ?? 'gateway') === 'gateway' || role === 'switch';
 
 /** A source as stored, secrets still encrypted. */
 export interface SourceRow {
   id: number;
   site_id: number;
   name: string | null;
+  role: SnmpRole;
   address: string;
   port: number;
   version: 'v2c' | 'v3';
@@ -51,7 +63,7 @@ export interface SourceRow {
 
 /** What the settings card sees: no secrets, only whether each is set. */
 export interface SourceView {
-  id: number; site_id: number; name: string | null; address: string; port: number; version: 'v2c' | 'v3';
+  id: number; site_id: number; name: string | null; role: SnmpRole; address: string; port: number; version: 'v2c' | 'v3';
   v3_user: string | null; v3_auth_protocol: AuthProtocol | null; v3_priv_protocol: PrivProtocol | null;
   has_community: boolean; has_auth_key: boolean; has_priv_key: boolean;
   enabled: boolean; last_run_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
@@ -59,7 +71,7 @@ export interface SourceView {
 
 export function viewOf(r: SourceRow): SourceView {
   return {
-    id: r.id, site_id: r.site_id, name: r.name, address: r.address, port: r.port, version: r.version,
+    id: r.id, site_id: r.site_id, name: r.name, role: r.role ?? 'gateway', address: r.address, port: r.port, version: r.version,
     v3_user: r.v3_user, v3_auth_protocol: r.v3_auth_protocol, v3_priv_protocol: r.v3_priv_protocol,
     has_community: !!r.community_encrypted, has_auth_key: !!r.v3_auth_key_encrypted, has_priv_key: !!r.v3_priv_key_encrypted,
     enabled: r.enabled, last_run_at: r.last_run_at, last_found: r.last_found, last_filled: r.last_filled, last_error: r.last_error,
@@ -376,34 +388,80 @@ export async function fillClientIps(siteId: number, map: Map<string, string>): P
   return new Set(rows.map((r) => r.mac)).size;
 }
 
-/** Read one source and fill its site's clients; records the outcome on the source. */
+/**
+ * Read one source: a gateway or switch fills its site's clients from its ARP
+ * table and gives its networks; every role has its status read. Records the
+ * outcome on the source, and says so when one stops or starts answering.
+ */
 export async function runSource(r: SourceRow): Promise<{ found: number; filled: number; error?: string }> {
+  const cfg = configOf(r);
   try {
-    const map = await readArp(configOf(r));
-    const filled = await fillClientIps(r.site_id, map);
-    // Its networks for IPAM, IPv4 and IPv6, and its IPv6 neighbours; a
-    // gateway that doesn't publish them just has none.
-    const v4 = await readGatewayNetworks(configOf(r)).catch(() => null);
-    const v6 = await readGateway6(configOf(r)).catch(() => null);
-    // A failed read keeps what was stored: replacing it with nothing would empty IPAM.
-    if (v4 !== null) await storeGatewayNetworks(r.id, [...v4, ...(v6?.nets ?? [])]).catch(() => undefined);
-    if (v6) await storeNeighbors6({ sourceId: r.id }, r.site_id, v6.neighbors).catch(() => undefined);
-    // Its own status for the Gateways page, read once per gateway: one
+    let map = new Map<string, string>();
+    let filled = 0;
+    if (readsArp(r.role)) {
+      map = await readArp(cfg);
+      filled = await fillClientIps(r.site_id, map);
+      // Its networks for IPAM, IPv4 and IPv6, and its IPv6 neighbours; a
+      // gateway that doesn't publish them just has none.
+      const v4 = await readGatewayNetworks(cfg).catch(() => null);
+      const v6 = await readGateway6(cfg).catch(() => null);
+      // A failed read keeps what was stored: replacing it with nothing would empty IPAM.
+      if (v4 !== null) await storeGatewayNetworks(r.id, [...v4, ...(v6?.nets ?? [])]).catch(() => undefined);
+      if (v6) await storeNeighbors6({ sourceId: r.id }, r.site_id, v6.neighbors).catch(() => undefined);
+    } else {
+      // An access point's own bridge (a vendor's 2.2.2.2, #607) is no network of the site's.
+      await query(`DELETE FROM gateway_networks WHERE source_id = $1`, [r.id]).catch(() => undefined);
+    }
+    // Its own status for its device page, read once per device: one
     // firewall serving several sites is a source on each, and the one with
-    // the lowest id reads it for all.
+    // the lowest id reads it for all. Without an ARP read, the status read
+    // is what says whether it answers.
     const first = await queryOne<{ id: number }>(
       `SELECT MIN(id) AS id FROM client_ip_sources WHERE enabled AND lower(address) = lower($1)`, [r.address]);
-    if (!first?.id || first.id === r.id) await readGatewayStatus(configOf(r), r.id).catch(() => undefined);
-    else await query(`DELETE FROM gateway_status WHERE source_id = $1`, [r.id]).catch(() => undefined);
+    if (!first?.id || first.id === r.id) {
+      const status = readGatewayStatus(cfg, r.id);
+      if (readsArp(r.role)) await status.catch(() => undefined); else await status;
+    } else await query(`DELETE FROM gateway_status WHERE source_id = $1`, [r.id]).catch(() => undefined);
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
     if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);
+    if (r.last_error && r.last_run_at) void answering(r, null);
     return { found: map.size, filled };
   } catch (err) {
     const error = (err as Error).message || 'SNMP read failed';
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_error = $2 WHERE id = $1`, [r.id, error.slice(0, 300)]);
+    if (!r.last_error && r.last_run_at) void answering(r, error);
     return { found: 0, filled: 0, error };
   }
+}
+
+/**
+ * An SNMP device stopped answering (error) or answers again (null): the same
+ * offline and back-online alerts as a MikroTik's, once per device however
+ * many sites it's a source in.
+ */
+async function answering(r: SourceRow, error: string | null): Promise<void> {
+  const first = await queryOne<{ id: number }>(
+    `SELECT MIN(id) AS id FROM client_ip_sources WHERE enabled AND lower(address) = lower($1)`, [r.address]).catch(() => null);
+  if (first?.id && first.id !== r.id) return;
+  const name = r.name || r.address;
+  const key = `snmp:${r.address.toLowerCase()}`;
+  if (error) await alertService.dispatch('device_offline', `${name} isn't answering over SNMP (${error}).`, { siteId: r.site_id, deviceName: name, cooldownKey: `device_offline:${key}` });
+  else await alertService.dispatch('device_online', `${name} is answering over SNMP again.`, { siteId: r.site_id, deviceName: name, cooldownKey: `device_online:${key}` });
+}
+
+/** sysName and sysDescr, read once: the form's Test for a device whose ARP table isn't read. */
+export async function readIdentity(c: SourceConfig): Promise<{ name: string | null; description: string | null }> {
+  const session = openSession(c);
+  const rows: { oid: string; value: Buffer }[] = [];
+  try {
+    await getInto(session, [`${SYSTEM}.1.0`, `${SYSTEM}.5.0`], rows);
+  } finally {
+    session.close();
+  }
+  if (!rows.length) throw new Error('no answer');
+  const text = (oid: string) => rows.find((x) => x.oid === oid)?.value.toString('utf8').trim() || null;
+  return { name: text(`${SYSTEM}.5.0`), description: text(`${SYSTEM}.1.0`) };
 }
 
 /** Every enabled source; the poller calls this every few minutes. */

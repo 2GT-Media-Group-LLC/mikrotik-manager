@@ -65,7 +65,7 @@ nav:
       - Devices: devices.md
       - Clients: clients.md
       - IPAM: ipam.md
-      - Gateways: gateways.md
+      - SNMP devices: gateways.md
       - Adopting devices: adoption.md
       - Sites: sites.md
       - Topology: topology.md
