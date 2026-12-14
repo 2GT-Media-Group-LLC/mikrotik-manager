@@ -77,7 +77,7 @@ export default function SnmpDevicePage() {
           <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
             <span className="px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-ink-2 font-medium">{roleLabel(g.role)}</span>
             <span className="px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-ink-2">SNMP-connected</span>
-            <span className={st === 'online' ? 'text-[var(--ok)]' : st === 'offline' ? 'text-[var(--bad)]' : 'text-ink-3'}>{STATUS_TEXT[st]}</span>
+            <span className={st === 'online' ? 'text-[var(--good)]' : st === 'offline' ? 'text-[var(--bad)]' : 'text-ink-3'}>{STATUS_TEXT[st]}</span>
           </div>
         </div>
         {mine.length > 0 && !editing && (

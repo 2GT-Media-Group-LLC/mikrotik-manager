@@ -523,7 +523,7 @@ export default function DevicesPage() {
         })}
         <div className="w-px h-[18px] mx-1" style={{ background: 'var(--line)' }} />
         {(['AP', 'WISP', 'SW', 'RTR', ...(hasSnmpGateways || typeFilter === 'GW' ? ['GW'] as const : [])] as const).map(t => {
-          const colors: Record<string, string> = { AP: 'var(--info)', WISP: 'var(--warn)', SW: 'var(--accent)', RTR: 'var(--violet)', GW: 'var(--ok)' };
+          const colors: Record<string, string> = { AP: 'var(--info)', WISP: 'var(--warn)', SW: 'var(--accent)', RTR: 'var(--violet)', GW: 'var(--good)' };
           return (
             <button
               key={t}

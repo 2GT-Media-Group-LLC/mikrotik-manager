@@ -3,7 +3,7 @@ import type { GatewayView } from '../../services/api';
 import { displayName, makeModel, roleLabel, snmpStatus, type SnmpStatus } from '../../utils/snmpDevices';
 import { ROLE_ICON } from './SnmpDeviceDetails';
 
-const DOT: Record<SnmpStatus, string> = { online: 'var(--ok)', offline: 'var(--bad)', paused: 'var(--ink-4)', unknown: 'var(--ink-4)' };
+const DOT: Record<SnmpStatus, string> = { online: 'var(--good)', offline: 'var(--bad)', paused: 'var(--ink-4)', unknown: 'var(--ink-4)' };
 const DOT_TITLE: Record<SnmpStatus, string> = { online: 'Answering', offline: 'Not answering', paused: 'Not read (turned off)', unknown: 'Not read yet' };
 
 function uptime(sec: number | null | undefined): string {

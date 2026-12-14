@@ -30,7 +30,7 @@ function Bar({ label, pct }: { label: string; pct: number | null }) {
     <div>
       <div className="flex justify-between text-xs text-ink-3"><span>{label}</span><span>{pct == null ? '—' : `${pct}%`}</span></div>
       <div className="h-1.5 rounded-full bg-[var(--surface-3)] mt-1 overflow-hidden">
-        {pct != null && <div className="h-full rounded-full" style={{ width: `${pct}%`, background: pct >= 90 ? 'var(--bad)' : pct >= 75 ? 'var(--warn)' : 'var(--ok)' }} />}
+        {pct != null && <div className="h-full rounded-full" style={{ width: `${pct}%`, background: pct >= 90 ? 'var(--bad)' : pct >= 75 ? 'var(--warn)' : 'var(--good)' }} />}
       </div>
     </div>
   );
