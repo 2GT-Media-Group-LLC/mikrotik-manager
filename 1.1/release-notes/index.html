@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1120" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.20
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1119" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2811,6 +2822,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1120" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.20
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1119" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4129,6 +4151,19 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1120">1.1.20<a class="headerlink" href="#1120" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Interface graphs at 7 and 30 days on a busy router</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/603">#603</a>, thanks Ron). On a
+  PPP concentrator, finding the busiest ports read the counters of every client session, so a
+  week or a month took longer than the page waited and the <strong>Interfaces</strong> graphs vanished
+  without a word. Only the interfaces that can be picked are read now, a long range gets up to
+  two minutes, and the section says when it's still reading or couldn't read the traffic.</li>
+<li><strong>The buttons on each Devices row show in dark mode</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/602">#602</a>). <strong>Sync</strong>,
+  <strong>Reboot</strong>, <strong>Edit</strong> and <strong>Delete</strong> were drawn in the faintest text color, hard to see on the
+  dark theme. They're brighter now.</li>
+</ul>
 <h2 id="1119">1.1.19<a class="headerlink" href="#1119" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Firmware checks wait for the router's answer</strong>
