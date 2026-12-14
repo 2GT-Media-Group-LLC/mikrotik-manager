@@ -3,6 +3,13 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.44
+
+- **Tidier routing tables**
+  ([#606](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/606), thanks Ron). The
+  OSPF interface templates and neighbors and the BGP sessions no longer show RouterOS's internal
+  `.nextid` column, and yes/no settings read **yes** and **no** instead of true and false.
+
 ## 1.2.0-beta.43
 
 - **Edit OSPF areas, and area ranges**
