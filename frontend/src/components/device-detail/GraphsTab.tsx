@@ -176,6 +176,8 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
   const tempKeys = fieldsOf(temps.data, /^[a-z0-9_]+$/);
 
   const ifaceData = ifaces.data?.interfaces ?? [];
+  const ifacesSeen = useRef(false);
+  if (ifaceData.length > 0 || (ifaces.data?.available.length ?? 0) > 0) ifacesSeen.current = true;
   const ifaceRows = useMemo(() => {
     const byTime = new Map<string, Record<string, unknown>>();
     for (const i of ifaceData) {
@@ -194,7 +196,10 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
 
   const has: Record<SectionId, boolean> = {
     cpu: res.length > 0, memory: res.length > 0, connections: ctRows.length > 0, firewall: dropKeys.length > 0,
-    interfaces: ifaceData.length > 0 || (ifaces.data?.available.length ?? 0) > 0, health: tempKeys.length > 0,
+    // Kept while another range loads or if the read failed, with a note
+    // instead of the graphs: it used to vanish without a word (#603).
+    interfaces: ifaceData.length > 0 || (ifaces.data?.available.length ?? 0) > 0 || (ifacesSeen.current && !ifaces.data) || ifaces.isError,
+    health: tempKeys.length > 0,
   };
   const shown = (id: SectionId) => has[id] && !hidden.has(id);
   const onCollapse = (id: SectionId) => toggle(collapsed, setCollapsed, COLLAPSED_KEY, id);
@@ -336,7 +341,14 @@ export default function GraphsTab({ deviceId, focus }: { deviceId: number; focus
             })}
             {ifacePick.length > 0 && <button onClick={() => setIfacePick([])} className="text-[11px] underline text-gray-500">busiest</button>}
           </div>
-          {ifaceData.length === 0 ? <p className="text-xs text-gray-400">No traffic recorded in this range.</p> : (
+          {ifaces.isError && !ifaces.data ? (
+            <p className="text-xs text-red-600 dark:text-red-400">
+              {ifaces.error instanceof Error && /timeout/i.test(ifaces.error.message)
+                ? 'The traffic for this range took too long to read. Try a shorter range, or pick fewer interfaces.'
+                : 'The traffic for this range couldn\u2019t be read. It\u2019s tried again each minute.'}
+            </p>
+          ) : !ifaces.data ? <p className="text-xs text-gray-400">Reading the traffic for this range…</p>
+          : ifaceData.length === 0 ? <p className="text-xs text-gray-400">No traffic recorded in this range.</p> : (
             <>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                 <div>

@@ -1961,7 +1961,8 @@ export const metricsApi = {
     api.get<DropRuleRow[]>(`/metrics/device/${deviceId}/drop-rules`, { params: { range } }),
   deviceInterfaces: (deviceId: number, range: string, ifaces?: string[]) =>
     api.get<{ interfaces: GraphInterface[]; available: string[] }>(`/metrics/device/${deviceId}/interfaces`,
-      { params: { range, ...(ifaces && ifaces.length ? { ifaces: ifaces.join(',') } : {}) } }),
+      // A week or a month of a busy router's ports can take more than the usual 30 s (#603).
+      { params: { range, ...(ifaces && ifaces.length ? { ifaces: ifaces.join(',') } : {}) }, timeout: 120_000 }),
   /** Every device's CPU series in one request, for list sparklines (#302). */
   cpuHistory: (range = '1h') => api.get<{ devices: Record<string, number[]> }>('/metrics/resources/cpu-history', { params: { range } }),
   summary: () => api.get<MetricsSummary>('/metrics/summary'),

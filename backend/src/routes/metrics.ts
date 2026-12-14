@@ -10,7 +10,7 @@ import { siteScopeDevices, siteScopeByDevice, siteScopeByNullableDevice, clientS
 import { activeSite } from '../middleware/site';
 import { fluxString } from '@influxdata/influxdb-client';
 import { latestResources, latestInterfaceCounters } from '../services/latestMetrics';
-import { linkSpeedBps, pickBusiest, ifaceSpeed, ifaceOrder, type GraphIface } from '../utils/deviceGraphs';
+import { linkSpeedBps, pickBusiest, ifaceSpeed, ifaceOrder, busiestFilter, type GraphIface } from '../utils/deviceGraphs';
 import { queryLimit } from '../utils/queryLimit';
 
 const router = Router();
@@ -391,9 +391,13 @@ router.get('/device/:deviceId/interfaces', async (req, res) => {
   try {
     if (!names.length) {
       // The busiest by bytes moved in the range, never the same traffic twice.
+      // Only the interfaces that could be picked are read: a concentrator's
+      // thousands of PPP sessions made a 7- or 30-day range too slow to
+      // answer, and the graphs went blank (#603).
       const totals = new Map<string, number>();
       await getQueryApi().collectRows(`from(bucket: ${fluxString(bucket)})${scope}
         |> filter(fn: (r) => r._field == "rx_bytes" or r._field == "tx_bytes")
+        |> filter(fn: (r) => ${busiestFilter([...byName.values()])})
         |> spread()`, (row, meta) => {
         const n = String(meta.get(row, 'interface'));
         totals.set(n, (totals.get(n) ?? 0) + (Number(meta.get(row, '_value')) || 0));

@@ -3,6 +3,8 @@
  * per-core CPU and temperatures, turned from RouterOS readings into what's
  * written to InfluxDB. Pure, so every rule is tested without a device.
  */
+import { fluxString } from '@influxdata/influxdb-client';
+
 type Ros = Record<string, string>;
 const yes = (v: string | undefined) => v === 'true' || v === 'yes';
 const int = (v: string | undefined) => {
@@ -142,14 +144,42 @@ export function carriesSame(a: GraphIface, b: GraphIface): boolean {
 }
 
 /**
+ * A PPP server's session with one client: RouterOS adds one dynamic
+ * interface per connected PPPoE, L2TP, SSTP, OpenVPN or PPTP client, named
+ * `<pppoe-user>` and typed `pppoe-in` and so on. A concentrator has thousands.
+ */
+export function isSessionIface(i: { name: string; type: string | null }): boolean {
+  return /^(pppoe|pptp|l2tp|sstp|ovpn|ppp)-in$/.test(i.type ?? '') || /^<.*>$/.test(i.name);
+}
+
+const NOT_BUSIEST = new Set(['bridge', 'vlan', 'vrrp', 'loopback']);
+
+/** An interface pickBusiest may choose. */
+export function mayBeBusiest(i: { name: string; type: string | null }): boolean {
+  return !NOT_BUSIEST.has(i.type ?? '') && !isSessionIface(i);
+}
+
+/**
+ * A Flux filter body for the interfaces pickBusiest may choose, so the busiest
+ * query reads only those (#603): a concentrator's thousands of PPP sessions
+ * made a 7- or 30-day range too slow to answer. Past a few hundred names it
+ * leaves out sessions by their `<…>` name instead of listing every port.
+ */
+export function busiestFilter(ifaces: { name: string; type: string | null }[]): string {
+  const names = ifaces.filter(mayBeBusiest).map((i) => i.name);
+  if (!names.length) return 'false';
+  if (names.length > 300) return 'r.interface !~ /^</';
+  return names.map((n) => `r.interface == ${fluxString(n)}`).join(' or ');
+}
+
+/**
  * The busiest `n` by bytes moved, never two that carry the same traffic (#402):
  * a bond wins over its members, a PPPoE client over the port under it. Bridges,
- * VLANs and VRRP are left out: their traffic is already counted on the ports
- * and bonds they ride on.
+ * VLANs, VRRP and PPP server sessions are left out: their traffic is already
+ * counted on the ports and bonds they ride on.
  */
 export function pickBusiest(totals: Map<string, number>, ifaces: Map<string, GraphIface>, n = 4): string[] {
-  const skip = new Set(['bridge', 'vlan', 'vrrp', 'loopback']);
-  const candidates = [...totals].filter(([name, v]) => v > 0 && ifaces.has(name) && !skip.has(ifaces.get(name)!.type ?? ''))
+  const candidates = [...totals].filter(([name, v]) => v > 0 && ifaces.has(name) && mayBeBusiest(ifaces.get(name)!))
     .map(([name, v]) => ({ i: ifaces.get(name)!, v }));
   // Logical interfaces first among equals: a bond's total is its members' sum,
   // so it already leads; a PPPoE client can trail its port by the PPPoE overhead.
