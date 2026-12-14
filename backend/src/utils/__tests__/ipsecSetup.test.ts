@@ -220,6 +220,42 @@ describe('ipsecSetup', () => {
     expect(planIpsecEnd('office-2', inp, 'b', taken).problems[0]).toMatch(/already has a peer for any address \(road-warriors\)/);
   });
 
+  it('waits for any address when the end that starts has only a DNS name (#605)', () => {
+    // A starts from behind NAT and is known by a dynamic DNS name; B waits.
+    const inp = input({ links: [{ aAddress: 'cc.example.net', bAddress: '203.0.113.2' }] });
+    const b = planIpsecEnd('office-2', inp, 'b', empty());
+    expect(b.problems).toEqual([]);
+    const peer = b.steps.find((s) => s.command.endsWith('peer/add'))!;
+    expect(peer.params).toMatchObject({ address: '0.0.0.0/0', passive: 'yes' });
+    expect(peer.description).toMatch(/any address \(cc\.example\.net is a DNS name/);
+    expect(b.steps.find((s) => s.command.endsWith('identity/add'))!.params).toMatchObject({ 'my-id': 'fqdn:mtm-office-2-b', 'remote-id': 'fqdn:mtm-office-2-a' });
+    // The starting end keeps the waiting end's address and names itself to match.
+    const a = planIpsecEnd('office-2', inp, 'a', empty());
+    expect(a.steps.find((s) => s.command.endsWith('peer/add'))!.params).toMatchObject({ address: '203.0.113.2/32', passive: 'no' });
+    expect(a.steps.find((s) => s.command.endsWith('identity/add'))!.params).toMatchObject({ 'my-id': 'fqdn:mtm-office-2-a', 'remote-id': 'fqdn:mtm-office-2-b' });
+    // Behind a drop rule, IKE and ESP are still only taken from the DNS name's address.
+    const guarded = { ...empty(), filter: [{ '.id': '*F', chain: 'input', action: 'drop' }] };
+    const bg = planIpsecEnd('office-2', inp, 'b', guarded).steps;
+    expect(bg.find((s) => s.command.includes('address-list/add'))!.params).toMatchObject({ list: 'mtm-office-2-peers', address: 'cc.example.net' });
+    expect(bg.find((s) => s.params.comment === 'mtm ipsec office-2: IKE')!.params).toMatchObject({ 'src-address-list': 'mtm-office-2-peers' });
+    // Planned again as RouterOS prints it: nothing to do.
+    const bAfter = applied(empty(), b.steps);
+    expect(planIpsecEnd('office-2', { ...inp, psk: '' }, 'b', bAfter).steps).toEqual([]);
+    // A second waiting-for-any peer on B is refused, as for an end with no address.
+    const taken = { ...empty(), peers: [{ '.id': '*P', name: 'road-warriors', address: '0.0.0.0/0', passive: 'true' }] };
+    expect(planIpsecEnd('office-2', inp, 'b', taken).problems[0]).toMatch(/already has a peer for any address .*fixed IPv4 address\./);
+  });
+
+  it('leaves a DNS name to a waiting end set up by hand, and gives it the IDs when they are by name', () => {
+    // B outside MTM may take a DNS name for its peer: unchanged, no IDs.
+    const ext = input({ b: { deviceId: null, name: 'Fortigate', subnets: ['10.72.1.0/24'] }, links: [{ aAddress: 'cc.example.net', bAddress: '203.0.113.2' }] });
+    expect(planIpsecEnd('office-2', ext, 'a', empty()).steps.find((s) => s.command.endsWith('identity/add'))!.params['my-id']).toBeUndefined();
+    expect(externalSettings(ext, 'b').some((r) => r.label.startsWith('Identities'))).toBe(false);
+    // A outside MTM with no address, B waiting on MTM: A is told its IDs.
+    const noAddr = input({ a: { deviceId: null, name: 'Fortigate', subnets: ['10.71.1.0/24'] }, links: [{ aAddress: '', bAddress: '203.0.113.2' }] });
+    expect(externalSettings(noAddr, 'a').find((r) => r.label.startsWith('Identities'))!.value).toBe('its own ID FQDN mtm-office-2-a, the remote ID FQDN mtm-office-2-b');
+  });
+
   it('removes everything the tunnel made, and nothing else', () => {
     const live = empty();
     const made = applied(live, planIpsecEnd('office-2', input({ mode: 'route' }), 'a', live).steps);

@@ -118,6 +118,21 @@ export const tunnelBase = (name: string) => `mtm-${name}`;
 export const tunnelComment = (name: string) => `mtm ipsec ${name}`;
 export const linkName = (name: string, i: number) => `${tunnelBase(name)}${i ? `-${i + 1}` : ''}`;
 const other = (e: IpsecEndKey): IpsecEndKey => (e === 'a' ? 'b' : 'a');
+
+/**
+ * Whether the waiting end on MTM can't name the end that starts the tunnel by
+ * its address: it has none, or only a DNS name, which RouterOS refuses on a
+ * passive peer ("DNS can not be used with passive peer", #605). That end then
+ * waits for any address, and the two know each other by name instead.
+ */
+function waitsForAny(input: IpsecTunnelInput, l: IpsecLinkInput): boolean {
+  const starter = input.initiator === 'a' ? l.aAddress : l.bAddress;
+  if (!starter) return true;
+  return !isIpv4(starter) && input[other(input.initiator)].deviceId !== null;
+}
+
+/** The two ends identify by name: one has no fixed address, or the waiting end waits for any. */
+const byName = (input: IpsecTunnelInput, l: IpsecLinkInput) => !l.aAddress || !l.bAddress || waitsForAny(input, l);
 const yes = (v: string | undefined) => v === 'true' || v === 'yes';
 
 /** A DNS name: dot-separated labels, the last one starting with a letter. Label by label, so no backtracking regex. */
@@ -286,6 +301,10 @@ export function externalSettings(input: IpsecTunnelInput, end: IpsecEndKey): { l
     const local = end === 'a' ? l.aAddress : l.bAddress;
     out.push({ label: `Remote gateway${what}`, value: remote });
     out.push({ label: `Its own address${what}`, value: local || 'any (it starts the tunnel)' });
+    if (byName(input, l)) {
+      const base = tunnelBase(input.name);
+      out.push({ label: `Identities${what}`, value: `its own ID FQDN ${base}-${end}, the remote ID FQDN ${base}-${other(end)}` });
+    }
     if (input.mode === 'route') {
       const h = linkHosts(l.tunnel)!;
       out.push({ label: `GRE tunnel${what}`, value: `from ${local} to ${remote}, keepalive 5 s, MTU 1400; address ${end === 'a' ? h.a : h.b}/${h.prefix}, the other end ${end === 'a' ? h.b : h.a}` });
@@ -462,24 +481,26 @@ function wanted(input: IpsecTunnelInput, end: IpsecEndKey, live: IpsecLive, own:
         ? `${local}${what} isn't an address of ${mine.name}: the router in front of it must forward UDP 500 and 4500 to ${mine.name}.`
         : `${local}${what} isn't an address of ${mine.name}, so it is taken to be behind NAT. The tunnel uses NAT traversal (UDP 4500).`);
     }
+    const anyAddress = passive && waitsForAny(input, l);
     const peer: Row = {
       name: ln,
-      address: remote ? (isIpv4(remote) ? `${remote}/32` : remote) : '0.0.0.0/0',
+      address: anyAddress ? '0.0.0.0/0' : isIpv4(remote) ? `${remote}/32` : remote,
       'exchange-mode': 'ike2',
       profile: base,
       passive: passive ? 'yes' : 'no',
       comment: own.comment,
     };
     if (localOnDevice) peer['local-address'] = local;
-    w.push({ menu: 'peer', key: ln, describe: `Add the peer ${ln} for ${remote || 'any address'}${passive ? ', waiting for the other end' : ''}`, params: peer });
-    if (!remote) {
+    const peerFor = !anyAddress ? remote : remote ? `any address (${remote} is a DNS name, which a waiting peer can't use)` : 'any address';
+    w.push({ menu: 'peer', key: ln, describe: `Add the peer ${ln} for ${peerFor}${passive ? ', waiting for the other end' : ''}`, params: peer });
+    if (anyAddress) {
       const catchAll = live.peers.find((p) => !own.names.has(p.name) && !yes(p.disabled) && ['0.0.0.0/0', '::/0', ''].includes(p.address ?? ''));
-      if (catchAll) problems.push(`${mine.name} already has a peer for any address (${catchAll.name || catchAll['.id']}). It can't wait for a second one: give ${theirs.name} a fixed address or DNS name.`);
+      if (catchAll) problems.push(`${mine.name} already has a peer for any address (${catchAll.name || catchAll['.id']}). It can't wait for a second one: give ${theirs.name} a fixed IPv4 address.`);
     }
 
     const identity: Row = { peer: ln, 'auth-method': 'pre-shared-key', comment: own.comment };
-    if (!remote || !local) {
-      // One end without a fixed address: the two ends know each other by name instead.
+    if (byName(input, l)) {
+      // One end without a fixed address, or waiting for any: the two ends know each other by name instead.
       identity['my-id'] = `fqdn:${base}-${end}`;
       identity['remote-id'] = `fqdn:${base}-${other(end)}`;
     }

@@ -215,7 +215,11 @@ which you get the settings to enter by hand. Operators and admins press **New tu
   or its IP Cloud name. The two sites' networks can't overlap.
 - **Who starts the tunnel.** The other end waits for it. With policy-based, an end without a fixed
   address (behind NAT, or with a dynamic one) has to be the one that starts; leave its address
-  empty and the two ends know each other by name instead.
+  empty and the two ends know each other by name instead. The same happens when the end that
+  starts has only a DNS name, such as its IP Cloud name, and the end that waits is a MikroTik:
+  RouterOS can't wait for a DNS name, so that end waits for any address, and its firewall still
+  takes IKE and ESP only from the name's address. A router can wait for any address for one
+  tunnel only.
 - **Links** (route-based). Each link is its own GRE interface with a small subnet of its own (a /30
   or /31; the first site takes the first address) and a distance. GRE keepalive (every 5 seconds)
   takes a link's interface down after 20 seconds without an answer, so the routes through it go
