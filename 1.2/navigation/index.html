@@ -717,7 +717,7 @@
   <span class="md-ellipsis">
     
   
-    Gateways
+    SNMP devices
   
 
     
@@ -1968,7 +1968,8 @@ MikroTik Manager has found a device running it in the current scope.</p>
 <p>Open <strong>Inventory → Devices</strong>. If multiple device type shortcuts are available,
 expand <strong>Devices</strong> and choose <strong>All Devices</strong>, <strong>Routers</strong>, <strong>Switches</strong> or
 <strong>Wireless APs</strong>. The shortcuts depend on the devices in your current scope. <strong>Gateways</strong> is there
-too once a third-party router or firewall is read over SNMP (<a href="../gateways/">Gateways</a>).
+too once another make's router or firewall is read over SNMP. Devices read over SNMP are listed in
+their role's shortcut, in their own group below the MikroTik ones (<a href="../gateways/">SNMP devices</a>).
 For <strong>Wireless Systems</strong>, use the type filter on the Devices page.</p>
 <h2 id="wireless-and-network-services">Wireless and network services<a class="headerlink" href="#wireless-and-network-services" title="Permanent link">&para;</a></h2>
 <p>Expand <strong>Connectivity → Wireless</strong> for <strong>Overview</strong>, <strong>Radios &amp; SSIDs</strong>,
@@ -1983,9 +1984,13 @@ a site, a group, or <strong>All Sites</strong>. A site-limited account sees <str
 The switcher changes which devices and data you see on the current page. Use
 <strong>Inventory → Sites</strong> for the sites list, map, and group management.</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
-<p>The Settings link opens <strong>Preferences</strong>. On desktop, the Settings sidebar lists every
-available section and <strong>Back to app</strong> returns to the main workspace. On mobile, use
-the <strong>Settings section</strong> picker.</p>
+<p>Fleet admins and operators can use the <strong>Notifications</strong> bell in the top bar to see recent
+alert deliveries across the fleet. Long messages show a two-line preview. Choose <strong>Show more</strong>
+to read the full message or <strong>View alert history</strong> to open <strong>Settings → Alerting</strong>. Alerts
+appear here after a delivery attempt to a matching channel.</p>
+<p>The Settings link opens <strong>Preferences</strong>. Choose a section from the Settings sidebar
+on desktop or the <strong>Settings section</strong> picker on mobile. <strong>Back to app</strong> returns to
+the main workspace.</p>
 <ul>
 <li><strong>My Account:</strong> your time format and sign-in options. Fleet admins and operators can also set appearance for this browser.</li>
 <li><strong>Access &amp; Security:</strong> users, single sign-on, login limits, the manager’s web certificate, SSH keys, and the audit log.</li>

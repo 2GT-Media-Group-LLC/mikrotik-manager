@@ -745,7 +745,7 @@
   <span class="md-ellipsis">
     
   
-    Gateways
+    SNMP devices
   
 
     
@@ -2027,11 +2027,12 @@ still shows it as that managed device when the neighbour proves it is: its MAC i
 device's own, no other device in the fleet has it, and it calls itself by that device's name.
 The path then goes on in the other site. If you can't see that site, the step shows the name
 discovery heard, marked <strong>in a site you can't see</strong>, and the path stops there.</p>
-<p>Where the site has an SNMP <a href="../gateways/">gateway</a> and discovery shows it cabled to the top of
+<p>Where the site has an <a href="../gateways/">SNMP device</a> with the Gateway role and discovery shows it cabled to the top of
 the path, the path goes on past the top: the gateway, with the ports at each end, and then
 <strong>Internet</strong>. The gateway is the neighbour whose address is one of the gateway's own (the
 address it's polled at, or one of its networks' gateway addresses), or whose name is its SNMP
-system name. The arrow to the internet is the gateway's WAN, the interface it reports a public
+system name when no other SNMP device in the site shares it. An SNMP switch or access point is
+never taken for the way out. The arrow to the internet is the gateway's WAN, the interface it reports a public
 address on, and the address is under <strong>Internet</strong> with the ISP that owns it and its AS number,
 from the same IP-to-ASN database that names traffic destinations (nothing is looked up online).
 A WAN the gateway reports down says so.

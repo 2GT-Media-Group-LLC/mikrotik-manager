@@ -25,7 +25,7 @@
     
     
       
-        <title>Gateways - MikroTik Manager</title>
+        <title>SNMP devices - MikroTik Manager</title>
       
     
     
@@ -76,7 +76,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#gateways" class="md-skip">
+        <a href="#snmp-devices" class="md-skip">
           Skip to content
         </a>
       
@@ -116,7 +116,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Gateways
+              SNMP devices
             
           </span>
         </div>
@@ -613,7 +613,7 @@
   <span class="md-ellipsis">
     
   
-    Gateways
+    SNMP devices
   
 
     
@@ -631,7 +631,7 @@
   <span class="md-ellipsis">
     
   
-    Gateways
+    SNMP devices
   
 
     
@@ -655,6 +655,39 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#adding-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding one
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#its-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Its page
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#on-the-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the map
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#deeper-support-for-your-make-and-model" class="md-nav__link">
@@ -1783,6 +1816,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#adding-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adding one
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#its-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Its page
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#on-the-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the map
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deeper-support-for-your-make-and-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1813,43 +1879,93 @@
   
 
 
-<h1 id="gateways">Gateways<a class="headerlink" href="#gateways" title="Permanent link">&para;</a></h1>
+<h1 id="snmp-devices">SNMP devices<a class="headerlink" href="#snmp-devices" title="Permanent link">&para;</a></h1>
 <p><a href="../">← Documentation index</a></p>
-<p><strong>Inventory → Devices → Gateways</strong> shows the routers and firewalls MikroTik Manager reads over SNMP
-that aren't MikroTiks: a UniFi gateway, pfSense, OPNsense, a FortiGate, a Cisco, plain Linux. It
-appears under <strong>Devices</strong> once one is set up.</p>
-<p>A gateway is added as a <strong>client IP source</strong> on its site (<strong>Sites → edit → Client IP sources</strong>),
-which already gives clients their IP addresses from its ARP table and
-<a href="../ipam/">IPAM</a> its subnets. One firewall serving several sites is a source on each, so each
-site's clients get their IPs; it's still shown once here, with its sites, and read once. Every five minutes MikroTik Manager also reads what the gateway says
-about itself over standard SNMP, the same on any brand:</p>
+<p>MikroTik Manager reads other makes' devices over SNMP (read-only): a UniFi gateway or access
+point, pfSense, OPNsense, a FortiGate, a Cisco switch, a UPS, plain Linux. They're listed with your
+MikroTik devices under <strong>Inventory → Devices</strong>, in their own <strong>SNMP-connected</strong> group below the
+MikroTik one, in the same card, with the columns SNMP gives: role, make and model, address, site,
+CPU, memory and uptime.</p>
+<h2 id="adding-one">Adding one<a class="headerlink" href="#adding-one" title="Permanent link">&para;</a></h2>
+<p><strong>Add device → SNMP device</strong> (a site's admin): pick its <strong>role</strong>, its site, address and SNMP
+login (v2c community, or v3 user and keys). <strong>Test</strong> reads it once without saving. Its role decides
+what it does and where it's listed:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Listed under</th>
+<th>What MikroTik Manager does with it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Gateway</strong></td>
+<td>Gateways</td>
+<td>The site's way out: the <strong>Internet</strong> cloud above it on the <a href="../topology/">topology map</a>, its WAN and ISP, and the end of the <a href="../clients/#where-the-data-comes-from">client's connection path</a>. Its ARP table fills in client IP addresses and its subnets go to <a href="../ipam/">IPAM</a>.</td>
+</tr>
+<tr>
+<td><strong>Switch</strong></td>
+<td>Switches</td>
+<td>Monitored. A layer 3 switch's ARP table fills in client IPs and its subnets go to IPAM.</td>
+</tr>
+<tr>
+<td><strong>Access point</strong></td>
+<td>Wireless APs</td>
+<td>Monitored.</td>
+</tr>
+<tr>
+<td><strong>Other</strong></td>
+<td>All Devices</td>
+<td>Monitored: a UPS, server, printer or anything else.</td>
+</tr>
+</tbody>
+</table>
+<p>Every role is monitored, named and given its role's icon on the topology map, can be placed on a
+<a href="../sites/">floor plan</a>, and raises the usual <strong>device offline</strong> and <strong>back online</strong> alerts when it
+stops or starts answering. Only a gateway gets the internet above it, so an access point that keeps
+a vendor's dummy address on its own bridge (a Grandstream's 2.2.2.2) isn't taken for a WAN.</p>
+<p>A device that serves several sites (one firewall for several sites' VLANs) is added on each site,
+so each site's clients get their IPs; it's listed once, with its sites, read once, and its role is
+the same in all of them. Installs from before roles had only gateways, so their devices start as
+gateways.</p>
+<h2 id="its-page">Its page<a class="headerlink" href="#its-page" title="Permanent link">&para;</a></h2>
+<p>Click a device's row, or double-click it on the topology map, for its page. Every five minutes
+MikroTik Manager reads what it says about itself over standard SNMP, the same on any brand:</p>
 <ul>
 <li><strong>System</strong>: its name, description (model and software), location, contact and uptime.</li>
 <li><strong>Make and model</strong>: the maker, from the number every SNMP agent reports for it (sysObjectID),
-  or from the description where the gateway runs a stock Linux or BSD agent (pfSense, OPNsense,
-  UniFi). Where the agent has ENTITY-MIB, as most firewalls and enterprise routers do, also the
+  or from the description where the device runs a stock Linux or BSD agent (pfSense, OPNsense,
+  UniFi). Where the agent has ENTITY-MIB, as most firewalls and enterprise devices do, also the
   model, serial number and software version.</li>
 <li><strong>Interfaces</strong>: each one's status (up, down, or turned off), speed, traffic in and out now, and
   errors. Click one for its traffic graph over 2 hours, 24 hours or 7 days. The busiest real port
   is shown first; shaping, loopback and tunnel pseudo-interfaces are listed but not chosen.</li>
 <li><strong>CPU and memory</strong>, with a graph, and the load average, where the agent publishes them
-  (UCD-SNMP, as Linux-based gateways do; otherwise HOST-RESOURCES, as Windows, BSD and many
+  (UCD-SNMP, as Linux-based devices do; otherwise HOST-RESOURCES, as Windows, BSD and many
   appliances do). Memory counts buffers and cache as free, as Linux does.</li>
 <li><strong>Temperatures and fans</strong>, where the agent publishes them through UCD-SNMP's sensor tables (a
   UniFi gateway does). The three hottest sensors are shown; hover for all of them.</li>
 </ul>
-<p>Graphs fill in from the first two reads on.</p>
+<p>Graphs fill in from the first two reads on. A site's admin can <strong>Read now</strong>, <strong>Edit</strong> (role, name,
+SNMP login) or <strong>Remove</strong> it there; client addresses it already filled in stay.</p>
+<h2 id="on-the-map">On the map<a class="headerlink" href="#on-the-map" title="Permanent link">&para;</a></h2>
+<p>Discovery hears an SNMP device as a neighbour: the neighbour whose address is one of the device's
+own takes its name and its role's icon, and is shown even with <strong>Network gear only</strong> on. A name or
+type you give the neighbour by hand still wins. The device's SNMP system name is used too, but
+only when no other SNMP device in the site reports the same one: models that all call themselves
+by their make (every Grandstream AP says "Grandstream") are known by address alone.</p>
 <h2 id="deeper-support-for-your-make-and-model">Deeper support for your make and model<a class="headerlink" href="#deeper-support-for-your-make-and-model" title="Permanent link">&para;</a></h2>
 <p>Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
 publishes them in its own. MikroTik Manager reads only the standard ones so far, and support for a
 maker's own data gets built one make at a time, from what real boxes say. To ask for yours:</p>
 <ol>
-<li>On <strong>Gateways</strong>, click <strong>Save SNMP walk</strong> on the gateway (operators and admins). MikroTik
-   Manager reads everything the gateway publishes over SNMP, which takes up to two minutes, and
+<li>On the device's page, click <strong>Save SNMP walk</strong> (operators and admins). MikroTik
+   Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
    saves it as a text file.</li>
 <li>Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
    time, so tables still line up), and the system name, contact, location, interface descriptions
-   and community are removed. ARP and neighbour tables, routes, connections and the gateway's own
+   and community are removed. ARP and neighbour tables, routes, connections and the device's own
    address tables are left out altogether. Names inside the maker's own tables, such as VPN user
    names, can't all be told apart from other data, so look for anything you'd rather not share.</li>
 <li>Open an issue on
