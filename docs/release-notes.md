@@ -7,6 +7,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.20
+
+- **Interface graphs at 7 and 30 days on a busy router**
+  ([#603](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/603), thanks Ron). On a
+  PPP concentrator, finding the busiest ports read the counters of every client session, so a
+  week or a month took longer than the page waited and the **Interfaces** graphs vanished
+  without a word. Only the interfaces that can be picked are read now, a long range gets up to
+  two minutes, and the section says when it's still reading or couldn't read the traffic.
+- **The buttons on each Devices row show in dark mode**
+  ([#602](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/602)). **Sync**,
+  **Reboot**, **Edit** and **Delete** were drawn in the faintest text color, hard to see on the
+  dark theme. They're brighter now.
+
 ## 1.1.19
 
 - **Firmware checks wait for the router's answer**
