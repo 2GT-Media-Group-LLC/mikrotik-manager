@@ -1,6 +1,6 @@
 import {
   conntrackActive, conntrackFields, dropRules, dropRates, chainField, coreLoads, temperatures, linkSpeedBps,
-  pickBusiest, ifaceSpeed, ifaceOrder, isSessionIface, type GraphIface,
+  pickBusiest, ifaceSpeed, ifaceOrder, isSessionIface, busiestFilter, type GraphIface,
 } from '../deviceGraphs';
 
 describe('device graphs (#402)', () => {
@@ -114,5 +114,19 @@ describe('device graphs (#402)', () => {
       .map(([name, type]) => ({ name, type }));
     expect(names.sort(ifaceOrder).map((x) => x.name)).toEqual(
       ['ether1', 'ether2', 'ether10', 'sfp-sfpplus2', 'sfp-sfpplus10', 'qsfpplus1-1', 'Po1', 'vlan10', 'pppoe-out1', 'bridge']);
+  });
+
+  it('reads only the interfaces the busiest pick may choose (#603)', () => {
+    const ifs = [
+      { name: 'ether1', type: 'ether' }, { name: 'bond1', type: 'bond' }, { name: 'bridge', type: 'bridge' },
+      { name: 'vlan10', type: 'vlan' }, { name: '<pppoe-alice>', type: 'pppoe-in' }, { name: 'lo', type: 'loopback' },
+    ];
+    expect(busiestFilter(ifs)).toBe('r.interface == "ether1" or r.interface == "bond1"');
+    expect(busiestFilter([{ name: '<pppoe-bob>', type: 'pppoe-in' }])).toBe('false');
+    // A name is quoted for Flux, not pasted in.
+    expect(busiestFilter([{ name: 'a"b', type: 'ether' }])).toBe('r.interface == "a\\"b"');
+    // Hundreds of tunnels: sessions are left out by name instead.
+    const many = Array.from({ length: 301 }, (_, n) => ({ name: `eoip${n}`, type: 'eoip' }));
+    expect(busiestFilter(many)).toBe('r.interface !~ /^</');
   });
 });
