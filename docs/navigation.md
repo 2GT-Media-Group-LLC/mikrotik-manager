@@ -48,6 +48,10 @@ The switcher changes which devices and data you see on the current page. Use
 
 ## Settings
 
+Fleet admins and operators can use the **Notifications** bell in the top bar to see recent
+alert deliveries across the fleet. **View alert history** opens the history in
+**Settings → Alerting**. Alerts appear here after a delivery attempt to a matching channel.
+
 The Settings link opens **Preferences**. On desktop, the Settings sidebar lists every
 available section and **Back to app** returns to the main workspace. On mobile, use
 the **Settings section** picker.

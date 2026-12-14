@@ -28,6 +28,49 @@
   color: var(--ink-2);
 }
 
+.topbar-alerts-trigger[aria-expanded="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.topbar-alerts-panel {
+  --alerts-panel-top: 58px;
+  inset: auto;
+  inset-block-start: var(--alerts-panel-top);
+  inset-inline-end: var(--topbar-padding);
+  margin: 0;
+  padding: 0;
+  width: min(25rem, calc(100vw - 2 * var(--topbar-padding)));
+  max-height: min(34rem, calc(100dvh - var(--alerts-panel-top) - 0.5rem));
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.topbar-alerts-panel:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar-alerts-list {
+  overflow-wrap: anywhere;
+}
+
+.topbar .topbar-account-docs {
+  display: none;
+}
+
+@media (width < 400px) {
+  .topbar-with-alerts :is(.topbar-docs-trigger, .topbar-account-chevron) {
+    display: none;
+  }
+
+  .topbar .topbar-account-docs {
+    display: flex;
+  }
+}
+
 .topbar-account-trigger::-webkit-details-marker {
   display: none;
 }
@@ -38,7 +81,8 @@
 
 .topbar-utility:focus-visible,
 .topbar-account-trigger:focus-visible,
-.topbar-account-menu :is(a, button):focus-visible {
+.topbar-account-menu :is(a, button):focus-visible,
+.topbar-alerts-panel :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }

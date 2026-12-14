@@ -1,7 +1,7 @@
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import NumberSetting from '../components/settings/NumberSetting';
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Settings, Users, Key, Plus, Trash2, CheckCircle, AlertCircle, Pencil, X,
@@ -40,7 +40,7 @@ import AiConnectionsSettings from '../components/settings/AiConnectionsSettings'
 import PlatformBackupSettings from '../components/settings/PlatformBackupSettings';
 import AcmeCaBundleCard from '../components/settings/AcmeCaBundleCard';
 import AcmeAttemptStatus from '../components/settings/AcmeAttemptStatus';
-import { useIsSiteScoped } from '../hooks/useCanWrite';
+import { useCanReadFleetSettings } from '../hooks/useCanWrite';
 import SiteAccessDialog, { type UserSiteRole, type UserGroupRole } from '../components/settings/SiteAccessDialog';
 import PairDisplayDialog from '../components/settings/PairDisplayDialog';
 
@@ -151,10 +151,8 @@ export default function SettingsPage() {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; }
   }, []);
 
-  const siteScoped = useIsSiteScoped();
-  // Who sees the fleet's settings: admins change them, operators read them.
-  // Viewers and accounts limited to particular sites get their own account only.
-  const settingsReader = (isAdmin || user?.role === 'operator') && !siteScoped;
+  const settingsReader = useCanReadFleetSettings();
+  const { hash, key: locationKey } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const accountGroup = { label: 'My Account', sections: accountSections };
   const tabGroups = settingsReader ? [accountGroup, ...fleetSettingsGroups.map((group) => ({
@@ -491,6 +489,15 @@ export default function SettingsPage() {
     queryFn: () => alertsApi.getHistory(20).then((r) => r.data),
     enabled: activeTab === 'alerting',
   });
+  const alertHistoryHeading = useRef<HTMLHeadingElement>(null);
+  const settingsLoaded = Boolean(appSettings.data);
+  useEffect(() => {
+    if (activeTab === 'alerting' && hash === '#alert-history' && settingsLoaded) {
+      const heading = alertHistoryHeading.current;
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView();
+    }
+  }, [activeTab, hash, locationKey, settingsLoaded]);
 
   const updateRuleMutation = useMutation({
     mutationFn: ({ type, data }: { type: string; data: Partial<AlertRule> }) =>
@@ -2194,7 +2201,9 @@ export default function SettingsPage() {
 
           {/* Alert History */}
           <div className="settings-section">
-            <h3 className="font-semibold text-ink mb-3">Recent Alert History</h3>
+            <h3 id="alert-history" ref={alertHistoryHeading} tabIndex={-1} className="mb-3 w-fit scroll-mt-5 rounded font-semibold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              Recent Alert History
+            </h3>
             {alertHistory.length === 0 ? (
               <p className="text-sm text-ink-3">No alerts sent yet.</p>
             ) : (
