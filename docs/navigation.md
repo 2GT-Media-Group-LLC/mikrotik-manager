@@ -48,9 +48,9 @@ The switcher changes which devices and data you see on the current page. Use
 
 ## Settings
 
-The Settings link opens **Preferences**. On desktop, the Settings sidebar lists every
-available section and **Back to app** returns to the main workspace. On mobile, use
-the **Settings section** picker.
+The Settings link opens **Preferences**. Choose a section from the Settings sidebar
+on desktop or the **Settings section** picker on mobile. **Back to app** returns to
+the main workspace.
 
 - **My Account:** your time format and sign-in options. Fleet admins and operators can also set appearance for this browser.
 - **Access & Security:** users, single sign-on, login limits, the manager’s web certificate, SSH keys, and the audit log.

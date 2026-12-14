@@ -2212,7 +2212,7 @@ export default function SettingsPage() {
                   <tbody className="table-zebra">
                     {alertHistory.map((h) => (
                       <tr key={h.id} className="border-b border-gray-50 dark:border-slate-800">
-                        <td className="py-2 pr-3 text-gray-400 whitespace-nowrap">
+                        <td className="py-2 pr-3 text-ink-3 whitespace-nowrap">
                           {formatDateTime(new Date(h.sent_at), { month: 'numeric', second: '2-digit' })}
                         </td>
                         <td className="py-2 pr-3 font-mono text-ink-2 whitespace-nowrap">
@@ -2640,10 +2640,11 @@ export default function SettingsPage() {
     </>
   );
 
+  // The desktop rail and its gap add up to the expanded app sidebar width.
   return (
-    <div className="settings-workspace grid max-w-[74rem] items-start gap-5 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-9">
+    <div className="settings-workspace grid grid-cols-1 items-start gap-5 md:grid-cols-[14rem_minmax(0,1fr)] md:gap-4">
       <aside className="min-w-0 md:sticky md:top-0 md:border-r md:border-line md:pr-3">
-        <Link to="/" className="hidden min-h-8 w-fit items-center gap-2 rounded-md px-2 text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:inline-flex">
+        <Link to="/" className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md pr-2 text-[13px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:min-h-8 md:px-2">
           <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
           Back to app
         </Link>
@@ -2694,7 +2695,7 @@ export default function SettingsPage() {
 
       <article className="settings-sheet" aria-labelledby="settings-panel-title">
         <header className="settings-section border-b border-line">
-          <h2 id="settings-panel-title" ref={sectionHeading} tabIndex={-1} className="w-fit rounded text-xl font-semibold tracking-tight text-ink focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <h2 id="settings-panel-title" ref={sectionHeading} tabIndex={-1} className="w-fit max-w-full break-words rounded text-xl font-semibold tracking-tight text-ink focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             {activeSection.label}
           </h2>
           <p className="mt-1 max-w-prose text-sm text-ink-3">{activeSection.description}</p>

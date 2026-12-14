@@ -261,11 +261,11 @@
   }
 
   .settings-sheet {
-    @apply min-w-0 rounded-xl border border-line bg-surface;
+    @apply min-w-0 max-w-[58rem] rounded-xl border border-line bg-surface;
   }
 
   .settings-section {
-    @apply min-w-0 px-5 py-5 sm:px-7 sm:py-6;
+    @apply min-w-0 px-[min(1.25rem,6.25vw)] py-5 sm:px-7 sm:py-6;
   }
 
   .settings-section-flush {

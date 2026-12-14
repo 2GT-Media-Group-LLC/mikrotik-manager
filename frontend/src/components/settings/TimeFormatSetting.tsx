@@ -40,8 +40,8 @@ export default function TimeFormatSetting({ system = false }: { system?: boolean
             <h3 className="font-semibold text-ink"><label htmlFor="system-time-format">Default Time Format</label></h3>
             <p id="system-time-format-hint" className="mt-1 text-sm text-ink-3">Used by accounts that follow the system default. Personal choices are preserved.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select id="system-time-format" className="input text-sm w-auto" value={systemChoice ?? systemDefault}
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <select id="system-time-format" className="input w-auto max-w-full text-sm" value={systemChoice ?? systemDefault}
               aria-describedby="system-time-format-hint" disabled={!isAdmin || isPending || isError || systemMutation.isPending}
               onChange={e => { if (isTimeFormat(e.target.value)) setSystemChoice(e.target.value); }}>
               <option value="browser">Browser default</option>
@@ -61,10 +61,10 @@ export default function TimeFormatSetting({ system = false }: { system?: boolean
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div className="max-w-md">
             <h3 className="font-semibold text-ink"><label htmlFor="time-format">My Time Format</label></h3>
-            <p id="time-format-hint" className="mt-1 text-sm text-ink-3">Saved to your account across browsers.</p>
+            <p id="time-format-hint" className="mt-1 text-sm text-ink-3">Your choice follows your account across browsers.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <select id="time-format" className="input text-sm w-auto" value={preference}
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
+            <select id="time-format" className="input w-auto max-w-full text-sm" value={preference}
               aria-describedby="time-format-hint" disabled={isPending || isError || personalMutation.isPending}
               onChange={e => {
                 const value = e.target.value;

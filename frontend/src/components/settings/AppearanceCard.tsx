@@ -17,15 +17,16 @@ export default function AppearanceCard() {
   const id = useId();
   const { mode, accent, customAccent, darkScheme, portStyle, density, trafficUnits, setMode, setAccent, setCustomAccent, setDarkScheme, setPortStyle, setDensity, setTrafficUnits } = useThemeStore();
 
-  const choiceRow = <T extends string>(label: string, value: T, options: { v: T; label: string }[], onPick: (v: T) => void, description?: string) => {
+  const choiceRow = <T extends string>(label: string, value: T, options: { v: T; label: string }[], onPick: (v: T) => void, description: string) => {
     const groupId = `${id}-${label.replace(/ /g, '-').toLowerCase()}`;
+    const descriptionId = `${groupId}-description`;
     return (
       <div className={rowClass}>
         <div>
           <p id={groupId} className="text-sm font-medium text-ink">{label}</p>
-          {description && <p className="mt-0.5 text-sm text-ink-3">{description}</p>}
+          <p id={descriptionId} className="mt-0.5 text-sm text-ink-3">{description}</p>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby={groupId}>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby={groupId} aria-describedby={descriptionId}>
           {options.map((option) => (
             <label key={option.v}>
               <input type="radio" name={groupId} value={option.v} checked={value === option.v} onChange={() => onPick(option.v)} className="peer sr-only" />
@@ -48,9 +49,14 @@ export default function AppearanceCard() {
       <div className="mt-4 divide-y divide-line-soft border-t border-line-soft">
         {choiceRow<ThemeMode>('Theme', mode, [{ v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }, { v: 'system', label: 'System' }], setMode, 'System follows your device’s light or dark setting.')}
         <div className={rowClass}>
-          <p id={`${id}-accent`} className="text-sm font-medium text-ink">Accent color</p>
+          <div>
+            <p id={`${id}-accent`} className="text-sm font-medium text-ink">Accent color</p>
+            <p id={`${id}-accent-description`} className="mt-0.5 text-sm text-ink-3">
+              Pick a color for buttons and highlights.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby={`${id}-accent`}>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby={`${id}-accent`} aria-describedby={`${id}-accent-description`}>
               {ACCENTS.map((preset) => (
                 <label key={preset.id} className={clsx(swatchClass, accent === preset.id && 'ring-2 ring-ink')}
                   title={preset.label} style={{ backgroundColor: (accentPalette(preset.id, customAccent) ?? PALETTES.blue)[6] }}>
@@ -63,15 +69,15 @@ export default function AppearanceCard() {
             <label title="Custom accent color" className={clsx(swatchClass, 'relative overflow-hidden', accent === 'custom' && 'ring-2 ring-ink')}
               style={{ background: accent === 'custom' ? paletteFrom(customAccent)[6] : 'conic-gradient(#ef4444, #eab308, #22c55e, #06b6d4, #6366f1, #d946ef, #ef4444)' }}>
               {accent === 'custom' && <Check aria-hidden="true" className="size-4 rounded-full bg-surface text-ink" />}
-              <input type="color" aria-label="Custom accent color" value={customAccent}
+              <input type="color" aria-label="Custom accent color" aria-describedby={`${id}-accent-description`} value={customAccent}
                 onChange={(e) => setCustomAccent(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
             </label>
           </div>
         </div>
         {choiceRow<DarkScheme>('Dark surfaces', darkScheme, [{ v: 'slate', label: 'Slate' }, { v: 'midnight', label: 'Midnight' }], setDarkScheme, 'Midnight uses near-black backgrounds.')}
-        {choiceRow<PortStyle>('Faceplate ports', portStyle, [{ v: 'ports', label: 'Ports' }, { v: 'tiles', label: 'Tiles' }], setPortStyle, 'Drawn jacks and cages or simple status tiles.')}
-        {choiceRow<Density>('Row spacing', density, [{ v: 'compact', label: 'Compact' }, { v: 'comfortable', label: 'Comfortable' }], setDensity)}
-        {choiceRow<TrafficUnits>('Traffic graphs', trafficUnits, [{ v: 'volume', label: 'Volume' }, { v: 'rate', label: 'Rate' }], setTrafficUnits, 'Bytes and packets per point or bits and packets per second.')}
+        {choiceRow<PortStyle>('Faceplate ports', portStyle, [{ v: 'ports', label: 'Ports' }, { v: 'tiles', label: 'Tiles' }], setPortStyle, 'Choose between drawn ports and simple status tiles.')}
+        {choiceRow<Density>('Row spacing', density, [{ v: 'compact', label: 'Compact' }, { v: 'comfortable', label: 'Comfortable' }], setDensity, 'Compact fits more rows in tables and lists.')}
+        {choiceRow<TrafficUnits>('Traffic graphs', trafficUnits, [{ v: 'volume', label: 'Volume' }, { v: 'rate', label: 'Rate' }], setTrafficUnits, 'Show traffic totals per interval or rates per second.')}
       </div>
     </section>
   );
