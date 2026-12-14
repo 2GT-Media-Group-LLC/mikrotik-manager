@@ -1944,8 +1944,18 @@ MikroTik Manager reads what it says about itself over standard SNMP, the same on
 <li><strong>CPU and memory</strong>, with a graph, and the load average, where the agent publishes them
   (UCD-SNMP, as Linux-based devices do; otherwise HOST-RESOURCES, as Windows, BSD and many
   appliances do). Memory counts buffers and cache as free, as Linux does.</li>
-<li><strong>Temperatures and fans</strong>, where the agent publishes them through UCD-SNMP's sensor tables (a
-  UniFi gateway does). The three hottest sensors are shown; hover for all of them.</li>
+<li>
+<p><strong>Temperatures and fans</strong>, where the agent publishes them through UCD-SNMP's sensor tables (a
+  UniFi gateway does). The three hottest sensors are shown; hover for all of them.</p>
+</li>
+<li>
+<p><strong>Wireless</strong>, for a UniFi access point: its radios (band, channel, transmit power, clients, and
+  how busy the channel is: with the radio's own traffic, other networks', and other interference),
+  its SSIDs with their clients on each band, and a graph of its clients. These come from
+  Ubiquiti's own MIB. The access point gives how many clients are on each SSID and band, not
+  which ones. A 6 GHz radio reports itself as 5 GHz, so the band is told from its channel. The
+  Devices list shows the client count in a <strong>Clients</strong> column.</p>
+</li>
 </ul>
 <p>Graphs fill in from the first two reads on. A site's admin can <strong>Read now</strong>, <strong>Edit</strong> (role, name,
 SNMP login) or <strong>Remove</strong> it there; client addresses it already filled in stay.</p>
@@ -1957,8 +1967,9 @@ only when no other SNMP device in the site reports the same one: models that all
 by their make (every Grandstream AP says "Grandstream") are known by address alone.</p>
 <h2 id="deeper-support-for-your-make-and-model">Deeper support for your make and model<a class="headerlink" href="#deeper-support-for-your-make-and-model" title="Permanent link">&para;</a></h2>
 <p>Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
-publishes them in its own. MikroTik Manager reads only the standard ones so far, and support for a
-maker's own data gets built one make at a time, from what real boxes say. To ask for yours:</p>
+publishes them in its own. MikroTik Manager reads the standard ones, and a maker's own data where
+support for it has been built (so far, UniFi access points' radios and SSIDs). That gets built one
+make at a time, from what real boxes say. To ask for yours:</p>
 <ol>
 <li>On the device's page, click <strong>Save SNMP walk</strong> (operators and admins). MikroTik
    Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
@@ -1966,8 +1977,9 @@ maker's own data gets built one make at a time, from what real boxes say. To ask
 <li>Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
    time, so tables still line up), and the system name, contact, location, interface descriptions
    and community are removed. ARP and neighbour tables, routes, connections and the device's own
-   address tables are left out altogether. Names inside the maker's own tables, such as VPN user
-   names, can't all be told apart from other data, so look for anything you'd rather not share.</li>
+   address tables are left out altogether. Names inside the maker's own tables, such as SSIDs or
+   VPN user names, can't all be told apart from other data, so look for anything you'd rather not
+   share.</li>
 <li>Open an issue on
    <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/new/choose">GitHub</a>, say
    what you'd like to see, and attach the file.</li>
