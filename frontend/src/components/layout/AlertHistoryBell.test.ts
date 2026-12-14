@@ -14,14 +14,14 @@ function renderBell(client = new QueryClient(), supportsPopover = true) {
   ));
 }
 
-it('renders an alert message, its device, and a machine-readable time', () => {
+it('keeps the full alert message in a two-line preview with its device and time', () => {
   const client = new QueryClient();
   const entry: AlertHistoryEntry = {
     id: 1,
     event_type: 'device_offline',
     device_id: 17,
     device_name: 'West Campus edge',
-    message: 'Router lost contact with the manager.',
+    message: 'Router lost contact with the manager. The last successful poll was five minutes ago. Check the uplink if the device stays offline.',
     channels_notified: ['Network operations'],
     sent_at: '2026-12-14T09:30:00Z',
   };
@@ -29,6 +29,7 @@ it('renders an alert message, its device, and a machine-readable time', () => {
 
   const html = renderBell(client);
   expect(html).toContain('Notifications');
+  expect(html).toContain('line-clamp-2');
   expect(html).toContain(entry.message);
   expect(html).toContain(entry.device_name);
   expect(html).toContain(`dateTime="${entry.sent_at}"`);

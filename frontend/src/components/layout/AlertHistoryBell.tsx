@@ -1,9 +1,10 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import clsx from 'clsx';
 import { ArrowRight, Bell } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
-import { alertsApi } from '../../services/api';
+import { alertsApi, type AlertHistoryEntry } from '../../services/api';
 
 const historyUrl = '/settings?tab=alerting#alert-history';
 const previewLimit = 10;
@@ -84,13 +85,7 @@ export default function AlertHistoryBell({ supportsPopover }: { supportsPopover:
             className="topbar-alerts-list min-h-0 divide-y divide-line-soft overflow-y-auto overscroll-contain border-t border-line-soft"
           >
             {history.data.map((entry) => (
-              <li key={entry.id} className="px-4 py-2.5">
-                <p className="text-sm leading-5 text-ink">{entry.message}</p>
-                <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs leading-4 text-ink-3">
-                  {entry.device_name && <span className="font-medium text-ink-2">{entry.device_name}</span>}
-                  <time className="tabular-nums" dateTime={entry.sent_at}>{formatDateTime(entry.sent_at)}</time>
-                </p>
-              </li>
+              <AlertHistoryRow key={entry.id} entry={entry} formattedTime={formatDateTime(entry.sent_at)} />
             ))}
           </ul>
         )}
@@ -105,5 +100,54 @@ export default function AlertHistoryBell({ supportsPopover }: { supportsPopover:
         </Link>
       </div>
     </>
+  );
+}
+
+function AlertHistoryRow({ entry, formattedTime }: { entry: AlertHistoryEntry; formattedTime: string }) {
+  const messageId = useId();
+  const message = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const element = message.current;
+    if (!element) return;
+
+    const measure = () => {
+      if (element.clientHeight === 0) return;
+      // The full scroll height is available even when the preview is clamped.
+      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+      setOverflows(element.scrollHeight > Math.ceil(lineHeight * 2) + 1);
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [entry.message]);
+
+  return (
+    <li className="px-4 py-2.5">
+      <p ref={message} id={messageId} className={clsx('text-sm leading-5 text-ink', !expanded && 'line-clamp-2')}>
+        {entry.message}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs leading-4 text-ink-3">
+          {entry.device_name && <span className="font-medium text-ink-2">{entry.device_name}</span>}
+          <time className="tabular-nums" dateTime={entry.sent_at}>{formattedTime}</time>
+        </p>
+        {(overflows || expanded) && (
+          <button
+            type="button"
+            aria-controls={messageId}
+            aria-expanded={expanded}
+            className="min-h-11 shrink-0 rounded px-1 text-xs font-medium text-ink-2 underline underline-offset-2 hover:text-ink sm:min-h-6"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? 'Show less' : 'Show more'}
+          </button>
+        )}
+      </div>
+    </li>
   );
 }
