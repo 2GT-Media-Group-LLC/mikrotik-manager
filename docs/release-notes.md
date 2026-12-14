@@ -3,6 +3,46 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.43
+
+- **Edit OSPF areas, and area ranges**
+  ([#606](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/606), thanks Ron). On
+  the **OSPF** sub-tab an area can now be edited as well as added and removed: its type
+  (**Normal**, **Stub** or **NSSA**), the default cost a stub or NSSA area is given, **No
+  summaries** for a totally stubby area, and a comment. **Area Ranges** are listed and can be
+  added, edited and removed: a prefix an area border router sums up into one route for the other
+  areas, or keeps out of them with **Advertise** off. All of it runs under Change Guard with
+  **Review changes**, and the forms check what you type as the server would. The tab's
+  interface templates, read under a name the page didn't use, show again. See
+  [OSPF areas and ranges](devices.md#ospf-areas-and-ranges).
+- **Address lists in zone rules**
+  ([#600](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/600), thanks Ron). A
+  zone pair's custom rule can match one of the router's address lists as its source or
+  destination: switch the box from **address** to **list**, and pick from the lists the router
+  has. A list can hold both families, so with **Also IPv6** on the rule goes in both tables. See
+  [Zones](devices.md#zones).
+- **Country lists write their notes on the router**
+  ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85),
+  thanks Stanley). Each entry's comment is `mtm-geo:` and the first line of the list's **Notes**,
+  such as `mtm-geo: BG_SK`, instead of only `mtm-geo`. Changing the notes relabels the entries
+  already there at the next sync. See [Country and AS lists](geo-lists.md).
+- **Site-to-site tunnels stay in their sites**
+  ([#605](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/605), thanks Ron). The
+  IPsec and ZeroTier lists on **Tunnels & PPP** showed every tunnel whatever site was chosen;
+  now they show the ones with an end in it. Their **New tunnel** and **New network** forms offer
+  the devices of every site you can see, not only the chosen one's, since a tunnel joins two.
+- **Interface graphs at 7 and 30 days on a busy router**
+  ([#603](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/603), thanks Ron). On a
+  PPP concentrator, finding the busiest ports read every client session's counters, so a week or
+  a month took longer than the page waited and the **Interfaces** graphs vanished without a
+  word. Only the interfaces that can be picked are read now, a long range gets up to two
+  minutes, and the section says when it's still reading or couldn't read the traffic. Also in
+  1.1.20.
+- **The buttons on each Devices row show in dark mode**
+  ([#602](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/602)). **Sync**,
+  **Reboot**, **Edit** and **Delete** were drawn in the faintest text color, hard to see on the
+  dark theme. Also in 1.1.20.
+
 ## 1.2.0-beta.42
 
 - **The connection path and the map go on to the internet.** Where a site has an SNMP
