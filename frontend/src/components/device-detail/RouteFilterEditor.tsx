@@ -88,6 +88,9 @@ export default function RouteFilterEditor({ deviceId, deviceName, fallback }: { 
   const byChain = (c: string) => data.rules.filter((r) => r.chain === c);
   const preview = form ? (form.mode === 'fields' ? (filterFieldsProblem(form.fields) ? null : buildFilterRule(form.fields)) : form.text.trim()) : null;
   const problem = form ? (!CHAIN.test(form.chain.trim()) ? 'Name the chain: letters, digits, dots, dashes and underscores.' : form.mode === 'fields' ? filterFieldsProblem(form.fields) : form.text.trim() ? null : 'Enter the rule.') : null;
+  // Text the fields can't show (#544: two if-blocks, set comment) stays text: switching would
+  // swap the rule for an empty one, and Save would write that over it.
+  const fieldsCantShow = !!form && form.mode === 'text' && !!form.text.trim() && !parseFilterRule(form.text);
   const setF = (patch: Partial<FilterFields>) => setForm((x) => (x ? { ...x, fields: { ...x.fields, ...patch } } : x));
   const edit = (r: Row) => {
     const f = parseFilterRule(r.rule ?? '');
@@ -114,13 +117,16 @@ export default function RouteFilterEditor({ deviceId, deviceName, fallback }: { 
             <h4 className="text-sm font-semibold text-gray-900 dark:text-white">{form.id ? 'Edit rule' : 'New rule'}</h4>
             <div className="flex rounded-lg border border-gray-200 dark:border-slate-700 p-0.5 text-xs">
               {(['fields', 'text'] as const).map((m) => (
-                <button key={m} className={clsx('px-2.5 py-1 rounded-md', form.mode === m ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-slate-300')}
-                  onClick={() => setForm({ ...form, mode: m, text: m === 'text' && preview ? preview : form.text, fields: m === 'fields' ? (parseFilterRule(form.text) ?? form.fields) : form.fields })}>
+                <button key={m} className={clsx('px-2.5 py-1 rounded-md disabled:opacity-40 disabled:cursor-not-allowed', form.mode === m ? 'bg-blue-600 text-white' : 'text-gray-600 dark:text-slate-300')}
+                  disabled={m === 'fields' && fieldsCantShow}
+                  title={m === 'fields' && fieldsCantShow ? 'This rule does more than the fields can show. Edit it as text.' : undefined}
+                  onClick={() => setForm({ ...form, mode: m, text: m === 'text' && preview ? preview : form.text, fields: m === 'fields' ? (form.text.trim() ? parseFilterRule(form.text) ?? form.fields : { action: 'accept' }) : form.fields })}>
                   {m === 'fields' ? 'Fields' : 'Text'}
                 </button>
               ))}
             </div>
           </div>
+          {fieldsCantShow && <p className="text-xs text-gray-500 dark:text-slate-400">This rule does more than the fields can show, such as several if-blocks or setting a comment, so it stays as text.</p>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="label">Chain</label>
