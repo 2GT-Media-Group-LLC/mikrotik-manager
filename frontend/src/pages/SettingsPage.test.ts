@@ -33,9 +33,10 @@ beforeEach(() => {
 });
 
 describe('settings navigation', () => {
-  it.each(['general', 'changesafety', 'devicebackups'])('places %s in one labelled sheet', (tab) => {
+  it.each(['general', 'devicebackups', 'alerting', 'users'])('uses the shared settings sheet for %s', (tab) => {
     const markup = renderSettings(tab);
-    expect(markup.match(/<article\b[^>]*class="settings-sheet"[^>]*>/g)).toHaveLength(1);
+    const sheets = [...markup.matchAll(/<article\b[^>]*class="(settings-sheet[^"]*)"[^>]*>/g)];
+    expect(sheets.map((sheet) => sheet[1])).toEqual(['settings-sheet']);
     expect(markup).toContain('aria-labelledby="settings-panel-title"');
     expect(markup).not.toContain('class="card ');
   });
@@ -53,7 +54,7 @@ describe('settings navigation', () => {
     expect(nav).toContain('tab=devicebackups');
     expect(nav).toContain('tab=platformbackup');
     expect(nav).not.toContain('<details');
-    expect(html).toMatch(/<a\b[^>]*href="\/"[^>]*>.*Back to app<\/a>/);
+    expect(html.match(/<a\b[^>]*href="\/"[^>]*>.*?Back to app<\/a>/g)).toHaveLength(1);
   });
 
   it.each(['', 'general', 'unknown'])('lands on Preferences from the default or legacy tab "%s"', (tab) => {
@@ -62,6 +63,16 @@ describe('settings navigation', () => {
     expect(html).toContain('My Time Format');
     expect(html).not.toContain('Default Time Format');
     expect(html).not.toContain('Scheduling Time Zone');
+  });
+
+  it('associates visible help text with all preference controls', () => {
+    const html = renderSettings();
+    const preferenceDescriptions = [...html.matchAll(/(?:role="radiogroup"|id="time-format"|aria-label="Custom accent color")[^>]*aria-describedby="([^"]+)"/g)]
+      .map(([, id]) => id);
+    const visibleDescriptions = [...html.matchAll(/<p\b[^>]*id="([^"]+)"[^>]*>[^<]+<\/p>/g)]
+      .map(([, id]) => id);
+    expect(preferenceDescriptions).toHaveLength(8);
+    expect(visibleDescriptions).toEqual(expect.arrayContaining(preferenceDescriptions));
   });
 
   it.each([

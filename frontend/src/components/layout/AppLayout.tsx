@@ -57,7 +57,7 @@ export default function AppLayout() {
         <QuickMaintenanceBanner />
         <SecurityBanners />
         <TelemetryPrompt />
-        <main className={inSettings ? 'flex-1 overflow-auto px-4 py-5 sm:px-7' : 'flex-1 overflow-auto px-7 py-[22px]'}>
+        <main className={`flex-1 overflow-auto px-7 py-[22px]${inSettings ? ' max-sm:px-[min(1rem,5vw)] max-sm:py-5' : ''}`}>
           <Outlet />
           <ActionErrorNotice />
         </main>
