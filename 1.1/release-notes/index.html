@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.21
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1120" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2822,6 +2833,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.21
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1120" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4151,6 +4173,14 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1121">1.1.21<a class="headerlink" href="#1121" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The ASN database download no longer hangs when the connection drops</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/623">#623</a>, thanks
+  ofri-peretz). If the download server dropped the connection partway through, the download
+  never finished or failed: the status never said it failed, and a partial file stayed behind.
+  It now fails the way other download errors do, and the partial file is removed.</li>
+</ul>
 <h2 id="1120">1.1.20<a class="headerlink" href="#1120" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Interface graphs at 7 and 30 days on a busy router</strong>
