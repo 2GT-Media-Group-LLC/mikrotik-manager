@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.46
+
+- **An access point's radios and SSIDs**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607)). A UniFi
+  access point read over SNMP now shows its radios on its page, with band, channel, transmit
+  power, clients and how busy the channel is, and each SSID with its clients on each band. A
+  graph shows its client count over time, and the **SNMP-connected** group on the Devices page
+  gets a **Clients** column. The model comes from Ubiquiti's own MIB. Over SNMP the access
+  point gives how many clients are on each SSID and band, not which ones. See
+  [SNMP devices](gateways.md).
+- SNMP devices that answer have their green status dot again, and the CPU and memory bars on
+  their page fill in. Both went missing in beta.45.
+
 ## 1.2.0-beta.45
 
 - **SNMP devices, with roles, among your Devices**
