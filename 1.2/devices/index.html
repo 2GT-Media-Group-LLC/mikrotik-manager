@@ -1178,6 +1178,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ospf-areas-and-ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OSPF areas and ranges
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#routing-filters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3059,6 +3070,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ospf-areas-and-ranges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OSPF areas and ranges
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#routing-filters" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3976,6 +3998,12 @@ updated as the name's records change, so a service behind several changing addre
 matched. The manager keeps one list per name, called <code>mtm-zone-&lt;name&gt;</code>, holding a single entry
 commented <code>mtm zone host</code>, and removes it once no rule uses the name. If the router can't
 resolve a name, rules using it match nothing.</p>
+<p>Or switch the source or destination from <strong>address</strong> to <strong>list</strong> to match one of the router's
+address lists (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #600): a list you keep by hand,
+a <a href="../geo-lists/">country list</a>, or brute-force protection's <code>mtm-banned</code>. The box suggests the
+lists the router already has. The rule matches <code>src-address-list</code> or <code>dst-address-list</code>, and,
+since a list can hold both IPv4 and IPv6 addresses, goes in both tables when <strong>Also IPv6</strong> is
+on. The manager doesn't change the list itself.</p>
 <p>Tick <strong>Log</strong> on a custom rule to log the connections it accepts (from
 <a href="https://github.com/ronchan44">@ronchan44</a>'s #369). The manager puts an <code>action=log</code> rule with
 the same protocol, ports and addresses just before the accept, with the log prefix
@@ -4602,6 +4630,20 @@ is an address, <strong>Gateway is in</strong> chooses the table it resolves in. 
 VRF (RouterOS resolves a gateway in <code>main</code> unless told otherwise, so MikroTik Manager adds
 <code>@vrf</code> for you); choosing another VRF, or <code>main</code> for a route in a VRF, leaks the route, and the
 form shows the gateway it sends, such as <code>172.16.1.1@main</code>.</p>
+<h3 id="ospf-areas-and-ranges">OSPF areas and ranges<a class="headerlink" href="#ospf-areas-and-ranges" title="Permanent link">&para;</a></h3>
+<p>The <strong>OSPF</strong> sub-tab lists the router's instances, areas, area ranges, interface templates and
+neighbours. Areas and ranges can be added, edited and removed there (from
+<a href="https://github.com/ronchan44">@ronchan44</a>'s #606), under <a href="../change-guard/">Change Guard</a>, with
+<strong>Review changes</strong> to see what would be sent first.</p>
+<ul>
+<li>An <strong>area</strong> has a name, an area ID (<code>0.0.0.1</code>, or just <code>1</code>), its instance and a type: <strong>Normal</strong>,
+  <strong>Stub</strong> or <strong>NSSA</strong>. A stub or NSSA area can have a <strong>Default cost</strong> for the default route it is
+  given, and <strong>No summaries</strong> makes it totally stubby. The backbone, <code>0.0.0.0</code>, is always normal.</li>
+<li>An <strong>area range</strong> is for an area border router: it sums up the area's networks inside a prefix
+  (<code>10.1.0.0/16</code>) into one route for the other areas. Untick <strong>Advertise</strong> to keep those networks
+  out of the other areas instead. Leave <strong>Cost</strong> empty for RouterOS to work it out.</li>
+</ul>
+<p>These are RouterOS 7's OSPF settings.</p>
 <h3 id="routing-filters">Routing filters<a class="headerlink" href="#routing-filters" title="Permanent link">&para;</a></h3>
 <p><strong>Route Filters</strong> (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #544) shows a RouterOS 7 router's filter rules
 chain by chain, in the order RouterOS runs them (a route that reaches the end of a chain is

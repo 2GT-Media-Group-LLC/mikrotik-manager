@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.43
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta42" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2232,6 +2243,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta43" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.43
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta42" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2716,6 +2738,46 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta43">1.2.0-beta.43<a class="headerlink" href="#120-beta43" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Edit OSPF areas, and area ranges</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/606">#606</a>, thanks Ron). On
+  the <strong>OSPF</strong> sub-tab an area can now be edited as well as added and removed: its type
+  (<strong>Normal</strong>, <strong>Stub</strong> or <strong>NSSA</strong>), the default cost a stub or NSSA area is given, <strong>No
+  summaries</strong> for a totally stubby area, and a comment. <strong>Area Ranges</strong> are listed and can be
+  added, edited and removed: a prefix an area border router sums up into one route for the other
+  areas, or keeps out of them with <strong>Advertise</strong> off. All of it runs under Change Guard with
+  <strong>Review changes</strong>, and the forms check what you type as the server would. The tab's
+  interface templates, read under a name the page didn't use, show again. See
+  <a href="../devices/#ospf-areas-and-ranges">OSPF areas and ranges</a>.</li>
+<li><strong>Address lists in zone rules</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/600">#600</a>, thanks Ron). A
+  zone pair's custom rule can match one of the router's address lists as its source or
+  destination: switch the box from <strong>address</strong> to <strong>list</strong>, and pick from the lists the router
+  has. A list can hold both families, so with <strong>Also IPv6</strong> on the rule goes in both tables. See
+  <a href="../devices/#zones">Zones</a>.</li>
+<li><strong>Country lists write their notes on the router</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>,
+  thanks Stanley). Each entry's comment is <code>mtm-geo:</code> and the first line of the list's <strong>Notes</strong>,
+  such as <code>mtm-geo: BG_SK</code>, instead of only <code>mtm-geo</code>. Changing the notes relabels the entries
+  already there at the next sync. See <a href="../geo-lists/">Country and AS lists</a>.</li>
+<li><strong>Site-to-site tunnels stay in their sites</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/605">#605</a>, thanks Ron). The
+  IPsec and ZeroTier lists on <strong>Tunnels &amp; PPP</strong> showed every tunnel whatever site was chosen;
+  now they show the ones with an end in it. Their <strong>New tunnel</strong> and <strong>New network</strong> forms offer
+  the devices of every site you can see, not only the chosen one's, since a tunnel joins two.</li>
+<li><strong>Interface graphs at 7 and 30 days on a busy router</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/603">#603</a>, thanks Ron). On a
+  PPP concentrator, finding the busiest ports read every client session's counters, so a week or
+  a month took longer than the page waited and the <strong>Interfaces</strong> graphs vanished without a
+  word. Only the interfaces that can be picked are read now, a long range gets up to two
+  minutes, and the section says when it's still reading or couldn't read the traffic. Also in
+  1.1.20.</li>
+<li><strong>The buttons on each Devices row show in dark mode</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/602">#602</a>). <strong>Sync</strong>,
+  <strong>Reboot</strong>, <strong>Edit</strong> and <strong>Delete</strong> were drawn in the faintest text color, hard to see on the
+  dark theme. Also in 1.1.20.</li>
+</ul>
 <h2 id="120-beta42">1.2.0-beta.42<a class="headerlink" href="#120-beta42" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The connection path and the map go on to the internet.</strong> Where a site has an SNMP
