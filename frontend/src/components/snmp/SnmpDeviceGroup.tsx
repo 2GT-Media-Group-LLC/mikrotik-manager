@@ -33,6 +33,8 @@ export default function SnmpDeviceGroup({ devices, topBorder }: { devices: Gatew
   const navigate = useNavigate();
   if (!devices.length) return null;
   const head = 'table-header px-4 py-[10px] text-left';
+  // Clients, when an access point here reports them (its maker's MIB).
+  const wifi = devices.some((g) => g.status?.wireless);
   return (
     <div style={topBorder ? { borderTop: '1px solid var(--line)' } : undefined}>
       <GroupHeading label="SNMP-connected" count={devices.length} note="Other makes, read over SNMP" />
@@ -46,6 +48,7 @@ export default function SnmpDeviceGroup({ devices, topBorder }: { devices: Gatew
               <th className={head}>Make / Model</th>
               <th className={head}>IP</th>
               <th className={head}>Site</th>
+              {wifi && <th className={`${head} text-right`}>Clients</th>}
               <th className={`${head} text-right`}>CPU</th>
               <th className={`${head} text-right`}>Memory</th>
               <th className={head}>Uptime</th>
@@ -79,6 +82,7 @@ export default function SnmpDeviceGroup({ devices, topBorder }: { devices: Gatew
                   </td>
                   <td className="px-4 py-[12px]"><span className="mono text-[11.5px]" style={{ color: 'var(--ink-2)' }}>{g.address}</span></td>
                   <td className="px-4 py-[12px]"><span className="text-[11.5px]" style={{ color: 'var(--ink-3)' }}>{g.sites.map((s) => s.name ?? `#${s.id}`).join(', ')}</span></td>
+                  {wifi && <td className="px-4 py-[12px] text-right"><span className="mono text-[11.5px]" style={{ color: 'var(--ink-2)' }}>{g.status?.wireless?.clients ?? '—'}</span></td>}
                   <td className="px-4 py-[12px] text-right"><span className="mono text-[11.5px]" style={{ color: 'var(--ink-2)' }}>{pct(g.status?.cpuPct)}</span></td>
                   <td className="px-4 py-[12px] text-right"><span className="mono text-[11.5px]" style={{ color: 'var(--ink-2)' }}>{pct(g.status?.memPct)}</span></td>
                   <td className="px-4 py-[12px]"><span className="mono text-[11.5px]" style={{ color: 'var(--ink-3)' }}>{uptime(g.status?.system.uptimeSec)}</span></td>

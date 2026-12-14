@@ -601,7 +601,18 @@ export interface GatewayView {
     identity?: GatewayIdentityView;
     temperatures?: { name: string; celsius: number }[];
     fans?: { name: string; rpm: number }[];
+    /** An access point's radios and SSIDs, where its maker's MIB has them (UniFi so far). */
+    wireless?: SnmpWirelessView | null;
   } | null;
+}
+export type WifiBand = '2.4 GHz' | '5 GHz' | '6 GHz';
+export interface SnmpWirelessView {
+  clients: number;
+  radios: {
+    name: string; band: WifiBand | null; channel: number | null; txPowerDbm: number | null; clients: number;
+    busyPct: number | null; ownPct: number | null; otherPct: number | null;
+  }[];
+  ssids: { ssid: string; clients: number; bands: { radio: string; band: WifiBand | null; clients: number; up: boolean }[] }[];
 }
 /** Who made it: from sysObjectID and sysDescr, and ENTITY-MIB where the agent has it. */
 export interface GatewayIdentityView {
@@ -671,7 +682,7 @@ export const floorPlansApi = {
 export const gatewaysApi = {
   list: () => api.get<GatewayView[]>('/gateways'),
   history: (id: number, range: string, iface?: string) =>
-    api.get<{ traffic: { time: string; rx: number; tx: number }[]; health: { time: string; cpu: number | null; mem: number | null }[] }>(
+    api.get<{ traffic: { time: string; rx: number; tx: number }[]; health: { time: string; cpu: number | null; mem: number | null; clients?: number | null }[] }>(
       `/gateways/${id}/history`, { params: { range, ...(iface ? { iface } : {}) } }),
   /** A full SNMP walk with addresses and names masked, as a text file. Up to two minutes. */
   walk: (id: number) => api.get<Blob>(`/gateways/${id}/walk`, { responseType: 'blob', timeout: 180_000 }),

@@ -7,10 +7,12 @@ import { formatBitRate } from '../../utils/trafficUnits';
 import { apiErrorMessage } from '../../utils/apiError';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { useCanWrite } from '../../hooks/useCanWrite';
+import SnmpWireless from './SnmpWireless';
 
 /**
  * An SNMP device's details (#607): what its standard SNMP says about it, any
- * brand: system information, interfaces and traffic, CPU and memory, sensors.
+ * brand: system information, interfaces and traffic, CPU and memory, sensors;
+ * and an access point's radios and SSIDs where its maker's MIB has them.
  * Its device page (SnmpDevicePage) shows it.
  */
 
@@ -191,6 +193,10 @@ export function SnmpDeviceDetails({ g }: { g: GatewayView }) {
               </div>
             </div>
           </div>
+
+          {s.wireless && (
+            <SnmpWireless w={s.wireless} history={history.data?.health ?? []} tick={tick} label={(t) => formatDateTime(t)} />
+          )}
 
           <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
             <table className="w-full text-sm">

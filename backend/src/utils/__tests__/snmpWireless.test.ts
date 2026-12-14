@@ -1,0 +1,95 @@
+import { bandOf, unifiWireless, unifiSystem, UNIFI_WIFI, UNIFI_SYSTEM } from '../snmpWireless';
+import { gatewayStatus, SYSTEM } from '../snmpGateway';
+
+const RADIO = `${UNIFI_WIFI}.1.1`;
+const VAP = `${UNIFI_WIFI}.2.1`;
+const s = (v: string) => Buffer.from(v);
+
+/** Shaped like a U7-Pro-XG's walk (8.8.16): three radios, SSIDs on each, a mesh link, the hidden adoption SSID. */
+function u7Rows(): { oid: string; value: unknown }[] {
+  const rows: { oid: string; value: unknown }[] = [];
+  const radios: [string, string, number, number, number, number][] = [
+    ['wifi0', 'ng', 51, 0, 18, 17], ['wifi1', 'na', 5, 0, 4, 0], ['wifi2', 'na', 5, 0, 4, 0],
+  ];
+  radios.forEach(([name, type, total, rx, tx, other], i) => {
+    const idx = i + 1;
+    rows.push({ oid: `${RADIO}.2.${idx}`, value: s(name) }, { oid: `${RADIO}.3.${idx}`, value: s(type) },
+      { oid: `${RADIO}.6.${idx}`, value: total }, { oid: `${RADIO}.7.${idx}`, value: rx },
+      { oid: `${RADIO}.8.${idx}`, value: tx }, { oid: `${RADIO}.9.${idx}`, value: other });
+  });
+  // [channel, essid, name, clients, radio, power, usage]
+  const vaps: [number, string, string, number, string, number, string][] = [
+    [6, 'Home', 'wifi0ap0', 7, 'ng', 23, 'user'],
+    [6, 'IoT', 'wifi0ap1', 19, 'ng', 23, 'user'],
+    [6, 'Work', 'wifi0ap2', 0, 'ng', 23, 'user'],
+    [6, 'element-018c92d2c8c89f9a', 'wifi0ap3', 0, 'ng', 23, 'user'],
+    [161, 'Home', 'wifi1ap4', 7, 'na', 26, 'user'],
+    [161, 'Work', 'wifi1ap5', 0, 'na', 26, 'user'],
+    [161, 'vwire-b4f898a11b2091a2', 'vwireap7', 2, 'na', 26, 'downlink'],
+    [161, 'IoT', 'wifi1ap12', 6, 'na', 26, 'user'],
+    [101, 'Home', 'wifi2ap8', 2, 'na', 24, 'user'],
+    [101, 'Work', 'wifi2ap9', 1, 'na', 24, 'user'],
+  ];
+  vaps.forEach(([ch, essid, name, clients, radio, power, usage], i) => {
+    const idx = i + 1;
+    rows.push({ oid: `${VAP}.4.${idx}`, value: ch }, { oid: `${VAP}.6.${idx}`, value: s(essid) },
+      { oid: `${VAP}.7.${idx}`, value: s(name) }, { oid: `${VAP}.8.${idx}`, value: clients },
+      { oid: `${VAP}.9.${idx}`, value: s(radio) }, { oid: `${VAP}.21.${idx}`, value: power },
+      { oid: `${VAP}.22.${idx}`, value: 1 }, { oid: `${VAP}.23.${idx}`, value: s(usage) });
+  });
+  rows.push({ oid: `${UNIFI_SYSTEM}.3.0`, value: s('U7-Pro-XG') }, { oid: `${UNIFI_SYSTEM}.6.0`, value: s('8.8.16.20189') });
+  return rows;
+}
+
+describe('bandOf', () => {
+  it('tells the band from the radio type and channel', () => {
+    expect(bandOf('ng', 6)).toBe('2.4 GHz');
+    expect(bandOf('na', 36)).toBe('5 GHz');
+    expect(bandOf('na', 100)).toBe('5 GHz');
+    expect(bandOf('na', 101)).toBe('6 GHz');
+    expect(bandOf('na', 37)).toBe('6 GHz');
+    expect(bandOf('na', 213)).toBe('6 GHz');
+    // 149 to 177 is a channel in both 5 and 6 GHz.
+    expect(bandOf('na', 161)).toBeNull();
+    expect(bandOf('na', null)).toBeNull();
+  });
+});
+
+describe('unifiWireless', () => {
+  it('reads the radios, with their band, channel, clients and how busy they are', () => {
+    const w = unifiWireless(u7Rows())!;
+    expect(w.radios).toEqual([
+      { name: 'wifi0', band: '2.4 GHz', channel: 6, txPowerDbm: 23, clients: 26, busyPct: 51, ownPct: 18, otherPct: 17 },
+      // 161 could be either; the AP's other 5 GHz-type radio is on a 6 GHz channel, so this one is 5 GHz.
+      { name: 'wifi1', band: '5 GHz', channel: 161, txPowerDbm: 26, clients: 13, busyPct: 5, ownPct: 4, otherPct: 0 },
+      { name: 'wifi2', band: '6 GHz', channel: 101, txPowerDbm: 24, clients: 3, busyPct: 5, ownPct: 4, otherPct: 0 },
+    ]);
+    // The mesh link's 2 stations are other APs, not clients.
+    expect(w.clients).toBe(42);
+  });
+
+  it('lists each SSID once with its clients on each band, leaving out the mesh link and the empty adoption SSID', () => {
+    const w = unifiWireless(u7Rows())!;
+    expect(w.ssids.map((x) => [x.ssid, x.clients])).toEqual([['IoT', 25], ['Home', 16], ['Work', 1]]);
+    expect(w.ssids[1].bands).toEqual([
+      { radio: 'wifi0', band: '2.4 GHz', clients: 7, up: true },
+      { radio: 'wifi1', band: '5 GHz', clients: 7, up: true },
+      { radio: 'wifi2', band: '6 GHz', clients: 2, up: true },
+    ]);
+  });
+
+  it('is null for a device without the UniFi tables', () => {
+    expect(unifiWireless([{ oid: `${SYSTEM}.1.0`, value: s('Linux') }])).toBeNull();
+  });
+
+  it('gives the model and firmware, and the status carries them and the radios', () => {
+    expect(unifiSystem(u7Rows())).toEqual({ model: 'U7-Pro-XG', firmware: '8.8.16.20189' });
+    const st = gatewayStatus([
+      { oid: `${SYSTEM}.1.0`, value: s('U7-Pro-XG 8.8.16.20189') },
+      { oid: `${SYSTEM}.2.0`, value: '1.3.6.1.4.1.41112' },
+      ...u7Rows(),
+    ], null);
+    expect(st.identity).toMatchObject({ vendor: 'Ubiquiti', model: 'U7-Pro-XG', firmware: '8.8.16.20189' });
+    expect(st.wireless?.clients).toBe(42);
+  });
+});

@@ -23,6 +23,8 @@ import {
   ENT_PHYSICAL, ENT_CLASS_CHASSIS, type GatewayStatus,
 } from '../utils/snmpGateway';
 import { WALK_ROOTS, isLeftOut, type WalkRow } from '../utils/snmpWalkFile';
+import { enterpriseOf } from '../utils/snmpVendors';
+import { UNIFI_ENTERPRISE, UNIFI_WIFI, UNIFI_SYSTEM } from '../utils/snmpWireless';
 import { INFRA_MAC } from '../utils/clientPorts';
 import { alertService } from './AlertService';
 
@@ -313,6 +315,11 @@ export async function readGatewayStatus(c: SourceConfig, sourceId: number): Prom
     // HOST-RESOURCES where UCD-SNMP isn't there (Windows, BSD, most appliances).
     if (!rows.some((r) => r.oid === UCD_CPU_IDLE)) await walk(session, HR_PROCESSOR_LOAD, rows, deadline).catch(() => undefined);
     if (!rows.some((r) => r.oid === `${UCD_MEM}.5.0`)) await walk(session, HR_STORAGE, rows, deadline).catch(() => undefined);
+    // The maker's own MIB, where we know it: a UniFi access point's radios and SSIDs, and its model.
+    const objectId = rows.find((r) => r.oid === `${SYSTEM}.2.0`)?.value;
+    if (enterpriseOf(objectId == null ? null : String(objectId)) === UNIFI_ENTERPRISE) {
+      for (const oid of [UNIFI_WIFI, UNIFI_SYSTEM]) await walk(session, oid, rows, deadline).catch(() => undefined);
+    }
     // ENTITY-MIB: the class column to find the chassis, then its model, serial and software version.
     const classes: { oid: string; value: Buffer }[] = [];
     await walk(session, `${ENT_PHYSICAL}.5`, classes, Math.min(deadline, Date.now() + 10_000)).catch(() => undefined);
@@ -341,10 +348,12 @@ export async function readGatewayStatus(c: SourceConfig, sourceId: number): Prom
       w.writePoint(new Point('gateway_iface').tag('source_id', String(sourceId)).tag('iface', i.name)
         .floatField('rx_bps', i.rxBps ?? 0).floatField('tx_bps', i.txBps ?? 0).timestamp(at));
     }
-    if (status.cpuPct !== null || status.memPct !== null) {
+    const clients = status.wireless?.clients ?? null;
+    if (status.cpuPct !== null || status.memPct !== null || clients !== null) {
       const p = new Point('gateway_health').tag('source_id', String(sourceId)).timestamp(at);
       if (status.cpuPct !== null) p.floatField('cpu', status.cpuPct);
       if (status.memPct !== null) p.floatField('mem', status.memPct);
+      if (clients !== null) p.floatField('clients', clients);
       w.writePoint(p);
     }
   } catch { /* InfluxDB down: the latest status is still stored */ }

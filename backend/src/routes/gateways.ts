@@ -60,7 +60,7 @@ router.get('/', async (req, res) => {
   res.json([...byAddress.values()].sort((a, b) => String(a.name ?? a.address).localeCompare(String(b.name ?? b.address))));
 });
 
-/** GET /api/gateways/:id/history?range=2h|24h|7d&iface= — one interface's traffic, and CPU and memory. */
+/** GET /api/gateways/:id/history?range=2h|24h|7d&iface= — one interface's traffic, and CPU, memory and an access point's clients. */
 router.get('/:id/history', async (req, res) => {
   const id = Number(req.params.id);
   const sites = siteList(activeSite(req));
@@ -76,7 +76,7 @@ router.get('/:id/history', async (req, res) => {
   const iface = typeof req.query.iface === 'string' ? req.query.iface.slice(0, 64) : '';
   const api = getQueryApi();
   const traffic: { time: string; rx: number; tx: number }[] = [];
-  const health: { time: string; cpu: number | null; mem: number | null }[] = [];
+  const health: { time: string; cpu: number | null; mem: number | null; clients: number | null }[] = [];
   const pivot = (measurement: string, extra: string) => `
     from(bucket: "${bucket}")
       |> range(start: -${range})
@@ -91,8 +91,11 @@ router.get('/:id/history', async (req, res) => {
       });
     }
     await api.collectRows(pivot('gateway_health', ''), (row, meta) => {
-      const cpu = meta.get(row, 'cpu'); const mem = meta.get(row, 'mem');
-      health.push({ time: meta.get(row, '_time') as string, cpu: cpu == null ? null : Number(cpu), mem: mem == null ? null : Number(mem) });
+      const cpu = meta.get(row, 'cpu'); const mem = meta.get(row, 'mem'); const clients = meta.get(row, 'clients');
+      health.push({
+        time: meta.get(row, '_time') as string, cpu: cpu == null ? null : Number(cpu), mem: mem == null ? null : Number(mem),
+        clients: clients == null ? null : Math.round(Number(clients)),
+      });
     });
   } catch { /* InfluxDB not available or nothing yet */ }
   res.json({ traffic, health });
