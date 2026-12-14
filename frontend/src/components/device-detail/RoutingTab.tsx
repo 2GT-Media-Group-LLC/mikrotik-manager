@@ -41,9 +41,15 @@ function errMsg(err: unknown) {
   return (err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Operation failed';
 }
 
+/** RouterOS's own fields (.id, .nextid) mean nothing to a reader; flags read as yes/no, as in Winbox. */
+function kvCell(v: unknown): string {
+  const s = String(v ?? '');
+  return s === 'true' ? 'yes' : s === 'false' ? 'no' : s;
+}
+
 function KVTable({ rows }: { rows: Record<string, string>[] }) {
   if (!rows.length) return <Empty text="No entries." />;
-  const keys = Object.keys(rows[0]).filter(k => k !== '.id');
+  const keys = Object.keys(rows[0]).filter(k => !k.startsWith('.'));
   return (
     <div className="card overflow-x-auto">
       <table className="w-full text-sm">
@@ -59,7 +65,7 @@ function KVTable({ rows }: { rows: Record<string, string>[] }) {
             <tr key={i} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
               {keys.map(k => (
                 <td key={k} className="px-4 py-2.5 font-mono text-xs text-gray-700 dark:text-slate-300">
-                  {String(r[k] ?? '')}
+                  {kvCell(r[k])}
                 </td>
               ))}
             </tr>
