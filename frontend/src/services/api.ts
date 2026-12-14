@@ -2509,6 +2509,15 @@ Object.assign(devicesApi, {
     api.post(`/devices/${id}/routing/ospf/area`, data),
   removeOspfArea: (id: number, itemId: string) =>
     api.delete(`/devices/${id}/routing/ospf/area/${encodeURIComponent(itemId)}`),
+  /** Edit an area, and its ranges (#606). */
+  setOspfArea: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/ospf/area/${encodeURIComponent(itemId)}`, data, GUARDED),
+  addOspfRange: (id: number, data: Record<string, unknown>) =>
+    api.post(`/devices/${id}/routing/ospf/area-range`, data, GUARDED),
+  setOspfRange: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/ospf/area-range/${encodeURIComponent(itemId)}`, data, GUARDED),
+  removeOspfRange: (id: number, itemId: string) =>
+    api.delete(`/devices/${id}/routing/ospf/area-range/${encodeURIComponent(itemId)}`, GUARDED),
   getBgp: (id: number) => api.get<Record<string, unknown>>(`/devices/${id}/routing/bgp`),
   addBgpConnection: (id: number, data: Record<string, unknown>) =>
     api.post(`/devices/${id}/routing/bgp/connection`, data),

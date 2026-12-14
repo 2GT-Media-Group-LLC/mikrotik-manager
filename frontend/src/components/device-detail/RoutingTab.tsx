@@ -9,6 +9,7 @@ import { useCanWrite } from '../../hooks/useCanWrite';
 import RoutingRulesSubTab from './RoutingRulesSubTab';
 import VrfSubTab from './VrfSubTab';
 import IsisSubTab from './IsisSubTab';
+import OspfAreas from './OspfAreas';
 import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
 import { routeInputProblem, ipv6RouteInputProblem } from '../../utils/ipPrefix';
@@ -514,8 +515,6 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
 
   const [showAddInstance, setShowAddInstance] = useState(false);
   const [instanceForm, setInstanceForm] = useState({ name: '', 'router-id': '' });
-  const [showAddArea, setShowAddArea] = useState(false);
-  const [areaForm, setAreaForm] = useState({ name: '', area: '0.0.0.0', instance: '' });
   const [error, setError] = useState('');
 
   const addInstanceRequest = () => dApi.addOspfInstance(deviceId, instanceForm);
@@ -531,25 +530,13 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
     onError: (err: unknown) => setError(errMsg(err)),
   });
 
-  const addAreaRequest = () => dApi.addOspfArea(deviceId, { name: areaForm.name, 'area-id': areaForm.area, ...(areaForm.instance ? { instance: areaForm.instance } : {}) });
-  const addAreaMutation = useMutation({
-    // RouterOS names the property area-id (outside review C7).
-    mutationFn: addAreaRequest,
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['routing-ospf', deviceId] }); setShowAddArea(false); setAreaForm({ name: '', area: '0.0.0.0', instance: '' }); setError(''); },
-    onError: (err: unknown) => setError(errMsg(err)),
-  });
-
-  const removeAreaMutation = useMutation({
-    mutationFn: (id: string) => dApi.removeOspfArea(deviceId, id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['routing-ospf', deviceId] }),
-    onError: (err: unknown) => setError(errMsg(err)),
-  });
-
   if (isLoading) return <div className="text-center py-8 text-gray-400">Loading…</div>;
 
   const instances = (data?.instances as Record<string, string>[]) || [];
   const areas     = (data?.areas     as Record<string, string>[]) || [];
-  const interfaces= (data?.interfaces as Record<string, string>[]) || [];
+  const ranges    = (data?.ranges    as Record<string, string>[]) || [];
+  // RouterOS 7 interface templates (6: interfaces); the backend sends both as interfaceTemplates.
+  const interfaces= (data?.interfaceTemplates as Record<string, string>[]) || [];
   const neighbors = (data?.neighbors  as Record<string, string>[]) || [];
 
   return (
@@ -606,61 +593,13 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
         )}
       </div>
 
-      {/* Areas */}
-      <div>
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Areas</h3>
-        {canWrite && (
-          <div className="mb-3">
-            {showAddArea ? (
-              <div className="card p-4 space-y-3">
-                <div className="grid grid-cols-3 gap-3">
-                  <div><label className="label">Name</label><input className="input" value={areaForm.name} onChange={e => setAreaForm(f => ({ ...f, name: e.target.value }))} placeholder="backbone" /></div>
-                  <div><label className="label">Area ID</label><input className="input font-mono" value={areaForm.area} onChange={e => setAreaForm(f => ({ ...f, area: e.target.value }))} placeholder="0.0.0.0" /></div>
-                  <div><label className="label">Instance</label><input className="input" value={areaForm.instance} onChange={e => setAreaForm(f => ({ ...f, instance: e.target.value }))} placeholder="default" /></div>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => addAreaMutation.mutate()} disabled={!areaForm.name || addAreaMutation.isPending} className="btn-primary text-sm flex items-center gap-1.5">
-                    {addAreaMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Add
-                  </button>
-                  <ReviewChangesButton request={addAreaRequest} onApply={() => addAreaMutation.mutate()} applyLabel="Add" disabled={!areaForm.name || addAreaMutation.isPending} />
-                  <button onClick={() => setShowAddArea(false)} className="btn-secondary text-sm">Cancel</button>
-                </div>
-              </div>
-            ) : (
-              <button onClick={() => setShowAddArea(true)} className="btn-secondary flex items-center gap-1.5 text-sm"><Plus className="w-3.5 h-3.5" /> Add Area</button>
-            )}
-          </div>
-        )}
-        {areas.length === 0 ? <Empty text="No OSPF areas." /> : (
-          <div className="card overflow-hidden">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
-                <th className="table-header px-4 py-2.5 text-left">Name</th>
-                <th className="table-header px-4 py-2.5 text-left">Area</th>
-                <th className="table-header px-4 py-2.5 text-left">Instance</th>
-                {canWrite && <th className="w-10" />}
-              </tr></thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
-                {areas.map((a, i) => (
-                  <tr key={a['.id'] || i} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
-                    <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{a['name'] || '—'}</td>
-                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{a['area'] || a['area-id'] || '—'}</td>
-                    <td className="px-4 py-2.5 text-gray-500 dark:text-slate-400">{a['instance'] || '—'}</td>
-                    {canWrite && <td className="px-4 py-2.5">
-                      {a['.id'] && <button onClick={() => { if (confirm('Remove area?')) removeAreaMutation.mutate(a['.id']); }} className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>}
-                    </td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {/* Areas and their ranges, added and edited here (#606) */}
+      <OspfAreas deviceId={deviceId} areas={areas} ranges={ranges} instances={instances} canWrite={canWrite} onError={setError} />
 
       {/* Interfaces (read-only) */}
       {interfaces.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Interfaces</h3>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Interface Templates</h3>
           <KVTable rows={interfaces} />
         </div>
       )}

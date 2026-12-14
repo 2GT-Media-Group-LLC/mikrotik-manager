@@ -7453,18 +7453,21 @@ export class DeviceCollector {
   async getOspfData(): Promise<{
     instances: Record<string, string>[];
     areas: Record<string, string>[];
+    ranges: Record<string, string>[];
     interfaceTemplates: Record<string, string>[];
     neighbors: Record<string, string>[];
   }> {
-    const [instances, areas, interfaceTemplates, neighbors] = await Promise.all([
+    const [instances, areas, ranges, interfaceTemplates, neighbors] = await Promise.all([
       this.client.execute('/routing/ospf/instance/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       this.client.execute('/routing/ospf/area/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
+      // Area ranges (#606): the summaries an area border router advertises.
+      this.client.execute('/routing/ospf/area/range/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       // ROS7 uses interface-template, ROS6 uses interface
       this.client.execute('/routing/ospf/interface-template/print', { detail: '' })
         .catch(() => this.client.execute('/routing/ospf/interface/print', { detail: '' }).catch(() => [] as Record<string, string>[])),
       this.client.execute('/routing/ospf/neighbor/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
     ]);
-    return { instances, areas, interfaceTemplates, neighbors };
+    return { instances, areas, ranges, interfaceTemplates, neighbors };
   }
 
   /** IS-IS on one device (#564): instances, interfaces, adjacencies and the link-state database. */
@@ -7502,6 +7505,25 @@ export class DeviceCollector {
 
   async removeOspfArea(id: string): Promise<void> {
     await this.client.execute('/routing/ospf/area/remove', { '.id': id });
+  }
+
+  /** Change an area (#606): what the form left empty goes back to RouterOS's default. */
+  async setOspfArea(id: string, params: Record<string, string>, unset: string[]): Promise<void> {
+    await this.client.execute('/routing/ospf/area/set', { '.id': id, ...params });
+    for (const k of unset) await this.client.execute('/routing/ospf/area/unset', { numbers: id, 'value-name': k }).catch(() => undefined);
+  }
+
+  async addOspfRange(params: Record<string, string>): Promise<void> {
+    await this.client.execute('/routing/ospf/area/range/add', params);
+  }
+
+  async setOspfRange(id: string, params: Record<string, string>, unsetCost: boolean): Promise<void> {
+    await this.client.execute('/routing/ospf/area/range/set', { '.id': id, ...params });
+    if (unsetCost) await this.client.execute('/routing/ospf/area/range/unset', { numbers: id, 'value-name': 'cost' }).catch(() => undefined);
+  }
+
+  async removeOspfRange(id: string): Promise<void> {
+    await this.client.execute('/routing/ospf/area/range/remove', { '.id': id });
   }
 
   async getBgpData(): Promise<{

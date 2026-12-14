@@ -1407,6 +1407,22 @@ VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroTik Ma
 `@vrf` for you); choosing another VRF, or `main` for a route in a VRF, leaks the route, and the
 form shows the gateway it sends, such as `172.16.1.1@main`.
 
+### OSPF areas and ranges
+
+The **OSPF** sub-tab lists the router's instances, areas, area ranges, interface templates and
+neighbours. Areas and ranges can be added, edited and removed there (from
+[@ronchan44](https://github.com/ronchan44)'s #606), under [Change Guard](change-guard.md), with
+**Review changes** to see what would be sent first.
+
+- An **area** has a name, an area ID (`0.0.0.1`, or just `1`), its instance and a type: **Normal**,
+  **Stub** or **NSSA**. A stub or NSSA area can have a **Default cost** for the default route it is
+  given, and **No summaries** makes it totally stubby. The backbone, `0.0.0.0`, is always normal.
+- An **area range** is for an area border router: it sums up the area's networks inside a prefix
+  (`10.1.0.0/16`) into one route for the other areas. Untick **Advertise** to keep those networks
+  out of the other areas instead. Leave **Cost** empty for RouterOS to work it out.
+
+These are RouterOS 7's OSPF settings.
+
 ### Routing filters
 
 **Route Filters** (from [@ronchan44](https://github.com/ronchan44)'s #544) shows a RouterOS 7 router's filter rules

@@ -105,6 +105,7 @@ import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
 import { routeInputProblem, ipv6RouteInputProblem } from '../utils/routeInput';
 import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
 import { parseBgpConnection } from '../utils/bgpConnection';
+import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
 import { parseDot1xServer, parseDot1xClient, parseRadius } from '../utils/dot1xEdit';
 import { isItemId } from '../utils/userManager';
@@ -3915,8 +3916,37 @@ router.delete('/:id/routing/ospf/instance/:itemId', requireWrite, async (req, re
 });
 
 router.post('/:id/routing/ospf/area', requireWrite, async (req, res) => {
-  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.area.post', summary: 'Add routing ospf area' },
-    async (collector) => { await collector.addOspfArea(req.body); return { success: true }; });
+  const a = parseOspfArea(req.body ?? {});
+  if ('error' in a) return res.status(400).json({ error: a.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.area.post', summary: `Add OSPF area ${a.name} (${a.areaId})` },
+    async (collector) => { await collector.addOspfArea(areaParams(a, false)); return { success: true }; });
+});
+
+// Edit an area, and add, edit or remove its ranges (#606).
+router.put('/:id/routing/ospf/area/:itemId', requireWrite, async (req, res) => {
+  const a = parseOspfArea(req.body ?? {});
+  if ('error' in a) return res.status(400).json({ error: a.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.area.put', summary: `Change OSPF area ${a.name} (${a.areaId})` },
+    async (collector) => { await collector.setOspfArea(decodeURIComponent(req.params.itemId), areaParams(a, true), areaUnset(a)); return { success: true }; });
+});
+
+router.post('/:id/routing/ospf/area-range', requireWrite, async (req, res) => {
+  const r = parseOspfRange(req.body ?? {});
+  if ('error' in r) return res.status(400).json({ error: r.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.range.post', summary: `Add OSPF range ${r.prefix} to area ${r.area}` },
+    async (collector) => { await collector.addOspfRange(rangeParams(r, false)); return { success: true }; });
+});
+
+router.put('/:id/routing/ospf/area-range/:itemId', requireWrite, async (req, res) => {
+  const r = parseOspfRange(req.body ?? {});
+  if ('error' in r) return res.status(400).json({ error: r.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.range.put', summary: `Change OSPF range ${r.prefix} in area ${r.area}` },
+    async (collector) => { await collector.setOspfRange(decodeURIComponent(req.params.itemId), rangeParams(r, true), r.cost === null); return { success: true }; });
+});
+
+router.delete('/:id/routing/ospf/area-range/:itemId', requireWrite, async (req, res) => {
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.range.delete', summary: 'Remove OSPF area range' },
+    async (collector) => { await collector.removeOspfRange(decodeURIComponent(req.params.itemId)); return { success: true }; });
 });
 
 router.delete('/:id/routing/ospf/area/:itemId', requireWrite, async (req, res) => {
