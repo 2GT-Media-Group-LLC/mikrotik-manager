@@ -27,6 +27,11 @@ export function useIsFleetAdmin(): boolean {
   return useAuthStore((state) => state.user?.role === 'admin' && !state.user?.siteRoles);
 }
 
+/** Fleet admins and operators can read fleet settings. */
+export function useCanReadFleetSettings(): boolean {
+  return useAuthStore(({ user }) => (user?.role === 'admin' || user?.role === 'operator') && !user.siteRoles);
+}
+
 /**
  * An admin where it counts: in `siteId` (a device's site) for an account
  * limited to particular sites, otherwise the account's own role. The web
