@@ -3,8 +3,8 @@
  * Private: index.js only calls this after verifyAccess.
  *
  * An install is active when it checked in within `activeDays`, stale up to
- * `goneDays`, and gone after that. Nothing is ever deleted; "gone" installs
- * are still counted in the total.
+ * `goneDays`, and gone after that. "Gone" installs are still counted in the
+ * total; only removing one by hand (remove.js) deletes it.
  */
 
 const DAY_MS = 86_400_000;
@@ -100,7 +100,40 @@ export async function buildSummary(db, { now = Date.now(), activeDays = 30, gone
   };
 }
 
-const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** The pages' shared look. */
+export const PAGE_STYLE = `<style>
+  :root { --bg:#f7f7f8; --card:#fff; --text:#1d1d21; --muted:#6b6b76; --line:#e3e3e8; --accent:#2f6fde;
+          --active:#1f8a4c; --stale:#b7791f; --gone:#9a9aa3; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141417; --card:#1d1d22; --text:#ececf1; --muted:#9a9aa6; --line:#2e2e35; --accent:#6c9cf0;
+            --active:#4cc283; --stale:#e0a84a; --gone:#6e6e78; color-scheme: dark; }
+  }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:15px; margin:28px 0 10px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .label { color:var(--muted); font-size:12px; } .value { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .note { color:var(--muted); font-size:12px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 14px 10px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { font-weight:500; } thead th { color:var(--muted); font-size:12px; font-weight:500; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  td.bar { width:60%; } td.bar span { display:block; height:10px; border-radius:3px; background:var(--accent); min-width:2px; }
+  .mono { font-family:ui-monospace, monospace; font-size:12px; }
+  .st { font-size:12px; font-weight:600; } .st.active { color:var(--active); } .st.stale { color:var(--stale); } .st.gone { color:var(--gone); }
+  .actions { display:flex; gap:10px; align-items:center; margin:10px 0 4px; }
+  button, .button { font:inherit; padding:6px 12px; border-radius:7px; border:1px solid var(--line); background:var(--card);
+           color:var(--text); cursor:pointer; text-decoration:none; }
+  button.danger { background:#c0392b; border-color:#c0392b; color:#fff; }
+  input[type=checkbox] { margin:0; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>`;
+
+export const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Number(n).toLocaleString('en-US');
 const ago = (ts, now) => {
   const d = Math.floor((now - Date.parse(ts)) / DAY_MS);
@@ -126,31 +159,7 @@ export function renderSummary(s) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>MTM Telemetry</title>
-<style>
-  :root { --bg:#f7f7f8; --card:#fff; --text:#1d1d21; --muted:#6b6b76; --line:#e3e3e8; --accent:#2f6fde;
-          --active:#1f8a4c; --stale:#b7791f; --gone:#9a9aa3; color-scheme: light; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#141417; --card:#1d1d22; --text:#ececf1; --muted:#9a9aa6; --line:#2e2e35; --accent:#6c9cf0;
-            --active:#4cc283; --stale:#e0a84a; --gone:#6e6e78; color-scheme: dark; }
-  }
-  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
-  main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
-  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:15px; margin:28px 0 10px; }
-  .sub { color:var(--muted); margin:0 0 20px; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
-  .label { color:var(--muted); font-size:12px; } .value { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .note { color:var(--muted); font-size:12px; }
-  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 14px 10px; overflow-x:auto; }
-  table { border-collapse:collapse; width:100%; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { font-weight:500; } thead th { color:var(--muted); font-size:12px; font-weight:500; }
-  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
-  td.bar { width:60%; } td.bar span { display:block; height:10px; border-radius:3px; background:var(--accent); min-width:2px; }
-  .mono { font-family:ui-monospace, monospace; font-size:12px; }
-  .st { font-size:12px; font-weight:600; } .st.active { color:var(--active); } .st.stale { color:var(--stale); } .st.gone { color:var(--gone); }
-</style></head>
+${PAGE_STYLE}</head>
 <body><main>
   <h1>MikroTik Manager telemetry</h1>
   <p class="sub">Installs that opted in. Active: checked in within ${s.thresholds.active_days} days;
@@ -182,16 +191,20 @@ export function renderSummary(s) {
       : '<tr><td colspan="4">No check-ins yet.</td></tr>'}
   </tbody></table></div></section>
 
-  <section><h2>Latest check-ins</h2><div class="card"><table>
-    <thead><tr><th>Install</th><th>Status</th><th>Last check-in</th><th>First seen</th><th>Version</th>
+  <section><h2>Latest check-ins</h2>
+  <form method="get" action="/summary/remove"><div class="card"><table>
+    <thead><tr><th><span class="sr">Select</span></th><th>Install</th><th>Status</th><th>Last check-in</th><th>First seen</th><th>Version</th>
       <th class="n">Devices</th><th class="n">Sites</th><th class="n">Clients</th><th class="n">Reports</th></tr></thead><tbody>
     ${s.recent.length ? s.recent.map((r) => `<tr>
+      <td><input type="checkbox" name="id" value="${esc(r.install_id)}" aria-label="Select ${esc(r.install_id.slice(0, 8))}"></td>
       <td class="mono" title="${esc(r.install_id)}">${esc(r.install_id.slice(0, 8))}</td>
       <td><span class="st ${esc(r.status)}">${esc(r.status)}</span></td>
       <td>${esc(ago(r.last_seen, now))}</td><td>${esc(r.first_seen.slice(0, 10))}</td><td>${esc(r.version)}</td>
       <td class="n">${num(r.devices)}</td><td class="n">${num(r.sites)}</td><td class="n">${num(r.clients)}</td><td class="n">${num(r.reports)}</td>
-    </tr>`).join('') : '<tr><td colspan="9">No check-ins yet.</td></tr>'}
-  </tbody></table></div></section>
+    </tr>`).join('') : '<tr><td colspan="10">No check-ins yet.</td></tr>'}
+  </tbody></table></div>
+  ${s.recent.length ? '<div class="actions"><button type="submit">Remove selected…</button><span class="note">For test installs that will never check in again. You confirm on the next page.</span></div>' : ''}
+  </form></section>
 </main></body></html>`;
 }
 

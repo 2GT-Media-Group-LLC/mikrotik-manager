@@ -10,9 +10,18 @@ the Docker images, and the data lives in D1, not in this repository.
 | `POST /v1/report` | installs | One check-in: `{schema, install_id, version, devices, sites, clients}` |
 | `GET /summary` | Cloudflare Access only | Active, stale and gone installs, versions, fleet sizes, weekly check-ins |
 | `GET /summary.json` | Cloudflare Access only | The same, as JSON |
+| `GET`/`POST /summary/remove` | Cloudflare Access only | Remove installs by hand (confirm page, then delete) |
 
 `/summary?active=30&gone=90` moves the active/stale/gone lines (days since the
-last check-in). Nothing is ever deleted.
+last check-in). Nothing is deleted on its own: "gone" installs still count in
+the total.
+
+To drop test installs that will never check in again, tick them under Latest
+check-ins and press **Remove selected…**. The next page lists them; removing
+deletes the install and its daily rows, so it leaves the counts and the weekly
+chart. An install that does check in again comes back as a new one. The
+`summary*` Access rule covers `/summary/remove` too, and the Worker checks the
+Access token itself and only takes the delete from its own page.
 
 **What is stored:** a random install id (UUID v4, made by the install), first
 and last check-in time, the version, and the device, site and client counts,

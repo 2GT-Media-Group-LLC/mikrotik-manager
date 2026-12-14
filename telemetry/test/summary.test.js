@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 import { buildSummary, renderSummary, compareVersionsDesc, thresholdsFrom } from '../src/summary.js';
 import { resetCertCache } from '../src/access.js';
+import { idsFrom, MAX_IDS } from '../src/remove.js';
 import { memoryD1 } from './d1.js';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -145,4 +146,95 @@ test('without Access configured the summary stays closed', async () => {
     { DB: memoryD1(), ACCESS_AUD: AUD },
     { DB: memoryD1(), ACCESS_TEAM_DOMAIN: 'attacker.example.com', ACCESS_AUD: AUD },
   ]) assert.equal((await getSummary(env, tok)).status, 404);
+});
+
+// --- Removing installs by hand -------------------------------------------------
+
+const ORIGIN = 'https://t.example';
+const accessEnv = () => ({ DB: memoryD1(), ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD });
+const count = (db, table) => db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+const confirmPage = async (env, ids, tok) => worker.fetch(new Request(
+  `${ORIGIN}/summary/remove?${ids.map((i) => `id=${encodeURIComponent(i)}`).join('&')}`,
+  { headers: tok ? { 'cf-access-jwt-assertion': tok } : {} }), env);
+const removePost = async (env, ids, { tok, origin = ORIGIN } = {}) => worker.fetch(new Request(`${ORIGIN}/summary/remove`, {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/x-www-form-urlencoded',
+    ...(tok ? { 'cf-access-jwt-assertion': tok } : {}),
+    ...(origin ? { origin } : {}),
+  },
+  body: new URLSearchParams(ids.map((i) => ['id', i])).toString(),
+}), env);
+
+test('the summary lists each install with a checkbox that leads to the confirm page', async () => {
+  const env = accessEnv();
+  seed(env.DB, 1, { daysAgo: 0 });
+  const html = await (await getSummary(env, await token(claims()))).text();
+  assert.match(html, /<form method="get" action="\/summary\/remove">/);
+  assert.match(html, new RegExp(`name="id" value="${id(1)}"`));
+  assert.match(html, /Remove selected/);
+});
+
+test('the confirm page lists only real, selected installs and deletes nothing', async () => {
+  const env = accessEnv();
+  seed(env.DB, 1, { daysAgo: 0 });
+  seed(env.DB, 2, { daysAgo: 400, version: '1.1.7' });
+  const tok = await token(claims());
+  const res = await confirmPage(env, [id(2), id(2).toUpperCase(), 'not-an-id', id(9)], tok);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-security-policy'), /form-action 'self'/);
+  const html = await res.text();
+  assert.match(html, /Remove 1 install\?/);
+  assert.match(html, new RegExp(`type="hidden" name="id" value="${id(2)}"`));
+  assert.ok(!html.includes(id(1)));
+  assert.equal(count(env.DB, 'installs'), 2);
+
+  // Nothing selected: back to the summary.
+  const none = await confirmPage(env, [], tok);
+  assert.equal(none.status, 303);
+  assert.equal(none.headers.get('location'), '/summary');
+  // Gone since: says so.
+  assert.match(await (await confirmPage(env, [id(9)], tok)).text(), /Nothing to remove/);
+});
+
+test('removing deletes the installs and their daily rows, and leaves the rest', async () => {
+  const env = accessEnv();
+  seed(env.DB, 1, { daysAgo: 0 });
+  seed(env.DB, 2, { daysAgo: 2 });
+  seed(env.DB, 3, { daysAgo: 400 });
+  const res = await removePost(env, [id(2), id(3)], { tok: await token(claims()) });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/summary');
+  assert.deepEqual(env.DB.sqlite.prepare('SELECT install_id FROM installs').all().map((r) => r.install_id), [id(1)]);
+  assert.deepEqual(env.DB.sqlite.prepare('SELECT install_id FROM reports').all().map((r) => r.install_id), [id(1)]);
+  const s = await buildSummary(env.DB, { now: NOW });
+  assert.equal(s.installs.total, 1);
+});
+
+test('removing needs Access and this site\'s own page', async () => {
+  const env = accessEnv();
+  seed(env.DB, 1, { daysAgo: 0 });
+  const tok = await token(claims());
+  assert.equal((await removePost(env, [id(1)])).status, 404);
+  assert.equal((await removePost(env, [id(1)], { tok: await token(claims({ aud: ['someone-else'] })) })).status, 404);
+  assert.equal((await removePost(env, [id(1)], { tok, origin: 'https://evil.example' })).status, 404);
+  assert.equal((await removePost(env, [id(1)], { tok, origin: null })).status, 404);
+  assert.equal((await confirmPage(env, [id(1)])).status, 404);
+  const big = await worker.fetch(new Request(`${ORIGIN}/summary/remove`, {
+    method: 'POST', headers: { 'cf-access-jwt-assertion': tok, origin: ORIGIN }, body: 'id=' + 'x'.repeat(20_000),
+  }), env);
+  assert.equal(big.status, 404);
+  for (const method of ['PUT', 'DELETE']) {
+    assert.equal((await worker.fetch(new Request(`${ORIGIN}/summary/remove`, { method, headers: { 'cf-access-jwt-assertion': tok, origin: ORIGIN } }), env)).status, 404);
+  }
+  assert.equal(count(env.DB, 'installs'), 1);
+  assert.equal(count(env.DB, 'reports'), 1);
+});
+
+test('idsFrom keeps valid v4 ids once each, and refuses none or too many', () => {
+  assert.deepEqual(idsFrom([id(1), ` ${id(1).toUpperCase()} `, 'x', id(2)]), [id(1), id(2)]);
+  assert.equal(idsFrom([]), null);
+  assert.equal(idsFrom(['nope']), null);
+  assert.equal(idsFrom(Array.from({ length: MAX_IDS + 1 }, (_, i) => id(i + 1))), null);
+  assert.equal(idsFrom(Array.from({ length: MAX_IDS }, (_, i) => id(i + 1))).length, MAX_IDS);
 });
