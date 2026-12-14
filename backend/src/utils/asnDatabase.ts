@@ -230,7 +230,7 @@ function loadFile(file: string, mtime: number): AsnTable {
   return t;
 }
 
-function download(url: string, dest: string): Promise<void> {
+export function download(url: string, dest: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const tmp = `${dest}.part`;
     const req = https.get(url, { timeout: 60_000, headers: { 'User-Agent': 'MikroTik-Manager' } }, (res) => {
@@ -241,6 +241,9 @@ function download(url: string, dest: string): Promise<void> {
         size += chunk.length;
         if (size > MAX_DOWNLOAD_BYTES) { req.destroy(new Error('download too large')); out.destroy(); }
       });
+      // A connection reset mid-body ends the response with an error, not 'end': without this the
+      // promise never settles and the .part file is left behind.
+      res.on('error', (e) => { out.destroy(); fs.rmSync(tmp, { force: true }); reject(e); });
       res.pipe(out);
       out.on('finish', () => {
         out.close();
