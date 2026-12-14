@@ -28,8 +28,10 @@ configuration, so a very large list belongs on a CCR or RB5009, not a small home
 over the API, and the page shows progress. About 50 entries a second: a small list is done at
 once; a large country takes minutes the first time. After that only the difference is written:
 
-- MikroTik Manager's entries carry the comment `mtm-geo`. Entries in the same list added some other
-  way are left alone, and not added twice.
+- MikroTik Manager's entries carry the comment `mtm-geo`, followed by the first line of the list's
+  **Notes** when it has some: `mtm-geo: BG_SK` (from Stanley in Discussion #85). Changing the notes
+  relabels the entries already on the router at the next sync. Entries in the same list added some
+  other way are left alone, and not added twice.
 - The list is synced again when the database is newer, and at least weekly. **Sync Now** does it at
   once; a failed device shows why, with **Try again**.
 - **Edit** changes countries, networks, family or devices: a device taken off has its entries

@@ -1,6 +1,6 @@
 import { parseAsnTsv } from '../asnDatabase';
 import {
-  listNameError, parseCodes, selectionRanges, rangeToCidrs, desiredEntries, planListSync, entryKey, inEntries, LIST_MARKER,
+  listNameError, parseCodes, selectionRanges, rangeToCidrs, desiredEntries, planListSync, entryKey, inEntries, LIST_MARKER, entryComment, isOurEntry,
 } from '../geoLists';
 
 const tsv = [
@@ -53,9 +53,26 @@ describe('country and AS address lists (#594)', () => {
       { '.id': '*5', address: '1.0.0.0/22', comment: LIST_MARKER },          // a duplicate of ours: removed
       { '.id': '*6', address: '7.7.7.7', comment: LIST_MARKER, dynamic: 'true' },
     ];
-    expect(planListSync(current, ['1.0.0.0/22', '5.0.0.0/24', '2.56.0.0/29', '10.0.0.5/32'])).toEqual({ add: ['2.56.0.0/29', '10.0.0.5/32'], remove: ['*2', '*5'] });
+    expect(planListSync(current, ['1.0.0.0/22', '5.0.0.0/24', '2.56.0.0/29', '10.0.0.5/32'])).toEqual({ add: ['2.56.0.0/29', '10.0.0.5/32'], remove: ['*2', '*5'], relabel: [] });
     expect(entryKey('10.0.0.5/32')).toBe('10.0.0.5');
     expect(entryKey('2001:DB8::1/128')).toBe('2001:db8::1');
+  });
+
+  it('writes the list\'s notes in the comment, and relabels its entries when they change (Stanley, D85)', () => {
+    expect(entryComment(null)).toBe('mtm-geo');
+    expect(entryComment('  BG_SK_mtm \nsecond line')).toBe('mtm-geo: BG_SK_mtm');
+    expect(entryComment('say "hi"')).toBe('mtm-geo: say hi');
+    expect(isOurEntry('mtm-geo')).toBe(true);
+    expect(isOurEntry('mtm-geo: BG_SK')).toBe(true);
+    expect(isOurEntry('mtm-geography')).toBe(false);
+    const current = [
+      { '.id': '*1', address: '1.0.0.0/22', comment: LIST_MARKER },               // before notes: relabelled
+      { '.id': '*2', address: '5.0.0.0/24', comment: 'mtm-geo: BG_SK' },          // already right
+      { '.id': '*3', address: '8.8.8.8', comment: 'mtm-geo: old notes' },         // ours, not wanted: removed
+      { '.id': '*4', address: '9.9.9.9', comment: 'by hand' },                    // someone else's
+    ];
+    expect(planListSync(current, ['1.0.0.0/22', '5.0.0.0/24', '9.9.9.9'], 'mtm-geo: BG_SK'))
+      .toEqual({ add: [], remove: ['*3'], relabel: ['*1'] });
   });
 
   it('tells whether an address is in a list', () => {

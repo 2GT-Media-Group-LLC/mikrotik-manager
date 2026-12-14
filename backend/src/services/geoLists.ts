@@ -18,7 +18,7 @@ import { RouterOSClient } from './mikrotik/RouterOSClient';
 import { currentAsnTable, specialKind } from '../utils/asnDatabase';
 import { managerAddressesFor } from '../utils/managerAddresses';
 import {
-  desiredEntries, planListSync, inEntries, entryKey, LIST_MARKER, MAX_ENTRIES, type ListKind, type ListFamily,
+  desiredEntries, planListSync, inEntries, entryKey, entryComment, MAX_ENTRIES, type ListKind, type ListFamily,
 } from '../utils/geoLists';
 
 export interface GeoListRow { id: number; name: string; kind: ListKind; codes: string[]; family: ListFamily; notes: string | null }
@@ -79,14 +79,15 @@ export async function syncListOnDevice(listId: number, deviceId: number, remove 
       await c.connect();
       // A family the list doesn't cover still has its old entries taken off (the family changed).
       const fams = (['v4', 'v6'] as const);
-      const plans = { v4: { add: [] as string[], remove: [] as string[] }, v6: { add: [] as string[], remove: [] as string[] } };
+      const plans = { v4: { add: [] as string[], remove: [] as string[], relabel: [] as string[] }, v6: { add: [] as string[], remove: [] as string[], relabel: [] as string[] } };
+      const comment = entryComment(list.notes);
       const currentOf = { v4: [] as Record<string, string>[], v6: [] as Record<string, string>[] };
       for (const f of fams) {
         // No IPv6 package: nothing to read, and nothing can be written there.
         const rows = await c.execute(`${MENU[f]}/print`, { '.proplist': '.id,address,comment,dynamic' }, [`?list=${list.name}`])
           .catch((e) => { if (f === 'v6' && !desired.v6.length) return [] as Record<string, string>[]; throw e; });
         currentOf[f] = rows;
-        plans[f] = planListSync(rows, desired[f]);
+        plans[f] = planListSync(rows, desired[f], comment);
       }
 
       // The lockout check: only a public manager address matters, since the
@@ -112,7 +113,8 @@ export async function syncListOnDevice(listId: number, deviceId: number, remove 
         }
       }
 
-      const total = plans.v4.add.length + plans.v4.remove.length + plans.v6.add.length + plans.v6.remove.length;
+      const total = plans.v4.add.length + plans.v4.remove.length + plans.v4.relabel.length
+        + plans.v6.add.length + plans.v6.remove.length + plans.v6.relabel.length;
       await setState(listId, deviceId, { total, progress: 0 });
       let done = 0; let added = 0; let removedN = 0;
       for (const f of fams) {
@@ -123,9 +125,17 @@ export async function syncListOnDevice(listId: number, deviceId: number, remove 
           removedN += chunk.length; done += chunk.length;
           await setState(listId, deviceId, { progress: done });
         }
+        // The notes changed: the entries kept carry the new comment, 100 at a time.
+        const relabel = plans[f].relabel;
+        for (let i = 0; i < relabel.length; i += 100) {
+          const chunk = relabel.slice(i, i + 100);
+          await c.execute(`${MENU[f]}/set`, { '.id': chunk.join(','), comment });
+          done += chunk.length;
+          await setState(listId, deviceId, { progress: done });
+        }
         for (const address of plans[f].add) {
           try {
-            await c.execute(`${MENU[f]}/add`, { list: list.name, address, comment: LIST_MARKER });
+            await c.execute(`${MENU[f]}/add`, { list: list.name, address, comment });
             added++;
           } catch (e) {
             // Already there (a dynamic or disabled entry the plan didn't count): fine.

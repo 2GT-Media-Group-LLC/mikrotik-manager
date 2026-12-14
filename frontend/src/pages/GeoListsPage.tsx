@@ -164,6 +164,9 @@ function ListModal({ list, devices, onClose }: { list: GeoList | null; devices: 
           <div>
             <label className="label" htmlFor="geo-notes">Notes</label>
             <textarea id="geo-notes" className="input" rows={2} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} />
+            <p className="text-xs text-ink-3 mt-1">
+              The first line is also each entry&rsquo;s comment on the router, as <span className="font-mono">mtm-geo: {(form.notes ?? '').split('\n')[0].trim() || 'your notes'}</span>.
+            </p>
           </div>
           {save.error && <p className="text-sm text-red-600 dark:text-red-400">{apiErrorMessage(save.error)}</p>}
           <div className="flex justify-end gap-2">

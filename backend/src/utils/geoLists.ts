@@ -11,8 +11,23 @@ import type { AsnTable } from './asnDatabase';
 export type ListKind = 'country' | 'asn';
 export type ListFamily = 'ipv4' | 'ipv6' | 'both';
 
-/** Entries MikroTik Manager keeps in a list carry this comment; any others are left alone. */
+/**
+ * Entries MikroTik Manager keeps in a list carry this comment, followed by the
+ * list's notes when it has some ("mtm-geo: BG_SK", Stanley in Discussion #85);
+ * any others are left alone.
+ */
 export const LIST_MARKER = 'mtm-geo';
+
+/** The comment a list's entries carry: the marker, and the first line of its notes. */
+export function entryComment(notes: string | null | undefined): string {
+  // Control characters and quotes left out: the comment is one plain line.
+  const first = [...(notes ?? '').split(/\r?\n/)[0]].filter((ch) => ch >= ' ' && ch !== '"' && ch !== '\x7f').join('').trim().slice(0, 100);
+  return first ? `${LIST_MARKER}: ${first}` : LIST_MARKER;
+}
+
+/** Whether an entry's comment says MikroTik Manager keeps it, with or without notes. */
+export const isOurEntry = (comment: string | undefined): boolean =>
+  comment === LIST_MARKER || (comment ?? '').startsWith(`${LIST_MARKER}: `);
 /** More than this many entries in one list is refused: a router holds them in RAM and in its config. */
 export const MAX_ENTRIES = 200_000;
 
@@ -115,20 +130,23 @@ export function entryKey(address: string): string {
 
 /**
  * What to change in a router's list: add what's missing, remove MikroTik
- * Manager's own entries that shouldn't be there. Entries someone else added
- * (another comment, or dynamic ones) are never removed, and not added again.
+ * Manager's own entries that shouldn't be there, and relabel its own entries
+ * whose comment isn't the list's (the notes changed). Entries someone else
+ * added (another comment, or dynamic ones) are never removed, and not added again.
  */
-export function planListSync(current: Record<string, string>[], desired: string[]): { add: string[]; remove: string[] } {
+export function planListSync(current: Record<string, string>[], desired: string[], comment: string = LIST_MARKER): { add: string[]; remove: string[]; relabel: string[] } {
   const want = new Set(desired.map(entryKey));
   const have = new Set<string>();
   const remove: string[] = [];
+  const relabel: string[] = [];
   for (const r of current) {
     const k = entryKey(r['address'] ?? '');
-    const ours = r['comment'] === LIST_MARKER && r['dynamic'] !== 'true';
+    const ours = isOurEntry(r['comment']) && r['dynamic'] !== 'true';
     if (ours && (!want.has(k) || have.has(k))) { if (r['.id']) remove.push(r['.id']); continue; }
+    if (ours && r['comment'] !== comment && r['.id']) relabel.push(r['.id']);
     have.add(k);
   }
-  return { add: desired.filter((d) => !have.has(entryKey(d))), remove };
+  return { add: desired.filter((d) => !have.has(entryKey(d))), remove, relabel };
 }
 
 /** Whether an address falls in any of the entries (CIDRs or single addresses), for the lockout check. */
