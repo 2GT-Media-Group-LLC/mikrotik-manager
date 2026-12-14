@@ -6,6 +6,8 @@
  * made there. The table keeps the network and its routers.
  */
 import { Router, type Request, type Response } from 'express';
+import { siteList } from '../utils/siteScope';
+import { activeSite } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { deviceSiteAccess, deviceIdQuery, devicesDenied, strictId } from '../utils/siteAccess';
@@ -92,9 +94,14 @@ async function ztAddressOf(deviceId: number): Promise<string | null> {
 // GET /api/zerotier — the networks set up here that the account can see, each router's state from the slow poll.
 router.get('/', async (req, res) => {
   const rows = await query<NetRow>(`SELECT * FROM zerotier_networks ORDER BY name`);
+  // With a site chosen, only the networks with a member in it (#605).
+  const sites = siteList(activeSite(req));
+  const inSite = sites ? new Set((await query<{ id: number }>(
+    `SELECT id FROM devices WHERE site_id = ANY($1::int[])`, [sites])).map((d) => Number(d.id))) : null;
   const visible: NetRow[] = [];
   for (const r of rows) {
     const ids = r.config.members.map((m) => m.deviceId);
+    if (inSite && ids.length > 0 && !ids.some((id) => inSite.has(Number(id)))) continue;
     if (ids.length === 0 || (await devicesDenied(req.user!, ids, 'viewer')).length < ids.length) visible.push(r);
   }
   const keys = [...new Set(visible.map((r) => `zerotier:${ztInterface(r.name)}`))];

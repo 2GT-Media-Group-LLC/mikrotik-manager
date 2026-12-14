@@ -1092,6 +1092,8 @@ export const devicesApi = {
     api.post<{ results: { id: number; name: string; ok: boolean; error?: string; notes?: string[] }[]; changed: number; failed: number }>(
       '/devices/password', data, { timeout: 300_000 }),
   list: () => api.get<Device[]>('/devices'),
+  /** Every site's devices the account can see, whichever site is chosen: for what joins two sites (#605). */
+  listAllSites: () => api.get<Device[]>('/devices', { headers: { 'X-Site-Id': 'all' } }),
   discovered: () => api.get<DiscoveredDevice[]>('/devices/discovered'),
   get: (id: number) => api.get<Device>(`/devices/${id}`),
   bulkAddEnqueue: (items: BulkAddDeviceItem[]) =>

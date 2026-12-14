@@ -35,7 +35,8 @@ export default function IpsecTunnelModal({ tunnel, onClose }: { tunnel?: IpsecTu
   const guard = useGuardedWrite();
   const editing = !!tunnel;
   const cfg = tunnel?.config;
-  const { data: devices = [] } = useQuery({ queryKey: ['devices'], queryFn: () => devicesApi.list().then((r) => r.data), staleTime: 60_000 });
+  // Both sites' devices, not only the chosen site's: a tunnel joins two (#605).
+  const { data: devices = [] } = useQuery({ queryKey: ['devices', 'all-sites'], queryFn: () => devicesApi.listAllSites().then((r) => r.data), staleTime: 60_000 });
 
   const [name, setName] = useState(cfg?.name ?? '');
   const [mode, setMode] = useState<IpsecMode>(cfg?.mode ?? 'route');

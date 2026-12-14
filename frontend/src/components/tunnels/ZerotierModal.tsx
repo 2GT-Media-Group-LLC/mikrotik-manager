@@ -35,7 +35,8 @@ export default function ZerotierModal({ network, onClose }: { network?: ZtNetwor
   const qc = useQueryClient();
   const guard = useGuardedWrite();
   const editing = !!network;
-  const { data: devices = [] } = useQuery({ queryKey: ['devices'], queryFn: () => devicesApi.list().then((r) => r.data), staleTime: 60_000 });
+  // Every site's routers, not only the chosen site's: a network can span sites (#605).
+  const { data: devices = [] } = useQuery({ queryKey: ['devices', 'all-sites'], queryFn: () => devicesApi.listAllSites().then((r) => r.data), staleTime: 60_000 });
   const routers = devices.filter((d) => d.device_type === 'router' || d.device_type === 'switch' || d.device_type === 'wireless_ap');
 
   const [name, setName] = useState(network?.name ?? '');

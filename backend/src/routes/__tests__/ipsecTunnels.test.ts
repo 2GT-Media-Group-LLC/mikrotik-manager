@@ -33,6 +33,8 @@ beforeAll(() => {
   /* eslint-disable @typescript-eslint/no-require-imports */
   app = express();
   app.use(express.json());
+  // The chosen site, as middleware/site sets it from X-Site-Id.
+  app.use((req, _res, next) => { const h = req.headers['x-site-id']; if (h) (req as unknown as { siteId: number }).siteId = Number(h); next(); });
   app.use('/api/ipsec-tunnels', require('../ipsecTunnels').default);
 });
 
@@ -49,7 +51,7 @@ beforeEach(() => {
     if (/FROM devices WHERE id = ANY/.test(sql)) return (params![0] as number[]).filter((id) => DEVICES[id]).map((id) => ({ id, site_id: DEVICES[id].site_id }));
     if (/FROM devices WHERE id = \$1/.test(sql)) return DEVICES[params![0] as number] ? [DEVICES[params![0] as number]] : [];
     if (/FROM ipsec_tunnels t/.test(sql)) {
-      return [{ id: 5, name: 'office', mode: 'policy', a_device_id: 1, b_device_id: 2, a_name: 'R1', b_name: 'R2', configured: { a: true, b: true },
+      return [{ id: 5, name: 'office', mode: 'policy', a_device_id: 1, b_device_id: 2, a_name: 'R1', b_name: 'R2', a_site: 10, b_site: 20, configured: { a: true, b: true },
         config: { a: { deviceId: 1, name: 'R1', subnets: ['10.1.0.0/24'] }, b: { deviceId: 2, name: 'R2', subnets: ['10.2.0.0/24'] }, links: [{}] } }];
     }
     return [];
@@ -89,6 +91,13 @@ describe('/api/ipsec-tunnels', () => {
     expect((await request(app).get('/api/ipsec-tunnels')).body.map((t: { name: string }) => t.name)).toEqual(['office']);
     user = { userId: 4, username: 'x', role: 'operator', siteRoles: { 30: 'admin' } };
     expect((await request(app).get('/api/ipsec-tunnels')).body).toEqual([]);
+  });
+
+  it('lists a tunnel only in the sites its ends are in (#605)', async () => {
+    expect((await request(app).get('/api/ipsec-tunnels').set('X-Site-Id', '10')).body).toHaveLength(1);
+    expect((await request(app).get('/api/ipsec-tunnels').set('X-Site-Id', '20')).body).toHaveLength(1);
+    expect((await request(app).get('/api/ipsec-tunnels').set('X-Site-Id', '30')).body).toHaveLength(0);
+    expect((await request(app).get('/api/ipsec-tunnels')).body).toHaveLength(1);
   });
 
   it('applies only to a device that is an end of the tunnel', async () => {

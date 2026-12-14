@@ -9,6 +9,8 @@ import { Router, type Request, type Response } from 'express';
 import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { deviceSiteAccess, deviceIdQuery, devicesDenied, strictId } from '../utils/siteAccess';
+import { siteList } from '../utils/siteScope';
+import { activeSite } from '../middleware/site';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
@@ -102,17 +104,21 @@ async function readEnd(d: DeviceRow, input: IpsecTunnelInput, end: IpsecEndKey) 
 }
 
 // GET /api/ipsec-tunnels — the tunnels MTM set up that the account can see,
-// each end's state from the slow poll's tunnel list.
+// each end's state from the slow poll's tunnel list. With a site chosen, only
+// the tunnels with an end in it (#605); one whose devices are both gone stays
+// in every site, so it can still be removed.
 router.get('/', async (req, res) => {
-  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null }>(
-    `SELECT t.*, da.name AS a_name, db.name AS b_name
+  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null }>(
+    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site
        FROM ipsec_tunnels t
        LEFT JOIN devices da ON da.id = t.a_device_id
        LEFT JOIN devices db ON db.id = t.b_device_id
       ORDER BY t.name`);
+  const sites = siteList(activeSite(req));
   const visible: typeof rows = [];
   for (const r of rows) {
     const ids = managedIds(r);
+    if (sites && ids.length > 0 && ![r.a_site, r.b_site].some((s) => s !== null && sites.includes(Number(s)))) continue;
     if (ids.length === 0 || (await devicesDenied(req.user!, ids, 'viewer')).length < ids.length) visible.push(r);
   }
   const keys = visible.flatMap((r) => r.config.links.map((_, i) => `peer:${linkName(r.name, i)}`));
