@@ -3,6 +3,46 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.45
+
+- **SNMP devices, with roles, among your Devices**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks
+  azizfayziev). What were Gateways are now SNMP devices, and each has a role: **Gateway**,
+  **Switch**, **Access point** or **Other**. They're listed in **Inventory → Devices**, in an
+  **SNMP-connected** group under your MikroTik gear in the same card, and in the collection
+  for their role (Gateways, Switches, Wireless APs). Add one with **Add device → SNMP device**;
+  a click opens its own page, with **Read now**, **Edit** and **Remove**. Only a gateway gets
+  the internet cloud on the map and becomes a client's way out, so an access point read over
+  SNMP is no longer drawn as the site's exit. Every role is monitored, drawn on the map with
+  its role's icon, can be placed on floor plans, and sends an alert when it stops answering and
+  again when it's back. A gateway's or switch's ARP table still fills in client addresses. A
+  device name shared by several devices in one site no longer matches any of them on the map.
+  Existing gateways keep the Gateway role. See [SNMP devices](gateways.md).
+- **IPsec through NAT to a DNS name**
+  ([#605](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/605), thanks Ron). A
+  policy-based tunnel whose starting end is behind NAT and known by a DNS name stopped on the
+  waiting MikroTik with "DNS can not be used with passive peer". That end now waits for any
+  address and the two ends know each other by name, while its firewall still takes IKE and ESP
+  only from the name's address. A router can wait for any address for one tunnel only. See
+  [Site-to-site IPsec](network-services.md#site-to-site-ipsec).
+- **A route filter rule the fields can't show stays as text**
+  ([#544](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/544), thanks Ron). A
+  rule with several if-blocks, or one that sets a comment, could lose those parts when you
+  switched it to **Fields**. **Fields** is now off for such a rule, with a note saying why, so
+  it's edited as text.
+- **Recent alerts from the top bar**
+  ([#624](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/624), thanks
+  hawkinslabdev). Fleet admins and operators can open the **Notifications** bell to see the
+  last ten alert deliveries without leaving the page, with **Show more** for a long message and
+  **View alert history** for the rest. See [Settings](navigation.md#settings).
+- **Settings lines up with the rest of the app**
+  ([#622](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/622), thanks
+  hawkinslabdev). The Settings panel uses the app's margins and keeps its width as you switch
+  sections, **Back to app** sits above the heading, each preference says what it changes, and
+  Alert History times are easier to read in Light mode.
+- The fix in [1.1.21](#1121): the ASN database download no longer hangs when the connection
+  drops.
+
 ## 1.2.0-beta.44
 
 - **Tidier routing tables**
@@ -816,6 +856,27 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.21
+
+- **The ASN database download no longer hangs when the connection drops**
+  ([#623](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/623), thanks
+  ofri-peretz). If the download server dropped the connection partway through, the download
+  never finished or failed: the status never said it failed, and a partial file stayed behind.
+  It now fails the way other download errors do, and the partial file is removed.
+
+## 1.1.20
+
+- **Interface graphs at 7 and 30 days on a busy router**
+  ([#603](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/603), thanks Ron). On a
+  PPP concentrator, finding the busiest ports read the counters of every client session, so a
+  week or a month took longer than the page waited and the **Interfaces** graphs vanished
+  without a word. Only the interfaces that can be picked are read now, a long range gets up to
+  two minutes, and the section says when it's still reading or couldn't read the traffic.
+- **The buttons on each Devices row show in dark mode**
+  ([#602](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/602)). **Sync**,
+  **Reboot**, **Edit** and **Delete** were drawn in the faintest text color, hard to see on the
+  dark theme. They're brighter now.
 
 ## 1.1.19
 
