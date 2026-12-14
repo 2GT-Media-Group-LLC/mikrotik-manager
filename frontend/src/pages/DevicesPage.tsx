@@ -754,10 +754,10 @@ export default function DevicesPage() {
                                 onClick={() => syncMutation.mutate(device.id)}
                                 disabled={syncMutation.isPending}
                                 className="p-1.5 rounded transition-colors"
-                                style={{ color: 'var(--ink-4)' }}
+                                style={{ color: 'var(--ink-3)' }}
                                 title="Sync now"
                                 onMouseEnter={e => (e.currentTarget.style.color = 'var(--accent)')}
-                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-4)')}
+                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-3)')}
                               >
                                 <RefreshCw className={clsx('w-3.5 h-3.5', syncMutation.isPending && 'animate-spin')} />
                               </button>
@@ -771,10 +771,10 @@ export default function DevicesPage() {
                                   }}
                                   disabled={rebootMutation.isPending && rebootMutation.variables?.id === device.id}
                                   className="p-1.5 rounded transition-colors disabled:opacity-40"
-                                  style={{ color: 'var(--ink-4)' }}
+                                  style={{ color: 'var(--ink-3)' }}
                                   title="Reboot"
                                   onMouseEnter={e => (e.currentTarget.style.color = 'var(--warn)')}
-                                  onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-4)')}
+                                  onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-3)')}
                                 >
                                   <Power className="w-3.5 h-3.5" />
                                 </button>
@@ -782,10 +782,10 @@ export default function DevicesPage() {
                               <button
                                 onClick={() => setEditDevice(device)}
                                 className="p-1.5 rounded transition-colors"
-                                style={{ color: 'var(--ink-4)' }}
+                                style={{ color: 'var(--ink-3)' }}
                                 title="Edit device"
                                 onMouseEnter={e => (e.currentTarget.style.color = 'var(--ink-2)')}
-                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-4)')}
+                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-3)')}
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
@@ -799,17 +799,17 @@ export default function DevicesPage() {
                                   <button
                                     onClick={() => setDeleteConfirm(null)}
                                     className="text-[11px] px-1"
-                                    style={{ color: 'var(--ink-4)' }}
+                                    style={{ color: 'var(--ink-3)' }}
                                   >Cancel</button>
                                 </div>
                               ) : (
                                 <button
                                   onClick={() => setDeleteConfirm(device.id)}
                                   className="p-1.5 rounded transition-colors"
-                                  style={{ color: 'var(--ink-4)' }}
+                                  style={{ color: 'var(--ink-3)' }}
                                   title="Delete device"
                                   onMouseEnter={e => (e.currentTarget.style.color = 'var(--bad)')}
-                                  onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-4)')}
+                                  onMouseLeave={e => (e.currentTarget.style.color = 'var(--ink-3)')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
