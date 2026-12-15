@@ -521,3 +521,18 @@ describe('mergeCables: tunnels from their settings (#627)', () => {
     expect(c).toEqual([expect.objectContaining({ label: 'eoip-r2 ↔ eoip-r1', logical: 'tunnel', ospf: 'EoIP' })]);
   });
 });
+
+describe('SNMP devices discovery did not place (#607)', () => {
+  const ext = { id: 'ext-snmp6', name: 'JMS-FAB-SW01', address: '172.31.254.254', platform: '', mac: '', caps: '', description: '', host: false };
+  const snmp = [{ extId: 'ext-snmp6', sourceId: 6, name: 'JMS-FAB-SW01', role: 'switch' as const, ok: true }];
+
+  it('stays on the map on its own, with its role, when some link is hidden', () => {
+    const g = buildTopologyGraph(base({
+      devices: [dev(1), dev(2)], links: [link(1, 1, 2, 'ether1', 'ether1')],
+      externalNodes: [ext], snmp, hidden: new Set(['1--2']),
+    }));
+    const node = g.nodes.find((n) => n.id === 'ext-snmp6');
+    expect(node).toBeDefined();
+    expect(node!.data).toMatchObject({ snmp: { sourceId: 6, role: 'switch' } });
+  });
+});

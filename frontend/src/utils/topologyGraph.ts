@@ -314,8 +314,9 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   for (const hl of handLinks) connect(endId(hl.a), endId(hl.b));
   if (hidden.size) {
     const reached = new Set([...cables.flatMap((c) => [c.source, c.target]), ...handLinks.flatMap((hl) => [endId(hl.a), endId(hl.b)])]);
-    for (const e of externalNodes) if (!reached.has(e.id)) adj.delete(e.id);
-    externalNodes = externalNodes.filter((e) => reached.has(e.id));
+    // An SNMP device stays even with its links hidden: it's on the map on its own (#607).
+    for (const e of externalNodes) if (!reached.has(e.id) && !snmpBy.has(e.id)) adj.delete(e.id);
+    externalNodes = externalNodes.filter((e) => reached.has(e.id) || snmpBy.has(e.id));
   }
 
   // ── The internet, above the site's SNMP gateway ──────────────────────────

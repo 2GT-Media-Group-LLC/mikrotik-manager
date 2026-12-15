@@ -79,6 +79,12 @@ type you give the neighbour by hand still wins. The device's SNMP system name is
 only when no other SNMP device in the site reports the same one: models that all call themselves
 by their make (every Grandstream AP says "Grandstream") are known by address alone.
 
+An SNMP device discovery doesn't put on the map is still drawn, on its own, with its role's icon
+(#607). Discovery leaves out a neighbour it can't place: one a router hears on a VLAN or bridge
+together with many others, say, since it can't tell which port that neighbour is cabled to. Drag
+the device into place and draw its links by hand. An SNMP device that's also managed as a MikroTik
+device isn't drawn twice.
+
 ## Deeper support for your make and model
 
 Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker

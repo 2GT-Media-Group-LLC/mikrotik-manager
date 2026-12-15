@@ -234,7 +234,9 @@ async function neighboursIn(siteId: SiteScope): Promise<Set<string>> {
   const { devices, graph } = await mapGraph(siteId);
   const peers = await ospfPeersIn(siteId);
   const ospf = ospfTopologyLinks(peers, devices, graph.links, graph.externalNodes, await macIndex(peers));
-  return new Set([...graph.externalNodes, ...ospf.externalNodes].map((n) => n.id));
+  // SNMP devices discovery didn't place are on the map by their own id (#607).
+  const snmp = (await siteSnmpDevices(siteList(siteId)).catch(() => [])).map((g) => `ext-snmp${g.sourceId}`);
+  return new Set([...graph.externalNodes, ...ospf.externalNodes].map((n) => n.id).concat(snmp));
 }
 
 // GET /api/topology
@@ -327,12 +329,25 @@ router.get('/', async (req, res) => {
   type SnmpDevice = Awaited<ReturnType<typeof siteSnmpDevices>>[number];
   const internet: { extId: string; sourceId: number; gateway: string; ok: boolean; wan: SnmpDevice['wan'] }[] = [];
   const snmp: { extId: string; sourceId: number; name: string; role: SnmpDevice['role']; ok: boolean }[] = [];
+  const discoveredCount = externalNodes.length;
+  const managedAddresses = new Set(devices.map((d) => String(d.ip_address ?? '').trim().toLowerCase()).filter(Boolean));
   for (const g of await siteSnmpDevices(siteList(siteId)).catch(() => [])) {
-    for (const n of externalNodes) {
+    let placed = false;
+    for (const n of externalNodes.slice(0, discoveredCount)) {
       if (snmp.some((i) => i.extId === n.id) || !isGatewayNeighbour(g, { address: n.address, name: n.name })) continue;
+      placed = true;
       snmp.push({ extId: n.id, sourceId: g.sourceId, name: g.name, role: g.role, ok: g.ok });
       if (g.role === 'gateway') internet.push({ extId: n.id, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
     }
+    // Discovery leaves off a device it can't place, one heard on a VLAN with a
+    // dozen others say (#607): an SNMP device is still on the map, on its own,
+    // to be dragged into place and linked by hand. One that is also managed as
+    // a MikroTik device is already there.
+    if (placed || managedAddresses.has(g.address.trim().toLowerCase())) continue;
+    const extId = `ext-snmp${g.sourceId}`;
+    externalNodes.push({ id: extId, name: g.name, address: g.address, platform: '', mac: '', caps: '', description: '', host: false });
+    snmp.push({ extId, sourceId: g.sourceId, name: g.name, role: g.role, ok: g.ok });
+    if (g.role === 'gateway') internet.push({ extId, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
   }
 
   // A site-scoped account sees only what's saved for its own part of the map:
@@ -341,7 +356,7 @@ router.get('/', async (req, res) => {
   let hidden = hiddenRows;
   let overrides = neighbourOverrides;
   if (isSiteScoped(req.user)) {
-    const ext = new Set([...graph.externalNodes, ...ospf.externalNodes].map((n) => n.id));
+    const ext = new Set(externalNodes.map((n) => n.id));
     const keys = [...Object.keys(layout.positions), ...Object.keys(layout.anchors), ...Object.keys(layout.colors), ...hiddenRows.map((r) => r.edge_key)];
     const reach = await mapReach(siteId, ext, keys);
     const keep = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => keyInReach(k, reach)));
