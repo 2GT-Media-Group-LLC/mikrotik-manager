@@ -3,6 +3,32 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.49
+
+- **Site-to-site WireGuard**
+  ([#626](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/626), thanks Ron).
+  **Network Services → Tunnels** has a wizard that joins two routers with a WireGuard tunnel,
+  its own interface on each, with static routes or OSPF over it. MikroTik Manager makes the
+  keys, and an end behind NAT connects out to the other one. A tunnel MikroTik Manager reaches
+  a router through locks itself, and you can lock any other: a locked tunnel can only change
+  its networks. See [Site-to-site WireGuard](network-services.md#site-to-site-wireguard).
+- **Grandstream access points**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks
+  azizfayziev). A Grandstream GWN access point read over SNMP shows its model, radios, SSIDs
+  and a list of connected clients on its page. See [SNMP devices](gateways.md).
+- **Add a discovered neighbour over SNMP**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks
+  FlavioPosto). A device in **Discovered Devices** that's already added over SNMP is marked
+  **SNMP** and no longer offered for adoption. Any other gets **Add over SNMP**, which fills in
+  its name and address.
+- **IPAM no longer reports old addresses as conflicts**
+  ([#628](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/628), thanks
+  azizfayziev). A client that moved to a new address could still be listed at the old one, from
+  a switch or an SNMP table that hadn't caught up, and show up as a duplicate. IPAM and the
+  Clients page now use the address it was last seen with. See [Problems](ipam.md#problems).
+- **Save SNMP walk** now also masks MAC addresses written as text in a table's index, as in
+  Grandstream's client table, and leaves out the access point's name and clients' host names.
+
 ## 1.2.0-beta.48
 
 - **A warning when a tunnel's networks already go somewhere else**
