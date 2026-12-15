@@ -510,3 +510,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Printing (#630): one long sheet, every row of every table, nothing cut off
+   by a scroll box, and colors as on screen (port states, VLAN strips). The
+   layout drops the menus; buttons and inputs that do nothing on paper go too. */
+@media print {
+  @page { margin: 12mm; }
+  html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .overflow-auto, .overflow-x-auto, .overflow-y-auto, .overflow-hidden { overflow: visible !important; }
+  [class*='max-h-'] { max-height: none !important; }
+  .sticky { position: static !important; }
+  thead { display: table-header-group; }
+  tr, svg { break-inside: avoid; }
+  .card { box-shadow: none !important; }
+  .print-hide, .react-flow__minimap, .react-flow__controls { display: none !important; }
+}

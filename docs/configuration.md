@@ -180,6 +180,18 @@ each person, and each browser, can have their own.
   screen. **Comfortable** brings back the roomier spacing from before. On the Clients list,
   Compact puts a client's MAC and vendor on one line.
 
+## Printing
+
+Print a page from your browser (Ctrl+P, or ⌘P on a Mac) for a paper copy (#630). The menu, the
+top bar and the page's buttons are left out, every row of every table prints across as many sheets
+as it takes, and the page prints in the light theme even when you use the dark one.
+
+- **Ports:** the faceplate is scaled to fit the paper's width, with the whole port table under it.
+- **Topology:** the whole map is fitted to the page, with the legend and tables after it. A wide
+  network prints small on portrait paper: choose landscape, or use **Export** for an image to
+  print at any size.
+- **Clients:** the page of clients on screen prints. Set it to 200 a page first for more.
+
 ## Sessions
 
 A sign-in lasts up to 24 hours, but every request checks the account as it is now, so a

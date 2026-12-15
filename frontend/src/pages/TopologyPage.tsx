@@ -1,9 +1,16 @@
+import { usePrinting, PRINT_PAGE_PX } from '../hooks/usePrinting';
+import { flushSync } from 'react-dom';
+
+/** The map's height on paper, in CSS pixels: most of an A4 or Letter page. */
+const PRINT_MAP_HEIGHT = 860;
 import { useCanWrite } from '../hooks/useCanWrite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ReactFlow,
+  getViewportForBounds,
+  type Viewport,
   MiniMap,
   Controls,
   ControlButton,
@@ -187,6 +194,27 @@ export default function TopologyPage() {
   const rf = useRef<ReactFlowInstance | null>(null);
   // Export the map as an image (#367).
   const mapRef = useRef<HTMLDivElement>(null);
+  // Printed (#630), the whole map is fitted to the paper: settled in
+  // beforeprint, since nothing runs while the browser lays the page out, and
+  // put back as it was afterwards.
+  const { printing } = usePrinting();
+  const screenViewport = useRef<Viewport | null>(null);
+  useEffect(() => {
+    const before = () => {
+      const inst = rf.current;
+      if (!inst) return;
+      screenViewport.current = inst.getViewport();
+      const bounds = inst.getNodesBounds(inst.getNodes());
+      flushSync(() => inst.setViewport(getViewportForBounds(bounds, PRINT_PAGE_PX, PRINT_MAP_HEIGHT, 0.05, 1.5, 0.04)));
+    };
+    const after = () => {
+      if (screenViewport.current) rf.current?.setViewport(screenViewport.current);
+      screenViewport.current = null;
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, []);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -576,7 +604,7 @@ export default function TopologyPage() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold text-gray-900 dark:text-white shrink-0 whitespace-nowrap">Network Topology</h1>
         {/* Wraps onto a second line rather than running off the page. */}
-        <div className="flex flex-wrap items-center gap-3 min-w-0 sm:justify-end">
+        <div className="flex flex-wrap items-center gap-3 min-w-0 sm:justify-end print:hidden">
           {!viewOnly && <button
             onClick={toggleClients}
             className={clsx('flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors',
@@ -725,7 +753,7 @@ export default function TopologyPage() {
           {exportError && (
             <div className="text-sm text-red-600 dark:text-red-400 flex items-center gap-2"><AlertCircle className="w-4 h-4" />{exportError}</div>
           )}
-          <div ref={mapRef} className="card overflow-hidden" style={{ height: 'max(520px, calc(100vh - 260px))' }}>
+          <div ref={mapRef} className="card overflow-hidden" style={{ height: printing ? PRINT_MAP_HEIGHT : 'max(520px, calc(100vh - 260px))' }}>
             <ViewOnlyContext.Provider value={viewOnly}>
             <CurveEndsContext.Provider value={curveSlots}>
               <ReactFlow

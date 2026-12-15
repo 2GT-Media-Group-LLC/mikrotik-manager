@@ -1,3 +1,4 @@
+import { usePrinting, PRINT_PAGE_PX } from '../../hooks/usePrinting';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
 import { portVlanSummary } from '../../utils/portVlanSummary';
@@ -1936,7 +1937,10 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const bankGap = lean ? 6 : 10;
   const platePadX = lean ? 16 : 26;
   const platePadY = lean ? 14 : 22;
-  const plateZoom = plateScale(rackWidth - 2 * platePadX, plateSize.w);
+  // Printed, the faceplate fits the paper's width, not the window's (#630).
+  const { printing } = usePrinting();
+  const room = printing ? Math.min(rackWidth, PRINT_PAGE_PX - FACEPLATE_CHROME_PX) : rackWidth;
+  const plateZoom = plateScale(room - 2 * platePadX, plateSize.w);
   const columns = plateColumns(density, rowEtherPorts.length);
   // Even ports on the top row (2 4 6 8 over 1 3 5 7), as on MikroTik's
   // switches (#582), or odd if chosen (#277). Remembered per model in this

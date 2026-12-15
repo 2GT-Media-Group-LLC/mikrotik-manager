@@ -296,7 +296,7 @@ export default function DeviceDetailPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap sm:ml-auto sm:flex-shrink-0">
+        <div className="flex items-center gap-2 flex-wrap sm:ml-auto sm:flex-shrink-0 print:hidden">
           <button
             onClick={() => void openWebAdmin()}
             className="btn-secondary flex items-center gap-2 text-sm"
@@ -377,7 +377,8 @@ export default function DeviceDetailPage() {
               'px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap',
               shownTab === tab.key
                 ? 'border-blue-600 text-blue-600 dark:text-blue-400'
-                : 'border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-300'
+                // Printed, only the tab shown is named (#630).
+                : 'border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-300 print:hidden'
             )}
           >
             {tab.label}

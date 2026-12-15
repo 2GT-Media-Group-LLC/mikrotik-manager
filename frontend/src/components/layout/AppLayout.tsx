@@ -9,6 +9,7 @@ import UpdatedBanner from '../UpdatedBanner';
 import { QuickMaintenanceBanner } from './QuickMaintenance';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
 import { useDisplayRenew } from '../../hooks/useDisplayRenew';
+import { usePrintInLight } from '../../hooks/usePrinting';
 
 const mobileViewport = '(width < 768px)';
 
@@ -29,6 +30,7 @@ export default function AppLayout() {
   const menuButton = useRef<HTMLButtonElement>(null);
   useAccessRefresh();
   useDisplayRenew();
+  usePrintInLight();
 
   function closeSidebar() {
     if (!sidebarOpen) return;
@@ -37,7 +39,7 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-bg">
+    <div className="flex h-dvh overflow-hidden bg-bg print:block print:h-auto print:overflow-visible">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -46,18 +48,23 @@ export default function AppLayout() {
         />
       )}
 
+      {/* Printed, a page is its content alone: no menu, top bar or banners (#630). */}
+      <div className="contents print:hidden">
       <Sidebar mobileOnly={inSettings} mobileOpen={sidebarOpen && mobileViewportMatches} onMobileClose={closeSidebar} />
+      </div>
 
       <div
         inert={sidebarOpen && mobileViewportMatches}
-        className="flex min-w-0 flex-1 flex-col overflow-hidden"
+        className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible"
       >
-        <TopBar menuButtonRef={menuButton} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
-        <UpdatedBanner />
-        <QuickMaintenanceBanner />
-        <SecurityBanners />
-        <TelemetryPrompt />
-        <main className={`flex-1 overflow-auto px-7 py-[22px]${inSettings ? ' max-sm:px-[min(1rem,5vw)] max-sm:py-5' : ''}`}>
+        <div className="contents print:hidden">
+          <TopBar menuButtonRef={menuButton} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
+          <UpdatedBanner />
+          <QuickMaintenanceBanner />
+          <SecurityBanners />
+          <TelemetryPrompt />
+        </div>
+        <main className={`flex-1 overflow-auto px-7 py-[22px] print:overflow-visible print:p-0${inSettings ? ' max-sm:px-[min(1rem,5vw)] max-sm:py-5' : ''}`}>
           <Outlet />
           <ActionErrorNotice />
         </main>
