@@ -2044,7 +2044,7 @@ gateway strands the device on both networks at once.</p>
 </tr>
 <tr>
 <td><strong>Management VLAN</strong></td>
-<td>Either option, on a tagged VLAN. A <code>bridge-vlanN</code> sub-interface is created to carry the address</td>
+<td>Either option, on a tagged VLAN. A <code>bridge-vlanN</code> sub-interface is created to carry the address, and put in the same interface lists as the bridge (LAN, on the factory config), so the factory firewall lets management in on it</td>
 </tr>
 </tbody>
 </table>
@@ -2133,7 +2133,7 @@ chassis and known to anyone with physical access.</p>
 </table>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h2>
 <p>It does not configure anything beyond addressing and identity — no VLANs, no ports, no
-firewall. Use <a href="../commands/#templates">templates</a> and <a href="../commands/">bulk commands</a> once the
+firewall rules, beyond putting a management VLAN in the bridge's interface lists. Use <a href="../commands/#templates">templates</a> and <a href="../commands/">bulk commands</a> once the
 device is under management.</p>
 
 

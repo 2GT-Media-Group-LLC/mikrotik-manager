@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta50" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.50
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta49" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2309,6 +2320,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta50" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.50
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta49" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2870,6 +2892,43 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta50">1.2.0-beta.50<a class="headerlink" href="#120-beta50" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Faceplates for several devices at once</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/631">#631</a>, thanks cybr4nx). The <strong>Devices</strong> page has a <strong>Table | Faceplates</strong> switch:
+  <strong>Faceplates</strong> shows the faceplate of every device the list's filters leave, one above the
+  other, all with the same <strong>Port colors</strong>. Ports are selected and changed as on each device's
+  <strong>Ports</strong> tab, and <strong>All faceplates</strong> on that tab opens the view for every switch. See
+  <a href="../devices/#several-switches-at-once">Several switches at once</a>.</li>
+<li><strong>Port colors by bridge and by 802.1X</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/631">#631</a>). <strong>Port colors</strong> has two more choices: <strong>Bridges</strong> colors each port by the
+  bridge it's in, and <strong>802.1X</strong> marks the ports that authenticate clients. See
+  <a href="../devices/#port-colors">Port colors</a>.</li>
+<li><strong>PoE ports on the faceplate</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/632">#632</a>, thanks cybr4nx). A port that can give PoE has a small bolt, amber while it's
+  powering something and gray while it isn't.</li>
+<li><strong>BGP connection options, and editing connections</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629">#629</a>, thanks Ron). A BGP connection can now have its input and output filters,
+  a TCP MD5 key, multihop, BFD and the input and output affinity, and a connection can be
+  edited rather than deleted and added again. See <a href="../network-services/#routing">Routing</a>.</li>
+<li><strong>Printing</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/630">#630</a>, thanks cybr4nx). A printed page leaves out the menus and prints in full, in
+  the light theme: a faceplate is fitted to the paper, and so is the map. See
+  <a href="../configuration/#printing">Printing</a>.</li>
+<li><strong>Every SNMP device on the map</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks FlavioPosto). An SNMP device the map doesn't find as a neighbour,
+  one on a VLAN shared with many others say, is now drawn anyway, where you can place it. See
+  <a href="../gateways/#on-the-map">On the map</a>.</li>
+<li><strong>Fixed: editing a country or AS list for one site took it off the other sites' routers</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/594">#594</a>, thanks Ron). With one site picked at the top, or with an account for some
+  sites only, saving a list now leaves its routers in other sites as they were.</li>
+<li><strong>Fixed: adopting a device onto a management VLAN cut off management</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/633">#633</a>, thanks ebs-10). The new VLAN interface wasn't in the LAN interface list, so
+  the factory firewall dropped everything but ping on it. It now joins the same lists as the
+  bridge. See <a href="../adoption/#addressing">Addressing</a>.</li>
+<li><strong>Fixed: read-only accounts could see BGP, OSPF and tunnel keys.</strong> BGP's TCP MD5 key, OSPF's
+  authentication key and a tunnel's IPsec secret are now masked for them, as passwords are.</li>
+</ul>
 <h2 id="120-beta49">1.2.0-beta.49<a class="headerlink" href="#120-beta49" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Site-to-site WireGuard</strong>

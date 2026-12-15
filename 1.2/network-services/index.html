@@ -2447,8 +2447,7 @@ poll, so a change shows up within that interval. Configure BGP and OSPF on a dev
 tab, and turn on the <strong>Routing peer down</strong> alert (<a href="../alerting/">Alerting</a>) to be told when a
 session drops.</p>
 <ul>
-<li>
-<p><strong>BGP:</strong> one row per configured connection (a <code>peer</code> on RouterOS 6). It's up when its session
+<li><strong>BGP:</strong> one row per configured connection (a <code>peer</code> on RouterOS 6). It's up when its session
   is established; a connection with no session is <em>idle</em>, one still trying is <em>connecting</em>, and a
   disabled one is <em>disabled</em>.
 Adding a BGP connection on a device's Routing tab asks for the name, remote address, remote AS,
@@ -2456,14 +2455,20 @@ role and local AS. On RouterOS 7.20 and later a connection belongs to a BGP inst
 carries the local AS: the device's instance is used (you choose when it has several), and on a
 device with none, one called <code>default</code> is created with the local AS you enter. On 7.0 to 7.19 the
 local AS goes on the connection itself, and on RouterOS 6 a peer is added. Before 0.59.1 adding a
-connection failed on 7.20 and later with <em>missing =instance=</em>.</p>
-</li>
-<li>
-<p><strong>OSPF:</strong> one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
+connection failed on 7.20 and later with <em>missing =instance=</em>.</li>
+</ul>
+<p>The form also takes the connection's other settings (#629): <strong>Multihop</strong> for a peer more than one
+hop away (a loopback, say), <strong>BFD</strong>, a <strong>TCP MD5 password</strong> (both ends need the same one), the
+<strong>input and output filters</strong> (route filter chains: the device's own are suggested), and the
+<strong>input and output affinity</strong> (which CPU core handles the connection's routes, RouterOS 7 only).
+The pencil on a connection's row changes it: its name, peer, role and these settings. Its instance
+and local AS stay as they are. Clearing a filter or affinity removes it from the connection.
+Read-only accounts see the MD5 password masked.</p>
+<ul>
+<li><strong>OSPF:</strong> one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it <em>down</em>. A neighbour gone for a week is dropped from the
   list. <em>2-Way</em> counts as up: on a LAN, two routers that are neither DR nor BDR stop there by
-  design.</p>
-</li>
+  design.</li>
 <li><strong>IS-IS</strong> (RouterOS 7.13 and later, #564): one row per adjacency and level, named by the
   neighbour's system ID. A neighbour that is a managed device is named and linked, matched by its
   MAC on the link. RouterOS gives no adjacency uptime, so <strong>Up for</strong> is blank. Like OSPF, a lost

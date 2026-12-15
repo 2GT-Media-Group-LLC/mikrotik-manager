@@ -968,6 +968,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#several-switches-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several switches at once
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#port-tags" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2860,6 +2871,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#several-switches-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several switches at once
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#port-tags" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4147,6 +4169,8 @@ the front panel, so they sit in a <strong>Virtual</strong> strip below it. A QSF
 it's empty or holds one 40G or 100G module; clicking it selects its first lane, which that
 module uses. Its lanes are drawn one by one, each with its own state, once a breakout cable
 links on any of them. Every lane is always listed in the port table below.</p>
+<p>A port that can supply PoE has a lightning bolt in its top corner: gray when it isn't powering
+anything, yellow when it is, with the watts it's drawing under it (#632).</p>
 <p>Some models have their layout built in, so the faceplate matches the panel without any setting:
 CRS354-48P-4S+2Q+, CRS510-8XS-2XQ, CRS317-1G-16S+, CRS328-24P-4S+, CCR2216-1G-12XS-2XQ and
 CRS518-16XS-2XQ (#288). Other models use the generic layout.</p>
@@ -4203,7 +4227,21 @@ and starts <strong>Off</strong>.</p>
   in MikroTik Manager; nothing is sent to the router.</li>
 <li><strong>Tags</strong>: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.</li>
+<li><strong>Bridges</strong> (#631): the strip is the color of the bridge the port is in, dark when it's in
+  none. A bond's members show the bond's bridge. A bridge's color comes from its name, so
+  <code>bridge</code> is the same color on every switch. The bridges are listed beside the switch.</li>
+<li><strong>802.1X</strong> (#631): the ports an 802.1X server runs on are lit green. It's read from the device
+  when you choose it.</li>
 </ul>
+<h3 id="several-switches-at-once">Several switches at once<a class="headerlink" href="#several-switches-at-once" title="Permanent link">&para;</a></h3>
+<p><strong>Faceplates</strong>, beside the device table on the Devices page, shows the devices the filters leave
+as their faceplates, one above the other (#631). Pick <strong>SW</strong> for every switch, or narrow it by
+site, tag or search. <strong>Port colors</strong> above them colors all of them the same way, without changing
+what each device's own Ports tab shows, and is remembered in your browser. The first 12 are drawn
+at once (each is read from its device), the rest with <strong>Show the other N</strong>. Click a device's
+name to open its Ports tab. Select and double-click ports to change them, as on each device's
+own faceplate. <strong>All faceplates</strong>, above the faceplate on a device's Ports tab, opens this view
+for every switch. Devices read over SNMP have no faceplate and are left out.</p>
 <h3 id="port-tags">Port tags<a class="headerlink" href="#port-tags" title="Permanent link">&para;</a></h3>
 <p>Tags are names with a color, such as <code>guest-isolated</code> or <code>cameras</code>, that you put on ports. They're
 kept in MikroTik Manager and shared by every device; nothing is sent to the router.</p>
