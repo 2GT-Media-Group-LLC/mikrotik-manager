@@ -940,6 +940,22 @@ and starts **Off**.
   in MikroTik Manager; nothing is sent to the router.
 - **Tags**: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.
+- **Bridges** (#631): the strip is the color of the bridge the port is in, dark when it's in
+  none. A bond's members show the bond's bridge. A bridge's color comes from its name, so
+  `bridge` is the same color on every switch. The bridges are listed beside the switch.
+- **802.1X** (#631): the ports an 802.1X server runs on are lit green. It's read from the device
+  when you choose it.
+
+### Several switches at once
+
+**Faceplates**, beside the device table on the Devices page, shows the devices the filters leave
+as their faceplates, one above the other (#631). Pick **SW** for every switch, or narrow it by
+site, tag or search. **Port colors** above them colors all of them the same way, without changing
+what each device's own Ports tab shows, and is remembered in your browser. The first 12 are drawn
+at once (each is read from its device), the rest with **Show the other N**. Click a device's
+name to open its Ports tab. Select and double-click ports to change them, as on each device's
+own faceplate. **All faceplates**, above the faceplate on a device's Ports tab, opens this view
+for every switch. Devices read over SNMP have no faceplate and are left out.
 
 ### Port tags
 

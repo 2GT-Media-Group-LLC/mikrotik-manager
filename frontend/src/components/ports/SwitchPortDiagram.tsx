@@ -11,7 +11,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
-import { PortColorContext, PortColorStrip, type StripTag, type PortColorMode } from './portColorStrip';
+import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, bridgeColor, DOT1X_COLOR, type StripTag, type PortColorMode } from './portColorStrip';
 import { portVlans, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
 import VlanColorSwatch from './VlanColorSwatch';
 import PortTagsModal from './PortTagsModal';
@@ -51,6 +51,13 @@ interface Props {
   deviceModel?: string | null;
   autoOpenBridge?: string;
   onBridgeOpened?: () => void;
+  /**
+   * One of several faceplates stacked on a page (#631): just the faceplate,
+   * headed by the device's name, without the port table; the page picks the
+   * port colors for all of them.
+   */
+  stacked?: boolean;
+  colorOverride?: PortColorMode;
 }
 
 interface PortEditForm {
@@ -1199,7 +1206,7 @@ function PortClientsCard({ deviceId, portName }: { deviceId: number; portName: s
 
 /** The faceplate card's side padding (26px each side) and the borders; the rack unit's own padding comes off separately. */
 const FACEPLATE_CHROME_PX = 2 * 26 + 4;
-export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, autoOpenBridge, onBridgeOpened }: Props) {
+export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, autoOpenBridge, onBridgeOpened, stacked = false, colorOverride }: Props) {
   const portStyle = useThemeStore((s) => s.portStyle);
   const { formatTime } = useDateTimeFormat();
   const queryClient = useQueryClient();
@@ -1314,7 +1321,18 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     mutationFn: (mode: PortColorMode) => devicesApi.setPortColors(deviceId, mode),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['port-tags', deviceId] }),
   });
-  const colorMode: PortColorMode = portTagData?.mode ?? 'off';
+  const colorMode: PortColorMode = colorOverride ?? portTagData?.mode ?? 'off';
+  // The ports 802.1X runs on, read from the device only while ports are colored by it (#631).
+  const { data: dot1x } = useQuery({
+    queryKey: ['dot1x', deviceId],
+    queryFn: () => devicesApi.getDot1x(deviceId).then((r) => r.data),
+    enabled: colorMode === 'dot1x',
+    staleTime: 60_000,
+    retry: false,
+  });
+  const dot1xPorts = useMemo(() => (dot1x
+    ? new Set(dot1x.servers.filter((sv) => sv['disabled'] !== 'true' && sv['interface']).map((sv) => sv['interface']))
+    : undefined), [dot1x]);
   const tagsByPort = useMemo(() => {
     const byId = new Map((tagCatalogue?.tags ?? []).map((t) => [t.id, t]));
     const byPort: Record<string, StripTag[]> = {};
@@ -1653,7 +1671,14 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const vlanNames = new Map(vlans.filter((v) => v.name && !/^vlan[\s_-]*\d+$/i.test(v.name.trim())).map((v) => [v.vlan_id, v.name as string]));
   // The VLANs on this device's ports, for the legend.
   const deviceVlans = [...new Set(Object.values(vlansByPort).flatMap((v) => (v ? [...(v.native != null ? [v.native] : []), ...v.tagged] : [])))].sort((a, b) => a - b);
-  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames, vlanColors };
+  // Port colors by bridge (#631): a bond's members are in the bond's.
+  const bridgesByPort: Record<string, string | null> = {};
+  for (const p of ports) {
+    const owner = bondMemberMap.has(p.name) ? ports.find((b) => b.name === bondMemberMap.get(p.name)) : p;
+    bridgesByPort[p.name] = owner?.bridgeInfo?.bridge || null;
+  }
+  const deviceBridges = [...new Set(Object.values(bridgesByPort).filter((b): b is string => !!b))].sort();
+  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, dot1xPorts };
   const bondColorMap = bondColors(bondPorts);
   const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
   // The port list's bond tag, in the bond's color, readable in both themes.
@@ -2122,7 +2147,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 18, flexWrap: 'wrap', gap: '8px 16px' }}>
             <div>
               <div className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                Switch Faceplate · {physicalPorts.length} physical{bridgePorts.length + bondPorts.length > 0 ? ` · ${bridgePorts.length + bondPorts.length} virtual` : ''}
+                {stacked ? <Link to={`/devices/${deviceId}?tab=ports`} className="hover:underline">{deviceName || `Device ${deviceId}`}</Link> : 'Switch Faceplate'} · {physicalPorts.length} physical{bridgePorts.length + bondPorts.length > 0 ? ` · ${bridgePorts.length + bondPorts.length} virtual` : ''}
               </div>
               <div className="mono text-[11px] mt-[2px]" style={{ color: 'var(--ink-3)' }}>
                 click to select · shift for multi · double-click to configure
@@ -2153,22 +2178,41 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {b.name}
                 </span>
               ))}
-              {/* Port colors (#590): off, or this device's ports lit by their tags or their VLANs. */}
-              <span className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ink-3)' }}>
+              {/* Port colors (#590, #631): off, or this device's ports lit by their tags, VLANs, bridge or 802.1X. Stacked, the page chooses. */}
+              {/* Every switch's faceplate on one page (#631): the Devices page's Faceplates view. */}
+              {!stacked && (
+                <Link to="/devices?type=SW&view=faceplates" className="mono text-[11px] hover:underline print:hidden" style={{ color: 'var(--accent)' }}
+                  title="Every switch's faceplate, one above the other">
+                  All faceplates
+                </Link>
+              )}
+              {!stacked && <span className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ink-3)' }}>
                 Port colors
                 <span role="radiogroup" aria-label="Port colors" style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, padding: 1 }}>
-                  {(['off', 'tags', 'vlans'] as PortColorMode[]).map((m) => (
+                  {PORT_COLOR_MODES.map(({ mode: m, label, title }) => (
                     <button key={m} type="button" role="radio" aria-checked={colorMode === m} disabled={!canWrite || colorMut.isPending}
                       onClick={() => colorMode !== m && colorMut.mutate(m)}
-                      title={m === 'off' ? 'No port colors' : m === 'tags' ? 'Color ports by their tags (Tags… on selected ports)' : 'Color ports by their native VLAN, with a tick per tagged VLAN'}
+                      title={title}
                       className="mono text-[11px]"
                       style={{ padding: '1px 7px', borderRadius: 4, border: 0, cursor: canWrite ? 'pointer' : 'default',
                         background: colorMode === m ? 'var(--accent)' : 'transparent', color: colorMode === m ? '#fff' : 'var(--ink-3)' }}>
-                      {m === 'off' ? 'Off' : m === 'tags' ? 'Tags' : 'VLANs'}
+                      {label}
                     </button>
                   ))}
                 </span>
-              </span>
+              </span>}
+              {colorMode === 'bridges' && deviceBridges.map((b) => (
+                <span key={b} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
+                  <span style={{ width: 12, height: 4, borderRadius: 2, background: bridgeColor(b), boxShadow: `0 0 5px ${bridgeColor(b)}`, flexShrink: 0 }} />
+                  {b}
+                </span>
+              ))}
+              {colorMode === 'dot1x' && (
+                <span className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
+                  <span style={{ width: 12, height: 4, borderRadius: 2, background: DOT1X_COLOR, boxShadow: `0 0 5px ${DOT1X_COLOR}`, flexShrink: 0 }} />
+                  {!dot1x ? 'reading 802.1X…' : dot1x.supported === false ? 'no 802.1X on this device' : `802.1X on ${dot1xPorts?.size ?? 0} port${dot1xPorts?.size === 1 ? '' : 's'}`}
+                </span>
+              )}
               {colorMode === 'tags' && deviceTags.map((t) => (
                 <span key={t.id} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }} title={`${t.here} port${t.here === 1 ? '' : 's'} here`}>
                   <span style={{ width: 12, height: 4, borderRadius: 2, background: t.color, boxShadow: `0 0 5px ${t.color}`, flexShrink: 0 }} />
@@ -2405,7 +2449,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
       </div>
 
       {/* Port throughput + info — shown when exactly one port is selected */}
-      {selectedPorts.size === 1 && (() => {
+      {!stacked && selectedPorts.size === 1 && (() => {
         const portName = Array.from(selectedPorts)[0];
         const info = ports.find((p) => p.name === portName)?.bridgeInfo;
         const bridgeRow = info?.bridge ? ports.find((p) => isBridge(p) && p.name === info.bridge) : undefined;
@@ -2443,7 +2487,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
       })()}
 
       {/* Port table. The Comment column only shows when some port has one (#290). */}
-      <div className="card overflow-hidden">
+      {!stacked && <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -2571,7 +2615,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       {/* Port config modal */}
       {editingPort && (

@@ -1,3 +1,4 @@
+import FaceplateStack from '../components/ports/FaceplateStack';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from 'react';
 import { usesApiTls } from '../utils/apiTls';
@@ -201,6 +202,15 @@ export default function DevicesPage() {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       if (t) next.set('type', t); else next.delete('type');
+      return next;
+    }, { replace: true });
+  };
+  // ?view=faceplates (#631): the devices the filters leave, as stacked faceplates.
+  const view: 'table' | 'faceplates' = searchParams.get('view') === 'faceplates' ? 'faceplates' : 'table';
+  const setView = (v: 'table' | 'faceplates') => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      if (v === 'faceplates') next.set('view', v); else next.delete('view');
       return next;
     }, { replace: true });
   };
@@ -559,13 +569,29 @@ export default function DevicesPage() {
             </FilterSelect>
           </>
         )}
-        <div className="ml-auto">
-          <ColumnPicker prefs={colPrefs} onChange={setColPrefs} />
+        <div className="ml-auto flex items-center gap-2">
+          {/* Table or Faceplates (#631): the same devices, as rows or as their front panels. */}
+          <span role="radiogroup" aria-label="View" style={{ display: 'flex', border: '1px solid var(--line)', borderRadius: 6, padding: 1 }}>
+            {(['table', 'faceplates'] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)}
+                title={v === 'table' ? 'The devices as a table' : 'The devices’ faceplates, one above the other'}
+                className="mono text-[11px]"
+                style={{ padding: '2px 8px', borderRadius: 4, border: 0, cursor: 'pointer',
+                  background: view === v ? 'var(--surface-3)' : 'transparent', color: view === v ? 'var(--ink)' : 'var(--ink-3)' }}>
+                {v === 'table' ? 'Table' : 'Faceplates'}
+              </button>
+            ))}
+          </span>
+          {view === 'table' && <ColumnPicker prefs={colPrefs} onChange={setColPrefs} />}
         </div>
       </FilterBar>
 
+      {view === 'faceplates' && !isLoading && (
+        <FaceplateStack devices={filtered.filter((d) => !d.ssh_only)} snmpLeftOut={snmpFiltered.length} />
+      )}
+
       {/* Device table */}
-      {isLoading ? (
+      {view === 'faceplates' ? null : isLoading ? (
         <div className="flex items-center justify-center h-48" style={{ color: 'var(--ink-4)' }}>Loading…</div>
       ) : filtered.length === 0 && snmpFiltered.length === 0 ? (
         <div className="card p-12 flex flex-col items-center gap-4 text-center">
@@ -892,7 +918,7 @@ export default function DevicesPage() {
       )}
 
       {/* Discovered (unmanaged) MikroTik neighbors */}
-      {discoveredList.length > 0 && (
+      {view === 'table' && discoveredList.length > 0 && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Radar className="w-4 h-4" style={{ color: 'var(--warn)' }} />

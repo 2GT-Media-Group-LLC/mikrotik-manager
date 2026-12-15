@@ -2421,6 +2421,10 @@ CREATE TABLE IF NOT EXISTS port_tag_assignments (
 CREATE INDEX IF NOT EXISTS port_tag_assignments_device ON port_tag_assignments (device_id);
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS port_color_mode TEXT NOT NULL DEFAULT 'off'
   CHECK (port_color_mode IN ('off', 'tags', 'vlans'));
+-- Bridges and 802.1X as port colors too (#631).
+ALTER TABLE devices DROP CONSTRAINT IF EXISTS devices_port_color_mode_check;
+ALTER TABLE devices ADD CONSTRAINT devices_port_color_mode_check
+  CHECK (port_color_mode IN ('off', 'tags', 'vlans', 'bridges', 'dot1x'));
 -- Client isolation (#590): the bridge horizon every port with this tag gets,
 -- so clients on them can't reach each other. Turned off, the horizon stays
 -- here so the ports still carrying it can be cleared, and only those.

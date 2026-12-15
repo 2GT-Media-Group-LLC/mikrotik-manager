@@ -7,7 +7,26 @@ import { vlanColor, type PortVlans, type VlanColors } from '../../utils/portVlan
  * Etherlighting. Tags are kept in the manager; nothing here reaches the router.
  */
 export interface StripTag { name: string; color: string }
-export type PortColorMode = 'off' | 'tags' | 'vlans';
+export type PortColorMode = 'off' | 'tags' | 'vlans' | 'bridges' | 'dot1x';
+export const PORT_COLOR_MODES: { mode: PortColorMode; label: string; title: string }[] = [
+  { mode: 'off', label: 'Off', title: 'No port colors' },
+  { mode: 'tags', label: 'Tags', title: 'Color ports by their tags (Tags… on selected ports)' },
+  { mode: 'vlans', label: 'VLANs', title: 'Color ports by their native VLAN, with a tick per tagged VLAN' },
+  { mode: 'bridges', label: 'Bridges', title: 'Color ports by the bridge they are in (#631)' },
+  { mode: 'dot1x', label: '802.1X', title: 'Light the ports 802.1X authenticates (#631)' },
+];
+
+/**
+ * A bridge's color: from its name, so "bridge" is the same color on every
+ * switch, and the bridges on one switch are usually told apart.
+ */
+const BRIDGE_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ef4444', '#14b8a6', '#ec4899', '#84cc16'];
+export function bridgeColor(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return BRIDGE_COLORS[h % BRIDGE_COLORS.length];
+}
+export const DOT1X_COLOR = '#22c55e';
 
 export interface PortColorContextValue {
   mode: PortColorMode;
@@ -17,6 +36,10 @@ export interface PortColorContextValue {
   vlanNames: Map<number, string>;
   /** Colors picked for VLAN IDs, shared by every device. */
   vlanColors?: VlanColors;
+  /** The bridge each port is in (a bond's members take the bond's), or null. */
+  bridgesByPort?: Record<string, string | null>;
+  /** The ports an 802.1X server runs on; undefined while it's read. */
+  dot1xPorts?: Set<string>;
 }
 
 export const PortColorContext = createContext<PortColorContextValue>({ mode: 'off', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map() });
@@ -52,8 +75,22 @@ export function vlanStripTitle(v: PortVlans | null, names: Map<number, string> =
 
 /** The strip under one port, or nothing while the device's Port colors are off. */
 export function PortColorStrip({ port, width }: { port: string; width: number }) {
-  const { mode, tagsByPort, vlansByPort, vlanNames, vlanColors } = useContext(PortColorContext);
+  const { mode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, dot1xPorts } = useContext(PortColorContext);
   if (mode === 'off') return null;
+
+  // One plain strip: the port's bridge, or whether 802.1X guards it (#631).
+  if (mode === 'bridges' || mode === 'dot1x') {
+    const bridge = bridgesByPort?.[port] ?? null;
+    const on = mode === 'bridges' ? !!bridge : !!dot1xPorts?.has(port);
+    const color = !on ? UNTAGGED : mode === 'bridges' ? bridgeColor(bridge!) : DOT1X_COLOR;
+    const title = mode === 'bridges' ? (bridge ? `Bridge ${bridge}` : 'Not in a bridge')
+      : !dot1xPorts ? 'Reading 802.1X…' : on ? '802.1X authenticates this port' : 'No 802.1X on this port';
+    return (
+      <div title={title} aria-label={title} style={{ display: 'flex', width, height: 4, flexShrink: 0 }}>
+        <span style={{ flex: 1, borderRadius: 2, background: color, boxShadow: on ? glow(color) : undefined }} />
+      </div>
+    );
+  }
 
   if (mode === 'vlans') {
     const v = vlansByPort[port] ?? null;

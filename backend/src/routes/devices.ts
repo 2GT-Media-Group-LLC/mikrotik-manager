@@ -1916,10 +1916,11 @@ router.put('/:id/port-tags', requireWrite, async (req, res) => {
   return res.json({ message: 'Tags saved' });
 });
 
-// PUT /api/devices/:id/port-colors { mode: off | tags | vlans } — what this device's faceplate colors ports by.
+// PUT /api/devices/:id/port-colors { mode: off | tags | vlans | bridges | dot1x } — what this device's faceplate colors ports by.
+const PORT_COLOR_MODES = ['off', 'tags', 'vlans', 'bridges', 'dot1x'];
 router.put('/:id/port-colors', requireWrite, async (req, res) => {
   const mode = req.body?.mode;
-  if (mode !== 'off' && mode !== 'tags' && mode !== 'vlans') return res.status(400).json({ error: 'mode must be off, tags or vlans' });
+  if (!PORT_COLOR_MODES.includes(mode)) return res.status(400).json({ error: `mode must be one of ${PORT_COLOR_MODES.join(', ')}` });
   const rows = await query(`UPDATE devices SET port_color_mode = $1 WHERE id = $2 RETURNING id`, [mode, req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'Device not found' });
   return res.json({ mode });
