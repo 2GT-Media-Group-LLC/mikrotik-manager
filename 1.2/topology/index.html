@@ -2231,6 +2231,24 @@ a managed device's addresses for the two to be matched.</p>
 is matched to a managed device by its MAC on the link, and an unmanaged one is a node named by its
 system ID. IS-IS runs over layer 2, so discovery usually draws that cable already, and then the
 adjacency adds nothing. Where OSPF and IS-IS both run between two routers, they're one link.</p>
+<p><strong>Tunnels</strong> are links from their settings too (#627), so a tunnel no protocol runs over still
+shows: a policy-based IPsec tunnel, which has no interface, or a WireGuard or GRE tunnel without
+OSPF. A tunnel joins two managed devices when its far end is one of them:</p>
+<ul>
+<li>an IPsec peer's, EoIP's, GRE's or IPIP's remote address is an address of the other device;</li>
+<li>a WireGuard peer's endpoint is, or one of its allowed addresses is a single address (a /32) of
+  the other device, such as its end of the tunnel. An allowed network says nothing about which
+  device is behind it, so it isn't used;</li>
+<li>an IPsec tunnel MikroTik Manager <a href="../network-services/#site-to-site-ipsec">set up itself</a> joins
+  its two ends whatever NAT is between them.</li>
+</ul>
+<p>A tunnel is drawn dotted and named by its interface, or by the IPsec peer or tunnel; hover it for
+its kind, such as "(IPsec)". It's up when either end says so, and drawn red and dashed, <em>down</em>,
+when neither does. A WireGuard peer counts as up when its last handshake is under 15 minutes old.
+A tunnel the map already shows, because discovery or OSPF found the far end over it, stays one
+line. Disabled tunnels, and those to a device that isn't on the map, such as one in another site,
+are left out: choose all sites to see tunnels between sites. Untick <strong>Tunnels</strong> above the map to
+hide every tunnel, these and those discovery or OSPF found.</p>
 <p>Neighbours are matched to managed devices <strong>by MAC before IP</strong>, because a MAC is unique across
 the fleet and an address is not. Bidirectional pairs — where each device reports the other —
 are merged into one edge showing both port names.</p>
