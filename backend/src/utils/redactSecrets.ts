@@ -30,6 +30,9 @@ const SECRET_KEYS = new Set([
   'secrets',
   // SNMP v1/v2c: the community name is the credential
   'community_name',
+  // BGP's TCP MD5 password, OSPF authentication (7 and 6), and the IPsec
+  // secret on EoIP, GRE, IPIP and L2TP
+  'tcp-md5-key', 'auth-key', 'authentication-key', 'ipsec-secret',
 ]);
 
 /**

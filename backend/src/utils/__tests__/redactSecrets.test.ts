@@ -21,6 +21,19 @@ describe('maskSecrets', () => {
     expect(out.iface.config_json['security.passphrase']).toBe(SECRET_MASK);
   });
 
+  it('masks BGP, OSPF and tunnel IPsec keys', () => {
+    const out = maskSecrets({
+      connections: [{ name: 'isp1', 'tcp-md5-key': 'bgp-pw', 'remote.as': '65001' }],
+      templates: [{ interfaces: 'ether1', 'auth-key': 'ospf7', 'authentication-key': 'ospf6' }],
+      eoip: [{ name: 'eoip-a', 'ipsec-secret': 'tun-pw' }],
+    });
+    expect(out.connections[0]['tcp-md5-key']).toBe(SECRET_MASK);
+    expect(out.connections[0]['remote.as']).toBe('65001');
+    expect(out.templates[0]['auth-key']).toBe(SECRET_MASK);
+    expect(out.templates[0]['authentication-key']).toBe(SECRET_MASK);
+    expect(out.eoip[0]['ipsec-secret']).toBe(SECRET_MASK);
+  });
+
   it('leaves empty values and yes/no flags alone', () => {
     // An empty passphrase means an open network, and /certificate reports
     // private-key=true meaning a key exists; neither is a secret.
