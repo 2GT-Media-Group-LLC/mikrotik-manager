@@ -2403,6 +2403,12 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS port_color_mode TEXT NOT NULL DEFAU
 ALTER TABLE port_tags ADD COLUMN IF NOT EXISTS isolation_horizon BIGINT
   CHECK (isolation_horizon IS NULL OR isolation_horizon BETWEEN 1 AND 4294967295);
 ALTER TABLE port_tags ADD COLUMN IF NOT EXISTS isolation_on BOOLEAN NOT NULL DEFAULT FALSE;
+-- VLAN colors (#590): a color picked for a VLAN ID, used for it on every
+-- device's faceplate instead of the one worked out from the ID.
+CREATE TABLE IF NOT EXISTS vlan_colors (
+  vlan_id INTEGER PRIMARY KEY CHECK (vlan_id BETWEEN 1 AND 4094),
+  color TEXT NOT NULL
+);
 
 -- IPAM: subnets and reservations. Subnets are mostly discovered (managed
 -- routers' interface addresses, SNMP gateways); a row here is one added by

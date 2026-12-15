@@ -1,4 +1,4 @@
-import { tagName, tagColor, nextTagColor, portTagChange, TAG_PALETTE } from '../portTags';
+import { tagName, tagColor, nextTagColor, portTagChange, vlanId, TAG_PALETTE } from '../portTags';
 
 describe('port tags', () => {
   it('takes plain names and #rrggbb colors', () => {
@@ -27,5 +27,11 @@ describe('port tags', () => {
     expect(portTagChange({ ports: ['ether2'], add: [0] })).toHaveProperty('error');
     expect(portTagChange({ ports: ['ether2'], add: [1], remove: [1] })).toHaveProperty('error');
     expect(portTagChange({ ports: ['ether2'] })).toHaveProperty('error');
+  });
+
+  it('takes a VLAN ID from 1 to 4094', () => {
+    expect(vlanId('20')).toBe(20);
+    expect(vlanId(4094)).toBe(4094);
+    for (const bad of ['0', '4095', '2.5', 'x', '', undefined]) expect(vlanId(bad)).toHaveProperty('error');
   });
 });

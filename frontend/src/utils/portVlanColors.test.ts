@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vlanColor, portVlans } from './portVlanColors';
+import { vlanColor, portVlans, toHex, vlanColorMap } from './portVlanColors';
 import type { BridgeVlanEntry } from '../types';
 
 const entry = (e: Partial<BridgeVlanEntry>): BridgeVlanEntry => ({ device_id: 1, bridge: 'bridge', port: 'ether2', tagged: false, ...e } as BridgeVlanEntry);
@@ -7,8 +7,21 @@ const entry = (e: Partial<BridgeVlanEntry>): BridgeVlanEntry => ({ device_id: 1,
 describe('vlanColor (#590)', () => {
   it('is the same for a VLAN every time, and differs between common ones', () => {
     expect(vlanColor(20)).toBe(vlanColor(20));
-    expect(new Set([10, 20, 30, 40, 50].map(vlanColor)).size).toBe(5);
+    expect(new Set([10, 20, 30, 40, 50].map((id) => vlanColor(id))).size).toBe(5);
     expect(vlanColor(1)).toBe('#94a3b8');
+  });
+  it('takes a color picked for the VLAN instead', () => {
+    const picked = vlanColorMap({ '20': '#ff0000', x: '#00ff00' });
+    expect(vlanColor(20, picked)).toBe('#ff0000');
+    expect(vlanColor(30, picked)).toBe(vlanColor(30));
+    expect(picked.size).toBe(1);
+  });
+  it('gives any color as #rrggbb for the color input', () => {
+    expect(toHex('#AABBCC')).toBe('#aabbcc');
+    expect(toHex('hsl(0 100% 50%)')).toBe('#ff0000');
+    expect(toHex('hsl(120 100% 25%)')).toBe('#008000');
+    expect(toHex('hsl(240 75% 50%)')).toBe('#2020df');
+    expect(toHex(vlanColor(20))).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
 

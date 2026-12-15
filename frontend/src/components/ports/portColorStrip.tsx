@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { vlanColor, type PortVlans } from '../../utils/portVlanColors';
+import { vlanColor, type PortVlans, type VlanColors } from '../../utils/portVlanColors';
 
 /**
  * Port colors on the faceplate (#590): with a device's Port colors set to
@@ -15,6 +15,8 @@ export interface PortColorContextValue {
   /** Null for a port not in a VLAN-filtering bridge. */
   vlansByPort: Record<string, PortVlans | null>;
   vlanNames: Map<number, string>;
+  /** Colors picked for VLAN IDs, shared by every device. */
+  vlanColors?: VlanColors;
 }
 
 export const PortColorContext = createContext<PortColorContextValue>({ mode: 'off', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map() });
@@ -50,12 +52,12 @@ export function vlanStripTitle(v: PortVlans | null, names: Map<number, string> =
 
 /** The strip under one port, or nothing while the device's Port colors are off. */
 export function PortColorStrip({ port, width }: { port: string; width: number }) {
-  const { mode, tagsByPort, vlansByPort, vlanNames } = useContext(PortColorContext);
+  const { mode, tagsByPort, vlansByPort, vlanNames, vlanColors } = useContext(PortColorContext);
   if (mode === 'off') return null;
 
   if (mode === 'vlans') {
     const v = vlansByPort[port] ?? null;
-    const base = !v ? UNTAGGED : v.native == null ? NO_NATIVE : vlanColor(v.native);
+    const base = !v ? UNTAGGED : v.native == null ? NO_NATIVE : vlanColor(v.native, vlanColors);
     const lit = !!v && v.native != null;
     const ticks = v?.tagged ?? [];
     const title = vlanStripTitle(v, vlanNames);
@@ -64,7 +66,7 @@ export function PortColorStrip({ port, width }: { port: string; width: number })
         <span style={{ display: 'block', width: '100%', height: 4, borderRadius: 2, background: base, boxShadow: lit ? glow(base) : undefined }} />
         <span style={{ display: 'flex', gap: 2, height: 3, alignItems: 'center' }}>
           {ticks.slice(0, MAX_TICKS).map((t) => (
-            <span key={t} style={{ display: 'block', width: 6, height: 3, borderRadius: 2, background: vlanColor(t) }} />
+            <span key={t} style={{ display: 'block', width: 6, height: 3, borderRadius: 2, background: vlanColor(t, vlanColors) }} />
           ))}
           {ticks.length > MAX_TICKS && (
             <span className="mono" style={{ fontSize: 8, lineHeight: '3px', color: 'var(--ink-3)' }}>+{ticks.length - MAX_TICKS}</span>

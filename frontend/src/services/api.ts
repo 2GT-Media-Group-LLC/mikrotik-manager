@@ -759,6 +759,13 @@ export const portTagsApi = {
   remove: (id: number) => api.delete(`/port-tags/${id}`),
 };
 
+/** Colors picked for VLAN IDs (#590), shared by every device's faceplate. */
+export const vlanColorsApi = {
+  list: () => api.get<{ colors: Record<string, string> }>('/vlan-colors'),
+  set: (vlan: number, color: string) => api.put<{ vlan_id: number; color: string }>(`/vlan-colors/${vlan}`, { color }),
+  reset: (vlan: number) => api.delete(`/vlan-colors/${vlan}`),
+};
+
 export const lteApi = {
   state: (deviceId: number) =>
     api.get<{ interfaces: LteInterface[] }>(`/devices/${deviceId}/lte`),

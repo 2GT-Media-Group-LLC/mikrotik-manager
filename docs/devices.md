@@ -932,7 +932,9 @@ and starts **Off**.
   trunk has a dark strip with its ticks, and a port outside a VLAN-filtering bridge a dark strip
   alone. A bond's members show the bond's VLANs. Each VLAN keeps its color on every device; VLAN 1
   is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
-  switch.
+  switch. Click a VLAN's color in that list to pick another: it changes for that VLAN on every
+  device. The **×** beside it puts back the color it started with. Like tags, VLAN colors are kept
+  in MikroTik Manager; nothing is sent to the router.
 - **Tags**: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.
 

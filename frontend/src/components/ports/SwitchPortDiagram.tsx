@@ -9,9 +9,10 @@ import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
-import { devicesApi, metricsApi, portTagsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
+import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
 import { PortColorContext, PortColorStrip, type StripTag, type PortColorMode } from './portColorStrip';
-import { portVlans, vlanColor, type PortVlans } from '../../utils/portVlanColors';
+import { portVlans, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
+import VlanColorSwatch from './VlanColorSwatch';
 import PortTagsModal from './PortTagsModal';
 import { chartTooltip } from '../common/chartTooltip';
 import FloatingWindow from '../common/FloatingWindow';
@@ -1301,6 +1302,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     queryKey: ['port-tags'],
     queryFn: () => portTagsApi.list().then((r) => r.data),
   });
+  // Colors picked for VLAN IDs (#590), the same on every device.
+  const { data: vlanColorData } = useQuery({
+    queryKey: ['vlan-colors'],
+    queryFn: () => vlanColorsApi.list().then((r) => r.data),
+  });
+  const vlanColors = useMemo(() => vlanColorMap(vlanColorData?.colors), [vlanColorData]);
   const [tagPorts, setTagPorts] = useState<string[] | null>(null);
   const colorMut = useMutation({
     mutationFn: (mode: PortColorMode) => devicesApi.setPortColors(deviceId, mode),
@@ -1645,7 +1652,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   const vlanNames = new Map(vlans.filter((v) => v.name && !/^vlan[\s_-]*\d+$/i.test(v.name.trim())).map((v) => [v.vlan_id, v.name as string]));
   // The VLANs on this device's ports, for the legend.
   const deviceVlans = [...new Set(Object.values(vlansByPort).flatMap((v) => (v ? [...(v.native != null ? [v.native] : []), ...v.tagged] : [])))].sort((a, b) => a - b);
-  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames };
+  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames, vlanColors };
   const bondColorMap = bondColors(bondPorts);
   const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
   // The port list's bond tag, in the bond's color, readable in both themes.
@@ -2165,10 +2172,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 </span>
               ))}
               {colorMode === 'vlans' && deviceVlans.map((id) => (
-                <span key={id} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
-                  <span style={{ width: 12, height: 4, borderRadius: 2, background: vlanColor(id), flexShrink: 0 }} />
-                  {id}{vlanNames.get(id) ? <span style={{ color: 'var(--ink-4)' }}>{vlanNames.get(id)}</span> : null}
-                </span>
+                <VlanColorSwatch key={id} vlan={id} name={vlanNames.get(id)} picked={vlanColors.get(id)} canWrite={canWrite} />
               ))}
               {/* Requested alongside wrapping: "maybe put them in multiple rows,
                   or make it user customizable". Fit-to-width is the default and

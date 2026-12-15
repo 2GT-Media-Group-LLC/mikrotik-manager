@@ -22,6 +22,13 @@ export function tagColor(v: unknown): string | { error: string } {
   return s.toLowerCase();
 }
 
+/** A VLAN ID, 1 to 4094. */
+export function vlanId(v: unknown): number | { error: string } {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > 4094) return { error: 'A VLAN ID is 1 to 4094.' };
+  return n;
+}
+
 /** The next palette color no tag uses yet, else the first. */
 export function nextTagColor(used: string[]): string {
   const taken = new Set(used.map((c) => c.toLowerCase()));
