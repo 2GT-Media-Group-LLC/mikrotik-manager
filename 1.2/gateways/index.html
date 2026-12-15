@@ -1925,6 +1925,10 @@ what it does and where it's listed:</p>
 <a href="../sites/">floor plan</a>, and raises the usual <strong>device offline</strong> and <strong>back online</strong> alerts when it
 stops or starts answering. Only a gateway gets the internet above it, so an access point that keeps
 a vendor's dummy address on its own bridge (a Grandstream's 2.2.2.2) isn't taken for a WAN.</p>
+<p><strong>From Discovered Devices.</strong> A MikroTik neighbour that has no RouterOS API, such as a switch
+running SwOS, can't be adopted, but it can be read over SNMP: <strong>Add over SNMP</strong> on its row opens
+this form with its name and address filled in, as a switch. Once added, the row is marked
+<strong>SNMP</strong> and <strong>Hide duplicates</strong> hides it, as it does devices already managed over the API.</p>
 <p>A device that serves several sites (one firewall for several sites' VLANs) is added on each site,
 so each site's clients get their IPs; it's listed once, with its sites, read once, and its role is
 the same in all of them. Installs from before roles had only gateways, so their devices start as
@@ -1956,6 +1960,12 @@ MikroTik Manager reads what it says about itself over standard SNMP, the same on
   which ones. A 6 GHz radio reports itself as 5 GHz, so the band is told from its channel. The
   Devices list shows the client count in a <strong>Clients</strong> column.</p>
 </li>
+<li><strong>Wireless</strong>, for a Grandstream GWN access point: its radios (band, channel, transmit power,
+  clients), its SSIDs with their clients on each band, a graph of its clients, and the clients
+  themselves: name, MAC and IP address, SSID, band, signal, rates and how long each has been
+  connected. These come from Grandstream's own MIB, which has no figures for how busy a channel
+  is. A GWN access point answers as a plain Linux box, so MikroTik Manager asks for its model
+  to recognise it.</li>
 </ul>
 <p>Graphs fill in from the first two reads on. A site's admin can <strong>Read now</strong>, <strong>Edit</strong> (role, name,
 SNMP login) or <strong>Remove</strong> it there; client addresses it already filled in stay.</p>
@@ -1968,15 +1978,16 @@ by their make (every Grandstream AP says "Grandstream") are known by address alo
 <h2 id="deeper-support-for-your-make-and-model">Deeper support for your make and model<a class="headerlink" href="#deeper-support-for-your-make-and-model" title="Permanent link">&para;</a></h2>
 <p>Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
 publishes them in its own. MikroTik Manager reads the standard ones, and a maker's own data where
-support for it has been built (so far, UniFi access points' radios and SSIDs). That gets built one
+support for it has been built (so far, UniFi and Grandstream GWN access points' radios, SSIDs and clients). That gets built one
 make at a time, from what real boxes say. To ask for yours:</p>
 <ol>
 <li>On the device's page, click <strong>Save SNMP walk</strong> (operators and admins). MikroTik
    Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
    saves it as a text file.</li>
 <li>Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
-   time, so tables still line up), and the system name, contact, location, interface descriptions
-   and community are removed. ARP and neighbour tables, routes, connections and the device's own
+   time, so tables still line up), also where a table is indexed by them, and the system name,
+   contact, location, interface descriptions and community are removed, as are an access point's
+   own name and its clients' host names in the makers' tables known to hold them. ARP and neighbour tables, routes, connections and the device's own
    address tables are left out altogether. Names inside the maker's own tables, such as SSIDs or
    VPN user names, can't all be told apart from other data, so look for anything you'd rather not
    share.</li>

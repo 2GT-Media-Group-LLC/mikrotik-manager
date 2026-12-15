@@ -1522,6 +1522,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#site-to-site-wireguard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Site-to-site WireGuard
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#zerotier" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2133,6 +2144,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#site-to-site-wireguard" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Site-to-site WireGuard
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#zerotier" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2564,6 +2586,48 @@ The firewall gets only what it needs:</p>
 it), and <strong>Remove</strong> takes everything it added off each device, one at a time. Each end's state
 comes from the list below, and a tunnel that goes down raises the <strong>Tunnel down</strong> alert like any
 IPsec peer.</p>
+<h3 id="site-to-site-wireguard">Site-to-site WireGuard<a class="headerlink" href="#site-to-site-wireguard" title="Permanent link">&para;</a></h3>
+<p><strong>Site-to-site WireGuard</strong>, on the same page, joins two routers with a WireGuard tunnel (from
+<a href="https://github.com/ronchan44">@ronchan44</a>'s #626). Operators and admins press <strong>New tunnel</strong>:</p>
+<ul>
+<li><strong>Name.</strong> The interface on each router is <code>wg-&lt;name&gt;</code>. Each tunnel has its own, so a main
+  router with several sites gets one interface, and one tunnel, per site.</li>
+<li><strong>Each site:</strong> the router, its networks the other site reaches (with static routes; with OSPF
+  they come from OSPF), where the other end reaches it
+  (an IPv4 address or a DNS name, filled in from its internet side) and its listen port (13231
+  by default). Leave the address empty for a router behind NAT: it connects to the other end,
+  with a keepalive every 25 seconds so its NAT keeps the connection open, and the other end
+  waits for it. At least one end needs an address.</li>
+<li><strong>Link subnet.</strong> A /30 or /31 for the two ends of the tunnel, typed in (<strong>Suggest</strong> finds a free
+  one): the first site takes the first address, the second site the second.</li>
+<li><strong>Routing.</strong> <em>Static routes</em> adds routes on each router to the other's networks, through the
+  far end's link address, and its peer allows only those networks and that address. <em>OSPF</em> puts
+  the new interface in OSPF on each router (point-to-point, in its backbone area, or its only
+  area): both routers must already run OSPF, and the networks come from it, so the peer allows
+  any address.</li>
+</ul>
+<p>MikroTik Manager makes the keys: each router gets its private key with its interface, and
+MikroTik Manager keeps only the public keys. The second router's private key is kept, encrypted,
+until that router is set up, then dropped.</p>
+<p><strong>Show the plan</strong> reads both routers and lists what each one gets, any problem that stops it (the
+link subnet or port already in use, no OSPF to join), and what to know first: an end reached at a
+private address, the far networks already routed elsewhere. <strong>Set up</strong> applies one router at a
+time under <a href="../change-guard/">Change Guard</a>, the router MikroTik Manager reaches through its own
+tunnel networks first. <strong>Review changes</strong> shows exactly what both would be sent, without the
+private keys.</p>
+<p>On each router it adds the interface, its address, the peer and, for static routing, the
+routes, all commented <code>mtm wireguard &lt;name&gt;</code>. The firewall gets only what it needs: WireGuard's
+UDP port accepted before the input chain's first drop rule where the router is reached (not on
+an end behind NAT), OSPF on the interface where OSPF runs, and a source NAT bypass before a NAT
+rule that would rewrite the tunnel's traffic.</p>
+<p><strong>Locked tunnels.</strong> A tunnel MikroTik Manager reaches one of its routers through is locked by
+itself, and <strong>Lock</strong> locks any other. A locked tunnel can change only its networks, which is what
+its peers allow; it can't be removed or have anything else changed, here or under WireGuard on
+the router's page. <strong>Unlock</strong> frees one locked by hand. One MikroTik Manager reaches a router
+through stays locked.</p>
+<p><strong>Edit</strong> changes a tunnel in place (its name and routers stay), and <strong>Remove</strong> takes everything
+it added off each router, one at a time. Each end's state is its last handshake, from the slow
+poll.</p>
 <h3 id="zerotier">ZeroTier<a class="headerlink" href="#zerotier" title="Permanent link">&para;</a></h3>
 <p><strong>ZeroTier</strong>, on the same page, puts routers on one ZeroTier network (from
 <a href="https://github.com/ronchan44">@ronchan44</a>'s #465). Operators and admins press <strong>New network</strong> and choose

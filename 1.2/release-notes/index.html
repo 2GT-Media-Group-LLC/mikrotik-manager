@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta49" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.49
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta48" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2298,6 +2309,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta49" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.49
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta48" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2848,6 +2870,32 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta49">1.2.0-beta.49<a class="headerlink" href="#120-beta49" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Site-to-site WireGuard</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/626">#626</a>, thanks Ron).
+  <strong>Network Services → Tunnels</strong> has a wizard that joins two routers with a WireGuard tunnel,
+  its own interface on each, with static routes or OSPF over it. MikroTik Manager makes the
+  keys, and an end behind NAT connects out to the other one. A tunnel MikroTik Manager reaches
+  a router through locks itself, and you can lock any other: a locked tunnel can only change
+  its networks. See <a href="../network-services/#site-to-site-wireguard">Site-to-site WireGuard</a>.</li>
+<li><strong>Grandstream access points</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks
+  azizfayziev). A Grandstream GWN access point read over SNMP shows its model, radios, SSIDs
+  and a list of connected clients on its page. See <a href="../gateways/">SNMP devices</a>.</li>
+<li><strong>Add a discovered neighbour over SNMP</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks
+  FlavioPosto). A device in <strong>Discovered Devices</strong> that's already added over SNMP is marked
+  <strong>SNMP</strong> and no longer offered for adoption. Any other gets <strong>Add over SNMP</strong>, which fills in
+  its name and address.</li>
+<li><strong>IPAM no longer reports old addresses as conflicts</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/628">#628</a>, thanks
+  azizfayziev). A client that moved to a new address could still be listed at the old one, from
+  a switch or an SNMP table that hadn't caught up, and show up as a duplicate. IPAM and the
+  Clients page now use the address it was last seen with. See <a href="../ipam/#problems">Problems</a>.</li>
+<li><strong>Save SNMP walk</strong> now also masks MAC addresses written as text in a table's index, as in
+  Grandstream's client table, and leaves out the access point's name and clients' host names.</li>
+</ul>
 <h2 id="120-beta48">1.2.0-beta.48<a class="headerlink" href="#120-beta48" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A warning when a tunnel's networks already go somewhere else</strong>

@@ -1956,7 +1956,10 @@ Subnet</strong>. <strong>Add as Subnet</strong> turns one into a subnet, or add 
   and reservations. <strong>In use</strong>, <strong>Reserved</strong> and <strong>Problems</strong> narrow it down.</li>
 </ul>
 <p>Clients are counted from the last day; network gear's own MAC addresses are left out, as on the
-Clients page.</p>
+Clients page. Each client counts once per site, at its current address: the one a device confirmed
+most recently, a router's own (its DHCP lease or ARP table) first. A switch keeps the address it
+was given for a client long after the client has moved to another, and that old address isn't
+counted as in use.</p>
 <h2 id="reservations">Reservations<a class="headerlink" href="#reservations" title="Permanent link">&para;</a></h2>
 <p>A reservation keeps an address for one device.</p>
 <ul>
@@ -1972,7 +1975,8 @@ Clients page.</p>
 router, it comes back at the next poll.</p>
 <h2 id="problems">Problems<a class="headerlink" href="#problems" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>An address in use by two devices</strong> at once (seen in the last half hour).</li>
+<li><strong>An address in use by two devices</strong> at once (seen in the last half hour), each at its current
+  address.</li>
 <li><strong>A fixed address inside a DHCP pool</strong>: a managed device or a reservation kept in MikroTik Manager
   that the pool could also hand out.</li>
 <li><strong>Overlapping subnets</strong>, within a site or between sites.</li>
