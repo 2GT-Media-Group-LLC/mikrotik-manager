@@ -3,6 +3,43 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.50
+
+- **Faceplates for several devices at once**
+  ([#631](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/631), thanks cybr4nx). The **Devices** page has a **Table | Faceplates** switch:
+  **Faceplates** shows the faceplate of every device the list's filters leave, one above the
+  other, all with the same **Port colors**. Ports are selected and changed as on each device's
+  **Ports** tab, and **All faceplates** on that tab opens the view for every switch. See
+  [Several switches at once](devices.md#several-switches-at-once).
+- **Port colors by bridge and by 802.1X**
+  ([#631](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/631)). **Port colors** has two more choices: **Bridges** colors each port by the
+  bridge it's in, and **802.1X** marks the ports that authenticate clients. See
+  [Port colors](devices.md#port-colors).
+- **PoE ports on the faceplate**
+  ([#632](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/632), thanks cybr4nx). A port that can give PoE has a small bolt, amber while it's
+  powering something and gray while it isn't.
+- **BGP connection options, and editing connections**
+  ([#629](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629), thanks Ron). A BGP connection can now have its input and output filters,
+  a TCP MD5 key, multihop, BFD and the input and output affinity, and a connection can be
+  edited rather than deleted and added again. See [Routing](network-services.md#routing).
+- **Printing**
+  ([#630](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/630), thanks cybr4nx). A printed page leaves out the menus and prints in full, in
+  the light theme: a faceplate is fitted to the paper, and so is the map. See
+  [Printing](configuration.md#printing).
+- **Every SNMP device on the map**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks FlavioPosto). An SNMP device the map doesn't find as a neighbour,
+  one on a VLAN shared with many others say, is now drawn anyway, where you can place it. See
+  [On the map](gateways.md#on-the-map).
+- **Fixed: editing a country or AS list for one site took it off the other sites' routers**
+  ([#594](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/594), thanks Ron). With one site picked at the top, or with an account for some
+  sites only, saving a list now leaves its routers in other sites as they were.
+- **Fixed: adopting a device onto a management VLAN cut off management**
+  ([#633](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/633), thanks ebs-10). The new VLAN interface wasn't in the LAN interface list, so
+  the factory firewall dropped everything but ping on it. It now joins the same lists as the
+  bridge. See [Addressing](adoption.md#addressing).
+- **Fixed: read-only accounts could see BGP, OSPF and tunnel keys.** BGP's TCP MD5 key, OSPF's
+  authentication key and a tunnel's IPsec secret are now masked for them, as passwords are.
+
 ## 1.2.0-beta.49
 
 - **Site-to-site WireGuard**
