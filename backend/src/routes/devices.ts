@@ -3987,6 +3987,18 @@ router.post('/:id/routing/bgp/connection', requireWrite, async (req, res) => {
     });
 });
 
+// PUT /api/devices/:id/routing/bgp/connection/:itemId — change a connection's
+// peer, role and options (#629); its instance and local AS stay.
+router.put('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res) => {
+  const parsed = parseBgpConnection(req.body ?? {});
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  const itemId = decodeURIComponent(req.params.itemId);
+  if (!/^\*[0-9A-Fa-f]+$/.test(itemId)) return res.status(400).json({ error: 'Not a connection id' });
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'routing.bgp.connection.put', summary: `Change BGP connection ${parsed.name} to ${parsed.remoteAddress} (AS ${parsed.remoteAs})` },
+    async (collector) => { await collector.editBgpConnection(itemId, parsed); return { success: true }; });
+});
+
 router.delete('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.bgp.connection.delete', summary: 'Remove routing bgp connection' },
     async (collector) => { await collector.removeBgpConnection(decodeURIComponent(req.params.itemId)); return { success: true }; });

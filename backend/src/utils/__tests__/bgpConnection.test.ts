@@ -1,9 +1,9 @@
-import { parseBgpConnection } from '../bgpConnection';
+import { parseBgpConnection, bgpOptionParams } from '../bgpConnection';
 
 describe('parseBgpConnection', () => {
   it('accepts the form as the Routing tab sends it', () => {
     expect(parseBgpConnection({ name: 'isp1', 'remote.address': '203.0.113.1', 'remote.as': '64512', 'local.role': 'ebgp', local_as: '65000' }))
-      .toEqual({ name: 'isp1', remoteAddress: '203.0.113.1', remoteAs: '64512', role: 'ebgp', localAs: '65000', instance: null });
+      .toEqual({ name: 'isp1', remoteAddress: '203.0.113.1', remoteAs: '64512', role: 'ebgp', localAs: '65000', instance: null, options: {} });
   });
   it('local AS and instance are optional', () => {
     expect(parseBgpConnection({ name: 'p', remote_address: '2001:db8::1', remote_as: 4200000000 }))
@@ -16,5 +16,36 @@ describe('parseBgpConnection', () => {
     expect(parseBgpConnection({ name: 'p', 'remote.address': '1.2.3.4', 'remote.as': '4294967296' })).toHaveProperty('error');
     expect(parseBgpConnection({ name: 'p', 'remote.address': '1.2.3.4', 'remote.as': '1', 'local.role': 'evil' })).toHaveProperty('error');
     expect(parseBgpConnection({ name: 'p', 'remote.address': '1.2.3.4', 'remote.as': '1', local_as: 'abc' })).toHaveProperty('error');
+  });
+});
+
+describe('BGP connection options (#629)', () => {
+  const base = { name: 'isp1', 'remote.address': '203.0.113.1', 'remote.as': '64512' };
+
+  it('reads multihop, BFD, the MD5 password, filters and affinity', () => {
+    const p = parseBgpConnection({ ...base, multihop: true, use_bfd: 'no', tcp_md5_key: 's3cret', input_filter: 'isp-in',
+      output_filter: 'isp-out', input_affinity: 'alone', output_affinity: 'main' });
+    expect(p).toMatchObject({ options: { multihop: true, useBfd: false, tcpMd5Key: 's3cret', inputFilter: 'isp-in', outputFilter: 'isp-out', inputAffinity: 'alone', outputAffinity: 'main' } });
+  });
+
+  it('refuses options RouterOS would not take', () => {
+    expect(parseBgpConnection({ ...base, multihop: 'maybe' })).toHaveProperty('error');
+    expect(parseBgpConnection({ ...base, input_filter: 'a b' })).toHaveProperty('error');
+    expect(parseBgpConnection({ ...base, output_affinity: 'fast' })).toHaveProperty('error');
+    expect(parseBgpConnection({ ...base, tcp_md5_key: 'x\ny' })).toHaveProperty('error');
+  });
+
+  it('sets what is given and unsets a cleared filter or affinity', () => {
+    expect(bgpOptionParams({ multihop: true, tcpMd5Key: '', inputFilter: 'in', outputFilter: '', inputAffinity: '' })).toEqual({
+      set: { multihop: 'yes', 'tcp-md5-key': '', 'input.filter': 'in' },
+      unset: ['output.filter-chain', 'input.affinity'],
+    });
+    expect(bgpOptionParams({}).set).toEqual({});
+  });
+
+  it('uses the RouterOS 6 peer names, which have no affinity', () => {
+    expect(bgpOptionParams({ useBfd: true, inputFilter: 'in', outputFilter: '', inputAffinity: 'alone' }, true)).toEqual({
+      set: { 'use-bfd': 'yes', 'in-filter': 'in' }, unset: ['out-filter'],
+    });
   });
 });

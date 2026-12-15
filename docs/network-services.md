@@ -159,6 +159,14 @@ device with none, one called `default` is created with the local AS you enter. O
 local AS goes on the connection itself, and on RouterOS 6 a peer is added. Before 0.59.1 adding a
 connection failed on 7.20 and later with *missing =instance=*.
 
+The form also takes the connection's other settings (#629): **Multihop** for a peer more than one
+hop away (a loopback, say), **BFD**, a **TCP MD5 password** (both ends need the same one), the
+**input and output filters** (route filter chains: the device's own are suggested), and the
+**input and output affinity** (which CPU core handles the connection's routes, RouterOS 7 only).
+The pencil on a connection's row changes it: its name, peer, role and these settings. Its instance
+and local AS stay as they are. Clearing a filter or affinity removes it from the connection.
+Read-only accounts see the MD5 password masked.
+
 - **OSPF:** one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it *down*. A neighbour gone for a week is dropped from the
   list. *2-Way* counts as up: on a LAN, two routers that are neither DR nor BDR stop there by

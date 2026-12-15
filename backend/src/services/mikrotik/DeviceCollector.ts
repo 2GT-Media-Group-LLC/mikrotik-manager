@@ -1,7 +1,7 @@
 import { neighbourProtocol } from '../../utils/neighbourProtocol';
 import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
-import type { BgpConnectionInput } from '../../utils/bgpConnection';
+import { bgpOptionParams, type BgpConnectionInput } from '../../utils/bgpConnection';
 import { routingPeersFrom } from '../../utils/routingPeers';
 import { isisLspsFrom, type IsisLsp } from '../../utils/isisLsp';
 import { tunnelsFrom } from '../../utils/tunnels';
@@ -7611,13 +7611,14 @@ export class DeviceCollector {
   async addBgpConnection(c: BgpConnectionInput): Promise<{ instanceCreated?: string }> {
     const trapOr = <T>(fallback: T) => (e: unknown) => (e instanceof RouterOSTrapError ? fallback : Promise.reject(e));
     const ros7 = await this.client.execute('/routing/bgp/connection/print').then(() => true, trapOr(false));
+    // A new connection only needs what was given: nothing to clear.
     if (!ros7) {
       await this.client.execute('/routing/bgp/peer/add', {
-        name: c.name, 'remote-address': c.remoteAddress, 'remote-as': c.remoteAs,
+        name: c.name, 'remote-address': c.remoteAddress, 'remote-as': c.remoteAs, ...bgpOptionParams(c.options, true).set,
       });
       return {};
     }
-    const base = { name: c.name, 'remote.address': c.remoteAddress, 'remote.as': c.remoteAs, 'local.role': c.role };
+    const base = { name: c.name, 'remote.address': c.remoteAddress, 'remote.as': c.remoteAs, 'local.role': c.role, ...bgpOptionParams(c.options).set };
     const instances = await this.client.execute('/routing/bgp/instance/print').then((r) => r, trapOr(null));
     if (instances === null) {
       if (!c.localAs) throw new Error('Enter the local AS: this RouterOS version sets it on each connection.');
@@ -7640,6 +7641,22 @@ export class DeviceCollector {
     }
     await this.client.execute('/routing/bgp/connection/add', { ...base, instance: instance! });
     return { instanceCreated };
+  }
+
+  /**
+   * Change a connection (#629): its peer, role and options. Its instance and
+   * local AS stay as they are. A filter or affinity left empty is unset.
+   */
+  async editBgpConnection(id: string, c: BgpConnectionInput): Promise<void> {
+    const trapOr = <T>(fallback: T) => (e: unknown) => (e instanceof RouterOSTrapError ? fallback : Promise.reject(e));
+    const ros7 = await this.client.execute('/routing/bgp/connection/print').then(() => true, trapOr(false));
+    const menu = ros7 ? '/routing/bgp/connection' : '/routing/bgp/peer';
+    const { set, unset } = bgpOptionParams(c.options, !ros7);
+    const peer: Record<string, string> = ros7
+      ? { name: c.name, 'remote.address': c.remoteAddress, 'remote.as': c.remoteAs, 'local.role': c.role }
+      : { name: c.name, 'remote-address': c.remoteAddress, 'remote-as': c.remoteAs };
+    await this.client.execute(`${menu}/set`, { '.id': id, ...peer, ...set });
+    for (const name of unset) await this.client.execute(`${menu}/unset`, { numbers: id, 'value-name': name });
   }
 
   async removeBgpConnection(id: string): Promise<void> {

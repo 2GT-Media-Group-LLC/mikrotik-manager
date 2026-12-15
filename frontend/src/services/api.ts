@@ -2560,6 +2560,8 @@ Object.assign(devicesApi, {
     api.post(`/devices/${id}/routing/bgp/connection`, data),
   removeBgpConnection: (id: number, itemId: string) =>
     api.delete(`/devices/${id}/routing/bgp/connection/${encodeURIComponent(itemId)}`),
+  updateBgpConnection: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/bgp/connection/${encodeURIComponent(itemId)}`, data),
   getRoutingTables: (id: number) =>
     api.get<Record<string, string>[]>(`/devices/${id}/routing/tables`),
   addRoutingTable: (id: number, data: { name: string; fib?: boolean }) =>

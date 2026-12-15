@@ -2,7 +2,7 @@ import { useState } from 'react';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { LockoutVerdictDialog, lockoutVerdictOf, type LockoutVerdict } from '../ChangeGuardDialog';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, AlertCircle, RefreshCw } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, RefreshCw, Pencil } from 'lucide-react';
 import { devicesApi } from '../../services/api';
 import clsx from 'clsx';
 import { useCanWrite } from '../../hooks/useCanWrite';
@@ -27,6 +27,7 @@ const dApi = devicesApi as typeof devicesApi & {
   removeOspfArea: (id: number, itemId: string) => Promise<unknown>;
   addBgpConnection: (id: number, d: Record<string, unknown>) => Promise<unknown>;
   removeBgpConnection: (id: number, itemId: string) => Promise<unknown>;
+  updateBgpConnection: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
   addRoutingTable: (id: number, d: { name: string; fib?: boolean }) => Promise<unknown>;
   removeRoutingTable: (id: number, itemId: string) => Promise<unknown>;
   addFilterRule: (id: number, d: Record<string, unknown>) => Promise<unknown>;
@@ -629,15 +630,43 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
     queryFn: () => dApi.getBgp(deviceId).then(r => r.data),
   });
 
+  // The form adds a connection, or changes one (#629): `editing` is its .id.
   const [showAdd, setShowAdd] = useState(false);
-  const EMPTY_BGP = { name: '', 'remote.address': '', 'remote.as': '', 'local.role': 'ebgp', local_as: '', instance: '' };
+  const [editing, setEditing] = useState<string | null>(null);
+  const EMPTY_BGP = {
+    name: '', 'remote.address': '', 'remote.as': '', 'local.role': 'ebgp', local_as: '', instance: '',
+    multihop: false, use_bfd: false, tcp_md5_key: '', input_filter: '', output_filter: '', input_affinity: '', output_affinity: '',
+  };
   const [form, setForm] = useState(EMPTY_BGP);
   const [error, setError] = useState('');
+  const { data: filters } = useQuery({
+    queryKey: ['routing-filters', deviceId],
+    queryFn: () => dApi.getRouteFilters(deviceId).then(r => r.data),
+    enabled: showAdd,
+    staleTime: 60_000,
+  });
+  const chains = (filters?.chains as string[] | undefined) ?? [];
 
-  const addRequest = () => dApi.addBgpConnection(deviceId, form);
+  const yes = (v?: string) => v === 'true' || v === 'yes';
+  const startEdit = (c: Record<string, string>) => {
+    setForm({
+      ...EMPTY_BGP,
+      name: c['name'] || '', 'remote.address': c['remote.address'] || c['remote-address'] || '',
+      'remote.as': c['remote.as'] || c['remote-as'] || '', 'local.role': c['local.role'] || 'ebgp',
+      multihop: yes(c['multihop']), use_bfd: yes(c['use-bfd']), tcp_md5_key: c['tcp-md5-key'] || '',
+      input_filter: c['input.filter'] || c['in-filter'] || '', output_filter: c['output.filter-chain'] || c['out-filter'] || '',
+      input_affinity: c['input.affinity'] || '', output_affinity: c['output.affinity'] || '',
+    });
+    setEditing(c['.id']); setShowAdd(true); setError('');
+  };
+  const close = () => { setShowAdd(false); setEditing(null); setForm(EMPTY_BGP); };
+
+  const addRequest = () => (editing
+    ? dApi.updateBgpConnection(deviceId, editing, form)
+    : dApi.addBgpConnection(deviceId, form));
   const addMutation = useMutation({
     mutationFn: addRequest,
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['routing-bgp', deviceId] }); setShowAdd(false); setForm(EMPTY_BGP); setError(''); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['routing-bgp', deviceId] }); close(); setError(''); },
     onError: (err: unknown) => setError(errMsg(err)),
   });
 
@@ -675,9 +704,10 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                     <select className="input" value={form['local.role']} onChange={e => setForm(f => ({ ...f, 'local.role': e.target.value }))}>
                       <option value="ebgp">eBGP</option>
                       <option value="ibgp">iBGP</option>
+                      {!['ebgp', 'ibgp'].includes(form['local.role']) && <option value={form['local.role']}>{form['local.role']}</option>}
                     </select>
                   </div>
-                  {instances.length > 1 ? (
+                  {editing ? null : instances.length > 1 ? (
                     <div><label className="label">Instance</label>
                       <select className="input" value={form.instance} onChange={e => setForm(f => ({ ...f, instance: e.target.value }))}>
                         <option value="">Choose…</option>
@@ -692,23 +722,55 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                     </div>
                   )}
                 </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div><label className="label">Input Filter</label>
+                    <input className="input font-mono" list={`bgp-chains-${deviceId}`} value={form.input_filter} placeholder="none"
+                      onChange={e => setForm(f => ({ ...f, input_filter: e.target.value }))} title="The route filter chain routes from this peer go through" />
+                  </div>
+                  <div><label className="label">Output Filter</label>
+                    <input className="input font-mono" list={`bgp-chains-${deviceId}`} value={form.output_filter} placeholder="none"
+                      onChange={e => setForm(f => ({ ...f, output_filter: e.target.value }))} title="The route filter chain routes sent to this peer go through" />
+                  </div>
+                  <datalist id={`bgp-chains-${deviceId}`}>{chains.map(ch => <option key={ch} value={ch} />)}</datalist>
+                  <div><label className="label">TCP MD5 Password</label>
+                    <input className="input font-mono" value={form.tcp_md5_key} placeholder="none" autoComplete="off"
+                      onChange={e => setForm(f => ({ ...f, tcp_md5_key: e.target.value }))} title="Both ends need the same password" />
+                  </div>
+                  <div className="flex items-end gap-4 pb-2">
+                    <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="The peer is more than one hop away, a loopback say">
+                      <input type="checkbox" checked={form.multihop} onChange={e => setForm(f => ({ ...f, multihop: e.target.checked }))} /> Multihop
+                    </label>
+                    <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Use BFD to notice a dead peer quickly; BFD must be set up on the interface too">
+                      <input type="checkbox" checked={form.use_bfd} onChange={e => setForm(f => ({ ...f, use_bfd: e.target.checked }))} /> BFD
+                    </label>
+                  </div>
+                  {(['input_affinity', 'output_affinity'] as const).map(k => (
+                    <div key={k}><label className="label">{k === 'input_affinity' ? 'Input Affinity' : 'Output Affinity'}</label>
+                      <select className="input" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}
+                        title="Which CPU core handles this connection's routes (RouterOS 7)">
+                        <option value="">Default</option>
+                        {['alone', 'afi', 'instance', 'main', 'remote-as', 'vrf'].map(a => <option key={a} value={a}>{a}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
                 <p className="text-xs text-gray-400">
-                  {oneInstance
+                  {editing ? 'The connection keeps its instance and local AS.' : oneInstance
                     ? `The connection joins this device's BGP instance ${oneInstance['name']}${oneInstance['as'] ? ` (AS ${oneInstance['as']})` : ''}.`
                     : instances.length > 1
                       ? 'Choose the instance the connection belongs to; it carries the local AS.'
                       : 'With no BGP instance on the device yet, one called default is created with this local AS (RouterOS 7.20 and later need one).'}
                 </p>
                 <div className="flex gap-2">
-                  <button onClick={() => addMutation.mutate()} disabled={!form.name || !form['remote.address'] || !form['remote.as'] || (instances.length > 1 && !form.instance) || addMutation.isPending} className="btn-primary text-sm flex items-center gap-1.5">
-                    {addMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Add
+                  <button onClick={() => addMutation.mutate()} disabled={!form.name || !form['remote.address'] || !form['remote.as'] || (!editing && instances.length > 1 && !form.instance) || addMutation.isPending} className="btn-primary text-sm flex items-center gap-1.5">
+                    {addMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} {editing ? 'Save' : 'Add'}
                   </button>
-                  <ReviewChangesButton request={addRequest} onApply={() => addMutation.mutate()} applyLabel="Add" disabled={!form.name || !form['remote.address'] || !form['remote.as'] || (instances.length > 1 && !form.instance) || addMutation.isPending} />
-                  <button onClick={() => setShowAdd(false)} className="btn-secondary text-sm">Cancel</button>
+                  <ReviewChangesButton request={addRequest} onApply={() => addMutation.mutate()} applyLabel={editing ? 'Save' : 'Add'} disabled={!form.name || !form['remote.address'] || !form['remote.as'] || (!editing && instances.length > 1 && !form.instance) || addMutation.isPending} />
+                  <button onClick={close} className="btn-secondary text-sm">Cancel</button>
                 </div>
               </div>
             ) : (
-              <button onClick={() => setShowAdd(true)} className="btn-secondary flex items-center gap-1.5 text-sm"><Plus className="w-3.5 h-3.5" /> Add Connection</button>
+              <button onClick={() => { setForm(EMPTY_BGP); setEditing(null); setShowAdd(true); }} className="btn-secondary flex items-center gap-1.5 text-sm"><Plus className="w-3.5 h-3.5" /> Add Connection</button>
             )}
           </div>
         )}
@@ -720,7 +782,8 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                 <th className="table-header px-4 py-2.5 text-left">Remote Address</th>
                 <th className="table-header px-4 py-2.5 text-left">Remote AS</th>
                 <th className="table-header px-4 py-2.5 text-left">Role</th>
-                {canWrite && <th className="w-10" />}
+                <th className="table-header px-4 py-2.5 text-left">Options</th>
+                {canWrite && <th className="w-16" />}
               </tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
                 {connections.map((c, i) => (
@@ -729,7 +792,13 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                     <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['remote.address'] || c['remote-address'] || '—'}</td>
                     <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['remote.as'] || c['remote-as'] || '—'}</td>
                     <td className="px-4 py-2.5 text-gray-500 dark:text-slate-400">{c['local.role'] || c['local-role'] || '—'}</td>
-                    {canWrite && <td className="px-4 py-2.5">
+                    <td className="px-4 py-2.5 text-xs text-gray-500 dark:text-slate-400">{[
+                      yes(c['multihop']) && 'multihop', yes(c['use-bfd']) && 'BFD', c['tcp-md5-key'] && 'MD5',
+                      (c['input.filter'] || c['in-filter']) && `in: ${c['input.filter'] || c['in-filter']}`,
+                      (c['output.filter-chain'] || c['out-filter']) && `out: ${c['output.filter-chain'] || c['out-filter']}`,
+                    ].filter(Boolean).join(' · ') || '—'}</td>
+                    {canWrite && <td className="px-4 py-2.5 whitespace-nowrap">
+                      {c['.id'] && <button onClick={() => startEdit(c)} className="p-1 text-gray-400 hover:text-blue-500" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}
                       {c['.id'] && <button onClick={() => { if (confirm('Remove BGP connection?')) removeMutation.mutate(c['.id']); }} className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>}
                     </td>}
                   </tr>

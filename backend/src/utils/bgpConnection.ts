@@ -8,6 +8,23 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const IPV6 = /^[0-9A-Fa-f:]{2,39}$/;
 export const BGP_ROLES = ['ebgp', 'ibgp', 'ebgp-customer', 'ebgp-provider', 'ebgp-peer', 'ebgp-rs', 'ebgp-rs-client', 'ibgp-rr', 'ibgp-rr-client'] as const;
 
+/** RouterOS 7's multi-core choices for a connection's input and output (#629). */
+export const BGP_AFFINITIES = ['afi', 'alone', 'instance', 'main', 'remote-as', 'vrf'] as const;
+
+/**
+ * The connection's other settings (#629). A field left out stays as it is on
+ * the device; an empty filter, affinity or password is cleared.
+ */
+export interface BgpOptions {
+  multihop?: boolean;
+  useBfd?: boolean;
+  tcpMd5Key?: string;
+  inputFilter?: string;
+  outputFilter?: string;
+  inputAffinity?: string;
+  outputAffinity?: string;
+}
+
 export interface BgpConnectionInput {
   name: string;
   remoteAddress: string;
@@ -16,6 +33,61 @@ export interface BgpConnectionInput {
   /** Used where the device has no instance yet (7.20+) or wants it on the connection (7.0–7.19). */
   localAs: string | null;
   instance: string | null;
+  options: BgpOptions;
+}
+
+const CHAIN = /^[A-Za-z0-9._-]{1,64}$/;
+const flag = (v: unknown): boolean | null => (v === true || v === 'yes' || v === 'true' ? true : v === false || v === 'no' || v === 'false' ? false : null);
+
+/** The optional settings in a request body, checked. */
+export function parseBgpOptions(body: Record<string, unknown>): BgpOptions | { error: string } {
+  const o: BgpOptions = {};
+  for (const [key, field, label] of [['multihop', 'multihop', 'Multihop'], ['use_bfd', 'useBfd', 'BFD']] as const) {
+    if (body[key] === undefined) continue;
+    const f = flag(body[key]);
+    if (f === null) return { error: `${label} must be on or off` };
+    o[field] = f;
+  }
+  if (body.tcp_md5_key !== undefined) {
+    const k = String(body.tcp_md5_key ?? '');
+    if (k.length > 80 || [...k].some((ch) => ch.charCodeAt(0) < 32)) return { error: 'The TCP MD5 password can be up to 80 characters, with no control characters' };
+    o.tcpMd5Key = k;
+  }
+  for (const [key, field, label] of [['input_filter', 'inputFilter', 'Input filter'], ['output_filter', 'outputFilter', 'Output filter']] as const) {
+    if (body[key] === undefined) continue;
+    const v = String(body[key] ?? '').trim();
+    if (v && !CHAIN.test(v)) return { error: `${label} must be a route filter chain name: letters, digits, dot, dash or underscore` };
+    o[field] = v;
+  }
+  for (const [key, field, label] of [['input_affinity', 'inputAffinity', 'Input affinity'], ['output_affinity', 'outputAffinity', 'Output affinity']] as const) {
+    if (body[key] === undefined) continue;
+    const v = String(body[key] ?? '').trim();
+    if (v && !(BGP_AFFINITIES as readonly string[]).includes(v)) return { error: `${label} must be one of ${BGP_AFFINITIES.join(', ')}` };
+    o[field] = v;
+  }
+  return o;
+}
+
+/**
+ * The options as RouterOS parameters: what to set, and what to unset (a
+ * filter or affinity cleared). RouterOS 6 peers have no affinity and call the
+ * filters in-filter and out-filter.
+ */
+export function bgpOptionParams(o: BgpOptions, ros6 = false): { set: Record<string, string>; unset: string[] } {
+  const set: Record<string, string> = {};
+  const unset: string[] = [];
+  if (o.multihop !== undefined) set.multihop = o.multihop ? 'yes' : 'no';
+  if (o.useBfd !== undefined) set['use-bfd'] = o.useBfd ? 'yes' : 'no';
+  if (o.tcpMd5Key !== undefined) set['tcp-md5-key'] = o.tcpMd5Key;
+  const names: [keyof BgpOptions, string | null][] = ros6
+    ? [['inputFilter', 'in-filter'], ['outputFilter', 'out-filter'], ['inputAffinity', null], ['outputAffinity', null]]
+    : [['inputFilter', 'input.filter'], ['outputFilter', 'output.filter-chain'], ['inputAffinity', 'input.affinity'], ['outputAffinity', 'output.affinity']];
+  for (const [field, param] of names) {
+    const v = o[field] as string | undefined;
+    if (v === undefined || !param) continue;
+    if (v) set[param] = v; else unset.push(param);
+  }
+  return { set, unset };
 }
 
 const asn = (v: unknown): string | null => {
@@ -43,5 +115,7 @@ export function parseBgpConnection(body: Record<string, unknown>): BgpConnection
   }
   const rawInstance = String(body.instance ?? '').trim();
   if (rawInstance && !NAME.test(rawInstance)) return { error: 'Instance is not a valid name' };
-  return { name, remoteAddress, remoteAs, role, localAs, instance: rawInstance || null };
+  const options = parseBgpOptions(body);
+  if ('error' in options) return options;
+  return { name, remoteAddress, remoteAs, role, localAs, instance: rawInstance || null, options };
 }
