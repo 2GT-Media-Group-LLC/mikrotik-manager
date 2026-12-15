@@ -155,6 +155,7 @@ import { vpnClientsFrom, type WireguardPeerRow } from '../../utils/vpnClients';
 import { syncDhcpReservations, storeNeighbors6 } from '../ipam';
 import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
+import { WG_WRITE_PATHS, wgComment, type WgLive } from '../../utils/wireguardSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
 import { SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive } from '../../utils/siteWifi';
 import { PORTAL_WRITE_COMMANDS } from '../../utils/hotspotPortal';
@@ -5499,6 +5500,42 @@ export class DeviceCollector {
   }
 
   /** One write from utils/ipsecSetup's plan: only its menus, and only add, set and remove. */
+  /**
+   * What a site-to-site WireGuard tunnel (#626) needs to know about this
+   * device, in one round trip: WireGuard interfaces and peers (public keys
+   * only, never a private or pre-shared key), addresses, the firewall, the
+   * tunnel's routes and the ones to the other end's networks, and OSPF.
+   */
+  async readWireguardSetup(name: string, farSubnets: string[]): Promise<WgLive> {
+    const reads = [
+      { command: '/interface/wireguard/print', params: { '.proplist': '.id,name,listen-port,mtu,comment,disabled,running,public-key' } },
+      { command: '/interface/wireguard/peers/print', params: { '.proplist': '.id,interface,public-key,allowed-address,endpoint-address,endpoint-port,persistent-keepalive,comment,disabled,dynamic' } },
+      { command: '/ip/address/print' }, { command: '/ip/firewall/filter/print' }, { command: '/ip/firewall/nat/print' },
+      { command: '/ip/route/print', params: { '.proplist': ROUTE_PROPS }, queries: [`?comment=${wgComment(name)}`] },
+      ...farSubnets.map((s) => ({ command: '/ip/route/print', params: { '.proplist': ROUTE_PROPS }, queries: [`?dst-address=${s}`] })),
+      ...(farSubnets.length ? [{ command: '/ip/route/print', params: { '.proplist': ROUTE_PROPS }, queries: ['?static=true'] }] : []),
+    ];
+    const replies = await this.client.executeMany(reads, { timeoutMs: IPSEC_READ_TIMEOUT_MS });
+    const rows = (i: number) => { const r = replies[i]; if (r.error) throw r.error; return r.rows ?? []; };
+    const seen = new Set<string>();
+    const routes = replies.slice(5).flatMap((_, i) => rows(5 + i)).filter((r) => !seen.has(r['.id']) && !!seen.add(r['.id']));
+    // OSPF where the device has it; a read that fails is "not known", not "none".
+    const ospf = await this.client.executeMany([
+      { command: '/routing/ospf/instance/print' }, { command: '/routing/ospf/area/print' }, { command: '/routing/ospf/interface-template/print' },
+    ], { timeoutMs: IPSEC_READ_TIMEOUT_MS }).catch(() => null);
+    const o = (i: number) => (ospf && !ospf[i].error ? ospf[i].rows ?? [] : null);
+    return {
+      interfaces: rows(0), peers: rows(1), addresses: rows(2), filter: rows(3), nat: rows(4), routes,
+      ospfInstances: o(0), ospfAreas: o(1), ospfTemplates: o(2),
+    };
+  }
+
+  async writeWireguardSetup(command: string, params: Record<string, string>): Promise<void> {
+    const m = /^(.*)\/(add|set|remove)$/.exec(command);
+    if (!m || !WG_WRITE_PATHS.has(m[1])) throw new Error(`Not a WireGuard setup write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
   async writeIpsec(command: string, params: Record<string, string>): Promise<void> {
     const m = /^(.*)\/(add|set|remove)$/.exec(command);
     if (!m || !IPSEC_WRITE_PATHS.has(m[1])) throw new Error(`Not an IPsec setup write: ${command}`);

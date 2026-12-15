@@ -260,6 +260,54 @@ it), and **Remove** takes everything it added off each device, one at a time. Ea
 comes from the list below, and a tunnel that goes down raises the **Tunnel down** alert like any
 IPsec peer.
 
+### Site-to-site WireGuard
+
+**Site-to-site WireGuard**, on the same page, joins two routers with a WireGuard tunnel (from
+[@ronchan44](https://github.com/ronchan44)'s #626). Operators and admins press **New tunnel**:
+
+- **Name.** The interface on each router is `wg-<name>`. Each tunnel has its own, so a main
+  router with several sites gets one interface, and one tunnel, per site.
+- **Each site:** the router, its networks the other site reaches (with static routes; with OSPF
+  they come from OSPF), where the other end reaches it
+  (an IPv4 address or a DNS name, filled in from its internet side) and its listen port (13231
+  by default). Leave the address empty for a router behind NAT: it connects to the other end,
+  with a keepalive every 25 seconds so its NAT keeps the connection open, and the other end
+  waits for it. At least one end needs an address.
+- **Link subnet.** A /30 or /31 for the two ends of the tunnel, typed in (**Suggest** finds a free
+  one): the first site takes the first address, the second site the second.
+- **Routing.** *Static routes* adds routes on each router to the other's networks, through the
+  far end's link address, and its peer allows only those networks and that address. *OSPF* puts
+  the new interface in OSPF on each router (point-to-point, in its backbone area, or its only
+  area): both routers must already run OSPF, and the networks come from it, so the peer allows
+  any address.
+
+MikroTik Manager makes the keys: each router gets its private key with its interface, and
+MikroTik Manager keeps only the public keys. The second router's private key is kept, encrypted,
+until that router is set up, then dropped.
+
+**Show the plan** reads both routers and lists what each one gets, any problem that stops it (the
+link subnet or port already in use, no OSPF to join), and what to know first: an end reached at a
+private address, the far networks already routed elsewhere. **Set up** applies one router at a
+time under [Change Guard](change-guard.md), the router MikroTik Manager reaches through its own
+tunnel networks first. **Review changes** shows exactly what both would be sent, without the
+private keys.
+
+On each router it adds the interface, its address, the peer and, for static routing, the
+routes, all commented `mtm wireguard <name>`. The firewall gets only what it needs: WireGuard's
+UDP port accepted before the input chain's first drop rule where the router is reached (not on
+an end behind NAT), OSPF on the interface where OSPF runs, and a source NAT bypass before a NAT
+rule that would rewrite the tunnel's traffic.
+
+**Locked tunnels.** A tunnel MikroTik Manager reaches one of its routers through is locked by
+itself, and **Lock** locks any other. A locked tunnel can change only its networks, which is what
+its peers allow; it can't be removed or have anything else changed, here or under WireGuard on
+the router's page. **Unlock** frees one locked by hand. One MikroTik Manager reaches a router
+through stays locked.
+
+**Edit** changes a tunnel in place (its name and routers stay), and **Remove** takes everything
+it added off each router, one at a time. Each end's state is its last handshake, from the slow
+poll.
+
 ### ZeroTier
 
 **ZeroTier**, on the same page, puts routers on one ZeroTier network (from

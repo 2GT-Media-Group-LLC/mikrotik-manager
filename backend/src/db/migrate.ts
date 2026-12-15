@@ -2264,6 +2264,26 @@ CREATE TABLE IF NOT EXISTS ipsec_tunnels (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Site-to-site WireGuard tunnels MTM set up (#626): which devices a tunnel
+-- joins, the form's settings and both ends' public keys. A private key is
+-- kept, encrypted, only until its end has been set up. Locked by hand, or
+-- found carrying MTM's own connection to an end (managed_via).
+CREATE TABLE IF NOT EXISTS wireguard_tunnels (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  a_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  b_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  config JSONB NOT NULL,
+  public_keys JSONB NOT NULL DEFAULT '{}'::jsonb,
+  pending_keys JSONB NOT NULL DEFAULT '{}'::jsonb,
+  configured JSONB NOT NULL DEFAULT '{}'::jsonb,
+  locked BOOLEAN NOT NULL DEFAULT FALSE,
+  managed_via JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Config snapshots only after a logged change (#461): when the device's log
 -- was last read, and the newest stored log line when the last export began.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS logs_read_at TIMESTAMPTZ;

@@ -4079,6 +4079,35 @@ export interface IpsecTunnelView {
   config: Omit<IpsecTunnelRequest, 'psk' | 'id'>;
   ends: { end: IpsecEndKey; device_id: number | null; name: string; external: boolean; deleted: boolean; links: (IpsecLinkState | null)[] }[];
 }
+// Site-to-site WireGuard (#626)
+export type WgEndKey = 'a' | 'b';
+export type WgRouting = 'static' | 'ospf';
+export interface WgEndRequest { deviceId: number | null; name?: string; subnets: string[]; address: string; port: number }
+export interface WgTunnelRequest { id?: number; name: string; link: string; routing: WgRouting; a: WgEndRequest; b: WgEndRequest }
+export interface WgPlanView {
+  name: string; order: WgEndKey[]; warnings: string[];
+  ends: Partial<Record<WgEndKey, IpsecEndPlanView>>;
+}
+export interface WgTunnelView {
+  id: number; name: string; config: Omit<WgTunnelRequest, 'id'>; configured: Partial<Record<WgEndKey, boolean>>;
+  locked: boolean; auto_locked: boolean; lock_reason: string | null;
+  created_by: string | null; created_at: string; updated_at: string;
+  ends: { end: WgEndKey; device_id: number | null; name: string; deleted: boolean; state: 'up' | 'down' | null; last_handshake_sec: number | null }[];
+}
+export const wireguardTunnelsApi = {
+  list: () => api.get<WgTunnelView[]>('/wireguard-tunnels'),
+  /** Reads both routers; one with long routing tables can take a while. */
+  plan: (body: WgTunnelRequest) => api.post<WgPlanView>('/wireguard-tunnels/plan', body, { timeout: 290_000 }),
+  apply: (deviceId: number, body: WgTunnelRequest, confirmLockout = false) =>
+    api.post<{ id: number | null; message: string; warnings?: string[]; steps?: string[] }>('/wireguard-tunnels/apply',
+      { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  remove: (id: number, deviceId: number, confirmLockout = false) =>
+    api.post<{ message: string; removed: boolean }>(`/wireguard-tunnels/${id}/remove`,
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+  lock: (id: number, locked: boolean) => api.put<{ locked: boolean }>(`/wireguard-tunnels/${id}/lock`, { locked }),
+  forget: (id: number) => api.delete<{ message: string }>(`/wireguard-tunnels/${id}`),
+};
+
 export const ipsecTunnelsApi = {
   list: () => api.get<IpsecTunnelView[]>('/ipsec-tunnels'),
   facts: (deviceId: number) => api.get<IpsecFacts>('/ipsec-tunnels/facts', { params: { deviceId }, timeout: 30_000 }),

@@ -16,6 +16,7 @@ import { renumberPlan, applyRenumber } from '../services/dhcpRenumber';
 import { activeSite, writableScope } from '../middleware/site';
 import { liveForDevices } from '../services/liveCache';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
+import { wgInterface } from '../utils/wireguardSetup';
 import { netflowCollector } from '../services/netflow/NetflowCollector';
 import { getLldpStatuses, setLldpForTypes, parseDeviceTypes, LLDP_DEVICE_TYPES } from '../services/lldpApply';
 import netinstallRoutes from './netinstall';
@@ -545,6 +546,45 @@ async function tunnelGate(deviceId: number, res: Response, rule: (t: ManagementT
   return true;
 }
 
+/**
+ * A site-to-site tunnel set up by the WireGuard wizard and locked (#626, Ron):
+ * by hand, or because MikroTik Manager reaches the router through it. Its
+ * interface and peer are the wizard's to change, and here only the peer's
+ * allowed addresses may. Returns false when the write was refused.
+ */
+async function lockedTunnelGate(deviceId: number, res: Response,
+  target: { ifaceIdOrName?: string; peerId?: string; targetIface?: string | null; body?: Record<string, unknown>; remove?: boolean }): Promise<boolean> {
+  const rows = await query<{ name: string; locked: boolean; managed_via: Record<string, boolean> | null }>(
+    `SELECT name, locked, managed_via FROM wireguard_tunnels WHERE $1 IN (a_device_id, b_device_id)`, [deviceId]).catch(() => []);
+  const locked = rows.filter((r) => r.locked || Object.values(r.managed_via ?? {}).some(Boolean));
+  if (!locked.length) return true;
+  const names = new Map(locked.map((r) => [wgInterface(r.name), r.name]));
+  const device = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [deviceId]);
+  if (!device) return true;
+  const c = new DeviceCollector(device);
+  let read: [Record<string, string>[], Record<string, string>[]];
+  try { await c.connect(); read = await Promise.all([c.getWireGuardInterfaces(), c.getWireGuardPeers()]); } catch { return true; } finally { c.disconnect(); }
+  const [ifaces, peers] = read;
+  const ifaceName = (idOrName: string | null | undefined) => (idOrName ? ifaces.find((i) => i['.id'] === idOrName || i.name === idOrName)?.name ?? idOrName : null);
+  const refuse = (tunnel: string, what: string) => {
+    res.status(409).json({ error: `${what} is part of the locked site-to-site tunnel ${tunnel}: only its allowed addresses can change. Edit or unlock it under Network Services → Tunnels.` });
+    return false;
+  };
+  const iface = ifaceName(target.ifaceIdOrName);
+  if (iface && names.has(iface)) return refuse(names.get(iface)!, `The interface ${iface}`);
+  const into = ifaceName(target.targetIface);
+  if (!target.peerId && into && names.has(into)) return refuse(names.get(into)!, `The interface ${into}`);
+  if (target.peerId) {
+    const peer = peers.find((p) => p['.id'] === target.peerId);
+    const tunnel = peer ? names.get(peer.interface) : undefined;
+    if (!tunnel) return true;
+    if (target.remove) return refuse(tunnel, 'This peer');
+    const changed = Object.entries(target.body ?? {}).filter(([k, v]) => k !== '.id' && k !== 'allowed-address' && String(v ?? '') !== (peer![k] ?? ''));
+    if (changed.length) return refuse(tunnel, 'This peer');
+  }
+  return true;
+}
+
 const bodyIface = (req: Request): string | null => {
   const v = (req.body as { interface?: unknown } | undefined)?.interface;
   return v === undefined || v === null || v === '' ? null : String(v);
@@ -564,6 +604,7 @@ router.put('/wireguard/toggle', requireWrite, async (req, res) => {
   if (!interfaceId) return res.status(400).json({ error: 'interfaceId is required' });
   if (typeof disabled !== 'boolean') return res.status(400).json({ error: 'disabled (boolean) is required' });
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { ifaceIdOrName: String(interfaceId) }))) return;
+  if (!await lockedTunnelGate(deviceId, res, { ifaceIdOrName: String(interfaceId) })) return;
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireguard.toggle', summary: `${disabled ? 'Disable' : 'Enable'} WireGuard interface`,
       change: { kind: 'interface.disable', name: String(interfaceId), disabled } },
@@ -574,6 +615,7 @@ router.put('/wireguard/toggle', requireWrite, async (req, res) => {
 router.put('/wireguard/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { ifaceIdOrName: req.params.id }))) return;
+  if (!await lockedTunnelGate(deviceId, res, { ifaceIdOrName: req.params.id })) return;
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireguard.set', summary: 'Edit WireGuard interface',
       change: { kind: 'path-object.change', name: String(req.body?.name ?? req.params.id), what: 'Changing this WireGuard interface' } },
@@ -584,6 +626,7 @@ router.put('/wireguard/:id', requireWrite, async (req, res) => {
 router.delete('/wireguard/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { ifaceIdOrName: req.params.id }))) return;
+  if (!await lockedTunnelGate(deviceId, res, { ifaceIdOrName: req.params.id })) return;
   await withGuardedChange(deviceId, req, res,
     // For reachability, a deleted tunnel is a disabled one.
     { kind: 'wireguard.remove', summary: 'Delete WireGuard interface',
@@ -601,6 +644,7 @@ const peerChange = (req: Request): PlannedChange | undefined => {
 router.post('/wireguard/peer', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { targetIface: bodyIface(req) }))) return;
+  if (!await lockedTunnelGate(deviceId, res, { targetIface: bodyIface(req) })) return;
   await withGuardedChange(deviceId, req, res, { kind: 'wireguard.peer.add', summary: 'Add WireGuard peer', change: peerChange(req) },
     async (c) => { await c.addWireGuardPeer(req.body); return { success: true }; });
 });
@@ -609,6 +653,7 @@ router.post('/wireguard/peer', requireWrite, async (req, res) => {
 router.put('/wireguard/peer/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { peerId: req.params.id, targetIface: bodyIface(req) }))) return;
+  if (!await lockedTunnelGate(deviceId, res, { peerId: req.params.id, body: req.body as Record<string, unknown> })) return;
   await withGuardedChange(deviceId, req, res, { kind: 'wireguard.peer.set', summary: 'Edit WireGuard peer', change: peerChange(req) },
     async (c) => { await c.updateWireGuardPeer(req.params.id, req.body); return { success: true }; });
 });
@@ -617,6 +662,7 @@ router.put('/wireguard/peer/:id', requireWrite, async (req, res) => {
 router.delete('/wireguard/peer/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   if (!await tunnelGate(deviceId, res, (t) => tunnelWriteRule(t, { peerId: req.params.id }))) return;
+  if (!await lockedTunnelGate(deviceId, res, { peerId: req.params.id, remove: true })) return;
   // tunnelGate above already refuses this when it's confident the peer carries
   // the manager's own tunnel; no requireProtection here, so a delete it's sure
   // is unrelated still goes through even with Change Guard off or unable to arm.

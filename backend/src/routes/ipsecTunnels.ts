@@ -168,7 +168,8 @@ router.get('/facts', async (req, res) => {
       address: a.address.split('/')[0], interface: a.interface, private: isPrivate(a.address.split('/')[0]), dynamic: yes(a.dynamic),
     }));
     const networks = addrs
-      .filter((a) => !wanIfaces.has(a.interface) && !(a.comment ?? '').startsWith('mtm ipsec ') && !a.address.endsWith('/32'))
+      // A tunnel's own link addresses aren't a site's network (IPsec #469, WireGuard #626).
+      .filter((a) => !wanIfaces.has(a.interface) && !/^mtm (ipsec|wireguard) /.test(a.comment ?? '') && !a.address.endsWith('/32'))
       .map((a) => ({ network: cidrText(parseCidr(a.address)!), interface: a.interface }))
       .filter((n, i, all) => all.findIndex((x) => x.network === n.network) === i);
     return res.json({
