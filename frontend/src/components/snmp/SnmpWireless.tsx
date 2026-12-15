@@ -1,5 +1,7 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Wifi } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { uptime } from './SnmpDeviceGroup';
 import type { SnmpWirelessView, WifiBand } from '../../services/api';
 
 const BANDS: WifiBand[] = ['2.4 GHz', '5 GHz', '6 GHz'];
@@ -27,9 +29,10 @@ function ChannelUse({ busy, own, other }: { busy: number | null; own: number | n
 }
 
 /**
- * An access point's radios and SSIDs, read from its maker's MIB (UniFi so
- * far): clients on each band and SSID, channels, and how busy each channel
- * is. Its client count over time comes with the device's history.
+ * An access point's radios and SSIDs, read from its maker's MIB (UniFi and
+ * Grandstream so far): clients on each band and SSID, channels, and how busy
+ * each channel is where the MIB says. Grandstream lists the clients
+ * themselves (#607). Its client count over time comes with the device's history.
  */
 export default function SnmpWireless({ w, history, tick, label }: {
   w: SnmpWirelessView;
@@ -117,9 +120,48 @@ export default function SnmpWireless({ w, history, tick, label }: {
           ) : <p className="text-sm text-ink-3 pt-6 text-center">The graph fills in as the access point is read, every five minutes.</p>}
         </div>
       </div>
-      <p className="text-xs text-ink-3">
-        Over SNMP the access point gives how many clients are on each SSID and band, not which ones.
-      </p>
+      {w.clientList ? (
+        <div>
+          <h4 className="text-xs font-semibold text-ink-3 mb-1">Connected Clients</h4>
+          <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left border-b border-[var(--line)] bg-[var(--surface-2)]">
+                  <th className={head}>Client</th>
+                  <th className={head}>IP</th>
+                  <th className={head}>SSID</th>
+                  <th className={head}>Band</th>
+                  <th className={`${head} text-right`}>Signal</th>
+                  <th className={`${head} text-right`}>Rate (tx / rx)</th>
+                  <th className={`${head} text-right`}>Connected</th>
+                </tr>
+              </thead>
+              <tbody>
+                {w.clientList.map((c) => (
+                  <tr key={c.mac} className="border-b border-[var(--line)] last:border-0">
+                    <td className="px-3 py-1.5">
+                      <Link to={`/clients/${encodeURIComponent(c.mac)}`} className="hover:underline">{c.hostname || <span className="font-mono text-xs">{c.mac}</span>}</Link>
+                      {c.hostname && <span className="font-mono text-xs text-ink-3 ml-2">{c.mac}</span>}
+                      {c.os && <span className="text-xs text-ink-3 ml-2">{c.os}</span>}
+                    </td>
+                    <td className="px-3 py-1.5 font-mono text-xs">{c.ip ?? '—'}</td>
+                    <td className="px-3 py-1.5 [overflow-wrap:anywhere]">{c.ssid || '—'}</td>
+                    <td className="px-3 py-1.5 text-xs">{c.band ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono text-xs">{c.signalDbm != null ? `${c.signalDbm} dBm` : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono text-xs">{c.txRateMbps ?? '—'} / {c.rxRateMbps ?? '—'} Mbit/s</td>
+                    <td className="px-3 py-1.5 text-right font-mono text-xs">{uptime(c.connectedSec)}</td>
+                  </tr>
+                ))}
+                {w.clientList.length === 0 && <tr><td colSpan={7} className="px-3 py-2 text-xs text-ink-3">No clients connected.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-ink-3">
+          Over SNMP the access point gives how many clients are on each SSID and band, not which ones.
+        </p>
+      )}
     </div>
   );
 }

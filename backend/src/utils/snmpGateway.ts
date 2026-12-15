@@ -20,7 +20,7 @@
  *                            firmware where ENTITY-MIB has none
  */
 import { identify, type GatewayIdentity } from './snmpVendors';
-import { unifiWireless, unifiSystem, type SnmpWireless } from './snmpWireless';
+import { unifiWireless, unifiSystem, grandstreamWireless, grandstreamModel, type SnmpWireless } from './snmpWireless';
 
 export const SYSTEM = '1.3.6.1.2.1.1';
 export const IF_TABLE = '1.3.6.1.2.1.2.2.1';
@@ -190,16 +190,20 @@ export function gatewayStatus(rows: Row[], prev: { at: number; interfaces: Gatew
     .sort((a, b) => Number(a) - Number(b))[0];
   const ent = (col: number) => (chassis ? text(by.get(`${ENT_PHYSICAL}.${col}.${chassis}`)) || null : null);
   const own = unifiSystem(rows);
+  // A Grandstream access point says who made it only in its own MIB (#607).
+  const gwn = grandstreamModel(rows);
+  const id = identify(objectId, description, { model: ent(13) ?? own.model ?? gwn, serial: ent(11), firmware: ent(10) ?? own.firmware });
+  if (gwn && !id.vendor) id.vendor = 'Grandstream';
 
   return {
     system: {
       description, uptimeSec: uptime !== null ? Math.floor(uptime / 100) : null,
       contact: text(sys(4)) || null, name: text(sys(5)) || null, location: text(sys(6)) || null, objectId,
     },
-    identity: identify(objectId, description, { model: ent(13) ?? own.model, serial: ent(11), firmware: ent(10) ?? own.firmware }),
+    identity: id,
     interfaces, cpuPct, memPct, memTotalKb: total,
     load: loads.every((l) => l !== null) ? (loads as [number, number, number]) : null,
     temperatures, fans,
-    wireless: unifiWireless(rows),
+    wireless: unifiWireless(rows) ?? grandstreamWireless(rows),
   };
 }

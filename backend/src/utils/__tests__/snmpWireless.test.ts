@@ -1,4 +1,4 @@
-import { bandOf, unifiWireless, unifiSystem, UNIFI_WIFI, UNIFI_SYSTEM } from '../snmpWireless';
+import { bandOf, unifiWireless, unifiSystem, grandstreamWireless, grandstreamModel, UNIFI_WIFI, UNIFI_SYSTEM, GWN_MODEL } from '../snmpWireless';
 import { gatewayStatus, SYSTEM } from '../snmpGateway';
 
 const RADIO = `${UNIFI_WIFI}.1.1`;
@@ -91,5 +91,59 @@ describe('unifiWireless', () => {
     ], null);
     expect(st.identity).toMatchObject({ vendor: 'Ubiquiti', model: 'U7-Pro-XG', firmware: '8.8.16.20189' });
     expect(st.wireless?.clients).toBe(42);
+  });
+});
+
+describe('Grandstream GWN (#607)', () => {
+  /** A walk file read back into rows, as net-snmp hands them over: strings as bytes, numbers as numbers. */
+  function walkRows(file: string): { oid: string; value: unknown }[] {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const text: string = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', file), 'utf8');
+    return text.split('\n').flatMap((line) => {
+      const m = /^\.([\d.]+) = ([\w-]+): (.*)$/.exec(line);
+      if (!m) return [];
+      const [, oid, type, raw] = m;
+      const value = type === 'STRING' ? Buffer.from(JSON.parse(raw) as string)
+        : type === 'Hex-STRING' ? Buffer.from(raw.trim().split(/\s+/).map((h) => parseInt(h, 16)))
+        : type === 'OID' ? raw.replace(/^\./, '')
+        : Number(/\((\d+)\)/.exec(raw)?.[1] ?? raw);
+      return [{ oid, value }];
+    });
+  }
+  // Aziz's GWN7664E on 1.0.25.34, with his stand-ins for MACs, SSIDs and names.
+  const rows = walkRows('gwn7664e-walk.txt');
+
+  it('reads the radios, the SSIDs on each band, and the clients', () => {
+    const w = grandstreamWireless(rows)!;
+    expect(grandstreamModel(rows)).toBe('GWN7664E');
+    expect(w.clients).toBe(8);
+    expect(w.radios).toEqual([
+      expect.objectContaining({ name: 'wifi0', band: '2.4 GHz', channel: 11, txPowerDbm: 18, clients: 0, busyPct: null }),
+      expect.objectContaining({ name: 'wifi1', band: '5 GHz', channel: 44, txPowerDbm: 20, clients: 8 }),
+    ]);
+    // Every client is on SSID-1's 5 GHz BSSID (athi0); SSID-2 and SSID-3 have none.
+    expect(w.ssids.map((s) => [s.ssid, s.clients, s.bands.map((b) => `${b.band}:${b.clients}`).join(' ')])).toEqual([
+      ['SSID-1', 8, '2.4 GHz:0 5 GHz:8'],
+      ['SSID-2', 0, '2.4 GHz:0 5 GHz:0'],
+      ['SSID-3', 0, '2.4 GHz:0 5 GHz:0'],
+    ]);
+    expect(w.clientList).toHaveLength(8);
+    expect(w.clientList![0]).toEqual({
+      mac: '02:00:00:00:00:11', ip: '192.0.2.5', ssid: 'SSID-1', band: '5 GHz', signalDbm: -40, connectedSec: 2952,
+      hostname: 'client-3', os: null, txRateMbps: 286, rxRateMbps: 6,
+    });
+    expect(w.clientList!.find((c) => c.mac === '02:00:00:00:00:0f')).toMatchObject({ os: 'Android', connectedSec: 328508 });
+  });
+
+  it('is a GWN access point only by its model: not a GXW gateway on the same branch, nor anything else', () => {
+    const gxw = rows.map((r) => (r.oid === GWN_MODEL ? { ...r, value: Buffer.from('GXW4216') } : r));
+    expect(grandstreamWireless(gxw)).toBeNull();
+    expect(grandstreamWireless(u7Rows())).toBeNull();
+  });
+
+  it('names the maker and model on the device', () => {
+    const status = gatewayStatus(rows as { oid: string; value: Buffer }[], null, Date.now());
+    expect(status.identity).toMatchObject({ vendor: 'Grandstream', model: 'GWN7664E' });
+    expect(status.wireless?.clients).toBe(8);
   });
 });

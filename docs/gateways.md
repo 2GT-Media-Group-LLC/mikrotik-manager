@@ -61,6 +61,12 @@ MikroTik Manager reads what it says about itself over standard SNMP, the same on
   Ubiquiti's own MIB. The access point gives how many clients are on each SSID and band, not
   which ones. A 6 GHz radio reports itself as 5 GHz, so the band is told from its channel. The
   Devices list shows the client count in a **Clients** column.
+- **Wireless**, for a Grandstream GWN access point: its radios (band, channel, transmit power,
+  clients), its SSIDs with their clients on each band, a graph of its clients, and the clients
+  themselves: name, MAC and IP address, SSID, band, signal, rates and how long each has been
+  connected. These come from Grandstream's own MIB, which has no figures for how busy a channel
+  is. A GWN access point answers as a plain Linux box, so MikroTik Manager asks for its model
+  to recognise it.
 
 Graphs fill in from the first two reads on. A site's admin can **Read now**, **Edit** (role, name,
 SNMP login) or **Remove** it there; client addresses it already filled in stay.
@@ -77,7 +83,7 @@ by their make (every Grandstream AP says "Grandstream") are known by address alo
 
 Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
 publishes them in its own. MikroTik Manager reads the standard ones, and a maker's own data where
-support for it has been built (so far, UniFi access points' radios and SSIDs). That gets built one
+support for it has been built (so far, UniFi and Grandstream GWN access points' radios, SSIDs and clients). That gets built one
 make at a time, from what real boxes say. To ask for yours:
 
 1. On the device's page, click **Save SNMP walk** (operators and admins). MikroTik

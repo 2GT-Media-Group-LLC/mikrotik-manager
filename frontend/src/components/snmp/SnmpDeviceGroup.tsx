@@ -6,7 +6,7 @@ import { ROLE_ICON } from './SnmpDeviceDetails';
 const DOT: Record<SnmpStatus, string> = { online: 'var(--good)', offline: 'var(--bad)', paused: 'var(--ink-4)', unknown: 'var(--ink-4)' };
 const DOT_TITLE: Record<SnmpStatus, string> = { online: 'Answering', offline: 'Not answering', paused: 'Not read (turned off)', unknown: 'Not read yet' };
 
-function uptime(sec: number | null | undefined): string {
+export function uptime(sec: number | null | undefined): string {
   if (sec == null) return '—';
   const d = Math.floor(sec / 86_400); const h = Math.floor((sec % 86_400) / 3600); const m = Math.floor((sec % 3600) / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;

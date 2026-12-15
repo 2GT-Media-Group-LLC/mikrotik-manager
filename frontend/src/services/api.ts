@@ -616,6 +616,11 @@ export interface SnmpWirelessView {
     busyPct: number | null; ownPct: number | null; otherPct: number | null;
   }[];
   ssids: { ssid: string; clients: number; bands: { radio: string; band: WifiBand | null; clients: number; up: boolean }[] }[];
+  /** The clients themselves, where the maker's MIB lists them (Grandstream); UniFi gives only counts. */
+  clientList?: {
+    mac: string; ip: string | null; ssid: string; band: WifiBand | null; signalDbm: number | null; connectedSec: number | null;
+    hostname: string | null; os: string | null; txRateMbps: number | null; rxRateMbps: number | null;
+  }[];
 }
 /** Who made it: from sysObjectID and sysDescr, and ENTITY-MIB where the agent has it. */
 export interface GatewayIdentityView {

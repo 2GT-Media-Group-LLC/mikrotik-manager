@@ -20,7 +20,7 @@ const VENDORS: Record<number, string> = {
   12356: 'Fortinet', 14823: 'Aruba', 14988: 'MikroTik', 20632: 'Barracuda', 20921: 'Hillstone',
   20992: 'Cradlepoint', 21067: 'Sophos', 23695: 'Peplink', 25053: 'Ruckus', 25461: 'Palo Alto Networks',
   25506: 'H3C', 27662: 'Peplink', 28557: 'Hillstone', 29671: 'Cisco Meraki', 30054: 'Untangle',
-  30065: 'Arista', 30803: 'Vyatta', 35047: 'Sangfor', 41112: 'Ubiquiti', 43721: 'Sophos',
+  30065: 'Arista', 30803: 'Vyatta', 35047: 'Sangfor', 41112: 'Ubiquiti', 42397: 'Grandstream', 43721: 'Sophos',
   44641: 'VyOS', 47196: 'HPE', 47565: 'Forcepoint', 48690: 'Teltonika', 55062: 'QNAP', 66510: 'OpenWrt',
 };
 

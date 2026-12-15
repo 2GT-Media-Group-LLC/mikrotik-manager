@@ -13,11 +13,29 @@
  *                    .23 usage ("user"; "downlink" is the mesh link to another AP, not an SSID)
  *   unifiApSystem    .3: .3 model, .6 firmware version
  * There's no table of the clients themselves: only how many on each SSID.
+ *
+ * Grandstream GWN (GRANDSTREAM-GWN-MIB, 1.3.6.1.4.1.42397.1.1), checked against a
+ * GWN7664E on 1.0.25.34 (#607). sysObjectID is net-snmp's own, and Grandstream's
+ * analog gateways (GXW42xx) use the same branch for other things, so it's a GWN
+ * access point when gwnDeviceModel (.2.1.0) starts "GWN":
+ *   gwnRadioTable   .3.1.1: .2 name (wifi0), .3 status (1 up), .4 channel, .5 transmit power dBm
+ *   gwnWlanTable    .3.2.1: one row per SSID on each radio: .2 ESSID, .3 BSSID. No radio column:
+ *                   the BSSID is an interface's MAC, ath<n> on wifi0, athi<n> on wifi1, athj<n> on wifi2.
+ *   gwnClientTable  .3.3.1, indexed by the MAC as text: .1 MAC, .2 IP, .3 BSSID, .4 ESSID, .5 signal
+ *                   dBm, .6 connected (ticks), .8 host name, .9 OS, .10 and .13 transmit and receive
+ *                   rate Mbit/s. The clients themselves, so the counts come from here.
+ * Firmware puts other things in .2.4 and .2.5 than the 2019 MIB says (an address, not the
+ * version), so only the model is taken from the system group.
  */
 
 export const UNIFI_ENTERPRISE = 41112;
 export const UNIFI_WIFI = '1.3.6.1.4.1.41112.1.6.1';
 export const UNIFI_SYSTEM = '1.3.6.1.4.1.41112.1.6.3';
+export const GRANDSTREAM_ENTERPRISE = 42397;
+export const GWN = '1.3.6.1.4.1.42397.1.1';
+export const GWN_MODEL = `${GWN}.2.1.0`;
+const IF_PHYS = '1.3.6.1.2.1.2.2.1.6';
+const IF_NAME = '1.3.6.1.2.1.31.1.1.1.1';
 
 export type WifiBand = '2.4 GHz' | '5 GHz' | '6 GHz';
 
@@ -40,10 +58,26 @@ export interface WifiSsid {
   bands: { radio: string; band: WifiBand | null; clients: number; up: boolean }[];
 }
 
+/** A client on the access point, where its maker's MIB lists them (Grandstream). */
+export interface WifiClient {
+  mac: string;
+  ip: string | null;
+  ssid: string;
+  band: WifiBand | null;
+  signalDbm: number | null;
+  connectedSec: number | null;
+  hostname: string | null;
+  os: string | null;
+  txRateMbps: number | null;
+  rxRateMbps: number | null;
+}
+
 export interface SnmpWireless {
   clients: number;
   radios: WifiRadio[];
   ssids: WifiSsid[];
+  /** The clients themselves, where the MIB has them; UniFi gives only counts. */
+  clientList?: WifiClient[];
 }
 
 type Row = { oid: string; value: unknown };
@@ -68,6 +102,32 @@ export function bandOf(radio: string, channel: number | null): WifiBand | null {
   if (channel >= 149 && channel <= 177) return null;
   if (channel >= 1 && channel <= 233 && channel % 4 === 1) return '6 GHz';
   return '5 GHz';
+}
+
+/** A channel that's 5 GHz or 6 GHz: the other band, when another of its radios is one of them. */
+function settleBands(radios: { band: WifiBand | null; channel: number | null }[]): void {
+  for (const r of radios) {
+    if (r.band !== null || r.channel === null) continue;
+    const others = radios.filter((o) => o !== r && (o.band === '5 GHz' || o.band === '6 GHz')).map((o) => o.band);
+    r.band = others.includes('6 GHz') && !others.includes('5 GHz') ? '5 GHz'
+      : others.includes('5 GHz') && !others.includes('6 GHz') ? '6 GHz' : '5 GHz';
+  }
+}
+
+const BAND_ORDER: (WifiBand | null)[] = ['2.4 GHz', '5 GHz', '6 GHz', null];
+
+/** A MAC from text ("ec:74:d7:..") or six raw bytes, lower case with colons. */
+function macOf(v: unknown): string | null {
+  if (Buffer.isBuffer(v) && v.length === 6) return [...v].map((b) => b.toString(16).padStart(2, '0')).join(':');
+  const t = text(v).toLowerCase().replace(/-/g, ':');
+  return /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(t) ? t : null;
+}
+
+/** An IPv4 address from text or an IpAddress's four bytes. */
+function ipOf(v: unknown): string | null {
+  if (Buffer.isBuffer(v) && v.length === 4 && !/^[\x20-\x7e]{4}$/.test(v.toString('latin1'))) return [...v].join('.');
+  const t = text(v);
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(t) && t !== '0.0.0.0' ? t : null;
 }
 
 /** Each column of a table, by row index. */
@@ -121,13 +181,7 @@ export function unifiWireless(rows: Row[]): SnmpWireless | null {
       busyPct: r.busyPct, ownPct: r.ownPct, otherPct: r.otherPct,
     };
   });
-  // A channel that's 5 GHz or 6 GHz: the other band, when another of its radios is one of them.
-  for (const r of out) {
-    if (r.band !== null || r.channel === null) continue;
-    const others = out.filter((o) => o !== r && (o.band === '5 GHz' || o.band === '6 GHz')).map((o) => o.band);
-    r.band = others.includes('6 GHz') && !others.includes('5 GHz') ? '5 GHz'
-      : others.includes('5 GHz') && !others.includes('6 GHz') ? '6 GHz' : '5 GHz';
-  }
+  settleBands(out);
   const bandBy = new Map(out.map((r) => [r.name, r.band]));
 
   const ssids = new Map<string, WifiSsid>();
@@ -140,7 +194,7 @@ export function unifiWireless(rows: Row[]): SnmpWireless | null {
     s.clients += v.clients;
     s.bands.push({ radio, band: bandBy.get(radio) ?? bandOf(v.type, v.channel), clients: v.clients, up: v.up });
   }
-  const order: (WifiBand | null)[] = ['2.4 GHz', '5 GHz', '6 GHz', null];
+  const order = BAND_ORDER;
   for (const s of ssids.values()) s.bands.sort((a, b) => order.indexOf(a.band) - order.indexOf(b.band));
 
   return {
@@ -154,4 +208,84 @@ export function unifiWireless(rows: Row[]): SnmpWireless | null {
 export function unifiSystem(rows: Row[]): { model: string | null; firmware: string | null } {
   const get = (col: number) => text(rows.find((r) => r.oid === `${UNIFI_SYSTEM}.${col}.0`)?.value) || null;
   return { model: get(3), firmware: get(6) };
+}
+
+/** The GWN model, when the rows are a Grandstream access point's; null for anything else. */
+export function grandstreamModel(rows: Row[]): string | null {
+  const m = text(rows.find((r) => r.oid === GWN_MODEL)?.value);
+  return /^GWN/i.test(m) ? m.slice(0, 60) : null;
+}
+
+/** Grandstream GWN access point radios, SSIDs and clients; null when the rows aren't one's. */
+export function grandstreamWireless(rows: Row[]): SnmpWireless | null {
+  if (!grandstreamModel(rows)) return null;
+  const radioRows = [...table(rows, `${GWN}.3.1.1`).entries()]
+    .map(([idx, c]) => ({ idx: Number(idx), name: text(c.get(2)), up: num(c.get(3)) !== 0, channel: num(c.get(4)), power: num(c.get(5)) }))
+    .filter((r) => r.name)
+    .sort((a, b) => a.idx - b.idx);
+  const wlans = [...table(rows, `${GWN}.3.2.1`).values()]
+    .map((c) => ({ ssid: text(c.get(2)), bssid: macOf(c.get(3)) }))
+    .filter((w) => w.ssid);
+  const clients = [...table(rows, `${GWN}.3.3.1`).values()].map((c) => {
+    const ticks = num(c.get(6));
+    const rate = (v: unknown) => { const n = num(v); return n !== null && n > 0 ? n : null; };
+    const signal = num(c.get(5));
+    return {
+      mac: macOf(c.get(1)), ip: ipOf(c.get(2)), bssid: macOf(c.get(3)), ssid: text(c.get(4)),
+      signalDbm: signal !== null && signal < 0 ? signal : null,
+      connectedSec: ticks !== null && ticks >= 0 ? Math.floor(ticks / 100) : null,
+      hostname: text(c.get(8)) || null, os: text(c.get(9)) || null,
+      txRateMbps: rate(c.get(10)), rxRateMbps: rate(c.get(13)),
+    };
+  }).filter((c): c is typeof c & { mac: string } => !!c.mac);
+  if (!radioRows.length && !wlans.length && !clients.length) return null;
+
+  // Which radio each BSSID is on, from the interface with that MAC: ath<n> on the
+  // first radio, athi<n> on the second, athj<n> on the third.
+  const ifNames = new Map<string, string>();
+  for (const r of rows) if (r.oid.startsWith(IF_NAME + '.')) ifNames.set(r.oid.slice(IF_NAME.length + 1), text(r.value));
+  const radioOfBssid = new Map<string, string>();
+  for (const r of rows) {
+    if (!r.oid.startsWith(IF_PHYS + '.')) continue;
+    const mac = macOf(r.value);
+    const m = /^ath([ij]?)\d+$/.exec(ifNames.get(r.oid.slice(IF_PHYS.length + 1)) ?? '');
+    if (!mac || !m) continue;
+    const radio = radioRows[m[1] === '' ? 0 : m[1] === 'i' ? 1 : 2];
+    if (radio && !radioOfBssid.has(mac)) radioOfBssid.set(mac, radio.name);
+  }
+
+  const radios: WifiRadio[] = radioRows.map((r) => ({
+    name: r.name, band: bandOf('', r.channel), channel: r.channel && r.channel > 0 ? r.channel : null,
+    txPowerDbm: r.power !== null && r.power > 0 ? r.power : null,
+    clients: clients.filter((c) => c.bssid && radioOfBssid.get(c.bssid) === r.name).length,
+    busyPct: null, ownPct: null, otherPct: null,
+  }));
+  settleBands(radios);
+  const bandBy = new Map(radios.map((r) => [r.name, r.band]));
+  const upBy = new Map(radioRows.map((r) => [r.name, r.up]));
+
+  const ssids = new Map<string, WifiSsid>();
+  for (const w of wlans) {
+    let s = ssids.get(w.ssid);
+    if (!s) { s = { ssid: w.ssid, clients: 0, bands: [] }; ssids.set(w.ssid, s); }
+    const radio = (w.bssid && radioOfBssid.get(w.bssid)) || w.bssid || w.ssid;
+    const n = clients.filter((c) => c.bssid === w.bssid).length;
+    s.clients += n;
+    s.bands.push({ radio, band: bandBy.get(radio) ?? null, clients: n, up: upBy.get(radio) ?? true });
+  }
+  // Clients on an SSID the WLAN table didn't list.
+  for (const c of clients) {
+    if (!c.ssid || ssids.has(c.ssid)) continue;
+    ssids.set(c.ssid, { ssid: c.ssid, clients: clients.filter((x) => x.ssid === c.ssid).length, bands: [] });
+  }
+  for (const s of ssids.values()) s.bands.sort((a, b) => BAND_ORDER.indexOf(a.band) - BAND_ORDER.indexOf(b.band));
+
+  return {
+    clients: clients.length,
+    radios: radios.sort((a, b) => BAND_ORDER.indexOf(a.band) - BAND_ORDER.indexOf(b.band) || a.name.localeCompare(b.name)),
+    ssids: [...ssids.values()].sort((a, b) => b.clients - a.clients || a.ssid.localeCompare(b.ssid)),
+    clientList: clients
+      .map(({ bssid, ...c }) => ({ ...c, band: bssid ? bandBy.get(radioOfBssid.get(bssid) ?? '') ?? null : null }))
+      .sort((a, b) => a.ssid.localeCompare(b.ssid) || (b.signalDbm ?? -200) - (a.signalDbm ?? -200)),
+  };
 }

@@ -24,7 +24,7 @@ import {
 } from '../utils/snmpGateway';
 import { WALK_ROOTS, isLeftOut, type WalkRow } from '../utils/snmpWalkFile';
 import { enterpriseOf } from '../utils/snmpVendors';
-import { UNIFI_ENTERPRISE, UNIFI_WIFI, UNIFI_SYSTEM } from '../utils/snmpWireless';
+import { UNIFI_ENTERPRISE, UNIFI_WIFI, UNIFI_SYSTEM, GRANDSTREAM_ENTERPRISE, GWN, GWN_MODEL, grandstreamModel } from '../utils/snmpWireless';
 import { INFRA_MAC } from '../utils/clientPorts';
 import { alertService } from './AlertService';
 
@@ -317,8 +317,15 @@ export async function readGatewayStatus(c: SourceConfig, sourceId: number): Prom
     if (!rows.some((r) => r.oid === `${UCD_MEM}.5.0`)) await walk(session, HR_STORAGE, rows, deadline).catch(() => undefined);
     // The maker's own MIB, where we know it: a UniFi access point's radios and SSIDs, and its model.
     const objectId = rows.find((r) => r.oid === `${SYSTEM}.2.0`)?.value;
-    if (enterpriseOf(objectId == null ? null : String(objectId)) === UNIFI_ENTERPRISE) {
+    const enterprise = enterpriseOf(objectId == null ? null : String(objectId));
+    if (enterprise === UNIFI_ENTERPRISE) {
       for (const oid of [UNIFI_WIFI, UNIFI_SYSTEM]) await walk(session, oid, rows, deadline).catch(() => undefined);
+    }
+    // A Grandstream GWN access point answers as plain net-snmp (#607): one GET of
+    // its model tells, and then its radios, SSIDs and clients are read.
+    if (enterprise === 8072 || enterprise === GRANDSTREAM_ENTERPRISE) {
+      await getInto(session, [GWN_MODEL], rows);
+      if (grandstreamModel(rows)) await walk(session, `${GWN}.3`, rows, deadline).catch(() => undefined);
     }
     // ENTITY-MIB: the class column to find the chassis, then its model, serial and software version.
     const classes: { oid: string; value: Buffer }[] = [];
