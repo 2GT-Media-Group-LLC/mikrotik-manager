@@ -872,6 +872,9 @@ it's empty or holds one 40G or 100G module; clicking it selects its first lane, 
 module uses. Its lanes are drawn one by one, each with its own state, once a breakout cable
 links on any of them. Every lane is always listed in the port table below.
 
+A port that can supply PoE has a lightning bolt in its top corner: gray when it isn't powering
+anything, yellow when it is, with the watts it's drawing under it (#632).
+
 Some models have their layout built in, so the faceplate matches the panel without any setting:
 CRS354-48P-4S+2Q+, CRS510-8XS-2XQ, CRS317-1G-16S+, CRS328-24P-4S+, CCR2216-1G-12XS-2XQ and
 CRS518-16XS-2XQ (#288). Other models use the generic layout.

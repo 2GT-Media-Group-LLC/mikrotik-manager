@@ -109,10 +109,10 @@ function portErrorLine(e: PortErrorSummary): string {
 interface TileBond { name: string; color: string; member: boolean }
 
 function PortTile({
-  port, selected, hovered, bond, watts, errors, optic, wholeCage, label,
+  port, selected, hovered, bond, watts, poe, errors, optic, wholeCage, label,
   onClick, onMouseEnter, onMouseLeave, onDoubleClick,
 }: {
-  port: SwitchPort; selected: boolean; hovered: boolean; bond?: TileBond; watts?: number;
+  port: SwitchPort; selected: boolean; hovered: boolean; bond?: TileBond; watts?: number; poe?: boolean;
   errors?: PortErrorSummary; optic?: OpticStatus;
   /** A QSFP cage shown as one port: drawn as the whole cage, not a lane. */
   wholeCage?: boolean;
@@ -133,7 +133,7 @@ function PortTile({
   const textColor = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : state === 'down' ? 'var(--bad)' : 'var(--ink-4)';
   const ledBg = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : 'transparent';
   const portStyle = useThemeStore((s) => s.portStyle);
-  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
+  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
   // A bond's ports sit in a box shaded in the bond's color, so they read as one link.
   const bondShade = bond && !selected ? `color-mix(in srgb, ${bond.color} 18%, transparent)` : undefined;
   if (portStyle === 'ports') {
@@ -152,7 +152,7 @@ function PortTile({
           opacity: hovered ? 0.8 : 1, transition: 'opacity 0.1s',
         }}
       >
-        <PortGlyph kind={kind} state={state} tone={errTone} watts={watts} />
+        <PortGlyph kind={kind} state={state} tone={errTone} watts={watts} poe={poe} />
         <PortColorStrip port={port.name} width={Math.round(GLYPH_WIDTH[kind] * GLYPH_SCALE) - 8} />
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
@@ -1970,7 +1970,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 <div className="mono" style={{ fontSize: 10, color: 'var(--ink-4)', letterSpacing: '.1em' }} title="Out-of-band management port">MGMT</div>
                 <div style={{ display: 'flex', gap: 4 }}>
                   {mgmtPorts.map(port => (
-                    <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                    <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                   ))}
                 </div>
               </div>
@@ -2247,13 +2247,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     <div key={bi} style={{ display: 'flex', flexDirection: 'column', gap: tileGap }}>
                       <div style={{ display: 'flex', gap: tileGap }}>
                         {bank.top.map(port => (
-                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                       {bank.bottom.length > 0 && (
                         <div style={{ display: 'flex', gap: tileGap }}>
                           {bank.bottom.map(port => (
-                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                           ))}
                         </div>
                       )}
@@ -2277,7 +2277,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {sfpArrangement.rows.map((row, ri) => (
                       <div key={ri} style={{ display: 'flex', gap: tileGap }}>
                         {row.map(port => (
-                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                     ))}
@@ -2289,13 +2289,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                       <div key={bi} style={{ display: 'flex', flexDirection: 'column', gap: tileGap }}>
                         <div style={{ display: 'flex', gap: tileGap }}>
                           {bank.top.map(port => (
-                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                            <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                           ))}
                         </div>
                         {bank.bottom.length > 0 && (
                           <div style={{ display: 'flex', gap: tileGap }}>
                             {bank.bottom.map(port => (
-                              <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                              <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                             ))}
                           </div>
                         )}
@@ -2325,7 +2325,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                         if (tiles.length === 1) {
                           const lane = tiles[0];
                           return (
-                            <PortTile key={cage.key} port={lane} label={cage.label} bond={tileBond(lane)} wholeCage selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
+                            <PortTile key={cage.key} port={lane} label={cage.label} bond={tileBond(lane)} wholeCage selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} poe={poeCapable.has(lane.name)} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
                           );
                         }
                         return (
@@ -2335,7 +2335,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                             ...(portStyle === 'ports' ? { outline: '1.5px solid var(--port-frame-off)', outlineOffset: 1 } : {}),
                           }}>
                             {tiles.map((lane) => (
-                              <PortTile key={lane.name} port={lane} bond={tileBond(lane)} selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
+                              <PortTile key={lane.name} port={lane} bond={tileBond(lane)} selected={selectedPorts.has(lane.name)} hovered={hoveredPort === lane.name} watts={poeWattsMap[lane.name]} poe={poeCapable.has(lane.name)} errors={portErrMap[lane.name]} optic={opticMap[lane.name]} onClick={e => togglePort(lane.name, e)} onMouseEnter={() => setHoveredPort(lane.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(lane)} />
                             ))}
                           </div>
                         );
@@ -2369,7 +2369,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {bridgeRows.map((row, ri) => (
                       <div key={ri} style={{ display: 'flex', gap: tileGap }}>
                         {row.map(port => (
-                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                     ))}
@@ -2385,7 +2385,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     {bondRows.map((row, ri) => (
                       <div key={ri} style={{ display: 'flex', gap: tileGap }}>
                         {row.map(port => (
-                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
+                          <PortTile key={port.name} port={port} bond={tileBond(port)} selected={selectedPorts.has(port.name)} hovered={hoveredPort === port.name} watts={poeWattsMap[port.name]} poe={poeCapable.has(port.name)} errors={portErrMap[port.name]} optic={opticMap[port.name]} onClick={e => togglePort(port.name, e)} onMouseEnter={() => setHoveredPort(port.name)} onMouseLeave={() => setHoveredPort(null)} onDoubleClick={() => canWrite && openEditPanel(port)} />
                         ))}
                       </div>
                     ))}
