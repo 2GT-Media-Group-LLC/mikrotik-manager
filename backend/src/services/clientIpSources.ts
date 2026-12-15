@@ -387,8 +387,15 @@ export async function wouldFill(siteId: number, map: Map<string, string>): Promi
 /** Fill the site's clients from the table; returns how many client MACs got an address. */
 export async function fillClientIps(siteId: number, map: Map<string, string>): Promise<number> {
   if (map.size === 0) return 0;
+  // The addresses it already gave are confirmed again (#628).
+  await query(
+    `UPDATE clients c SET ip_seen_at = NOW()
+       FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, ip)
+      WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
+        AND c.ip_source = 'snmp' AND c.ip_address = a.ip`,
+    [siteId, [...map.keys()], [...map.values()]]);
   const rows = await query<{ mac: string }>(
-    `UPDATE clients c SET ip_address = a.ip, ip_source = 'snmp'
+    `UPDATE clients c SET ip_address = a.ip, ip_source = 'snmp', ip_seen_at = NOW()
        FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, ip)
       WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
         AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source = 'snmp' AND c.ip_address <> a.ip))

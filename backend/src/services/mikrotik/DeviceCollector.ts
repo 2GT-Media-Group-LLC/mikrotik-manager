@@ -293,6 +293,7 @@ const CLIENT_UPSERT_SET = `
     hostname=COALESCE(EXCLUDED.hostname, clients.hostname),
     ip_address=COALESCE(NULLIF(EXCLUDED.ip_address,''), clients.ip_address),
     ip_source=CASE WHEN NULLIF(EXCLUDED.ip_address,'') IS NOT NULL THEN NULL ELSE clients.ip_source END,
+    ip_seen_at=CASE WHEN NULLIF(EXCLUDED.ip_address,'') IS NOT NULL THEN NOW() ELSE clients.ip_seen_at END,
     interface_name=COALESCE(EXCLUDED.interface_name, clients.interface_name),
     -- The VLAN of this sighting, not one kept from an earlier sighting on
     -- another port: a client seen by ARP on vrrp20 kept VLAN 98 from the
@@ -345,8 +346,8 @@ export async function upsertClients(deviceId: number, deviceName: string, rows: 
     try {
       const res = await query<{ mac_address: string; inserted: boolean }>(
         `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, vlan_id, tx_bytes, rx_bytes,
-                              signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen)
-         SELECT $1, u.*, TRUE, NOW(), NOW()
+                              signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen, ip_seen_at)
+         SELECT $1, u.*, TRUE, NOW(), NOW(), CASE WHEN NULLIF(u.ip, '') IS NOT NULL THEN NOW() END
            FROM unnest($2::varchar[], $3::varchar[], $4::varchar[], $5::varchar[], $6::int[], $7::bigint[], $8::bigint[],
                        $9::int[], $10::varchar[], $11::bigint[], $12::bigint[])
                 AS u(mac, hostname, ip, iface, vlan, tx, rx, signal, kind, tx_rate, rx_rate)
@@ -365,8 +366,8 @@ export async function upsertClients(deviceId: number, deviceName: string, rows: 
         try {
           const one = await query<{ mac_address: string; inserted: boolean }>(
             `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, vlan_id, tx_bytes, rx_bytes,
-                                  signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW())
+                                  signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen, ip_seen_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW(),CASE WHEN NULLIF($4::varchar, '') IS NOT NULL THEN NOW() END)
             ${CLIENT_UPSERT_SET}
              RETURNING mac_address, (xmax = 0) AS inserted`,
             [deviceId, ...row],
@@ -965,11 +966,12 @@ export class DeviceCollector {
       })));
       const res = users.length ? await query<{ mac_address: string; inserted: boolean }>(
         `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, client_type, vpn, vendor,
-                              active, last_seen, first_seen)
-         SELECT $1, x.key, x.name, x.ip, x.iface, 'vpn', x.vpn, '', TRUE, NOW(), NOW()
+                              active, last_seen, first_seen, ip_seen_at)
+         SELECT $1, x.key, x.name, x.ip, x.iface, 'vpn', x.vpn, '', TRUE, NOW(), NOW(), CASE WHEN x.ip IS NOT NULL THEN NOW() END
            FROM jsonb_to_recordset($2::jsonb) AS x(key text, name text, ip text, iface text, vpn jsonb)
          ON CONFLICT (device_id, mac_address) DO UPDATE SET
            hostname = EXCLUDED.hostname, ip_address = COALESCE(EXCLUDED.ip_address, clients.ip_address),
+           ip_seen_at = CASE WHEN EXCLUDED.ip_address IS NOT NULL THEN NOW() ELSE clients.ip_seen_at END,
            interface_name = EXCLUDED.interface_name, client_type = 'vpn', vpn = EXCLUDED.vpn,
            active = TRUE, last_seen = NOW(), first_seen = COALESCE(clients.first_seen, NOW())
          RETURNING mac_address, (xmax = 0) AS inserted`,
@@ -2338,17 +2340,19 @@ export class DeviceCollector {
       if (Object.keys(macIpMap).length === 0) return;
 
       // Enrich client records seen by devices in this device's site: fill in
-      // missing IPs only, so DHCP-assigned addresses that already exist are not
-      // overwritten. Another site's record of the same MAC is another network,
-      // and this address means nothing there (outside review P2-19).
+      // missing IPs, and update the ones an earlier scan filled in (#628), so
+      // DHCP-assigned addresses that already exist are not overwritten, and a
+      // scan's address doesn't stay on a row after the client has moved on.
+      // Another site's record of the same MAC is another network, and this
+      // address means nothing there (outside review P2-19).
       for (const [mac, ip] of Object.entries(macIpMap)) {
         await query(
-          `UPDATE clients c SET ip_address = $1
+          `UPDATE clients c SET ip_address = $1, ip_source = 'mac-scan', ip_seen_at = NOW()
              FROM devices d
             WHERE c.device_id = d.id
               AND d.site_id IS NOT DISTINCT FROM (SELECT site_id FROM devices WHERE id = $3)
               AND c.mac_address = $2
-              AND (c.ip_address IS NULL OR c.ip_address = '')`,
+              AND (c.ip_address IS NULL OR c.ip_address = '' OR c.ip_source = 'mac-scan')`,
           [ip, mac, this.device.id]
         );
       }

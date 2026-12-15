@@ -2315,6 +2315,10 @@ CREATE TABLE IF NOT EXISTS client_ip_sources (
 -- Where a client's address came from, when not from a MikroTik: 'snmp' may be
 -- replaced by the next SNMP read; a MikroTik's own reading clears it.
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS ip_source VARCHAR(16);
+-- When this row's address was last reported, by the device or a fill (#628).
+-- A switch row keeps an address its device never reports again, and a
+-- client's current address is the one confirmed most recently.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ip_seen_at TIMESTAMPTZ;
 -- What an SNMP device is (#607): only a gateway is a site's way out (internet,
 -- WAN, the client's path) and has its ARP read; every role is monitored. A
 -- source from before roles was a gateway.

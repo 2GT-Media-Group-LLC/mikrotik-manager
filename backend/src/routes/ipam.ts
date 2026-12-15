@@ -12,7 +12,7 @@ import {
   type DiscoveredNet,
 } from '../utils/ipam';
 import { ipToInt, parseCidr, cidrText } from '../utils/ipv4Renumber';
-import { INFRA_MAC } from '../utils/clientPorts';
+import { INFRA_MAC, currentIpOrder } from '../utils/clientPorts';
 
 /**
  * IPAM (Inventory → IPAM): subnets discovered from managed routers and SNMP
@@ -49,14 +49,21 @@ async function load(req: Request) {
       `SELECT r.id, r.site_id, host(r.address) AS address, r.mac, r.name, r.note, r.source, r.device_id, d.name AS device_name,
               r.dhcp_server, r.on_router, r.router_mac, r.router_name, r.seen_at
          FROM ipam_reservations r LEFT JOIN devices d ON d.id = r.device_id WHERE ${siteCond('r.site_id')}`, params),
+    // One address per client and site, its current one (#628): a switch's row
+    // keeps an address the client gave up long ago, and counted as well, it
+    // made the client a user of every address it ever had. Live and last
+    // seen are the client's, from any of its sightings.
     query<ClientRow>(
-      `SELECT d.site_id, c.ip_address AS ip, LOWER(c.mac_address) AS mac, COALESCE(NULLIF(c.custom_name, ''), c.hostname) AS hostname,
-              c.last_seen, c.active, d.name AS device_name
+      `SELECT DISTINCT ON (d.site_id, LOWER(c.mac_address))
+              d.site_id, c.ip_address AS ip, LOWER(c.mac_address) AS mac, COALESCE(NULLIF(c.custom_name, ''), c.hostname) AS hostname,
+              MAX(c.last_seen) OVER w AS last_seen, bool_or(COALESCE(c.active, FALSE)) OVER w AS active, d.name AS device_name
          FROM clients c JOIN devices d ON d.id = c.device_id
         WHERE c.ip_address ~ '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' AND (c.active OR c.last_seen > NOW() - INTERVAL '1 day')
           -- Network gear's own MACs (switch and router ports) aren't clients, as on the Clients page.
           AND NOT ${INFRA_MAC}
-          ${devFilter ? `AND ${devFilter}` : ''}`),
+          ${devFilter ? `AND ${devFilter}` : ''}
+       WINDOW w AS (PARTITION BY d.site_id, LOWER(c.mac_address))
+        ORDER BY d.site_id, LOWER(c.mac_address), ${currentIpOrder('c', 'd')}`),
     query<{ site_id: number | null; id: number; name: string; ip: string }>(
       `SELECT d.site_id, d.id, d.name, split_part(a->>'address', '/', 1) AS ip
          FROM devices d CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.ip_addresses_jsonb, '[]'::jsonb)) a

@@ -172,7 +172,18 @@ export const CLIENT_MAC_COLUMNS =
   `bool_or(COALESCE(c.active, FALSE)) OVER mac AS mac_active, MAX(c.last_seen) OVER mac AS mac_last_seen`;
 
 /**
- * `client_names(mac, site_id, hostname, ip_address)`: a client's name and
+ * Which of a client's sightings (`c`, on device `d`) holds its address now
+ * (#628): one confirmed in the last quarter of an hour, a router's own (its
+ * DHCP lease or ARP) before one filled in from elsewhere, then the latest
+ * confirmed. A switch row keeps an address its device never reports again, so
+ * "active and seen just now" says nothing about the address.
+ */
+export const currentIpOrder = (c: string, d: string) =>
+  `(${c}.ip_seen_at > NOW() - INTERVAL '15 minutes') DESC NULLS LAST, (${c}.ip_source IS NULL AND ${d}.device_type = 'router') DESC, ` +
+  `${c}.ip_seen_at DESC NULLS LAST, ${c}.active DESC, ${c}.last_seen DESC NULLS LAST`;
+
+/**
+ * `client_names(mac, site_id, hostname, ip_address, ip_source)`: a client's name and
  * address from any of its sightings in a site, for use in a WITH clause (#514).
  * Only the DHCP server, or a device that has the client in ARP, knows them,
  * and the sighting that places a client is often an access point or a switch
@@ -184,8 +195,10 @@ export const CLIENT_NAMES_CTE = `client_names AS (
   SELECT LOWER(h.mac_address) AS mac, COALESCE(hd.site_id, 0) AS site_id,
          (array_agg(h.hostname ORDER BY h.active DESC, h.last_seen DESC NULLS LAST)
             FILTER (WHERE COALESCE(h.hostname, '') <> ''))[1] AS hostname,
-         (array_agg(h.ip_address ORDER BY h.active DESC, h.last_seen DESC NULLS LAST)
-            FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_address
+         (array_agg(h.ip_address ORDER BY ${currentIpOrder('h', 'hd')})
+            FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_address,
+         (array_agg(h.ip_source ORDER BY ${currentIpOrder('h', 'hd')})
+            FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_source
     FROM clients h JOIN devices hd ON hd.id = h.device_id
    GROUP BY 1, 2
 )`;
@@ -196,16 +209,22 @@ export const CLIENT_NAMES_CTE = `client_names AS (
  */
 export const CLIENT_NAMES_JOIN = (alias: string, dev: string) =>
   `cn.mac = LOWER(${alias}.mac_address) AND cn.site_id = COALESCE(${dev}.site_id, 0)`;
-export const CLIENT_NAMES_COLUMNS = `cn.hostname AS mac_hostname, cn.ip_address AS mac_ip_address`;
+export const CLIENT_NAMES_COLUMNS = `cn.hostname AS mac_hostname, cn.ip_address AS mac_ip_address, cn.ip_source AS mac_ip_source`;
 
 /** Put the per-client values over the chosen sighting's, for the response. */
 export function withMacColumns<T extends Record<string, unknown>>(row: T): T {
   const out: Record<string, unknown> = { ...row };
   if ('mac_active' in out) { out.active = out.mac_active; delete out.mac_active; }
   if ('mac_last_seen' in out) { if (out.mac_last_seen != null) out.last_seen = out.mac_last_seen; delete out.mac_last_seen; }
-  // The chosen sighting's own name and address win; another's fill a blank (#514).
+  // The chosen sighting's own name wins; another's fills a blank (#514). The
+  // address is the client's current one, from whichever sighting confirmed it
+  // (#628): the chosen sighting, a switch say, can hold one long gone.
   if ('mac_hostname' in out) { if (!out.hostname && out.mac_hostname) out.hostname = out.mac_hostname; delete out.mac_hostname; }
-  if ('mac_ip_address' in out) { if (!out.ip_address && out.mac_ip_address) out.ip_address = out.mac_ip_address; delete out.mac_ip_address; }
+  if ('mac_ip_address' in out) {
+    if (out.mac_ip_address) { out.ip_address = out.mac_ip_address; if ('mac_ip_source' in out) out.ip_source = out.mac_ip_source; }
+    delete out.mac_ip_address;
+  }
+  delete out.mac_ip_source;
   return out as T;
 }
 

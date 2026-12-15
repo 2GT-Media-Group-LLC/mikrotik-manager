@@ -39,7 +39,10 @@ Open a subnet for:
   and reservations. **In use**, **Reserved** and **Problems** narrow it down.
 
 Clients are counted from the last day; network gear's own MAC addresses are left out, as on the
-Clients page.
+Clients page. Each client counts once per site, at its current address: the one a device confirmed
+most recently, a router's own (its DHCP lease or ARP table) first. A switch keeps the address it
+was given for a client long after the client has moved to another, and that old address isn't
+counted as in use.
 
 ## Reservations
 
@@ -58,7 +61,8 @@ router, it comes back at the next poll.
 
 ## Problems
 
-- **An address in use by two devices** at once (seen in the last half hour).
+- **An address in use by two devices** at once (seen in the last half hour), each at its current
+  address.
 - **A fixed address inside a DHCP pool**: a managed device or a reservation kept in MikroTik Manager
   that the pool could also hand out.
 - **Overlapping subnets**, within a site or between sites.
