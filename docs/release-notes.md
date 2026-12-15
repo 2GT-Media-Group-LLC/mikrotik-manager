@@ -3,6 +3,15 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.48
+
+- **A warning when a tunnel's networks already go somewhere else**
+  ([#605](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/605), thanks Ron).
+  **Show the plan** for a site-to-site IPsec tunnel now warns when a device already routes the
+  other site's networks through another interface, a WireGuard tunnel to the same site say, or
+  has them on one of its own interfaces. Their traffic can go that way instead of through the
+  tunnel. See [Site-to-site IPsec](network-services.md#site-to-site-ipsec).
+
 ## 1.2.0-beta.47
 
 - **Tunnels on the topology map**
