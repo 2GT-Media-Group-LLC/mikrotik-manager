@@ -8,7 +8,7 @@ export type PortKind = 'physical' | 'logical' | 'tunnel';
 
 /** RouterOS interface types. */
 const LOGICAL_TYPES = new Set(['vlan', 'vrrp', 'bridge', 'bond', 'loopback', 'veth', 'macvlan', 'mac-vlan']);
-const TUNNEL_TYPE = /tunnel|^(wg|eoip|eoipv6|l2tp|pptp|sstp|ovpn|pppoe|vxlan|vpls|zerotier|6to4)/i;
+const TUNNEL_TYPE = /tunnel|^(wg|eoip|eoipv6|l2tp|pptp|sstp|ovpn|pppoe|vxlan|vpls|zerotier|6to4|ipsec)/i;
 
 /**
  * Names, for a port whose type isn't known: the far end's, or another
@@ -40,4 +40,12 @@ export function linkKind(...ends: PortKind[]): PortKind {
   if (ends.includes('tunnel')) return 'tunnel';
   if (ends.includes('logical')) return 'logical';
   return 'physical';
+}
+
+/**
+ * A link that's a tunnel (#627): one drawn from a tunnel's settings, or one
+ * discovery or OSPF found on a tunnel interface.
+ */
+export function isTunnelLink(l: { link_type?: string | null; from_interface?: string | null; from_interface_type?: string | null }): boolean {
+  return l.link_type === 'tunnel' || portKind(l.from_interface, l.from_interface_type) === 'tunnel';
 }

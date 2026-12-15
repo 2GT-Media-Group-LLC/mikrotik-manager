@@ -11,6 +11,7 @@ import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKey
 import { stpDomains, resolveStpUpstreams } from '../utils/stpUpstream';
 import { deviceWaysUp } from '../services/topology/wayUp';
 import { ospfTopologyLinks, type OspfPeerRow } from '../services/topology/ospfLinks';
+import { tunnelTopologyLinks, type TunnelEndRow, type MtmTunnelRow } from '../services/topology/tunnelLinks';
 import { activeSite, writableScope, targetSite } from '../middleware/site';
 import { roleInSite, roleAtLeast, roleOnDevice } from '../utils/siteAccess';
 import { clientAttachments, vlanLabel, type ClientSighting } from '../utils/topologyClients';
@@ -191,6 +192,33 @@ async function ospfPeersIn(siteId: SiteScope): Promise<OspfPeerRow[]> {
   ).catch(() => [] as OspfPeerRow[]);
 }
 
+/**
+ * Tunnels in scope, for links from their settings (#627): IPsec peers and
+ * EoIP/GRE/IPIP tunnels as the slow poll found them, WireGuard peers (up when
+ * the last handshake is under 15 minutes old), and the manager's own IPsec
+ * tunnels. Disabled ones are left out.
+ */
+async function tunnelsIn(siteId: SiteScope): Promise<{ rows: TunnelEndRow[]; mtm: MtmTunnelRow[] }> {
+  const t = siteScopeByDevice(siteId, 't.device_id');
+  const w = siteScopeByDevice(siteId, 'w.device_id');
+  const [tunnels, wg, mtm] = await Promise.all([
+    query<TunnelEndRow>(
+      `SELECT t.device_id, t.kind, t.name, t.remote_address AS remote, NULL AS allowed, (t.status = 'up') AS up
+         FROM device_tunnels t
+        WHERE t.kind IN ('ipsec', 'eoip', 'gre', 'ipip') AND t.status <> 'disabled' ${t ? `AND ${t}` : ''}`
+    ).catch(() => [] as TunnelEndRow[]),
+    query<TunnelEndRow>(
+      `SELECT w.device_id, 'wireguard' AS kind, COALESCE(w.interface, w.name, '') AS name, w.endpoint AS remote,
+              w.allowed_address AS allowed,
+              (w.last_handshake_sec IS NOT NULL AND w.last_handshake_sec + EXTRACT(EPOCH FROM NOW() - w.updated_at) < 900) AS up
+         FROM wireguard_peers w
+        WHERE NOT w.disabled AND NOT w.interface_disabled ${w ? `AND ${w}` : ''}`
+    ).catch(() => [] as TunnelEndRow[]),
+    query<MtmTunnelRow>(`SELECT name, a_device_id, b_device_id FROM ipsec_tunnels`).catch(() => [] as MtmTunnelRow[]),
+  ]);
+  return { rows: [...tunnels, ...wg], mtm };
+}
+
 /** Interface MAC → device, for IS-IS neighbours, which are named by MAC (#564). A MAC two devices share names neither. */
 async function macIndex(peers: OspfPeerRow[]): Promise<Map<string, number>> {
   const macs = [...new Set(peers.map((p) => p.remote_mac?.toUpperCase()).filter((m): m is string => !!m))];
@@ -280,6 +308,10 @@ router.get('/', async (req, res) => {
   const ospfPeers = await ospfPeersIn(siteId);
   const ospf = ospfTopologyLinks(ospfPeers, devices, [...graph.links, ...stpLinks], graph.externalNodes, await macIndex(ospfPeers));
 
+  // Links from tunnels' settings (#627), between managed devices on the map.
+  const tunnels = await tunnelsIn(siteId);
+  const tunnelLinks = tunnelTopologyLinks(tunnels.rows, tunnels.mtm, devices);
+
   // Each device's way up, for the tiered layout (#367): the gateway on top.
   // Best-effort; without it the map falls back to the spanning-tree tree.
   const waysUp = await deviceWaysUp(siteScopeDevices(siteId, 'd')).catch((e) => {
@@ -326,7 +358,7 @@ router.get('/', async (req, res) => {
     upstreams,
     waysUp,
     stpDomains: stpDomains(bridges, allLinks),
-    links: [...graph.links, ...stpLinks, ...ospf.links],
+    links: [...graph.links, ...stpLinks, ...ospf.links, ...tunnelLinks],
     externalNodes,
     internet,
     snmp,

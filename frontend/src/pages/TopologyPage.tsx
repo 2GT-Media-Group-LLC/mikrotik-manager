@@ -30,6 +30,7 @@ import type { BridgeInfo } from '../utils/stpRoot';
 import { spreadCurveEnds, type Rect, type Side } from '../utils/topologyGeometry';
 import { downloadTopology, exportFileName, type ExportFormat } from '../utils/topologyExport';
 import { portLabel, PORT_LABELS, type PortLabels } from '../utils/portLabel';
+import { isTunnelLink } from '../utils/topologyPorts';
 import { placeNew, makeRoom, estimatedSize } from '../utils/topologyPlace';
 import { nodeTypes, statusColor, ViewOnlyContext } from '../components/topology/nodes';
 import { useAuthStore } from '../store/authStore';
@@ -45,6 +46,7 @@ import { QuickMaintenanceControl } from '../components/layout/QuickMaintenance';
 
 const edgeTypes = { topo: TopoEdge };
 const SHOW_CLIENTS_KEY = 'topology.showClients';
+const SHOW_TUNNELS_KEY = 'topology.showTunnels';
 const BY_VLAN_KEY = 'topology.clientsByVlan';
 const LINKS_KEY = 'topology.links';
 const CARDS_KEY = 'topology.cards';
@@ -124,6 +126,15 @@ export default function TopologyPage() {
     try { return localStorage.getItem(SHOW_CLIENTS_KEY) === '1'; } catch { return false; }
   });
   const showClients = showClientsChosen && !viewOnly;
+  // Tunnel links (#627), on unless turned off in this browser.
+  const [showTunnels, setShowTunnels] = useState(() => {
+    try { return localStorage.getItem(SHOW_TUNNELS_KEY) !== '0'; } catch { return true; }
+  });
+  const toggleTunnels = () => {
+    const next = !showTunnels;
+    setShowTunnels(next);
+    try { localStorage.setItem(SHOW_TUNNELS_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+  };
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Open client chips into one chip per VLAN first (#296), remembered in this browser.
   const [byVlan, setByVlan] = useState(() => { try { return localStorage.getItem(BY_VLAN_KEY) === '1'; } catch { return false; } });
@@ -267,7 +278,7 @@ export default function TopologyPage() {
       externalNodes: data.externalNodes || [],
       internet: data.internet ?? [],
       snmp: data.snmp ?? [],
-      links: data.links || [],
+      links: showTunnels ? data.links || [] : (data.links || []).filter((l) => !isTunnelLink(l)),
       bridges: (data.bridges as BridgeInfo[]) || [],
       upstreams: (data.upstreams as StpUpstream[]) || [],
       stpDomains: data.stpDomains ?? [],
@@ -283,7 +294,7 @@ export default function TopologyPage() {
       direction,
       networkGearOnly: gearOnly,
     });
-  }, [data, showClients, expanded, byVlan, direction, gearOnly]);
+  }, [data, showClients, showTunnels, expanded, byVlan, direction, gearOnly]);
 
   // The device's view keeps what's within `hops` of it (#305).
   const view = useMemo(() => {
@@ -575,6 +586,10 @@ export default function TopologyPage() {
           >
             <Users className="w-4 h-4" />{showClients ? 'Hide clients' : 'Show clients'}
           </button>}
+          <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-300"
+            title="Show tunnels between your devices (IPsec, WireGuard, EoIP, GRE), drawn dotted">
+            <input type="checkbox" checked={showTunnels} onChange={toggleTunnels} /> Tunnels
+          </label>
           {showClients && (
             <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-300" title="Open a device's clients into one group per VLAN first">
               <input type="checkbox" checked={byVlan} onChange={toggleByVlan} /> By VLAN
@@ -795,7 +810,7 @@ export default function TopologyPage() {
               <div className="flex items-center gap-1.5"><div className="w-4 h-0.5 bg-sky-500" /><span>Gateway WAN to the internet</span></div>
             )}
             {graph?.edges.some((e) => e.logical === 'tunnel') && (
-              <div className="flex items-center gap-1.5"><div style={{ width: 16, borderTop: '2px dotted #94a3b8' }} /><span>Tunnel (WireGuard, EoIP, GRE...)</span></div>
+              <div className="flex items-center gap-1.5"><div style={{ width: 16, borderTop: '2px dotted #94a3b8' }} /><span>Tunnel (IPsec, WireGuard, EoIP, GRE...)</span></div>
             )}
             {graph?.edges.some((e) => e.folded?.length) && (
               <div className="flex items-center gap-1.5"><span className="text-[9px] font-semibold px-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">+3</span><span>Also heard on VLANs or VRRP (hover for the list)</span></div>

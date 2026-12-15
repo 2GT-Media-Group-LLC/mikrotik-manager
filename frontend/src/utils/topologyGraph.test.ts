@@ -497,3 +497,27 @@ describe('the internet above an SNMP gateway', () => {
     expect(g.edges.some((e) => e.kind === 'internet')).toBe(false);
   });
 });
+
+describe('mergeCables: tunnels from their settings (#627)', () => {
+  const tunnel = (id: number, from: number, to: number, fromIf: string, toIf: string | null, platform: string, state: 'up' | 'down'): TopologyLink =>
+    ({ ...link(id, from, to, fromIf, toIf ?? ''), to_interface: toIf ?? undefined, link_type: 'tunnel', neighbor_platform: platform, from_interface_type: platform === 'IPsec' ? 'ipsec' : 'eoip', link_state: state });
+
+  it('draws a tunnel dotted, named by its kind, and down when it is', () => {
+    const c = mergeCables([tunnel(1, 1, 2, 'hq', null, 'IPsec', 'down')], new Map([[1, '2']]));
+    expect(c).toEqual([expect.objectContaining({ source: '1', target: '2', label: 'hq', logical: 'tunnel', ospf: 'IPsec', down: true })]);
+  });
+
+  it('never folds a tunnel into the cable between the same two routers', () => {
+    // The cable's far port isn't known, which would let any report from 1 match it.
+    const cable = { ...link(1, 2, 1, 'ether1', ''), to_interface: undefined };
+    const c = mergeCables([cable, tunnel(2, 1, 2, 'hq', null, 'IPsec', 'down')], new Map([[1, '1'], [2, '2']]));
+    expect(c).toHaveLength(2);
+    expect(c[0]).not.toHaveProperty('down');
+  });
+
+  it('is the same line as discovery heard on the tunnel interface', () => {
+    const heard = { ...link(1, 1, 2, 'eoip-r2', 'eoip-r1'), link_type: 'mndp', from_interface_type: 'eoip' };
+    const c = mergeCables([heard, tunnel(2, 1, 2, 'eoip-r2', 'eoip-r1', 'EoIP', 'up')], new Map([[1, '2'], [2, '2']]));
+    expect(c).toEqual([expect.objectContaining({ label: 'eoip-r2 ↔ eoip-r1', logical: 'tunnel', ospf: 'EoIP' })]);
+  });
+});

@@ -119,10 +119,14 @@ export interface GraphEdge {
    * label order. LLDP names the far end's bond; this gives the near end's (#367).
    */
   bonds?: [string | undefined, string | undefined];
-  /** From OSPF or IS-IS (#373, #564), and the adjacency is down. */
+  /** From OSPF or IS-IS (#373, #564) or a tunnel's settings (#627), and it's down. */
   down?: boolean;
-  /** Found by a routing protocol rather than neighbour discovery: 'OSPF' (#373) or 'IS-IS' (#564). */
-  ospf?: 'OSPF' | 'IS-IS';
+  /**
+   * Found by a routing protocol rather than neighbour discovery: 'OSPF' (#373)
+   * or 'IS-IS' (#564); or drawn from a tunnel's settings, by its kind:
+   * 'IPsec', 'WireGuard', 'EoIP' (#627).
+   */
+  ospf?: string;
 }
 
 export interface GraphOutput {
@@ -751,9 +755,12 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   return { nodes: outNodes, edges, orphanCount, hiddenNeighbours };
 }
 
-/** The protocol a link came from, when a routing adjacency drew it (#373, #564). */
-const routingLink = (t: string | null | undefined): 'OSPF' | 'IS-IS' | undefined =>
-  t === 'ospf' ? 'OSPF' : t === 'isis' ? 'IS-IS' : undefined;
+/**
+ * What drew a link other than neighbour discovery: a routing adjacency
+ * (#373, #564), or a tunnel's settings (#627), named by its kind.
+ */
+const routingLink = (t: string | null | undefined, platform?: string | null): string | undefined =>
+  t === 'ospf' ? 'OSPF' : t === 'isis' ? 'IS-IS' : t === 'tunnel' ? (platform || 'Tunnel') : undefined;
 
 /**
  * One edge per cable. Each end of a cable reports it (A sees B on ether5, B sees
@@ -765,7 +772,7 @@ export function mergeCables(
   discovered: TopologyLink[],
   farEnd: Map<number, string>,
 ): Omit<GraphEdge, 'parallel'>[] {
-  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; rootAt?: 'a' | 'b' | 'both'; ids: number[]; ospf?: 'OSPF' | 'IS-IS'; down?: boolean }
+  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; rootAt?: 'a' | 'b' | 'both'; ids: number[]; ospf?: string; down?: boolean; settings?: boolean }
   const cables: Cable[] = [];
   // A root report is the reporting port's role, unless the server merged both
   // ends' reports into this row: then root_end says which end it was.
@@ -779,7 +786,11 @@ export function mergeCables(
     const toPort = l.to_interface || undefined;
     const fromType = l.from_interface_type || undefined;
     const fromBond = l.from_interface_bond || undefined;
+    // A tunnel's settings (#627) name its own interface: it's the same line
+    // only as a report on that interface, never folded into a cable.
+    const fromSettings = l.link_type === 'tunnel';
     const same = cables.find((c) => {
+      if (fromSettings || c.settings) return !!fromPort && ((c.a === src && c.b === dst && c.aPort === fromPort) || (c.a === dst && c.b === src && c.bPort === fromPort));
       if (c.a === src && c.b === dst) {
         // The same end reported twice (LLDP and MNDP on one port).
         return !fromPort || !c.aPort || c.aPort === fromPort;
@@ -800,10 +811,12 @@ export function mergeCables(
       }
       same.ids.push(l.id);
       if (routingLink(l.link_type) && l.link_state === 'down') same.down = true;
+      if (!same.ospf && routingLink(l.link_type, l.neighbor_platform)) same.ospf = routingLink(l.link_type, l.neighbor_platform);
     } else {
       cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], ids: [l.id],
+        ...(fromSettings ? { settings: true } : {}),
         ...(l.stp_role === 'root' ? { rootAt: rootSide(l, 'a') } : {}),
-        ...(routingLink(l.link_type) ? { ospf: routingLink(l.link_type), down: l.link_state === 'down' } : {}) });
+        ...(routingLink(l.link_type) ? { ospf: routingLink(l.link_type, l.neighbor_platform), down: l.link_state === 'down' } : {}) });
     }
   }
   const used = new Map<string, number>();

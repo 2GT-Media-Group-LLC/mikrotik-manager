@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { portKind, linkKind } from './topologyPorts';
+import { isTunnelLink, portKind, linkKind } from './topologyPorts';
 
 describe('portKind (#367)', () => {
   it('goes by the RouterOS type when there is one', () => {
@@ -39,5 +39,14 @@ describe('portKind (#367)', () => {
     expect(linkKind('physical', 'logical')).toBe('logical');
     expect(linkKind('logical', 'tunnel')).toBe('tunnel');
     expect(linkKind()).toBe('physical');
+  });
+});
+
+describe('isTunnelLink (#627)', () => {
+  it('is a link from a tunnel\'s settings, or one heard on a tunnel interface', () => {
+    expect(isTunnelLink({ link_type: 'tunnel', from_interface: 'hq', from_interface_type: 'ipsec' })).toBe(true);
+    expect(isTunnelLink({ link_type: 'ospf', from_interface: 'wg0', from_interface_type: 'wg' })).toBe(true);
+    expect(isTunnelLink({ link_type: 'lldp', from_interface: 'ether1', from_interface_type: 'ether' })).toBe(false);
+    expect(isTunnelLink({ link_type: 'lldp', from_interface: 'vlan10', from_interface_type: 'vlan' })).toBe(false);
   });
 });

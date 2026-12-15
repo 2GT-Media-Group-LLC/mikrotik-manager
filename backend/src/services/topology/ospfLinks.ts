@@ -42,7 +42,7 @@ const LABEL = { ospf: 'OSPF', isis: 'IS-IS' } as const;
 const bare = (a: string | null | undefined) => (a ?? '').split('/')[0].trim().toLowerCase();
 
 /** Every address of each managed device; an address two devices claim names neither. */
-function addressIndex(devices: TopoDevice[]): Map<string, number> {
+export function addressIndex(devices: TopoDevice[]): Map<string, number> {
   const seen = new Map<string, number | null>();
   const add = (addr: string, id: number) => {
     const a = bare(addr);
