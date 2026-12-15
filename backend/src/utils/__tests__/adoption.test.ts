@@ -293,7 +293,7 @@ describe('assessFactoryState', () => {
  * got wrong.
  */
 import {
-  validatePlan, buildPlanOps, planInterface, leasedAddress, judgeConflict, arpRowResolved,
+  validatePlan, buildPlanOps, planInterface, bridgeLists, leasedAddress, judgeConflict, arpRowResolved,
   type AddressPlan,
 } from '../adoption';
 
@@ -360,6 +360,17 @@ describe('buildPlanOps', () => {
     expect(ops[1].body?.interface).toBe('bridge-vlan100');
   });
 
+  it('puts a management VLAN in the bridge\'s interface lists, right after making it (#633)', () => {
+    const ops = buildPlanOps({ plan: { mode: 'static', address: '10.0.10.5', prefix: 24, gateway: '10.0.10.1', vlanId: 10 }, bridgeLists: ['LAN'] });
+    expect(ops.map((o) => o.path)).toEqual(['interface/vlan', 'interface/list/member', 'ip/address', 'ip/route']);
+    expect(ops[1]).toMatchObject({ method: 'put', body: { list: 'LAN', interface: 'bridge-vlan10' } });
+  });
+
+  it('adds no list membership without a VLAN', () => {
+    const ops = buildPlanOps({ plan: { mode: 'dhcp' }, bridgeLists: ['LAN'] });
+    expect(ops.some((o) => o.path === 'interface/list/member')).toBe(false);
+  });
+
   it('asks for a lease rather than an address in DHCP mode', () => {
     const ops = buildPlanOps({ plan: { mode: 'dhcp' } });
     expect(ops.map((o) => o.path)).toEqual(['ip/dhcp-client']);
@@ -382,6 +393,29 @@ describe('buildPlanOps', () => {
     for (const plan of plans) {
       expect(buildPlanOps({ plan }).some((o) => o.method === 'delete')).toBe(false);
     }
+  });
+});
+
+describe('bridgeLists', () => {
+  it('finds the lists the bridge is in, as on the factory config', () => {
+    expect(bridgeLists([
+      { list: 'LAN', interface: 'bridge', dynamic: 'false', disabled: 'false' },
+      { list: 'WAN', interface: 'ether1', dynamic: 'false', disabled: 'false' },
+    ])).toEqual(['LAN']);
+  });
+
+  it('skips disabled and dynamic rows, built-in lists and repeats', () => {
+    expect(bridgeLists([
+      { list: 'LAN', interface: 'bridge', disabled: 'true' },
+      { list: 'MGMT', interface: 'bridge', dynamic: 'true' },
+      { list: 'all', interface: 'bridge' },
+      { list: 'TRUSTED', interface: 'bridge' },
+      { list: 'TRUSTED', interface: 'bridge' },
+    ])).toEqual(['TRUSTED']);
+  });
+
+  it('is empty on a device with no lists, such as a switch without the router config', () => {
+    expect(bridgeLists([])).toEqual([]);
   });
 });
 

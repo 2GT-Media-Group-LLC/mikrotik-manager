@@ -525,6 +525,8 @@ export function buildPlanOps(opts: {
   plan: AddressPlan;
   bridge?: string;
   identity?: string;
+  /** Interface lists the bridge is in (LAN, on the factory config), from `bridgeLists`. */
+  bridgeLists?: string[];
 }): RestOp[] {
   const bridge = opts.bridge || 'bridge';
   const iface = planInterface(opts.plan, bridge);
@@ -545,6 +547,17 @@ export function buildPlanOps(opts: {
       },
       describe: `create VLAN ${opts.plan.vlanId} interface on ${bridge}`,
     });
+    // The factory firewall only lets in management from the LAN list, which
+    // the bridge is in but a new VLAN interface isn't: without this the
+    // device answers ping on its new address and drops everything else (#633).
+    for (const list of opts.bridgeLists ?? []) {
+      ops.push({
+        method: 'put',
+        path: 'interface/list/member',
+        body: { list, interface: iface, comment: ADOPTED_COMMENT },
+        describe: `add ${iface} to the ${list} interface list`,
+      });
+    }
   }
 
   if (opts.plan.mode === 'dhcp') {
@@ -588,6 +601,20 @@ export function buildPlanOps(opts: {
     });
   }
   return ops;
+}
+
+/**
+ * The interface lists the bridge is a member of, from `/interface/list/member`,
+ * so a management VLAN on it can be put in the same ones (#633). Dynamic and
+ * disabled rows don't count, and nor do the built-in lists (`all`, `none`,
+ * `dynamic`, `static`), which can't have members added.
+ */
+export function bridgeLists(rows: { list?: string; interface?: string; dynamic?: string; disabled?: string }[], bridge = 'bridge'): string[] {
+  const builtin = new Set(['all', 'none', 'dynamic', 'static']);
+  const lists = rows
+    .filter((r) => r.interface === bridge && r.list && r.dynamic !== 'true' && r.disabled !== 'true' && !builtin.has(r.list))
+    .map((r) => r.list as string);
+  return [...new Set(lists)];
 }
 
 /**

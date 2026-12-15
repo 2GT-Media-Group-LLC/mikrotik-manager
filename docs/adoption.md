@@ -57,7 +57,7 @@ gateway strands the device on both networks at once.
 |---|---|
 | **Static** | Address, prefix and gateway. The prefix is not assumed to be /24, the gateway is not assumed to end in `.1`, and the gateway is checked to be reachable from the address |
 | **DHCP** | A client is added and the lease read back to learn where the device landed. Consider a reservation — infrastructure benefits from a stable address |
-| **Management VLAN** | Either option, on a tagged VLAN. A `bridge-vlanN` sub-interface is created to carry the address |
+| **Management VLAN** | Either option, on a tagged VLAN. A `bridge-vlanN` sub-interface is created to carry the address, and put in the same interface lists as the bridge (LAN, on the factory config), so the factory firewall lets management in on it |
 
 A static address is checked against the network first, using both ARP and ping from the
 borrowed neighbour. Neither is sufficient alone: an address can answer ping while being absent
@@ -125,5 +125,5 @@ chassis and known to anyone with physical access.
 ## What it does not do
 
 It does not configure anything beyond addressing and identity — no VLANs, no ports, no
-firewall. Use [templates](commands.md#templates) and [bulk commands](commands.md) once the
+firewall rules, beyond putting a management VLAN in the bridge's interface lists. Use [templates](commands.md#templates) and [bulk commands](commands.md) once the
 device is under management.
