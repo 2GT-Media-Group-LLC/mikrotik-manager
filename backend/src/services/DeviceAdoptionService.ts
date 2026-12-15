@@ -9,7 +9,7 @@ import {
   collectCandidates, tempAddressCandidates, validateTargetAddress,
   fetchAuthHeader, needsJumpHost, stripPrefix, TEMP_COMMENT,
   jumpInterface, detectDeviceType, hasMac,
-  recommendMode, assessFactoryState, validatePlan, buildPlanOps, planInterface,
+  recommendMode, assessFactoryState, validatePlan, buildPlanOps, planInterface, bridgeLists,
   leasedAddress, judgeConflict, arpRowResolved,
   type AdoptionCandidate, type NeighborRow, type RestOp, type ModeRecommendation,
   type AddressPlan,
@@ -354,7 +354,23 @@ export class DeviceAdoptionService {
         note(`checked ${req.plan.address} is free`, true, 'no ARP entry, no ping reply');
       }
 
-      for (const op of buildPlanOps({ plan: req.plan, identity: req.identity })) {
+      // A management VLAN goes in the bridge's interface lists, or the
+      // factory firewall drops management on it (#633). Unread, nothing is
+      // written: adopting it anyway would strand the device.
+      let lists: string[] = [];
+      if (req.plan.vlanId) {
+        const members = await this.readMany(rest, 'interface/list/member');
+        if (members === null) {
+          note('read interface lists', false);
+          return {
+            ok: false, steps,
+            error: "Couldn't read the device's interface lists, which a management VLAN has to join. Nothing was changed.",
+          };
+        }
+        lists = bridgeLists(members);
+      }
+
+      for (const op of buildPlanOps({ plan: req.plan, identity: req.identity, bridgeLists: lists })) {
         const r = await rest(op);
         note(op.describe, r.ok, r.error);
         if (!r.ok) return { ok: false, steps, error: `Failed to ${op.describe}: ${r.error}` };
