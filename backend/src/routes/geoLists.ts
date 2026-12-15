@@ -121,8 +121,16 @@ router.put('/:id', requireWrite, async (req, res) => {
   if (typeof p === 'string') return res.status(400).json({ error: p });
   // Renaming would leave the old list's entries behind on every router.
   if (p.name !== cur.name) return res.status(400).json({ error: 'A list can\'t be renamed: delete it and make a new one.' });
-  const before = (await query<{ device_id: number }>(`SELECT device_id FROM geo_address_list_devices WHERE list_id = $1`, [id])).map((r) => r.device_id);
-  const changed = [...p.deviceIds.filter((x) => !before.includes(x)), ...before.filter((x) => !p.deviceIds.includes(x))];
+  // The dialog only knows the routers in the caller's view (one site picked at
+  // the top, or a site-scoped account): the list's routers outside it stay as
+  // they are, rather than being taken off because they weren't sent.
+  const sites = siteList(activeSite(req));
+  const current = await query<{ device_id: number; site_id: number | null }>(
+    `SELECT g.device_id, d.site_id FROM geo_address_list_devices g JOIN devices d ON d.id = g.device_id WHERE g.list_id = $1`, [id]);
+  const inView = (r: { site_id: number | null }) => !sites || (r.site_id != null && sites.includes(r.site_id));
+  const before = current.filter(inView).map((r) => r.device_id);
+  const kept = current.filter((r) => !inView(r)).map((r) => r.device_id);
+  const changed = [...p.deviceIds.filter((x) => !before.includes(x) && !kept.includes(x)), ...before.filter((x) => !p.deviceIds.includes(x))];
   const devs = await writableDevices(req, changed);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
   await query(`UPDATE geo_address_lists SET kind = $2, codes = $3, family = $4, notes = $5, updated_at = NOW() WHERE id = $1`,
@@ -131,7 +139,7 @@ router.put('/:id', requireWrite, async (req, res) => {
     await query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)
                  ON CONFLICT (list_id, device_id) DO UPDATE SET state = CASE WHEN geo_address_list_devices.state = 'removing' THEN 'pending' ELSE geo_address_list_devices.state END`, [id, d]);
   }
-  await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND NOT (device_id = ANY($2::int[]))`, [id, p.deviceIds]);
+  await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND NOT (device_id = ANY($2::int[]))`, [id, [...p.deviceIds, ...kept]]);
   startListSync(id);
   res.json({ id });
 });

@@ -35,7 +35,9 @@ once; a large country takes minutes the first time. After that only the differen
 - The list is synced again when the database is newer, and at least weekly. **Sync Now** does it at
   once; a failed device shows why, with **Try again**.
 - **Edit** changes countries, networks, family or devices: a device taken off has its entries
-  removed. A list can't be renamed; make a new one.
+  removed. A list can go to routers in several sites: pick **All sites** at the top to see them
+  all. With one site picked, editing changes only that site's routers and leaves the others as
+  they are. A list can't be renamed; make a new one.
 - **Delete** takes the entries off every device first, then forgets the list.
 
 The lists only hold addresses. Add the rule that uses one yourself, under **Firewall** on the
