@@ -3,12 +3,19 @@ import clsx from 'clsx';
 import { X } from 'lucide-react';
 import AddDeviceModal from '../devices/AddDeviceModal';
 import SnmpDeviceForm, { useSnmpSites } from './SnmpDeviceForm';
+import type { ClientIpSourceInput } from '../../services/api';
 
 /**
  * Add Device (#607): a MikroTik, managed over its API, or another make's
  * device read over SNMP. The MikroTik form is the usual one.
  */
-export default function AddAnyDeviceModal({ onClose, onSuccess, initialKind = 'mikrotik' }: { onClose: () => void; onSuccess: () => void; initialKind?: 'mikrotik' | 'snmp' }) {
+export default function AddAnyDeviceModal({ onClose, onSuccess, initialKind = 'mikrotik', snmpInitial }: {
+  onClose: () => void;
+  onSuccess: () => void;
+  initialKind?: 'mikrotik' | 'snmp';
+  /** The SNMP form's starting name, address and role: a discovered neighbour's (#607). */
+  snmpInitial?: Partial<Pick<ClientIpSourceInput, 'name' | 'address' | 'role'>>;
+}) {
   const [kind, setKind] = useState<'mikrotik' | 'snmp'>(initialKind);
   const sites = useSnmpSites();
   const tab = (k: typeof kind, label: string) => (
@@ -41,7 +48,7 @@ export default function AddAnyDeviceModal({ onClose, onSuccess, initialKind = 'm
           <div className="p-5">
             {sites.length === 0
               ? <p className="text-sm text-ink-3">Adding an SNMP device needs the admin role on a site.</p>
-              : <SnmpDeviceForm sites={sites} onDone={onSuccess} onCancel={onClose} />}
+              : <SnmpDeviceForm sites={sites} initial={snmpInitial} onDone={onSuccess} onCancel={onClose} />}
           </div>
         )}
       </div>

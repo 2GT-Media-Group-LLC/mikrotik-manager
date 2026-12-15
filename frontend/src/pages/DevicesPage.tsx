@@ -8,7 +8,7 @@ import {
   Radar, Pencil, ShieldQuestion, Upload, Power} from 'lucide-react';
 import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi, gatewaysApi } from '../services/api';
 import type { Device } from '../types';
-import type { DiscoveredDevice, AdoptionCandidate} from '../services/api';
+import type { DiscoveredDevice, AdoptionCandidate, SnmpRole } from '../services/api';
 import { useCanWrite, useIsSiteScoped, useAdminIn } from '../hooks/useCanWrite';
 import { useSocket } from '../hooks/useSocket';
 import clsx from 'clsx';
@@ -16,6 +16,7 @@ import AddDeviceModal from '../components/devices/AddDeviceModal';
 import AddAnyDeviceModal from '../components/snmp/AddAnyDeviceModal';
 import SnmpDeviceGroup, { GroupHeading } from '../components/snmp/SnmpDeviceGroup';
 import { filterSnmp } from '../utils/snmpDevices';
+import { useSnmpSites } from '../components/snmp/SnmpDeviceForm';
 import AdoptDeviceModal from '../components/devices/AdoptDeviceModal';
 import EditDeviceModal from '../components/devices/EditDeviceModal';
 import BulkCredentialsModal from '../components/devices/BulkCredentialsModal';
@@ -112,6 +113,9 @@ const LOGIN_TITLE: Record<LoginKind, string> = {
   both: 'Password for the API, verified SSH key for SSH',
 };
 
+/** A discovered neighbour that's already managed, over the API or SNMP (#607). */
+const known = (d: DiscoveredDevice) => d.duplicate_of_device_id != null || d.snmp_device_id != null;
+
 export default function DevicesPage() {
   const { formatDateTime, formatTime } = useDateTimeFormat();
   const navigate = useNavigate();
@@ -160,6 +164,9 @@ export default function DevicesPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [adoptTarget, setAdoptTarget] = useState<AdoptionCandidate | null>(null);
   const [addPrefill, setAddPrefill] = useState<{ name?: string; ip_address?: string } | undefined>();
+  // A discovered neighbour to add over SNMP (#607): a SwOS switch has no RouterOS API.
+  const [snmpAdd, setSnmpAdd] = useState<{ name: string; address: string; role: SnmpRole } | null>(null);
+  const snmpSites = useSnmpSites();
   const [editDevice, setEditDevice] = useState<Device | null>(null);
   const [search, setSearch] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
@@ -375,11 +382,11 @@ export default function DevicesPage() {
 
   const discoveredList = discovered as DiscoveredDevice[];
   const duplicateCount = useMemo(
-    () => discoveredList.filter((d) => d.duplicate_of_device_id != null).length,
+    () => discoveredList.filter(known).length,
     [discoveredList]
   );
   const visibleDiscovered = useMemo(() => {
-    const base = hideDuplicates ? discoveredList.filter((d) => d.duplicate_of_device_id == null) : discoveredList;
+    const base = hideDuplicates ? discoveredList.filter((d) => !known(d)) : discoveredList;
     const sorted = [...base].sort((a, b) => {
       const val = (x: DiscoveredDevice): string | number => {
         switch (discoveredSort.key) {
@@ -979,7 +986,7 @@ export default function DevicesPage() {
                     key={d.mac_address || d.address || i}
                     style={{
                       borderBottom: i < visibleDiscovered.length - 1 ? '1px solid var(--line-soft)' : 'none',
-                      opacity: d.duplicate_of_device_id != null ? 0.6 : 1,
+                      opacity: known(d) ? 0.6 : 1,
                     }}
                     onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
                     onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
@@ -994,6 +1001,15 @@ export default function DevicesPage() {
                             title={`Matches managed device: ${d.duplicate_of_device_name ?? ''}`}
                           >
                             managed{d.duplicate_of_device_name ? ` · ${d.duplicate_of_device_name}` : ''}
+                          </span>
+                        )}
+                        {d.snmp_device_id != null && (
+                          <span
+                            className="mono text-[9.5px] uppercase tracking-wide px-[6px] py-[2px] rounded"
+                            style={{ background: 'var(--good-bg)', color: 'var(--good)' }}
+                            title={`Added over SNMP: ${d.snmp_device_name ?? ''}`}
+                          >
+                            SNMP{d.snmp_device_name ? ` · ${d.snmp_device_name}` : ''}
                           </span>
                         )}
                       </div>
@@ -1019,7 +1035,8 @@ export default function DevicesPage() {
                       </span>
                     </td>
                     <td className="px-4 py-[11px]">
-                      {canWrite && d.duplicate_of_device_id == null && (() => {
+                      <div className="flex items-center justify-end gap-2">
+                      {canWrite && !known(d) && (() => {
                         // One action. The system has already seen the address
                         // and identity, so deciding new-versus-established is
                         // its job, not something to make the operator diagnose
@@ -1045,7 +1062,7 @@ export default function DevicesPage() {
                                 },
                               }
                             )}
-                            className="btn-primary text-[12px] py-[5px] px-3 flex items-center gap-1"
+                            className="btn-primary text-[12px] py-[5px] px-3 flex items-center gap-1 whitespace-nowrap"
                             title={cand?.recommendation.reasons.join(' · ')}
                           >
                             <ShieldQuestion className="w-3 h-3" />
@@ -1053,6 +1070,17 @@ export default function DevicesPage() {
                           </button>
                         );
                       })()}
+                      {snmpSites.length > 0 && !known(d) && d.address && (
+                        <button
+                          type="button"
+                          onClick={() => setSnmpAdd({ name: d.identity || '', address: d.address, role: /mikrotik/i.test(d.platform) ? 'switch' : 'other' })}
+                          className="btn-secondary text-[12px] py-[5px] px-3 whitespace-nowrap"
+                          title="For a device without the RouterOS API, such as a SwOS switch: read it over SNMP"
+                        >
+                          Add over SNMP
+                        </button>
+                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1080,6 +1108,17 @@ export default function DevicesPage() {
         />
       )}
 
+      {snmpAdd && (
+        <AddAnyDeviceModal
+          initialKind="snmp"
+          snmpInitial={snmpAdd}
+          onClose={() => setSnmpAdd(null)}
+          onSuccess={() => {
+            setSnmpAdd(null);
+            queryClient.invalidateQueries({ queryKey: ['devices-discovered'] });
+          }}
+        />
+      )}
       {((showAddModal && !addPrefill) || addSnmpFromUrl) && (
         <AddAnyDeviceModal
           initialKind={addSnmpFromUrl ? 'snmp' : 'mikrotik'}

@@ -33,11 +33,13 @@ export function testMessage(r: { found?: number; would_fill?: number; identity?:
  * login. Secrets are write-only: once saved they show as "set" and a blank
  * field keeps them.
  */
-export default function SnmpDeviceForm({ sites, stored, onDone, onCancel }: {
+export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCancel }: {
   /** The sites the account can add to. */
   sites: Site[];
   /** The source being changed; none to add one. */
   stored?: ClientIpSource | null;
+  /** A new one's name, address and role to start from: a discovered neighbour's (#607). */
+  initial?: Partial<Pick<ClientIpSourceInput, 'name' | 'address' | 'role'>>;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -47,7 +49,7 @@ export default function SnmpDeviceForm({ sites, stored, onDone, onCancel }: {
     site_id: stored.site_id, name: stored.name ?? '', role: stored.role ?? 'gateway', address: stored.address, port: stored.port,
     version: stored.version, enabled: stored.enabled,
     v3_user: stored.v3_user ?? '', v3_auth_protocol: stored.v3_auth_protocol ?? 'sha', v3_priv_protocol: stored.v3_priv_protocol ?? 'aes',
-  } : { ...EMPTY, site_id: sites.length === 1 ? sites[0].id : sites.some((x) => x.id === current) ? current! : 0 });
+  } : { ...EMPTY, ...initial, site_id: sites.length === 1 ? sites[0].id : sites.some((x) => x.id === current) ? current! : 0 });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [test, setTest] = useState<string | null>(null);

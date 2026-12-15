@@ -299,6 +299,9 @@ export interface DiscoveredDevice {
   // UI can hide the row as a duplicate.
   duplicate_of_device_id: number | null;
   duplicate_of_device_name: string | null;
+  /** Already added over SNMP (#607): a SwOS switch, say, with no RouterOS API. */
+  snmp_device_id?: number | null;
+  snmp_device_name?: string | null;
 }
 
 export interface DuplicateSerialDeviceInfo {

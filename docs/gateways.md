@@ -26,6 +26,11 @@ Every role is monitored, named and given its role's icon on the topology map, ca
 stops or starts answering. Only a gateway gets the internet above it, so an access point that keeps
 a vendor's dummy address on its own bridge (a Grandstream's 2.2.2.2) isn't taken for a WAN.
 
+**From Discovered Devices.** A MikroTik neighbour that has no RouterOS API, such as a switch
+running SwOS, can't be adopted, but it can be read over SNMP: **Add over SNMP** on its row opens
+this form with its name and address filled in, as a switch. Once added, the row is marked
+**SNMP** and **Hide duplicates** hides it, as it does devices already managed over the API.
+
 A device that serves several sites (one firewall for several sites' VLANs) is added on each site,
 so each site's clients get their IPs; it's listed once, with its sites, read once, and its role is
 the same in all of them. Installs from before roles had only gateways, so their devices start as

@@ -78,6 +78,7 @@ import { romonSettingFor, romonChecks, romonSetParams } from '../services/romon'
 import { updateChecks, cveChecks, markAndScore, type PostureCheck } from '../utils/postureScore';
 import { cveMatchesByDevice } from '../services/cveFeed';
 import { missingIpv6InputFirewall } from '../utils/ipv6InputFirewall';
+import { siteSnmpDevices, isGatewayNeighbour } from '../services/topology/siteGateway';
 
 /** Postgres interval text to milliseconds, for the few windows we offer. */
 function intervalToMs(interval: string): number {
@@ -392,6 +393,13 @@ router.get('/discovered', async (req, res) => {
     }
   }
 
+  // A neighbour already added over SNMP (a SwOS switch, say: no RouterOS API)
+  // is known too, by its address or system name, as the map matches it (#607).
+  const snmpDevices = await siteSnmpDevices(mySites).catch(() => []);
+  const snmpMatch = (r: { neighbor_address: string | null; neighbor_identity: string | null }) =>
+    snmpDevices.find((g) => isGatewayNeighbour(g, { address: r.neighbor_address, name: r.neighbor_identity })
+      || (!!r.neighbor_identity && !!g.name && g.name.toLowerCase() === r.neighbor_identity.toLowerCase())) ?? null;
+
   const results = Array.from(seen.values()).flatMap((r) => {
     const mac = (r.neighbor_mac || '').toLowerCase();
     const match =
@@ -400,6 +408,7 @@ router.get('/discovered', async (req, res) => {
       (r.neighbor_identity && nameToDevice.get(r.neighbor_identity.toLowerCase())) ||
       null;
     if (outOfReach(match)) return [];
+    const snmp = match ? null : snmpMatch(r);
     return [{
       identity: r.neighbor_identity || '',
       address: r.neighbor_address || '',
@@ -409,6 +418,8 @@ router.get('/discovered', async (req, res) => {
       seen_by: r.seen_by_list.join(', '),
       duplicate_of_device_id: match ? match.id : null,
       duplicate_of_device_name: match ? match.name : null,
+      snmp_device_id: snmp ? snmp.sourceId : null,
+      snmp_device_name: snmp ? snmp.name : null,
     }];
   });
 
