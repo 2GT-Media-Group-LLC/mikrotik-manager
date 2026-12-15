@@ -45,6 +45,28 @@ describe('SNMP walk file', () => {
     expect(out).toContain('Read the file before you share it.');
   });
 
+  it('masks a MAC written as text in an index, and removes client host names (#607)', () => {
+    const idx = (mac: string) => `17.${[...mac].map((ch) => ch.charCodeAt(0)).join('.')}`;
+    const out = walkFile([
+      { oid: `1.3.6.1.4.1.42397.1.1.3.3.1.1.${idx('ec:74:d7:a9:dc:e2')}`, type: 4, value: Buffer.from('ec:74:d7:a9:dc:e2') },
+      { oid: `1.3.6.1.4.1.42397.1.1.3.3.1.5.${idx('ec:74:d7:a9:dc:e2')}`, type: 2, value: -48 },
+      // One only in an index: still masked, with the same stand-in each time.
+      { oid: `1.3.6.1.4.1.42397.1.1.3.3.1.6.${idx('EC:74:D7:AA:00:36')}`, type: 67, value: 5 },
+      { oid: `1.3.6.1.4.1.42397.1.1.3.3.1.8.${idx('ec:74:d7:a9:dc:e2')}`, type: 4, value: Buffer.from('Johns-iPhone') },
+      { oid: '1.3.6.1.4.1.42397.1.1.2.2.0', type: 4, value: Buffer.from('Lobby AP') },
+      // A short string index that isn't an address stays as it is.
+      { oid: '1.3.6.1.4.1.42397.1.1.3.1.1.2.5.119.105.102.105.48', type: 2, value: 1 },
+    ], meta());
+    const body = out.split('\n').filter((l) => !l.startsWith('#')).join('\n');
+    expect(body).not.toMatch(/ec:74|101\.99\.58\.55\.52|69\.67\.58\.55\.52|Johns|Lobby/i);
+    expect(body).toContain(`.1.3.6.1.4.1.42397.1.1.3.3.1.1.${idx('02:00:00:00:00:01')} = STRING: "02:00:00:00:00:01"`);
+    expect(body).toContain(`.1.3.6.1.4.1.42397.1.1.3.3.1.5.${idx('02:00:00:00:00:01')} = INTEGER: -48`);
+    expect(body).toContain(`.1.3.6.1.4.1.42397.1.1.3.3.1.6.${idx('02:00:00:00:00:02')} = Timeticks: (5)`);
+    expect(body).toContain(`.1.3.6.1.4.1.42397.1.1.3.3.1.8.${idx('02:00:00:00:00:01')} = STRING: "(removed)"`);
+    expect(body).toContain('.1.3.6.1.4.1.42397.1.1.2.2.0 = STRING: "(removed)"');
+    expect(body).toContain('.1.3.6.1.4.1.42397.1.1.3.1.1.2.5.119.105.102.105.48 = INTEGER: 1');
+  });
+
   it('says when the walk stopped early', () => {
     expect(walkFile([], meta({ complete: false }))).toContain('Stopped early');
   });

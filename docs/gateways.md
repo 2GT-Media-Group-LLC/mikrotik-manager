@@ -79,8 +79,9 @@ make at a time, from what real boxes say. To ask for yours:
    Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
    saves it as a text file.
 2. Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
-   time, so tables still line up), and the system name, contact, location, interface descriptions
-   and community are removed. ARP and neighbour tables, routes, connections and the device's own
+   time, so tables still line up), also where a table is indexed by them, and the system name,
+   contact, location, interface descriptions and community are removed, as are an access point's
+   own name and its clients' host names in the makers' tables known to hold them. ARP and neighbour tables, routes, connections and the device's own
    address tables are left out altogether. Names inside the maker's own tables, such as SSIDs or
    VPN user names, can't all be told apart from other data, so look for anything you'd rather not
    share.

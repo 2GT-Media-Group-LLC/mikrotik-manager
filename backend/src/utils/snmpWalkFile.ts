@@ -8,9 +8,11 @@
  * and the gateway's own address tables. In what's left, IP and MAC addresses
  * are replaced by documentation ones (the same address always gets the same
  * stand-in, so tables still line up), and so are the system name, contact and
- * location, interface descriptions, and the community. Names inside vendor
- * tables (VPN users, say) can't all be told apart from data, so the file says
- * to read it before sharing it.
+ * location, interface descriptions, and the community. Addresses written as
+ * text in an index (Grandstream's clients, #607) are masked there too. Names
+ * inside vendor tables (VPN users, say) can't all be told apart from data, so
+ * the file says to read it before sharing it; the ones known to be names, as
+ * an access point's clients' host names, are removed.
  */
 import { parse6, text6 } from './ipam6';
 import { counter64 } from './snmpGateway';
@@ -37,8 +39,15 @@ export function isLeftOut(oid: string): string | null {
   return LEFT_OUT.find((p) => oid === p || oid.startsWith(p + '.')) ?? null;
 }
 
-/** Values replaced whatever they are: names a person gave the box or its ports. */
-const REMOVED = [/^1\.3\.6\.1\.2\.1\.1\.[456]\.0$/, /^1\.3\.6\.1\.2\.1\.31\.1\.1\.1\.18\./];
+/**
+ * Values replaced whatever they are: names a person gave the box or its ports,
+ * and, in makers' tables that have them, the access point's name and its
+ * clients' host names (Grandstream GWN, #607).
+ */
+const REMOVED = [
+  /^1\.3\.6\.1\.2\.1\.1\.[456]\.0$/, /^1\.3\.6\.1\.2\.1\.31\.1\.1\.1\.18\./,
+  /^1\.3\.6\.1\.4\.1\.42397\.1\.1\.2\.2\.0$/, /^1\.3\.6\.1\.4\.1\.42397\.1\.1\.3\.3\.1\.8\./,
+];
 
 /** ASN.1 tags net-snmp gives as the varbind type. */
 const T = { Boolean: 1, Integer: 2, OctetString: 4, Null: 5, OID: 6, IpAddress: 64, Counter: 65, Gauge: 66, TimeTicks: 67, Opaque: 68, Counter64: 70 } as const;
@@ -114,6 +123,19 @@ export class Masker {
     for (let i = 7; i < c.length; i++) {
       const bytes = (n: number) => (i + n <= c.length ? c.slice(i, i + n).map(Number) : null);
       const ok = (b: number[] | null): b is number[] => !!b && b.every((x) => Number.isInteger(x) && x >= 0 && x <= 255);
+      // A string index: its length, then its characters. Grandstream indexes
+      // its clients by the MAC written as text, "17.48.50.58..." (#607).
+      const len = Number(c[i]);
+      const chars = len >= 7 && len <= 64 ? bytes(len + 1)?.slice(1) : null;
+      if (chars && chars.every((x) => x >= 0x20 && x <= 0x7e)) {
+        const was = String.fromCharCode(...chars);
+        const now = this.text(was);
+        if (now !== was) {
+          c.splice(i, len + 1, String(now.length), ...[...now].map((ch) => String(ch.charCodeAt(0))));
+          i += now.length;
+          continue;
+        }
+      }
       const b16 = bytes(16);
       if (ok(b16)) {
         const n = b16.reduce((a, x) => (a << 8n) | BigInt(x), 0n);
@@ -193,7 +215,8 @@ export function walkFile(rows: WalkRow[], meta: WalkFileMeta): string {
     `# ${rows.length} values${meta.complete ? '' : '. Stopped early at the time or size limit, so some tables are missing'}.`,
     '# Left out: ARP and neighbour tables, routes, connections, the gateway\'s own address tables, bridge forwarding tables.',
     '# Masked: IP and MAC addresses (each replaced by a documentation address, the same one every time),',
-    '#   the system name, contact and location, interface descriptions, and the community.',
+    '#   also where written as text in an index; the system name, contact and location, interface',
+    '#   descriptions, the community, and access points\' names and clients\' host names where known.',
     '# Not masked: other names in vendor tables, such as VPN user names. Read the file before you share it.',
     ...lines,
     '',
