@@ -3,6 +3,22 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.47
+
+- **Tunnels on the topology map**
+  ([#627](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/627), thanks Ron).
+  Tunnels between your managed routers are drawn from their settings, dotted: IPsec, EoIP, GRE
+  and IPIP by their remote address, WireGuard by its endpoint or a single allowed address, and
+  the IPsec tunnels MikroTik Manager set up from end to end, through NAT. A policy-based IPsec
+  tunnel, which has no interface, now shows too. A tunnel is red and dashed when it's down, and
+  the **Tunnels** tick box above the map hides them all. See
+  [How links are found](topology.md#how-links-are-found).
+- **Pick a VLAN's color**
+  ([#590](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590), thanks cybr4nx).
+  With **Port colors** on **VLANs**, click a VLAN's color beside the faceplate to choose another.
+  It changes for that VLAN on every device, and the **×** puts back the color it started with.
+  See [Port colors](devices.md#port-colors).
+
 ## 1.2.0-beta.46
 
 - **An access point's radios and SSIDs**
