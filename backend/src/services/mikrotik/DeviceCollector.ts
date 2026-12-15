@@ -274,6 +274,8 @@ export interface NewLogEvent { id: number; event_time: Date; severity: string; m
 
 /** The IPsec setup's read: long address lists and routing tables take a while to walk. */
 const IPSEC_READ_TIMEOUT_MS = 120_000;
+/** What the IPsec plan needs of a route that isn't its own (#605). */
+const ROUTE_PROPS = '.id,dst-address,gateway,immediate-gw,routing-table,distance,active,dynamic,static,connect,disabled,comment';
 
 /** Longest log message kept; RouterOS's own are a few hundred characters at most. */
 const MAX_LOG_MESSAGE = 4096;
@@ -5417,8 +5419,12 @@ export class DeviceCollector {
    * in one round trip: the IPsec menus, GRE interfaces, addresses, the
    * firewall, and only the routes and address-list entries that concern the
    * tunnel. Never the identities' secrets, nor GRE's ipsec-secret.
+   *
+   * `farSubnets` are the other end's networks: routes to them, and the static
+   * routes, show where their traffic goes now (#605). Not every route: a
+   * router with a full BGP table would take minutes to list it.
    */
-  async readIpsec(name: string, subnets: string[]): Promise<IpsecLive> {
+  async readIpsec(name: string, subnets: string[], farSubnets: string[] = []): Promise<IpsecLive> {
     const base = tunnelBase(name);
     const lists = [`${base}-local`, `${base}-remote`, `${base}-peers`];
     const reads = [
@@ -5429,6 +5435,8 @@ export class DeviceCollector {
       { command: '/ip/address/print' }, { command: '/ip/firewall/filter/print' }, { command: '/ip/firewall/nat/print' },
       { command: '/ip/route/print', queries: [`?comment=${tunnelComment(name)}`] },
       ...subnets.map((s) => ({ command: '/ip/route/print', queries: [`?dst-address=${s}`] })),
+      ...farSubnets.map((s) => ({ command: '/ip/route/print', params: { '.proplist': ROUTE_PROPS }, queries: [`?dst-address=${s}`] })),
+      ...(farSubnets.length ? [{ command: '/ip/route/print', params: { '.proplist': ROUTE_PROPS }, queries: ['?static=true'] }] : []),
     ];
     const started = Date.now();
     const replies = await this.client.executeMany(reads, { timeoutMs: IPSEC_READ_TIMEOUT_MS });
@@ -5451,7 +5459,7 @@ export class DeviceCollector {
     }], { timeoutMs: IPSEC_READ_TIMEOUT_MS });
     if (listReply.error) throw listReply.error;
     // Indexes: 0-4 IPsec, 5 GRE, 6 addresses, 7 filter, 8 NAT, 9.. routes.
-    const routeRows = replies.slice(9, 10 + subnets.length).flatMap((_, i) => rows(9 + i));
+    const routeRows = replies.slice(9).flatMap((_, i) => rows(9 + i));
     const seen = new Set<string>();
     return {
       profiles: rows(0), proposals: rows(1), peers: rows(2), identities: rows(3), policies: rows(4), gre: rows(5),

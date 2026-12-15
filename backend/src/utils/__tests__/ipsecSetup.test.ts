@@ -1,4 +1,4 @@
-import { applyOrder, externalSettings, linkHosts, parseIpsecTunnel, planIpsecEnd, tunnelWarnings, type IpsecLive, type IpsecStep } from '../ipsecSetup';
+import { applyOrder, externalSettings, farRouteWarnings, linkHosts, parseIpsecTunnel, planIpsecEnd, tunnelWarnings, type IpsecLive, type IpsecStep } from '../ipsecSetup';
 
 type Row = Record<string, string>;
 
@@ -267,6 +267,35 @@ describe('ipsecSetup', () => {
     const after = applied(made, gone.steps);
     expect(after.peers.map((p) => p.name)).toEqual(['someone-else']);
     expect(after.addresses).toEqual(live.addresses);
+  });
+
+  it('warns when the other end\'s networks are already routed elsewhere or are local (#605)', () => {
+    // Ron's C & C: the far site's networks already went over wg0.
+    const live: IpsecLive = { ...empty(), routes: [
+      { '.id': '*R1', 'dst-address': '10.72.1.0/24', gateway: '192.168.254.1', 'immediate-gw': '192.168.254.1%wg0', 'routing-table': 'main' } as Row,
+      { '.id': '*R2', 'dst-address': '0.0.0.0/0', gateway: '203.0.113.254', 'immediate-gw': '203.0.113.254%ether2' },
+    ] };
+    const plan = planIpsecEnd('office-2', input(), 'a', live);
+    expect(plan.warnings.filter((w) => /instead of through the tunnel/.test(w))).toEqual([
+      'A already routes 10.72.1.0/24 through wg0, which covers 10.72.1.0/24: its traffic can go that way instead of through the tunnel. Remove that route, or use networks that don\'t overlap.',
+    ]);
+    expect(plan.problems).toEqual([]);
+
+    const c = 'mtm ipsec office-2';
+    const ok = (routes: Row[]) => farRouteWarnings('A', ['10.72.1.0/24'], { addresses: empty().addresses, routes }, c);
+    // A wider route counts; the tunnel's own, another table's, a disabled one, a connected one and a default don't.
+    expect(ok([{ 'dst-address': '10.72.0.0/16', gateway: 'gre-hq' }])[0]).toMatch(/routes 10\.72\.0\.0\/16 through gre-hq, which covers 10\.72\.1\.0\/24/);
+    expect(ok([
+      { 'dst-address': '10.72.1.0/24', gateway: '172.31.255.2', comment: c },
+      { 'dst-address': '10.72.1.0/24', gateway: '192.0.2.1', 'routing-table': 'vpn' },
+      { 'dst-address': '10.72.1.0/24', gateway: '192.0.2.1', disabled: 'true' },
+      { 'dst-address': '10.72.1.0/24', gateway: 'bridge', connect: 'true' },
+      { 'dst-address': '0.0.0.0/0', gateway: '192.0.2.1' },
+    ])).toEqual([]);
+    // The far network on one of this end's own interfaces.
+    expect(farRouteWarnings('A', ['10.71.1.128/25'], { addresses: empty().addresses, routes: [] }, c)).toEqual([
+      '10.71.1.128/25 overlaps 10.71.1.1/24 on A\'s lan: traffic for it stays on A instead of going through the tunnel. Use networks that don\'t overlap.',
+    ]);
   });
 
   it('warns about weak choices, configures first the end MTM could lose, and describes an outside end', () => {

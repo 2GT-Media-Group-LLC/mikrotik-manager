@@ -571,7 +571,41 @@ function wanted(input: IpsecTunnelInput, end: IpsecEndKey, live: IpsecLive, own:
       warnings.push(`${s} isn't on ${mine.name}'s interfaces or in its routes: check it's the right network.`);
     }
   }
+  warnings.push(...farRouteWarnings(mine.name, theirs.subnets, live, own.comment));
   return w;
+}
+
+/**
+ * The other end's networks, where this end already sends them elsewhere
+ * (#605): on one of its own interfaces, or routed through another, as a
+ * WireGuard tunnel to the same site. Their traffic can go that way instead
+ * of through the tunnel. Ron's tunnel came up once the networks no longer
+ * overlapped. The main table only, and never the tunnel's own routes or a
+ * default route.
+ */
+export function farRouteWarnings(mineName: string, farSubnets: string[], live: Pick<IpsecLive, 'addresses' | 'routes'>, comment: string): string[] {
+  const out: string[] = [];
+  for (const s of farSubnets) {
+    const far = parseCidr(s);
+    if (!far) continue;
+    const local = live.addresses.find((a) => !yes(a.disabled) && (a.comment ?? '') !== comment && !!parseCidr(a.address ?? '') && overlaps(parseCidr(a.address)!, far));
+    if (local) {
+      out.push(`${s} overlaps ${local.address} on ${mineName}'s ${local.interface}: traffic for it stays on ${mineName} instead of going through the tunnel. Use networks that don't overlap.`);
+      continue;
+    }
+    const route = live.routes.find((r) => {
+      const dst = parseCidr(r['dst-address'] ?? '');
+      return !!dst && dst.prefix > 0 && overlaps(dst, far) && !yes(r.disabled) && !yes(r.connect) && (r.comment ?? '') !== comment
+        && (!r['routing-table'] || r['routing-table'] === 'main');
+    });
+    if (route) {
+      const gw = route['immediate-gw'] || route.gateway || '';
+      const iface = /%(.+)$/.exec(gw)?.[1] ?? (/^[^\d.:]/.test(gw) ? gw : '');
+      const via = iface ? `through ${iface}` : gw ? `via ${gw}` : 'with no gateway';
+      out.push(`${mineName} already routes ${route['dst-address']} ${via}, which covers ${s}: its traffic can go that way instead of through the tunnel. Remove that route, or use networks that don't overlap.`);
+    }
+  }
+  return out;
 }
 
 /**

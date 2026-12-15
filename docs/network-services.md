@@ -234,7 +234,11 @@ which you get the settings to enter by hand. Operators and admins press **New tu
   the group is used for PFS in phase 2 as well.
 
 **Show the plan** reads both devices and lists what each one gets, any problem that stops it, and
-what to know first. Then **Set up** applies one device at a time under [Change Guard](change-guard.md),
+what to know first. That includes a device that already sends the other site's networks somewhere
+else, through a route over another interface (a WireGuard tunnel to the same site, say) or
+because they overlap one of its own: their traffic can go that way instead of through the tunnel
+(#605). It only looks at routes in the main table: static routes, and routes to exactly those
+networks. Then **Set up** applies one device at a time under [Change Guard](change-guard.md),
 in the order shown: when MikroTik Manager reaches a device at an address in the networks the tunnel
 carries, that device goes first. **Review changes** shows exactly what both would be sent.
 

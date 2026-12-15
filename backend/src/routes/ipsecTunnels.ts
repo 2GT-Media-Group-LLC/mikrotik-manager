@@ -89,7 +89,7 @@ async function readEnd(d: DeviceRow, input: IpsecTunnelInput, end: IpsecEndKey) 
   let readMs: { settings: number; addressLists: number } | undefined;
   try {
     await c.connect();
-    const live = await c.readIpsec(input.name, input[end].subnets);
+    const live = await c.readIpsec(input.name, input[end].subnets, input[end === 'a' ? 'b' : 'a'].subnets);
     readMs = live.readMs;
     return live;
   } finally {
