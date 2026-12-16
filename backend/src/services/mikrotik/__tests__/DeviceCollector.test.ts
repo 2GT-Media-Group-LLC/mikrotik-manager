@@ -1411,3 +1411,20 @@ describe('setInterfaceUntaggedVlan', () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe('wifi interface running (#634)', () => {
+  const norm = (raw: Record<string, string>) =>
+    (new DeviceCollector(testDevice) as unknown as { normalizeWifiInterface(r: Record<string, string>): Record<string, string> }).normalizeWifiInterface(raw);
+
+  it('counts a radio on the air with no clients as running', () => {
+    expect(norm({ name: 'wifi2', running: 'false', inactive: 'false' }).running).toBe('true');
+  });
+
+  it('counts an inactive radio as not running', () => {
+    expect(norm({ name: 'wifi2', running: 'false', inactive: 'true' }).running).toBe('false');
+  });
+
+  it('keeps running as it is when there is no inactive field', () => {
+    expect(norm({ name: 'wlan1', running: 'true' }).running).toBe('true');
+  });
+});

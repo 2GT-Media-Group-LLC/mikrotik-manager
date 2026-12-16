@@ -3699,8 +3699,10 @@ export class DeviceCollector {
     if (raw['configuration.tx-power']           !== undefined) out['tx-power']              = raw['configuration.tx-power'];
     if (raw['configuration.antenna-gain']       !== undefined) out['antenna-gain']          = raw['configuration.antenna-gain'];
     if (raw['configuration.installation']       !== undefined) out['installation']          = raw['configuration.installation'];
-    // "inactive" field: true = radio is NOT running
-    if (raw['inactive'] !== undefined && out['running'] === undefined) {
+    // Whether it's on the air: "inactive" false. The wifi package's own
+    // "running" is only true while a client is connected (#634), so an idle
+    // radio read as "Enabled, not running".
+    if (raw['inactive'] !== undefined) {
       out['running'] = raw['inactive'] === 'false' ? 'true' : 'false';
     }
     return out;
