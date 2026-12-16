@@ -3,6 +3,41 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.51
+
+- **More BGP connection settings**
+  ([#629](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629), thanks Ron). A connection can now have its **advertised networks** (an address
+  list, `output.network`), a **local address** and the **nexthop choice**. The input and output
+  filters are picked from the route filter chains on the device, and on RouterOS 7 the remote AS
+  can be left empty, so the connection takes the AS the peer gives. See
+  [Routing](network-services.md#routing).
+- **BFD on a device's Routing tab**
+  ([#629](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629), thanks Ron). The new **BFD** sub-tab sets up which interfaces run BFD, for
+  which addresses and how fast, and lists the sessions. The Routing sub-tabs are now in the order
+  a router is usually set up: VRFs, Tables, Route Filters, IPv4 and IPv6 Routes, Rules, BFD,
+  IS-IS, OSPF and BGP.
+- **Testing releases on a package mirror**
+  ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85), thanks twsteve). A mirror can be set to the **testing** channel. Its
+  release candidates and betas are offered only to devices whose own update channel is testing or
+  development. See [Local package mirror](firmware.md#local-package-mirror).
+- **Whether an SNMP device is up, on the map**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks FlavioPosto). An SNMP device's box has a status dot like a managed
+  device's: green when its last read worked, red when it failed.
+- **Fixed: Save SNMP walk failing with a 504**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks FlavioPosto). A walk takes up to two minutes, longer than a reverse
+  proxy in front of MikroTik Manager may wait. It now carries on in the background, and the page
+  saves the file when it's done.
+- **Fixed: IPAM duplicates from addresses nothing had confirmed**
+  ([#628](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/628), thanks azizfayziev). A device still listing a client with an old address made
+  IPAM report it in use twice. An address now also has to have been seen in the last half hour.
+- **Fixed: a Grandstream access point's total one higher than its radios'**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks azizfayziev). A client row with only a MAC, one joining or just gone, is
+  left out.
+- **Fixed: an idle wifi radio showing "Enabled, not running"**
+  ([#634](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/634), thanks hoga2443), as in 1.1.23.
+- **Fixed: long addresses running out of their box on the map**
+  ([#635](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/635), thanks revellion), as in 1.1.23.
+
 ## 1.2.0-beta.50
 
 - **Faceplates for several devices at once**
@@ -957,6 +992,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.23
+
+- **An idle wifi radio shows as running**
+  ([#634](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/634), thanks hoga2443). With the wifi package, RouterOS only marks a radio running
+  while a client is connected, so a radio on the air with nobody on it showed **Enabled, not
+  running**. Whether the radio is inactive decides now.
+- **Long addresses stay inside their box on the map**
+  ([#635](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/635), thanks revellion). An IPv6 address too long for a device's box is shortened in
+  the middle, keeping the network and the host, with the whole address on hover.
 
 ## 1.1.22
 
