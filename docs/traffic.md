@@ -98,7 +98,7 @@ Steam, Microsoft 365, Windows Update and over 50 others (#524). RouterOS can't l
 connection, so this is best effort, from where the traffic went:
 
 1. **The names clients looked up** for the address, from an
-   [AdGuard Home or Pi-hole source](#names-looked-up-adguard-home-and-pi-hole) or the routers'
+   [AdGuard Home, Pi-hole or Technitium source](#names-looked-up-adguard-home-pi-hole-and-technitium) or the routers'
    DNS caches. `rr3---sn-abc.googlevideo.com` is YouTube; `docs.google.com` is Google
    Workspace; the most specific name wins.
 2. **Who owns the address**, for companies whose networks carry only their own service:
@@ -166,10 +166,10 @@ Destinations start from when the manager began recording them, for a new install
 the upgrade that added them, so for a while a 24-hour view holds only the hours since. The list
 then says when recording began, so the gap doesn't read as missing traffic.
 
-### Names looked up (AdGuard Home and Pi-hole)
+### Names looked up (AdGuard Home, Pi-hole and Technitium)
 
 NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-**Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
+**Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later) or Technitium DNS Server, with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. **Test** checks
 the address and login first. MikroTik Manager then reads each query log every minute and keeps
@@ -186,6 +186,13 @@ certificate check needs the password typed again, so a saved one is never sent t
 wasn't saved for. Pi-hole logs in with a password alone; with two-factor login on, use an app
 password from Pi-hole's settings. The servers' own logs aren't copied, only the counts.
 
+**Technitium DNS Server** (#636) keeps its query log in an app: install **Query Logs (Sqlite)**
+(or the MySQL, PostgreSQL or SQL Server one) from **Apps → App Store** first, and MikroTik Manager
+reads whichever is installed. The address is its web console, `http://<server>:5380`. For the
+login, create an API token (**Administration → Sessions → Create Token**) and give it as the
+password with no username, or give a username and its password; then each read logs in and out
+again. Technitium's LogExporter app, which sends the log elsewhere, isn't needed.
+
 **AdGuard Home as a Home Assistant add-on** answers on its own port only once one is set:
 **Settings → Add-ons → AdGuard Home → Configuration → Network → Web interface** (for example
 3001), then restart the add-on. With the add-on's **ssl** option on, that port serves HTTPS and
@@ -199,9 +206,9 @@ a Home Assistant user: a separate one for the manager, without admin rights, is 
 Destinations, [Firewall Logs](firewall-events.md) (with names on) and Sessions show the name
 behind an address, from the best source there is:
 
-1. **AdGuard Home's answers:** AdGuard logs the addresses each name answered with, so a
-   destination gets the domain the client asked for (`www.youtube.com` rather than just Google).
-   Pi-hole doesn't log answers.
+1. **AdGuard Home's and Technitium's answers:** they log the addresses each name answered with,
+   so a destination gets the domain the client asked for (`www.youtube.com` rather than just
+   Google). Pi-hole doesn't log answers.
 2. **Routers' DNS caches:** a router that answers DNS for its network (**IP > DNS > Allow Remote
    Requests**) holds the names it resolved and their addresses. MikroTik Manager reads the cache
    of those routers every fast poll and names each address by the name that was asked, following
@@ -246,7 +253,7 @@ Four settings, under **Settings → Data Retention**:
 | `netflow_retention_days` | 30 | Per-client time series (one-minute detail) |
 | `netflow_daily_retention_days` | 365 | Daily per-client rollups |
 | `retention_destinations_days` | 7 | Where traffic goes: per client, protocol and remote address, by hour |
-| `retention_dns_days` | 7 | Lookup counts and answers from AdGuard Home and Pi-hole, and names from routers' DNS caches |
+| `retention_dns_days` | 7 | Lookup counts and answers from AdGuard Home, Pi-hole and Technitium, and names from routers' DNS caches |
 
 Flow records are the bulky ones; the daily rollups are small and are what the longer ranges are
 drawn from. Raising the first is the expensive change.

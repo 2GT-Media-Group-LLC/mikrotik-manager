@@ -12,7 +12,7 @@ import { stripTrailingSlashes } from './trailingSlashes';
 
 export interface DnsSourceInput {
   name: string;
-  kind: 'adguard' | 'pihole';
+  kind: 'adguard' | 'pihole' | 'technitium';
   site_id: number;
   url: string;
   username: string;
@@ -38,7 +38,7 @@ export function urlError(raw: unknown): string | null {
 /** The input checked, or what's wrong with it. `saved` is the source being edited. */
 export function parseDnsSource(body: Record<string, unknown>, saved?: SavedSource): { value: DnsSourceInput } | { error: string; field: string } {
   const kind = body.kind === undefined ? 'adguard' : body.kind;
-  if (kind !== 'adguard' && kind !== 'pihole') return { error: 'Choose AdGuard Home or Pi-hole.', field: 'kind' };
+  if (kind !== 'adguard' && kind !== 'pihole' && kind !== 'technitium') return { error: 'Choose AdGuard Home, Pi-hole or Technitium DNS.', field: 'kind' };
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > 100) return { error: 'Give the source a name, up to 100 characters.', field: 'name' };
   const siteId = Number(body.site_id);
@@ -62,6 +62,6 @@ export function parseDnsSource(body: Record<string, unknown>, saved?: SavedSourc
     const moved = url !== saved.url || (saved.tls_verify && !tlsVerify);
     if (moved) return { error: 'The address or its certificate check changed, so enter the password again.', field: 'password' };
   }
-  // Pi-hole logs in with a password alone.
+  // Pi-hole logs in with a password alone; Technitium with a token alone, or a username and password.
   return { value: { name, kind, site_id: siteId, url, username: kind === 'pihole' ? '' : username, password, tls_verify: tlsVerify, enabled } };
 }

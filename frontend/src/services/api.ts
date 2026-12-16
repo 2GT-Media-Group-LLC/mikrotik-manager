@@ -3388,7 +3388,7 @@ export interface TrafficDnsClients {
 export interface DnsSource {
   id: number;
   name: string;
-  kind: 'adguard' | 'pihole';
+  kind: 'adguard' | 'pihole' | 'technitium';
   site_id: number;
   site_name: string | null;
   url: string;
@@ -3403,7 +3403,7 @@ export interface DnsSource {
 }
 export interface DnsSourceInput {
   name: string;
-  kind: 'adguard' | 'pihole';
+  kind: 'adguard' | 'pihole' | 'technitium';
   site_id: number;
   url: string;
   username: string;

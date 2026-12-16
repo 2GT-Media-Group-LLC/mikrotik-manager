@@ -15,6 +15,7 @@ import { query } from '../../config/database';
 import { unseal } from '../../utils/sealed';
 import { summarise, type QueryLogItem } from './adguardLog';
 import { fromPihole, type PiholeQuery } from './piholeLog';
+import { fromTechnitium, type TechnitiumEntry } from './technitiumLog';
 import { stripTrailingSlashes } from '../../utils/trailingSlashes';
 
 export const POLL_MS = 60_000;
@@ -25,8 +26,8 @@ const MAX_BODY = 32 * 1024 * 1024;
 /** A first poll reads back this far, at most. */
 const FIRST_POLL_MS = 3_600_000;
 
-export type DnsSourceKind = 'adguard' | 'pihole';
-export const PRODUCT: Record<DnsSourceKind, string> = { adguard: 'AdGuard Home', pihole: 'Pi-hole' };
+export type DnsSourceKind = 'adguard' | 'pihole' | 'technitium';
+export const PRODUCT: Record<DnsSourceKind, string> = { adguard: 'AdGuard Home', pihole: 'Pi-hole', technitium: 'Technitium DNS' };
 
 export interface DnsSourceRow {
   id: number;
@@ -181,9 +182,78 @@ async function readPihole(src: SourceLogin, since: number, length = PAGE, maxPag
   return fromPihole(items);
 }
 
-/** Read entries newer than `since` from a source of either kind. */
+// ─── Technitium DNS Server (#636) ─────────────────────────────────────────────
+// Logged in with an API token (the password field, no username), or with a
+// username and password, which gives a session token logged out after each
+// read. The query log is kept by one of its apps; the installed one that
+// logs queries is found from /api/apps/list.
+
+async function technitiumGet(src: SourceLogin, path: string, token: string): Promise<Record<string, unknown>> {
+  const sep = path.includes('?') ? '&' : '?';
+  const r = await requestJson(`${base(src.url)}${path}${sep}token=${encodeURIComponent(token)}`, { tlsVerify: src.tls_verify, product: 'Technitium DNS' });
+  const body = (r.body ?? {}) as { status?: string; errorMessage?: string; response?: Record<string, unknown> };
+  if (body.status === 'invalid-token') throw new Error('Technitium DNS refused the token. Create an API token in its settings, or give a username and password.');
+  if (r.status !== 200 || body.status !== 'ok') {
+    throw new Error(body.errorMessage ? `Technitium DNS: ${body.errorMessage}` : r.status === 404 ? 'No Technitium DNS API there. Is this its web console address (port 5380)?' : `Technitium DNS answered HTTP ${r.status}`);
+  }
+  return body.response ?? {};
+}
+
+/** A token to read with, and how to let it go. */
+async function technitiumToken(src: SourceLogin): Promise<{ token: string; done: () => Promise<void> }> {
+  const pass = src.password ? unseal(src.password) : '';
+  if (!src.username) {
+    if (!pass) throw new Error('Give Technitium DNS an API token, or a username and password.');
+    return { token: pass, done: async () => {} };
+  }
+  const q = new URLSearchParams({ user: src.username, pass });
+  const r = await requestJson(`${base(src.url)}/api/user/login?${q}`, { tlsVerify: src.tls_verify, product: 'Technitium DNS' });
+  const body = (r.body ?? {}) as { status?: string; token?: string; errorMessage?: string };
+  if (body.status !== 'ok' || !body.token) {
+    throw new Error(r.status === 404 ? 'No Technitium DNS API there. Is this its web console address (port 5380)?'
+      : body.status === '2fa-required' ? 'Technitium DNS asks for a two-factor code. Use an API token instead.'
+        : 'Technitium DNS refused the username or password');
+  }
+  const token = body.token;
+  return { token, done: async () => { await requestJson(`${base(src.url)}/api/user/logout?token=${encodeURIComponent(token)}`, { tlsVerify: src.tls_verify, product: 'Technitium DNS' }).catch(() => {}); } };
+}
+
+/** The installed app that keeps the query log: its name and class. */
+async function technitiumLogger(src: SourceLogin, token: string): Promise<{ name: string; classPath: string }> {
+  const res = await technitiumGet(src, '/api/apps/list', token);
+  const apps = Array.isArray(res.apps) ? res.apps as { name?: string; dnsApps?: { classPath?: string; isQueryLogger?: boolean }[] }[] : [];
+  for (const a of apps) {
+    const d = (a.dnsApps ?? []).find((x) => x.isQueryLogger && x.classPath);
+    if (a.name && d) return { name: a.name, classPath: d.classPath! };
+  }
+  throw new Error('Technitium DNS keeps no query log. Install Query Logs (Sqlite) from its App Store (Apps → App Store).');
+}
+
+async function readTechnitium(src: SourceLogin, since: number, perPage = PAGE, maxPages = MAX_PAGES): Promise<QueryLogItem[]> {
+  const { token, done } = await technitiumToken(src);
+  try {
+    const app = await technitiumLogger(src, token);
+    const entries: TechnitiumEntry[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const q = new URLSearchParams({
+        name: app.name, classPath: app.classPath, pageNumber: String(page), entriesPerPage: String(perPage),
+        descendingOrder: 'true', start: new Date(since).toISOString(),
+      });
+      const res = await technitiumGet(src, `/api/logs/query?${q}`, token);
+      const data = Array.isArray(res.entries) ? res.entries as TechnitiumEntry[] : null;
+      if (!data) throw new Error('The answer had no query log. Is this the Technitium DNS address?');
+      entries.push(...data);
+      if (data.length < perPage || page >= Number(res.totalPages ?? 0)) break;
+    }
+    return fromTechnitium(entries);
+  } finally {
+    await done();
+  }
+}
+
+/** Read entries newer than `since` from a source of any kind. */
 export function readNewEntries(src: SourceLogin, since: number): Promise<QueryLogItem[]> {
-  return src.kind === 'pihole' ? readPihole(src, since) : readAdguard(src, since);
+  return src.kind === 'pihole' ? readPihole(src, since) : src.kind === 'technitium' ? readTechnitium(src, since) : readAdguard(src, since);
 }
 
 /** Check an address and login: how many recent entries it answered with. */
@@ -200,6 +270,8 @@ export async function testSource(src: SourceLogin): Promise<number> {
       await requestJson(`${base(src.url)}/api/auth`, { method: 'DELETE', headers: { 'X-FTL-SID': sid }, tlsVerify: src.tls_verify, product: 'Pi-hole' }).catch(() => {});
     }
   }
+  // The last hour, five entries: enough to show it's a query log.
+  if (src.kind === 'technitium') return (await readTechnitium(src, Date.now() - 3_600_000, 5, 1)).length;
   return (await readAdguard(src, Date.now(), 5, 1)).length;
 }
 

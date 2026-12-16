@@ -1864,7 +1864,7 @@ update as soon as you can.
   24-hour view doesn't read as missing traffic.
 - **AdGuard Home as a Home Assistant add-on**: how to set its port, and why its **ssl** option
   without certificates stops the add-on, DNS included. See
-  [Traffic](traffic.md#names-looked-up-adguard-home-and-pi-hole).
+  [Traffic](traffic.md#names-looked-up-adguard-home-pi-hole-and-technitium).
 
 ## 1.1.0-beta.60
 
