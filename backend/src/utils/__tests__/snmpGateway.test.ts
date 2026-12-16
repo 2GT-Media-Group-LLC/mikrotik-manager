@@ -1,6 +1,6 @@
 import {
   gatewayStatus, counter64, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD,
-  HR_STORAGE, HR_STORAGE_RAM, LM_SENSORS, ENT_PHYSICAL,
+  HR_STORAGE, HR_STORAGE_RAM, LM_SENSORS, ENT_PHYSICAL, huaweiHealth,
 } from '../snmpGateway';
 
 const rows = (inOct: number, outOct: number) => [
@@ -101,5 +101,35 @@ describe('SNMP gateway status', () => {
     ], null);
     expect(s.temperatures).toEqual([{ name: 'temp-CPU', celsius: 83.3 }]);
     expect(s.fans).toEqual([{ name: 'fan-Fan1', rpm: 3643 }]);
+  });
+});
+
+describe('Huawei boards (#607, Flavio)', () => {
+  /** The fixture's lines as net-snmp gives them: strings as bytes, integers as numbers. */
+  function walkRows(file: string): { oid: string; value: unknown }[] {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const text: string = require('fs').readFileSync(require('path').join(__dirname, 'fixtures', file), 'utf8');
+    return text.split('\n').flatMap((line) => {
+      const m = /^\.([\d.]+) = ([\w-]+): (.*)$/.exec(line);
+      if (!m) return [];
+      return [{ oid: m[1], value: m[2] === 'STRING' ? Buffer.from(JSON.parse(m[3]) as string) : Number(m[3]) }];
+    });
+  }
+  const rows = walkRows('huawei-s-entity-walk.txt');
+
+  it('reads CPU, memory and temperature from the main board', () => {
+    expect(huaweiHealth(rows)).toEqual({
+      cpuPct: 6, memPct: 56, memTotalKb: 235520, temperatures: [{ name: 'MPU Board 0', celsius: 31 }],
+    });
+  });
+
+  it('fills in a status the standard MIBs left without them', () => {
+    const s = gatewayStatus(rows as never, null, Date.now());
+    expect(s).toMatchObject({ cpuPct: 6, memPct: 56, memTotalKb: 235520 });
+    expect(s.temperatures).toEqual([{ name: 'MPU Board 0', celsius: 31 }]);
+  });
+
+  it('is empty for anything else', () => {
+    expect(huaweiHealth([{ oid: '1.3.6.1.2.1.1.5.0', value: Buffer.from('x') }])).toEqual({ cpuPct: null, memPct: null, memTotalKb: null, temperatures: [] });
   });
 });

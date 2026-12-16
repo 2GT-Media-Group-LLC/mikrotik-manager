@@ -51,9 +51,11 @@ MikroTik Manager reads what it says about itself over standard SNMP, the same on
   is shown first; shaping, loopback and tunnel pseudo-interfaces are listed but not chosen.
 - **CPU and memory**, with a graph, and the load average, where the agent publishes them
   (UCD-SNMP, as Linux-based devices do; otherwise HOST-RESOURCES, as Windows, BSD and many
-  appliances do). Memory counts buffers and cache as free, as Linux does.
+  appliances do; or, for a Huawei switch, Huawei's own MIB, averaged over the boards in a stack).
+  Memory counts buffers and cache as free, as Linux does.
 - **Temperatures and fans**, where the agent publishes them through UCD-SNMP's sensor tables (a
-  UniFi gateway does). The three hottest sensors are shown; hover for all of them.
+  UniFi gateway does), or each board's temperature on a Huawei switch. The three hottest sensors
+  are shown; hover for all of them.
 
 - **Wireless**, for a UniFi access point: its radios (band, channel, transmit power, clients, and
   how busy the channel is: with the radio's own traffic, other networks', and other interference),
@@ -89,7 +91,7 @@ device isn't drawn twice.
 
 Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
 publishes them in its own. MikroTik Manager reads the standard ones, and a maker's own data where
-support for it has been built (so far, UniFi and Grandstream GWN access points' radios, SSIDs and clients). That gets built one
+support for it has been built (so far, UniFi and Grandstream GWN access points' radios, SSIDs and clients, and a Huawei switch's CPU, memory and temperatures). That gets built one
 make at a time, from what real boxes say. To ask for yours:
 
 1. On the device's page, click **Save SNMP walk** (operators and admins). MikroTik

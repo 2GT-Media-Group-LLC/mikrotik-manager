@@ -20,6 +20,7 @@ import { Point } from '@influxdata/influxdb-client';
 import { getWriteApi } from '../config/influxdb';
 import {
   gatewayStatus, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD, HR_STORAGE, LM_SENSORS,
+  HUAWEI_ENTERPRISE, HUAWEI_ENTITY_STATE, HUAWEI_ENTITY_COLUMNS,
   ENT_PHYSICAL, ENT_CLASS_CHASSIS, type GatewayStatus,
 } from '../utils/snmpGateway';
 import { WALK_ROOTS, isLeftOut, type WalkRow } from '../utils/snmpWalkFile';
@@ -326,6 +327,15 @@ export async function readGatewayStatus(c: SourceConfig, sourceId: number): Prom
     if (enterprise === 8072 || enterprise === GRANDSTREAM_ENTERPRISE) {
       await getInto(session, [GWN_MODEL], rows);
       if (grandstreamModel(rows)) await walk(session, `${GWN}.3`, rows, deadline).catch(() => undefined);
+    }
+    // Huawei: CPU, memory and temperature per board, in its own MIB (#607). Each
+    // column on its own, so the rest of the wide table isn't read; then the
+    // names of the boards that have a temperature.
+    if (enterprise === HUAWEI_ENTERPRISE) {
+      for (const col of HUAWEI_ENTITY_COLUMNS) await walk(session, `${HUAWEI_ENTITY_STATE}.${col}`, rows, deadline).catch(() => undefined);
+      const hot = rows.filter((r) => r.oid.startsWith(`${HUAWEI_ENTITY_STATE}.11.`) && Number(r.value) > 0)
+        .map((r) => `${ENT_PHYSICAL}.7.${r.oid.slice(`${HUAWEI_ENTITY_STATE}.11.`.length)}`);
+      if (hot.length) await getInto(session, hot.slice(0, 16), rows).catch(() => undefined);
     }
     // ENTITY-MIB: the class column to find the chassis, then its model, serial and software version.
     const classes: { oid: string; value: Buffer }[] = [];

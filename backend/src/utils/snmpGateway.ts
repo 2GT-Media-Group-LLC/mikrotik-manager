@@ -18,6 +18,9 @@
  *                            .13 model, .11 serial, .10 software version
  *   The maker's own MIB      an access point's radios and SSIDs (snmpWireless.ts), and the model and
  *                            firmware where ENTITY-MIB has none
+ *   HUAWEI-ENTITY-EXTEND-MIB hwEntityStateTable 1.3.6.1.4.1.2011.5.25.31.1.1.1.1, per board: .5 CPU %,
+ *                            .7 memory %, .9 memory size in bytes, .11 temperature °C (#607, Flavio's
+ *                            switch). CPU, memory and temperatures where the standard MIBs have none.
  */
 import { identify, type GatewayIdentity } from './snmpVendors';
 import { unifiWireless, unifiSystem, grandstreamWireless, grandstreamModel, type SnmpWireless } from './snmpWireless';
@@ -34,6 +37,47 @@ export const HR_STORAGE_RAM = '1.3.6.1.2.1.25.2.1.2';
 export const LM_SENSORS = '1.3.6.1.4.1.2021.13.16';
 export const ENT_PHYSICAL = '1.3.6.1.2.1.47.1.1.1.1';
 export const ENT_CLASS_CHASSIS = 3;
+export const HUAWEI_ENTERPRISE = 2011;
+export const HUAWEI_ENTITY_STATE = '1.3.6.1.4.1.2011.5.25.31.1.1.1.1';
+/** The columns read: CPU %, memory %, memory size, temperature. */
+export const HUAWEI_ENTITY_COLUMNS = [5, 7, 9, 11] as const;
+
+/**
+ * A Huawei device's boards (#607): CPU and memory averaged over the boards
+ * that have them (one, or each member of a stack), the memory summed, and each
+ * board's temperature named from ENTITY-MIB. Empty for anything else.
+ */
+export function huaweiHealth(rows: { oid: string; value: unknown }[]): {
+  cpuPct: number | null; memPct: number | null; memTotalKb: number | null; temperatures: { name: string; celsius: number }[];
+} {
+  const boards = new Map<string, Record<number, number>>();
+  const base = HUAWEI_ENTITY_STATE + '.';
+  for (const r of rows) {
+    if (!r.oid.startsWith(base)) continue;
+    const [col, idx] = r.oid.slice(base.length).split('.');
+    const n = Number(Buffer.isBuffer(r.value) ? r.value.toString() : r.value);
+    if (!idx || !Number.isFinite(n)) continue;
+    const b = boards.get(idx) ?? {};
+    b[Number(col)] = n;
+    boards.set(idx, b);
+  }
+  // A board with no memory of its own (a fan, a power supply, a port card) reports zeros.
+  const brains = [...boards.values()].filter((b) => (b[9] ?? 0) > 0 || (b[7] ?? 0) > 0);
+  const avg = (col: number) => {
+    const v = brains.map((b) => b[col]).filter((x): x is number => x !== undefined && x >= 0 && x <= 100);
+    return v.length ? Math.round(v.reduce((a, c) => a + c, 0) / v.length) : null;
+  };
+  const size = brains.reduce((a, b) => a + (b[9] ?? 0), 0);
+  const name = (idx: string) => {
+    const r = rows.find((x) => x.oid === `${ENT_PHYSICAL}.7.${idx}`);
+    const t = r ? (Buffer.isBuffer(r.value) ? r.value.toString('utf8') : String(r.value)).trim() : '';
+    return t || `Board ${idx}`;
+  };
+  const temperatures = [...boards.entries()]
+    .filter(([, b]) => (b[11] ?? 0) > 0 && b[11] < 150)
+    .map(([idx, b]) => ({ name: name(idx), celsius: b[11] }));
+  return { cpuPct: avg(5), memPct: avg(7), memTotalKb: size > 0 ? Math.round(size / 1024) : null, temperatures };
+}
 
 export interface GatewayInterface {
   index: string;
@@ -142,7 +186,7 @@ export function gatewayStatus(rows: Row[], prev: { at: number; interfaces: Gatew
 
   const idle = num(by.get(UCD_CPU_IDLE));
   const hr = rows.filter((r) => r.oid.startsWith(HR_PROCESSOR_LOAD + '.')).map((r) => num(r.value)).filter((n): n is number => n !== null);
-  const cpuPct = idle !== null ? Math.max(0, Math.min(100, 100 - idle)) : hr.length ? Math.round(hr.reduce((a, b) => a + b, 0) / hr.length) : null;
+  let cpuPct = idle !== null ? Math.max(0, Math.min(100, 100 - idle)) : hr.length ? Math.round(hr.reduce((a, b) => a + b, 0) / hr.length) : null;
   let total = num(by.get(`${UCD_MEM}.5.0`));
   const avail = num(by.get(`${UCD_MEM}.6.0`));
   const buffers = num(by.get(`${UCD_MEM}.14.0`)) ?? 0;
@@ -178,10 +222,15 @@ export function gatewayStatus(rows: Row[], prev: { at: number; interfaces: Gatew
     }
     return values.map((x) => ({ name: names.get(x.idx) || `#${x.idx}`, v: x.v }));
   };
-  const temperatures = sensors(2).map((x) => ({ name: x.name, celsius: Math.round(x.v / 100) / 10 }))
+  let temperatures = sensors(2).map((x) => ({ name: x.name, celsius: Math.round(x.v / 100) / 10 }))
     // A reading past 150 °C is a sensor reporting something else, not a temperature.
     .filter((t) => t.celsius > 0 && t.celsius < 150);
   const fans = sensors(3).map((x) => ({ name: x.name, rpm: x.v }));
+  // Huawei's own board table, where the standard MIBs left something out (#607).
+  const hw = huaweiHealth(rows);
+  if (cpuPct === null) cpuPct = hw.cpuPct;
+  if (memPct === null && hw.memPct !== null) { memPct = hw.memPct; total = hw.memTotalKb; }
+  if (!temperatures.length) temperatures = hw.temperatures;
 
   // The chassis: the first entPhysicalTable row of class chassis.
   const chassis = rows
