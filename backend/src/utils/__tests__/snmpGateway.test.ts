@@ -2,6 +2,7 @@ import {
   gatewayStatus, counter64, SYSTEM, IF_TABLE, IF_X_TABLE, UCD_CPU_IDLE, UCD_MEM, UCD_LOAD, HR_PROCESSOR_LOAD,
   HR_STORAGE, HR_STORAGE_RAM, LM_SENSORS, ENT_PHYSICAL, huaweiHealth,
 } from '../snmpGateway';
+import { identify } from '../snmpVendors';
 
 const rows = (inOct: number, outOct: number) => [
   { oid: `${SYSTEM}.1.0`, value: Buffer.from('Linux 2GT-EFG 5.4') },
@@ -131,5 +132,14 @@ describe('Huawei boards (#607, Flavio)', () => {
 
   it('is empty for anything else', () => {
     expect(huaweiHealth([{ oid: '1.3.6.1.2.1.1.5.0', value: Buffer.from('x') }])).toEqual({ cpuPct: null, memPct: null, memTotalKb: null, temperatures: [] });
+  });
+});
+
+describe('a Huawei switch\'s model (#607)', () => {
+  it('comes from the first line of sysDescr when ENTITY-MIB has none', () => {
+    const descr = 'S5735-L24T4X-A1 \r\nHuawei Versatile Routing Platform Software \r\n VRP (R) software,Version 5.170';
+    expect(identify('1.3.6.1.4.1.2011.2.23.860', descr, { model: '' }).model).toBe('S5735-L24T4X-A1');
+    expect(identify('1.3.6.1.4.1.2011.2.23.860', descr, { model: 'S5735-X' }).model).toBe('S5735-X');
+    expect(identify('1.3.6.1.4.1.9.1.1', descr, {}).model).toBeNull();
   });
 });

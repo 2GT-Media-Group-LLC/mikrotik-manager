@@ -89,9 +89,13 @@ export function identify(
     product = typeof d.product === 'function' ? d.product(m) : d.product ?? null;
     break;
   }
+  // A Huawei switch leaves ENTITY-MIB's model empty and puts it on the first
+  // line of sysDescr instead: "S5735-L24T4X-A1", then the VRP banner (#607).
+  const huaweiModel = vendor === 'Huawei' && !clean(entity.model)
+    ? /^\s*([A-Za-z0-9][A-Za-z0-9-]{2,40})\s*[\r\n]/.exec(descr)?.[1] ?? null : null;
   return {
     vendor, product,
-    model: clean(entity.model), serial: clean(entity.serial), firmware: clean(entity.firmware),
+    model: clean(entity.model) ?? huaweiModel, serial: clean(entity.serial), firmware: clean(entity.firmware),
     objectId: clean(objectId)?.replace(/^\./, '') ?? null, enterprise,
   };
 }
