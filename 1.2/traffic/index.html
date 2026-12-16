@@ -1974,7 +1974,7 @@ Steam, Microsoft 365, Windows Update and over 50 others (#524). RouterOS can't l
 connection, so this is best effort, from where the traffic went:</p>
 <ol>
 <li><strong>The names clients looked up</strong> for the address, from an
-   <a href="#names-looked-up-adguard-home-and-pi-hole">AdGuard Home or Pi-hole source</a> or the routers'
+   <a href="#names-looked-up-adguard-home-pi-hole-and-technitium">AdGuard Home, Pi-hole or Technitium source</a> or the routers'
    DNS caches. <code>rr3---sn-abc.googlevideo.com</code> is YouTube; <code>docs.google.com</code> is Google
    Workspace; the most specific name wins.</li>
 <li><strong>Who owns the address</strong>, for companies whose networks carry only their own service:
@@ -2029,9 +2029,9 @@ traffic between a client and an address outside the network is counted.</p>
 <p>Destinations start from when the manager began recording them, for a new install or right after
 the upgrade that added them, so for a while a 24-hour view holds only the hours since. The list
 then says when recording began, so the gap doesn't read as missing traffic.</p>
-<h3 id="names-looked-up-adguard-home-and-pi-hole">Names looked up (AdGuard Home and Pi-hole)<a class="headerlink" href="#names-looked-up-adguard-home-and-pi-hole" title="Permanent link">&para;</a></h3>
+<h3 id="names-looked-up-adguard-home-pi-hole-and-technitium">Names looked up (AdGuard Home, Pi-hole and Technitium)<a class="headerlink" href="#names-looked-up-adguard-home-pi-hole-and-technitium" title="Permanent link">&para;</a></h3>
 <p>NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-<strong>Settings → DNS Logs</strong> (fleet admins; fleet operators see it read-only): AdGuard Home or Pi-hole (version 6 or later), with
+<strong>Settings → DNS Logs</strong> (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later) or Technitium DNS Server, with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. <strong>Test</strong> checks
 the address and login first. MikroTik Manager then reads each query log every minute and keeps
@@ -2045,6 +2045,12 @@ counted. Passwords are stored encrypted, and changing the address or turning off
 certificate check needs the password typed again, so a saved one is never sent to a server it
 wasn't saved for. Pi-hole logs in with a password alone; with two-factor login on, use an app
 password from Pi-hole's settings. The servers' own logs aren't copied, only the counts.</p>
+<p><strong>Technitium DNS Server</strong> (#636) keeps its query log in an app: install <strong>Query Logs (Sqlite)</strong>
+(or the MySQL, PostgreSQL or SQL Server one) from <strong>Apps → App Store</strong> first, and MikroTik Manager
+reads whichever is installed. The address is its web console, <code>http://&lt;server&gt;:5380</code>. For the
+login, create an API token (<strong>Administration → Sessions → Create Token</strong>) and give it as the
+password with no username, or give a username and its password; then each read logs in and out
+again. Technitium's LogExporter app, which sends the log elsewhere, isn't needed.</p>
 <p><strong>AdGuard Home as a Home Assistant add-on</strong> answers on its own port only once one is set:
 <strong>Settings → Add-ons → AdGuard Home → Configuration → Network → Web interface</strong> (for example
 3001), then restart the add-on. With the add-on's <strong>ssl</strong> option on, that port serves HTTPS and
@@ -2056,9 +2062,9 @@ a Home Assistant user: a separate one for the manager, without admin rights, is 
 <p>Destinations, <a href="../firewall-events/">Firewall Logs</a> (with names on) and Sessions show the name
 behind an address, from the best source there is:</p>
 <ol>
-<li><strong>AdGuard Home's answers:</strong> AdGuard logs the addresses each name answered with, so a
-   destination gets the domain the client asked for (<code>www.youtube.com</code> rather than just Google).
-   Pi-hole doesn't log answers.</li>
+<li><strong>AdGuard Home's and Technitium's answers:</strong> they log the addresses each name answered with,
+   so a destination gets the domain the client asked for (<code>www.youtube.com</code> rather than just
+   Google). Pi-hole doesn't log answers.</li>
 <li><strong>Routers' DNS caches:</strong> a router that answers DNS for its network (<strong>IP &gt; DNS &gt; Allow Remote
    Requests</strong>) holds the names it resolved and their addresses. MikroTik Manager reads the cache
    of those routers every fast poll and names each address by the name that was asked, following
@@ -2118,7 +2124,7 @@ its default (#331). That goes for the charts on device, client and port pages to
 <tr>
 <td><code>retention_dns_days</code></td>
 <td>7</td>
-<td>Lookup counts and answers from AdGuard Home and Pi-hole, and names from routers' DNS caches</td>
+<td>Lookup counts and answers from AdGuard Home, Pi-hole and Technitium, and names from routers' DNS caches</td>
 </tr>
 </tbody>
 </table>

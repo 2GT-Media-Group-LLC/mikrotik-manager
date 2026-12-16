@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.52
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta51" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2331,6 +2342,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.52
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta51" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2914,6 +2936,22 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta52">1.2.0-beta.52<a class="headerlink" href="#120-beta52" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Technitium DNS Server as a DNS log source</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/636">#636</a>, thanks revellion). <strong>Settings → DNS Logs</strong> reads Technitium's query log, next
+  to AdGuard Home and Pi-hole, with an API token or a username and password. It needs a query
+  log app (Query Logs (Sqlite) from its App Store, say), and like AdGuard Home it logs the
+  addresses each name answered with. See
+  <a href="../traffic/#names-looked-up-adguard-home-pi-hole-and-technitium">Names looked up</a>.</li>
+<li><strong>A Huawei switch's CPU, memory, temperature and model</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks FlavioPosto). Read from Huawei's own MIB, where the standard ones leave
+  them out, and the model from the switch's description.</li>
+<li><strong>Port VLANs on a bridge running MVRP</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/637">#637</a>, thanks ddavehauser). Changing a port's VLAN on such a bridge sets only its PVID
+  and frame types, and leaves the bridge VLAN table to MVRP. See
+  <a href="../devices/#q-in-q-and-mvrp">Q-in-Q and MVRP</a>.</li>
+</ul>
 <h2 id="120-beta51">1.2.0-beta.51<a class="headerlink" href="#120-beta51" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>More BGP connection settings</strong>
@@ -4733,7 +4771,7 @@ update as soon as you can.</p>
   24-hour view doesn't read as missing traffic.</li>
 <li><strong>AdGuard Home as a Home Assistant add-on</strong>: how to set its port, and why its <strong>ssl</strong> option
   without certificates stops the add-on, DNS included. See
-  <a href="../traffic/#names-looked-up-adguard-home-and-pi-hole">Traffic</a>.</li>
+  <a href="../traffic/#names-looked-up-adguard-home-pi-hole-and-technitium">Traffic</a>.</li>
 </ul>
 <h2 id="110-beta60">1.1.0-beta.60<a class="headerlink" href="#110-beta60" title="Permanent link">&para;</a></h2>
 <ul>

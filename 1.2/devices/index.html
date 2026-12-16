@@ -4522,6 +4522,10 @@ auto-revert required; turning that bridge off is predicted as a lockout and asks
   marked <strong>TS</strong>.</li>
 <li>On a bridge running MVRP, a table lists each port's <strong>registered</strong> and <strong>declared</strong> VLANs, read
   from the device when the tab opens.</li>
+<li>Changing a port's VLANs on a bridge running MVRP (#637) sets only its PVID and frame types:
+  nothing is added to the bridge VLAN table, which is MVRP's to keep. RouterOS puts the port in
+  its PVID's VLAN by itself, and MVRP carries the VLANs over the links between switches. The port
+  is still taken off the VLANs it leaves.</li>
 <li><strong>MVRP forbidden ports</strong> are set per VLAN, on the <strong>VLANs</strong> tab: adding or editing a VLAN on a
   bridge running MVRP shows the field. A forbidden port never registers that VLAN from a
   neighbour and never declares it, so MVRP can't extend the VLAN over that link. It needs
