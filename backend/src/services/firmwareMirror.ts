@@ -29,7 +29,7 @@ import { sshHostCheck, explainSshError } from './sshHostCheck';
 import { logSafe } from '../utils/logSafe';
 import {
   planFiles, versionsToPrune, parseNewest, parseSha256File, supportsLocalUpdate,
-  isMirrorVersion, newestCompleteFrom, withMirrorUpdate, MIRROR_GROUP, MIRROR_GROUP_POLICY, mirrorPath, mirrorDisks,
+  isMirrorVersion, canonicalMirrorVersion, takesPreReleases, newestCompleteFrom, withMirrorUpdate, MIRROR_GROUP, MIRROR_GROUP_POLICY, mirrorPath, mirrorDisks,
   type FleetDevice, type NeededFile, type MirrorDisk,
 } from '../utils/firmwareMirror';
 import { sshRoute } from './jumpHosts';
@@ -115,7 +115,7 @@ function fetchText(host: string, pathname: string, maxBytes = 4096): Promise<str
 
 /** The newest RouterOS 7 release on a channel, as MikroTik announces it. */
 export async function latestVersion(channel: string): Promise<string> {
-  const ch = channel === 'long-term' ? 'long-term' : 'stable';
+  const ch = channel === 'long-term' || channel === 'testing' ? channel : 'stable';
   const body = await fetchText('upgrade.mikrotik.com', `/routeros/NEWESTa7.${ch}`);
   const v = parseNewest(body);
   if (!v) throw new Error(`MikroTik didn't name a ${ch} version`);
@@ -129,7 +129,7 @@ export async function latestVersion(channel: string): Promise<string> {
  */
 function cachePath(version: string, filename: string): string {
   const v = canonicalVersion(version);
-  if (!/^[a-z0-9][a-z0-9-]*-7\.\d{1,3}(?:\.\d{1,3})?(?:-[a-z0-9_]+)?\.npk$/.test(filename)) {
+  if (!/^[a-z0-9][a-z0-9-]*-7\.\d{1,3}(?:\.\d{1,3})?(?:(?:beta|rc)\d{1,3})?(?:-[a-z0-9_]+)?\.npk$/.test(filename)) {
     throw new Error(`Unexpected package file name ${JSON.stringify(filename)}`);
   }
   const root = path.resolve(CACHE_ROOT);
@@ -147,8 +147,9 @@ function cacheDir(version: string): string {
 
 /** "7.24.5" rebuilt from its numbers, so only digits and dots survive. */
 function canonicalVersion(version: string): string {
-  if (!isMirrorVersion(version)) throw new Error(`${JSON.stringify(version)} isn't a RouterOS 7 release`);
-  return version.split('.').map((n) => String(Number(n))).join('.');
+  const v = canonicalMirrorVersion(version);
+  if (!v) throw new Error(`${JSON.stringify(version)} isn't a RouterOS 7 release`);
+  return v;
 }
 
 /**
@@ -580,11 +581,11 @@ export async function mirrorForDevice(deviceId: number): Promise<MirrorRow | nul
  * The newest version a mirror holds every file of for this device. The
  * device's installed packages all have to be there, or it isn't offered.
  */
-export async function newestCompleteVersion(mirrorId: number, arch: string | null, packages: string[] | null): Promise<string | null> {
+export async function newestCompleteVersion(mirrorId: number, arch: string | null, packages: string[] | null, preReleases = false): Promise<string | null> {
   if (!arch || !packages?.length) return null;
   const rows = await query<{ version: string; filename: string }>(
     `SELECT version, filename FROM firmware_mirror_files WHERE mirror_id = $1`, [mirrorId]);
-  return newestCompleteFrom(rows, arch, packages);
+  return newestCompleteFrom(rows, arch, packages, preReleases);
 }
 
 /**
@@ -593,8 +594,8 @@ export async function newestCompleteVersion(mirrorId: number, arch: string | nul
  * only those it has something for. Reads the database alone, no device.
  */
 export async function mirrorVersions(deviceIds?: number[]): Promise<Map<number, string>> {
-  const clients = await query<{ device_id: number; mirror_id: number; architecture: string | null; installed_packages: string[] | null }>(
-    `SELECT c.device_id, c.mirror_id, d.architecture, d.installed_packages
+  const clients = await query<{ device_id: number; mirror_id: number; architecture: string | null; installed_packages: string[] | null; channel: string | null }>(
+    `SELECT c.device_id, c.mirror_id, d.architecture, d.installed_packages, COALESCE(d.update_channel, d.reported_update_channel) AS channel
        FROM firmware_mirror_clients c
        JOIN firmware_mirrors m ON m.id = c.mirror_id
        JOIN devices d ON d.id = c.device_id
@@ -607,7 +608,7 @@ export async function mirrorVersions(deviceIds?: number[]): Promise<Map<number, 
       files.set(c.mirror_id, await query<{ version: string; filename: string }>(
         `SELECT version, filename FROM firmware_mirror_files WHERE mirror_id = $1`, [c.mirror_id]));
     }
-    const v = newestCompleteFrom(files.get(c.mirror_id)!, c.architecture, c.installed_packages);
+    const v = newestCompleteFrom(files.get(c.mirror_id)!, c.architecture, c.installed_packages, takesPreReleases(c.channel));
     if (v) out.set(c.device_id, v);
   }
   return out;

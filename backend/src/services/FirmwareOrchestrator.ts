@@ -17,6 +17,7 @@ import { interruptedOutcome, INTERRUPTED_RUN_ERROR } from '../utils/interrupted'
 import { describeUpdateStatus, type UpdateStatus } from '../utils/updateStatus';
 import { upgradeDecision, verifyUpgrade, scheduleDecision } from '../utils/firmwarePlan';
 import { mirrorForDevice, newestCompleteVersion, type MirrorRow } from './firmwareMirror';
+import { takesPreReleases } from '../utils/firmwareMirror';
 import { matchLocalUpdate, packageFileName, packageRoom } from '../utils/firmwareMirror';
 import { runSshCommand, looksLikeFailure, type SshExecDevice } from './sshExec';
 import { withSafeApply, type GuardDevice } from './changeGuard/ChangeGuard';
@@ -815,7 +816,9 @@ export class FirmwareOrchestrator {
     const packages = await collector.getInstalledPackages();
     if (installed) await this.setItem(item.id, { from_version: installed });
 
-    const target = await newestCompleteVersion(mirror.id, arch, packages);
+    // A testing release only for a device on testing or development (Discussion #85).
+    const channel = (device as DeviceRow & { update_channel?: string | null; reported_update_channel?: string | null });
+    const target = await newestCompleteVersion(mirror.id, arch, packages, takesPreReleases(channel.update_channel ?? channel.reported_update_channel));
     if (!target) {
       return { kind: 'fail', error: `The local mirror has no version with every package this device runs (${packages.join(', ')} for ${arch || 'unknown architecture'}). Sync the mirror, or roll out from MikroTik.` };
     }

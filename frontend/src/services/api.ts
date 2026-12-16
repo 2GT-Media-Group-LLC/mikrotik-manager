@@ -2028,6 +2028,9 @@ export interface FirmwareDeviceRow {
 
 // ─── Local firmware mirror (#193) ─────────────────────────────────────────────
 export interface MirrorFile { package: string; architecture: string; filename: string; size_bytes: number }
+/** A package mirror's release channel (testing: Discussion #85). */
+export type MirrorChannel = 'stable' | 'long-term' | 'testing';
+
 export interface FirmwareMirror {
   id: number;
   server: { id: number; name: string; ip_address: string; ros_version: string | null } | null;
@@ -2042,7 +2045,7 @@ export interface FirmwareMirror {
   username: string;
   keep_versions: number;
   auto_sync: boolean;
-  channel: 'stable' | 'long-term';
+  channel: MirrorChannel;
   status: 'new' | 'deployed' | 'syncing' | 'ready' | 'error';
   last_error: string | null;
   last_sync_at: string | null;

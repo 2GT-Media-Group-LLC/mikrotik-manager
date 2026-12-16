@@ -1,6 +1,7 @@
 import {
   packageFileName, parseNewest, parseSha256File, planFiles, versionsToPrune, supportsLocalUpdate,
   matchLocalUpdate, clampKeepVersions, isMirrorFolder, downloadUrl, newestCompleteFrom, packageRoom, type FleetDevice,
+  isMirrorVersion, isPreRelease, canonicalMirrorVersion, takesPreReleases,
 } from '../firmwareMirror';
 
 describe('packageFileName (#193)', () => {
@@ -15,8 +16,12 @@ describe('packageFileName (#193)', () => {
     expect(packageFileName('../etc', '7.24.5', 'arm')).toBeNull();
     expect(packageFileName('routeros', '7.24.5;rm', 'arm')).toBeNull();
     expect(packageFileName('routeros', '6.49.22', 'arm')).toBeNull();
-    expect(packageFileName('routeros', '7.25rc1', 'arm')).toBeNull();
     expect(packageFileName('routeros', '7.24.5', 'arm/../x')).toBeNull();
+  });
+  it('names testing releases too (Discussion #85)', () => {
+    expect(packageFileName('routeros', '7.26rc1', 'arm64')).toBe('routeros-7.26rc1-arm64.npk');
+    expect(packageFileName('routeros', '7.26beta3', 'x86_64')).toBe('routeros-7.26beta3.npk');
+    expect(packageFileName('routeros', '7.26alpha1', 'arm')).toBeNull();
   });
   it('points at MikroTik', () => {
     expect(downloadUrl('7.24.5', 'routeros-7.24.5-arm.npk'))
@@ -27,7 +32,7 @@ describe('packageFileName (#193)', () => {
 describe('MikroTik answers', () => {
   it('reads the newest version', () => {
     expect(parseNewest('7.24.5 1790691687')).toBe('7.24.5');
-    expect(parseNewest('7.25rc1 1790864328')).toBeNull();
+    expect(parseNewest('7.25rc1 1790864328')).toBe('7.25rc1');
     expect(parseNewest('<html>')).toBeNull();
   });
   it('reads a .sha256 file', () => {
@@ -228,5 +233,33 @@ describe('withMirrorUpdate (#482)', () => {
   it('an installed version it can\'t read is not offered the mirror\'s', () => {
     expect(withMirrorUpdate(null, none, '7.22')).toEqual(none);
     expect(withMirrorUpdate('', none, '7.22')).toEqual(none);
+  });
+});
+
+describe('testing releases on the mirror (Discussion #85)', () => {
+  it('knows a testing release from a final one', () => {
+    expect(isMirrorVersion('7.26beta3')).toBe(true);
+    expect(isMirrorVersion('7.26rc1')).toBe(true);
+    expect(isMirrorVersion('7.26rc')).toBe(false);
+    expect(isMirrorVersion('7.26-rc1')).toBe(false);
+    expect(isPreRelease('7.26rc1')).toBe(true);
+    expect(isPreRelease('7.25.3')).toBe(false);
+  });
+  it('rebuilds a version from its parts', () => {
+    expect(canonicalMirrorVersion('7.026rc01')).toBe('7.26rc1');
+    expect(canonicalMirrorVersion('7.24.05')).toBe('7.24.5');
+    expect(canonicalMirrorVersion('7.24/../x')).toBeNull();
+  });
+  it('offers a testing release only to a device on testing or development', () => {
+    const files = [
+      { version: '7.25.3', filename: 'routeros-7.25.3-arm64.npk' },
+      { version: '7.26rc1', filename: 'routeros-7.26rc1-arm64.npk' },
+    ];
+    expect(newestCompleteFrom(files, 'arm64', ['routeros'])).toBe('7.25.3');
+    expect(newestCompleteFrom(files, 'arm64', ['routeros'], true)).toBe('7.26rc1');
+    expect(takesPreReleases('testing')).toBe(true);
+    expect(takesPreReleases('development')).toBe(true);
+    expect(takesPreReleases('stable')).toBe(false);
+    expect(takesPreReleases(null)).toBe(false);
   });
 });

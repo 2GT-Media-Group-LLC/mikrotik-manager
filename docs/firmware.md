@@ -135,8 +135,13 @@ Open it from **Firmware → Package mirror**.
    card, USB stick or NVMe drive. See [Keeping packages on a disk](#keeping-packages-on-a-disk).
 3. **Address devices reach it on.** Leave it blank to use the address the manager uses. Set
    it when devices reach the server some other way (NAT, a VPN, another interface).
-4. **Versions kept** (1–5, default 3), the **release channel** (stable or long-term), and
-   whether new releases are fetched automatically.
+4. **Versions kept** (1–5, default 3), the **release channel** (stable, long-term or
+   testing), and whether new releases are fetched automatically.
+
+A mirror on **testing** holds MikroTik's release candidates and betas (7.26rc1, say). Only
+devices whose own update channel is testing or development are offered them, as an update or
+in a rollout from the mirror; to the others the mirror has nothing newer. For a site where some
+devices are on testing and the rest on stable, give the testing ones their own site and mirror.
 
 Setting it up creates a login named `mtm-mirror` on the server, with a password only the
 manager knows, in a group of its own (also `mtm-mirror`). Devices use it to fetch packages

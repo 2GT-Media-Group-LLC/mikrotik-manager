@@ -31,11 +31,28 @@ const PACKAGE_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
 const ARCH_RE = /^[a-z0-9_]{2,16}$/;
 const FOLDER_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
 
-/** A RouterOS 7 release: 7.x or 7.x.y, no pre-releases. */
+const MIRROR_VERSION_RE = /^7\.(\d{1,3})(?:\.(\d{1,3}))?(?:(beta|rc)(\d{1,3}))?$/;
+
+/** A RouterOS 7 release: 7.x or 7.x.y, or a testing one, 7.xbetaN or 7.xrcN (Discussion #85). */
 export function isMirrorVersion(v: string): boolean {
-  const parts = String(v ?? '').split('.');
-  return parts[0] === '7' && (parts.length === 2 || parts.length === 3)
-    && parts.slice(1).every((p) => /^\d{1,3}$/.test(p));
+  return MIRROR_VERSION_RE.test(String(v ?? ''));
+}
+
+/** A testing release, 7.26beta3 or 7.26rc1, which only devices on testing or development take. */
+export function isPreRelease(v: string): boolean {
+  return !!MIRROR_VERSION_RE.exec(String(v ?? ''))?.[3];
+}
+
+/** "7.24.5" or "7.26rc1" rebuilt from its parts, so only those survive. Null when it isn't one. */
+export function canonicalMirrorVersion(v: string): string | null {
+  const m = MIRROR_VERSION_RE.exec(String(v ?? ''));
+  if (!m) return null;
+  return `7.${Number(m[1])}${m[2] !== undefined ? `.${Number(m[2])}` : ''}${m[3] ? `${m[3]}${Number(m[4])}` : ''}`;
+}
+
+/** Whether a device takes testing releases: its update channel is testing or development. */
+export function takesPreReleases(channel: string | null | undefined): boolean {
+  return channel === 'testing' || channel === 'development';
 }
 
 export function isMirrorFolder(f: string): boolean {
@@ -172,16 +189,21 @@ export function matchLocalUpdate(
 
 /**
  * The newest version among a mirror's files that has every installed package
- * of a device, for its architecture. Null when none is complete.
+ * of a device, for its architecture. Null when none is complete. A testing
+ * release only counts for a device that takes them, so a mirror on the
+ * testing channel never offers a stable device a beta.
  */
 export function newestCompleteFrom(
   files: { version: string; filename: string }[],
   arch: string | null,
   packages: string[] | null,
+  /** Testing releases count too: the device is on testing or development. */
+  preReleases = false,
 ): string | null {
   if (!arch || !packages?.length) return null;
   const byVersion = new Map<string, Set<string>>();
   for (const f of files) {
+    if (!preReleases && isPreRelease(f.version)) continue;
     if (!byVersion.has(f.version)) byVersion.set(f.version, new Set());
     byVersion.get(f.version)!.add(f.filename);
   }

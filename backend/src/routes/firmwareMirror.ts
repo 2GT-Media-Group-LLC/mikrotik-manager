@@ -29,7 +29,7 @@ const canManage = (c: PresetCaller, siteId: number | null) => c.fleetAdmin || (s
 const canSee = (c: PresetCaller, siteId: number | null) =>
   c.memberSites == null || (siteId != null && c.memberSites.includes(siteId)) || (siteId == null && c.fleetAdmin);
 
-const CHANNELS = new Set(['stable', 'long-term']);
+const CHANNELS = new Set(['stable', 'long-term', 'testing']);
 
 async function loadVisible(req: Request, res: Response, manage: boolean): Promise<MirrorRow | null> {
   const id = Number(req.params.id);
@@ -241,7 +241,7 @@ router.put('/:id', async (req, res) => {
   if (body.keep_versions !== undefined) { vals.push(clampKeepVersions(body.keep_versions)); sets.push(`keep_versions = $${vals.length}`); }
   if (body.auto_sync !== undefined) { vals.push(body.auto_sync === true); sets.push(`auto_sync = $${vals.length}`); }
   if (body.channel !== undefined) {
-    if (!CHANNELS.has(body.channel)) return res.status(400).json({ error: 'channel must be stable or long-term' });
+    if (!CHANNELS.has(body.channel)) return res.status(400).json({ error: 'channel must be stable, long-term or testing' });
     vals.push(body.channel); sets.push(`channel = $${vals.length}`);
   }
   let addressChanged = false;

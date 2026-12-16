@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { formatDistanceToNow } from 'date-fns';
 import {
   mirrorApi, devicesApi, sitesApi,
-  type FirmwareMirror, type MirrorDevice, type MirrorClientResult, type MirrorDisk,
+  type FirmwareMirror, type MirrorDevice, type MirrorClientResult, type MirrorDisk, type MirrorChannel,
 } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import DevicePicker from '../components/common/DevicePicker';
@@ -166,7 +166,7 @@ function SetupCard({ canAddFleet, siteChoices, onDone, onCancel }: {
   const [serveAddress, setServeAddress] = useState('');
   const [keep, setKeep] = useState(3);
   const [autoSync, setAutoSync] = useState(true);
-  const [channel, setChannel] = useState<'stable' | 'long-term'>('stable');
+  const [channel, setChannel] = useState<MirrorChannel>('stable');
   const { data: devices = [] } = useQuery({ queryKey: ['devices'], queryFn: () => devicesApi.list().then((r) => r.data), staleTime: 60_000 });
   const candidates = devices
     .filter((d) => siteId == null || d.site_id === siteId)
@@ -238,10 +238,14 @@ function SetupCard({ canAddFleet, siteChoices, onDone, onCancel }: {
         </label>
         <label className="space-y-1">
           <span className="text-xs text-gray-500 dark:text-slate-400">Release channel</span>
-          <select className="input w-full" value={channel} onChange={(e) => setChannel(e.target.value as 'stable' | 'long-term')}>
+          <select className="input w-full" value={channel} onChange={(e) => setChannel(e.target.value as MirrorChannel)}>
             <option value="stable">Stable</option>
             <option value="long-term">Long-term</option>
+            <option value="testing">Testing</option>
           </select>
+          {channel === 'testing' && (
+            <span className="block text-[11px] text-amber-600 dark:text-amber-400">Only devices on the testing or development channel are offered these.</span>
+          )}
         </label>
       </div>
       <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300 cursor-pointer">
@@ -429,10 +433,14 @@ function SettingsForm({ mirror: m, onDone }: { mirror: FirmwareMirror; onDone: (
         </label>
         <label className="space-y-1">
           <span className="text-xs text-gray-500 dark:text-slate-400">Release channel</span>
-          <select className="input w-full" value={channel} onChange={(e) => setChannel(e.target.value as 'stable' | 'long-term')}>
+          <select className="input w-full" value={channel} onChange={(e) => setChannel(e.target.value as MirrorChannel)}>
             <option value="stable">Stable</option>
             <option value="long-term">Long-term</option>
+            <option value="testing">Testing</option>
           </select>
+          {channel === 'testing' && (
+            <span className="block text-[11px] text-amber-600 dark:text-amber-400">Only devices on the testing or development channel are offered these.</span>
+          )}
         </label>
       </div>
       {m.server && (
