@@ -11,6 +11,9 @@ export const BGP_ROLES = ['ebgp', 'ibgp', 'ebgp-customer', 'ebgp-provider', 'ebg
 /** RouterOS 7's multi-core choices for a connection's input and output (#629). */
 export const BGP_AFFINITIES = ['afi', 'alone', 'instance', 'main', 'remote-as', 'vrf'] as const;
 
+/** How the next hop of routes sent to the peer is chosen (#629). */
+export const BGP_NEXTHOP_CHOICES = ['default', 'force-self', 'propagate'] as const;
+
 /**
  * The connection's other settings (#629). A field left out stays as it is on
  * the device; an empty filter, affinity or password is cleared.
@@ -23,12 +26,18 @@ export interface BgpOptions {
   outputFilter?: string;
   inputAffinity?: string;
   outputAffinity?: string;
+  /** The address list whose networks are advertised to the peer (RouterOS 7). */
+  outputNetwork?: string;
+  /** The address the connection is made from (RouterOS 7). */
+  localAddress?: string;
+  nexthopChoice?: string;
 }
 
 export interface BgpConnectionInput {
   name: string;
   remoteAddress: string;
-  remoteAs: string;
+  /** Null: left out, so RouterOS 7 takes the AS the peer gives (#629). RouterOS 6 needs one. */
+  remoteAs: string | null;
   role: string;
   /** Used where the device has no instance yet (7.20+) or wants it on the connection (7.0–7.19). */
   localAs: string | null;
@@ -37,6 +46,8 @@ export interface BgpConnectionInput {
 }
 
 const CHAIN = /^[A-Za-z0-9._-]{1,64}$/;
+/** An address list name, as RouterOS allows them in practice (no spaces or quotes). */
+const LIST = /^[A-Za-z0-9._:-]{1,64}$/;
 const flag = (v: unknown): boolean | null => (v === true || v === 'yes' || v === 'true' ? true : v === false || v === 'no' || v === 'false' ? false : null);
 
 /** The optional settings in a request body, checked. */
@@ -65,6 +76,21 @@ export function parseBgpOptions(body: Record<string, unknown>): BgpOptions | { e
     if (v && !(BGP_AFFINITIES as readonly string[]).includes(v)) return { error: `${label} must be one of ${BGP_AFFINITIES.join(', ')}` };
     o[field] = v;
   }
+  if (body.output_network !== undefined) {
+    const v = String(body.output_network ?? '').trim();
+    if (v && !LIST.test(v)) return { error: 'Advertised networks must be an address list name' };
+    o.outputNetwork = v;
+  }
+  if (body.local_address !== undefined) {
+    const v = String(body.local_address ?? '').trim();
+    if (v && !IPV4.test(v) && !(v.includes(':') && IPV6.test(v))) return { error: 'Local address must be an IP address' };
+    o.localAddress = v;
+  }
+  if (body.nexthop_choice !== undefined) {
+    const v = String(body.nexthop_choice ?? '').trim() || 'default';
+    if (!(BGP_NEXTHOP_CHOICES as readonly string[]).includes(v)) return { error: `Nexthop choice must be one of ${BGP_NEXTHOP_CHOICES.join(', ')}` };
+    o.nexthopChoice = v;
+  }
   return o;
 }
 
@@ -79,9 +105,14 @@ export function bgpOptionParams(o: BgpOptions, ros6 = false): { set: Record<stri
   if (o.multihop !== undefined) set.multihop = o.multihop ? 'yes' : 'no';
   if (o.useBfd !== undefined) set['use-bfd'] = o.useBfd ? 'yes' : 'no';
   if (o.tcpMd5Key !== undefined) set['tcp-md5-key'] = o.tcpMd5Key;
+  if (o.nexthopChoice !== undefined) set['nexthop-choice'] = o.nexthopChoice;
+  // RouterOS 6 peers have no affinity, advertise networks from /routing/bgp/network
+  // rather than a list, and take their source as update-source: left as they are.
   const names: [keyof BgpOptions, string | null][] = ros6
-    ? [['inputFilter', 'in-filter'], ['outputFilter', 'out-filter'], ['inputAffinity', null], ['outputAffinity', null]]
-    : [['inputFilter', 'input.filter'], ['outputFilter', 'output.filter-chain'], ['inputAffinity', 'input.affinity'], ['outputAffinity', 'output.affinity']];
+    ? [['inputFilter', 'in-filter'], ['outputFilter', 'out-filter'], ['inputAffinity', null], ['outputAffinity', null],
+      ['outputNetwork', null], ['localAddress', null]]
+    : [['inputFilter', 'input.filter'], ['outputFilter', 'output.filter-chain'], ['inputAffinity', 'input.affinity'], ['outputAffinity', 'output.affinity'],
+      ['outputNetwork', 'output.network'], ['localAddress', 'local.address']];
   for (const [field, param] of names) {
     const v = o[field] as string | undefined;
     if (v === undefined || !param) continue;
@@ -104,8 +135,12 @@ export function parseBgpConnection(body: Record<string, unknown>): BgpConnection
   if (!IPV4.test(remoteAddress) && !(remoteAddress.includes(':') && IPV6.test(remoteAddress))) {
     return { error: 'Remote address must be an IP address' };
   }
-  const remoteAs = asn(body.remote_as ?? body['remote.as']);
-  if (!remoteAs) return { error: 'Remote AS must be a number from 1 to 4294967295' };
+  // Optional (#629): RouterOS 7 then takes the AS the peer gives.
+  const rawRemote = body.remote_as ?? body['remote.as'];
+  const remoteAs = rawRemote === undefined || rawRemote === null || String(rawRemote).trim() === '' ? null : asn(rawRemote);
+  if (remoteAs === null && rawRemote !== undefined && rawRemote !== null && String(rawRemote).trim() !== '') {
+    return { error: 'Remote AS must be a number from 1 to 4294967295' };
+  }
   const role = String(body.local_role ?? body['local.role'] ?? 'ebgp').trim();
   if (!(BGP_ROLES as readonly string[]).includes(role)) return { error: `Role must be one of ${BGP_ROLES.join(', ')}` };
   const rawLocal = body.local_as ?? body.as;

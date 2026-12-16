@@ -153,7 +153,8 @@ session drops.
   is established; a connection with no session is *idle*, one still trying is *connecting*, and a
   disabled one is *disabled*.
 Adding a BGP connection on a device's Routing tab asks for the name, remote address, remote AS,
-role and local AS. On RouterOS 7.20 and later a connection belongs to a BGP instance, which
+role and local AS. On RouterOS 7 the remote AS can be left empty: the connection then takes the AS
+the peer gives, and the table shows it as *any*. RouterOS 6 needs it. On RouterOS 7.20 and later a connection belongs to a BGP instance, which
 carries the local AS: the device's instance is used (you choose when it has several), and on a
 device with none, one called `default` is created with the local AS you enter. On 7.0 to 7.19 the
 local AS goes on the connection itself, and on RouterOS 6 a peer is added. Before 0.59.1 adding a
@@ -161,11 +162,14 @@ connection failed on 7.20 and later with *missing =instance=*.
 
 The form also takes the connection's other settings (#629): **Multihop** for a peer more than one
 hop away (a loopback, say), **BFD**, a **TCP MD5 password** (both ends need the same one), the
-**input and output filters** (route filter chains: the device's own are suggested), and the
-**input and output affinity** (which CPU core handles the connection's routes, RouterOS 7 only).
-The pencil on a connection's row changes it: its name, peer, role and these settings. Its instance
-and local AS stay as they are. Clearing a filter or affinity removes it from the connection.
-Read-only accounts see the MD5 password masked.
+**input and output filters**, picked from the route filter chains on the device (make one under
+**Route Filters** first), the **nexthop choice** (`default`, `force-self` or `propagate`), and,
+on RouterOS 7: the **advertised networks** (the address list whose networks are sent to the peer,
+`output.network`), the **local address** the connection is made from, and the **input and output
+affinity** (which CPU core handles the connection's routes). The pencil on a connection's row
+changes it: its name, peer, role and these settings. Its instance and local AS stay as they are.
+Clearing a filter, list, address or affinity removes it from the connection. Read-only accounts
+see the MD5 password masked.
 
 - **OSPF:** one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it *down*. A neighbour gone for a week is dropped from the

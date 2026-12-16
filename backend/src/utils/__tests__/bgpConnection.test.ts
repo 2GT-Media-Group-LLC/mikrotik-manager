@@ -49,3 +49,30 @@ describe('BGP connection options (#629)', () => {
     });
   });
 });
+
+describe('more BGP connection options (#629, Ron)', () => {
+  const base = { name: 'isp1', 'remote.address': '203.0.113.1' };
+
+  it('takes no remote AS, so RouterOS 7 uses the peer\'s', () => {
+    expect(parseBgpConnection(base)).toMatchObject({ remoteAs: null });
+    expect(parseBgpConnection({ ...base, 'remote.as': '' })).toMatchObject({ remoteAs: null });
+    expect(parseBgpConnection({ ...base, 'remote.as': 'abc' })).toHaveProperty('error');
+  });
+
+  it('reads the advertised networks, local address and nexthop choice', () => {
+    expect(parseBgpConnection({ ...base, output_network: 'bgp-out', local_address: '10.0.0.2', nexthop_choice: 'force-self' }))
+      .toMatchObject({ options: { outputNetwork: 'bgp-out', localAddress: '10.0.0.2', nexthopChoice: 'force-self' } });
+    expect(parseBgpConnection({ ...base, local_address: 'eth1' })).toHaveProperty('error');
+    expect(parseBgpConnection({ ...base, nexthop_choice: 'self' })).toHaveProperty('error');
+    expect(parseBgpConnection({ ...base, output_network: 'a b' })).toHaveProperty('error');
+  });
+
+  it('sets them on RouterOS 7, unsets them when cleared, and leaves 6 alone', () => {
+    expect(bgpOptionParams({ outputNetwork: 'bgp-out', localAddress: '', nexthopChoice: 'default' })).toEqual({
+      set: { 'nexthop-choice': 'default', 'output.network': 'bgp-out' }, unset: ['local.address'],
+    });
+    expect(bgpOptionParams({ outputNetwork: 'bgp-out', localAddress: '10.0.0.2', nexthopChoice: 'propagate' }, true)).toEqual({
+      set: { 'nexthop-choice': 'propagate' }, unset: [],
+    });
+  });
+});

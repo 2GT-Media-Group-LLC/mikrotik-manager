@@ -7587,17 +7587,20 @@ export class DeviceCollector {
     templates: Record<string, string>[];
     /** RouterOS 7.20+ (and 6): the instances, which carry the local AS. */
     instances: Record<string, string>[];
+    /** RouterOS 6 peers: no advertised-networks list, local address or affinity on them (#629). */
+    ros6: boolean;
   }> {
     // ROS7 uses /routing/bgp/connection, ROS6 uses /routing/bgp/peer
+    let ros6 = false;
     const [connections, sessions, templates] = await Promise.all([
       this.client.execute('/routing/bgp/connection/print', { detail: '' })
-        .catch(() => this.client.execute('/routing/bgp/peer/print', { detail: '' }).catch(() => [] as Record<string, string>[])),
+        .catch(() => { ros6 = true; return this.client.execute('/routing/bgp/peer/print', { detail: '' }).catch(() => [] as Record<string, string>[]); }),
       this.client.execute('/routing/bgp/session/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       this.client.execute('/routing/bgp/template/print', { detail: '' })
         .catch(() => this.client.execute('/routing/bgp/instance/print', { detail: '' }).catch(() => [] as Record<string, string>[])),
     ]);
     const instances = await this.client.execute('/routing/bgp/instance/print').catch(() => [] as Record<string, string>[]);
-    return { connections, sessions, templates, instances };
+    return { connections, sessions, templates, instances, ros6 };
   }
 
   /**
@@ -7615,12 +7618,14 @@ export class DeviceCollector {
     const ros7 = await this.client.execute('/routing/bgp/connection/print').then(() => true, trapOr(false));
     // A new connection only needs what was given: nothing to clear.
     if (!ros7) {
+      if (!c.remoteAs) throw new Error('Enter the remote AS: RouterOS 6 needs it.');
       await this.client.execute('/routing/bgp/peer/add', {
         name: c.name, 'remote-address': c.remoteAddress, 'remote-as': c.remoteAs, ...bgpOptionParams(c.options, true).set,
       });
       return {};
     }
-    const base = { name: c.name, 'remote.address': c.remoteAddress, 'remote.as': c.remoteAs, 'local.role': c.role, ...bgpOptionParams(c.options).set };
+    // No remote AS: RouterOS 7 takes the one the peer gives (#629).
+    const base = { name: c.name, 'remote.address': c.remoteAddress, ...(c.remoteAs ? { 'remote.as': c.remoteAs } : {}), 'local.role': c.role, ...bgpOptionParams(c.options).set };
     const instances = await this.client.execute('/routing/bgp/instance/print').then((r) => r, trapOr(null));
     if (instances === null) {
       if (!c.localAs) throw new Error('Enter the local AS: this RouterOS version sets it on each connection.');
@@ -7654,9 +7659,11 @@ export class DeviceCollector {
     const ros7 = await this.client.execute('/routing/bgp/connection/print').then(() => true, trapOr(false));
     const menu = ros7 ? '/routing/bgp/connection' : '/routing/bgp/peer';
     const { set, unset } = bgpOptionParams(c.options, !ros7);
+    if (!ros7 && !c.remoteAs) throw new Error('Enter the remote AS: RouterOS 6 needs it.');
     const peer: Record<string, string> = ros7
-      ? { name: c.name, 'remote.address': c.remoteAddress, 'remote.as': c.remoteAs, 'local.role': c.role }
-      : { name: c.name, 'remote-address': c.remoteAddress, 'remote-as': c.remoteAs };
+      ? { name: c.name, 'remote.address': c.remoteAddress, ...(c.remoteAs ? { 'remote.as': c.remoteAs } : {}), 'local.role': c.role }
+      : { name: c.name, 'remote-address': c.remoteAddress, 'remote-as': c.remoteAs! };
+    if (ros7 && !c.remoteAs) unset.push('remote.as');
     await this.client.execute(`${menu}/set`, { '.id': id, ...peer, ...set });
     for (const name of unset) await this.client.execute(`${menu}/unset`, { numbers: id, 'value-name': name });
   }

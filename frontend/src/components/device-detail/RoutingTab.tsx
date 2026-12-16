@@ -636,6 +636,7 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
   const EMPTY_BGP = {
     name: '', 'remote.address': '', 'remote.as': '', 'local.role': 'ebgp', local_as: '', instance: '',
     multihop: false, use_bfd: false, tcp_md5_key: '', input_filter: '', output_filter: '', input_affinity: '', output_affinity: '',
+    output_network: '', local_address: '', nexthop_choice: 'default',
   };
   const [form, setForm] = useState(EMPTY_BGP);
   const [error, setError] = useState('');
@@ -646,6 +647,15 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
     staleTime: 60_000,
   });
   const chains = (filters?.chains as string[] | undefined) ?? [];
+  // The address lists whose networks a connection can advertise (#629).
+  const { data: addressLists } = useQuery({
+    queryKey: ['bgp-address-lists', deviceId],
+    queryFn: () => devicesApi.getAddressLists(deviceId).then(r => [...new Set(r.data.map(e => e['list']).filter(Boolean))].sort()),
+    enabled: showAdd,
+    staleTime: 60_000,
+  });
+  /** The choices for a drop-down: what exists, plus the value already set if it's gone. */
+  const choices = (names: string[], current: string) => (current && !names.includes(current) ? [...names, current] : names);
 
   const yes = (v?: string) => v === 'true' || v === 'yes';
   const startEdit = (c: Record<string, string>) => {
@@ -656,6 +666,7 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
       multihop: yes(c['multihop']), use_bfd: yes(c['use-bfd']), tcp_md5_key: c['tcp-md5-key'] || '',
       input_filter: c['input.filter'] || c['in-filter'] || '', output_filter: c['output.filter-chain'] || c['out-filter'] || '',
       input_affinity: c['input.affinity'] || '', output_affinity: c['output.affinity'] || '',
+      output_network: c['output.network'] || '', local_address: c['local.address'] || '', nexthop_choice: c['nexthop-choice'] || 'default',
     });
     setEditing(c['.id']); setShowAdd(true); setError('');
   };
@@ -684,6 +695,7 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
   // create one from the local AS entered here when it has none.
   const instances   = (data?.instances   as Record<string, string>[]) || [];
   const oneInstance = instances.length === 1 ? instances[0] : null;
+  const ros6 = data?.ros6 === true;
 
   return (
     <div className="space-y-6">
@@ -699,7 +711,8 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div><label className="label">Name</label><input className="input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="peer-name" /></div>
                   <div><label className="label">Remote Address</label><input className="input font-mono" value={form['remote.address']} onChange={e => setForm(f => ({ ...f, 'remote.address': e.target.value }))} placeholder="10.0.0.1" /></div>
-                  <div><label className="label">Remote AS</label><input className="input font-mono" value={form['remote.as']} onChange={e => setForm(f => ({ ...f, 'remote.as': e.target.value }))} placeholder="65000" /></div>
+                  <div><label className="label">Remote AS</label><input className="input font-mono" value={form['remote.as']} onChange={e => setForm(f => ({ ...f, 'remote.as': e.target.value }))} placeholder="from the peer"
+                    title="Leave it empty to accept the AS the peer gives (RouterOS 7); RouterOS 6 needs it" /></div>
                   <div><label className="label">Role</label>
                     <select className="input" value={form['local.role']} onChange={e => setForm(f => ({ ...f, 'local.role': e.target.value }))}>
                       <option value="ebgp">eBGP</option>
@@ -723,15 +736,15 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div><label className="label">Input Filter</label>
-                    <input className="input font-mono" list={`bgp-chains-${deviceId}`} value={form.input_filter} placeholder="none"
-                      onChange={e => setForm(f => ({ ...f, input_filter: e.target.value }))} title="The route filter chain routes from this peer go through" />
-                  </div>
-                  <div><label className="label">Output Filter</label>
-                    <input className="input font-mono" list={`bgp-chains-${deviceId}`} value={form.output_filter} placeholder="none"
-                      onChange={e => setForm(f => ({ ...f, output_filter: e.target.value }))} title="The route filter chain routes sent to this peer go through" />
-                  </div>
-                  <datalist id={`bgp-chains-${deviceId}`}>{chains.map(ch => <option key={ch} value={ch} />)}</datalist>
+                  {(['input_filter', 'output_filter'] as const).map(k => (
+                    <div key={k}><label className="label">{k === 'input_filter' ? 'Input Filter' : 'Output Filter'}</label>
+                      <select className="input font-mono" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}
+                        title={`${k === 'input_filter' ? 'The route filter chain routes from this peer go through' : 'The route filter chain routes sent to this peer go through'}. Make chains under Route Filters.`}>
+                        <option value="">None</option>
+                        {choices(chains, form[k]).map(ch => <option key={ch} value={ch}>{ch}{chains.includes(ch) ? '' : ' (not on the device)'}</option>)}
+                      </select>
+                    </div>
+                  ))}
                   <div><label className="label">TCP MD5 Password</label>
                     <input className="input font-mono" value={form.tcp_md5_key} placeholder="none" autoComplete="off"
                       onChange={e => setForm(f => ({ ...f, tcp_md5_key: e.target.value }))} title="Both ends need the same password" />
@@ -744,7 +757,28 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                       <input type="checkbox" checked={form.use_bfd} onChange={e => setForm(f => ({ ...f, use_bfd: e.target.checked }))} /> BFD
                     </label>
                   </div>
-                  {(['input_affinity', 'output_affinity'] as const).map(k => (
+                  {!ros6 && <>
+                  <div><label className="label">Advertised Networks</label>
+                    <select className="input font-mono" value={form.output_network} onChange={e => setForm(f => ({ ...f, output_network: e.target.value }))}
+                      title="The address list whose networks are sent to this peer (output.network). Make lists under Firewall → Address Lists.">
+                      <option value="">None</option>
+                      {choices(addressLists ?? [], form.output_network).map(l => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                  </div>
+                  <div><label className="label">Local Address</label>
+                    <input className="input font-mono" value={form.local_address} placeholder="any" autoComplete="off"
+                      onChange={e => setForm(f => ({ ...f, local_address: e.target.value }))} title="The address the connection is made from, a loopback say" />
+                  </div>
+                  </>}
+                  <div><label className="label">Nexthop Choice</label>
+                    <select className="input" value={form.nexthop_choice} onChange={e => setForm(f => ({ ...f, nexthop_choice: e.target.value }))}
+                      title="The next hop of routes sent to this peer: RouterOS's choice, always this router, or the one the route came with">
+                      <option value="default">default</option>
+                      <option value="force-self">force-self</option>
+                      <option value="propagate">propagate</option>
+                    </select>
+                  </div>
+                  {!ros6 && (['input_affinity', 'output_affinity'] as const).map(k => (
                     <div key={k}><label className="label">{k === 'input_affinity' ? 'Input Affinity' : 'Output Affinity'}</label>
                       <select className="input" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}
                         title="Which CPU core handles this connection's routes (RouterOS 7)">
@@ -762,10 +796,10 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                       : 'With no BGP instance on the device yet, one called default is created with this local AS (RouterOS 7.20 and later need one).'}
                 </p>
                 <div className="flex gap-2">
-                  <button onClick={() => addMutation.mutate()} disabled={!form.name || !form['remote.address'] || !form['remote.as'] || (!editing && instances.length > 1 && !form.instance) || addMutation.isPending} className="btn-primary text-sm flex items-center gap-1.5">
+                  <button onClick={() => addMutation.mutate()} disabled={!form.name || !form['remote.address'] || (!editing && instances.length > 1 && !form.instance) || addMutation.isPending} className="btn-primary text-sm flex items-center gap-1.5">
                     {addMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} {editing ? 'Save' : 'Add'}
                   </button>
-                  <ReviewChangesButton request={addRequest} onApply={() => addMutation.mutate()} applyLabel={editing ? 'Save' : 'Add'} disabled={!form.name || !form['remote.address'] || !form['remote.as'] || (!editing && instances.length > 1 && !form.instance) || addMutation.isPending} />
+                  <ReviewChangesButton request={addRequest} onApply={() => addMutation.mutate()} applyLabel={editing ? 'Save' : 'Add'} disabled={!form.name || !form['remote.address'] || (!editing && instances.length > 1 && !form.instance) || addMutation.isPending} />
                   <button onClick={close} className="btn-secondary text-sm">Cancel</button>
                 </div>
               </div>
@@ -790,12 +824,14 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                   <tr key={c['.id'] || i} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
                     <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{c['name'] || '—'}</td>
                     <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['remote.address'] || c['remote-address'] || '—'}</td>
-                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['remote.as'] || c['remote-as'] || '—'}</td>
+                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['remote.as'] || c['remote-as'] || <span title="Taken from the peer">any</span>}</td>
                     <td className="px-4 py-2.5 text-gray-500 dark:text-slate-400">{c['local.role'] || c['local-role'] || '—'}</td>
                     <td className="px-4 py-2.5 text-xs text-gray-500 dark:text-slate-400">{[
                       yes(c['multihop']) && 'multihop', yes(c['use-bfd']) && 'BFD', c['tcp-md5-key'] && 'MD5',
                       (c['input.filter'] || c['in-filter']) && `in: ${c['input.filter'] || c['in-filter']}`,
                       (c['output.filter-chain'] || c['out-filter']) && `out: ${c['output.filter-chain'] || c['out-filter']}`,
+                      c['output.network'] && `networks: ${c['output.network']}`, c['local.address'] && `from ${c['local.address']}`,
+                      c['nexthop-choice'] && c['nexthop-choice'] !== 'default' && `nexthop ${c['nexthop-choice']}`,
                     ].filter(Boolean).join(' · ') || '—'}</td>
                     {canWrite && <td className="px-4 py-2.5 whitespace-nowrap">
                       {c['.id'] && <button onClick={() => startEdit(c)} className="p-1 text-gray-400 hover:text-blue-500" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}

@@ -3981,7 +3981,7 @@ router.post('/:id/routing/bgp/connection', requireWrite, async (req, res) => {
   const parsed = parseBgpConnection(req.body ?? {});
   if ('error' in parsed) return res.status(400).json({ error: parsed.error });
   await withGuardedChange(req.params.id, req, res,
-    { kind: 'routing.bgp.connection.post', summary: `Add BGP connection ${parsed.name} to ${parsed.remoteAddress} (AS ${parsed.remoteAs})` },
+    { kind: 'routing.bgp.connection.post', summary: `Add BGP connection ${parsed.name} to ${parsed.remoteAddress}${parsed.remoteAs ? ` (AS ${parsed.remoteAs})` : ''}` },
     async (collector) => {
       const r = await collector.addBgpConnection(parsed);
       return { success: true, ...(r.instanceCreated ? { instance_created: r.instanceCreated } : {}) };
@@ -3996,7 +3996,7 @@ router.put('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res)
   const itemId = decodeURIComponent(req.params.itemId);
   if (!/^\*[0-9A-Fa-f]+$/.test(itemId)) return res.status(400).json({ error: 'Not a connection id' });
   await withGuardedChange(req.params.id, req, res,
-    { kind: 'routing.bgp.connection.put', summary: `Change BGP connection ${parsed.name} to ${parsed.remoteAddress} (AS ${parsed.remoteAs})` },
+    { kind: 'routing.bgp.connection.put', summary: `Change BGP connection ${parsed.name} to ${parsed.remoteAddress}${parsed.remoteAs ? ` (AS ${parsed.remoteAs})` : ''}` },
     async (collector) => { await collector.editBgpConnection(itemId, parsed); return { success: true }; });
 });
 
