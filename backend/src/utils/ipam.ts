@@ -163,6 +163,18 @@ export function unassignedGroups(
   return [...groups.values()].sort((x, y) => y.count - x.count);
 }
 
+/**
+ * Whether a client counts as using its address right now, for the duplicate
+ * check: seen in the last half hour, and the address confirmed in that time
+ * too (#628). A row whose address nothing has confirmed since (no
+ * ip_seen_at, or an old one) only remembers it.
+ */
+export function inUseNow(c: { active: boolean; last_seen: string | null; ip_seen_at: string | null }, now = Date.now()): boolean {
+  const cutoff = now - 30 * 60_000;
+  const t = (v: string | null) => (v ? new Date(v).getTime() : NaN);
+  return c.active && t(c.last_seen) >= cutoff && t(c.ip_seen_at) >= cutoff;
+}
+
 /** Addresses seen with more than one MAC: likely a conflict. */
 export function duplicateAddresses(rows: { ip: string; mac: string }[]): Map<string, string[]> {
   const byIp = new Map<string, Set<string>>();

@@ -8,7 +8,7 @@ import {
   parseCidr6, cidrText6, inSubnet6, nextFree6, unassignedGroups6, parse6, text6, isUla6, compare6,
 } from '../utils/ipam6';
 import {
-  parseRanges, freeSummary, overlaps, inSubnet, unassignedGroups, duplicateAddresses, inRanges, hostBounds,
+  parseRanges, freeSummary, overlaps, inSubnet, unassignedGroups, duplicateAddresses, inRanges, hostBounds, inUseNow,
   type DiscoveredNet,
 } from '../utils/ipam';
 import { ipToInt, parseCidr, cidrText } from '../utils/ipv4Renumber';
@@ -25,7 +25,7 @@ router.use(requireAuth);
 
 type Stored = { id: number; site_id: number | null; cidr: string; name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null; manual: boolean; hidden: boolean };
 type Reservation = { id: number; site_id: number | null; address: string; mac: string | null; name: string | null; note: string | null; source: 'mtm' | 'dhcp'; device_id: number | null; device_name: string | null; dhcp_server: string | null; on_router: boolean | null; router_mac: string | null; router_name: string | null; seen_at: string | null };
-type ClientRow = { site_id: number | null; ip: string; mac: string; hostname: string | null; last_seen: string | null; active: boolean; device_name: string };
+type ClientRow = { site_id: number | null; ip: string; mac: string; hostname: string | null; last_seen: string | null; ip_seen_at: string | null; active: boolean; device_name: string };
 type Pool = { site_id: number | null; device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null };
 type Neighbor6 = { site_id: number | null; ip: string; mac: string; hostname: string | null; seen_at: string; via: string | null };
 const isV6 = (cidrOrIp: string) => cidrOrIp.includes(':');
@@ -55,7 +55,7 @@ async function load(req: Request) {
     // seen are the client's, from any of its sightings.
     query<ClientRow>(
       `SELECT DISTINCT ON (d.site_id, LOWER(c.mac_address))
-              d.site_id, c.ip_address AS ip, LOWER(c.mac_address) AS mac, COALESCE(NULLIF(c.custom_name, ''), c.hostname) AS hostname,
+              d.site_id, c.ip_address AS ip, c.ip_seen_at, LOWER(c.mac_address) AS mac, COALESCE(NULLIF(c.custom_name, ''), c.hostname) AS hostname,
               MAX(c.last_seen) OVER w AS last_seen, bool_or(COALESCE(c.active, FALSE)) OVER w AS active, d.name AS device_name
          FROM clients c JOIN devices d ON d.id = c.device_id
         WHERE c.ip_address ~ '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' AND (c.active OR c.last_seen > NOW() - INTERVAL '1 day')
@@ -213,9 +213,9 @@ function isPrivate(cidr: string): boolean {
 
 /** Recent, distinct-device pairs for conflict checks: a router's own ports differ only in the last byte. */
 function conflictRows(clients: ClientRow[]): { ip: string; mac: string }[] {
-  const cutoff = Date.now() - 30 * 60_000;
+  const now = Date.now();
   return clients
-    .filter((c) => c.active && c.last_seen && new Date(c.last_seen).getTime() >= cutoff)
+    .filter((c) => inUseNow(c, now))
     .map((c) => ({ ip: `${c.site_id ?? 0}|${c.ip}`, mac: c.mac.split(':').slice(0, 5).join(':') }));
 }
 

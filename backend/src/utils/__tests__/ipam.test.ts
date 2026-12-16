@@ -1,6 +1,6 @@
 import {
   networkOf, vlanFromInterface, parseRanges, freeSummary, overlaps, inSubnet, unassignedGroups,
-  duplicateAddresses, gatewayNetworks, IP_AD_ENT_IFINDEX, IP_AD_ENT_NETMASK, IF_NAME,
+  duplicateAddresses, inUseNow, gatewayNetworks, IP_AD_ENT_IFINDEX, IP_AD_ENT_NETMASK, IF_NAME,
 } from '../ipam';
 import { ipToInt } from '../ipv4Renumber';
 
@@ -91,5 +91,26 @@ describe('gatewayNetworks (SNMP IP-MIB)', () => {
       { cidr: '10.20.10.0/24', gateway: '10.20.10.1', iface: 'br10', vlanId: 10 },
       { cidr: '192.168.0.0/24', gateway: '192.168.0.1', iface: 'br0', vlanId: null },
     ]);
+  });
+});
+
+describe('inUseNow (#628)', () => {
+  const now = Date.parse('2026-12-16T12:00:00Z');
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+
+  it('counts a live client whose address was just confirmed', () => {
+    expect(inUseNow({ active: true, last_seen: ago(1), ip_seen_at: ago(2) }, now)).toBe(true);
+  });
+
+  it('leaves out an address nothing has confirmed', () => {
+    expect(inUseNow({ active: true, last_seen: ago(1), ip_seen_at: null }, now)).toBe(false);
+  });
+
+  it('leaves out an address last confirmed long ago', () => {
+    expect(inUseNow({ active: true, last_seen: ago(1), ip_seen_at: ago(120) }, now)).toBe(false);
+  });
+
+  it('leaves out a client not seen lately', () => {
+    expect(inUseNow({ active: false, last_seen: ago(90), ip_seen_at: ago(90) }, now)).toBe(false);
   });
 });

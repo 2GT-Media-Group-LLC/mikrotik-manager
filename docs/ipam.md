@@ -61,8 +61,9 @@ router, it comes back at the next poll.
 
 ## Problems
 
-- **An address in use by two devices** at once (seen in the last half hour), each at its current
-  address.
+- **An address in use by two devices** at once: both seen with it in the last half hour, each at
+  its current address. A client a device still lists with an address nothing has confirmed
+  lately doesn't count.
 - **A fixed address inside a DHCP pool**: a managed device or a reservation kept in MikroTik Manager
   that the pool could also hand out.
 - **Overlapping subnets**, within a site or between sites.
