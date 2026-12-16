@@ -14,6 +14,12 @@ export const BGP_AFFINITIES = ['afi', 'alone', 'instance', 'main', 'remote-as', 
 /** How the next hop of routes sent to the peer is chosen (#629). */
 export const BGP_NEXTHOP_CHOICES = ['default', 'force-self', 'propagate'] as const;
 
+/** When a default route is sent to the peer (#629). */
+export const BGP_DEFAULT_ORIGINATE = ['always', 'if-installed', 'never'] as const;
+
+/** What RouterOS 7.25 takes for output.redistribute (#629). */
+export const BGP_REDISTRIBUTE = ['connected', 'static', 'ospf', 'isis', 'rip', 'bgp', 'bgp-mpls-vpn', 'dhcp', 'fantasy', 'modem', 'vpn'] as const;
+
 /**
  * The connection's other settings (#629). A field left out stays as it is on
  * the device; an empty filter, affinity or password is cleared.
@@ -31,6 +37,14 @@ export interface BgpOptions {
   /** The address the connection is made from (RouterOS 7). */
   localAddress?: string;
   nexthopChoice?: string;
+  /** Send a default route: always, if-installed or never. */
+  defaultOriginate?: string;
+  /** The kinds of routes sent besides BGP's own (RouterOS 7); empty for none. */
+  redistribute?: string[];
+  keepSentAttributes?: boolean;
+  removePrivateAs?: boolean;
+  /** The address list of prefixes accepted from the peer (RouterOS 7). */
+  acceptNlri?: string;
 }
 
 export interface BgpConnectionInput {
@@ -53,7 +67,8 @@ const flag = (v: unknown): boolean | null => (v === true || v === 'yes' || v ===
 /** The optional settings in a request body, checked. */
 export function parseBgpOptions(body: Record<string, unknown>): BgpOptions | { error: string } {
   const o: BgpOptions = {};
-  for (const [key, field, label] of [['multihop', 'multihop', 'Multihop'], ['use_bfd', 'useBfd', 'BFD']] as const) {
+  for (const [key, field, label] of [['multihop', 'multihop', 'Multihop'], ['use_bfd', 'useBfd', 'BFD'],
+    ['keep_sent_attributes', 'keepSentAttributes', 'Keep sent attributes'], ['remove_private_as', 'removePrivateAs', 'Remove private AS']] as const) {
     if (body[key] === undefined) continue;
     const f = flag(body[key]);
     if (f === null) return { error: `${label} must be on or off` };
@@ -86,6 +101,23 @@ export function parseBgpOptions(body: Record<string, unknown>): BgpOptions | { e
     if (v && !IPV4.test(v) && !(v.includes(':') && IPV6.test(v))) return { error: 'Local address must be an IP address' };
     o.localAddress = v;
   }
+  if (body.default_originate !== undefined) {
+    const v = String(body.default_originate ?? '').trim() || 'never';
+    if (!(BGP_DEFAULT_ORIGINATE as readonly string[]).includes(v)) return { error: `Default originate must be one of ${BGP_DEFAULT_ORIGINATE.join(', ')}` };
+    o.defaultOriginate = v;
+  }
+  if (body.redistribute !== undefined) {
+    const raw = Array.isArray(body.redistribute) ? body.redistribute : String(body.redistribute ?? '').split(',');
+    const v = [...new Set(raw.map((x) => String(x).trim()).filter(Boolean))];
+    const bad = v.find((x) => !(BGP_REDISTRIBUTE as readonly string[]).includes(x));
+    if (bad) return { error: `Redistribute takes ${BGP_REDISTRIBUTE.join(', ')}; not ${bad}` };
+    o.redistribute = v;
+  }
+  if (body.accept_nlri !== undefined) {
+    const v = String(body.accept_nlri ?? '').trim();
+    if (v && !LIST.test(v)) return { error: 'Accepted prefixes must be an address list name' };
+    o.acceptNlri = v;
+  }
   if (body.nexthop_choice !== undefined) {
     const v = String(body.nexthop_choice ?? '').trim() || 'default';
     if (!(BGP_NEXTHOP_CHOICES as readonly string[]).includes(v)) return { error: `Nexthop choice must be one of ${BGP_NEXTHOP_CHOICES.join(', ')}` };
@@ -106,13 +138,19 @@ export function bgpOptionParams(o: BgpOptions, ros6 = false): { set: Record<stri
   if (o.useBfd !== undefined) set['use-bfd'] = o.useBfd ? 'yes' : 'no';
   if (o.tcpMd5Key !== undefined) set['tcp-md5-key'] = o.tcpMd5Key;
   if (o.nexthopChoice !== undefined) set['nexthop-choice'] = o.nexthopChoice;
+  if (o.defaultOriginate !== undefined) set[ros6 ? 'default-originate' : 'output.default-originate'] = o.defaultOriginate;
+  if (o.removePrivateAs !== undefined) set[ros6 ? 'remove-private-as' : 'output.remove-private-as'] = o.removePrivateAs ? 'yes' : 'no';
+  if (!ros6 && o.keepSentAttributes !== undefined) set['output.keep-sent-attributes'] = o.keepSentAttributes ? 'yes' : 'no';
+  if (!ros6 && o.redistribute !== undefined) {
+    if (o.redistribute.length) set['output.redistribute'] = o.redistribute.join(','); else unset.push('output.redistribute');
+  }
   // RouterOS 6 peers have no affinity, advertise networks from /routing/bgp/network
   // rather than a list, and take their source as update-source: left as they are.
   const names: [keyof BgpOptions, string | null][] = ros6
     ? [['inputFilter', 'in-filter'], ['outputFilter', 'out-filter'], ['inputAffinity', null], ['outputAffinity', null],
-      ['outputNetwork', null], ['localAddress', null]]
+      ['outputNetwork', null], ['localAddress', null], ['acceptNlri', null]]
     : [['inputFilter', 'input.filter'], ['outputFilter', 'output.filter-chain'], ['inputAffinity', 'input.affinity'], ['outputAffinity', 'output.affinity'],
-      ['outputNetwork', 'output.network'], ['localAddress', 'local.address']];
+      ['outputNetwork', 'output.network'], ['localAddress', 'local.address'], ['acceptNlri', 'input.accept-nlri']];
   for (const [field, param] of names) {
     const v = o[field] as string | undefined;
     if (v === undefined || !param) continue;
@@ -154,3 +192,4 @@ export function parseBgpConnection(body: Record<string, unknown>): BgpConnection
   if ('error' in options) return options;
   return { name, remoteAddress, remoteAs, role, localAs, instance: rawInstance || null, options };
 }
+

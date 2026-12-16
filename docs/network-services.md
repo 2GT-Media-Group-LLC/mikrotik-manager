@@ -171,6 +171,14 @@ changes it: its name, peer, role and these settings. Its instance and local AS s
 Clearing a filter, list, address or affinity removes it from the connection. Read-only accounts
 see the MD5 password masked.
 
+More settings (#629): **Default Originate** sends the peer a default route (never, always, or
+if-installed: only while this router has one), **Remove private AS** strips private AS numbers
+from the path sent to the peer, and on RouterOS 7 **Redistribute** picks the kinds of routes sent
+besides BGP's own (connected, static, OSPF and so on), **Accepted Prefixes** takes from the peer
+only the prefixes in an address list (`input.accept-nlri`), and **Keep sent attributes** keeps
+what was sent so a refresh doesn't need the routes again. RouterOS 6 peers have only the first
+two.
+
 The **BFD** sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
 neighbour in well under a second: the interfaces it runs on (or all), optionally only for
 neighbours at some addresses, the minimum receive and send intervals and the multiplier (how

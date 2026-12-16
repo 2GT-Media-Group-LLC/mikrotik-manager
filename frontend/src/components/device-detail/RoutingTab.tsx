@@ -658,6 +658,7 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
     name: '', 'remote.address': '', 'remote.as': '', 'local.role': 'ebgp', local_as: '', instance: '',
     multihop: false, use_bfd: false, tcp_md5_key: '', input_filter: '', output_filter: '', input_affinity: '', output_affinity: '',
     output_network: '', local_address: '', nexthop_choice: 'default',
+    default_originate: 'never', redistribute: [] as string[], keep_sent_attributes: false, remove_private_as: false, accept_nlri: '',
   };
   const [form, setForm] = useState(EMPTY_BGP);
   const [error, setError] = useState('');
@@ -688,6 +689,10 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
       input_filter: c['input.filter'] || c['in-filter'] || '', output_filter: c['output.filter-chain'] || c['out-filter'] || '',
       input_affinity: c['input.affinity'] || '', output_affinity: c['output.affinity'] || '',
       output_network: c['output.network'] || '', local_address: c['local.address'] || '', nexthop_choice: c['nexthop-choice'] || 'default',
+      default_originate: c['output.default-originate'] || c['default-originate'] || 'never',
+      redistribute: (c['output.redistribute'] || '').split(',').map(x => x.trim()).filter(Boolean),
+      keep_sent_attributes: yes(c['output.keep-sent-attributes']), remove_private_as: yes(c['output.remove-private-as'] || c['remove-private-as']),
+      accept_nlri: c['input.accept-nlri'] || '',
     });
     setEditing(c['.id']); setShowAdd(true); setError('');
   };
@@ -770,14 +775,6 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                     <input className="input font-mono" value={form.tcp_md5_key} placeholder="none" autoComplete="off"
                       onChange={e => setForm(f => ({ ...f, tcp_md5_key: e.target.value }))} title="Both ends need the same password" />
                   </div>
-                  <div className="flex items-end gap-4 pb-2">
-                    <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="The peer is more than one hop away, a loopback say">
-                      <input type="checkbox" checked={form.multihop} onChange={e => setForm(f => ({ ...f, multihop: e.target.checked }))} /> Multihop
-                    </label>
-                    <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Use BFD to notice a dead peer quickly; BFD must run on the interface too (the BFD tab)">
-                      <input type="checkbox" checked={form.use_bfd} onChange={e => setForm(f => ({ ...f, use_bfd: e.target.checked }))} /> BFD
-                    </label>
-                  </div>
                   {!ros6 && <>
                   <div><label className="label">Advertised Networks</label>
                     <select className="input font-mono" value={form.output_network} onChange={e => setForm(f => ({ ...f, output_network: e.target.value }))}
@@ -799,6 +796,21 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                       <option value="propagate">propagate</option>
                     </select>
                   </div>
+                  <div><label className="label">Default Originate</label>
+                    <select className="input" value={form.default_originate} onChange={e => setForm(f => ({ ...f, default_originate: e.target.value }))}
+                      title="Send this peer a default route: never, always, or only while this router has one">
+                      <option value="never">never</option>
+                      <option value="if-installed">if-installed</option>
+                      <option value="always">always</option>
+                    </select>
+                  </div>
+                  {!ros6 && <div><label className="label">Accepted Prefixes</label>
+                    <select className="input font-mono" value={form.accept_nlri} onChange={e => setForm(f => ({ ...f, accept_nlri: e.target.value }))}
+                      title="Only accept prefixes from this peer that are in this address list (input.accept-nlri)">
+                      <option value="">Any</option>
+                      {choices(addressLists ?? [], form.accept_nlri).map(l => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                  </div>}
                   {!ros6 && (['input_affinity', 'output_affinity'] as const).map(k => (
                     <div key={k}><label className="label">{k === 'input_affinity' ? 'Input Affinity' : 'Output Affinity'}</label>
                       <select className="input" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))}
@@ -809,6 +821,35 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                     </div>
                   ))}
                 </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="The peer is more than one hop away, a loopback say">
+                    <input type="checkbox" checked={form.multihop} onChange={e => setForm(f => ({ ...f, multihop: e.target.checked }))} /> Multihop
+                  </label>
+                  <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Use BFD to notice a dead peer quickly; BFD must run on the interface too (the BFD tab)">
+                    <input type="checkbox" checked={form.use_bfd} onChange={e => setForm(f => ({ ...f, use_bfd: e.target.checked }))} /> BFD
+                  </label>
+                  <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Strip private AS numbers from the AS path of routes sent to this peer">
+                    <input type="checkbox" checked={form.remove_private_as} onChange={e => setForm(f => ({ ...f, remove_private_as: e.target.checked }))} /> Remove private AS
+                  </label>
+                  {!ros6 && <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Keep what was sent to this peer, so a refresh doesn't need the routes again">
+                    <input type="checkbox" checked={form.keep_sent_attributes} onChange={e => setForm(f => ({ ...f, keep_sent_attributes: e.target.checked }))} /> Keep sent attributes
+                  </label>}
+                </div>
+                {!ros6 && (
+                  <div>
+                    <label className="label">Redistribute</label>
+                    <div className="flex flex-wrap gap-1.5" title="Kinds of routes sent to this peer besides BGP's own (output.redistribute)">
+                      {['connected', 'static', 'ospf', 'isis', 'rip', 'bgp', 'bgp-mpls-vpn', 'dhcp', 'fantasy', 'modem', 'vpn'].map(k => (
+                        <button key={k} type="button"
+                          onClick={() => setForm(f => ({ ...f, redistribute: f.redistribute.includes(k) ? f.redistribute.filter(x => x !== k) : [...f.redistribute, k] }))}
+                          className={clsx('px-2 py-0.5 rounded border text-xs font-mono',
+                            form.redistribute.includes(k) ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-slate-600 text-gray-600 dark:text-slate-300')}>
+                          {k}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <p className="text-xs text-gray-400">
                   {editing ? 'The connection keeps its instance and local AS.' : oneInstance
                     ? `The connection joins this device's BGP instance ${oneInstance['name']}${oneInstance['as'] ? ` (AS ${oneInstance['as']})` : ''}.`
@@ -853,6 +894,10 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                       (c['output.filter-chain'] || c['out-filter']) && `out: ${c['output.filter-chain'] || c['out-filter']}`,
                       c['output.network'] && `networks: ${c['output.network']}`, c['local.address'] && `from ${c['local.address']}`,
                       c['nexthop-choice'] && c['nexthop-choice'] !== 'default' && `nexthop ${c['nexthop-choice']}`,
+                      (c['output.default-originate'] || c['default-originate']) && (c['output.default-originate'] || c['default-originate']) !== 'never' && `default route ${c['output.default-originate'] || c['default-originate']}`,
+                      c['output.redistribute'] && `redistribute ${c['output.redistribute']}`,
+                      yes(c['output.remove-private-as'] || c['remove-private-as']) && 'no private AS', yes(c['output.keep-sent-attributes']) && 'keeps sent',
+                      c['input.accept-nlri'] && `accepts ${c['input.accept-nlri']}`,
                     ].filter(Boolean).join(' · ') || '—'}</td>
                     {canWrite && <td className="px-4 py-2.5 whitespace-nowrap">
                       {c['.id'] && <button onClick={() => startEdit(c)} className="p-1 text-gray-400 hover:text-blue-500" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}

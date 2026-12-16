@@ -76,3 +76,30 @@ describe('more BGP connection options (#629, Ron)', () => {
     });
   });
 });
+
+describe('Ron\'s further BGP settings (#629)', () => {
+  const base = { name: 'isp1', 'remote.address': '203.0.113.1' };
+
+  it('reads default originate, redistribute, keep sent attributes, remove private AS and accepted prefixes', () => {
+    expect(parseBgpConnection({ ...base, default_originate: 'if-installed', redistribute: ['connected', 'static', 'connected'],
+      keep_sent_attributes: true, remove_private_as: 'yes', accept_nlri: 'isp-prefixes' })).toMatchObject({
+      options: { defaultOriginate: 'if-installed', redistribute: ['connected', 'static'], keepSentAttributes: true, removePrivateAs: true, acceptNlri: 'isp-prefixes' },
+    });
+    expect(parseBgpConnection({ ...base, redistribute: 'connected,kernel' })).toHaveProperty('error');
+    expect(parseBgpConnection({ ...base, default_originate: 'sometimes' })).toHaveProperty('error');
+  });
+
+  it('writes them under RouterOS 7\'s names, unsetting an empty redistribute and a cleared list', () => {
+    expect(bgpOptionParams({ defaultOriginate: 'always', redistribute: [], keepSentAttributes: false, removePrivateAs: true, acceptNlri: '' })).toEqual({
+      set: { 'output.default-originate': 'always', 'output.remove-private-as': 'yes', 'output.keep-sent-attributes': 'no' },
+      unset: ['output.redistribute', 'input.accept-nlri'],
+    });
+  });
+
+  it('uses RouterOS 6\'s names for the two its peers have', () => {
+    expect(bgpOptionParams({ defaultOriginate: 'never', removePrivateAs: false, redistribute: ['static'], keepSentAttributes: true, acceptNlri: 'x' }, true)).toEqual({
+      set: { 'default-originate': 'never', 'remove-private-as': 'no' }, unset: [],
+    });
+  });
+});
+
