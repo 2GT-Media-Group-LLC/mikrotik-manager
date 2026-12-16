@@ -958,6 +958,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.22
+
+- **Viewers no longer see BGP, OSPF and tunnel keys.** BGP's TCP MD5 key, OSPF's
+  authentication key and the IPsec secret on EoIP, GRE, IPIP and L2TP tunnels were shown in
+  full to viewers and read-only API tokens. They're now masked for them, as passwords are.
+  If someone you don't trust with them has a viewer account, consider changing those keys.
+- **Adopting a device onto a management VLAN no longer cuts off management**
+  ([#633](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/633), thanks ebs-10). The new VLAN interface wasn't in the LAN interface list, so
+  the factory firewall dropped everything but ping on it. It now joins the same lists as the
+  bridge. See [Addressing](adoption.md#addressing).
+
 ## 1.1.21
 
 - **The ASN database download no longer hangs when the connection drops**
