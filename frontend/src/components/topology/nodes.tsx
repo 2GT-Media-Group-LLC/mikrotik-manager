@@ -192,6 +192,8 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
   const gone = node.caps === 'gone';
   // An SNMP device (#607): read, not managed; double-click opens its page.
   const how = node.snmp ? (node.snmp.ok ? 'Read over SNMP · double-click to open' : 'Read over SNMP, last read failed') : gone ? 'No longer seen by discovery' : 'Seen by discovery, not managed';
+  // Up or down, as a managed device's dot: whether its last SNMP read worked.
+  const snmpDot = node.snmp ? statusColor[node.snmp.ok ? 'online' : 'offline'] : undefined;
   if (node.compact) {
     const Icon = node.overrideKind ? kindInfo(node.overrideKind).Icon : NEIGHBOUR_ICONS[cl] ?? Box;
     const title = [node.name + (cl ? ` (${cl})` : ''), node.address, node.platform, node.description?.slice(0, 120),
@@ -199,7 +201,8 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
     return (
       <div>
         <Handles connectable={!!node.connectMode} />
-        <Tile Icon={Icon} chip={node.snmp ? 'SNMP' : gone ? 'no longer seen' : 'not managed'} name={node.name} sub={node.address || null} title={title} look="neighbour" />
+        <Tile Icon={Icon} chip={node.snmp ? 'SNMP' : gone ? 'no longer seen' : 'not managed'} name={node.name} sub={node.address || null} title={title} look="neighbour"
+          dot={snmpDot} />
       </div>
     );
   }
@@ -208,6 +211,7 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
       <Handles connectable={!!node.connectMode} />
       <div className="flex items-start gap-1.5 mb-1">
         <span className="text-base leading-none text-gray-400">◌</span>
+        {snmpDot && <span className="w-2 h-2 mt-1 rounded-full flex-shrink-0" style={{ background: snmpDot }} />}
         <span className="font-semibold min-w-0 leading-tight [overflow-wrap:anywhere] text-gray-600 dark:text-slate-300" title={node.name}>{node.name}{cl ? ` (${cl})` : ''}</span>
       </div>
       {node.address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={node.address}>{shortAddress(node.address, CARD_CHARS)}</div>}
