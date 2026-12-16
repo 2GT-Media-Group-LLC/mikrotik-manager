@@ -692,8 +692,11 @@ export const gatewaysApi = {
   history: (id: number, range: string, iface?: string) =>
     api.get<{ traffic: { time: string; rx: number; tx: number }[]; health: { time: string; cpu: number | null; mem: number | null; clients?: number | null }[] }>(
       `/gateways/${id}/history`, { params: { range, ...(iface ? { iface } : {}) } }),
-  /** A full SNMP walk with addresses and names masked, as a text file. Up to two minutes. */
-  walk: (id: number) => api.get<Blob>(`/gateways/${id}/walk`, { responseType: 'blob', timeout: 180_000 }),
+  /**
+   * A full SNMP walk with addresses and names masked, as a text file. Up to two
+   * minutes, so it's followed in the background past a proxy's patience (#607).
+   */
+  walk: (id: number) => runDeviceTask<{ filename: string; content: string }>(`/gateways/${id}/walk`),
 };
 
 /** Country and AS address lists (Security → Country & AS Lists, #594). */

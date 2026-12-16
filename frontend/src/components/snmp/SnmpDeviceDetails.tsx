@@ -38,15 +38,6 @@ function Bar({ label, pct }: { label: string; pct: number | null }) {
   );
 }
 
-/** An error from a blob request arrives as a Blob too. */
-async function blobError(err: unknown): Promise<string> {
-  const data = (err as { response?: { data?: unknown } })?.response?.data;
-  if (data instanceof Blob) {
-    try { const j = JSON.parse(await data.text()) as { error?: string }; if (j.error) return j.error; } catch { /* not JSON */ }
-  }
-  return apiErrorMessage(err, 'The walk failed.');
-}
-
 /**
  * Save SNMP walk: everything the device publishes, masked, as a file to
  * attach to a GitHub issue so its make and model can get deeper support.
@@ -57,15 +48,14 @@ function SaveWalk({ id }: { id: number }) {
   const save = async () => {
     setBusy(true); setError('');
     try {
-      const r = await gatewaysApi.walk(id);
-      const name = /filename="([^"]+)"/.exec(String(r.headers['content-disposition'] ?? ''))?.[1] ?? 'snmp-walk.txt';
+      const { data } = await gatewaysApi.walk(id);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(r.data);
-      a.download = name;
+      a.href = URL.createObjectURL(new Blob([data.content], { type: 'text/plain;charset=utf-8' }));
+      a.download = data.filename || 'snmp-walk.txt';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     } catch (e) {
-      setError(await blobError(e));
+      setError(apiErrorMessage(e, 'The walk failed.'));
     } finally {
       setBusy(false);
     }

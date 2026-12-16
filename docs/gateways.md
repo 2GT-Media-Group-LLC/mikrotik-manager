@@ -94,7 +94,8 @@ make at a time, from what real boxes say. To ask for yours:
 
 1. On the device's page, click **Save SNMP walk** (operators and admins). MikroTik
    Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
-   saves it as a text file.
+   saves it as a text file. Keep the page open meanwhile: the walk carries on in the background,
+   so a reverse proxy that gives up sooner doesn't cut it short.
 2. Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
    time, so tables still line up), also where a table is indexed by them, and the system name,
    contact, location, interface descriptions and community are removed, as are an access point's
