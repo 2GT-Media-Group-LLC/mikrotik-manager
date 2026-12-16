@@ -179,6 +179,9 @@ with **BFD** ticked. On RouterOS 6 the tab shows the BFD interfaces and neighbou
 
 The Routing tab's sub-tabs follow the order a router is usually set up in: VRFs, Tables, Route
 Filters, IPv4 and IPv6 Routes, Rules, then the protocols, BFD, IS-IS, OSPF and BGP.
+The IPv4 and IPv6 route tables sort by any column: click its header, and again to reverse it
+(#638). Addresses sort as addresses (10.2.0.0/16 before 10.10.0.0/16), and the choice is
+remembered in your browser.
 
 - **OSPF:** one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it *down*. A neighbour gone for a week is dropped from the

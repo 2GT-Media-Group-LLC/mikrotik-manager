@@ -13,6 +13,13 @@ import OspfAreas from './OspfAreas';
 import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
 import { routeInputProblem, ipv6RouteInputProblem } from '../../utils/ipPrefix';
+import SortableHeader from '../common/SortableHeader';
+import { sortRoutes, useRouteSort, type RouteColumn, type RouteSort } from '../../utils/routeSort';
+
+/** A route table's column header, sorting by it when clicked (#638). */
+function RouteTh({ label, col, sort, flip }: { label: string; col: RouteColumn; sort: RouteSort; flip: (c: RouteColumn) => void }) {
+  return <th className="table-header px-4 py-2.5 text-left"><SortableHeader label={label} active={sort.key === col} dir={sort.dir} onClick={() => flip(col)} /></th>;
+}
 
 // ─── Extended devicesApi type (routing protocol methods added at runtime) ──────
 const dApi = devicesApi as typeof devicesApi & {
@@ -186,7 +193,11 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
     ...tableRows.map(t => t['name']).filter(Boolean),
     ...(routes as Record<string, string>[]).map(tableOf),
   ])).sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a.localeCompare(b)));
-  const shownRoutes = (routes as Record<string, string>[]).filter(r => tableFilter === 'all' || tableOf(r) === tableFilter);
+  const [sort, flipSort] = useRouteSort('routing.sort.ipv4');
+  const shownRoutes = sortRoutes((routes as Record<string, string>[]).filter(r => tableFilter === 'all' || tableOf(r) === tableFilter), (r) => ({
+    dst: r['dst-address'] || '', gateway: r['gateway'] || '', interface: r['interface'] || '', table: tableOf(r),
+    distance: r['distance'] || '', active: r['active'] === 'true' || !!r['flags']?.includes('A'), comment: r['comment'] || '',
+  }), sort);
 
   if (isLoading) return <div className="text-center py-8 text-gray-400">Loading...</div>;
 
@@ -263,13 +274,13 @@ function RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceName?:
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
-                <th className="table-header px-4 py-2.5 text-left">Destination</th>
-                <th className="table-header px-4 py-2.5 text-left">Gateway</th>
-                <th className="table-header px-4 py-2.5 text-left">Interface</th>
-                <th className="table-header px-4 py-2.5 text-left">Table</th>
-                <th className="table-header px-4 py-2.5 text-left">Dist.</th>
-                <th className="table-header px-4 py-2.5 text-left">Status</th>
-                <th className="table-header px-4 py-2.5 text-left">Comment</th>
+                <RouteTh label="Destination" col="dst" sort={sort} flip={flipSort} />
+                <RouteTh label="Gateway" col="gateway" sort={sort} flip={flipSort} />
+                <RouteTh label="Interface" col="interface" sort={sort} flip={flipSort} />
+                <RouteTh label="Table" col="table" sort={sort} flip={flipSort} />
+                <RouteTh label="Dist." col="distance" sort={sort} flip={flipSort} />
+                <RouteTh label="Status" col="status" sort={sort} flip={flipSort} />
+                <RouteTh label="Comment" col="comment" sort={sort} flip={flipSort} />
                 {canWrite && <th className="table-header px-4 py-2.5 w-10" />}
               </tr>
             </thead>
@@ -350,7 +361,11 @@ function Ipv6RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceNa
   const routes = data?.routes ?? [];
   const tableNames = Array.from(new Set(['main', ...tableRows.map(t => t['name']).filter(Boolean), ...routes.map(r => r.table)]))
     .sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a.localeCompare(b)));
-  const shown = routes.filter(r => tableFilter === 'all' || r.table === tableFilter);
+  const [sort, flipSort] = useRouteSort('routing.sort.ipv6');
+  const shown = sortRoutes(routes.filter(r => tableFilter === 'all' || r.table === tableFilter), (r) => ({
+    dst: r.dst || '', gateway: r.gateway || '', interface: '', table: r.table || '', distance: String(r.distance ?? ''),
+    active: !r.disabled && !!r.active, comment: r.comment || '',
+  }), sort);
 
   const blank = { dst_address: '', gateway: '', distance: '1', comment: '', routing_table: '' };
   const [showAdd, setShowAdd] = useState(false);
@@ -456,12 +471,12 @@ function Ipv6RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceNa
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
-                <th className="table-header px-4 py-2.5 text-left">Destination</th>
-                <th className="table-header px-4 py-2.5 text-left">Gateway</th>
-                <th className="table-header px-4 py-2.5 text-left">Table</th>
-                <th className="table-header px-4 py-2.5 text-left">Dist.</th>
-                <th className="table-header px-4 py-2.5 text-left">Status</th>
-                <th className="table-header px-4 py-2.5 text-left">Comment</th>
+                <RouteTh label="Destination" col="dst" sort={sort} flip={flipSort} />
+                <RouteTh label="Gateway" col="gateway" sort={sort} flip={flipSort} />
+                <RouteTh label="Table" col="table" sort={sort} flip={flipSort} />
+                <RouteTh label="Dist." col="distance" sort={sort} flip={flipSort} />
+                <RouteTh label="Status" col="status" sort={sort} flip={flipSort} />
+                <RouteTh label="Comment" col="comment" sort={sort} flip={flipSort} />
                 {editable && <th className="table-header px-4 py-2.5 w-10" />}
               </tr>
             </thead>
