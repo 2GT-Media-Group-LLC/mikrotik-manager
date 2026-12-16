@@ -7,6 +7,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.23
+
+- **An idle wifi radio shows as running**
+  ([#634](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/634), thanks hoga2443). With the wifi package, RouterOS only marks a radio running
+  while a client is connected, so a radio on the air with nobody on it showed **Enabled, not
+  running**. Whether the radio is inactive decides now.
+- **Long addresses stay inside their box on the map**
+  ([#635](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/635), thanks revellion). An IPv6 address too long for a device's box is shortened in
+  the middle, keeping the network and the host, with the whole address on hover.
+
 ## 1.1.22
 
 - **Viewers no longer see BGP, OSPF and tunnel keys.** BGP's TCP MD5 key, OSPF's
