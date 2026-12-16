@@ -1265,6 +1265,10 @@ The bridge's **Edit** form and its ports cover 802.1ad Q-in-Q, tag stacking and 
   marked **TS**.
 - On a bridge running MVRP, a table lists each port's **registered** and **declared** VLANs, read
   from the device when the tab opens.
+- Changing a port's VLANs on a bridge running MVRP (#637) sets only its PVID and frame types:
+  nothing is added to the bridge VLAN table, which is MVRP's to keep. RouterOS puts the port in
+  its PVID's VLAN by itself, and MVRP carries the VLANs over the links between switches. The port
+  is still taken off the VLANs it leaves.
 - **MVRP forbidden ports** are set per VLAN, on the **VLANs** tab: adding or editing a VLAN on a
   bridge running MVRP shows the field. A forbidden port never registers that VLAN from a
   neighbour and never declares it, so MVRP can't extend the VLAN over that link. It needs

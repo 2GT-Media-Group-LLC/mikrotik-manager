@@ -1214,7 +1214,7 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
     },
     async (c) => {
       if (revertAt) before = await readPortState(c, req.params.name);
-      const { notRemoved } = await c.setPortVlanConfig(
+      const { notRemoved, mvrp } = await c.setPortVlanConfig(
         req.params.name,
         pvid ?? 1,
         tagged_vlans as number[],
@@ -1223,11 +1223,13 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
         replaceTagged,
         taggedOnly
       );
+      const base = mvrp ? 'VLAN configuration applied. The bridge runs MVRP, so its VLAN table was left to MVRP' : 'VLAN configuration applied';
       return {
         message: notRemoved.length
-          ? `VLAN configuration applied. Not removed: ${notRemoved.join(', ')} — they share a bridge VLAN row (a range) with VLANs this port keeps. Edit that row under VLANs to remove them.`
-          : 'VLAN configuration applied',
+          ? `${base}. Not removed: ${notRemoved.join(', ')} — they share a bridge VLAN row (a range) with VLANs this port keeps. Edit that row under VLANs to remove them.`
+          : base,
         not_removed: notRemoved,
+        ...(mvrp ? { mvrp: true } : {}),
       };
     },
     async (c) => { await c.collectVlans(); },

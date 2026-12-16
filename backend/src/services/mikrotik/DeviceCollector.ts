@@ -6273,7 +6273,7 @@ export class DeviceCollector {
     replaceTagged = false,
     /** A trunk that drops untagged frames instead of putting them in the PVID's VLAN. */
     taggedOnly = false
-  ): Promise<{ notRemoved: number[] }> {
+  ): Promise<{ notRemoved: number[]; mvrp?: boolean }> {
     const bridgePorts = await this.client
       .execute('/interface/bridge/port/print', {}, [`?interface=${portName}`])
       .catch(() => []);
@@ -6292,6 +6292,14 @@ export class DeviceCollector {
 
     const bridge = bridgePortEntry?.['bridge'] || '';
     if (!bridge) return { notRemoved: [] };
+
+    // A bridge running MVRP (#637) registers its VLANs itself: the port's PVID
+    // puts it in its VLAN, and MVRP carries the VLANs over the trunks. So
+    // nothing is added to the bridge's VLAN table, which is MVRP's to keep;
+    // the port is still taken off the VLANs it leaves.
+    const mvrp = await this.client.execute('/interface/bridge/print', {}, [`?name=${bridge}`])
+      .then((r) => ['true', 'yes'].includes(String((r[0] as Record<string, string> | undefined)?.['mvrp'] ?? '')))
+      .catch(() => false);
 
     const applyVlan = async (vlanId: number, portRole: 'tagged' | 'untagged'): Promise<void> => {
       const existing = await this.client
@@ -6318,14 +6326,16 @@ export class DeviceCollector {
       });
     };
 
-    for (const vlanId of taggedVlans) await applyVlan(vlanId, 'tagged');
-    for (const vlanId of untaggedVlans) await applyVlan(vlanId, 'untagged');
+    if (!mvrp) {
+      for (const vlanId of taggedVlans) await applyVlan(vlanId, 'tagged');
+      for (const vlanId of untaggedVlans) await applyVlan(vlanId, 'untagged');
+    }
 
     // Removal runs after the additions, so the port is never briefly on fewer
     // VLANs than both the old and new configuration agree on (#165). An access
     // port leaves every VLAN but its PVID's: left tagged on them, it kept
     // sending them out tagged and still read as a trunk.
-    if (!replaceTagged && role !== 'access') return { notRemoved: [] };
+    if (!replaceTagged && role !== 'access') return { notRemoved: [], ...(mvrp ? { mvrp } : {}) };
     const rows = await this.client
       .execute('/interface/bridge/vlan/print', {}, [`?bridge=${bridge}`])
       .catch(() => []);
@@ -6339,7 +6349,7 @@ export class DeviceCollector {
         '.id': w.id, tagged: w.tagged, untagged: w.untagged,
       });
     }
-    return { notRemoved: plan.mixed };
+    return { notRemoved: plan.mixed, ...(mvrp ? { mvrp } : {}) };
   }
 
   /**

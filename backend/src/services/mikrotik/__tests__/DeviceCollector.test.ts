@@ -1428,3 +1428,36 @@ describe('wifi interface running (#634)', () => {
     expect(norm({ name: 'wlan1', running: 'true' }).running).toBe('true');
   });
 });
+
+describe('port VLAN on a bridge running MVRP (#637)', () => {
+  /** A collector whose device answers from `bridge` and records what's written. */
+  function fake(mvrp: string) {
+    const calls: [string, Record<string, string>][] = [];
+    const c = new DeviceCollector(testDevice);
+    (c as unknown as { client: unknown }).client = {
+      execute: async (cmd: string, params: Record<string, string> = {}) => {
+        calls.push([cmd, params]);
+        if (cmd === '/interface/bridge/port/print') return [{ '.id': '*1', interface: 'ether5', bridge: 'bridge' }];
+        if (cmd === '/interface/bridge/print') return [{ name: 'bridge', mvrp }];
+        if (cmd === '/interface/bridge/vlan/print') return [];
+        return [];
+      },
+    };
+    return { c, calls };
+  }
+
+  it('sets only the PVID and leaves the VLAN table to MVRP', async () => {
+    const { c, calls } = fake('true');
+    const r = await c.setPortVlanConfig('ether5', 30, [], [30], 'access');
+    expect(r).toMatchObject({ mvrp: true });
+    expect(calls.find(([cmd]) => cmd === '/interface/bridge/port/set')?.[1]).toMatchObject({ pvid: '30' });
+    expect(calls.some(([cmd]) => cmd === '/interface/bridge/vlan/add')).toBe(false);
+  });
+
+  it('adds the VLAN to the table on a bridge without MVRP', async () => {
+    const { c, calls } = fake('false');
+    const r = await c.setPortVlanConfig('ether5', 30, [], [30], 'access');
+    expect(r.mvrp).toBeUndefined();
+    expect(calls.find(([cmd]) => cmd === '/interface/bridge/vlan/add')?.[1]).toMatchObject({ 'vlan-ids': '30', untagged: 'ether5' });
+  });
+});
