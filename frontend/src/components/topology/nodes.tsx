@@ -8,6 +8,7 @@ import {
 import clsx from 'clsx';
 import type { TopologyDevice, ExternalTopologyNode, TopologyNode, TopologyClient, GatewayWan } from '../../types';
 import { capsLabel, neighbourType } from '../../utils/neighbourType';
+import { shortAddress } from '../../utils/deviceAddress';
 import { ROLE_KIND, roleLabel } from '../../utils/snmpDevices';
 import type { SnmpRole } from '../../services/api';
 
@@ -20,6 +21,10 @@ export const statusColor: Record<string, string> = {
   offline: '#ef4444',
   unknown: '#94a3b8',
 };
+
+/** Characters of an address that fit a full card's width, and a compact tile's (#635). */
+const CARD_CHARS = 24;
+const TILE_CHARS = 21;
 
 const deviceIcon: Record<string, string> = {
   router: '⇌',
@@ -94,7 +99,7 @@ function Tile({ Icon, badge, dot, chip, name, sub, title, look, ring }: {
       </div>
       <div className={clsx('mt-1 text-[11px] font-semibold leading-tight [overflow-wrap:anywhere]',
         look === 'neighbour' ? 'text-gray-500 dark:text-slate-400' : 'text-gray-900 dark:text-white')}>{name}</div>
-      {sub && <div className="text-[10px] font-mono text-gray-400 dark:text-slate-500 truncate max-w-full">{sub}</div>}
+      {sub && <div className="text-[10px] font-mono text-gray-400 dark:text-slate-500 truncate max-w-full">{shortAddress(sub, TILE_CHARS)}</div>}
     </div>
   );
 }
@@ -171,7 +176,7 @@ function DeviceNode({ data }: { data: Record<string, unknown> }) {
         <span className="font-semibold min-w-0 leading-tight [overflow-wrap:anywhere] text-gray-900 dark:text-white" title={device.name}>{device.name}</span>
         {device.isRootBridge && <span title="Spanning-tree root bridge" className="ml-auto text-amber-500 font-bold">★</span>}
       </div>
-      <div className="font-mono text-gray-400 dark:text-slate-500">{device.ip_address}</div>
+      <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={device.ip_address}>{shortAddress(device.ip_address, CARD_CHARS)}</div>
       {device.model && <div className="text-gray-400 dark:text-slate-500 truncate">{device.model}</div>}
       {device.orphan && <div className="mt-1 text-orange-400 dark:text-orange-500 text-[10px]">No known connections</div>}
       {device.stpNote && <div className="mt-1 text-amber-600 dark:text-amber-400 text-[10px] leading-snug">{device.stpNote}</div>}
@@ -205,7 +210,7 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
         <span className="text-base leading-none text-gray-400">◌</span>
         <span className="font-semibold min-w-0 leading-tight [overflow-wrap:anywhere] text-gray-600 dark:text-slate-300" title={node.name}>{node.name}{cl ? ` (${cl})` : ''}</span>
       </div>
-      {node.address && <div className="font-mono text-gray-400 dark:text-slate-500">{node.address}</div>}
+      {node.address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={node.address}>{shortAddress(node.address, CARD_CHARS)}</div>}
       {node.platform && <div className="text-gray-400 dark:text-slate-500 truncate" title={node.description || undefined}>{node.platform}</div>}
       <div className={node.snmp && !node.snmp.ok ? 'text-red-500 mt-0.5' : 'text-gray-400 dark:text-slate-500 mt-0.5'}>{how}</div>
     </div>
@@ -299,7 +304,7 @@ function ManualNode({ data }: { data: Record<string, unknown> }) {
         <Icon className="w-3.5 h-3.5 mt-px text-violet-500 flex-shrink-0" />
         <span className="font-semibold min-w-0 leading-tight [overflow-wrap:anywhere] text-gray-900 dark:text-white">{node.name}</span>
       </div>
-      {node.address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate">{node.address}</div>}
+      {node.address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={node.address}>{shortAddress(node.address, CARD_CHARS)}</div>}
       <div className="text-violet-500/80 dark:text-violet-400/80">{label}</div>
       {node.orphan && <div className="mt-1 text-orange-400 text-[10px]">Not connected yet</div>}
     </div>
