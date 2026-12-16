@@ -28,13 +28,17 @@ const dApi = devicesApi as typeof devicesApi & {
   addBgpConnection: (id: number, d: Record<string, unknown>) => Promise<unknown>;
   removeBgpConnection: (id: number, itemId: string) => Promise<unknown>;
   updateBgpConnection: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
+  getBfd: (id: number) => Promise<{ data: { configurations: Record<string, string>[]; sessions: Record<string, string>[]; ros6: boolean } }>;
+  addBfd: (id: number, d: Record<string, unknown>) => Promise<unknown>;
+  updateBfd: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
+  removeBfd: (id: number, itemId: string) => Promise<unknown>;
   addRoutingTable: (id: number, d: { name: string; fib?: boolean }) => Promise<unknown>;
   removeRoutingTable: (id: number, itemId: string) => Promise<unknown>;
   addFilterRule: (id: number, d: Record<string, unknown>) => Promise<unknown>;
   removeFilterRule: (id: number, itemId: string) => Promise<unknown>;
 };
 
-const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'VRFs', 'OSPF', 'IS-IS', 'BGP', 'Route Filters', 'Tables'] as const;
+const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'VRFs', 'OSPF', 'IS-IS', 'BGP', 'BFD', 'Route Filters', 'Tables'] as const;
 type SubTab = (typeof SUB_TABS)[number];
 
 // ─── Reusable helpers ─────────────────────────────────────────────────────────
@@ -753,7 +757,7 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
                     <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="The peer is more than one hop away, a loopback say">
                       <input type="checkbox" checked={form.multihop} onChange={e => setForm(f => ({ ...f, multihop: e.target.checked }))} /> Multihop
                     </label>
-                    <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Use BFD to notice a dead peer quickly; BFD must be set up on the interface too">
+                    <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300" title="Use BFD to notice a dead peer quickly; BFD must run on the interface too (the BFD tab)">
                       <input type="checkbox" checked={form.use_bfd} onChange={e => setForm(f => ({ ...f, use_bfd: e.target.checked }))} /> BFD
                     </label>
                   </div>
@@ -852,6 +856,156 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
           <KVTable rows={sessions} />
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── BFD sub-tab (#629) ───────────────────────────────────────────────────────
+const EMPTY_BFD = { interfaces: '', addresses: '', min_rx: '', min_tx: '', multiplier: '', vrf: '', disabled: false };
+
+function BfdSubTab({ deviceId }: { deviceId: number }) {
+  const queryClient = useQueryClient();
+  const canWrite = useCanWrite();
+  const { data, isLoading, refetch, isFetching } = useQuery({
+    queryKey: ['routing-bfd', deviceId],
+    queryFn: () => dApi.getBfd(deviceId).then(r => r.data),
+  });
+  const [showAdd, setShowAdd] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [form, setForm] = useState(EMPTY_BFD);
+  const [error, setError] = useState('');
+  const { data: ifaces } = useQuery({
+    queryKey: ['bfd-interfaces', deviceId],
+    queryFn: () => devicesApi.getInterfaces(deviceId).then(r => r.data.map(i => i.name).filter(Boolean).sort()),
+    enabled: showAdd,
+    staleTime: 60_000,
+  });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['routing-bfd', deviceId] });
+  const close = () => { setShowAdd(false); setEditing(null); setForm(EMPTY_BFD); };
+  const request = () => (editing ? dApi.updateBfd(deviceId, editing, form) : dApi.addBfd(deviceId, form));
+  const save = useMutation({
+    mutationFn: request,
+    onSuccess: () => { invalidate(); close(); setError(''); },
+    onError: (err: unknown) => setError(errMsg(err)),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => dApi.removeBfd(deviceId, id),
+    onSuccess: invalidate,
+    onError: (err: unknown) => setError(errMsg(err)),
+  });
+
+  if (isLoading) return <div className="text-center py-8 text-gray-400">Loading…</div>;
+  const configs = data?.configurations ?? [];
+  const sessions = data?.sessions ?? [];
+  const ros6 = data?.ros6 === true;
+  const chosen = form.interfaces.split(',').map(x => x.trim()).filter(Boolean);
+  const toggleIface = (name: string) => setForm(f => {
+    const cur = f.interfaces.split(',').map(x => x.trim()).filter(Boolean);
+    const next = name === 'all' ? (cur.includes('all') ? [] : ['all'])
+      : cur.includes(name) ? cur.filter(x => x !== name) : [...cur.filter(x => x !== 'all'), name];
+    return { ...f, interfaces: next.join(',') };
+  });
+  const startEdit = (c: Record<string, string>) => {
+    setForm({
+      interfaces: c['interfaces'] || '', addresses: c['addresses'] || '', min_rx: c['min-rx'] || '', min_tx: c['min-tx'] || '',
+      multiplier: c['multiplier'] || '', vrf: c['vrf'] || '', disabled: c['disabled'] === 'true',
+    });
+    setEditing(c['.id']); setShowAdd(true); setError('');
+  };
+
+  return (
+    <div className="space-y-6">
+      {error && <div className="flex items-center gap-2 text-sm text-red-500"><AlertCircle className="w-4 h-4" />{error}</div>}
+      <div>
+        <SectionHeader title="BFD" onRefresh={refetch} isFetching={isFetching} />
+        <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">
+          BFD notices a dead link to a BGP or OSPF neighbour in well under a second. It runs where it&apos;s set up here, for the
+          connections that use it (BFD ticked on a BGP connection, say).
+        </p>
+        {ros6 ? (
+          <p className="text-xs text-amber-600 dark:text-amber-400 mb-3">RouterOS 6 keeps BFD per interface: shown here, changed in Winbox.</p>
+        ) : canWrite && (
+          <div className="mb-3">
+            {showAdd ? (
+              <div className="card p-4 space-y-3">
+                <div>
+                  <label className="label">Interfaces</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['all', ...(ifaces ?? [])].map(name => (
+                      <button key={name} type="button" onClick={() => toggleIface(name)}
+                        className={clsx('px-2 py-0.5 rounded border text-xs font-mono',
+                          chosen.includes(name) ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 dark:border-slate-600 text-gray-600 dark:text-slate-300')}>
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <div className="sm:col-span-2"><label className="label">Addresses</label>
+                    <input className="input font-mono" value={form.addresses} placeholder="any" onChange={e => setForm(f => ({ ...f, addresses: e.target.value }))}
+                      title="Only neighbours at these addresses or prefixes, separated by commas" />
+                  </div>
+                  <div><label className="label">Min Receive</label>
+                    <input className="input font-mono" value={form.min_rx} placeholder="200ms" onChange={e => setForm(f => ({ ...f, min_rx: e.target.value }))} />
+                  </div>
+                  <div><label className="label">Min Send</label>
+                    <input className="input font-mono" value={form.min_tx} placeholder="200ms" onChange={e => setForm(f => ({ ...f, min_tx: e.target.value }))} />
+                  </div>
+                  <div><label className="label">Multiplier</label>
+                    <input className="input font-mono" value={form.multiplier} placeholder="5" onChange={e => setForm(f => ({ ...f, multiplier: e.target.value }))}
+                      title="How many missed packets in a row mean the neighbour is down" />
+                  </div>
+                </div>
+                <label className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300">
+                  <input type="checkbox" checked={form.disabled} onChange={e => setForm(f => ({ ...f, disabled: e.target.checked }))} /> Disabled
+                </label>
+                <div className="flex gap-2">
+                  <button onClick={() => save.mutate()} disabled={!chosen.length || save.isPending} className="btn-primary text-sm flex items-center gap-1.5">
+                    {save.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} {editing ? 'Save' : 'Add'}
+                  </button>
+                  <ReviewChangesButton request={request} onApply={() => save.mutate()} applyLabel={editing ? 'Save' : 'Add'} disabled={!chosen.length || save.isPending} />
+                  <button onClick={close} className="btn-secondary text-sm">Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button onClick={() => { setForm(EMPTY_BFD); setEditing(null); setShowAdd(true); }} className="btn-secondary flex items-center gap-1.5 text-sm"><Plus className="w-3.5 h-3.5" /> Add BFD</button>
+            )}
+          </div>
+        )}
+        {configs.length === 0 ? <Empty text="BFD isn't set up on this device." /> : ros6 ? <KVTable rows={configs} /> : (
+          <div className="card overflow-hidden">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
+                <th className="table-header px-4 py-2.5 text-left">Interfaces</th>
+                <th className="table-header px-4 py-2.5 text-left">Addresses</th>
+                <th className="table-header px-4 py-2.5 text-left">Min Receive</th>
+                <th className="table-header px-4 py-2.5 text-left">Min Send</th>
+                <th className="table-header px-4 py-2.5 text-left">Multiplier</th>
+                {canWrite && <th className="w-16" />}
+              </tr></thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
+                {configs.map((c, i) => (
+                  <tr key={c['.id'] || i} className={clsx('hover:bg-gray-50 dark:hover:bg-slate-700/30', c['disabled'] === 'true' && 'opacity-50')}>
+                    <td className="px-4 py-2.5 font-mono text-gray-900 dark:text-white">{c['interfaces'] || '—'}{c['disabled'] === 'true' && <span className="ml-2 text-xs text-gray-400">disabled</span>}</td>
+                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['addresses'] || 'any'}</td>
+                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['min-rx'] || '—'}</td>
+                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['min-tx'] || '—'}</td>
+                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{c['multiplier'] || '—'}</td>
+                    {canWrite && <td className="px-4 py-2.5 whitespace-nowrap">
+                      {c['.id'] && <button onClick={() => startEdit(c)} className="p-1 text-gray-400 hover:text-blue-500" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}
+                      {c['.id'] && <button onClick={() => { if (confirm('Remove this BFD configuration?')) remove.mutate(c['.id']); }} className="p-1 text-gray-400 hover:text-red-500" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>}
+                    </td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <div>
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Sessions</h3>
+        {sessions.length ? <KVTable rows={sessions} /> : <Empty text="No BFD sessions." />}
+      </div>
     </div>
   );
 }
@@ -1076,6 +1230,7 @@ export default function RoutingTab({ deviceId, deviceName }: { deviceId: number;
       {activeSubTab === 'OSPF'          && <OspfSubTab deviceId={deviceId} />}
       {activeSubTab === 'IS-IS'         && <IsisSubTab deviceId={deviceId} />}
       {activeSubTab === 'BGP'           && <BgpSubTab deviceId={deviceId} />}
+      {activeSubTab === 'BFD'           && <BfdSubTab deviceId={deviceId} />}
       {activeSubTab === 'Route Filters' && <RouteFilterEditor deviceId={deviceId} deviceName={deviceName} fallback={<RouteFiltersSubTab deviceId={deviceId} />} />}
       {activeSubTab === 'Tables'        && <TablesSubTab deviceId={deviceId} />}
     </div>

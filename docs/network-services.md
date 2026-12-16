@@ -171,6 +171,12 @@ changes it: its name, peer, role and these settings. Its instance and local AS s
 Clearing a filter, list, address or affinity removes it from the connection. Read-only accounts
 see the MD5 password masked.
 
+The **BFD** sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
+neighbour in well under a second: the interfaces it runs on (or all), optionally only for
+neighbours at some addresses, the minimum receive and send intervals and the multiplier (how
+many missed packets mean the neighbour is down). Below are its sessions. A BGP connection uses it
+with **BFD** ticked. On RouterOS 6 the tab shows the BFD interfaces and neighbours, read only.
+
 - **OSPF:** one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it *down*. A neighbour gone for a week is dropped from the
   list. *2-Way* counts as up: on a LAN, two routers that are neither DR nor BDR stop there by

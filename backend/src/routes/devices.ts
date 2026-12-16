@@ -106,6 +106,7 @@ import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
 import { routeInputProblem, ipv6RouteInputProblem } from '../utils/routeInput';
 import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
 import { parseBgpConnection } from '../utils/bgpConnection';
+import { parseBfdConfig } from '../utils/bfdConfig';
 import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
 import { parseDot1xServer, parseDot1xClient, parseRadius } from '../utils/dot1xEdit';
@@ -4003,6 +4004,40 @@ router.put('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res)
 router.delete('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.bgp.connection.delete', summary: 'Remove routing bgp connection' },
     async (collector) => { await collector.removeBgpConnection(decodeURIComponent(req.params.itemId)); return { success: true }; });
+});
+
+// ─── BFD (#629) ───────────────────────────────────────────────────────────────
+router.get('/:id/routing/bfd', async (req, res) => {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [req.params.id]);
+  if (!deviceRow) return res.status(404).json({ error: 'Device not found' });
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    return res.json(await collector.getBfdData());
+  } finally { collector.disconnect(); }
+});
+
+router.post('/:id/routing/bfd', requireWrite, async (req, res) => {
+  const parsed = parseBfdConfig(req.body ?? {});
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.bfd.post', summary: `Run BFD on ${parsed.interfaces}` },
+    async (collector) => { await collector.addBfdConfiguration(parsed); return { success: true }; });
+});
+
+router.put('/:id/routing/bfd/:itemId', requireWrite, async (req, res) => {
+  const parsed = parseBfdConfig(req.body ?? {});
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  const itemId = decodeURIComponent(req.params.itemId);
+  if (!/^\*[0-9A-Fa-f]+$/.test(itemId)) return res.status(400).json({ error: 'Not a BFD configuration id' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.bfd.put', summary: `Change BFD on ${parsed.interfaces}` },
+    async (collector) => { await collector.setBfdConfiguration(itemId, parsed); return { success: true }; });
+});
+
+router.delete('/:id/routing/bfd/:itemId', requireWrite, async (req, res) => {
+  const itemId = decodeURIComponent(req.params.itemId);
+  if (!/^\*[0-9A-Fa-f]+$/.test(itemId)) return res.status(400).json({ error: 'Not a BFD configuration id' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.bfd.delete', summary: 'Remove a BFD configuration' },
+    async (collector) => { await collector.removeBfdConfiguration(itemId); return { success: true }; });
 });
 
 // ─── Routing Tables ───────────────────────────────────────────────────────────

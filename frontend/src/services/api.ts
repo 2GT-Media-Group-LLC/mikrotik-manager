@@ -2568,6 +2568,12 @@ Object.assign(devicesApi, {
     api.delete(`/devices/${id}/routing/bgp/connection/${encodeURIComponent(itemId)}`),
   updateBgpConnection: (id: number, itemId: string, data: Record<string, unknown>) =>
     api.put(`/devices/${id}/routing/bgp/connection/${encodeURIComponent(itemId)}`, data),
+  getBfd: (id: number) =>
+    api.get<{ configurations: Record<string, string>[]; sessions: Record<string, string>[]; ros6: boolean }>(`/devices/${id}/routing/bfd`),
+  addBfd: (id: number, data: Record<string, unknown>) => api.post(`/devices/${id}/routing/bfd`, data),
+  updateBfd: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/bfd/${encodeURIComponent(itemId)}`, data),
+  removeBfd: (id: number, itemId: string) => api.delete(`/devices/${id}/routing/bfd/${encodeURIComponent(itemId)}`),
   getRoutingTables: (id: number) =>
     api.get<Record<string, string>[]>(`/devices/${id}/routing/tables`),
   addRoutingTable: (id: number, data: { name: string; fib?: boolean }) =>

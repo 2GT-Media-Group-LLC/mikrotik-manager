@@ -7673,6 +7673,39 @@ export class DeviceCollector {
       .catch(() => this.client.execute('/routing/bgp/peer/remove', { '.id': id }));
   }
 
+  /**
+   * BFD (#629): RouterOS 7's /routing/bfd/configuration (which interfaces and
+   * addresses run it, and how fast) and its sessions. RouterOS 6 keeps it per
+   * interface under /routing/bfd/interface, read only here.
+   */
+  async getBfdData(): Promise<{ configurations: Record<string, string>[]; sessions: Record<string, string>[]; ros6: boolean }> {
+    const trapOr = <T>(fallback: T) => (e: unknown) => (e instanceof RouterOSTrapError ? fallback : Promise.reject(e));
+    const conf = await this.client.execute('/routing/bfd/configuration/print').then((r) => r, trapOr(null));
+    if (conf === null) {
+      const ifaces = await this.client.execute('/routing/bfd/interface/print').then((r) => r, trapOr([] as Record<string, string>[]));
+      const neighbors = await this.client.execute('/routing/bfd/neighbor/print').then((r) => r, trapOr([] as Record<string, string>[]));
+      return { configurations: ifaces, sessions: neighbors, ros6: true };
+    }
+    const sessions = await this.client.execute('/routing/bfd/session/print').then((r) => r, trapOr([] as Record<string, string>[]));
+    return { configurations: conf, sessions, ros6: false };
+  }
+
+  async addBfdConfiguration(params: Record<string, string>): Promise<void> {
+    await this.client.execute('/routing/bfd/configuration/add', params);
+  }
+
+  /** Change one: what's given is set, and a setting left empty goes back to RouterOS's default. */
+  async setBfdConfiguration(id: string, params: Record<string, string>): Promise<void> {
+    await this.client.execute('/routing/bfd/configuration/set', { '.id': id, ...params });
+    for (const name of ['addresses', 'min-rx', 'min-tx', 'multiplier']) {
+      if (params[name] === undefined) await this.client.execute('/routing/bfd/configuration/unset', { numbers: id, 'value-name': name });
+    }
+  }
+
+  async removeBfdConfiguration(id: string): Promise<void> {
+    await this.client.execute('/routing/bfd/configuration/remove', { '.id': id });
+  }
+
   async getRoutingTablesData(): Promise<Record<string, string>[]> {
     return this.client.execute('/routing/table/print', { detail: '' }).catch(() => [] as Record<string, string>[]);
   }
