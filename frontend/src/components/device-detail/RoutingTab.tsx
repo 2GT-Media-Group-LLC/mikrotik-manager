@@ -38,7 +38,9 @@ const dApi = devicesApi as typeof devicesApi & {
   removeFilterRule: (id: number, itemId: string) => Promise<unknown>;
 };
 
-const SUB_TABS = ['IPv4 Routes', 'IPv6 Routes', 'Rules', 'VRFs', 'OSPF', 'IS-IS', 'BGP', 'BFD', 'Route Filters', 'Tables'] as const;
+// In the order a router is usually set up (#629, Ron): where routes live, how
+// they're filtered, the routes themselves, then the protocols.
+const SUB_TABS = ['VRFs', 'Tables', 'Route Filters', 'IPv4 Routes', 'IPv6 Routes', 'Rules', 'BFD', 'IS-IS', 'OSPF', 'BGP'] as const;
 type SubTab = (typeof SUB_TABS)[number];
 
 // ─── Reusable helpers ─────────────────────────────────────────────────────────

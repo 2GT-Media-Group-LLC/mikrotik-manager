@@ -177,6 +177,9 @@ neighbours at some addresses, the minimum receive and send intervals and the mul
 many missed packets mean the neighbour is down). Below are its sessions. A BGP connection uses it
 with **BFD** ticked. On RouterOS 6 the tab shows the BFD interfaces and neighbours, read only.
 
+The Routing tab's sub-tabs follow the order a router is usually set up in: VRFs, Tables, Route
+Filters, IPv4 and IPv6 Routes, Rules, then the protocols, BFD, IS-IS, OSPF and BGP.
+
 - **OSPF:** one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it *down*. A neighbour gone for a week is dropped from the
   list. *2-Way* counts as up: on a LAN, two routers that are neither DR nor BDR stop there by
