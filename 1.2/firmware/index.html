@@ -2330,9 +2330,13 @@ downloading from MikroTik.</p>
    card, USB stick or NVMe drive. See <a href="#keeping-packages-on-a-disk">Keeping packages on a disk</a>.</li>
 <li><strong>Address devices reach it on.</strong> Leave it blank to use the address the manager uses. Set
    it when devices reach the server some other way (NAT, a VPN, another interface).</li>
-<li><strong>Versions kept</strong> (1–5, default 3), the <strong>release channel</strong> (stable or long-term), and
-   whether new releases are fetched automatically.</li>
+<li><strong>Versions kept</strong> (1–5, default 3), the <strong>release channel</strong> (stable, long-term or
+   testing), and whether new releases are fetched automatically.</li>
 </ol>
+<p>A mirror on <strong>testing</strong> holds MikroTik's release candidates and betas (7.26rc1, say). Only
+devices whose own update channel is testing or development are offered them, as an update or
+in a rollout from the mirror; to the others the mirror has nothing newer. For a site where some
+devices are on testing and the rest on stable, give the testing ones their own site and mirror.</p>
 <p>Setting it up creates a login named <code>mtm-mirror</code> on the server, with a password only the
 manager knows, in a group of its own (also <code>mtm-mirror</code>). Devices use it to fetch packages
 over Winbox (TCP 8291), so they need a route to the server on that port.</p>

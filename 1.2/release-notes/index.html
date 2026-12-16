@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta51" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.51
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta50" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2320,6 +2331,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta51" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.51
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta50" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2892,6 +2914,41 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta51">1.2.0-beta.51<a class="headerlink" href="#120-beta51" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>More BGP connection settings</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629">#629</a>, thanks Ron). A connection can now have its <strong>advertised networks</strong> (an address
+  list, <code>output.network</code>), a <strong>local address</strong> and the <strong>nexthop choice</strong>. The input and output
+  filters are picked from the route filter chains on the device, and on RouterOS 7 the remote AS
+  can be left empty, so the connection takes the AS the peer gives. See
+  <a href="../network-services/#routing">Routing</a>.</li>
+<li><strong>BFD on a device's Routing tab</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629">#629</a>, thanks Ron). The new <strong>BFD</strong> sub-tab sets up which interfaces run BFD, for
+  which addresses and how fast, and lists the sessions. The Routing sub-tabs are now in the order
+  a router is usually set up: VRFs, Tables, Route Filters, IPv4 and IPv6 Routes, Rules, BFD,
+  IS-IS, OSPF and BGP.</li>
+<li><strong>Testing releases on a package mirror</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>, thanks twsteve). A mirror can be set to the <strong>testing</strong> channel. Its
+  release candidates and betas are offered only to devices whose own update channel is testing or
+  development. See <a href="../firmware/#local-package-mirror">Local package mirror</a>.</li>
+<li><strong>Whether an SNMP device is up, on the map</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks FlavioPosto). An SNMP device's box has a status dot like a managed
+  device's: green when its last read worked, red when it failed.</li>
+<li><strong>Fixed: Save SNMP walk failing with a 504</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks FlavioPosto). A walk takes up to two minutes, longer than a reverse
+  proxy in front of MikroTik Manager may wait. It now carries on in the background, and the page
+  saves the file when it's done.</li>
+<li><strong>Fixed: IPAM duplicates from addresses nothing had confirmed</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/628">#628</a>, thanks azizfayziev). A device still listing a client with an old address made
+  IPAM report it in use twice. An address now also has to have been seen in the last half hour.</li>
+<li><strong>Fixed: a Grandstream access point's total one higher than its radios'</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607">#607</a>, thanks azizfayziev). A client row with only a MAC, one joining or just gone, is
+  left out.</li>
+<li><strong>Fixed: an idle wifi radio showing "Enabled, not running"</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/634">#634</a>, thanks hoga2443), as in 1.1.23.</li>
+<li><strong>Fixed: long addresses running out of their box on the map</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/635">#635</a>, thanks revellion), as in 1.1.23.</li>
+</ul>
 <h2 id="120-beta50">1.2.0-beta.50<a class="headerlink" href="#120-beta50" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Faceplates for several devices at once</strong>
@@ -3842,6 +3899,16 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1123">1.1.23<a class="headerlink" href="#1123" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>An idle wifi radio shows as running</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/634">#634</a>, thanks hoga2443). With the wifi package, RouterOS only marks a radio running
+  while a client is connected, so a radio on the air with nobody on it showed <strong>Enabled, not
+  running</strong>. Whether the radio is inactive decides now.</li>
+<li><strong>Long addresses stay inside their box on the map</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/635">#635</a>, thanks revellion). An IPv6 address too long for a device's box is shortened in
+  the middle, keeping the network and the host, with the whole address on hover.</li>
+</ul>
 <h2 id="1122">1.1.22<a class="headerlink" href="#1122" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Viewers no longer see BGP, OSPF and tunnel keys.</strong> BGP's TCP MD5 key, OSPF's

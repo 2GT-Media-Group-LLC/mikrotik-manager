@@ -2451,7 +2451,8 @@ session drops.</p>
   is established; a connection with no session is <em>idle</em>, one still trying is <em>connecting</em>, and a
   disabled one is <em>disabled</em>.
 Adding a BGP connection on a device's Routing tab asks for the name, remote address, remote AS,
-role and local AS. On RouterOS 7.20 and later a connection belongs to a BGP instance, which
+role and local AS. On RouterOS 7 the remote AS can be left empty: the connection then takes the AS
+the peer gives, and the table shows it as <em>any</em>. RouterOS 6 needs it. On RouterOS 7.20 and later a connection belongs to a BGP instance, which
 carries the local AS: the device's instance is used (you choose when it has several), and on a
 device with none, one called <code>default</code> is created with the local AS you enter. On 7.0 to 7.19 the
 local AS goes on the connection itself, and on RouterOS 6 a peer is added. Before 0.59.1 adding a
@@ -2459,11 +2460,21 @@ connection failed on 7.20 and later with <em>missing =instance=</em>.</li>
 </ul>
 <p>The form also takes the connection's other settings (#629): <strong>Multihop</strong> for a peer more than one
 hop away (a loopback, say), <strong>BFD</strong>, a <strong>TCP MD5 password</strong> (both ends need the same one), the
-<strong>input and output filters</strong> (route filter chains: the device's own are suggested), and the
-<strong>input and output affinity</strong> (which CPU core handles the connection's routes, RouterOS 7 only).
-The pencil on a connection's row changes it: its name, peer, role and these settings. Its instance
-and local AS stay as they are. Clearing a filter or affinity removes it from the connection.
-Read-only accounts see the MD5 password masked.</p>
+<strong>input and output filters</strong>, picked from the route filter chains on the device (make one under
+<strong>Route Filters</strong> first), the <strong>nexthop choice</strong> (<code>default</code>, <code>force-self</code> or <code>propagate</code>), and,
+on RouterOS 7: the <strong>advertised networks</strong> (the address list whose networks are sent to the peer,
+<code>output.network</code>), the <strong>local address</strong> the connection is made from, and the <strong>input and output
+affinity</strong> (which CPU core handles the connection's routes). The pencil on a connection's row
+changes it: its name, peer, role and these settings. Its instance and local AS stay as they are.
+Clearing a filter, list, address or affinity removes it from the connection. Read-only accounts
+see the MD5 password masked.</p>
+<p>The <strong>BFD</strong> sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
+neighbour in well under a second: the interfaces it runs on (or all), optionally only for
+neighbours at some addresses, the minimum receive and send intervals and the multiplier (how
+many missed packets mean the neighbour is down). Below are its sessions. A BGP connection uses it
+with <strong>BFD</strong> ticked. On RouterOS 6 the tab shows the BFD interfaces and neighbours, read only.</p>
+<p>The Routing tab's sub-tabs follow the order a router is usually set up in: VRFs, Tables, Route
+Filters, IPv4 and IPv6 Routes, Rules, then the protocols, BFD, IS-IS, OSPF and BGP.</p>
 <ul>
 <li><strong>OSPF:</strong> one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it <em>down</em>. A neighbour gone for a week is dropped from the
