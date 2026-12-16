@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   isValidDeviceAddress, isValidIPv4, isValidIPv6, isValidHostname,
-  isPrivateIp, classifyAddress, splitAddressAndPort, addressFieldValue, stripIPv6Brackets,
+  isPrivateIp, classifyAddress, splitAddressAndPort, addressFieldValue, stripIPv6Brackets, shortAddress,
 } from './deviceAddress';
 
 describe('isValidDeviceAddress', () => {
@@ -151,5 +151,19 @@ describe('hostPort / winboxAddress (#198)', () => {
     const { winboxAddress } = await import('./deviceAddress');
     expect(winboxAddress('2001:db8::1')).toBe('[2001:db8::1]');
     expect(winboxAddress('192.168.0.51')).toBe('192.168.0.51');
+  });
+});
+
+describe('shortAddress (#635)', () => {
+  it('leaves an address that fits as it is', () => {
+    expect(shortAddress('192.168.0.1', 22)).toBe('192.168.0.1');
+  });
+
+  it('keeps both ends of a long IPv6 address', () => {
+    const s = shortAddress('fdd1:ae48:a4e4:999:3a32:7aff:fe5c:1b2a', 22);
+    expect(s).toHaveLength(22);
+    expect(s.startsWith('fdd1:ae48:a')).toBe(true);
+    expect(s.endsWith('fe5c:1b2a')).toBe(true);
+    expect(s).toContain('…');
   });
 });
