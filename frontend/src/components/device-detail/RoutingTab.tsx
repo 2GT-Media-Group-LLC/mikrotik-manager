@@ -35,6 +35,9 @@ const dApi = devicesApi as typeof devicesApi & {
   addBgpConnection: (id: number, d: Record<string, unknown>) => Promise<unknown>;
   removeBgpConnection: (id: number, itemId: string) => Promise<unknown>;
   updateBgpConnection: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
+  addBgpInstance: (id: number, d: Record<string, unknown>) => Promise<unknown>;
+  updateBgpInstance: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
+  removeBgpInstance: (id: number, itemId: string) => Promise<unknown>;
   getBfd: (id: number) => Promise<{ data: { configurations: Record<string, string>[]; sessions: Record<string, string>[]; ros6: boolean } }>;
   addBfd: (id: number, d: Record<string, unknown>) => Promise<unknown>;
   updateBfd: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
@@ -611,7 +614,12 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
                     <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{inst['router-id'] || '—'}</td>
                     <td className="px-4 py-2.5 text-gray-500 dark:text-slate-400">{inst['state'] || inst['status'] || '—'}</td>
                     {canWrite && <td className="px-4 py-2.5">
-                      {inst['.id'] && <button onClick={() => { if (confirm('Remove instance?')) removeInstanceMutation.mutate(inst['.id']); }} className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>}
+                      {inst['.id'] && <button onClick={() => {
+                        // Typed out (#629): removing an instance drops every route OSPF learned through it.
+                        const typed = prompt(`Remove OSPF instance ${inst['name']}? Type its name to confirm.`);
+                        if (typed === inst['name']) removeInstanceMutation.mutate(inst['.id']);
+                        else if (typed !== null) setError(`The name didn't match, so ${inst['name']} was kept.`);
+                      }} className="p-1 text-gray-400 hover:text-red-500" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>}
                     </td>}
                   </tr>
                 ))}
@@ -642,6 +650,97 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
 }
 
 // ─── BGP sub-tab ──────────────────────────────────────────────────────────────
+// ─── BGP instances (#629): RouterOS 7.20 and later ───────────────────────────
+const EMPTY_INSTANCE = { name: '', as: '', router_id: '', comment: '' };
+
+function BgpInstances({ deviceId, instances, connections }: { deviceId: number; instances: Record<string, string>[]; connections: Record<string, string>[] }) {
+  const queryClient = useQueryClient();
+  const canWrite = useCanWrite();
+  const [form, setForm] = useState(EMPTY_INSTANCE);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const done = () => { queryClient.invalidateQueries({ queryKey: ['routing-bgp', deviceId] }); setOpen(false); setEditing(null); setForm(EMPTY_INSTANCE); setError(''); };
+  const request = () => (editing ? dApi.updateBgpInstance(deviceId, editing, form) : dApi.addBgpInstance(deviceId, form));
+  const save = useMutation({ mutationFn: request, onSuccess: done, onError: (e: unknown) => setError(errMsg(e)) });
+  const remove = useMutation({
+    mutationFn: (id: string) => dApi.removeBgpInstance(deviceId, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['routing-bgp', deviceId] }),
+    onError: (e: unknown) => setError(errMsg(e)),
+  });
+  const used = (name: string) => connections.filter(c => c['instance'] === name).length;
+  // Removing one is typed out, as Ron asked: it takes every route BGP learned through it.
+  const askRemove = (i: Record<string, string>) => {
+    const typed = prompt(`Remove BGP instance ${i['name']} (AS ${i['as']})? Type its name to confirm.`);
+    if (typed === i['name']) remove.mutate(i['.id']);
+    else if (typed !== null) setError(`The name didn't match, so ${i['name']} was kept.`);
+  };
+
+  return (
+    <div>
+      <SectionHeader title="BGP Instances" onRefresh={() => queryClient.invalidateQueries({ queryKey: ['routing-bgp', deviceId] })} isFetching={false} />
+      {error && <div className="flex items-center gap-2 text-sm text-red-500 mb-2"><AlertCircle className="w-4 h-4" />{error}</div>}
+      {canWrite && (
+        <div className="mb-3">
+          {open ? (
+            <div className="card p-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div><label className="label">Name</label>
+                  <input className="input" value={form.name} disabled={!!editing} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="default"
+                    title={editing ? "An instance can't be renamed: its connections name it" : undefined} />
+                </div>
+                <div><label className="label">Local AS</label><input className="input font-mono" value={form.as} onChange={e => setForm(f => ({ ...f, as: e.target.value }))} placeholder="65001" /></div>
+                <div><label className="label">Router ID</label><input className="input font-mono" value={form.router_id} onChange={e => setForm(f => ({ ...f, router_id: e.target.value }))} placeholder="automatic" /></div>
+                <div><label className="label">Comment</label><input className="input" value={form.comment} onChange={e => setForm(f => ({ ...f, comment: e.target.value }))} /></div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => save.mutate()} disabled={!form.name || !form.as || save.isPending} className="btn-primary text-sm flex items-center gap-1.5">
+                  {save.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} {editing ? 'Save' : 'Add'}
+                </button>
+                <ReviewChangesButton request={request} onApply={() => save.mutate()} applyLabel={editing ? 'Save' : 'Add'} disabled={!form.name || !form.as || save.isPending} />
+                <button onClick={() => { setOpen(false); setEditing(null); setForm(EMPTY_INSTANCE); }} className="btn-secondary text-sm">Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => { setForm(EMPTY_INSTANCE); setEditing(null); setOpen(true); }} className="btn-secondary flex items-center gap-1.5 text-sm"><Plus className="w-3.5 h-3.5" /> Add Instance</button>
+          )}
+        </div>
+      )}
+      {instances.length === 0 ? <Empty text="No BGP instances. Adding the first connection makes one, or add one here." /> : (
+        <div className="card overflow-hidden">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
+              <th className="table-header px-4 py-2.5 text-left">Name</th>
+              <th className="table-header px-4 py-2.5 text-left">Local AS</th>
+              <th className="table-header px-4 py-2.5 text-left">Router ID</th>
+              <th className="table-header px-4 py-2.5 text-left">Connections</th>
+              <th className="table-header px-4 py-2.5 text-left">Comment</th>
+              {canWrite && <th className="w-16" />}
+            </tr></thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
+              {instances.map((i, n) => (
+                <tr key={i['.id'] || n} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
+                  <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{i['name']}</td>
+                  <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{i['as'] || '—'}</td>
+                  <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{i['router-id'] || 'automatic'}</td>
+                  <td className="px-4 py-2.5 text-gray-500 dark:text-slate-400">{used(i['name'])}</td>
+                  <td className="px-4 py-2.5 text-xs text-gray-400 dark:text-slate-500">{i['comment'] || ''}</td>
+                  {canWrite && <td className="px-4 py-2.5 whitespace-nowrap">
+                    {i['.id'] && <button onClick={() => { setForm({ name: i['name'] || '', as: i['as'] || '', router_id: i['router-id'] || '', comment: i['comment'] || '' }); setEditing(i['.id']); setOpen(true); setError(''); }}
+                      className="p-1 text-gray-400 hover:text-blue-500" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}
+                    {i['.id'] && <button onClick={() => askRemove(i)} disabled={used(i['name']) > 0}
+                      className="p-1 text-gray-400 hover:text-red-500 disabled:opacity-30" title={used(i['name']) ? 'Remove its connections first' : 'Remove'}><Trash2 className="w-3.5 h-3.5" /></button>}
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BgpSubTab({ deviceId }: { deviceId: number }) {
   const queryClient = useQueryClient();
   const canWrite = useCanWrite();
@@ -726,6 +825,8 @@ function BgpSubTab({ deviceId }: { deviceId: number }) {
   return (
     <div className="space-y-6">
       {error && <div className="flex items-center gap-2 text-sm text-red-500"><AlertCircle className="w-4 h-4" />{error}</div>}
+
+      {data?.instanceMenu === true && <BgpInstances deviceId={deviceId} instances={instances} connections={connections} />}
 
       {/* Connections */}
       <div>

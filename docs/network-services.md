@@ -179,6 +179,13 @@ only the prefixes in an address list (`input.accept-nlri`), and **Keep sent attr
 what was sent so a refresh doesn't need the routes again. RouterOS 6 peers have only the first
 two.
 
+**BGP Instances** (RouterOS 7.20 and later, #629) are listed above the connections, and can be
+added, changed (local AS, router ID, comment) and removed there. An instance can't be renamed,
+since its connections name it, and can't be removed while a connection still belongs to it:
+RouterOS would remove it anyway and leave the connection broken. Removing one asks you to type
+its name. OSPF instances are added on the **OSPF** sub-tab; one can't be removed while an area
+belongs to it, and removing one asks for its name too.
+
 The **BFD** sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
 neighbour in well under a second: the interfaces it runs on (or all), optionally only for
 neighbours at some addresses, the minimum receive and send intervals and the multiplier (how

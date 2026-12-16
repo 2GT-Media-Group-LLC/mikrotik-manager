@@ -1,7 +1,7 @@
 import { neighbourProtocol } from '../../utils/neighbourProtocol';
 import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
-import { bgpOptionParams, type BgpConnectionInput } from '../../utils/bgpConnection';
+import { bgpOptionParams, type BgpConnectionInput, type BgpInstanceInput } from '../../utils/bgpConnection';
 import { routingPeersFrom } from '../../utils/routingPeers';
 import { isisLspsFrom, type IsisLsp } from '../../utils/isisLsp';
 import { tunnelsFrom } from '../../utils/tunnels';
@@ -7553,7 +7553,15 @@ export class DeviceCollector {
     await this.client.execute('/routing/ospf/instance/add', params);
   }
 
+  /** Remove an OSPF instance, but not while an area still belongs to it (#629). */
   async removeOspfInstance(id: string): Promise<void> {
+    const inst = (await this.client.execute('/routing/ospf/instance/print')).find((i) => i['.id'] === id);
+    if (!inst) throw new Error('That OSPF instance is no longer on the device.');
+    const areas = (await this.client.execute('/routing/ospf/area/print').catch(() => [] as Record<string, string>[]))
+      .filter((a) => a['instance'] === inst['name']);
+    if (areas.length) {
+      throw new Error(`OSPF instance ${inst['name']} still has ${areas.length} area${areas.length === 1 ? '' : 's'} (${areas.map((a) => a['name']).join(', ')}): remove ${areas.length === 1 ? 'it' : 'them'} first.`);
+    }
     await this.client.execute('/routing/ospf/instance/remove', { '.id': id });
   }
 
@@ -7599,6 +7607,8 @@ export class DeviceCollector {
     instances: Record<string, string>[];
     /** RouterOS 6 peers: no advertised-networks list, local address or affinity on them (#629). */
     ros6: boolean;
+    /** RouterOS 7.20 and later: instances carry the AS, and MTM can add and change them (#629). */
+    instanceMenu: boolean;
   }> {
     // ROS7 uses /routing/bgp/connection, ROS6 uses /routing/bgp/peer
     let ros6 = false;
@@ -7609,8 +7619,9 @@ export class DeviceCollector {
       this.client.execute('/routing/bgp/template/print', { detail: '' })
         .catch(() => this.client.execute('/routing/bgp/instance/print', { detail: '' }).catch(() => [] as Record<string, string>[])),
     ]);
-    const instances = await this.client.execute('/routing/bgp/instance/print').catch(() => [] as Record<string, string>[]);
-    return { connections, sessions, templates, instances, ros6 };
+    let instanceMenu = !ros6;
+    const instances = await this.client.execute('/routing/bgp/instance/print').catch(() => { instanceMenu = false; return [] as Record<string, string>[]; });
+    return { connections, sessions, templates, instances, ros6, instanceMenu };
   }
 
   /**
@@ -7676,6 +7687,43 @@ export class DeviceCollector {
     if (ros7 && !c.remoteAs) unset.push('remote.as');
     await this.client.execute(`${menu}/set`, { '.id': id, ...peer, ...set });
     for (const name of unset) await this.client.execute(`${menu}/unset`, { numbers: id, 'value-name': name });
+  }
+
+  // ─── BGP instances (#629): RouterOS 7.20 and later ───────────────────────
+
+  async addBgpInstance(i: BgpInstanceInput): Promise<void> {
+    await this.client.execute('/routing/bgp/instance/add', {
+      name: i.name, as: i.as, ...(i.routerId ? { 'router-id': i.routerId } : {}), ...(i.comment ? { comment: i.comment } : {}),
+    });
+  }
+
+  /**
+   * Change an instance's AS, router ID or comment. Its name stays: the
+   * connections in it name it. A router ID or comment left empty is unset.
+   */
+  async setBgpInstance(id: string, i: BgpInstanceInput): Promise<void> {
+    const inst = (await this.client.execute('/routing/bgp/instance/print')).find((x) => x['.id'] === id);
+    if (!inst) throw new Error('That BGP instance is no longer on the device.');
+    if (inst['name'] !== i.name) throw new Error('An instance can\'t be renamed: its connections name it.');
+    await this.client.execute('/routing/bgp/instance/set', {
+      '.id': id, as: i.as, ...(i.routerId ? { 'router-id': i.routerId } : {}), ...(i.comment ? { comment: i.comment } : {}),
+    });
+    if (!i.routerId) await this.client.execute('/routing/bgp/instance/unset', { numbers: id, 'value-name': 'router-id' });
+    if (!i.comment && inst['comment']) await this.client.execute('/routing/bgp/instance/set', { '.id': id, comment: '' });
+  }
+
+  /**
+   * Remove an instance, but never one a connection still belongs to:
+   * RouterOS removes it all the same and leaves the connection broken.
+   */
+  async removeBgpInstance(id: string): Promise<void> {
+    const inst = (await this.client.execute('/routing/bgp/instance/print')).find((x) => x['.id'] === id);
+    if (!inst) throw new Error('That BGP instance is no longer on the device.');
+    const used = (await this.client.execute('/routing/bgp/connection/print')).filter((c) => c['instance'] === inst['name']);
+    if (used.length) {
+      throw new Error(`BGP instance ${inst['name']} still has ${used.length} connection${used.length === 1 ? '' : 's'} (${used.map((c) => c['name']).join(', ')}): remove ${used.length === 1 ? 'it' : 'them'} first.`);
+    }
+    await this.client.execute('/routing/bgp/instance/remove', { '.id': id });
   }
 
   async removeBgpConnection(id: string): Promise<void> {

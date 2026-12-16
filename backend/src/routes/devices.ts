@@ -105,7 +105,7 @@ import { switchVlanEntry, switchPortVlan, validPortName } from '../utils/switchV
 import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
 import { routeInputProblem, ipv6RouteInputProblem } from '../utils/routeInput';
 import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
-import { parseBgpConnection } from '../utils/bgpConnection';
+import { parseBgpConnection, parseBgpInstance, parseOspfInstance } from '../utils/bgpConnection';
 import { parseBfdConfig } from '../utils/bfdConfig';
 import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
@@ -3921,8 +3921,11 @@ router.get('/:id/routing/isis', async (req, res) => {
 // simulated, but deleting the instance that carries the route back to the
 // manager is undone automatically instead of stranding the device (P2-8).
 router.post('/:id/routing/ospf/instance', requireWrite, async (req, res) => {
-  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.instance.post', summary: 'Add routing ospf instance' },
-    async (collector) => { await collector.addOspfInstance(req.body); return { success: true }; });
+  // Checked, not passed to RouterOS as it came (#629).
+  const inst = parseOspfInstance(req.body ?? {});
+  if ('error' in inst) return res.status(400).json({ error: inst.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.instance.post', summary: `Add OSPF instance ${inst.name}` },
+    async (collector) => { await collector.addOspfInstance(inst); return { success: true }; });
 });
 
 router.delete('/:id/routing/ospf/instance/:itemId', requireWrite, async (req, res) => {
@@ -4001,6 +4004,30 @@ router.put('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res)
   await withGuardedChange(req.params.id, req, res,
     { kind: 'routing.bgp.connection.put', summary: `Change BGP connection ${parsed.name} to ${parsed.remoteAddress}${parsed.remoteAs ? ` (AS ${parsed.remoteAs})` : ''}` },
     async (collector) => { await collector.editBgpConnection(itemId, parsed); return { success: true }; });
+});
+
+// BGP instances (#629): add, change and remove, on RouterOS 7.20 and later.
+router.post('/:id/routing/bgp/instance', requireWrite, async (req, res) => {
+  const inst = parseBgpInstance(req.body ?? {});
+  if ('error' in inst) return res.status(400).json({ error: inst.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.bgp.instance.post', summary: `Add BGP instance ${inst.name} (AS ${inst.as})` },
+    async (collector) => { await collector.addBgpInstance(inst); return { success: true }; });
+});
+
+router.put('/:id/routing/bgp/instance/:itemId', requireWrite, async (req, res) => {
+  const inst = parseBgpInstance(req.body ?? {});
+  if ('error' in inst) return res.status(400).json({ error: inst.error });
+  const itemId = decodeURIComponent(req.params.itemId);
+  if (!/^\*[0-9A-Fa-f]+$/.test(itemId)) return res.status(400).json({ error: 'Not an instance id' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.bgp.instance.put', summary: `Change BGP instance ${inst.name} (AS ${inst.as})` },
+    async (collector) => { await collector.setBgpInstance(itemId, inst); return { success: true }; });
+});
+
+router.delete('/:id/routing/bgp/instance/:itemId', requireWrite, async (req, res) => {
+  const itemId = decodeURIComponent(req.params.itemId);
+  if (!/^\*[0-9A-Fa-f]+$/.test(itemId)) return res.status(400).json({ error: 'Not an instance id' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.bgp.instance.delete', summary: 'Remove a BGP instance' },
+    async (collector) => { await collector.removeBgpInstance(itemId); return { success: true }; });
 });
 
 router.delete('/:id/routing/bgp/connection/:itemId', requireWrite, async (req, res) => {

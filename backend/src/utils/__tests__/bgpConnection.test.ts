@@ -1,4 +1,4 @@
-import { parseBgpConnection, bgpOptionParams } from '../bgpConnection';
+import { parseBgpConnection, bgpOptionParams, parseBgpInstance, parseOspfInstance } from '../bgpConnection';
 
 describe('parseBgpConnection', () => {
   it('accepts the form as the Routing tab sends it', () => {
@@ -103,3 +103,15 @@ describe('Ron\'s further BGP settings (#629)', () => {
   });
 });
 
+describe('BGP and OSPF instances (#629)', () => {
+  it('checks a BGP instance', () => {
+    expect(parseBgpInstance({ name: 'default', as: '65001', router_id: '10.0.0.1' })).toEqual({ name: 'default', as: '65001', routerId: '10.0.0.1', comment: null });
+    expect(parseBgpInstance({ name: 'default', as: 'x' })).toHaveProperty('error');
+    expect(parseBgpInstance({ name: 'default', as: '65001', router_id: 'loopback' })).toHaveProperty('error');
+  });
+
+  it('checks an OSPF instance, passing only what\'s known', () => {
+    expect(parseOspfInstance({ name: 'v2', 'router-id': '10.0.0.1', disabled: 'yes' })).toEqual({ name: 'v2', 'router-id': '10.0.0.1' });
+    expect(parseOspfInstance({ name: 'v3', version: '4' })).toHaveProperty('error');
+  });
+});

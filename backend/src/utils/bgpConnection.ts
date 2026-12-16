@@ -193,3 +193,35 @@ export function parseBgpConnection(body: Record<string, unknown>): BgpConnection
   return { name, remoteAddress, remoteAs, role, localAs, instance: rawInstance || null, options };
 }
 
+/** A BGP instance to add or change (#629): its name, local AS and router ID (RouterOS 7.20 and later). */
+export interface BgpInstanceInput { name: string; as: string; routerId: string | null; comment: string | null }
+
+export function parseBgpInstance(body: Record<string, unknown>): BgpInstanceInput | { error: string } {
+  const name = String(body.name ?? '').trim();
+  if (!NAME.test(name)) return { error: 'Name is required: letters, digits, dot, dash or underscore' };
+  const as = asn(body.as);
+  if (!as) return { error: 'AS must be a number from 1 to 4294967295' };
+  const rid = String(body.router_id ?? body['router-id'] ?? '').trim();
+  if (rid && !IPV4.test(rid)) return { error: 'Router ID must be an IPv4 address, such as the loopback\'s' };
+  const comment = String(body.comment ?? '').trim().slice(0, 200);
+  if ([...comment].some((ch) => ch.charCodeAt(0) < 32)) return { error: 'The comment can have no control characters' };
+  return { name, as, routerId: rid || null, comment: comment || null };
+}
+
+/** An OSPF instance to add (#629): name, version and router ID. */
+export function parseOspfInstance(body: Record<string, unknown>): Record<string, string> | { error: string } {
+  const name = String(body.name ?? '').trim();
+  if (!NAME.test(name)) return { error: 'Name is required: letters, digits, dot, dash or underscore' };
+  const out: Record<string, string> = { name };
+  const rid = String(body['router-id'] ?? body.router_id ?? '').trim();
+  if (rid) {
+    if (!IPV4.test(rid)) return { error: 'Router ID must be an IPv4 address' };
+    out['router-id'] = rid;
+  }
+  if (body.version !== undefined && String(body.version).trim() !== '') {
+    const v = String(body.version).trim();
+    if (v !== '2' && v !== '3') return { error: 'Version is 2 (IPv4) or 3 (IPv6)' };
+    out.version = v;
+  }
+  return out;
+}
