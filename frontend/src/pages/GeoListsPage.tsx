@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Globe2, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { geoListsApi, devicesApi, type GeoList, type GeoListDevice, type GeoListInput } from '../services/api';
 import { useCanWrite } from '../hooks/useCanWrite';
+import { useSiteStore } from '../store/siteStore';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { apiErrorMessage } from '../utils/apiError';
 import DevicePicker from '../components/devices/DevicePicker';
@@ -197,12 +198,28 @@ export default function GeoListsPage() {
     return () => window.clearInterval(t);
   }, [busy, qc]);
   const sync = useMutation({ mutationFn: (a: { id: number; device?: number }) => geoListsApi.sync(a.id, a.device), onSuccess: () => qc.invalidateQueries({ queryKey: ['geo-lists'] }) });
-  const remove = useMutation({ mutationFn: (id: number) => geoListsApi.remove(id), onSuccess: () => qc.invalidateQueries({ queryKey: ['geo-lists'] }) });
+  // With one site picked, a delete takes the list off that site's routers only (#639): say so.
+  const [notice, setNotice] = useState<string | null>(null);
+  const oneSite = useSiteStore((st) => st.currentSiteId) != null;
+  const remove = useMutation({
+    mutationFn: (id: number) => geoListsApi.remove(id),
+    onSuccess: (r) => {
+      const body = r.data as { partial?: boolean; message?: string } | undefined;
+      setNotice(body?.partial && body.message ? body.message : null);
+      void qc.invalidateQueries({ queryKey: ['geo-lists'] });
+    },
+  });
   const lists = data?.lists ?? [];
   const devicesOf = (id: number) => (data?.devices ?? []).filter((g) => g.list_id === id);
 
   return (
     <div className="space-y-6">
+      {notice && (
+        <div className="card p-3 text-sm flex items-start gap-2 text-gray-700 dark:text-slate-300">
+          <span className="flex-1">{notice}</span>
+          <button type="button" className="text-gray-400 hover:text-gray-600" aria-label="Dismiss" onClick={() => setNotice(null)}><X className="w-4 h-4" /></button>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Globe2 className="w-6 h-6" />Country &amp; AS Lists</h1>
@@ -246,7 +263,12 @@ export default function GeoListsPage() {
                   <button type="button" className="btn-secondary text-xs inline-flex items-center gap-1" onClick={() => sync.mutate({ id: l.id })}><RefreshCw className="w-3.5 h-3.5" />Sync Now</button>
                   <button type="button" className="btn-secondary text-xs inline-flex items-center gap-1" onClick={() => setEditing(l)}><Pencil className="w-3.5 h-3.5" />Edit</button>
                   <button type="button" className="btn-secondary text-xs inline-flex items-center gap-1 text-red-600"
-                    onClick={() => { if (confirm(`Delete ${l.name}? Its entries are taken off every router first.`)) remove.mutate(l.id); }}>
+                    onClick={() => {
+                      const ask = oneSite
+                        ? `Take ${l.name} off this site's routers? Its entries are removed from them; it stays on routers in other sites, if it has any.`
+                        : `Delete ${l.name}? Its entries are taken off every router first.`;
+                      if (confirm(ask)) remove.mutate(l.id);
+                    }}>
                     <Trash2 className="w-3.5 h-3.5" />Delete
                   </button>
                 </div>

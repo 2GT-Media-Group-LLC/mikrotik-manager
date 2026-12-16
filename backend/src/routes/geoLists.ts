@@ -18,14 +18,26 @@ router.use(requireAuth);
 
 const FAMILIES: ListFamily[] = ['ipv4', 'ipv6', 'both'];
 
-/** Device ids the caller may write to; null = any. */
+/** Device ids the caller may write to, or why not. */
 async function writableDevices(req: Request, ids: number[]): Promise<number[] | string> {
   if (!ids.length) return ids;
   const rows = await query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [ids]);
   if (rows.length !== ids.length) return 'One of those devices doesn\'t exist.';
   const allowed = siteList(writableScope(req));
-  if (allowed && rows.some((r) => r.site_id == null || !allowed.includes(r.site_id))) return 'You can only add routers in sites you manage.';
+  if (allowed && rows.some((r) => r.site_id == null || !allowed.includes(r.site_id))) return 'You can only change routers in sites you manage.';
   return ids;
+}
+
+/**
+ * A list's routers split by the caller's view (one site picked at the top, or
+ * a site-scoped account): those in it, and how many are outside it (#639).
+ */
+async function routersInView(req: Request, listId: number): Promise<{ inView: number[]; outside: number }> {
+  const sites = siteList(activeSite(req));
+  const rows = await query<{ device_id: number; site_id: number | null }>(
+    `SELECT g.device_id, d.site_id FROM geo_address_list_devices g JOIN devices d ON d.id = g.device_id WHERE g.list_id = $1`, [listId]);
+  const seen = (r: { site_id: number | null }) => !sites || (r.site_id != null && sites.includes(r.site_id));
+  return { inView: rows.filter(seen).map((r) => r.device_id), outside: rows.filter((r) => !seen(r)).length };
 }
 
 /** GET /api/geo-lists — every list and, for the routers in view, how each is doing. */
@@ -147,10 +159,11 @@ router.put('/:id', requireWrite, async (req, res) => {
 /** POST /api/geo-lists/:id/sync { device_id? } — write it now. */
 router.post('/:id/sync', requireWrite, async (req, res) => {
   const id = Number(req.params.id);
-  const rows = await query<{ device_id: number }>(`SELECT device_id FROM geo_address_list_devices WHERE list_id = $1`, [id]);
-  if (!rows.length) return res.status(404).json({ error: 'List not found, or it has no routers' });
+  // The routers in view: Sync Now with one site picked syncs that site's (#639).
+  const { inView } = await routersInView(req, id);
+  if (!inView.length) return res.status(404).json({ error: 'List not found, or it has no routers here' });
   const one = req.body?.device_id != null ? Number(req.body.device_id) : null;
-  const ids = one != null ? rows.map((r) => r.device_id).filter((d) => d === one) : rows.map((r) => r.device_id);
+  const ids = one != null ? inView.filter((d) => d === one) : inView;
   const devs = await writableDevices(req, ids);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
   startListSync(id, devs);
@@ -160,7 +173,25 @@ router.post('/:id/sync', requireWrite, async (req, res) => {
 /** DELETE /api/geo-lists/:id — take its entries off every router, then forget it. */
 router.delete('/:id', requireWrite, async (req, res) => {
   const id = Number(req.params.id);
-  const ids = (await query<{ device_id: number }>(`SELECT device_id FROM geo_address_list_devices WHERE list_id = $1`, [id])).map((r) => r.device_id);
+  const cur = await queryOne<{ id: number; name: string }>(`SELECT id, name FROM geo_address_lists WHERE id = $1 AND NOT deleting`, [id]);
+  if (!cur) return res.status(404).json({ error: 'List not found' });
+  // With one site in view, the list comes off that site's routers and stays on
+  // the others' (#639): deleting it everywhere is for a view of all of them.
+  const { inView, outside } = await routersInView(req, id);
+  if (outside) {
+    const devsHere = await writableDevices(req, inView);
+    if (typeof devsHere === 'string') return res.status(403).json({ error: devsHere });
+    if (!inView.length) {
+      return res.status(409).json({ error: `${cur.name} has no routers in this site. Pick All sites at the top to delete it.` });
+    }
+    await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND device_id = ANY($2::int[])`, [id, inView]);
+    startListSync(id, inView);
+    return res.status(202).json({
+      message: `Taking ${cur.name} off this site's routers. It stays on ${outside} router${outside === 1 ? '' : 's'} in other sites: pick All sites at the top to delete it everywhere.`,
+      partial: true,
+    });
+  }
+  const ids = inView;
   const devs = await writableDevices(req, ids);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
   const row = await queryOne(`UPDATE geo_address_lists SET deleting = TRUE WHERE id = $1 RETURNING id`, [id]);

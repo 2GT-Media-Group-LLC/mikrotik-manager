@@ -38,7 +38,7 @@ beforeEach(() => {
   jest.mocked(query).mockReset();
   jest.mocked(queryOne).mockReset();
   jest.mocked(queryOne).mockImplementation((async (sql: string) =>
-    (/FROM geo_address_lists WHERE id/.test(sql) ? { id: 5, name: 'geo-allow', deleting: false } : null)) as never);
+    (/FROM geo_address_lists WHERE id|UPDATE geo_address_lists SET deleting/.test(sql) ? { id: 5, name: 'geo-allow', deleting: false } : null)) as never);
   jest.mocked(query).mockImplementation((async (sql: string, params?: unknown[]) => {
     if (/SELECT id, site_id FROM devices WHERE id = ANY/.test(sql)) {
       return (params![0] as number[]).map((id) => ({ id, site_id: SITE[id] }));
@@ -51,8 +51,12 @@ beforeEach(() => {
       onList[d] = onList[d] === 'removing' ? 'pending' : onList[d] ?? 'pending';
     }
     if (/SET state = 'removing'/.test(sql)) {
-      const keep = params![1] as number[];
-      for (const d of Object.keys(onList).map(Number)) if (!keep.includes(d)) onList[d] = 'removing';
+      const ids = params![1] as number[] | undefined;
+      for (const d of Object.keys(onList).map(Number)) {
+        const named = !ids || ids.includes(d);
+        // PUT marks the routers left out (NOT ANY); DELETE the ones named, or all.
+        if (/NOT \(device_id/.test(sql) ? !named : named) onList[d] = 'removing';
+      }
     }
     return [];
   }) as never);
@@ -78,5 +82,31 @@ describe('PUT /api/geo-lists/:id', () => {
   it('with all sites in view, takes off whatever was left out', async () => {
     expect((await edit([1])).status).toBe(200);
     expect(onList).toEqual({ 1: 'synced', 3: 'removing' });
+  });
+});
+
+describe('DELETE /api/geo-lists/:id (#639)', () => {
+  it('with one site picked, takes the list off that site\'s routers only', async () => {
+    siteId = 10;
+    const res = await request(app).delete('/api/geo-lists/5');
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ partial: true });
+    expect(res.body.message).toMatch(/stays on 1 router in other sites/);
+    expect(onList).toEqual({ 1: 'removing', 3: 'synced' });
+  });
+
+  it('with one site picked that has none of its routers, says to pick All sites', async () => {
+    siteId = 10;
+    onList = { 3: 'synced' };
+    const res = await request(app).delete('/api/geo-lists/5');
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/Pick All sites/);
+  });
+
+  it('with all sites in view, takes it off every router', async () => {
+    const res = await request(app).delete('/api/geo-lists/5');
+    expect(res.status).toBe(202);
+    expect(res.body.partial).toBeUndefined();
+    expect(onList).toEqual({ 1: 'removing', 3: 'removing' });
   });
 });
