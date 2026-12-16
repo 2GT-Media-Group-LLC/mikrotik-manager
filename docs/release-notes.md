@@ -3,6 +3,22 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.52
+
+- **Technitium DNS Server as a DNS log source**
+  ([#636](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/636), thanks revellion). **Settings → DNS Logs** reads Technitium's query log, next
+  to AdGuard Home and Pi-hole, with an API token or a username and password. It needs a query
+  log app (Query Logs (Sqlite) from its App Store, say), and like AdGuard Home it logs the
+  addresses each name answered with. See
+  [Names looked up](traffic.md#names-looked-up-adguard-home-pi-hole-and-technitium).
+- **A Huawei switch's CPU, memory, temperature and model**
+  ([#607](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/607), thanks FlavioPosto). Read from Huawei's own MIB, where the standard ones leave
+  them out, and the model from the switch's description.
+- **Port VLANs on a bridge running MVRP**
+  ([#637](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/637), thanks ddavehauser). Changing a port's VLAN on such a bridge sets only its PVID
+  and frame types, and leaves the bridge VLAN table to MVRP. See
+  [Q-in-Q and MVRP](devices.md#q-in-q-and-mvrp).
+
 ## 1.2.0-beta.51
 
 - **More BGP connection settings**
