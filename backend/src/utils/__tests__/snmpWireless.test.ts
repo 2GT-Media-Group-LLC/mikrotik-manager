@@ -135,6 +135,13 @@ describe('Grandstream GWN (#607)', () => {
     expect(w.clientList!.find((c) => c.mac === '02:00:00:00:00:0f')).toMatchObject({ os: 'Android', connectedSec: 328508 });
   });
 
+  it('leaves out a client row with a MAC and nothing else, so the totals add up', () => {
+    const half = '1.3.6.1.4.1.42397.1.1.3.3.1.1.17.48.50.58.48.48.58.48.48.58.48.48.58.48.48.58.57.57';
+    const w = grandstreamWireless([...rows, { oid: half, value: Buffer.from('02:00:00:00:00:99') }])!;
+    expect(w.clients).toBe(8);
+    expect(w.clientList!.some((c) => c.mac === '02:00:00:00:00:99')).toBe(false);
+  });
+
   it('is a GWN access point only by its model: not a GXW gateway on the same branch, nor anything else', () => {
     const gxw = rows.map((r) => (r.oid === GWN_MODEL ? { ...r, value: Buffer.from('GXW4216') } : r));
     expect(grandstreamWireless(gxw)).toBeNull();

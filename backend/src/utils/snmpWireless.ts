@@ -226,6 +226,9 @@ export function grandstreamWireless(rows: Row[]): SnmpWireless | null {
   const wlans = [...table(rows, `${GWN}.3.2.1`).values()]
     .map((c) => ({ ssid: text(c.get(2)), bssid: macOf(c.get(3)) }))
     .filter((w) => w.ssid);
+  // The clients connected. A row with a MAC and nothing else, no SSID or
+  // BSSID, is one joining or just gone: counted, it made the total one more
+  // than the radios' and the SSIDs' (#607, Aziz).
   const clients = [...table(rows, `${GWN}.3.3.1`).values()].map((c) => {
     const ticks = num(c.get(6));
     const rate = (v: unknown) => { const n = num(v); return n !== null && n > 0 ? n : null; };
@@ -237,7 +240,7 @@ export function grandstreamWireless(rows: Row[]): SnmpWireless | null {
       hostname: text(c.get(8)) || null, os: text(c.get(9)) || null,
       txRateMbps: rate(c.get(10)), rxRateMbps: rate(c.get(13)),
     };
-  }).filter((c): c is typeof c & { mac: string } => !!c.mac);
+  }).filter((c): c is typeof c & { mac: string } => !!c.mac && !!(c.ssid || c.bssid));
   if (!radioRows.length && !wlans.length && !clients.length) return null;
 
   // Which radio each BSSID is on, from the interface with that MAC: ath<n> on the
