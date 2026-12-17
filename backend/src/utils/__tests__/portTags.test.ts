@@ -1,4 +1,4 @@
-import { tagName, tagColor, nextTagColor, portTagChange, vlanId, TAG_PALETTE } from '../portTags';
+import { tagName, tagColor, nextTagColor, portTagChange, vlanId, bridgeName, TAG_PALETTE } from '../portTags';
 
 describe('port tags', () => {
   it('takes plain names and #rrggbb colors', () => {
@@ -33,5 +33,12 @@ describe('port tags', () => {
     expect(vlanId('20')).toBe(20);
     expect(vlanId(4094)).toBe(4094);
     for (const bad of ['0', '4095', '2.5', 'x', '', undefined]) expect(vlanId(bad)).toHaveProperty('error');
+  });
+
+  it('takes a bridge name exactly as the router has it', () => {
+    expect(bridgeName('bridge')).toBe('bridge');
+    expect(bridgeName(' br-lan ')).toBe(' br-lan ');
+    expect(bridgeName('a'.repeat(64))).toBe('a'.repeat(64));
+    for (const bad of ['', 'a'.repeat(65), 'br\nx', 'br\u0000', 7, undefined]) expect(bridgeName(bad)).toHaveProperty('error');
   });
 });

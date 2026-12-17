@@ -16,12 +16,21 @@ export const PORT_COLOR_MODES: { mode: PortColorMode; label: string; title: stri
   { mode: 'dot1x', label: '802.1X', title: 'Light the ports 802.1X authenticates (#631)' },
 ];
 
+/** Colors picked for bridge names (#642), which win over the worked-out ones. */
+export type BridgeColors = ReadonlyMap<string, string>;
+
 /**
- * A bridge's color: from its name, so "bridge" is the same color on every
- * switch, and the bridges on one switch are usually told apart.
+ * A bridge's color: the one picked for its name, else one worked out from
+ * the name, so "bridge" is the same color on every switch, and the bridges on
+ * one switch are usually told apart.
  */
 const BRIDGE_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ef4444', '#14b8a6', '#ec4899', '#84cc16'];
-export function bridgeColor(name: string): string {
+export function bridgeColor(name: string, picked?: BridgeColors): string {
+  return picked?.get(name) ?? defaultBridgeColor(name);
+}
+
+/** The color a bridge has when none was picked for it. */
+export function defaultBridgeColor(name: string): string {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return BRIDGE_COLORS[h % BRIDGE_COLORS.length];
@@ -38,6 +47,8 @@ export interface PortColorContextValue {
   vlanColors?: VlanColors;
   /** The bridge each port is in (a bond's members take the bond's), or null. */
   bridgesByPort?: Record<string, string | null>;
+  /** Colors picked for bridge names, shared by every device. */
+  bridgeColors?: BridgeColors;
   /** The ports an 802.1X server runs on; undefined while it's read. */
   dot1xPorts?: Set<string>;
 }
@@ -75,14 +86,14 @@ export function vlanStripTitle(v: PortVlans | null, names: Map<number, string> =
 
 /** The strip under one port, or nothing while the device's Port colors are off. */
 export function PortColorStrip({ port, width }: { port: string; width: number }) {
-  const { mode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, dot1xPorts } = useContext(PortColorContext);
+  const { mode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, bridgeColors, dot1xPorts } = useContext(PortColorContext);
   if (mode === 'off') return null;
 
   // One plain strip: the port's bridge, or whether 802.1X guards it (#631).
   if (mode === 'bridges' || mode === 'dot1x') {
     const bridge = bridgesByPort?.[port] ?? null;
     const on = mode === 'bridges' ? !!bridge : !!dot1xPorts?.has(port);
-    const color = !on ? UNTAGGED : mode === 'bridges' ? bridgeColor(bridge!) : DOT1X_COLOR;
+    const color = !on ? UNTAGGED : mode === 'bridges' ? bridgeColor(bridge!, bridgeColors) : DOT1X_COLOR;
     const title = mode === 'bridges' ? (bridge ? `Bridge ${bridge}` : 'Not in a bridge')
       : !dot1xPorts ? 'Reading 802.1X…' : on ? '802.1X authenticates this port' : 'No 802.1X on this port';
     return (

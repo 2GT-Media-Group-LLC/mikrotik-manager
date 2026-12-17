@@ -47,4 +47,16 @@ describe('bridge and 802.1X strips (#631)', () => {
     expect(strip('dot1x', 'ether1')).toContain(DOT1X_COLOR);
     expect(strip('dot1x', 'ether2')).toContain('No 802.1X on this port');
   });
+  it('uses the color picked for a bridge name (#642)', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { PortColorContext, PortColorStrip, bridgeColor, defaultBridgeColor } = await import('./portColorStrip');
+    const picked = new Map([['bridge', '#123456']]);
+    expect(bridgeColor('bridge', picked)).toBe('#123456');
+    expect(bridgeColor('br2', picked)).toBe(defaultBridgeColor('br2'));
+    const html = renderToStaticMarkup(createElement(PortColorContext.Provider, {
+      value: { mode: 'bridges', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map(), bridgesByPort: { ether1: 'bridge' }, bridgeColors: picked },
+    }, createElement(PortColorStrip, { port: 'ether1', width: 40 })));
+    expect(html).toContain('#123456');
+  });
 });

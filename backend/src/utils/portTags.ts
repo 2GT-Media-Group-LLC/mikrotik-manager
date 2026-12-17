@@ -29,6 +29,18 @@ export function vlanId(v: unknown): number | { error: string } {
   return n;
 }
 
+/**
+ * A bridge's name, as the router has it (#642): 1 to 64 characters, no
+ * control characters. Not trimmed, since it has to match the name exactly.
+ */
+export function bridgeName(v: unknown): string | { error: string } {
+  // eslint-disable-next-line no-control-regex
+  if (typeof v !== 'string' || v.length < 1 || v.length > 64 || /[\x00-\x1f\x7f]/.test(v)) {
+    return { error: 'A bridge name is 1 to 64 characters.' };
+  }
+  return v;
+}
+
 /** The next palette color no tag uses yet, else the first. */
 export function nextTagColor(used: string[]): string {
   const taken = new Set(used.map((c) => c.toLowerCase()));

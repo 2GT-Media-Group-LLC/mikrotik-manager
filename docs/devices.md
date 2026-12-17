@@ -948,7 +948,10 @@ and starts **Off**.
   piece for each; with more, the first two and a grey piece.
 - **Bridges** (#631): the strip is the color of the bridge the port is in, dark when it's in
   none. A bond's members show the bond's bridge. A bridge's color comes from its name, so
-  `bridge` is the same color on every switch. The bridges are listed beside the switch.
+  `bridge` is the same color on every switch. The bridges are listed beside the switch. Click a
+  bridge's color in that list to pick another (#642): it changes for every bridge of that name, on
+  every device. The **×** beside it puts back the color it started with. Like VLAN colors, it's
+  kept in MikroTik Manager; nothing is sent to the router.
 - **802.1X** (#631): the ports an 802.1X server runs on are lit green. It's read from the device
   when you choose it.
 

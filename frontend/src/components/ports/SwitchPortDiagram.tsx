@@ -10,10 +10,10 @@ import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
-import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
-import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, bridgeColor, DOT1X_COLOR, type StripTag, type PortColorMode } from './portColorStrip';
+import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, bridgeColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
+import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, DOT1X_COLOR, type StripTag, type PortColorMode } from './portColorStrip';
 import { portVlans, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
-import VlanColorSwatch from './VlanColorSwatch';
+import { VlanColorSwatch, BridgeColorSwatch } from './LegendColorSwatch';
 import PortTagsModal from './PortTagsModal';
 import { chartTooltip } from '../common/chartTooltip';
 import FloatingWindow from '../common/FloatingWindow';
@@ -1316,6 +1316,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     queryFn: () => vlanColorsApi.list().then((r) => r.data),
   });
   const vlanColors = useMemo(() => vlanColorMap(vlanColorData?.colors), [vlanColorData]);
+  // Colors picked for bridge names (#642), the same on every device.
+  const { data: bridgeColorData } = useQuery({
+    queryKey: ['bridge-colors'],
+    queryFn: () => bridgeColorsApi.list().then((r) => r.data),
+  });
+  const bridgeColors = useMemo(() => new Map(Object.entries(bridgeColorData?.colors ?? {})), [bridgeColorData]);
   const [tagPorts, setTagPorts] = useState<string[] | null>(null);
   const colorMut = useMutation({
     mutationFn: (mode: PortColorMode) => devicesApi.setPortColors(deviceId, mode),
@@ -1678,7 +1684,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     bridgesByPort[p.name] = owner?.bridgeInfo?.bridge || null;
   }
   const deviceBridges = [...new Set(Object.values(bridgesByPort).filter((b): b is string => !!b))].sort();
-  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, dot1xPorts };
+  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, bridgeColors, dot1xPorts };
   const bondColorMap = bondColors(bondPorts);
   const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
   // The port list's bond tag, in the bond's color, readable in both themes.
@@ -2202,10 +2208,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 </span>
               </span>}
               {colorMode === 'bridges' && deviceBridges.map((b) => (
-                <span key={b} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
-                  <span style={{ width: 12, height: 4, borderRadius: 2, background: bridgeColor(b), boxShadow: `0 0 5px ${bridgeColor(b)}`, flexShrink: 0 }} />
-                  {b}
-                </span>
+                <BridgeColorSwatch key={b} name={b} picked={bridgeColors.get(b)} canWrite={canWrite} />
               ))}
               {colorMode === 'dot1x' && (
                 <span className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>

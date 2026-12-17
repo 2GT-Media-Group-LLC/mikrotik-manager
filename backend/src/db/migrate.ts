@@ -2452,6 +2452,12 @@ CREATE TABLE IF NOT EXISTS vlan_colors (
   vlan_id INTEGER PRIMARY KEY CHECK (vlan_id BETWEEN 1 AND 4094),
   color TEXT NOT NULL
 );
+-- Bridge colors (#642): the same for bridges, by name, so "bridge" has the
+-- color picked for it on every device.
+CREATE TABLE IF NOT EXISTS bridge_colors (
+  name TEXT PRIMARY KEY CHECK (char_length(name) BETWEEN 1 AND 64),
+  color TEXT NOT NULL
+);
 
 -- IPAM: subnets and reservations. Subnets are mostly discovered (managed
 -- routers' interface addresses, SNMP gateways); a row here is one added by

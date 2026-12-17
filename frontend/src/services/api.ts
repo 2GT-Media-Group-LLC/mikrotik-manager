@@ -777,6 +777,13 @@ export const vlanColorsApi = {
   reset: (vlan: number) => api.delete(`/vlan-colors/${vlan}`),
 };
 
+/** Colors picked for bridge names (#642), shared by every device's faceplate. */
+export const bridgeColorsApi = {
+  list: () => api.get<{ colors: Record<string, string> }>('/bridge-colors'),
+  set: (name: string, color: string) => api.put<{ name: string; color: string }>('/bridge-colors', { name, color }),
+  reset: (name: string) => api.delete('/bridge-colors', { params: { name } }),
+};
+
 export const lteApi = {
   state: (deviceId: number) =>
     api.get<{ interfaces: LteInterface[] }>(`/devices/${deviceId}/lte`),
