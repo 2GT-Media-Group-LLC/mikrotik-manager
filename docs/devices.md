@@ -168,6 +168,12 @@ IPv4 devices work the same either way.
 **Try All** runs a bulk add across every discovered device as a server-side job. It survives a
 closed browser tab and reports progress and failures per device.
 
+A discovered device that's already managed is marked **managed** with that device's name, and
+isn't offered for adding. It's recognized by any of its MACs anywhere, or by its address or
+name when the managed device is in the same site as the device that heard it, or reached the
+same way (the same jump host, or both directly). So sites behind their own jump hosts can reuse
+the same private addresses: a new site's devices aren't taken for another site's (#640).
+
 ### Importing from CSV
 
 **Import CSV** on the Devices page adds up to 500 devices from a spreadsheet.

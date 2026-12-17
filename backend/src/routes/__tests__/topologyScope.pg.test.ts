@@ -125,6 +125,34 @@ suite('the map and discovered neighbours stay in their sites', () => {
     expect(res.body.find((r: { identity: string }) => r.identity === 'secret-switch-in-B').duplicate_of_device_id).toBe(id.devB);
   });
 
+  it('discovered: the same private address behind two jump hosts is two devices (#640)', async () => {
+    currentUser = fleetAdmin();
+    const c = await one(`INSERT INTO sites (name) VALUES ('C') RETURNING id`);
+    const d = await one(`INSERT INTO sites (name) VALUES ('D') RETURNING id`);
+    const jump = (name: string, site: number) => one(
+      `INSERT INTO jump_hosts (name, site_id, host, username) VALUES ($1, $2, '203.0.113.9', 'jump') RETURNING id`, [name, site]);
+    const jC = await jump('jump-C', c);
+    const jD = await jump('jump-D', d);
+    const device = (n: string, site: number, ip: string, via: number) => one(
+      `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, device_type, site_id, status, jump_host_id)
+       VALUES ($1, $2, 'u', 'x', 'switch', $3, 'online', $4) RETURNING id`, [n, ip, site, via]);
+    const cRouter = await device('router-C', c, '172.16.1.1', jC);
+    const cSwitch = await device('switch-C', c, '172.16.1.2', jC);
+    const dRouter = await device('router-D', d, '172.16.1.1', jD);
+    const heard = (from: number, identity: string, address: string) => db.query(
+      `INSERT INTO topology_links (from_device_id, from_interface, neighbor_identity, neighbor_address, neighbor_platform)
+       VALUES ($1, 'ether2', $2, $3, 'MikroTik')`, [from, identity, address]);
+    // C hears its own switch; D hears a new switch at the same address.
+    await heard(cRouter, 'switch-C', '172.16.1.2');
+    await heard(dRouter, 'switch-D', '172.16.1.2');
+
+    const res = await request(app).get('/api/devices/discovered');
+    const at = res.body.filter((r: { address: string }) => r.address === '172.16.1.2');
+    expect(at.map((r: { identity: string }) => r.identity).sort()).toEqual(['switch-C', 'switch-D']);
+    expect(at.find((r: { identity: string }) => r.identity === 'switch-C').duplicate_of_device_id).toBe(cSwitch);
+    expect(at.find((r: { identity: string }) => r.identity === 'switch-D').duplicate_of_device_id).toBeNull();
+  });
+
   it("topology: A's saved map holds nothing that names B", async () => {
     const res = await request(app).get('/api/topology');
     expect(res.status).toBe(200);

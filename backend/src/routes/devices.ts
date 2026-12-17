@@ -308,11 +308,14 @@ router.get('/discovered', async (req, res) => {
     neighbor_platform: string | null;
     discovered_at: string;
     seen_by: string;
+    heard_site: number | null;
+    heard_route: number | null;
   }>(`
     SELECT tl.neighbor_identity,
            COALESCE(NULLIF(tl.neighbor_address, ''), c.ip_address) AS neighbor_address,
            tl.neighbor_mac,
-           tl.neighbor_platform, tl.discovered_at, d.name AS seen_by
+           tl.neighbor_platform, tl.discovered_at, d.name AS seen_by,
+           d.site_id AS heard_site, d.jump_host_id AS heard_route
     FROM topology_links tl
     JOIN devices d ON d.id = tl.from_device_id
     LEFT JOIN clients c ON LOWER(c.mac_address) = LOWER(tl.neighbor_mac)
@@ -337,20 +340,35 @@ router.get('/discovered', async (req, res) => {
          JOIN devices d ON d.id = i.device_id
         WHERE i.mac_address IS NOT NULL AND i.mac_address <> ''`
     ),
-    query<{ id: number; name: string; site_id: number | null; ip_address: string }>(
-      `SELECT id, name, site_id, ip_address FROM devices WHERE ip_address IS NOT NULL AND ip_address <> ''`
+    query<{ id: number; name: string; site_id: number | null; ip_address: string; jump_host_id: number | null }>(
+      `SELECT id, name, site_id, ip_address, jump_host_id FROM devices WHERE ip_address IS NOT NULL AND ip_address <> ''`
     ),
-    query<{ id: number; name: string; site_id: number | null }>(
-      `SELECT id, name, site_id FROM devices WHERE name IS NOT NULL AND name <> ''`
+    query<{ id: number; name: string; site_id: number | null; jump_host_id: number | null }>(
+      `SELECT id, name, site_id, jump_host_id FROM devices WHERE name IS NOT NULL AND name <> ''`
     ),
   ]);
-  type Managed = { id: number; name: string; site_id: number | null };
+  type Managed = { id: number; name: string; site_id: number | null; route?: number | null };
+  // A MAC is the device's own anywhere. An address or a name isn't (#640): sites
+  // behind their own jump hosts reuse the same private addressing, and a
+  // neighbour only matches a managed device with its address or name when that
+  // device is in the same site, or reached the same way (the same jump host,
+  // or both directly), where the address can only be the same device.
   const macToDevice = new Map<string, Managed>();
   for (const r of managedByMac) macToDevice.set(r.mac, { id: r.device_id, name: r.device_name, site_id: r.site_id });
-  const ipToDevice = new Map<string, Managed>();
-  for (const r of managedByIp) ipToDevice.set(r.ip_address, { id: r.id, name: r.name, site_id: r.site_id });
-  const nameToDevice = new Map<string, Managed>();
-  for (const r of managedByName) nameToDevice.set(r.name.toLowerCase(), { id: r.id, name: r.name, site_id: r.site_id });
+  const ipToDevices = new Map<string, Managed[]>();
+  for (const r of managedByIp) ipToDevices.set(r.ip_address, [...(ipToDevices.get(r.ip_address) ?? []), { id: r.id, name: r.name, site_id: r.site_id, route: r.jump_host_id }]);
+  const nameToDevices = new Map<string, Managed[]>();
+  for (const r of managedByName) {
+    const k = r.name.toLowerCase();
+    nameToDevices.set(k, [...(nameToDevices.get(k) ?? []), { id: r.id, name: r.name, site_id: r.site_id, route: r.jump_host_id }]);
+  }
+  const sameNetwork = (heard: { heard_site: number | null; heard_route: number | null }) =>
+    (m: Managed) => (heard.heard_site !== null && m.site_id === heard.heard_site) || (m.route ?? null) === (heard.heard_route ?? null);
+  const nearest = (list: Managed[] | undefined, heard: { heard_site: number | null; heard_route: number | null }): Managed | null => {
+    const near = (list ?? []).filter(sameNetwork(heard));
+    // One in the same site first, else one reached the same way.
+    return near.find((m) => heard.heard_site !== null && m.site_id === heard.heard_site) ?? near[0] ?? null;
+  };
   // A neighbour already managed in a site this account can't see is left out,
   // rather than named: it can't be added here, and its name isn't ours to tell.
   const mySites = isSiteScoped(req.user) ? siteList(scope) ?? [] : null;
@@ -366,8 +384,11 @@ router.get('/discovered', async (req, res) => {
 
   for (const row of rows) {
     const mac      = (row.neighbor_mac  || '').toLowerCase();
-    const ip       = row.neighbor_address || '';
-    const identity = (row.neighbor_identity || '').toLowerCase();
+    // Addresses and names merge within the network they were heard in (#640):
+    // the same private address in two sites behind their own jump hosts is two devices.
+    const net      = `${row.heard_site ?? ''}/${row.heard_route ?? ''}`;
+    const ip       = row.neighbor_address ? `${net}|${row.neighbor_address}` : '';
+    const identity = row.neighbor_identity ? `${net}|${row.neighbor_identity.toLowerCase()}` : '';
 
     // Find whether any identifier matches something already in the map
     const existingKey =
@@ -405,8 +426,8 @@ router.get('/discovered', async (req, res) => {
     const mac = (r.neighbor_mac || '').toLowerCase();
     const match =
       (mac && macToDevice.get(mac)) ||
-      (r.neighbor_address && ipToDevice.get(r.neighbor_address)) ||
-      (r.neighbor_identity && nameToDevice.get(r.neighbor_identity.toLowerCase())) ||
+      (r.neighbor_address && nearest(ipToDevices.get(r.neighbor_address), r)) ||
+      (r.neighbor_identity && nearest(nameToDevices.get(r.neighbor_identity.toLowerCase()), r)) ||
       null;
     if (outOfReach(match)) return [];
     const snmp = match ? null : snmpMatch(r);
