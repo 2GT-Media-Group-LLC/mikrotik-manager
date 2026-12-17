@@ -1194,6 +1194,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#binary-backups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Binary backups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Binary backups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#binary-backup-password" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Binary backup password
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#finding-one" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1988,6 +2016,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#binary-backups" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Binary backups
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Binary backups">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#binary-backup-password" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Binary backup password
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#finding-one" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2114,6 +2170,8 @@ same device. It also means a backup is human-readable text, which is why preview
 and comparing them is possible at all.</p>
 <p>It also means a backup does <strong>not</strong> capture things <code>/export</code> omits: user passwords,
 certificates and files on disk. A <code>.rsc</code> restores a configuration, not a device.</p>
+<p>For that, MTM can also save RouterOS's own binary backup, next to the <code>.rsc</code> or instead of it.
+See <a href="#binary-backups">Binary backups</a>.</p>
 <h3 id="large-configurations">Large configurations<a class="headerlink" href="#large-configurations" title="Permanent link">&para;</a></h3>
 <p>A big configuration takes a while to export: tens of thousands of address-list entries can
 take a minute or more on a busy router. A backup only fails if the export goes <strong>60 seconds
@@ -2175,6 +2233,38 @@ version is known.</p>
 <p>An encrypted backup can only be read with the key it was written under (or an older key
 still configured for rotation). Lose the key and those backups can't be read.</p>
 </div>
+<h2 id="binary-backups">Binary backups<a class="headerlink" href="#binary-backups" title="Permanent link">&para;</a></h2>
+<p><strong>Settings → Device Backups → Backup format</strong> chooses what a backup makes (#641):</p>
+<ul>
+<li><strong>RSC export</strong>: the <code>.rsc</code> script only, as before. This is the default.</li>
+<li><strong>RSC and binary</strong>: the <code>.rsc</code>, plus RouterOS's own <code>.backup</code> file.</li>
+<li><strong>Binary only</strong>: just the <code>.backup</code> file.</li>
+</ul>
+<p>A site or a device can choose differently: under <strong>Polling and Backups</strong> on the site, or on
+the device's Overview. The format applies to every backup: <strong>Create Backup</strong>, scheduled
+backups, <strong>Backup all</strong> and the backup before a firmware upgrade. Config History snapshots stay
+<code>.rsc</code> only, since they exist to be compared.</p>
+<p>A binary backup brings the same router back exactly, users, certificates and all, which a
+<code>.rsc</code> can't. It's also only good for that router, or the same model, and you can't read
+it. MTM runs <code>/system backup save</code> over SSH, copies the file off the router with SFTP, then
+deletes it from the router. The file name on the router is <code>mtm-binary-&lt;12 hex digits&gt;.backup</code>.
+This needs SSH even where <code>.rsc</code> backups go <a href="#devices-with-ssh-off">over the API</a>, and the SSH
+user needs the sensitive and ftp policies as well as read and write.</p>
+<p>In the Backups list a binary backup has a <strong>Binary</strong> badge. Since it holds the whole
+configuration, it's always encrypted on disk and only admins can download it, like a backup
+with <a href="#passwords-and-keys">passwords and keys</a>. You can't preview, compare or restore it from
+MTM. To restore it, download it, upload it to the router in <strong>Files</strong>, then load it in
+<strong>System → Backup</strong>. The router reboots with that configuration.</p>
+<p>With <strong>RSC and binary</strong>, each is tried even if the other fails. If one fails, the backup is
+reported as failed and the message says which one was saved.</p>
+<h3 id="binary-backup-password">Binary backup password<a class="headerlink" href="#binary-backup-password" title="Permanent link">&para;</a></h3>
+<p>Set a <strong>Binary backup password</strong> under the format, and RouterOS encrypts each binary backup
+with it (AES-SHA256). Without one, RouterOS doesn't encrypt the file, though MTM still keeps it
+encrypted on disk. The badge says <strong>Binary · password</strong> when a backup was saved with it.</p>
+<p>You need the password to load the backup, so keep it somewhere outside MTM too. MTM never
+shows it again once it's set. Changing it only affects new backups, so an older backup still
+needs the password it was saved with. Removing it makes new backups without a password. The
+password is stored encrypted with <code>ENCRYPTION_KEY</code>, and key rotation covers it.</p>
 <h2 id="finding-one">Finding one<a class="headerlink" href="#finding-one" title="Permanent link">&para;</a></h2>
 <p>The table filters by <strong>device</strong>, <strong>type</strong>, a <strong>date range</strong> and free text across
 device name, filename and notes, and shows 100 backups to a page. Date ranges include both ends — "to: 3 September"
@@ -2386,12 +2476,22 @@ since a backup can hold secrets.</p>
 <tr>
 <td><code>GET</code></td>
 <td><code>/api/backups/:id/download</code></td>
-<td>Download the <code>.rsc</code></td>
+<td>Download the <code>.rsc</code>, or the <code>.backup</code> file for a binary backup</td>
 </tr>
 <tr>
 <td><code>POST</code></td>
 <td><code>/api/backups/:id/restore</code></td>
-<td>Apply it to the device</td>
+<td>Apply it to the device (<code>.rsc</code> only)</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/backups/binary-password</code></td>
+<td>Whether binary backups get a password (admins only)</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td><code>/api/backups/binary-password</code></td>
+<td>Set it with <code>{"password": "..."}</code>, or remove it with <code>null</code> (admins only)</td>
 </tr>
 <tr>
 <td><code>DELETE</code></td>

@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta55" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.55
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta54" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2364,6 +2375,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta55" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.55
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta54" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2980,6 +3002,19 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta55">1.2.0-beta.55<a class="headerlink" href="#120-beta55" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Binary backups</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/641">#641</a>, thanks ebs-10). <strong>Settings → Device Backups → Backup format</strong> can now make
+  RouterOS's own <code>.backup</code> file next to the <code>.rsc</code> export, or instead of it, for scheduled,
+  manual and pre-upgrade backups. Sites and devices can choose differently. A binary backup
+  brings the same router back exactly, users and certificates included. It's saved over SSH,
+  can have a password, is encrypted on disk, and only admins can download it; you load it on
+  the router yourself. See <a href="../backups/#binary-backups">Binary backups</a>.</li>
+<li><strong>Sort the route tables by more than one column</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/638">#638</a>, thanks Ron). Shift-click a second header, for example Table and then
+  Destination. Up to three columns. See <a href="../network-services/#routing">Routing</a>.</li>
+</ul>
 <h2 id="120-beta54">1.2.0-beta.54<a class="headerlink" href="#120-beta54" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Fixed: discovered devices at a new site marked as another site's</strong>
