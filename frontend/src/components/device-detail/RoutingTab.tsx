@@ -16,9 +16,17 @@ import { routeInputProblem, ipv6RouteInputProblem } from '../../utils/ipPrefix';
 import SortableHeader from '../common/SortableHeader';
 import { sortRoutes, useRouteSort, type RouteColumn, type RouteSort } from '../../utils/routeSort';
 
-/** A route table's column header, sorting by it when clicked (#638). */
-function RouteTh({ label, col, sort, flip }: { label: string; col: RouteColumn; sort: RouteSort; flip: (c: RouteColumn) => void }) {
-  return <th className="table-header px-4 py-2.5 text-left"><SortableHeader label={label} active={sort.key === col} dir={sort.dir} onClick={() => flip(col)} /></th>;
+/** A route table's column header: click to sort by it, Shift-click to add it to the sort (#638). */
+function RouteTh({ label, col, sort, flip }: { label: string; col: RouteColumn; sort: RouteSort[]; flip: (c: RouteColumn, add?: boolean) => void }) {
+  const at = sort.findIndex((s) => s.key === col);
+  return (
+    <th className="table-header px-4 py-2.5 text-left">
+      <SortableHeader label={label} active={at >= 0} dir={at >= 0 ? sort[at].dir : 'asc'}
+        order={sort.length > 1 && at >= 0 ? at + 1 : undefined}
+        title={`Sort by ${label}. Shift-click to sort by it as well.`}
+        onClick={(e) => flip(col, e.shiftKey)} />
+    </th>
+  );
 }
 
 // ─── Extended devicesApi type (routing protocol methods added at runtime) ──────
