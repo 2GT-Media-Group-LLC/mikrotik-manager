@@ -66,3 +66,13 @@ export function portVlans(info: BridgeVlanEntry | null | undefined, vlanFilterin
   const native = taggedOnly ? null : (info.pvid ?? 1);
   return { native, tagged: ids(info.tagged_vlan_ids).filter((n) => n !== native) };
 }
+
+/**
+ * A bridge port's horizon (#643), from the row RouterOS printed: its number,
+ * or null when it has none ("none") or isn't in a bridge. Ports that share a
+ * horizon don't forward to each other.
+ */
+export function portHorizon(info: BridgeVlanEntry | null | undefined): number | null {
+  const h = info?.config_json?.horizon;
+  return h && /^\d+$/.test(h) ? Number(h) : null;
+}

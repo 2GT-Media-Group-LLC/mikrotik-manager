@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vlanColor, portVlans, toHex, vlanColorMap } from './portVlanColors';
+import { vlanColor, portVlans, portHorizon, toHex, vlanColorMap } from './portVlanColors';
 import type { BridgeVlanEntry } from '../types';
 
 const entry = (e: Partial<BridgeVlanEntry>): BridgeVlanEntry => ({ device_id: 1, bridge: 'bridge', port: 'ether2', tagged: false, ...e } as BridgeVlanEntry);
@@ -39,5 +39,14 @@ describe('portVlans (#590)', () => {
   it('shows nothing outside a bridge or where the bridge does not filter VLANs', () => {
     expect(portVlans(null, true)).toBeNull();
     expect(portVlans(entry({ pvid: 10 }), false)).toBeNull();
+  });
+});
+
+describe('portHorizon (#643)', () => {
+  it('reads the bridge port horizon, or null for none', () => {
+    expect(portHorizon(entry({ config_json: { horizon: '1' } }))).toBe(1);
+    expect(portHorizon(entry({ config_json: { horizon: 'none' } }))).toBeNull();
+    expect(portHorizon(entry({ config_json: null }))).toBeNull();
+    expect(portHorizon(null)).toBeNull();
   });
 });

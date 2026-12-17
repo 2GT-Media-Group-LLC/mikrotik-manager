@@ -1117,6 +1117,10 @@ target bridge is already hardware switched), and the Bridge column shows the ans
 networks apart on a switch, VLANs on one bridge keep hardware switching; on a router, a separate
 bridge for a guest or IoT network is common, and usually carries little traffic.
 
+The **Horizon** column shows each bridge port's horizon (#643), blank when it has none. Ports of a
+bridge that share a horizon don't forward to each other; [Client isolation](client-isolation.md)
+sets them.
+
 To delete a bridge, double-click it on the faceplate and choose **Delete bridge**. Only a bridge
 with no ports, addresses, VLAN interfaces or DHCP server can be deleted.
 

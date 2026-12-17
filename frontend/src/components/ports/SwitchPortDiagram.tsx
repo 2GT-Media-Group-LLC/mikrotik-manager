@@ -12,7 +12,7 @@ import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Use
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, bridgeColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
 import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, DOT1X_COLOR, type StripTag, type PortColorMode } from './portColorStrip';
-import { portVlans, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
+import { portVlans, portHorizon, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
 import { VlanColorSwatch, BridgeColorSwatch } from './LegendColorSwatch';
 import PortTagsModal from './PortTagsModal';
 import { chartTooltip } from '../common/chartTooltip';
@@ -2495,7 +2495,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
           <table className="w-full">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--line)' }}>
-                {['PORT', 'STATUS', 'SPEED', 'MTU', 'PVID', 'BRIDGE', 'MAC', ...(anyComment ? ['COMMENT'] : []), ''].map((h, i) => (
+                {['PORT', 'STATUS', 'SPEED', 'MTU', 'PVID', 'HORIZON', 'BRIDGE', 'MAC', ...(anyComment ? ['COMMENT'] : []), ''].map((h, i) => (
                   <th key={i} className="table-header px-4 py-[10px] text-left">{h}</th>
                 ))}
               </tr>
@@ -2563,6 +2563,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     </td>
                     <td className="px-4 py-[10px]"><span className="mono num-tab text-[11.5px]" style={{ color: 'var(--ink-3)' }}>{port.mtu || '—'}</span></td>
                     <td className="px-4 py-[10px]"><span className="mono num-tab text-[11.5px]" style={{ color: 'var(--ink-3)' }}>{port.bridgeInfo?.pvid ?? '—'}</span></td>
+                    {/* The bridge port's horizon (#643): ports sharing a number don't forward to each other. */}
+                    <td className="px-4 py-[10px]"><span className="mono num-tab text-[11.5px]" style={{ color: 'var(--ink-3)' }}>{portHorizon(port.bridgeInfo) ?? '—'}</span></td>
                     <td className="px-4 py-[10px]">
                       {bridgeOf(port) ? (
                         <span className="inline-flex items-center gap-[6px]">
