@@ -3,6 +3,29 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.53
+
+- **Client addresses from OPNsense and pfSense**
+  ([#595](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/595), thanks cybr4nx). pfSense doesn't publish its ARP table or DHCP leases over
+  SNMP, so its clients stayed without addresses. A gateway's page now has a **Firewall API**
+  card: OPNsense (API key and secret), pfSense 26.07's built-in API (username and password) or
+  the pfSense REST API package (API key). Its ARP table fills in client addresses on every
+  network it routes, and its DHCP leases fill in missing host names, read only, with each SNMP
+  read. See [Firewall API](gateways.md#firewall-api-opnsense-and-pfsense).
+- **More BGP settings, and BGP instances**
+  ([#629](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629), thanks Ron). A connection can have default originate, redistribute, keep sent
+  attributes, remove private AS and an accepted-prefixes list. BGP instances (RouterOS 7.20 and
+  later) can be added, changed and removed on the BGP sub-tab. An instance a connection or area
+  still uses can't be removed, BGP or OSPF, and removing one asks for its name. See
+  [Routing](network-services.md#routing).
+- **Sort the route tables**
+  ([#638](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/638), thanks Ron). Click a column header of a device's IPv4 or IPv6 routes to sort
+  by it; addresses sort as addresses, and the choice is remembered in your browser.
+- **Fixed: a country list on routers in two sites couldn't be deleted**
+  ([#639](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/639), thanks Ron). With one site picked at the top, **Delete** and **Sync Now** now
+  work on that site's routers, and the list stays on the other sites'. With **All sites**
+  picked, Delete removes it everywhere. See [Country and AS lists](geo-lists.md).
+
 ## 1.2.0-beta.52
 
 - **Technitium DNS Server as a DNS log source**
