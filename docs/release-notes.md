@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.55
+
+- **Binary backups**
+  ([#641](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/641), thanks ebs-10). **Settings → Device Backups → Backup format** can now make
+  RouterOS's own `.backup` file next to the `.rsc` export, or instead of it, for scheduled,
+  manual and pre-upgrade backups. Sites and devices can choose differently. A binary backup
+  brings the same router back exactly, users and certificates included. It's saved over SSH,
+  can have a password, is encrypted on disk, and only admins can download it; you load it on
+  the router yourself. See [Binary backups](backups.md#binary-backups).
+- **Sort the route tables by more than one column**
+  ([#638](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/638), thanks Ron). Shift-click a second header, for example Table and then
+  Destination. Up to three columns. See [Routing](network-services.md#routing).
+
 ## 1.2.0-beta.54
 
 - **Fixed: discovered devices at a new site marked as another site's**
