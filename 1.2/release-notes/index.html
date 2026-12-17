@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta57" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.57
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta56" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2386,6 +2397,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta57" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.57
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta56" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3024,6 +3046,19 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta57">1.2.0-beta.57<a class="headerlink" href="#120-beta57" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Isolate clients by VLAN</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590">#590</a>, thanks cybr4nx). <strong>Client Isolation</strong> has a new <strong>By VLAN</strong> section next
+  to port tags: add a VLAN, turn isolation on and pick a horizon, then apply it device by device
+  under Change Guard. It covers the access ports whose untagged VLAN is that VLAN, on bridges with
+  VLAN filtering on. Trunks and each device's way up to its upstream device are left alone. See
+  <a href="../client-isolation/#by-vlan">By VLAN</a>.</li>
+<li><strong>Horizon column in the port table</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/643">#643</a>, thanks cybr4nx). A switch's <strong>Ports</strong> tab shows each bridge port's
+  horizon next to its PVID, blank when it has none. See
+  <a href="../devices/#ports-and-the-faceplate">Ports and the faceplate</a>.</li>
+</ul>
 <h2 id="120-beta56">1.2.0-beta.56<a class="headerlink" href="#120-beta56" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Pick bridge colors on the faceplate</strong>

@@ -4389,6 +4389,9 @@ result reads the device's own flag after the move (and waits a little longer for
 target bridge is already hardware switched), and the Bridge column shows the answer. To keep
 networks apart on a switch, VLANs on one bridge keep hardware switching; on a router, a separate
 bridge for a guest or IoT network is common, and usually carries little traffic.</p>
+<p>The <strong>Horizon</strong> column shows each bridge port's horizon (#643), blank when it has none. Ports of a
+bridge that share a horizon don't forward to each other; <a href="../client-isolation/">Client isolation</a>
+sets them.</p>
 <p>To delete a bridge, double-click it on the faceplate and choose <strong>Delete bridge</strong>. Only a bridge
 with no ports, addresses, VLAN interfaces or DHCP server can be deleted.</p>
 <p>Moving ports and deleting bridges run through <a href="../change-guard/">Change Guard</a>: moving the port

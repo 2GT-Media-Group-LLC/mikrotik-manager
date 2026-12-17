@@ -920,6 +920,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#by-vlan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        By VLAN
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#across-switches" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1816,6 +1827,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#by-vlan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        By VLAN
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#across-switches" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1861,7 +1883,7 @@
 <p><a href="../">← Documentation index</a></p>
 <p><strong>Security &amp; Access → Security → Client Isolation</strong> keeps clients on the same VLAN from reaching
 each other, on as many devices as you like (#590). It works by <a href="../devices/#port-tags">port tag</a>:
-every port with the tag gets the same bridge <strong>horizon</strong>. Ports of a bridge that share a horizon
+every port with the tag gets the same bridge <strong>horizon</strong>, or <a href="#by-vlan">by VLAN</a>. Ports of a bridge that share a horizon
 don't forward to each other, only to ports without it, such as the uplink to your router. So
 clients on those ports still reach the gateway and the internet, but not each other.</p>
 <h2 id="setting-it-up">Setting it up<a class="headerlink" href="#setting-it-up" title="Permanent link">&para;</a></h2>
@@ -1879,6 +1901,27 @@ clients on those ports still reach the gateway and the internet, but not each ot
 <p>Tag more ports later and open the tag again: they show as changes to apply. To undo, untick the
 box, <strong>Save</strong> and apply: ports still carrying the tag's horizon go back to none. A horizon set
 some other way, a different number on a port, is left as it is.</p>
+<h2 id="by-vlan">By VLAN<a class="headerlink" href="#by-vlan" title="Permanent link">&para;</a></h2>
+<p>Instead of tagging ports, you can isolate a whole VLAN's clients: under <strong>By VLAN</strong>, type the
+VLAN ID and <strong>Add VLAN</strong>, tick <strong>Isolate clients on this VLAN's access ports</strong>, give the horizon
+number and <strong>Save</strong>. Each device with access ports in that VLAN is read, and every access port
+whose untagged VLAN (PVID) is that VLAN gets the horizon, applied one device at a time as with
+tags.</p>
+<ul>
+<li>Only bridges with VLAN filtering on count: without it a port's PVID doesn't decide anything.</li>
+<li>Trunks are left alone: a port that admits tagged frames only, or that a bridge VLAN entry
+  carries tagged, even when this VLAN is its native one.</li>
+<li>Each device's way up, the port towards the device above it on the
+  <a href="../topology/">topology map</a>, is left alone and marked <strong>the way up, left alone</strong>. On a simple
+  switch the uplink can be an access port of the same VLAN; with the horizon on it, the clients
+  would lose the gateway. If MikroTik Manager doesn't know a device's way up, check the list
+  before you apply.</li>
+<li>The ports come from each device when you open the VLAN. A port moved into the VLAN later shows
+  up as a change to apply. A port moved out of it keeps its horizon until you clear it on the
+  device's <strong>Bridges</strong> tab.</li>
+</ul>
+<p>To undo, untick the box, <strong>Save</strong> and apply: the VLAN's access ports still carrying its horizon go
+back to none. Then <strong>Remove from list</strong> takes the VLAN off the page.</p>
 <h2 id="across-switches">Across switches<a class="headerlink" href="#across-switches" title="Permanent link">&para;</a></h2>
 <p>A horizon works inside one bridge on one device. Two clients on different switches still meet
 through the switches' uplinks, which have no horizon. To keep them apart as well, tag the ports
