@@ -3545,7 +3545,16 @@ export interface ClientIpSource {
   v3_user: string | null; v3_auth_protocol: string | null; v3_priv_protocol: string | null;
   has_community: boolean; has_auth_key: boolean; has_priv_key: boolean;
   enabled: boolean; last_run_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
+  /** The firewall's own API, read alongside SNMP (#595); null when none is set. */
+  api: FirewallApi | null;
 }
+export type FirewallKind = 'opnsense' | 'pfsense' | 'pfrest';
+export interface FirewallApi {
+  kind: FirewallKind; url: string; username: string | null; has_key: boolean; has_secret: boolean; tls_verify: boolean;
+  last_read_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
+}
+/** Setting it: a key or secret left out keeps the stored one while the address stays the same. */
+export interface FirewallApiInput { kind: FirewallKind | null; url?: string; username?: string; key?: string; secret?: string; tls_verify?: boolean }
 /** The form: a secret left out keeps the stored one, '' removes it. */
 export interface ClientIpSourceInput {
   id?: number; site_id: number; name?: string; role?: SnmpRole; address: string; port?: number; version: 'v2c' | 'v3'; enabled?: boolean;
@@ -3561,6 +3570,10 @@ export const clientIpSourcesApi = {
   update: (id: number, body: Partial<ClientIpSourceInput>) => api.put<ClientIpSource>(`/client-ip-sources/${id}`, body),
   remove: (id: number) => api.delete(`/client-ip-sources/${id}`),
   run: (id: number) => api.post<{ found: number; filled: number; error?: string }>(`/client-ip-sources/${id}/run`, {}, { timeout: 120_000 }),
+  /** The firewall's own API (#595): set (kind null removes it), and read once without saving. */
+  setApi: (id: number, body: FirewallApiInput) => api.put<ClientIpSource>(`/client-ip-sources/${id}/api`, body, { timeout: 120_000 }),
+  testApi: (id: number, body: FirewallApiInput) =>
+    api.post<{ arp: number; leases: number; clients: number; names: number; would_fill: number }>(`/client-ip-sources/${id}/api/test`, body, { timeout: 120_000 }),
 };
 
 export const romonApi = {

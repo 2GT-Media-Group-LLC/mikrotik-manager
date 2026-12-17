@@ -2344,6 +2344,21 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS ip_seen_at TIMESTAMPTZ;
 -- source from before roles was a gateway.
 ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS role VARCHAR(8) NOT NULL DEFAULT 'gateway'
   CHECK (role IN ('gateway', 'switch', 'ap', 'other'));
+-- A firewall's own API (#595), read alongside SNMP: OPNsense (key and
+-- secret), pfSense 26.07's built-in API (username and password) or the pfSense
+-- REST API package (key). Its ARP table and DHCP leases fill client addresses
+-- ('firewall' in clients.ip_source) and names. Secrets encrypted.
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_kind VARCHAR(16)
+  CHECK (api_kind IS NULL OR api_kind IN ('opnsense', 'pfsense', 'pfrest'));
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_url TEXT;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_username TEXT;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_key_encrypted TEXT;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_secret_encrypted TEXT;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_tls_verify BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_last_read_at TIMESTAMPTZ;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_last_found INTEGER;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_last_filled INTEGER;
+ALTER TABLE client_ip_sources ADD COLUMN IF NOT EXISTS api_last_error TEXT;
 
 -- Site Wi-Fi (1.2): the SSIDs MTM writes onto every access point in a site.
 -- The password is encrypted like a device password.

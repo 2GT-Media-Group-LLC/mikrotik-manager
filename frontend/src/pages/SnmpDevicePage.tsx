@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { gatewaysApi, clientIpSourcesApi } from '../services/api';
 import { SnmpDeviceDetails } from '../components/snmp/SnmpDeviceDetails';
 import SnmpDeviceForm, { useSnmpSites } from '../components/snmp/SnmpDeviceForm';
+import FirewallApiCard from '../components/snmp/FirewallApiCard';
 import { useAdminIn } from '../hooks/useCanWrite';
 import { apiErrorMessage } from '../utils/apiError';
 import { ROLE_TYPE, roleLabel, displayName, snmpStatus } from '../utils/snmpDevices';
@@ -109,6 +110,11 @@ export default function SnmpDevicePage() {
       )}
 
       <SnmpDeviceDetails g={g} />
+
+      {/* A gateway's own API, OPNsense or pfSense (#595), per site it's a source in. */}
+      {(g.role ?? 'gateway') === 'gateway' && mine.map((s) => (
+        <FirewallApiCard key={s.id} source={s} siteName={mine.length > 1 ? sites.find((x) => x.id === s.site_id)?.name : undefined} />
+      ))}
 
       <p className="text-xs text-ink-3 max-w-3xl">
         Read over SNMP (read-only) every five minutes. Want more from this make and model, like sessions, VPN tunnels or HA

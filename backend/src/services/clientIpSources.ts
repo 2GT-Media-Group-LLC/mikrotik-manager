@@ -28,6 +28,8 @@ import { enterpriseOf } from '../utils/snmpVendors';
 import { UNIFI_ENTERPRISE, UNIFI_WIFI, UNIFI_SYSTEM, GRANDSTREAM_ENTERPRISE, GWN, GWN_MODEL, grandstreamModel } from '../utils/snmpWireless';
 import { INFRA_MAC } from '../utils/clientPorts';
 import { alertService } from './AlertService';
+import { readFirewall, type FirewallApiConfig } from './firewallApi';
+import { mergeHosts, type FirewallKind } from '../utils/firewallApi';
 
 export type AuthProtocol = 'md5' | 'sha' | 'sha256' | 'sha512';
 export type PrivProtocol = 'des' | 'aes' | 'aes256b' | 'aes256r';
@@ -62,6 +64,23 @@ export interface SourceRow {
   last_found: number | null;
   last_filled: number | null;
   last_error: string | null;
+  /** The firewall's own API (#595), when one is set. */
+  api_kind: FirewallKind | null;
+  api_url: string | null;
+  api_username: string | null;
+  api_key_encrypted: string | null;
+  api_secret_encrypted: string | null;
+  api_tls_verify: boolean;
+  api_last_read_at: string | null;
+  api_last_found: number | null;
+  api_last_filled: number | null;
+  api_last_error: string | null;
+}
+
+/** The firewall API as the form sees it: no secrets, only whether each is set. */
+export interface ApiView {
+  kind: FirewallKind; url: string; username: string | null; has_key: boolean; has_secret: boolean; tls_verify: boolean;
+  last_read_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
 }
 
 /** What the settings card sees: no secrets, only whether each is set. */
@@ -70,6 +89,7 @@ export interface SourceView {
   v3_user: string | null; v3_auth_protocol: AuthProtocol | null; v3_priv_protocol: PrivProtocol | null;
   has_community: boolean; has_auth_key: boolean; has_priv_key: boolean;
   enabled: boolean; last_run_at: string | null; last_found: number | null; last_filled: number | null; last_error: string | null;
+  api: ApiView | null;
 }
 
 export function viewOf(r: SourceRow): SourceView {
@@ -78,6 +98,22 @@ export function viewOf(r: SourceRow): SourceView {
     v3_user: r.v3_user, v3_auth_protocol: r.v3_auth_protocol, v3_priv_protocol: r.v3_priv_protocol,
     has_community: !!r.community_encrypted, has_auth_key: !!r.v3_auth_key_encrypted, has_priv_key: !!r.v3_priv_key_encrypted,
     enabled: r.enabled, last_run_at: r.last_run_at, last_found: r.last_found, last_filled: r.last_filled, last_error: r.last_error,
+    api: r.api_kind && r.api_url ? {
+      kind: r.api_kind, url: r.api_url, username: r.api_username, has_key: !!r.api_key_encrypted, has_secret: !!r.api_secret_encrypted,
+      tls_verify: r.api_tls_verify !== false, last_read_at: r.api_last_read_at, last_found: r.api_last_found,
+      last_filled: r.api_last_filled, last_error: r.api_last_error,
+    } : null,
+  };
+}
+
+/** The firewall API's connection, decrypted; null when none is set. */
+export function apiConfigOf(r: SourceRow): FirewallApiConfig | null {
+  if (!r.api_kind || !r.api_url) return null;
+  return {
+    kind: r.api_kind, url: r.api_url, username: r.api_username,
+    key: r.api_key_encrypted ? decrypt(r.api_key_encrypted) : null,
+    secret: r.api_secret_encrypted ? decrypt(r.api_secret_encrypted) : null,
+    tlsVerify: r.api_tls_verify !== false,
   };
 }
 
@@ -388,7 +424,10 @@ export async function storeGatewayNetworks(sourceId: number, nets: ReturnType<ty
   }
 }
 
-/** How many of the site's clients an ARP table would give an address (new, or changed from an earlier SNMP read). */
+/** Addresses filled by a read rather than reported by a MikroTik: the next such read may change them. */
+const FILLED = `('snmp', 'firewall')`;
+
+/** How many of the site's clients an ARP table would give an address (new, or changed from an earlier read). */
 export async function wouldFill(siteId: number, map: Map<string, string>): Promise<number> {
   if (map.size === 0) return 0;
   const row = await queryOne<{ n: string }>(
@@ -396,29 +435,68 @@ export async function wouldFill(siteId: number, map: Map<string, string>): Promi
        FROM clients c JOIN devices d ON d.id = c.device_id
        JOIN unnest($2::text[], $3::text[]) AS a(mac, ip) ON a.mac = LOWER(c.mac_address)
       WHERE d.site_id = $1
-        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source = 'snmp' AND c.ip_address <> a.ip))`,
+        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source IN ${FILLED} AND c.ip_address <> a.ip))`,
     [siteId, [...map.keys()], [...map.values()]]);
   return Number(row?.n ?? 0);
 }
 
-/** Fill the site's clients from the table; returns how many client MACs got an address. */
-export async function fillClientIps(siteId: number, map: Map<string, string>): Promise<number> {
+/**
+ * Fill the site's clients from the table; returns how many client MACs got an
+ * address. `source` is where it came from: an SNMP read, or a firewall's API (#595).
+ */
+export async function fillClientIps(siteId: number, map: Map<string, string>, source: 'snmp' | 'firewall' = 'snmp'): Promise<number> {
   if (map.size === 0) return 0;
   // The addresses it already gave are confirmed again (#628).
   await query(
     `UPDATE clients c SET ip_seen_at = NOW()
        FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, ip)
       WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
-        AND c.ip_source = 'snmp' AND c.ip_address = a.ip`,
+        AND c.ip_source IN ${FILLED} AND c.ip_address = a.ip`,
     [siteId, [...map.keys()], [...map.values()]]);
   const rows = await query<{ mac: string }>(
-    `UPDATE clients c SET ip_address = a.ip, ip_source = 'snmp', ip_seen_at = NOW()
+    `UPDATE clients c SET ip_address = a.ip, ip_source = $4, ip_seen_at = NOW()
        FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, ip)
       WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
-        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source = 'snmp' AND c.ip_address <> a.ip))
+        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source IN ${FILLED} AND c.ip_address <> a.ip))
       RETURNING LOWER(c.mac_address) AS mac`,
-    [siteId, [...map.keys()], [...map.values()]]);
+    [siteId, [...map.keys()], [...map.values()], source]);
   return new Set(rows.map((r) => r.mac)).size;
+}
+
+/** Give the site's clients without a host name the one a firewall's DHCP lease has (#595). */
+export async function fillClientNames(siteId: number, names: Map<string, string>): Promise<number> {
+  if (names.size === 0) return 0;
+  const rows = await query<{ mac: string }>(
+    `UPDATE clients c SET hostname = LEFT(a.name, 255)
+       FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, name)
+      WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
+        AND (c.hostname IS NULL OR c.hostname = '')
+      RETURNING LOWER(c.mac_address) AS mac`,
+    [siteId, [...names.keys()], [...names.values()]]);
+  return new Set(rows.map((r) => r.mac)).size;
+}
+
+/**
+ * Read a source's firewall API, if it has one, and fill its site's clients:
+ * a failure is kept on the source and doesn't stop its SNMP read (#595).
+ */
+export async function runFirewallApi(r: SourceRow): Promise<{ found: number; filled: number; named: number; error?: string } | null> {
+  const api = apiConfigOf(r);
+  if (!api) return null;
+  try {
+    const { arp, leases } = await readFirewall(api);
+    const { ips, names } = mergeHosts([...arp, ...leases]);
+    const filled = await fillClientIps(r.site_id, ips, 'firewall');
+    const named = await fillClientNames(r.site_id, names);
+    await query(`UPDATE client_ip_sources SET api_last_read_at = NOW(), api_last_found = $2, api_last_filled = $3, api_last_error = NULL WHERE id = $1`,
+      [r.id, ips.size, filled]);
+    if (filled > 0 || named > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)} API: ${ips.size} clients, ${filled} address(es) and ${named} name(s) filled`);
+    return { found: ips.size, filled, named };
+  } catch (err) {
+    const error = ((err as Error).message || 'The API read failed').slice(0, 300);
+    await query(`UPDATE client_ip_sources SET api_last_read_at = NOW(), api_last_error = $2 WHERE id = $1`, [r.id, error]).catch(() => undefined);
+    return { found: 0, filled: 0, named: 0, error };
+  }
 }
 
 /**
@@ -457,6 +535,8 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
     } else await query(`DELETE FROM gateway_status WHERE source_id = $1`, [r.id]).catch(() => undefined);
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
+    // The firewall's own API after SNMP, so its fuller table has the last word (#595).
+    await runFirewallApi(r);
     if (filled > 0) console.log(`[client-ip-sources] ${logSafe(r.name || r.address)}: ${map.size} ARP entries, ${filled} client address(es) filled`);
     if (r.last_error && r.last_run_at) void answering(r, null);
     return { found: map.size, filled };
@@ -464,6 +544,8 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
     const error = (err as Error).message || 'SNMP read failed';
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_error = $2 WHERE id = $1`, [r.id, error.slice(0, 300)]);
     if (!r.last_error && r.last_run_at) void answering(r, error);
+    // The API is read whether SNMP answered or not.
+    await runFirewallApi(r);
     return { found: 0, filled: 0, error };
   }
 }

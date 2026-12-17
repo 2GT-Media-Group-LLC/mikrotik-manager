@@ -87,6 +87,42 @@ together with many others, say, since it can't tell which port that neighbour is
 the device into place and draw its links by hand. An SNMP device that's also managed as a MikroTik
 device isn't drawn twice.
 
+## Firewall API (OPNsense and pfSense)
+
+Over SNMP, a firewall often gives MikroTik Manager little or nothing of its clients: pfSense
+doesn't publish its ARP table or DHCP leases over SNMP at all (#595). An OPNsense or pfSense
+gateway can be read over its own API as well, from the **Firewall API** card on its page (site
+admins). Its ARP table fills in the address of clients on every network it routes, including
+VLANs no MikroTik sees, and its DHCP leases fill in the host names of clients that have none
+yet. It's read only, with each SNMP read, every five minutes; **Test** reads it once without
+saving. A failed API read shows on the card and doesn't stop the SNMP read, and the other way
+round.
+
+- **OPNsense** (23.1 or later; checked on 25.7): an API key and secret. Under **System → Access →
+  Users**, make a user for MikroTik Manager with the **Diagnostics: ARP Table** privilege, and
+  for leases the one of the DHCP server you run: **Status: DHCP leases** (ISC DHCP),
+  **Services: DHCP: Kea(v4)** (Kea) or **Services: Dnsmasq DNS/DHCP: Settings** (dnsmasq). Then
+  create its API key (the key button on the user's row) and give the key and secret here.
+  OPNsense has no read-only privilege for Kea's or dnsmasq's leases, so those two also allow
+  changes, though MikroTik Manager only reads. The address is the web interface's,
+  `https://192.168.1.1` say.
+- **pfSense 26.07 or later**: the built-in API, on port 8443 (`https://192.168.1.1:8443`), with a
+  username and password; MikroTik Manager logs in for each read. The port isn't covered by the
+  anti-lockout rule, so add a firewall rule letting MikroTik Manager reach it. Use an account
+  without two-factor login.
+- **pfSense REST API package**, for older pfSense: install `pfSense-pkg-RESTAPI`, turn on API key
+  login under **System → REST API**, and give MikroTik Manager a key that can read the ARP table
+  and DHCP leases. Its makers put it in maintenance mode in October 2026, in favor of the
+  built-in API above.
+
+Keys, secrets and passwords are stored encrypted and never shown again. Changing the address,
+the kind or turning off the certificate check needs them typed again, so a saved one is never
+sent somewhere it wasn't saved for. A firewall's web interface usually has a self-signed
+certificate: untick **Check the firewall's certificate** for it, on a network you trust.
+
+An address filled in from the firewall is replaced when a MikroTik reports the client itself,
+as with SNMP. A host name is only filled in where the client has none.
+
 ## Deeper support for your make and model
 
 Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
