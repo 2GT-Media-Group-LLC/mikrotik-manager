@@ -102,7 +102,7 @@ export async function readFirewall(c: FirewallApiConfig): Promise<{ arp: Firewal
     // Node's words for a firewall's own certificate say nothing of what to do about it.
     const code = (e as NodeJS.ErrnoException).code ?? '';
     if (/SELF_SIGNED|UNABLE_TO_VERIFY|CERT_|ERR_TLS_CERT/.test(code) || /self-signed certificate|unable to verify|certificate/i.test((e as Error).message)) {
-      throw new Error('Its certificate can\'t be checked (most firewalls have their own self-signed one). Untick Check the firewall\'s certificate, or give it one a public CA signed.');
+      throw new Error('Its certificate can\'t be checked (most firewalls have their own self-signed one). Untick Check the firewall\'s certificate, or give it one a public CA signed.', { cause: e });
     }
     throw e;
   }
