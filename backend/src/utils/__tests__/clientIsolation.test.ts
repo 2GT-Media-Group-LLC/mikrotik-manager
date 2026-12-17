@@ -1,4 +1,4 @@
-import { parseHorizon, isolationPlan } from '../clientIsolation';
+import { parseHorizon, isolationPlan, vlanAccessPorts } from '../clientIsolation';
 
 const ports: Record<string, string>[] = [
   { interface: 'ether2', bridge: 'bridge', horizon: 'none', hw: 'true' },
@@ -37,5 +37,34 @@ describe('client isolation (#590)', () => {
       ['ether4', '5', false],   // set by hand to something else: left alone
     ]);
     expect(isolationPlan(['ether3'], ports, null, false)[0].change).toBe(false);
+  });
+});
+
+describe('client isolation by VLAN (#590)', () => {
+  const bridges = [{ name: 'bridge', 'vlan-filtering': 'true' }, { name: 'guest', 'vlan-filtering': 'false' }];
+  const bports: Record<string, string>[] = [
+    { interface: 'ether2', bridge: 'bridge', pvid: '20' },
+    { interface: 'ether3', bridge: 'bridge', pvid: '20', 'frame-types': 'admit-only-vlan-tagged' },
+    { interface: 'ether4', bridge: 'bridge', pvid: '20' },
+    { interface: 'ether5', bridge: 'bridge', pvid: '30' },
+    { interface: 'ether6', bridge: 'guest', pvid: '20' },
+    { interface: 'wlan1', bridge: 'bridge', pvid: '20', dynamic: 'true' },
+    { interface: 'ether7', bridge: 'bridge' },
+  ];
+  const bvlans = [{ bridge: 'bridge', 'vlan-ids': '20,30', tagged: 'bridge,ether4', untagged: 'ether2' }];
+
+  it('picks the access ports of the VLAN, leaving out trunks, other VLANs, unfiltered bridges and dynamic ports', () => {
+    expect(vlanAccessPorts(bridges, bports, bvlans, 20)).toEqual(['ether2']);
+    expect(vlanAccessPorts(bridges, bports, bvlans, 30)).toEqual(['ether5']);
+    expect(vlanAccessPorts(bridges, bports, bvlans, 1)).toEqual(['ether7']);
+  });
+
+  it('leaves a skipped port as it is and says why', () => {
+    const plan = isolationPlan(['ether2', 'ether5'], [
+      { interface: 'ether2', bridge: 'bridge', horizon: 'none' },
+      { interface: 'ether5', bridge: 'bridge', horizon: 'none' },
+    ], 1, true, new Map([['ether5', 'way up']]));
+    expect(plan.find((p) => p.name === 'ether2')).toMatchObject({ wanted: '1', change: true });
+    expect(plan.find((p) => p.name === 'ether5')).toMatchObject({ wanted: null, change: false, skip: 'way up' });
   });
 });

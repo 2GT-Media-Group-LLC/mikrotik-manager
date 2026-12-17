@@ -577,7 +577,19 @@ export interface IsolationTag {
   isolation_horizon: string | null; isolation_on: boolean;
   devices: number; ports: number;
 }
-export interface IsolationPortView { name: string; bridge?: string | null; horizon?: string | null; hw?: boolean; wanted?: string | null; change?: boolean }
+/** A VLAN whose access ports are isolated (#590), or are about to be. */
+export interface IsolationVlan {
+  vlan_id: number;
+  isolation_horizon: string | null; isolation_on: boolean;
+  devices: number; ports: number;
+}
+/** What's isolated: a port tag's ports, or a VLAN's access ports. */
+export type IsolationSubject = { tag: number } | { vlan: number };
+export interface IsolationPortView {
+  name: string; bridge?: string | null; horizon?: string | null; hw?: boolean; wanted?: string | null; change?: boolean;
+  /** Why it's left as it is on purpose, such as the device's way up. */
+  skip?: string;
+}
 export interface IsolationDeviceView { id: number; name: string; status: string; error?: string; ports: IsolationPortView[] }
 /**
  * What an SNMP device is (#607). Only a gateway is a site's way out (the
@@ -721,12 +733,14 @@ export const geoListsApi = {
 };
 
 export const clientIsolationApi = {
-  list: () => api.get<{ tags: IsolationTag[] }>('/client-isolation'),
+  list: () => api.get<{ tags: IsolationTag[]; vlans: IsolationVlan[] }>('/client-isolation'),
   save: (tagId: number, body: { on: boolean; horizon: string }) => api.put<IsolationTag>(`/client-isolation/tags/${tagId}`, body),
-  plan: (tagId: number) => api.get<{ devices: IsolationDeviceView[] }>('/client-isolation/plan', { params: { tag: tagId }, timeout: 120_000 }),
-  apply: (deviceId: number, tagId: number, confirmLockout = false) =>
+  saveVlan: (vlan: number, body: { on: boolean; horizon: string }) => api.put<IsolationVlan>(`/client-isolation/vlans/${vlan}`, body),
+  removeVlan: (vlan: number) => api.delete(`/client-isolation/vlans/${vlan}`),
+  plan: (subject: IsolationSubject) => api.get<{ devices: IsolationDeviceView[] }>('/client-isolation/plan', { params: subject, timeout: 120_000 }),
+  apply: (deviceId: number, subject: IsolationSubject, confirmLockout = false) =>
     api.post<{ message: string; ports: string[] }>('/client-isolation/apply',
-      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId, tag: tagId }, ...GUARDED }),
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId, ...subject }, ...GUARDED }),
 };
 
 /** IPAM (Inventory → IPAM): subnets, addresses and reservations. IPv4. */

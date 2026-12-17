@@ -4,7 +4,7 @@
 
 **Security & Access → Security → Client Isolation** keeps clients on the same VLAN from reaching
 each other, on as many devices as you like (#590). It works by [port tag](devices.md#port-tags):
-every port with the tag gets the same bridge **horizon**. Ports of a bridge that share a horizon
+every port with the tag gets the same bridge **horizon**, or [by VLAN](#by-vlan). Ports of a bridge that share a horizon
 don't forward to each other, only to ports without it, such as the uplink to your router. So
 clients on those ports still reach the gateway and the internet, but not each other.
 
@@ -23,6 +23,29 @@ clients on those ports still reach the gateway and the internet, but not each ot
 Tag more ports later and open the tag again: they show as changes to apply. To undo, untick the
 box, **Save** and apply: ports still carrying the tag's horizon go back to none. A horizon set
 some other way, a different number on a port, is left as it is.
+
+## By VLAN
+
+Instead of tagging ports, you can isolate a whole VLAN's clients: under **By VLAN**, type the
+VLAN ID and **Add VLAN**, tick **Isolate clients on this VLAN's access ports**, give the horizon
+number and **Save**. Each device with access ports in that VLAN is read, and every access port
+whose untagged VLAN (PVID) is that VLAN gets the horizon, applied one device at a time as with
+tags.
+
+- Only bridges with VLAN filtering on count: without it a port's PVID doesn't decide anything.
+- Trunks are left alone: a port that admits tagged frames only, or that a bridge VLAN entry
+  carries tagged, even when this VLAN is its native one.
+- Each device's way up, the port towards the device above it on the
+  [topology map](topology.md), is left alone and marked **the way up, left alone**. On a simple
+  switch the uplink can be an access port of the same VLAN; with the horizon on it, the clients
+  would lose the gateway. If MikroTik Manager doesn't know a device's way up, check the list
+  before you apply.
+- The ports come from each device when you open the VLAN. A port moved into the VLAN later shows
+  up as a change to apply. A port moved out of it keeps its horizon until you clear it on the
+  device's **Bridges** tab.
+
+To undo, untick the box, **Save** and apply: the VLAN's access ports still carrying its horizon go
+back to none. Then **Remove from list** takes the VLAN off the page.
 
 ## Across switches
 

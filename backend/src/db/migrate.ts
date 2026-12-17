@@ -2458,6 +2458,14 @@ CREATE TABLE IF NOT EXISTS bridge_colors (
   name TEXT PRIMARY KEY CHECK (char_length(name) BETWEEN 1 AND 64),
   color TEXT NOT NULL
 );
+-- Client isolation by VLAN (#590): every access port whose untagged VLAN is
+-- this one gets the horizon, like a port tag's. Written from the Client
+-- Isolation page, one device at a time.
+CREATE TABLE IF NOT EXISTS vlan_isolation (
+  vlan_id INTEGER PRIMARY KEY CHECK (vlan_id BETWEEN 1 AND 4094),
+  isolation_horizon BIGINT CHECK (isolation_horizon IS NULL OR isolation_horizon BETWEEN 1 AND 4294967295),
+  isolation_on BOOLEAN NOT NULL DEFAULT FALSE
+);
 
 -- IPAM: subnets and reservations. Subnets are mostly discovered (managed
 -- routers' interface addresses, SNMP gateways); a row here is one added by

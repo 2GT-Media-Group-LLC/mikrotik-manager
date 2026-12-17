@@ -33,6 +33,8 @@ export interface IsolationPort {
   wanted: string | null;
   /** Needs a change. */
   change: boolean;
+  /** Why it's left as it is, when it's left out on purpose (the device's way up). */
+  skip?: string;
 }
 
 /**
@@ -42,16 +44,40 @@ export interface IsolationPort {
  */
 export function isolationPlan(
   tagged: string[], bridgePorts: Record<string, string>[], horizon: number | null, on: boolean,
+  skips: ReadonlyMap<string, string> = new Map(),
 ): IsolationPort[] {
   const h = horizon === null ? null : String(horizon);
   return [...tagged].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((name) => {
     const p = bridgePorts.find((r) => r['interface'] === name && r['dynamic'] !== 'true');
     if (!p) return { name, bridge: null, horizon: null, hw: false, wanted: on ? h : null, change: false };
     const now = p['horizon'] && p['horizon'] !== 'none' ? p['horizon'] : null;
+    const hw = p['hw'] === 'true' || p['hw'] === 'yes';
+    const skip = skips.get(name);
+    if (skip) return { name, bridge: p['bridge'] ?? null, horizon: now, hw, wanted: now, change: false, skip };
     const wanted = on ? h : (h !== null && now === h ? null : now);
-    return {
-      name, bridge: p['bridge'] ?? null, horizon: now, hw: p['hw'] === 'true' || p['hw'] === 'yes',
-      wanted, change: now !== wanted,
-    };
+    return { name, bridge: p['bridge'] ?? null, horizon: now, hw, wanted, change: now !== wanted };
   });
+}
+
+const names = (list: string | undefined) => (list ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const yes = (v: string | undefined) => v === 'true' || v === 'yes';
+
+/**
+ * Client isolation by VLAN (#590): a device's access ports whose untagged
+ * VLAN (PVID) is `vlan`, from one read of its bridges. Only bridges with VLAN
+ * filtering on, where a PVID means something. Trunks are left out: a port
+ * that admits tagged frames only, or that some bridge VLAN entry carries
+ * tagged, even one with `vlan` as its native VLAN. Dynamic ports (added by
+ * CAPsMAN and the like) too.
+ */
+export function vlanAccessPorts(
+  bridges: Record<string, string>[], bridgePorts: Record<string, string>[], bridgeVlans: Record<string, string>[], vlan: number,
+): string[] {
+  const filtering = new Set(bridges.filter((b) => yes(b['vlan-filtering'])).map((b) => b['name']));
+  return bridgePorts.filter((p) => {
+    if (p['dynamic'] === 'true' || !filtering.has(p['bridge']) || !p['interface']) return false;
+    if (Number(p['pvid'] || '1') !== vlan) return false;
+    if (p['frame-types'] === 'admit-only-vlan-tagged') return false;
+    return !bridgeVlans.some((v) => v['bridge'] === p['bridge'] && names(v['tagged']).includes(p['interface']));
+  }).map((p) => p['interface']);
 }
