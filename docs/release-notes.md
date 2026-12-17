@@ -3,6 +3,11 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.54
+
+- **Fixed: discovered devices at a new site marked as another site's**
+  ([#640](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/640), thanks dougoman-afk), as in 1.1.24.
+
 ## 1.2.0-beta.53
 
 - **Client addresses from OPNsense and pfSense**
@@ -1031,6 +1036,15 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.24
+
+- **Discovered devices at a new site can be added when another site uses the same addresses**
+  ([#640](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/640), thanks dougoman-afk). Sites behind their own jump hosts often reuse the same
+  private addressing, and a new site's discovered devices were marked as already managed, as
+  another site's devices at the same address, so they couldn't be adopted or added with **Try
+  All**. An address or name now only matches a managed device in the same site or behind the
+  same jump host; a MAC still matches anywhere.
 
 ## 1.1.23
 
