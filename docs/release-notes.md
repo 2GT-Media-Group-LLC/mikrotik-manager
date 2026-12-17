@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.57
+
+- **Isolate clients by VLAN**
+  ([#590](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/590), thanks cybr4nx). **Client Isolation** has a new **By VLAN** section next
+  to port tags: add a VLAN, turn isolation on and pick a horizon, then apply it device by device
+  under Change Guard. It covers the access ports whose untagged VLAN is that VLAN, on bridges with
+  VLAN filtering on. Trunks and each device's way up to its upstream device are left alone. See
+  [By VLAN](client-isolation.md#by-vlan).
+- **Horizon column in the port table**
+  ([#643](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/643), thanks cybr4nx). A switch's **Ports** tab shows each bridge port's
+  horizon next to its PVID, blank when it has none. See
+  [Ports and the faceplate](devices.md#ports-and-the-faceplate).
+
 ## 1.2.0-beta.56
 
 - **Pick bridge colors on the faceplate**
