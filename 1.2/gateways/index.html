@@ -690,6 +690,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#firewall-api-opnsense-and-pfsense" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firewall API (OPNsense and pfSense)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deeper-support-for-your-make-and-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1849,6 +1860,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#firewall-api-opnsense-and-pfsense" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Firewall API (OPNsense and pfSense)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#deeper-support-for-your-make-and-model" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1982,6 +2004,39 @@ by their make (every Grandstream AP says "Grandstream") are known by address alo
 together with many others, say, since it can't tell which port that neighbour is cabled to. Drag
 the device into place and draw its links by hand. An SNMP device that's also managed as a MikroTik
 device isn't drawn twice.</p>
+<h2 id="firewall-api-opnsense-and-pfsense">Firewall API (OPNsense and pfSense)<a class="headerlink" href="#firewall-api-opnsense-and-pfsense" title="Permanent link">&para;</a></h2>
+<p>Over SNMP, a firewall often gives MikroTik Manager little or nothing of its clients: pfSense
+doesn't publish its ARP table or DHCP leases over SNMP at all (#595). An OPNsense or pfSense
+gateway can be read over its own API as well, from the <strong>Firewall API</strong> card on its page (site
+admins). Its ARP table fills in the address of clients on every network it routes, including
+VLANs no MikroTik sees, and its DHCP leases fill in the host names of clients that have none
+yet. It's read only, with each SNMP read, every five minutes; <strong>Test</strong> reads it once without
+saving. A failed API read shows on the card and doesn't stop the SNMP read, and the other way
+round.</p>
+<ul>
+<li><strong>OPNsense</strong> (23.1 or later; checked on 25.7): an API key and secret. Under <strong>System → Access →
+  Users</strong>, make a user for MikroTik Manager with the <strong>Diagnostics: ARP Table</strong> privilege, and
+  for leases the one of the DHCP server you run: <strong>Status: DHCP leases</strong> (ISC DHCP),
+  <strong>Services: DHCP: Kea(v4)</strong> (Kea) or <strong>Services: Dnsmasq DNS/DHCP: Settings</strong> (dnsmasq). Then
+  create its API key (the key button on the user's row) and give the key and secret here.
+  OPNsense has no read-only privilege for Kea's or dnsmasq's leases, so those two also allow
+  changes, though MikroTik Manager only reads. The address is the web interface's,
+  <code>https://192.168.1.1</code> say.</li>
+<li><strong>pfSense 26.07 or later</strong>: the built-in API, on port 8443 (<code>https://192.168.1.1:8443</code>), with a
+  username and password; MikroTik Manager logs in for each read. The port isn't covered by the
+  anti-lockout rule, so add a firewall rule letting MikroTik Manager reach it. Use an account
+  without two-factor login.</li>
+<li><strong>pfSense REST API package</strong>, for older pfSense: install <code>pfSense-pkg-RESTAPI</code>, turn on API key
+  login under <strong>System → REST API</strong>, and give MikroTik Manager a key that can read the ARP table
+  and DHCP leases. Its makers put it in maintenance mode in October 2026, in favor of the
+  built-in API above.</li>
+</ul>
+<p>Keys, secrets and passwords are stored encrypted and never shown again. Changing the address,
+the kind or turning off the certificate check needs them typed again, so a saved one is never
+sent somewhere it wasn't saved for. A firewall's web interface usually has a self-signed
+certificate: untick <strong>Check the firewall's certificate</strong> for it, on a network you trust.</p>
+<p>An address filled in from the firewall is replaced when a MikroTik reports the client itself,
+as with SNMP. A host name is only filled in where the client has none.</p>
 <h2 id="deeper-support-for-your-make-and-model">Deeper support for your make and model<a class="headerlink" href="#deeper-support-for-your-make-and-model" title="Permanent link">&para;</a></h2>
 <p>Firewall sessions, VPN tunnels, failover state and the like aren't in the standard MIBs: each maker
 publishes them in its own. MikroTik Manager reads the standard ones, and a maker's own data where

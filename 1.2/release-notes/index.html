@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta53" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.53
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta52" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2342,6 +2353,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta53" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.53
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta52" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2936,6 +2958,29 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta53">1.2.0-beta.53<a class="headerlink" href="#120-beta53" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Client addresses from OPNsense and pfSense</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/595">#595</a>, thanks cybr4nx). pfSense doesn't publish its ARP table or DHCP leases over
+  SNMP, so its clients stayed without addresses. A gateway's page now has a <strong>Firewall API</strong>
+  card: OPNsense (API key and secret), pfSense 26.07's built-in API (username and password) or
+  the pfSense REST API package (API key). Its ARP table fills in client addresses on every
+  network it routes, and its DHCP leases fill in missing host names, read only, with each SNMP
+  read. See <a href="../gateways/#firewall-api-opnsense-and-pfsense">Firewall API</a>.</li>
+<li><strong>More BGP settings, and BGP instances</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/629">#629</a>, thanks Ron). A connection can have default originate, redistribute, keep sent
+  attributes, remove private AS and an accepted-prefixes list. BGP instances (RouterOS 7.20 and
+  later) can be added, changed and removed on the BGP sub-tab. An instance a connection or area
+  still uses can't be removed, BGP or OSPF, and removing one asks for its name. See
+  <a href="../network-services/#routing">Routing</a>.</li>
+<li><strong>Sort the route tables</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/638">#638</a>, thanks Ron). Click a column header of a device's IPv4 or IPv6 routes to sort
+  by it; addresses sort as addresses, and the choice is remembered in your browser.</li>
+<li><strong>Fixed: a country list on routers in two sites couldn't be deleted</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/639">#639</a>, thanks Ron). With one site picked at the top, <strong>Delete</strong> and <strong>Sync Now</strong> now
+  work on that site's routers, and the list stays on the other sites'. With <strong>All sites</strong>
+  picked, Delete removes it everywhere. See <a href="../geo-lists/">Country and AS lists</a>.</li>
+</ul>
 <h2 id="120-beta52">1.2.0-beta.52<a class="headerlink" href="#120-beta52" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Technitium DNS Server as a DNS log source</strong>

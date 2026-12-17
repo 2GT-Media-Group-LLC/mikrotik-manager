@@ -1885,12 +1885,14 @@ once; a large country takes minutes the first time. After that only the differen
   relabels the entries already on the router at the next sync. Entries in the same list added some
   other way are left alone, and not added twice.</li>
 <li>The list is synced again when the database is newer, and at least weekly. <strong>Sync Now</strong> does it at
-  once; a failed device shows why, with <strong>Try again</strong>.</li>
+  once, for the routers in view; a failed device shows why, with <strong>Try again</strong>.</li>
 <li><strong>Edit</strong> changes countries, networks, family or devices: a device taken off has its entries
   removed. A list can go to routers in several sites: pick <strong>All sites</strong> at the top to see them
   all. With one site picked, editing changes only that site's routers and leaves the others as
   they are. A list can't be renamed; make a new one.</li>
-<li><strong>Delete</strong> takes the entries off every device first, then forgets the list.</li>
+<li><strong>Delete</strong> takes the entries off every device first, then forgets the list. With one site
+  picked at the top, it takes the list off that site's routers only, and the list stays on the
+  others' (#639); pick <strong>All sites</strong> to delete it everywhere.</li>
 </ul>
 <p>The lists only hold addresses. Add the rule that uses one yourself, under <strong>Firewall</strong> on the
 device: for example <code>chain=input src-address-list=!geo-allow dst-port=443 action=drop</code>.</p>

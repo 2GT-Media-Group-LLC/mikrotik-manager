@@ -2468,13 +2468,29 @@ affinity</strong> (which CPU core handles the connection's routes). The pencil o
 changes it: its name, peer, role and these settings. Its instance and local AS stay as they are.
 Clearing a filter, list, address or affinity removes it from the connection. Read-only accounts
 see the MD5 password masked.</p>
+<p>More settings (#629): <strong>Default Originate</strong> sends the peer a default route (never, always, or
+if-installed: only while this router has one), <strong>Remove private AS</strong> strips private AS numbers
+from the path sent to the peer, and on RouterOS 7 <strong>Redistribute</strong> picks the kinds of routes sent
+besides BGP's own (connected, static, OSPF and so on), <strong>Accepted Prefixes</strong> takes from the peer
+only the prefixes in an address list (<code>input.accept-nlri</code>), and <strong>Keep sent attributes</strong> keeps
+what was sent so a refresh doesn't need the routes again. RouterOS 6 peers have only the first
+two.</p>
+<p><strong>BGP Instances</strong> (RouterOS 7.20 and later, #629) are listed above the connections, and can be
+added, changed (local AS, router ID, comment) and removed there. An instance can't be renamed,
+since its connections name it, and can't be removed while a connection still belongs to it:
+RouterOS would remove it anyway and leave the connection broken. Removing one asks you to type
+its name. OSPF instances are added on the <strong>OSPF</strong> sub-tab; one can't be removed while an area
+belongs to it, and removing one asks for its name too.</p>
 <p>The <strong>BFD</strong> sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
 neighbour in well under a second: the interfaces it runs on (or all), optionally only for
 neighbours at some addresses, the minimum receive and send intervals and the multiplier (how
 many missed packets mean the neighbour is down). Below are its sessions. A BGP connection uses it
 with <strong>BFD</strong> ticked. On RouterOS 6 the tab shows the BFD interfaces and neighbours, read only.</p>
 <p>The Routing tab's sub-tabs follow the order a router is usually set up in: VRFs, Tables, Route
-Filters, IPv4 and IPv6 Routes, Rules, then the protocols, BFD, IS-IS, OSPF and BGP.</p>
+Filters, IPv4 and IPv6 Routes, Rules, then the protocols, BFD, IS-IS, OSPF and BGP.
+The IPv4 and IPv6 route tables sort by any column: click its header, and again to reverse it
+(#638). Addresses sort as addresses (10.2.0.0/16 before 10.10.0.0/16), and the choice is
+remembered in your browser.</p>
 <ul>
 <li><strong>OSPF:</strong> one row per neighbour. RouterOS forgets a neighbour once it stops hearing it, so the
   manager keeps the last row and marks it <em>down</em>. A neighbour gone for a week is dropped from the
