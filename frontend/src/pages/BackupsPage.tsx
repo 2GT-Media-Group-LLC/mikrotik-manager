@@ -114,7 +114,9 @@ export default function BackupsPage() {
   // Exactly two, oldest first, so the diff reads forwards in time (tested in
   // utils/backupCompare — a reversed diff shows additions as deletions and
   // looks perfectly normal while doing it).
-  const comparePair = orderForDiff(selected, backups);
+  // A binary backup (#641) isn't text, so it can't be one side of a diff.
+  const selectedBinary = backups.some((b) => selected.includes(b.id) && b.format === 'binary');
+  const comparePair = selectedBinary ? null : orderForDiff(selected, backups);
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
@@ -318,7 +320,8 @@ export default function BackupsPage() {
             <button
               onClick={() => comparePair && setViewing(comparePair)}
               disabled={!comparePair}
-              title={comparePair ? 'Compare the two selected backups' : 'Select exactly two backups to compare'}
+              title={comparePair ? 'Compare the two selected backups'
+                : selectedBinary ? "Binary backups can't be compared" : 'Select exactly two backups to compare'}
               className="btn-secondary flex items-center gap-1.5 text-xs disabled:opacity-40"
             >
               <GitCompare className="w-3.5 h-3.5" /> Compare
@@ -382,8 +385,8 @@ export default function BackupsPage() {
               {backups.map((backup) => (
                 <tr
                   key={backup.id}
-                  onClick={() => setViewing([backup.id])}
-                  title="Click to preview"
+                  onClick={() => { if (backup.format !== 'binary') setViewing([backup.id]); }}
+                  title={backup.format === 'binary' ? undefined : 'Click to preview'}
                   className={clsx(
                     'cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700/30',
                     selected.includes(backup.id) && 'bg-blue-50/60 dark:bg-blue-900/10'
@@ -411,6 +414,14 @@ export default function BackupsPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       {backup.device_type && <DeviceTypePill type={backup.device_type} />}
                       <span className="cell-primary">{backup.device_name || '—'}</span>
+                      {backup.format === 'binary' && (
+                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300"
+                          title={backup.password_protected
+                            ? 'RouterOS binary backup, saved with the binary backup password. Download it and load it on the router.'
+                            : 'RouterOS binary backup. Download it and load it on the router.'}>
+                          Binary{backup.password_protected ? ' · password' : ''}
+                        </span>
+                      )}
                       <TagChips tags={backup.device_tags} />
                     </div>
                   </td>
@@ -447,9 +458,10 @@ export default function BackupsPage() {
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => setViewing([backup.id])}
-                        disabled={backup.contains_secrets && !isAdmin}
+                        disabled={backup.format === 'binary' || (backup.contains_secrets && !isAdmin)}
                         className="p-1.5 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors disabled:opacity-40 disabled:hover:text-gray-400 disabled:hover:bg-transparent"
-                        title={backup.contains_secrets && !isAdmin ? 'Contains passwords and keys: admins only' : 'Preview'}
+                        title={backup.format === 'binary' ? "A binary backup can't be previewed"
+                          : backup.contains_secrets && !isAdmin ? 'Contains passwords and keys: admins only' : 'Preview'}
                       >
                         <FileText className="w-3.5 h-3.5" />
                       </button>
@@ -465,8 +477,9 @@ export default function BackupsPage() {
                       {canWrite && (
                         <button
                           onClick={() => { setRestoreTyped(''); setRestoreConfirm(backup); }}
-                          className="p-1.5 rounded text-gray-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
-                          title="Restore"
+                          disabled={backup.format === 'binary'}
+                          className="p-1.5 rounded text-gray-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors disabled:opacity-40 disabled:hover:text-gray-400 disabled:hover:bg-transparent"
+                          title={backup.format === 'binary' ? 'Load a binary backup on the router: download it, upload it in Files, then System > Backup' : 'Restore'}
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>

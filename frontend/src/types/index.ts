@@ -374,6 +374,10 @@ export interface Backup {
   created_at: string;
   /** Holds passwords and keys; encrypted on disk, admin-only to view (#172). */
   contains_secrets?: boolean;
+  /** 'binary' for a RouterOS .backup file (#641): download only. */
+  format?: 'rsc' | 'binary';
+  /** A binary backup saved with the binary backup password. */
+  password_protected?: boolean;
   /** The device's type and tags, for the table (#219). */
   device_type?: string;
   device_tags?: { id: number; name: string; color: string }[];

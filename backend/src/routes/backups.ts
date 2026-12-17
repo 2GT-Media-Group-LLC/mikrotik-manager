@@ -5,10 +5,11 @@ import { resourceSiteAccess, guardIdParams } from '../utils/siteAccess';
 import * as fs from 'fs';
 import * as path from 'path';
 import { query, queryOne } from '../config/database';
-import { requireAuth, requireWrite } from '../middleware/auth';
+import { requireAuth, requireWrite, requireAdmin } from '../middleware/auth';
 import { siteScopeByDevice } from '../utils/siteScope';
 import { activeSite, writableScope } from '../middleware/site';
-import { BackupService, describeRestore } from '../services/BackupService';
+import { BackupService, describeRestore, BINARY_NOT_RESTORABLE } from '../services/BackupService';
+import { binaryBackupPassword, setBinaryBackupPassword } from '../services/binaryBackup';
 import { decrypt } from '../utils/crypto';
 
 /**
@@ -18,6 +19,10 @@ import { decrypt } from '../utils/crypto';
  */
 const SECRETS_ADMIN_ONLY =
   'This backup contains passwords and keys, so only an admin can view or download it.';
+/** Binary backups (#641) are files for RouterOS, not text. */
+const BINARY_NO_PREVIEW = "A binary backup can't be shown or compared. Download it instead.";
+/** RouterOS takes passwords up to this long; longer ones are a mistake. */
+const MAX_BINARY_PASSWORD = 128;
 const isAdmin = (req: Request) => req.user?.role === 'admin';
 
 const router = Router();
@@ -104,6 +109,27 @@ router.get('/', async (req, res) => {
   ]);
   if (paged) res.setHeader('X-Total-Count', String(total?.n ?? 0));
   res.json(backups);
+});
+
+// GET /api/backups/binary-password — whether binary backups (#641) get a password
+router.get('/binary-password', requireAdmin, async (_req, res) => {
+  res.json({ set: !!(await binaryBackupPassword()) });
+});
+
+// PUT /api/backups/binary-password — set it, or clear it with null or ''
+router.put('/binary-password', requireAdmin, async (req, res) => {
+  const { password } = req.body as { password?: unknown };
+  if (password !== null && password !== undefined && typeof password !== 'string') {
+    return res.status(400).json({ error: 'password must be text, or null to remove it.' });
+  }
+  const value = typeof password === 'string' ? password : '';
+  if (value.length > MAX_BINARY_PASSWORD) {
+    return res.status(400).json({ error: `The password can be at most ${MAX_BINARY_PASSWORD} characters.` });
+  }
+  // RouterOS can't take a line break in a command; refuse it rather than save a password that fails every backup.
+  if (/[\r\n\0]/.test(value)) return res.status(400).json({ error: "The password can't contain line breaks." });
+  await setBinaryBackupPassword(value || null);
+  res.json({ set: !!value });
 });
 
 // GET /api/backups/types — the backup types actually present, for the filter
@@ -209,14 +235,25 @@ router.post('/', requireWrite, async (req, res) => {
 
 // GET /api/backups/:id/download
 router.get('/:id/download', async (req, res) => {
-  const backup = await queryOne<{ file_path: string; filename: string; contains_secrets: boolean; encrypted: boolean }>(
-    `SELECT file_path, filename, contains_secrets, encrypted FROM backups WHERE id = $1`,
+  const backup = await queryOne<{ file_path: string; filename: string; contains_secrets: boolean; encrypted: boolean; format: string }>(
+    `SELECT file_path, filename, contains_secrets, encrypted, format FROM backups WHERE id = $1`,
     [req.params.id]
   );
   if (!backup) return res.status(404).json({ error: 'Backup not found' });
   if (backup.contains_secrets && !isAdmin(req)) return res.status(403).json({ error: SECRETS_ADMIN_ONLY });
   if (!fs.existsSync(backup.file_path)) {
     return res.status(404).json({ error: 'Backup file not found on disk' });
+  }
+  // A binary backup (#641) is downloaded as the file RouterOS saved.
+  if (backup.format === 'binary') {
+    try {
+      const data = BackupService.readBinary(backup);
+      res.setHeader('Content-Disposition', `attachment; filename="${backup.filename}"`);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      return res.send(data);
+    } catch (e) {
+      return res.status(500).json({ error: `Could not decrypt the backup: ${(e as Error).message}` });
+    }
   }
 
   res.setHeader('Content-Disposition', `attachment; filename="${backup.filename}"`);
@@ -235,8 +272,9 @@ router.get('/:id/download', async (req, res) => {
 
 // POST /api/backups/:id/restore
 router.post('/:id/restore', requireWrite, async (req, res) => {
-  const backup = await queryOne(`SELECT id FROM backups WHERE id = $1`, [req.params.id]);
+  const backup = await queryOne<{ id: number; format: string }>(`SELECT id, format FROM backups WHERE id = $1`, [req.params.id]);
   if (!backup) return res.status(404).json({ error: 'Backup not found' });
+  if (backup.format === 'binary') return res.status(400).json({ error: BINARY_NOT_RESTORABLE });
   // Only some sections (#560), and past what already exists (#561).
   const opts = restoreOptions(req.body);
   if ('error' in opts) return res.status(400).json({ error: opts.error });
@@ -274,12 +312,13 @@ async function readBackupText(id: string | number, admin: boolean): Promise<
 > {
   const meta = await queryOne<BackupMeta>(
     `SELECT b.id, b.filename, b.size_bytes, b.backup_type, b.notes, b.created_at,
-            b.file_path, b.device_id, b.contains_secrets, b.encrypted, d.name AS device_name
+            b.file_path, b.device_id, b.contains_secrets, b.encrypted, b.format, d.name AS device_name
        FROM backups b JOIN devices d ON d.id = b.device_id
       WHERE b.id = $1`,
     [id]
   );
   if (!meta) return { error: 'Backup not found', status: 404 };
+  if (meta.format === 'binary') return { error: BINARY_NO_PREVIEW, status: 422 };
   if (meta.contains_secrets && !admin) return { error: SECRETS_ADMIN_ONLY, status: 403 };
 
   // Open once, then stat and read *that handle*.
@@ -325,6 +364,7 @@ interface BackupMeta {
   device_name: string;
   contains_secrets: boolean;
   encrypted: boolean;
+  format: string;
 }
 
 // GET /api/backups/:id/content — preview in place

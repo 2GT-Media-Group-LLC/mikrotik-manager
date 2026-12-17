@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Check, X, RefreshCw, AlertCircle } from 'lucide-react';
 import clsx from 'clsx';
-import { devicesApi, type PollSettings } from '../../services/api';
-import { POLL_ROWS, useCanEditPollSettings } from '../common/PollOverridesCard';
+import { devicesApi, type PollSettings, type PollValue } from '../../services/api';
+import { POLL_ROWS, showPollValue, useCanEditPollSettings } from '../common/PollOverridesCard';
 
-type Draft = Record<string, { own: boolean; value: number | boolean }>;
+type Draft = Record<string, { own: boolean; value: PollValue }>;
 
 /**
  * The device's polling and backup settings on its Overview (#261): every
@@ -27,7 +27,7 @@ export default function PollingNote({ deviceId, siteId }: { deviceId: number; si
   const [error, setError] = useState('');
 
   const save = useMutation({
-    mutationFn: (body: Record<string, number | boolean | null>) => devicesApi.setPollSettings(deviceId, body).then((r) => r.data),
+    mutationFn: (body: Record<string, PollValue | null>) => devicesApi.setPollSettings(deviceId, body).then((r) => r.data),
     onSuccess: (d: PollSettings) => {
       qc.setQueryData(key, d);
       void qc.invalidateQueries({ queryKey: ['poll-settings'] });
@@ -40,7 +40,6 @@ export default function PollingNote({ deviceId, siteId }: { deviceId: number; si
   if (!data) return null;
 
   const fromWhere = (src: string) => (src === 'device' ? 'this device' : src === 'site' ? `site ${data.site?.name ?? ''}`.trim() : 'global');
-  const show = (v: number | boolean, unit?: string) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : `${v}${unit ? ` ${unit}` : ''}`);
 
   const openEdit = () => {
     const d: Draft = {};
@@ -53,8 +52,8 @@ export default function PollingNote({ deviceId, siteId }: { deviceId: number; si
   };
 
   // Only what changed: a new or changed override, or null to inherit again.
-  const changes = (): Record<string, number | boolean | null> => {
-    const body: Record<string, number | boolean | null> = {};
+  const changes = (): Record<string, PollValue | null> => {
+    const body: Record<string, PollValue | null> = {};
     if (!draft) return body;
     for (const r of POLL_ROWS) {
       const d = draft[r.key];
@@ -91,7 +90,7 @@ export default function PollingNote({ deviceId, siteId }: { deviceId: number; si
                 <td className="py-2 pr-3 text-gray-600 dark:text-slate-300">{r.label}</td>
                 {!d ? (
                   <>
-                    <td className="py-2 pr-3 font-mono text-gray-900 dark:text-white whitespace-nowrap">{show(eff.value, r.unit)}</td>
+                    <td className="py-2 pr-3 font-mono text-gray-900 dark:text-white whitespace-nowrap">{showPollValue(r, eff.value)}</td>
                     <td className={clsx('py-2 text-xs whitespace-nowrap text-right', eff.source === 'device' ? 'text-blue-600 dark:text-blue-400 font-medium' : 'text-gray-400')}>
                       {fromWhere(eff.source)}
                     </td>
@@ -100,7 +99,12 @@ export default function PollingNote({ deviceId, siteId }: { deviceId: number; si
                   <>
                     <td className="py-1.5 pr-3">
                       {d.own ? (
-                        r.bool ? (
+                        r.choices ? (
+                          <select className="input py-1 text-sm w-40" value={String(d.value)} aria-label={r.label}
+                            onChange={(e) => set(r.key, { value: e.target.value })}>
+                            {r.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                          </select>
+                        ) : r.bool ? (
                           <select className="input py-1 text-sm w-24" value={d.value ? 'on' : 'off'} aria-label={r.label}
                             onChange={(e) => set(r.key, { value: e.target.value === 'on' })}>
                             <option value="on">On</option>
@@ -115,7 +119,7 @@ export default function PollingNote({ deviceId, siteId }: { deviceId: number; si
                         )
                       ) : (
                         <span className="font-mono text-gray-500 dark:text-slate-400">
-                          {show((data.inherited?.[r.key] ?? eff).value, r.unit)}
+                          {showPollValue(r, (data.inherited?.[r.key] ?? eff).value)}
                           <span className="font-sans text-xs text-gray-400"> · {fromWhere((data.inherited?.[r.key] ?? eff).source)}</span>
                         </span>
                       )}

@@ -13,6 +13,7 @@ import { AI_SETTINGS_KEY } from '../services/mcp/settings';
 import { isTimeFormat } from '../utils/timeFormat';
 import { LOGIN_BAN_KEY, loginBanProblem, loginBanSettings } from '../utils/loginBans';
 import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servicesError } from '../utils/firewallLogSettings';
+import { BACKUP_FORMATS } from '../utils/pollOverrides';
 import { SATELLITE_SETTING_KEY, satelliteProblem, normalizeSatellite } from '../utils/satelliteImagery';
 
 const router = Router();
@@ -81,6 +82,10 @@ router.put('/', requireAdmin, async (req, res) => {
     const err = loginBanProblem(updates[LOGIN_BAN_KEY]);
     if (err) return res.status(400).json({ error: err });
     updates[LOGIN_BAN_KEY] = loginBanSettings(updates[LOGIN_BAN_KEY]);
+  }
+  // The backup format (#641): every backup reads it.
+  if ('backup_format' in updates && !(BACKUP_FORMATS as readonly unknown[]).includes(updates['backup_format'])) {
+    return res.status(400).json({ error: `backup_format must be one of ${BACKUP_FORMATS.join(', ')}.` });
   }
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });

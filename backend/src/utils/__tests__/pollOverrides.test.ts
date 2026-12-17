@@ -35,3 +35,15 @@ describe('cleanOverrides', () => {
     expect(cleanOverrides(null)).toEqual({});
   });
 });
+
+describe('backup_format (#641)', () => {
+  it('takes one of its choices, inherited like the rest', () => {
+    expect(validateOverrides({}, { backup_format: 'both' })).toEqual({ ok: true, value: { backup_format: 'both' } });
+    expect(validateOverrides({}, { backup_format: 'zip' }).ok).toBe(false);
+    expect(validateOverrides({}, { backup_format: true }).ok).toBe(false);
+    expect(effectiveValues(global, null, null).backupFormat).toBe('rsc');
+    expect(effectiveValues({ ...global, backup_format: 'binary' }, null, null).backupFormat).toBe('binary');
+    expect(effectiveValues({ ...global, backup_format: 'nonsense' }, { backup_format: 'both' }, null).backupFormat).toBe('both');
+    expect(cleanOverrides({ backup_format: 'zip' })).toEqual({});
+  });
+});

@@ -1,9 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { devicesApi, sitesApi, type PollSettings } from '../../services/api';
+import { devicesApi, sitesApi, type PollSettings, type PollValue } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import NumberSetting from '../settings/NumberSetting';
 
-export type PollRow = { key: string; label: string; unit?: string; min?: number; max?: number; bool?: boolean; dependsOn?: string };
+export type PollRow = {
+  key: string; label: string; unit?: string; min?: number; max?: number; bool?: boolean; dependsOn?: string;
+  /** A choice: its values and what each is called. */
+  choices?: { value: string; label: string }[];
+};
+
+/** What a backup is made as (#641). */
+export const BACKUP_FORMAT_CHOICES = [
+  { value: 'rsc', label: 'RSC export' },
+  { value: 'both', label: 'RSC and binary' },
+  { value: 'binary', label: 'Binary only' },
+];
 
 export const POLL_ROWS: PollRow[] = [
   { key: 'polling_fast_interval', label: 'Fast poll (interface stats, clients)', unit: 's', min: 10, max: 3600 },
@@ -14,7 +25,15 @@ export const POLL_ROWS: PollRow[] = [
   { key: 'config_snapshot_enabled', label: 'Config snapshots', bool: true },
   { key: 'config_snapshot_interval_min', label: 'Config snapshot interval', unit: 'min', min: 5, max: 10080, dependsOn: 'config_snapshot_enabled' },
   { key: 'backup_include_secrets', label: 'Include passwords and keys in backups', bool: true },
+  { key: 'backup_format', label: 'Backup format', choices: BACKUP_FORMAT_CHOICES },
 ];
+
+/** A setting's value as the page shows it: On/Off, a choice's name, or a number with its unit. */
+export function showPollValue(r: PollRow, v: PollValue): string {
+  if (typeof v === 'boolean') return v ? 'On' : 'Off';
+  if (r.choices) return r.choices.find((c) => c.value === v)?.label ?? String(v);
+  return `${v}${r.unit ? ` ${r.unit}` : ''}`;
+}
 
 /**
  * Settings a site or a device overrides (#261): each shows the value in force
@@ -42,7 +61,7 @@ export default function PollOverridesCard({ scope, id, siteId, compact = false }
     queryFn: () => (scope === 'site' ? sitesApi.getPollSettings(id) : devicesApi.getPollSettings(id)).then((r) => r.data),
   });
   const save = useMutation({
-    mutationFn: (body: Record<string, number | boolean | null>) =>
+    mutationFn: (body: Record<string, PollValue | null>) =>
       (scope === 'site' ? sitesApi.setPollSettings(id, body) : devicesApi.setPollSettings(id, body)).then((r) => r.data),
     onSuccess: (d: PollSettings) => {
       qc.setQueryData(key, d);
@@ -53,7 +72,7 @@ export default function PollOverridesCard({ scope, id, siteId, compact = false }
 
   const fromWhere = (src: string) =>
     src === 'device' ? 'this device' : src === 'site' ? (scope === 'device' ? `site ${data.site?.name ?? ''}`.trim() : 'this site') : 'global';
-  const show = (v: number | boolean, unit?: string) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : `${v}${unit ? ` ${unit}` : ''}`);
+  const show = showPollValue;
 
   return (
     <div className={compact ? '' : 'card p-5'}>
@@ -74,12 +93,17 @@ export default function PollOverridesCard({ scope, id, siteId, compact = false }
               <div className="min-w-0">
                 <div className="text-sm text-gray-700 dark:text-slate-300">{r.label}</div>
                 <div className="text-xs text-gray-400">
-                  {show(eff.value, r.unit)} · {own ? 'set here' : `from ${fromWhere(eff.source)}`}
+                  {show(r, eff.value)} · {own ? 'set here' : `from ${fromWhere(eff.source)}`}
                 </div>
               </div>
               {canEdit && (
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  {own && (r.bool ? (
+                  {own && (r.choices ? (
+                    <select className="input py-1 text-sm w-40" aria-label={r.label} value={String(eff.value)}
+                      onChange={(e) => save.mutate({ [r.key]: e.target.value })}>
+                      {r.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                  ) : r.bool ? (
                     <select className="input py-1 text-sm w-20" value={eff.value ? 'on' : 'off'}
                       onChange={(e) => save.mutate({ [r.key]: e.target.value === 'on' })}>
                       <option value="on">On</option>

@@ -1,3 +1,5 @@
+import BinaryBackupPassword from '../components/settings/BinaryBackupPassword';
+import { BACKUP_FORMAT_CHOICES } from '../components/common/PollOverridesCard';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import NumberSetting from '../components/settings/NumberSetting';
 import { useState, useRef, useMemo, useEffect } from 'react';
@@ -110,7 +112,7 @@ const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
       { key: 'tags', label: 'Tags', icon: ShieldCheck, description: 'Manage the tags available for devices across the fleet.' },
       { key: 'maintenance', label: 'Maintenance', icon: Settings, description: 'Schedule maintenance windows for managed devices.', requiresSettings: true },
       { key: 'changesafety', label: 'Change Control', icon: ShieldAlert, description: 'Configure Change Guard, configuration snapshots, and config health.', requiresSettings: true },
-      { key: 'devicebackups', label: 'Device Backups', icon: HardDrive, description: 'Schedule RouterOS configuration exports and choose whether to include secrets.', requiresSettings: true },
+      { key: 'devicebackups', label: 'Device Backups', icon: HardDrive, description: 'Schedule RouterOS backups, and choose their format and whether to include secrets.', requiresSettings: true },
     ],
   },
   {
@@ -961,6 +963,36 @@ export default function SettingsPage() {
                     disabled={!isAdmin}
                   />
                 </div>
+              </div>
+            );
+          })()}
+
+          {/* RSC exports, binary backups, or both (#641) */}
+          {(() => {
+            const format = typeof settings['backup_format'] === 'string' ? settings['backup_format'] as string : 'rsc';
+            return (
+              <div className="settings-section space-y-3">
+                <div>
+                  <h3 className="font-semibold text-ink mb-1">Backup Format</h3>
+                  <p className="text-xs text-ink-3">
+                    An RSC export is a script you can read, compare and restore from here. A binary backup is
+                    RouterOS&apos;s own .backup file: it brings the same router back exactly, including users and
+                    certificates, but you can only download it and load it on the router yourself. Binary backups
+                    need SSH, are encrypted on disk, and only admins can download them. Sites and devices can
+                    override this.
+                  </p>
+                  {saveFeedback('backup_format')}
+                </div>
+                <select
+                  aria-label="Backup Format"
+                  className="input w-full sm:w-auto text-sm"
+                  value={format}
+                  disabled={!isAdmin}
+                  onChange={(e) => saveSettings({ backup_format: e.target.value })}
+                >
+                  {BACKUP_FORMAT_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+                <BinaryBackupPassword canEdit={isAdmin} />
               </div>
             );
           })()}

@@ -1059,12 +1059,13 @@ export const commandsApi = {
 };
 
 /** Overridable settings (#261): the overrides set here, and what's in force with where it comes from. */
+export type PollValue = number | boolean | string;
 export interface PollSettings {
-  overrides: Record<string, number | boolean>;
-  site?: { id: number | null; name: string | null; overrides: Record<string, number | boolean> };
-  effective: Record<string, { value: number | boolean; source: 'device' | 'site' | 'global' }>;
+  overrides: Record<string, PollValue>;
+  site?: { id: number | null; name: string | null; overrides: Record<string, PollValue> };
+  effective: Record<string, { value: PollValue; source: 'device' | 'site' | 'global' }>;
   /** Device settings only: each value without this device's own override (#261). */
-  inherited?: Record<string, { value: number | boolean; source: 'device' | 'site' | 'global' }>;
+  inherited?: Record<string, { value: PollValue; source: 'device' | 'site' | 'global' }>;
 }
 
 /** IPv4 or IPv6 firewall (#312). */
@@ -1116,7 +1117,7 @@ export const supportFilesApi = {
 export const devicesApi = {
   /** Settings this device overrides (#261); null in a PUT clears one. */
   getPollSettings: (id: number) => api.get<PollSettings>(`/devices/${id}/poll-settings`),
-  setPollSettings: (id: number, data: Record<string, number | boolean | null>) => api.put<PollSettings>(`/devices/${id}/poll-settings`, data),
+  setPollSettings: (id: number, data: Record<string, PollValue | null>) => api.put<PollSettings>(`/devices/${id}/poll-settings`, data),
   /**
    * Change the login the manager uses for several devices (#259). Each is
    * logged in to with the new login first, and only updated if that works.
@@ -2280,6 +2281,9 @@ export const backupsApi = {
   restore: (id: number, opts?: { sections?: string[]; skip_existing?: boolean }) =>
     api.post<RestoreResult>(`/backups/${id}/restore`, opts, { timeout: LONG_DEVICE_OP_MS }),
   delete: (id: number) => api.delete(`/backups/${id}`),
+  /** Whether binary backups (#641) are saved with a password; admins only. */
+  binaryPassword: () => api.get<{ set: boolean }>('/backups/binary-password'),
+  setBinaryPassword: (password: string | null) => api.put<{ set: boolean }>('/backups/binary-password', { password }),
   bulkDeletePreview: (ids: number[]) =>
     api.get<{ backups: number; snapshots: number; devices: { name: string; count: number }[] }>(
       '/backups/bulk-delete/preview', { params: { ids: ids.join(',') } }
@@ -3607,7 +3611,7 @@ export const sitesApi = {
     api.post<{ ok: boolean; moved: number }>(`/sites/${id}/devices`, { deviceIds }),
   /** Settings this site overrides (#261); null in a PUT clears one. */
   getPollSettings: (id: number) => api.get<PollSettings>(`/sites/${id}/poll-settings`),
-  setPollSettings: (id: number, data: Record<string, number | boolean | null>) => api.put<PollSettings>(`/sites/${id}/poll-settings`, data),
+  setPollSettings: (id: number, data: Record<string, PollValue | null>) => api.put<PollSettings>(`/sites/${id}/poll-settings`, data),
   assignDevices: (id: number, deviceIds: number[]) =>
     api.post<{ ok: boolean; moved: number }>(`/sites/${id}/devices`, { deviceIds }),
 };

@@ -2603,6 +2603,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_device ON floor_plan_pins(device_
 CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_gateway ON floor_plan_pins(site_id, lower(gateway_address)) WHERE gateway_address IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_node ON floor_plan_pins(node_id) WHERE node_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_floor_pin_external ON floor_plan_pins(site_id, external_ref) WHERE external_ref IS NOT NULL;
+
+-- Binary RouterOS backups next to the .rsc exports (#641). A binary backup
+-- holds the whole configuration, so it's always encrypted on disk and only
+-- admins can download it; it can't be shown, compared or restored from MTM.
+ALTER TABLE backups ADD COLUMN IF NOT EXISTS format VARCHAR(10) NOT NULL DEFAULT 'rsc';
+ALTER TABLE backups ADD COLUMN IF NOT EXISTS password_protected BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS backup_binary_settings (
+  id                 INTEGER PRIMARY KEY CHECK (id = 1),
+  password_encrypted TEXT,
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 const DEFAULT_SETTINGS = [

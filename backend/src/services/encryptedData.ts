@@ -42,6 +42,7 @@ const COLUMNS: Array<{ table: string; id: string; column: string; label: string 
   { table: 'jump_hosts', id: 'id', column: 'password_encrypted', label: 'Jump host passwords' },
   { table: 'jump_hosts', id: 'id', column: 'private_key_encrypted', label: 'Jump host private keys' },
   { table: 'jump_hosts', id: 'id', column: 'passphrase_encrypted', label: 'Jump host key passphrases' },
+  { table: 'backup_binary_settings', id: 'id', column: 'password_encrypted', label: 'Binary backup password' },
 ];
 
 const OIDC_KEY = 'oidc_config';

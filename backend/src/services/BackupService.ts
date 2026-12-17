@@ -15,6 +15,8 @@ import { filterSections, wrapForSkip, extractSkips, supportsOnError, type RscSec
 import { sshHostCheck, explainSshError } from './sshHostCheck';
 import { deviceValues } from './pollSettings';
 import { sshRoute } from './jumpHosts';
+import { binaryBackupPassword, fetchBinaryBackup } from './binaryBackup';
+import type { BackupFormat } from '../utils/pollOverrides';
 
 const BACKUPS_DIR = process.env.BACKUPS_DIR || '/app/backups';
 
@@ -240,9 +242,64 @@ export class BackupService {
     return rows[0].id;
   }
 
+  /** The format a device's backups are made in (#641): global, then site, then device. */
+  async formatSetting(deviceId: number): Promise<BackupFormat> {
+    try {
+      return (await deviceValues(deviceId)).backupFormat;
+    } catch {
+      return 'rsc';
+    }
+  }
+
+  /**
+   * Back a device up in the format its settings ask for. With both, each is
+   * tried even when the other fails; a failure then says what was saved. Returns
+   * the .rsc backup's id, or the binary one's when that's all there is.
+   */
   async createBackup(device: BackupDevice, notes?: string, type: string = 'manual'): Promise<number> {
-    const { text, containsSecrets } = await this.exportConfig(device, { includeSecrets: await this.includeSecretsSetting(device.id) });
-    return this.createBackupFromContent(device, text, notes, type, containsSecrets);
+    const format = await this.formatSetting(device.id);
+    const rsc = async () => {
+      const { text, containsSecrets } = await this.exportConfig(device, { includeSecrets: await this.includeSecretsSetting(device.id) });
+      return this.createBackupFromContent(device, text, notes, type, containsSecrets);
+    };
+    if (format === 'rsc') return rsc();
+    if (format === 'binary') return this.createBinaryBackup(device, notes, type);
+
+    const [r, b] = await Promise.allSettled([rsc(), this.createBinaryBackup(device, notes, type)]);
+    if (r.status === 'fulfilled' && b.status === 'fulfilled') return r.value;
+    const why = (x: PromiseSettledResult<number>) => x.status === 'rejected' ? (x.reason as Error)?.message : '';
+    if (r.status === 'fulfilled') throw new Error(`the .rsc export was saved, but the binary backup failed: ${why(b)}`);
+    if (b.status === 'fulfilled') throw new Error(`the binary backup was saved, but the .rsc export failed: ${why(r)}`);
+    throw new Error(`the .rsc export failed: ${why(r)}; the binary backup failed: ${why(b)}`);
+  }
+
+  /**
+   * A binary RouterOS backup (#641), saved with the binary backup password when
+   * one is set. It holds the whole configuration, so it's always encrypted on
+   * disk and admin-only, like an export with passwords and keys.
+   */
+  async createBinaryBackup(device: BackupDevice, notes?: string, type: string = 'manual'): Promise<number> {
+    const password = await binaryBackupPassword();
+    const data = await fetchBinaryBackup(device, password);
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = `${device.name.replace(/[^a-z0-9]/gi, '_')}_${timestamp}.backup`;
+    const deviceDir = path.join(BACKUPS_DIR, String(device.id));
+    if (!fs.existsSync(deviceDir)) fs.mkdirSync(deviceDir, { recursive: true });
+    const filePath = path.join(deviceDir, filename);
+    // Base64 inside the usual encryption, so key rotation handles it like any other backup.
+    fs.writeFileSync(filePath, encrypt(data.toString('base64')), { encoding: 'utf8', mode: 0o600 });
+    const rows = await query<{ id: number }>(
+      `INSERT INTO backups (device_id, filename, file_path, size_bytes, backup_type, notes,
+                            contains_secrets, encrypted, format, password_protected)
+       VALUES ($1,$2,$3,$4,$5,$6,TRUE,TRUE,'binary',$7) RETURNING id`,
+      [device.id, filename, filePath, data.length, type, notes || null, !!password]
+    );
+    return rows[0].id;
+  }
+
+  /** A binary backup's bytes, decrypted. */
+  static readBinary(row: { file_path: string }): Buffer {
+    return Buffer.from(decrypt(fs.readFileSync(row.file_path, 'utf8')), 'base64');
   }
 
   /**
@@ -260,12 +317,13 @@ export class BackupService {
   async restoreBackup(backupId: number, opts: {
     userId?: number | null; sections?: RscSectionKey[]; skipExisting?: boolean;
   } = {}): Promise<RestoreOutcome> {
-    const rows = await query<GuardDevice & SshExecDevice & { file_path: string; encrypted: boolean; backup_filename: string }>(
-      `SELECT d.*, b.file_path, b.encrypted, b.filename AS backup_filename
+    const rows = await query<GuardDevice & SshExecDevice & { file_path: string; encrypted: boolean; backup_filename: string; backup_format: string }>(
+      `SELECT d.*, b.file_path, b.encrypted, b.filename AS backup_filename, b.format AS backup_format
          FROM backups b JOIN devices d ON d.id = b.device_id
         WHERE b.id = $1`, [backupId]);
     const row = rows[0];
     if (!row) throw new Error('Backup not found');
+    if (row.backup_format === 'binary') throw new Error(BINARY_NOT_RESTORABLE);
 
     let content = BackupService.readContent(row);
     if (opts.sections) content = filterSections(content, opts.sections);
@@ -471,6 +529,10 @@ export class BackupService {
     });
   }
 }
+
+/** Binary backups are loaded on the device by hand (#641); MTM restores .rsc only. */
+export const BINARY_NOT_RESTORABLE =
+  'MTM restores .rsc backups only. Download a binary backup and load it on its device with Files and System > Backup.';
 
 /** The 180 s SSH import, plus the reachability check and a disarm. */
 const RESTORE_MIN_TIMEOUT_SEC = 360;

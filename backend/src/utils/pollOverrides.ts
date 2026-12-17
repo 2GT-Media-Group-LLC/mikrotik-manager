@@ -8,15 +8,20 @@ export type OverrideKey =
   | 'polling_fast_interval' | 'polling_slow_interval' | 'polling_logs_interval'
   | 'mac_scan_enabled' | 'mac_scan_interval'
   | 'config_snapshot_enabled' | 'config_snapshot_interval_min'
-  | 'backup_include_secrets';
+  | 'backup_include_secrets' | 'backup_format';
 
 interface Def {
-  type: 'seconds' | 'minutes' | 'boolean';
+  type: 'seconds' | 'minutes' | 'boolean' | 'choice';
   /** When the global setting has never been saved. */
-  fallback: number | boolean;
+  fallback: number | boolean | string;
+  /** For a choice: the values it can take. */
+  choices?: readonly string[];
   min?: number;
   max?: number;
 }
+
+export const BACKUP_FORMATS = ['rsc', 'both', 'binary'] as const;
+export type BackupFormat = typeof BACKUP_FORMATS[number];
 
 export const OVERRIDABLE: Record<OverrideKey, Def> = {
   polling_fast_interval:        { type: 'seconds', fallback: 30,  min: 10,  max: 3600 },
@@ -27,18 +32,22 @@ export const OVERRIDABLE: Record<OverrideKey, Def> = {
   config_snapshot_enabled:      { type: 'boolean', fallback: true },
   config_snapshot_interval_min: { type: 'minutes', fallback: 60,  min: 5,   max: 10080 },
   backup_include_secrets:       { type: 'boolean', fallback: false },
+  // The .rsc export, a binary .backup, or both (#641).
+  backup_format:                { type: 'choice', fallback: 'rsc', choices: BACKUP_FORMATS },
 };
 
 export const OVERRIDE_KEYS = Object.keys(OVERRIDABLE) as OverrideKey[];
 
-export type Overrides = Partial<Record<OverrideKey, number | boolean>>;
+export type OverrideValue = number | boolean | string;
+export type Overrides = Partial<Record<OverrideKey, OverrideValue>>;
 export type Source = 'device' | 'site' | 'global';
-export type Effective = Record<OverrideKey, { value: number | boolean; source: Source }>;
+export type Effective = Record<OverrideKey, { value: OverrideValue; source: Source }>;
 
 /** A value as the setting would hold it, or undefined when it isn't one. */
-function coerce(key: OverrideKey, v: unknown): number | boolean | undefined {
+function coerce(key: OverrideKey, v: unknown): OverrideValue | undefined {
   const def = OVERRIDABLE[key];
   if (def.type === 'boolean') return typeof v === 'boolean' ? v : undefined;
+  if (def.type === 'choice') return typeof v === 'string' && def.choices!.includes(v) ? v : undefined;
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
   if (!Number.isFinite(n) || !Number.isInteger(n)) return undefined;
   return Math.min(def.max ?? n, Math.max(def.min ?? n, n));
@@ -69,6 +78,11 @@ export function validateOverrides(current: Overrides, body: unknown): { ok: true
     const def = OVERRIDABLE[k];
     if (def.type === 'boolean') {
       if (typeof v !== 'boolean') return { ok: false, error: `${key} must be true or false.` };
+      next[k] = v;
+      continue;
+    }
+    if (def.type === 'choice') {
+      if (typeof v !== 'string' || !def.choices!.includes(v)) return { ok: false, error: `${key} must be one of ${def.choices!.join(', ')}.` };
       next[k] = v;
       continue;
     }
@@ -104,5 +118,6 @@ export function effectiveValues(global: Record<string, unknown>, site: Overrides
     configSnapEnabled: e.config_snapshot_enabled.value as boolean,
     configSnapMin: e.config_snapshot_interval_min.value as number,
     backupIncludeSecrets: e.backup_include_secrets.value as boolean,
+    backupFormat: e.backup_format.value as BackupFormat,
   };
 }
