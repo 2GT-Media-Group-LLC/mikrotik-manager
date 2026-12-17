@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.56
+
+- **Pick bridge colors on the faceplate**
+  ([#642](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/642), thanks cybr4nx). With **Port colors** on **Bridges**, click a
+  bridge's color in the list beside the switch to pick another. It changes for every bridge of
+  that name on every device; the **×** puts back the color it started with. See
+  [Port colors](devices.md#port-colors).
+- **Fixed: a scheduled backup skipped after its time was moved**
+  ([#641](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/641), thanks ebs-10). A scheduled run within an hour of the last one was
+  skipped without a word, even after a restart, so moving the time a few minutes ahead to test it
+  did nothing. Each scheduled time now runs, and a device whose scheduled backup fails is logged
+  with the reason.
+
 ## 1.2.0-beta.55
 
 - **Binary backups**
