@@ -166,4 +166,9 @@ describe('shortAddress (#635)', () => {
     expect(s.endsWith('fe5c:1b2a')).toBe(true);
     expect(s).toContain('…');
   });
+
+  it('gives nothing for no address, as a topology viewer gets (#645)', () => {
+    expect(shortAddress(undefined, 22)).toBe('');
+    expect(shortAddress(null, 22)).toBe('');
+  });
 });

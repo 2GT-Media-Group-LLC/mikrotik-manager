@@ -176,7 +176,7 @@ function DeviceNode({ data }: { data: Record<string, unknown> }) {
         <span className="font-semibold min-w-0 leading-tight [overflow-wrap:anywhere] text-gray-900 dark:text-white" title={device.name}>{device.name}</span>
         {device.isRootBridge && <span title="Spanning-tree root bridge" className="ml-auto text-amber-500 font-bold">★</span>}
       </div>
-      <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={device.ip_address}>{shortAddress(device.ip_address, CARD_CHARS)}</div>
+      {device.ip_address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={device.ip_address}>{shortAddress(device.ip_address, CARD_CHARS)}</div>}
       {device.model && <div className="text-gray-400 dark:text-slate-500 truncate">{device.model}</div>}
       {device.orphan && <div className="mt-1 text-orange-400 dark:text-orange-500 text-[10px]">No known connections</div>}
       {device.stpNote && <div className="mt-1 text-amber-600 dark:text-amber-400 text-[10px] leading-snug">{device.stpNote}</div>}
