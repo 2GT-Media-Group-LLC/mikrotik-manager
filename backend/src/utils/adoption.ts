@@ -275,6 +275,38 @@ export function buildAdoptionOps(opts: {
   return ops;
 }
 
+/**
+ * The shortest password adoption will set on a device that has none (#648).
+ * RouterOS itself takes any length, an empty one included, which is the
+ * problem being fixed.
+ */
+export const MIN_NEW_PASSWORD = 8;
+
+/**
+ * What's wrong with a new password for a device that has none, or null.
+ * The dialog shows the same rules before anything is sent.
+ */
+export function newPasswordProblem(pw: unknown): string | null {
+  if (typeof pw !== 'string' || !pw) return 'A device with no password needs a new password, set as it is adopted';
+  if (pw.length < MIN_NEW_PASSWORD) return `The new password needs at least ${MIN_NEW_PASSWORD} characters`;
+  return null;
+}
+
+/**
+ * Give the login user a password (#648). Older units, and any unit reset
+ * without a printed password, come up as `admin` with none; adoption sets
+ * one before it changes anything else, so the device is never on the network
+ * with an address and no password.
+ */
+export function setPasswordOp(username: string, password: string): RestOp {
+  return {
+    method: 'post',
+    path: 'user/set',
+    body: { numbers: username, password },
+    describe: `set a password for ${username}`,
+  };
+}
+
 /** `Authorization` and `Content-Type`, in the single comma-joined string fetch expects. */
 export function fetchAuthHeader(username: string, password: string): string {
   const basic = Buffer.from(`${username}:${password}`).toString('base64');

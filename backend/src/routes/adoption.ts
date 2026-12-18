@@ -3,7 +3,7 @@ import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
 import { requireAuth, requireWrite, fleetOnly } from '../middleware/auth';
 import { activeSite, targetSite } from '../middleware/site';
 import { DeviceAdoptionService } from '../services/DeviceAdoptionService';
-import type { AddressPlan } from '../utils/adoption';
+import { newPasswordProblem, type AddressPlan } from '../utils/adoption';
 import type { PollerService } from '../services/PollerService';
 import { query } from '../config/database';
 
@@ -61,7 +61,7 @@ router.get('/candidates', async (req, res) => {
  * adopted, and briefly the managed neighbour used to reach it.
  */
 router.post('/adopt', requireWrite, async (req, res) => {
-  const { mac, jumpHostId, plan, password, username, identity, name,
+  const { mac, jumpHostId, plan, password, newPassword, username, identity, name,
           removeFactoryAddress, force } = req.body as Record<string, unknown>;
 
   if (typeof mac !== 'string' || !mac.trim()) return res.status(400).json({ error: 'mac is required' });
@@ -78,9 +78,15 @@ router.post('/adopt', requireWrite, async (req, res) => {
   }
   // No default. Every modern unit ships with its own password printed on it, so
   // there is nothing sensible to fall back to and guessing wastes a round trip
-  // against a device that will simply answer 401.
-  if (typeof password !== 'string' || !password) {
+  // against a device that will simply answer 401. Older units, and ones reset
+  // without a printed password, have none (#648): an empty password is taken
+  // only with a new one, which adoption sets before anything else.
+  if (typeof password !== 'string') {
     return res.status(400).json({ error: 'password is required — it is printed on the device' });
+  }
+  if (!password || (newPassword !== undefined && newPassword !== '')) {
+    const problem = newPasswordProblem(newPassword);
+    if (problem) return res.status(400).json({ error: problem });
   }
 
   // The new device joins one of the caller's sites, and the jump host it is
@@ -93,6 +99,7 @@ router.post('/adopt', requireWrite, async (req, res) => {
 
   const result = await service.adopt({
     mac, jumpHostId, plan: plan as AddressPlan, password,
+    newPassword: typeof newPassword === 'string' && newPassword ? newPassword : undefined,
     username: typeof username === 'string' ? username : undefined,
     identity: typeof identity === 'string' ? identity : undefined,
     name: typeof name === 'string' ? name : undefined,

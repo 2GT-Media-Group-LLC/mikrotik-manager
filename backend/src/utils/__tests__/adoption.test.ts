@@ -2,6 +2,7 @@ import { hostRole, tempAddressCandidates, jumpInterface, detectDeviceType, hasMa
 import {
   collectCandidates, needsJumpHost, pickTempAddress, validateTargetAddress,
   buildAdoptionOps, fetchAuthHeader, sameSubnet, FACTORY_ADDRESS,
+  newPasswordProblem, setPasswordOp,
   type NeighborRow,
 } from '../adoption';
 
@@ -522,5 +523,26 @@ describe('C9 adoption edge cases', () => {
   it('matches the target by MAC', () => {
     expect(hasMac([{ 'mac-address': 'd4:01:c3:00:00:01' }], 'D4:01:C3:00:00:01')).toBe(true);
     expect(hasMac([{ 'mac-address': 'D4:01:C3:00:00:02' }], 'D4:01:C3:00:00:01')).toBe(false);
+  });
+});
+
+describe('a device with no password (#648)', () => {
+  it('asks for a new password of at least 8 characters', () => {
+    expect(newPasswordProblem(undefined)).toMatch(/needs a new password/);
+    expect(newPasswordProblem('')).toMatch(/needs a new password/);
+    expect(newPasswordProblem('1234567')).toMatch(/at least 8/);
+    expect(newPasswordProblem('12345678')).toBeNull();
+  });
+
+  it('sets it on the login user with one REST call', () => {
+    expect(setPasswordOp('admin', 'n3w-pass!')).toEqual({
+      method: 'post', path: 'user/set', body: { numbers: 'admin', password: 'n3w-pass!' },
+      describe: 'set a password for admin',
+    });
+  });
+
+  it('logs in with an empty password as user and colon', () => {
+    // "admin:" is how Basic auth spells an empty password.
+    expect(fetchAuthHeader('admin', '')).toContain(`Basic ${Buffer.from('admin:').toString('base64')},`);
   });
 });

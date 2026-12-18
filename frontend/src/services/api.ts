@@ -3836,7 +3836,10 @@ export interface AdoptRequest {
   jumpHostId: number;
   /** How to address the device. Asked for, never inferred. */
   plan: AddressPlan;
+  /** Empty for a device that has none (#648), with newPassword then required. */
   password: string;
+  /** Set on the device before anything else (#648). */
+  newPassword?: string;
   username?: string;
   identity?: string;
   name?: string;

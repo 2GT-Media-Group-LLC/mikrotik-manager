@@ -31,7 +31,12 @@ import {
  *
  * The password field has no default on purpose. Modern units ship with a
  * unique password printed on the device, so there is nothing to pre-fill.
+ * Older units, and ones reset without a printed password, have none (#648):
+ * ticking that asks for a new password, which adoption sets first.
  */
+
+/** As the server's MIN_NEW_PASSWORD (utils/adoption.ts). */
+const MIN_NEW_PASSWORD = 8;
 
 interface Props {
   candidate: AdoptionCandidate;
@@ -44,6 +49,9 @@ interface Props {
 export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuccess }: Props) {
   const [jumpHostId, setJumpHostId] = useState(candidate.seenBy[0]?.id ?? 0);
   const [password, setPassword] = useState('');
+  const [noPassword, setNoPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [addrMode, setAddrMode] = useState<'dhcp' | 'static'>('static');
   const [targetAddress, setTargetAddress] = useState('');
@@ -115,7 +123,8 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
           mac: candidate.mac,
           jumpHostId,
           plan,
-          password,
+          password: noPassword ? '' : password,
+          newPassword: noPassword ? newPassword : undefined,
           identity: name.trim() || undefined,
           name: name.trim() || undefined,
           removeFactoryAddress,
@@ -138,7 +147,12 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
     && /^\d{1,3}(\.\d{1,3}){3}$/.test(gatewayInput)
     && addrCheck?.free !== false
     && !checking;
-  const ready = !!jumpHostId && password.length > 0 && !adopt.isPending
+  const newPasswordError = !noPassword ? null
+    : newPassword.length < MIN_NEW_PASSWORD ? `At least ${MIN_NEW_PASSWORD} characters.`
+    : confirmPassword !== newPassword ? "The two passwords don't match."
+    : null;
+  const passwordReady = noPassword ? !newPasswordError : password.length > 0;
+  const ready = !!jumpHostId && passwordReady && !adopt.isPending
     && (addrMode === 'dhcp' || staticReady)
     && (!overridden || force);
 
@@ -254,13 +268,47 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
               Device password
             </label>
             <input
-              type="password" className="input w-full" value={password} autoComplete="off"
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="printed on a sticker on the unit"
+              type="password" className="input w-full disabled:opacity-50" value={noPassword ? '' : password} autoComplete="off"
+              onChange={(e) => setPassword(e.target.value)} disabled={noPassword}
+              placeholder={noPassword ? 'none' : 'printed on a sticker on the unit'}
             />
             <p className="text-[11px] text-gray-400 mt-1">
               MikroTik ships every unit with its own password, printed on the device itself. There is no default.
             </p>
+            <label className="flex items-start gap-2 mt-2 text-[12px] text-gray-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox" className="mt-0.5" checked={noPassword}
+                onChange={(e) => setNoPassword(e.target.checked)}
+              />
+              <span>
+                This device has no password
+                <span className="block text-[11px] text-gray-400">
+                  Older units, and ones reset without a printed password, log in as admin with none. Adoption sets
+                  the new password below before it changes anything else.
+                </span>
+              </span>
+            </label>
+            {noPassword && (
+              <div className="grid grid-cols-2 gap-3 mt-2">
+                <div>
+                  <label className="block text-[11px] text-gray-500 mb-1">New password</label>
+                  <input
+                    type="password" className="input w-full" value={newPassword} autoComplete="new-password"
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-gray-500 mb-1">Confirm new password</label>
+                  <input
+                    type="password" className="input w-full" value={confirmPassword} autoComplete="new-password"
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+                </div>
+                {newPasswordError && (newPassword || confirmPassword) && (
+                  <p className="col-span-2 text-[11px] text-red-600 dark:text-red-400">{newPasswordError}</p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="border border-gray-200 dark:border-slate-700 rounded p-3 space-y-3">
@@ -379,7 +427,7 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
             <span>
               The password is sent over plain HTTP to reach the device, because factory units have HTTPS
               disabled. It travels only between the borrowed neighbour and the new device on your local
-              segment. Consider changing it after adoption.
+              segment. {noPassword ? 'The new password travels the same way.' : 'Consider changing it after adoption.'}
             </span>
           </div>
 
