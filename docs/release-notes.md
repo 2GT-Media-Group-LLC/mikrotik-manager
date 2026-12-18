@@ -3,6 +3,26 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.59
+
+- **Fix: blank map for topology viewers**
+  ([#645](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/645), thanks cybr4nx). An account with the **Topology Only** role saw a blank
+  page: such accounts aren't sent device addresses, and the map's device cards expected one.
+  The map shows again, without addresses.
+- **Fix: clients on the map sit where the Clients page puts them**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10). Also in 1.1.26.
+- **Fix: a client's address follows it to a new VLAN**
+  ([#595](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/595), thanks cybr4nx). An address learned from a MikroTik was kept for good,
+  so a client moved to another VLAN showed its old address even when a firewall or UniFi console
+  had the new one. An address no MikroTik has confirmed for 15 minutes is now replaced.
+- **Fix: GRE tunnels through NAT on the map**
+  ([#627](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/627), thanks revellion). A GRE, IPIP or EoIP tunnel was drawn only when
+  its remote address belonged to another managed device, which isn't so behind NAT. The two ends
+  are now also matched when their tunnel interfaces share a subnet, and IPv6 tunnels (GRE6,
+  IPIPv6, EoIPv6) are read too.
+- **Fix: one line for a cable reported by LLDP and CDP**
+  ([#647](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/647), thanks Vaso73). Also in 1.1.26.
+
 ## 1.2.0-beta.58
 
 - **UniFi consoles.** Add a UniFi console under **Devices → Add device → UniFi console** with
@@ -1090,6 +1110,26 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.26
+
+- **The map puts clients on the same device as the Clients page**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10). A client seen by several devices could sit under a
+  downstream switch on the map while the Clients page showed the right router. The map missed
+  some uplinks (bonds whose member ports carry LLDP, links reported only from the far end) and
+  then picked whichever device had seen the client most recently. It now uses the Clients page's
+  rules.
+- **A cable reported by LLDP at one end and CDP at the other is drawn once**
+  ([#647](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/647), thanks Vaso73). The two reports of the same cable showed as two lines when
+  the ends used different discovery protocols.
+
+## 1.1.25
+
+- **A scheduled backup runs after its time is moved**
+  ([#641](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/641), thanks ebs-10). A scheduled run within an hour of the last one was
+  skipped without a word, even after a restart, so moving the time a few minutes ahead to test it
+  did nothing. Each scheduled time now runs, and a device whose scheduled backup fails is logged
+  with the reason.
 
 ## 1.1.24
 
