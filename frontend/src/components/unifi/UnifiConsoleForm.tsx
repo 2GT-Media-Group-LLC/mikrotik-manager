@@ -111,7 +111,7 @@ export default function UnifiConsoleForm({ sites, stored, onDone, onCancel }: {
       )}
       <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
         <input type="checkbox" checked={!!form.tls_verify} onChange={(e) => set({ tls_verify: e.target.checked })} />
-        Check the certificate <span className="text-xs text-ink-3">(only if you’ve given the console one this server trusts)</span>
+        <span>Check the certificate <span className="text-xs text-ink-3">(only if you’ve given the console one this server trusts)</span></span>
       </label>
       {stored && (
         <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
