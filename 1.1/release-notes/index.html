@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1126" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.26
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1125" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2877,6 +2888,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1126" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.26
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1125" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4261,6 +4283,18 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1126">1.1.26<a class="headerlink" href="#1126" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The map puts clients on the same device as the Clients page</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646">#646</a>, thanks ebs-10). A client seen by several devices could sit under a
+  downstream switch on the map while the Clients page showed the right router. The map missed
+  some uplinks (bonds whose member ports carry LLDP, links reported only from the far end) and
+  then picked whichever device had seen the client most recently. It now uses the Clients page's
+  rules.</li>
+<li><strong>A cable reported by LLDP at one end and CDP at the other is drawn once</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/647">#647</a>, thanks Vaso73). The two reports of the same cable showed as two lines when
+  the ends used different discovery protocols.</li>
+</ul>
 <h2 id="1125">1.1.25<a class="headerlink" href="#1125" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A scheduled backup runs after its time is moved</strong>

@@ -1908,7 +1908,10 @@ same map's, so a card moved here stays moved there.</p>
 <h2 id="how-links-are-found">How links are found<a class="headerlink" href="#how-links-are-found" title="Permanent link">&para;</a></h2>
 <p>Neighbours are read on the slow poll from LLDP, CDP and MNDP. LLDP is treated as ground truth;
 where two protocols report the same neighbour, the lower-priority one is suppressed so a single
-link does not appear twice.</p>
+link does not appear twice. If one managed device reports a cable over LLDP and the other
+over CDP, the map draws one LLDP link when both reports identify the same two devices and
+the same port at each end. For example, <code>bridge/ether5</code> matches <code>ether5</code>. Missing or
+conflicting port names keep those reports separate. Parallel cables stay distinct.</p>
 <p><strong>OSPF.</strong> Neighbour discovery doesn't cross a WireGuard, GRE or IPsec tunnel, but OSPF does, so
 each OSPF adjacency the slow poll reads (the same ones as <strong>Network Services → Routing</strong>) is a link
 too (#373). Two managed routers are joined by one link showing both interfaces, unless the map
