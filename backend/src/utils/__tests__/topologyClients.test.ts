@@ -50,6 +50,18 @@ describe('clientAttachments', () => {
     expect(r[0]).toMatchObject({ deviceId: 1, portKnown: false, name: 'Apple' });
   });
 
+  it('settles a tie the way the Clients page does, not by the latest sighting (#646)', () => {
+    // Two access-looking ports, both refreshed every poll: the newer one used to win, so the
+    // client flipped between devices. The Clients page's order (pick) decides now.
+    const both = [
+      s({ device_id: 4, interface_name: 'ether2', last_seen: '2026-10-10T12:00:09Z', pick: 2 }),
+      s({ device_id: 2, interface_name: 'ether5', last_seen: '2026-10-10T12:00:01Z', pick: '1' }),
+    ];
+    const t = new Map([...types, ['4:ether2', 'ether']]);
+    expect(clientAttachments(both, uplinks, t)[0]).toMatchObject({ deviceId: 2, interface: 'ether5' });
+    expect(clientAttachments([...both].reverse(), uplinks, t)[0]).toMatchObject({ deviceId: 2, interface: 'ether5' });
+  });
+
   it('treats MAC case as the same client', () => {
     const r = clientAttachments([s({ mac_address: 'aa:bb:cc:00:00:01' }), s({ mac_address: 'AA:BB:CC:00:00:01', device_id: 2, interface_name: 'ether5' })], uplinks, types);
     expect(r).toHaveLength(1);

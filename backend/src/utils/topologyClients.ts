@@ -31,6 +31,8 @@ export interface ClientSighting {
   vlan?: string | null;
   /** The site of the device that saw it, so a name is only borrowed within one (#514). */
   site_id?: number | null;
+  /** Its place in the Clients page's order of this MAC's sightings, 1 first (#646). */
+  pick?: number | string | null;
 }
 
 export interface TopoClient {
@@ -100,8 +102,12 @@ export function clientAttachments(
   };
   const out: TopoClient[] = [];
   for (const [mac, list] of byMac) {
+    // A tie goes the way the Clients page has it (#646). Settled by the latest
+    // sighting, it flipped between two devices that both refresh every poll.
+    const pick = (s: ClientSighting) => (s.pick == null ? Infinity : Number(s.pick));
     const best = [...list].sort((a, b) =>
-      rank(a) - rank(b) || (Date.parse(b.last_seen ?? '') || 0) - (Date.parse(a.last_seen ?? '') || 0))[0];
+      rank(a) - rank(b) || pick(a) - pick(b)
+      || (Date.parse(b.last_seen ?? '') || 0) - (Date.parse(a.last_seen ?? '') || 0))[0];
     const r = rank(best);
     // The AP that places a client rarely knows its name or address; the DHCP
     // server's sighting in the same site does (#514).
