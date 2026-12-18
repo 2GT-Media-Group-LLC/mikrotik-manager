@@ -12,7 +12,11 @@ import { tunnelBase } from '../../utils/ipsecSetup';
  *    peer's endpoint or a single-host allowed address, that is an address of
  *    another managed device;
  *  - an IPsec tunnel the manager set up itself, whose two ends it knows, even
- *    through NAT where neither end's address is on the other.
+ *    through NAT where neither end's address is on the other;
+ *  - a GRE, IPIP or EoIP tunnel whose remote address is on no managed device
+ *    (behind NAT, or an IPv6 endpoint the poll doesn't list), when its own
+ *    interface's address shares a subnet with exactly one other device's
+ *    tunnel of the same kind: 10.255.0.1/30 and 10.255.0.2/30 (#627).
  *
  * Only between two managed devices on the map: one link per tunnel, both
  * ends' names merged where both report it. It's up when either end says so.
@@ -70,9 +74,46 @@ export function farAddresses(r: Pick<TunnelEndRow, 'remote' | 'allowed'>): strin
   return out.map(bare).filter((a) => a && a !== '0.0.0.0' && a !== '::');
 }
 
+const v4 = (a: string): number | null => {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a);
+  if (!m) return null;
+  const o = m.slice(1).map(Number);
+  return o.some((x) => x > 255) ? null : ((o[0] << 24) >>> 0) + (o[1] << 16) + (o[2] << 8) + o[3];
+};
+
+/** An interface's IPv4 subnets ("10.255.0.0/30"), from a device's address list; /31 and /32 as the address. */
+export function interfaceSubnets(device: TopoDevice | undefined, iface: string): string[] {
+  if (!device || !Array.isArray(device.ip_addresses_jsonb)) return [];
+  const out: string[] = [];
+  for (const e of device.ip_addresses_jsonb as { address?: unknown; interface?: unknown; network?: unknown }[]) {
+    if (!e || typeof e !== 'object' || e.interface !== iface || typeof e.address !== 'string') continue;
+    const [addr, lenText] = e.address.split('/');
+    const len = lenText === undefined ? 32 : Number(lenText);
+    const ip = v4(addr.trim());
+    if (ip == null || !Number.isInteger(len) || len < 8 || len > 32) continue;
+    if (len >= 31) {
+      // Point to point: the pair is the address and its peer (RouterOS "network"), in either order.
+      const peer = typeof e.network === 'string' ? v4(e.network.trim()) : null;
+      if (peer != null && peer !== ip) out.push(`p2p:${Math.min(ip, peer)}-${Math.max(ip, peer)}`);
+      else if (len === 31) out.push(`${(ip & ~1) >>> 0}/31`);
+      continue;
+    }
+    const mask = (~0 << (32 - len)) >>> 0;
+    out.push(`${(ip & mask) >>> 0}/${len}`);
+  }
+  return out;
+}
+
 export function tunnelTopologyLinks(rows: TunnelEndRow[], mtm: MtmTunnelRow[], devices: TopoDevice[]): TunnelLink[] {
   const inView = new Map(devices.map((d) => [d.id, d]));
   const byAddress = addressIndex(devices);
+  // Each GRE/IPIP/EoIP subnet's devices, by its kind: the fallback when the remote address names none (#627).
+  const bySubnet = new Map<string, Set<number>>();
+  const subnetsOf = (r: TunnelEndRow) => (r.kind === 'gre' || r.kind === 'ipip' || r.kind === 'eoip')
+    ? interfaceSubnets(inView.get(r.device_id), r.name).map((n) => `${r.kind}:${n}`) : [];
+  for (const r of rows) {
+    for (const n of subnetsOf(r)) bySubnet.set(n, (bySubnet.get(n) ?? new Set<number>()).add(r.device_id));
+  }
   const links: TunnelLink[] = [];
   let n = 0;
   const link = (from: number, to: number, kind: TunnelEndKind, fromName: string | null, toName: string | null, state: TunnelLink['link_state']): TunnelLink => ({
@@ -104,6 +145,13 @@ export function tunnelTopologyLinks(rows: TunnelEndRow[], mtm: MtmTunnelRow[], d
     for (const a of farAddresses(r)) {
       const id = byAddress.get(a);
       if (id != null && id !== r.device_id) { to = id; break; }
+    }
+    if (to == null) {
+      for (const n of subnetsOf(r)) {
+        const others = [...(bySubnet.get(n) ?? [])].filter((id) => id !== r.device_id);
+        // Exactly one other device: a subnet three tunnels share says nothing about which is the far end.
+        if (others.length === 1) { to = others[0]; break; }
+      }
     }
     if (to == null || !inView.has(to)) continue;
     const [lo, hi] = r.device_id < to ? [r.device_id, to] : [to, r.device_id];

@@ -81,3 +81,38 @@ describe('tunnelTopologyLinks (#627)', () => {
     expect(tunnelTopologyLinks([row({})], [{ name: 'hq', a_device_id: 1, b_device_id: 2 }], one)).toEqual([]);
   });
 });
+
+describe('tunnel ends matched by their own subnet (#627)', () => {
+  // Both routers behind NAT: each GRE's remote address is the other's public one, on no device.
+  const nat = (id: number, gre: string, net: string, more: object[] = []): TopoDevice =>
+    ({ id, name: `n${id}`, ip_address: `192.168.4${id}.1`, ip_addresses_jsonb: [{ address: net, interface: gre }, ...more] });
+  const gre = (over: Partial<TunnelEndRow>): TunnelEndRow =>
+    ({ device_id: 1, kind: 'gre', name: 'gre-b', remote: '198.51.100.20', allowed: null, up: true, ...over });
+
+  it('joins two GRE ends whose interfaces share a /30, through NAT', () => {
+    const devs = [nat(1, 'gre-b', '10.255.0.1/30'), nat(2, 'gre-a', '10.255.0.2/30')];
+    const links = tunnelTopologyLinks([gre({}), gre({ device_id: 2, name: 'gre-a', remote: '198.51.100.10' })], [], devs);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ from_device_id: 1, to_device_id: 2, from_interface: 'gre-b', to_interface: 'gre-a', neighbor_platform: 'GRE' });
+  });
+
+  it('joins point-to-point /32 ends by their peer address', () => {
+    const devs = [
+      { ...nat(1, 'gre-b', '10.255.0.1/32'), ip_addresses_jsonb: [{ address: '10.255.0.1/32', interface: 'gre-b', network: '10.255.0.2' }] },
+      { ...nat(2, 'gre-a', '10.255.0.2/32'), ip_addresses_jsonb: [{ address: '10.255.0.2/32', interface: 'gre-a', network: '10.255.0.1' }] },
+    ];
+    expect(tunnelTopologyLinks([gre({}), gre({ device_id: 2, name: 'gre-a' })], [], devs)).toHaveLength(1);
+  });
+
+  it('draws nothing when three devices share the subnet, or the kinds differ', () => {
+    const three = [nat(1, 'gre-b', '10.255.0.1/29'), nat(2, 'gre-a', '10.255.0.2/29'), nat(3, 'gre-c', '10.255.0.3/29')];
+    expect(tunnelTopologyLinks([gre({}), gre({ device_id: 2, name: 'gre-a' }), gre({ device_id: 3, name: 'gre-c' })], [], three)).toEqual([]);
+    const two = [nat(1, 'gre-b', '10.255.0.1/30'), nat(2, 'gre-a', '10.255.0.2/30')];
+    expect(tunnelTopologyLinks([gre({}), gre({ device_id: 2, name: 'gre-a', kind: 'ipip' })], [], two)).toEqual([]);
+  });
+
+  it("doesn't count a LAN subnet on another interface", () => {
+    const devs = [nat(1, 'gre-b', '10.255.0.1/30'), nat(2, 'bridge', '10.255.0.2/30')];
+    expect(tunnelTopologyLinks([gre({})], [], devs)).toEqual([]);
+  });
+});

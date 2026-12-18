@@ -896,14 +896,14 @@ export class DeviceCollector {
 
   /**
    * Tunnels and PPP (#310): IPsec peers and their live state, PPPoE servers and
-   * clients, active PPP sessions, EoIP, GRE, IPIP and ZeroTier. Nine reads in one round
-   * trip. A menu the device doesn't have counts as empty; any other failure
+   * clients, active PPP sessions, EoIP, GRE, IPIP (and their IPv6 kinds, #627) and
+   * ZeroTier. Twelve reads in one round trip. A menu the device doesn't have counts as empty; any other failure
    * keeps what was stored, as for routing peers.
    */
   async collectTunnels(): Promise<void> {
     const menus = ['/ip/ipsec/peer/print', '/ip/ipsec/active-peers/print', '/interface/pppoe-server/server/print',
       '/ppp/active/print', '/interface/pppoe-client/print', '/interface/eoip/print', '/interface/gre/print', '/interface/ipip/print',
-      '/zerotier/interface/print'];
+      '/zerotier/interface/print', '/interface/eoipv6/print', '/interface/gre6/print', '/interface/ipipv6/print'];
     let lists: Record<string, string>[][];
     try {
       const replies = await this.client.executeMany(menus.map((command) => ({ command })));
@@ -912,8 +912,12 @@ export class DeviceCollector {
     } catch {
       return;
     }
-    const [ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip, zerotier] = lists;
+    const [ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip4, gre4, ipip4, zerotier, eoip6, gre6, ipip6] = lists;
     if (this.modules.clients) await this.storeVpnClients(pppActive ?? [], ipsecActive ?? []);
+    // An IPv6 tunnel is listed as its kind; interface names are unique, so keys don't clash.
+    const eoip = [...(eoip4 ?? []), ...(eoip6 ?? [])];
+    const gre = [...(gre4 ?? []), ...(gre6 ?? [])];
+    const ipip = [...(ipip4 ?? []), ...(ipip6 ?? [])];
     const rows = tunnelsFrom({ ipsecPeers, ipsecActive, pppoeServers, pppActive, pppoeClients, eoip, gre, ipip, zerotier });
     try {
       if (rows.length === 0) {
@@ -1659,6 +1663,8 @@ export class DeviceCollector {
           address: (r['address'] || '').trim(),
           interface: (r['interface'] || '').trim(),
           dynamic: r['dynamic'] === 'true',
+          // A /32's peer on a point-to-point tunnel, for matching its far end (#627).
+          ...((r['address'] || '').trim().endsWith('/32') && r['network'] ? { network: r['network'].trim() } : {}),
         }))
         .filter((x) => x.address.length > 0);
       await query(
