@@ -19,7 +19,10 @@ same map's, so a card moved here stays moved there.
 
 Neighbours are read on the slow poll from LLDP, CDP and MNDP. LLDP is treated as ground truth;
 where two protocols report the same neighbour, the lower-priority one is suppressed so a single
-link does not appear twice.
+link does not appear twice. If one managed device reports a cable over LLDP and the other
+over CDP, the map draws one LLDP link when both reports identify the same two devices and
+the same port at each end. For example, `bridge/ether5` matches `ether5`. Missing or
+conflicting port names keep those reports separate. Parallel cables stay distinct.
 
 **OSPF.** Neighbour discovery doesn't cross a WireGuard, GRE or IPsec tunnel, but OSPF does, so
 each OSPF adjacency the slow poll reads (the same ones as **Network Services → Routing**) is a link

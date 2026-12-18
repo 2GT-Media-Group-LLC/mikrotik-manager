@@ -12,6 +12,14 @@ const base = (over: Partial<GraphInput> = {}): GraphInput => ({
 });
 
 describe('mergeCables', () => {
+  it('does not rejoin opposite LLDP and CDP reports with a missing port', () => {
+    const a = link(1, 1, 2, 'ether1', '');
+    const b = { ...link(2, 2, 1, 'ether7', 'ether1'), link_type: 'cdp' };
+    const far = new Map([[1, '2'], [2, '1']]);
+    expect(mergeCables([a, b], far)).toHaveLength(2);
+    expect(mergeCables([b, a], far)).toHaveLength(2);
+  });
+
   it('draws one edge for a cable both ends report', () => {
     const links = [link(1, 1, 2, 'ether1', 'sfp1', 'designated'), link(2, 2, 1, 'sfp1', 'ether1', 'root')];
     const far = new Map([[1, '2'], [2, '1']]);

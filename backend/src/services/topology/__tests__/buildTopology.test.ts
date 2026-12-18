@@ -287,6 +287,70 @@ describe('buildTopology physical links and views', () => {
 
 });
 
+describe('opposite LLDP and CDP reports', () => {
+  const devices = [dev(1, 'core', '192.0.2.1'), dev(2, 'edge', '192.0.2.2'), dev(3, 'other', '192.0.2.3')];
+  const lldp = (over: Partial<LinkRow> = {}) => link({
+    from_device_id: 2, from_interface: 'ether5', to_device_id: 1, to_interface: 'bridge/ether9',
+    link_type: 'lldp', discovered_by: 'cdp,lldp,mndp', stp_role: 'designated', ...over,
+  });
+  const cdp = (over: Partial<LinkRow> = {}) => link({
+    from_device_id: 1, from_interface: 'ether9', to_device_id: 2, to_interface: 'lan/ether5',
+    link_type: 'cdp', discovered_by: 'cdp,mndp', ...over,
+  });
+
+  it('keeps the LLDP cable and the blocked CDP end in either poll order', () => {
+    const edge = lldp();
+    const core = cdp({ stp_role: 'alternate', stp_state: 'blocking' });
+    for (const reports of [[edge, core], [core, edge]]) {
+      expect(buildTopology(devices, reports, []).links).toEqual([
+        { ...edge, stp_role: 'alternate', stp_state: 'blocking' },
+      ]);
+    }
+    expect(edge.stp_role).toBe('designated');
+  });
+
+  it('draws one designated cable when both ends report the same role', () => {
+    const edge = lldp();
+    const core = cdp({ stp_role: 'designated' });
+    expect(buildTopology(devices, [core, edge], []).links).toEqual([edge]);
+  });
+
+  it('pairs each of two parallel cables with its own reverse report', () => {
+    const a = lldp();
+    const b = lldp({ from_interface: 'ether6', to_interface: 'ether10' });
+    const reverse = cdp({ from_interface: 'ether10', to_interface: 'ether6', stp_role: 'root' });
+    const graph = buildTopology(devices, [reverse, a, cdp(), b], []);
+    expect(graph.links).toEqual([a, { ...b, stp_role: 'root' }]);
+  });
+
+  it.each([
+    ['different device', { from_device_id: 3 }],
+    ['different near port', { from_interface: 'ether10' }],
+    ['different far port', { to_interface: 'lan/ether6' }],
+    ['missing near port', { from_interface: null }],
+    ['missing far port', { to_interface: null }],
+    ['empty port after bridge', { to_interface: 'lan/' }],
+    ['MNDP only', { link_type: 'mndp', discovered_by: 'mndp' }],
+  ] as const)('keeps separate reports with %s', (_, change) => {
+    expect(buildTopology(devices, [lldp(), cdp(change)], []).links).toHaveLength(2);
+  });
+
+  it('requires a known far port on the LLDP report too', () => {
+    expect(buildTopology(devices, [lldp({ to_interface: null }), cdp()], []).links).toHaveLength(2);
+  });
+
+  it('does not shorten two different local port names to their last component', () => {
+    const reports = [lldp({ to_interface: 'Gi1/0/1' }), cdp({ from_interface: 'Gi2/0/1' })];
+    expect(buildTopology(devices, reports, []).links).toHaveLength(2);
+  });
+
+  it('does not transfer a blocked role from a flooded CDP port', () => {
+    const edge = lldp();
+    const reports = [edge, cdp({ stp_role: 'alternate' }), cdp({ to_device_id: 3 })];
+    expect(buildTopology(devices, reports, []).links).toEqual([edge]);
+  });
+});
+
 describe('buildTopology LLDP port names', () => {
   it('merges a pair whose far-end port is reported as bridge/port', () => {
     const graph = buildTopology([dev(1, 'a', '10.0.0.1'), dev(7, 'b', '10.0.0.7')], [
