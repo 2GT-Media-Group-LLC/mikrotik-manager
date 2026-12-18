@@ -347,7 +347,7 @@ export function buildTopology(
 
   links = links.filter((l) => l.link_type === 'lldp' || !isLldpCovered(l));
 
-  // ── Step 4: Merge bidirectional LLDP pairs ─────────────────────────────────
+  // ── Step 4: Merge reciprocal reports of the same cable ─────────────────────
   // Per physical link, not per device pair (J6): two cables between the same
   // switches are two links, and filling one cable's missing port from the
   // other's report paired ports that aren't connected. A reverse report
@@ -358,21 +358,30 @@ export function buildTopology(
   // the port is what is compared.
   const portOf = (v: string) => v.slice(v.lastIndexOf('/') + 1);
   const agrees = (a: string | null, b: string | null) => !a || !b || portOf(a) === portOf(b);
+  // CDP can travel through a bridge. Only accept it as the reverse of LLDP
+  // when both ends independently name both ports. Missing ports cannot match.
+  const samePort = (local: string | null, reported: string | null) =>
+    !!local?.trim() && !!reported && (local === reported || local === portOf(reported));
+  const lldpReports = links.filter((l) => l.link_type === 'lldp');
+  const cdpReports = links.filter((l) => l.link_type === 'cdp' && portNeighbourCount(l) === 1);
 
-  for (const link of links) {
+  for (const link of lldpReports) {
     if (used.has(link)) continue;
-    if (link.link_type !== 'lldp' || !link.to_device_id) {
+    if (!link.to_device_id) {
       canonicalLldp.push(link);
       continue;
     }
     used.add(link);
-    const reverse = links.find((r) => !used.has(r) && r.link_type === 'lldp'
-      && r.from_device_id === link.to_device_id && r.to_device_id === link.from_device_id
-      && agrees(r.from_interface, link.to_interface) && agrees(r.to_interface, link.from_interface));
+    const opposite = (r: LinkRow) => !used.has(r)
+      && r.from_device_id === link.to_device_id && r.to_device_id === link.from_device_id;
+    const reverse = lldpReports.find((r) => opposite(r)
+      && agrees(r.from_interface, link.to_interface) && agrees(r.to_interface, link.from_interface))
+      ?? cdpReports.find((r) => opposite(r)
+        && samePort(r.from_interface, link.to_interface) && samePort(link.from_interface, r.to_interface));
     if (reverse) used.add(reverse);
 
-    // The lower device id is the canonical "from", as before.
-    const forward = reverse && reverse.from_device_id! < link.from_device_id! ? reverse : link;
+    // Keep LLDP for a mixed pair. Between two LLDP reports the lower id wins.
+    const forward = reverse?.link_type === 'lldp' && reverse.from_device_id! < link.from_device_id! ? reverse : link;
     const other = forward === link ? reverse : link;
     const canonical = { ...forward };
     if (!canonical.to_interface && other?.from_interface) canonical.to_interface = other.from_interface;
@@ -392,7 +401,7 @@ export function buildTopology(
     canonicalLldp.push(canonical);
   }
 
-  links = canonicalLldp;
+  links = [...canonicalLldp, ...links.filter((l) => l.link_type !== 'lldp' && !used.has(l))];
 
   // ── Step 5: Build external node map ────────────────────────────────────────
   // Keyed by the same neighbour key used everywhere else, so two unmanaged devices

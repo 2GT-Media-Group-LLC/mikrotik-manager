@@ -788,7 +788,7 @@ export function mergeCables(
   discovered: TopologyLink[],
   farEnd: Map<number, string>,
 ): Omit<GraphEdge, 'parallel'>[] {
-  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; rootAt?: 'a' | 'b' | 'both'; ids: number[]; ospf?: string; down?: boolean; settings?: boolean }
+  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; protocol?: string; rootAt?: 'a' | 'b' | 'both'; ids: number[]; ospf?: string; down?: boolean; settings?: boolean }
   const cables: Cable[] = [];
   // A root report is the reporting port's role, unless the server merged both
   // ends' reports into this row: then root_end says which end it was.
@@ -812,6 +812,11 @@ export function mergeCables(
         return !fromPort || !c.aPort || c.aPort === fromPort;
       }
       if (c.a === dst && c.b === src) {
+        // The server pairs LLDP with CDP only on complete port evidence.
+        // Don't undo that decision by treating a missing port as a wildcard.
+        const mixed = (c.protocol === 'lldp' && l.link_type === 'cdp')
+          || (c.protocol === 'cdp' && l.link_type === 'lldp');
+        if (mixed && !(fromPort?.trim() && toPort?.trim() && c.aPort?.trim() && c.bPort?.trim())) return false;
         // The other end: its ports must agree with this report where both are known.
         const portsAgree = (!fromPort || !c.bPort || c.bPort === fromPort) && (!toPort || !c.aPort || c.aPort === toPort);
         return portsAgree;
@@ -829,7 +834,7 @@ export function mergeCables(
       if (routingLink(l.link_type) && l.link_state === 'down') same.down = true;
       if (!same.ospf && routingLink(l.link_type, l.neighbor_platform)) same.ospf = routingLink(l.link_type, l.neighbor_platform);
     } else {
-      cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], ids: [l.id],
+      cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], protocol: l.link_type, ids: [l.id],
         ...(fromSettings ? { settings: true } : {}),
         ...(l.stp_role === 'root' ? { rootAt: rootSide(l, 'a') } : {}),
         ...(routingLink(l.link_type) ? { ospf: routingLink(l.link_type, l.neighbor_platform), down: l.link_state === 'down' } : {}) });
