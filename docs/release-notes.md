@@ -3,6 +3,21 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.58
+
+- **UniFi consoles.** Add a UniFi console under **Devices → Add device → UniFi console** with
+  its address and an API key made on the console (**Settings → Control Plane → Integrations**).
+  Every device it has adopted joins **Devices** by role, in its own **UniFi** group, with its own
+  page: ports, radios, uplink and connected clients. The console's page shows its clients,
+  networks, Wi-Fi and firewall zones and policies. UniFi devices are drawn on the topology map,
+  and clients get the UniFi access point they're on. Devices that are offline when the console is
+  first read stay quiet until they've been online. With a key that allows it, you can restart a
+  device or power-cycle a PoE port, with **Review changes** first. Read-only otherwise. See
+  [UniFi consoles](unifi.md).
+- **Fix: firewall API keys after a key change**
+  ([#595](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/595)). Changing MikroTik Manager's encryption key now
+  re-encrypts the OPNsense and pfSense API keys and secrets too, so those firewalls keep working.
+
 ## 1.2.0-beta.57
 
 - **Isolate clients by VLAN**
