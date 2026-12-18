@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.26
+
+- **The map puts clients on the same device as the Clients page**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10). A client seen by several devices could sit under a
+  downstream switch on the map while the Clients page showed the right router. The map missed
+  some uplinks (bonds whose member ports carry LLDP, links reported only from the far end) and
+  then picked whichever device had seen the client most recently. It now uses the Clients page's
+  rules.
+- **A cable reported by LLDP at one end and CDP at the other is drawn once**
+  ([#647](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/647), thanks Vaso73). The two reports of the same cable showed as two lines when
+  the ends used different discovery protocols.
+
 ## 1.1.25
 
 - **A scheduled backup runs after its time is moved**
