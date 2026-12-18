@@ -1,7 +1,7 @@
 import { loadBondMembers } from '../services/topology/bondMembers';
 import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
-import { CLIENT_SIGHTINGS, INFRA_MAC } from '../utils/clientPorts';
+import { CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, type SiteScope } from '../utils/siteScope';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
@@ -275,21 +275,30 @@ const NODE_KINDS = ['modem', 'router', 'firewall', 'switch', 'ap', 'server', 'na
 
 async function topologyClients(siteId: ReturnType<typeof activeSite>) {
   const scope = siteScopeByDevice(siteId, 'c.device_id');
-  const [sightings, uplinkRows, ports] = await Promise.all([
+  const [sightings, uplinkRows, infraRows, ports] = await Promise.all([
     query<ClientSighting>(
       // Not a managed device's own port, which the AP it's cabled to learns
       // on its uplink, as the Clients page leaves them out too (#514).
-      `SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
-              c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id
+      // `pick` is the Clients page's order of a MAC's sightings, so the map
+      // settles a tie the way that page does (#646).
+      `WITH ${INFRA_PORTS_CTE}
+       SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
+              c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id,
+              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address) ORDER BY ${CLIENT_SIGHTING_ORDER}) AS pick
          FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
         WHERE c.active AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
     ),
-    // Ports with a neighbour: facing another managed device (the client is
-    // further along) or an unmanaged one (the client is behind it).
+    // Ports facing a neighbour the manager doesn't manage: the client is behind it.
     query<{ from_device_id: number; from_interface: string; managed: boolean }>(
       `SELECT from_device_id, from_interface, (to_device_id IS NOT NULL) AS managed FROM topology_links
         WHERE from_interface IS NOT NULL`
     ),
+    // Ports facing another managed device, as the Clients page counts them
+    // (#646): both ends of a link, the bond a member port is in, and a
+    // neighbour matched by address or name. Only the reporting end's own
+    // port counted before, so a bond or a link only the far end reported
+    // looked like an access port and won clients from the real one.
+    query<{ device_id: number; port: string }>(`WITH ${INFRA_PORTS_CTE} SELECT device_id, port FROM infra_ports`),
     query<{ device_id: number; name: string; type: string | null; vlan_id: string | null }>(
       `SELECT device_id, name, type, config_json->>'vlan-id' AS vlan_id FROM interfaces`),
   ]);
@@ -300,7 +309,10 @@ async function topologyClients(siteId: ReturnType<typeof activeSite>) {
   for (const v of bridgeVlanNames) if (v.name) vlanNames.set(`${v.device_id}:${v.vlan_id}`, v.name);
   for (const p of ports) if (p.type === 'vlan' && p.vlan_id) vlanNames.set(`${p.device_id}:${p.vlan_id}`, p.name);
   const portKey = (r: { from_device_id: number; from_interface: string }) => `${r.from_device_id}:${r.from_interface.toLowerCase()}`;
-  const uplinks = new Set(uplinkRows.filter((r) => r.managed).map(portKey));
+  const uplinks = new Set([
+    ...uplinkRows.filter((r) => r.managed).map(portKey),
+    ...infraRows.map((r) => `${r.device_id}:${r.port.toLowerCase()}`),
+  ]);
   const neighbourPorts = new Set(uplinkRows.filter((r) => !r.managed).map(portKey));
   const types = new Map(ports.filter((p) => p.type).map((p) => [`${p.device_id}:${p.name.toLowerCase()}`, p.type!]));
   const labelled = sightings.map((s) => ({ ...s, vlan: vlanLabel(s.device_id, s.interface_name, (s as { vlan_id?: number | null }).vlan_id ?? null, types, vlanNames) }));
