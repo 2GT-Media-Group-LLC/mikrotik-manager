@@ -14,7 +14,7 @@
         <link rel="prev" href="../ipam/">
       
       
-        <link rel="next" href="../adoption/">
+        <link rel="next" href="../unifi/">
       
       
         
@@ -715,6 +715,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unifi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UniFi consoles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1908,6 +1936,8 @@ point, pfSense, OPNsense, a FortiGate, a Cisco switch, a UPS, plain Linux. They'
 MikroTik devices under <strong>Inventory → Devices</strong>, in their own <strong>SNMP-connected</strong> group below the
 MikroTik one, in the same card, with the columns SNMP gives: role, make and model, address, site,
 CPU, memory and uptime.</p>
+<p>For UniFi gear, adding the <a href="../unifi/">UniFi console</a> brings in every device it has adopted, with
+ports, radios and clients; SNMP can still add interfaces, graphs and sensors.</p>
 <h2 id="adding-one">Adding one<a class="headerlink" href="#adding-one" title="Permanent link">&para;</a></h2>
 <p><strong>Add device → SNMP device</strong> (a site's admin): pick its <strong>role</strong>, its site, address and SNMP
 login (v2c community, or v3 user and keys). <strong>Test</strong> reads it once without saving. Its role decides
