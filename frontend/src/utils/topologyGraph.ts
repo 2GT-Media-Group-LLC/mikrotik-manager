@@ -662,7 +662,7 @@ export function mergeCables(
   discovered: TopologyLink[],
   farEnd: Map<number, string>,
 ): Omit<GraphEdge, 'parallel'>[] {
-  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; ids: number[]; ospf?: boolean; down?: boolean }
+  interface Cable { a: string; b: string; aPort?: string; bPort?: string; aType?: string; bType?: string; aBond?: string; bBond?: string; roles: string[]; protocol?: string; ospf?: boolean; down?: boolean }
   const cables: Cable[] = [];
   for (const l of discovered) {
     const dst = farEnd.get(l.id);
@@ -678,6 +678,11 @@ export function mergeCables(
         return !fromPort || !c.aPort || c.aPort === fromPort;
       }
       if (c.a === dst && c.b === src) {
+        // The server pairs LLDP with CDP only on complete port evidence.
+        // Don't undo that decision by treating a missing port as a wildcard.
+        const mixed = (c.protocol === 'lldp' && l.link_type === 'cdp')
+          || (c.protocol === 'cdp' && l.link_type === 'lldp');
+        if (mixed && !(fromPort?.trim() && toPort?.trim() && c.aPort?.trim() && c.bPort?.trim())) return false;
         // The other end: its ports must agree with this report where both are known.
         const portsAgree = (!fromPort || !c.bPort || c.bPort === fromPort) && (!toPort || !c.aPort || c.aPort === toPort);
         return portsAgree;
@@ -687,10 +692,9 @@ export function mergeCables(
     if (same) {
       if (same.a === src) { same.aPort ??= fromPort; same.bPort ??= toPort; same.aType ??= fromType; same.aBond ??= fromBond; } else { same.bPort ??= fromPort; same.aPort ??= toPort; same.bType ??= fromType; same.bBond ??= fromBond; }
       if (l.stp_role) same.roles.push(l.stp_role);
-      same.ids.push(l.id);
       if (l.link_type === 'ospf' && l.link_state === 'down') same.down = true;
     } else {
-      cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], ids: [l.id],
+      cables.push({ a: src, b: dst, aPort: fromPort, bPort: toPort, aType: fromType, aBond: fromBond, roles: l.stp_role ? [l.stp_role] : [], protocol: l.link_type,
         ...(l.link_type === 'ospf' ? { ospf: true, down: l.link_state === 'down' } : {}) });
     }
   }
