@@ -3,6 +3,15 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.60
+
+- **Adopt a device that has no password**
+  ([#648](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/648), thanks ebs-10). Older units, and ones reset without a printed
+  password, log in as `admin` with none, and had to be given one in WinBox before they could be
+  adopted. In **Adopt Device**, tick **This device has no password** and enter a new one: adoption
+  sets it as soon as the device is confirmed factory-default, logs in with it, and only then goes
+  on. See [What you need](adoption.md#what-you-need).
+
 ## 1.2.0-beta.59
 
 - **Fix: blank map for topology viewers**
