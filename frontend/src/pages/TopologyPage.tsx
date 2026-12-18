@@ -306,6 +306,7 @@ export default function TopologyPage() {
       externalNodes: data.externalNodes || [],
       internet: data.internet ?? [],
       snmp: data.snmp ?? [],
+      unifiLinks: data.unifiLinks ?? [],
       links: showTunnels ? data.links || [] : (data.links || []).filter((l) => !isTunnelLink(l)),
       bridges: (data.bridges as BridgeInfo[]) || [],
       upstreams: (data.upstreams as StpUpstream[]) || [],
@@ -521,10 +522,13 @@ export default function TopologyPage() {
     if (n.type === 'device') navigate(`/devices/${n.id}`);
     // An SNMP device (#607), or the internet above a gateway: its device page.
     else if (n.type === 'internet') {
-      const id = (n.data as { sourceId?: number }).sourceId;
-      navigate(id ? `/snmp-devices/${id}` : '/devices?type=GW');
-    } else if (n.type === 'external' && (n.data as { snmp?: { sourceId: number } }).snmp) {
-      navigate(`/snmp-devices/${(n.data as { snmp: { sourceId: number } }).snmp.sourceId}`);
+      const { sourceId, unifiId } = n.data as { sourceId?: number; unifiId?: number };
+      navigate(unifiId ? `/unifi-devices/${unifiId}` : sourceId ? `/snmp-devices/${sourceId}` : '/devices?type=GW');
+    } else if (n.type === 'external' && (n.data as { snmp?: unknown }).snmp) {
+      // A UniFi device's page (1.2) has the most; one read only over SNMP, its SNMP page.
+      const { sourceId, unifiId } = (n.data as { snmp: { sourceId?: number; unifiId?: number } }).snmp;
+      if (unifiId) navigate(`/unifi-devices/${unifiId}`);
+      else if (sourceId) navigate(`/snmp-devices/${sourceId}`);
     }
   }, [navigate, viewOnly]);
 

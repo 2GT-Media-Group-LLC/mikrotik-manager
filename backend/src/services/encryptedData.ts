@@ -37,6 +37,7 @@ const COLUMNS: Array<{ table: string; id: string; column: string; label: string 
   { table: 'client_ip_sources', id: 'id', column: 'v3_priv_key_encrypted', label: 'Client IP source SNMPv3 privacy keys' },
   { table: 'client_ip_sources', id: 'id', column: 'api_key_encrypted', label: 'Firewall API keys' },
   { table: 'client_ip_sources', id: 'id', column: 'api_secret_encrypted', label: 'Firewall API secrets and passwords' },
+  { table: 'unifi_consoles', id: 'id', column: 'key_encrypted', label: 'UniFi console API keys' },
   { table: 'credential_presets', id: 'id', column: 'api_password_encrypted', label: 'Credential preset API passwords' },
   { table: 'credential_presets', id: 'id', column: 'ssh_password_encrypted', label: 'Credential preset SSH passwords' },
   { table: 'device_ssh_keys', id: 'device_id', column: 'private_key_encrypted', label: 'Device SSH private keys' },

@@ -42,8 +42,10 @@ export interface GraphInput {
   externalNodes: ExternalTopologyNode[];
   /** The internet above each SNMP gateway discovery put on the map: drawn as the top of its part. */
   internet?: TopologyInternet[];
-  /** Neighbours that are SNMP devices (#607): named and iconed by their role, always shown. */
+  /** Neighbours that are SNMP or UniFi devices (#607, 1.2): named and iconed by their role, always shown. */
   snmp?: TopologySnmpDevice[];
+  /** A UniFi device to the one it uplinks to, by node id, as its console says (1.2). */
+  unifiLinks?: { source: string; target: string }[];
   links: TopologyLink[];
   bridges: BridgeInfo[];
   upstreams: StpUpstream[];
@@ -251,6 +253,17 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   const hidden = input.hidden ?? new Set<string>();
   // The same pair heard again over VLANs or VRRP is one line with a count (#367).
   let cables: Omit<GraphEdge, 'parallel'>[] = foldLogical(mergeCables(discovered, farEnd).filter((c) => !hidden.has(c.id)));
+  // A UniFi device's uplink, as its console reports it (1.2): no port, and
+  // not where discovery already drew a cable between the two.
+  {
+    const ends = new Set(externalNodes.map((e) => e.id));
+    const drawn = new Set(cables.map((c) => [c.source, c.target].sort().join('|')));
+    for (const u of input.unifiLinks ?? []) {
+      const id = `unifi-${u.source}-${u.target}`;
+      if (!ends.has(u.source) || !ends.has(u.target) || hidden.has(id) || drawn.has([u.source, u.target].sort().join('|'))) continue;
+      cables.push({ id, kind: 'discovered', source: u.source, target: u.target, label: 'UniFi uplink' });
+    }
+  }
 
   // ── Computers that speak LLDP, grouped under their switch (#367) ─────────
   // A neighbour with no name and no capabilities is an end host. Two or more
@@ -331,7 +344,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     if (!adj.has(i.extId) || adj.has(id)) continue;
     ensure(id); connect(id, i.extId);
     internetOver.set(id, i.extId);
-    internetNodes.push({ id, kind: 'internet', x: 0, y: 0, data: { gateway: i.gateway, ok: i.ok, wan: i.wan, sourceId: i.sourceId } });
+    internetNodes.push({ id, kind: 'internet', x: 0, y: 0, data: { gateway: i.gateway, ok: i.ok, wan: i.wan, sourceId: i.sourceId, unifiId: i.unifiId } });
     const ifaces = i.wan.map((w) => w.iface).filter((n): n is string => !!n);
     internetEdges.push({
       id: `inetedge-${i.extId}`, kind: 'internet', source: id, target: i.extId, parallel: 0,
@@ -423,6 +436,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   const stpRoots = new Set<string>();
   const notes = new Map<string, string>();
 
+  const unifiChildren = new Set((input.unifiLinks ?? []).map((l) => l.target));
   const pickRoot = (comp: string[]): string => {
     const managed = comp.filter((id) => deviceIds.has(id));
     let root: string | null = null;
@@ -435,7 +449,8 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
       const inComp = new Set(comp);
       let bestScore = -1;
       for (const id of comp) {
-        const score = (deviceIds.has(id) ? 1000 : 0) + [...(adj.get(id) || [])].filter((x) => inComp.has(x)).length;
+        // A UniFi device with an uplink in the same part hangs below it.
+        const score = (deviceIds.has(id) ? 1000 : 0) + (unifiChildren.has(id) ? 0 : 100) + [...(adj.get(id) || [])].filter((x) => inComp.has(x)).length;
         if (score > bestScore) { root = id; bestScore = score; }
       }
     }
@@ -709,7 +724,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
         data: {
           ...e, ...(name && name !== e.name ? { name, discoveredName: e.name } : {}),
           overrideKind: o?.kind ?? (sn ? ROLE_KIND[sn.role] : null),
-          ...(sn ? { snmp: { sourceId: sn.sourceId, role: sn.role, ok: sn.ok } } : {}),
+          ...(sn ? { snmp: { sourceId: sn.sourceId, unifiId: sn.unifiId, role: sn.role, ok: sn.ok, quiet: sn.quiet } } : {}),
           ...(chipHosts.has(e.id) ? { inChip: true } : {}),
         } as Record<string, unknown> };
     }),

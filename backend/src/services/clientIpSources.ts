@@ -425,7 +425,7 @@ export async function storeGatewayNetworks(sourceId: number, nets: ReturnType<ty
 }
 
 /** Addresses filled by a read rather than reported by a MikroTik: the next such read may change them. */
-const FILLED = `('snmp', 'firewall')`;
+const FILLED = `('snmp', 'firewall', 'unifi')`;
 
 /** How many of the site's clients an ARP table would give an address (new, or changed from an earlier read). */
 export async function wouldFill(siteId: number, map: Map<string, string>): Promise<number> {
@@ -442,9 +442,9 @@ export async function wouldFill(siteId: number, map: Map<string, string>): Promi
 
 /**
  * Fill the site's clients from the table; returns how many client MACs got an
- * address. `source` is where it came from: an SNMP read, or a firewall's API (#595).
+ * address. `source` is where it came from: an SNMP read, a firewall's API (#595) or a UniFi console.
  */
-export async function fillClientIps(siteId: number, map: Map<string, string>, source: 'snmp' | 'firewall' = 'snmp'): Promise<number> {
+export async function fillClientIps(siteId: number, map: Map<string, string>, source: 'snmp' | 'firewall' | 'unifi' = 'snmp'): Promise<number> {
   if (map.size === 0) return 0;
   // The addresses it already gave are confirmed again (#628).
   await query(

@@ -183,7 +183,9 @@ export function targetQuery(command: string, params: Record<string, string>): { 
 /**
  * Edit requests that can be previewed. Explicit on purpose: a request is only
  * previewable when everything it changes goes through the RouterOS API, which
- * is what the preview intercepts. Anything else is refused, not half-previewed.
+ * is what the preview intercepts, or when the route records its own step and
+ * sends nothing while previewing (the UniFi actions). Anything else is
+ * refused, not half-previewed.
  */
 const PREVIEWABLE: [string, RegExp][] = [
   // Device tabs
@@ -244,6 +246,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/site-wifi\/apply$/],
   // CAPsMAN quick set (#438)
   ['POST', /^\/api\/wireless\/\d+\/capsman\/setup$/],
+  // UniFi devices: restart one, power-cycle a PoE port (the UniFi API, previewed by the route)
+  ['POST', /^\/api\/unifi\/devices\/\d+\/(restart|ports\/\d+\/power-cycle)$/],
   // A timed change put back now (#580)
   ['POST', /^\/api\/timed-changes\/\d+\/change-back$/],
 ];

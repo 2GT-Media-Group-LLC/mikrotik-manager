@@ -14,7 +14,7 @@ import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
 import './Sidebar.css';
 import { APP_VERSION } from '../../version';
-import { devicesApi, mlagApi, gatewaysApi } from '../../services/api';
+import { devicesApi, mlagApi, gatewaysApi, unifiApi } from '../../services/api';
 
 const monitorItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -244,11 +244,18 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   });
 
   // Other makes read over SNMP (#607) sit in their role's collection too.
-  const { data: snmpRoles = [] } = useQuery({
+  const { data: snmpOnlyRoles = [] } = useQuery({
     queryKey: ['gateways', 'roles'],
     queryFn: () => gatewaysApi.list().then((r) => r.data.map((g) => g.role ?? 'gateway')),
     staleTime: 300_000,
   });
+  // So do UniFi consoles' devices (1.2).
+  const { data: unifiRoles = [] } = useQuery({
+    queryKey: ['unifi-devices', 'roles'],
+    queryFn: () => unifiApi.devices().then((r) => r.data.map((d) => d.role)),
+    staleTime: 300_000,
+  });
+  const snmpRoles = [...snmpOnlyRoles, ...unifiRoles];
   const hasSwitches  = devices.some(d => d.device_type === 'switch') || snmpRoles.includes('switch');
   const hasRouters   = devices.some(d => d.device_type === 'router');
   // Radios of their own count too: an all-in-one router added as a router is an AP as well.
@@ -262,7 +269,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
     staleTime: 300_000,
   });
 
-  // Gateways only where an SNMP gateway is set up.
+  // Gateways only where an SNMP or UniFi gateway is set up.
   const gatewayCount = snmpRoles.filter((r) => r === 'gateway').length;
 
   const onlineCount = devices.filter(d => d.status === 'online').length;

@@ -319,8 +319,13 @@ export interface DeviceEvent {
 export interface Client {
   id: number;
   device_id: number;
-  /** 'snmp' when the address came from a gateway's ARP table (Client IP sources). */
+  /**
+   * Where a filled-in address came from: 'snmp' (a gateway's ARP table),
+   * 'firewall' (its API, #595) or 'unifi' (a UniFi console). Null: a MikroTik's own.
+   */
   ip_source?: string | null;
+  /** Where a UniFi console sees it (1.2): the access point or switch it's really on. */
+  unifi?: { device_id: number | null; device_name: string | null; role: 'gateway' | 'switch' | 'ap' | 'other' | null; wired: boolean; ip: string | null } | null;
   device_name?: string;
   mac_address: string;
   custom_name?: string;
@@ -506,6 +511,8 @@ export interface TopologyInternet {
   extId: string;
   /** One of its sources: opens its device page (#607). */
   sourceId?: number;
+  /** A UniFi gateway (1.2): opens its page. */
+  unifiId?: number;
   gateway: string;
   /** Its last SNMP read worked. */
   ok: boolean;
@@ -516,7 +523,11 @@ export interface TopologyInternet {
 export interface TopologySnmpDevice {
   extId: string;
   /** One of its sources: opens its device page. */
-  sourceId: number;
+  sourceId?: number;
+  /** The UniFi device it is (1.2): opens that page when there's no SNMP one. */
+  unifiId?: number;
+  /** A UniFi device offline since it was added: no alerts, shown grey. */
+  quiet?: boolean;
   name: string;
   role: 'gateway' | 'switch' | 'ap' | 'other';
   ok: boolean;

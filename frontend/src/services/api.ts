@@ -1709,7 +1709,7 @@ export const clientsApi = {
     /** 'show' includes managed devices' own MACs and VRRP MACs (#363). */
     infra?: 'show';
   }) =>
-    api.get<{ clients: Client[]; total: number; vlans?: number[]; network_device_macs?: number }>('/clients', { params }),
+    api.get<{ clients: Client[]; total: number; vlans?: number[]; network_device_macs?: number; unifi_only?: number }>('/clients', { params }),
   get: (mac: string) => api.get<ClientDetail>(`/clients/${encodeURIComponent(mac)}`),
   getRoaming: (mac: string, range = '24h') =>
     api.get<RoamingHistory>(`/clients/${encodeURIComponent(mac)}/roaming`, { params: { range } }),
@@ -2387,6 +2387,8 @@ export const topologyApi = {
       /** The internet above each SNMP gateway on the map. From 1.2.0-beta.42. */
       internet?: import('../types').TopologyInternet[];
       snmp?: import('../types').TopologySnmpDevice[];
+      /** UniFi devices to the UniFi device each uplinks to, by node id (1.2). */
+      unifiLinks?: { source: string; target: string }[];
       /** What each bridge reports about the spanning tree (#131). */
       bridges: import('../utils/stpRoot').BridgeInfo[];
       /** Each device's upstream as resolved from spanning tree, server-side. */
@@ -3599,6 +3601,79 @@ export const clientIpSourcesApi = {
   setApi: (id: number, body: FirewallApiInput) => api.put<ClientIpSource>(`/client-ip-sources/${id}/api`, body, { timeout: 120_000 }),
   testApi: (id: number, body: FirewallApiInput) =>
     api.post<{ arp: number; leases: number; clients: number; names: number; would_fill: number }>(`/client-ip-sources/${id}/api/test`, body, { timeout: 120_000 }),
+};
+
+// ─── UniFi consoles (1.2) ────────────────────────────────────────────────────
+
+export type UnifiRole = 'gateway' | 'switch' | 'ap' | 'other';
+export interface UnifiPort {
+  idx: number; up: boolean | null; speedMbps: number | null; maxSpeedMbps: number | null; connector: string | null;
+  poe: { enabled: boolean; standard: string | null; state: string | null } | null;
+}
+export interface UnifiRadio { ghz: number; channel: number | null; widthMhz: number | null; standard: string | null; txPower: string | null }
+export interface UnifiStats {
+  cpuPct: number | null; memPct: number | null; load1: number | null; uptimeSec: number | null;
+  uplinkRxBps: number | null; uplinkTxBps: number | null; radioRetries: { ghz: number; pct: number }[];
+}
+export interface UnifiDeviceView {
+  id: number; console_id: number; console_name: string; site_id: number; site_name: string | null;
+  unifi_id: string; mac: string | null; ip: string | null; name: string; model: string | null; role: UnifiRole;
+  state: string; online: boolean; quiet: boolean; firmware: string | null; firmware_updatable: boolean;
+  uplink_unifi_id: string | null; ports: UnifiPort[]; radios: UnifiRadio[]; lags: number[][]; stats: UnifiStats | null;
+  clients: number; seen_at: string; online_changed_at: string | null;
+  /** The same device read over SNMP (#607), when it's added that way too. */
+  snmp_source_id: number | null;
+}
+export interface UnifiFamilyMember { id: number; unifi_id: string; name: string; role: UnifiRole; online: boolean }
+export interface UnifiConnectedClient {
+  mac: string; ip: string | null; name: string | null; wired: boolean; connected_at: string | null;
+  /** The same client as MikroTik devices see it, when they do. */
+  client_id: number | null; custom_name?: string | null;
+  device_name?: string | null; device_id?: number | null;
+}
+export interface UnifiDeviceDetail extends UnifiDeviceView {
+  parent: UnifiFamilyMember | null;
+  children: UnifiFamilyMember[];
+  connected_clients: UnifiConnectedClient[];
+  /** MikroTik devices that hear it as a neighbour: where it plugs in. */
+  seen_by: { device_id: number; device_name: string; port: string | null }[];
+  can_act: boolean;
+}
+export interface UnifiSiteConfig {
+  networks: { id: string; name: string; vlanId: number | null; enabled: boolean; management: string | null; isDefault: boolean }[];
+  wifi: { id: string; name: string; enabled: boolean; security: string | null; networkId: string | null; bands: number[]; hidden: boolean }[];
+  wans: { id: string; name: string; type: string | null; enabled: boolean | null }[];
+  vpnServers: { id: string; name: string; type: string | null; enabled: boolean | null }[];
+  zones: { id: string; name: string; networkIds: string[]; system: boolean }[];
+  policies: { id: string; index: number | null; name: string; enabled: boolean; action: string | null; fromZoneId: string | null; toZoneId: string | null; logging: boolean; system: boolean }[];
+}
+export interface UnifiConsoleView {
+  id: number; site_id: number; site_name: string | null; name: string | null; url: string;
+  unifi_site_id: string; unifi_site_name: string | null; tls_verify: boolean; enabled: boolean;
+  app_version: string | null; last_read_at: string | null; last_error: string | null; config_read_at: string | null;
+  devices: number; online: number; clients: number; can_edit?: boolean;
+}
+/** One console's page: its site's configuration, devices and clients. */
+export interface UnifiConsoleDetail extends Omit<UnifiConsoleView, 'devices' | 'clients'> {
+  can_edit: boolean; can_read: boolean; config: UnifiSiteConfig | null;
+  devices: UnifiDeviceView[]; clients: UnifiConnectedClient[];
+}
+export interface UnifiConsoleInput { site_id?: number; name?: string; url?: string; key?: string; tls_verify?: boolean; enabled?: boolean; unifi_site_id?: string; id?: number }
+/** A client as a UniFi console sees it: the device it's on (1.2). */
+export interface UnifiSighting { device_id: number | null; device_name: string | null; role: UnifiRole | null; wired: boolean; ip: string | null }
+
+export const unifiApi = {
+  consoles: () => api.get<UnifiConsoleView[]>('/unifi/consoles'),
+  console: (id: number) => api.get<UnifiConsoleDetail>(`/unifi/consoles/${id}`),
+  test: (body: UnifiConsoleInput) => api.post<{ version: string | null; sites: { id: string; name: string }[] }>('/unifi/consoles/test', body, { timeout: 60_000 }),
+  create: (body: UnifiConsoleInput) => api.post<UnifiConsoleView & { read: { devices: number; clients: number; error?: string } }>('/unifi/consoles', body, { timeout: 120_000 }),
+  update: (id: number, body: UnifiConsoleInput) => api.put<UnifiConsoleView>(`/unifi/consoles/${id}`, body, { timeout: 60_000 }),
+  remove: (id: number) => api.delete(`/unifi/consoles/${id}`),
+  read: (id: number) => api.post<{ devices: number; clients: number; filled: number; error?: string }>(`/unifi/consoles/${id}/read`, {}, { timeout: 120_000 }),
+  devices: () => api.get<UnifiDeviceView[]>('/unifi/devices'),
+  device: (id: number) => api.get<UnifiDeviceDetail>(`/unifi/devices/${id}`),
+  restart: (id: number) => api.post<{ message: string }>(`/unifi/devices/${id}/restart`, {}),
+  powerCycle: (id: number, port: number) => api.post<{ message: string }>(`/unifi/devices/${id}/ports/${port}/power-cycle`, {}),
 };
 
 export const romonApi = {

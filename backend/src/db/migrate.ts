@@ -2467,6 +2467,70 @@ CREATE TABLE IF NOT EXISTS vlan_isolation (
   isolation_on BOOLEAN NOT NULL DEFAULT FALSE
 );
 
+-- UniFi consoles (1.2): a UniFi OS console's own Network API, read with an
+-- API key made on the console. One row per console and UniFi site; it brings
+-- its adopted devices (unifi_devices) and their clients (unifi_clients). The
+-- site's networks, Wi-Fi, WANs, VPN servers and firewall are kept as read.
+CREATE TABLE IF NOT EXISTS unifi_consoles (
+  id SERIAL PRIMARY KEY,
+  site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  name TEXT,
+  url TEXT NOT NULL,
+  unifi_site_id TEXT NOT NULL,
+  unifi_site_name TEXT,
+  key_encrypted TEXT NOT NULL,
+  tls_verify BOOLEAN NOT NULL DEFAULT FALSE,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  app_version TEXT,
+  config JSONB,
+  config_read_at TIMESTAMPTZ,
+  last_read_at TIMESTAMPTZ,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (url, unifi_site_id)
+);
+-- One adopted device as its console last reported it. "quiet": offline when
+-- first seen, so it raises no alert until it has been online once.
+CREATE TABLE IF NOT EXISTS unifi_devices (
+  id SERIAL PRIMARY KEY,
+  console_id INTEGER NOT NULL REFERENCES unifi_consoles(id) ON DELETE CASCADE,
+  unifi_id TEXT NOT NULL,
+  mac VARCHAR(17),
+  ip TEXT,
+  name TEXT NOT NULL,
+  model TEXT,
+  role VARCHAR(8) NOT NULL CHECK (role IN ('gateway', 'switch', 'ap', 'other')),
+  state TEXT NOT NULL,
+  online BOOLEAN NOT NULL DEFAULT FALSE,
+  quiet BOOLEAN NOT NULL DEFAULT FALSE,
+  firmware TEXT,
+  firmware_updatable BOOLEAN NOT NULL DEFAULT FALSE,
+  uplink_unifi_id TEXT,
+  ports JSONB NOT NULL DEFAULT '[]'::jsonb,
+  radios JSONB NOT NULL DEFAULT '[]'::jsonb,
+  lags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  stats JSONB,
+  clients INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  online_changed_at TIMESTAMPTZ,
+  UNIQUE (console_id, unifi_id)
+);
+CREATE INDEX IF NOT EXISTS unifi_devices_mac ON unifi_devices (mac);
+-- The clients a console reports connected now, replaced on every read.
+CREATE TABLE IF NOT EXISTS unifi_clients (
+  console_id INTEGER NOT NULL REFERENCES unifi_consoles(id) ON DELETE CASCADE,
+  mac VARCHAR(17) NOT NULL,
+  ip TEXT,
+  name TEXT,
+  wired BOOLEAN NOT NULL,
+  uplink_unifi_id TEXT,
+  connected_at TIMESTAMPTZ,
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (console_id, mac)
+);
+CREATE INDEX IF NOT EXISTS unifi_clients_mac ON unifi_clients (mac);
+
 -- IPAM: subnets and reservations. Subnets are mostly discovered (managed
 -- routers' interface addresses, SNMP gateways); a row here is one added by
 -- hand, or a discovered one's name, VLAN and notes. site_id NULL is "no site".

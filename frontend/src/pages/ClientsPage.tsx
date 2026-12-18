@@ -3,7 +3,7 @@ import LoadError from '../components/common/LoadError';
 import BlockedClientsStrip from '../components/clients/BlockedClientsStrip';
 import MissingIpHint from '../components/clients/MissingIpHint';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useFleetRefresh } from '../hooks/useFleetRefresh';
 import {
   Wifi, Network, Users, X, Pencil, Trash2, ChevronUp, ChevronDown, ChevronsUpDown, ListChecks,
@@ -13,7 +13,7 @@ import { vpnServiceLabel, sessionClientKind } from '../utils/vpnClient';
 import { disconnectClient } from '../utils/disconnectClient';
 import { CATEGORY_META } from '../utils/clientCategories';
 import { RSSI_ZONES } from '../utils/wifiChannels';
-import { clientsApi, devicesApi } from '../services/api';
+import { clientsApi, devicesApi, unifiApi } from '../services/api';
 import type { Client } from '../types';
 import { useCanWrite } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
@@ -311,6 +311,9 @@ export default function ClientsPage() {
   // Managed devices' own MACs and VRRP MACs are left out unless asked for (#363).
   const [showInfra, setShowInfra] = useState(() => localStorage.getItem(INFRA_KEY) === '1');
   const toggleInfra = () => setShowInfra((v) => { localStorage.setItem(INFRA_KEY, v ? '0' : '1'); setPage(0); return !v; });
+  const { data: unifiConsoles = [] } = useQuery({
+    queryKey: ['unifi-consoles'], queryFn: () => unifiApi.consoles().then((r) => r.data), staleTime: 300_000,
+  });
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['clients', { search, showAll, typeFilter, vlanFilter, deviceFilter, signalMin, signalMax, page, pageSize, sortCol, sortDir, showInfra }],
     queryFn: () =>
@@ -499,6 +502,12 @@ export default function ClientsPage() {
             clear {activeFilterCount} filter{activeFilterCount !== 1 ? 's' : ''}
           </button>
         )}
+        {(data?.unifi_only ?? 0) > 0 && (
+          <Link to={unifiConsoles.length === 1 ? `/unifi-consoles/${unifiConsoles[0].id}` : '/devices'} className="mono text-[11.5px] px-[8px] py-[4px] rounded-[5px] hover:underline" style={{ color: 'var(--ink-3)' }}
+            title="Clients a UniFi console reports that no MikroTik device sees: listed on the console's page">
+            {data!.unifi_only} more only UniFi sees
+          </Link>
+        )}
         {(showInfra || (data?.network_device_macs ?? 0) > 0) && (
           <button onClick={toggleInfra} className="mono text-[11.5px] px-[8px] py-[4px] rounded-[5px]" style={{ color: 'var(--ink-3)' }}
             title="MAC addresses of your managed MikroTik devices and of VRRP, which other devices learn but aren't clients">
@@ -578,6 +587,12 @@ export default function ClientsPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
                 {clients.map((client) => {
+                  // Where a UniFi console sees it (1.2), and so wired or Wi-Fi by its word.
+                  // UniFi knows a client's AP, and a wired one's UniFi switch; a wired client it puts on
+                  // the gateway is behind something it can't see, where MTM's own switch and port say more.
+                  const unifi = client.unifi?.device_name && !(client.unifi.wired && client.unifi.role === 'gateway' && client.device_name)
+                    ? client.unifi : null;
+                  const kind = client.client_type === 'vpn' || !unifi ? client.client_type : unifi.wired ? 'wired' : 'wireless';
                   const cell: Record<ClientColumnId, React.ReactNode> = {
                     host: (<>
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -665,31 +680,34 @@ export default function ClientsPage() {
                       <span
                         className={clsx(
                           'inline-flex items-center gap-1 text-xs font-medium',
-                          client.client_type === 'wireless'
+                          kind === 'wireless'
                             ? 'text-purple-600 dark:text-purple-400'
                             : client.client_type === 'vpn'
                               ? 'text-teal-600 dark:text-teal-400'
                               : 'text-blue-600 dark:text-blue-400'
                         )}
                       >
-                        {client.client_type === 'wireless' ? (
+                        {kind === 'wireless' ? (
                           <Wifi className="w-3 h-3" />
                         ) : client.client_type === 'vpn' ? (
                           <KeyRound className="w-3 h-3" />
                         ) : (
                           <Network className="w-3 h-3" />
                         )}
-                        {client.client_type === 'vpn' ? (client.vpn?.service === 'pppoe' ? 'PPPoE' : `VPN${client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}`) : client.client_type}
+                        {client.client_type === 'vpn' ? (client.vpn?.service === 'pppoe' ? 'PPPoE' : `VPN${client.vpn ? ` · ${vpnServiceLabel(client.vpn.service)}` : ''}`) : kind}
                         {client.signal_strength != null && (
                           <span className="text-gray-400 ml-1 whitespace-nowrap">({client.signal_strength} dBm)</span>
                         )}
                       </span>
                     ),
-                    port: client.interface_name || '—',
+                    // On a UniFi access point: Wi-Fi there, whatever port a MikroTik hears it on.
+                    port: unifi && !unifi.wired ? 'Wi-Fi' : client.interface_name || '—',
                     vlan: client.vlan_id != null
                       ? <span className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded font-mono">{client.vlan_id}</span>
                       : '—',
-                    device: client.device_name || '—',
+                    device: unifi ? (
+                      <span>{unifi.device_name}<span className="ml-1 text-[10px] text-gray-400 dark:text-slate-500">UniFi</span></span>
+                    ) : client.device_name || '—',
                     data: client.traffic_today_bytes ? formatDataBytes(client.traffic_today_bytes) : '—',
                     seen: client.last_seen
                       ? formatDistanceToNow(new Date(client.last_seen), { addSuffix: true })
@@ -708,7 +726,7 @@ export default function ClientsPage() {
                     ip: client.ip_address || undefined,
                     ssid: (client as Client & { ssid?: string }).ssid || undefined,
                     port: client.interface_name || undefined,
-                    device: client.device_name || undefined,
+                    device: unifi ? `On ${unifi.device_name}, by its UniFi console${client.device_name ? `; ${client.device_name} hears it${client.interface_name ? ` on ${client.interface_name}` : ''}` : ''}` : client.device_name || undefined,
                     rate: 'Link rate from the access point\'s side: TX is towards the client, RX from it',
                   };
                   return (

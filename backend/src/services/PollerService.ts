@@ -22,6 +22,7 @@ import { firewallPacketLogSql } from '../utils/firewallEventSql';
 import { runConfigHealth } from './changeGuard/configHealth';
 import { liftExpiredBlocks } from './clientBlock';
 import { runAllSources } from './clientIpSources';
+import { runAllConsoles } from './unifi';
 import { snapshotDue, CONFIG_CHANGE_LINE_SQL, type SnapshotReason } from '../utils/snapshotGate';
 import type { GuardDevice } from './changeGuard/ChangeGuard';
 import { cronMatches } from '../utils/cron';
@@ -823,6 +824,14 @@ export class PollerService {
         runAllSources()
           .catch((e) => console.error('[Poller] Client IP sources error:', e))
           .finally(() => { this.readingIpSources = false; });
+      }
+
+      // UniFi consoles' devices and clients, every minute (runAllConsoles
+      // skips a run while the last is still going).
+      const unifiKey = 'task:unifi_consoles';
+      if (now - await this.getTimestamp(unifiKey) > 55_000) {
+        await this.setTimestamp(unifiKey, now, 300_000);
+        runAllConsoles().catch((e) => console.error('[Poller] UniFi consoles error:', e));
       }
 
       // Each online device's way up, for alert dependencies (D507).

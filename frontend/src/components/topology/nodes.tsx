@@ -185,15 +185,20 @@ function DeviceNode({ data }: { data: Record<string, unknown> }) {
 }
 
 function ExternalNode({ data }: { data: Record<string, unknown> }) {
-  const node = data as unknown as ExternalTopologyNode & { connectMode: boolean; overrideKind?: string | null; compact?: boolean; snmp?: { ok: boolean; role: SnmpRole } };
+  const node = data as unknown as ExternalTopologyNode & { connectMode: boolean; overrideKind?: string | null; compact?: boolean; snmp?: { ok: boolean; role: SnmpRole; unifiId?: number; quiet?: boolean } };
   // A type set by hand (#260) wins over what discovery says; an SNMP device's role (#607) is its own label.
   const cl = node.snmp && node.overrideKind === ROLE_KIND[node.snmp.role] ? roleLabel(node.snmp.role)
     : node.overrideKind ? kindInfo(node.overrideKind).label : neighbourType(node.caps, node.platform, node.description);
   const gone = node.caps === 'gone';
-  // An SNMP device (#607): read, not managed; double-click opens its page.
-  const how = node.snmp ? (node.snmp.ok ? 'Read over SNMP · double-click to open' : 'Read over SNMP, last read failed') : gone ? 'No longer seen by discovery' : 'Seen by discovery, not managed';
+  // An SNMP device (#607) or a UniFi one (1.2): read, not managed; double-click opens its page.
+  const unifi = node.snmp?.unifiId != null;
+  const how = node.snmp
+    ? unifi
+      ? (node.snmp.ok ? 'From its UniFi console · double-click to open' : node.snmp.quiet ? 'Offline since its UniFi console was added (no alerts)' : 'Its UniFi console reports it offline')
+      : (node.snmp.ok ? 'Read over SNMP · double-click to open' : 'Read over SNMP, last read failed')
+    : gone ? 'No longer seen by discovery' : 'Seen by discovery, not managed';
   // Up or down, as a managed device's dot: whether its last SNMP read worked.
-  const snmpDot = node.snmp ? statusColor[node.snmp.ok ? 'online' : 'offline'] : undefined;
+  const snmpDot = node.snmp ? statusColor[node.snmp.ok ? 'online' : node.snmp.quiet ? 'unknown' : 'offline'] : undefined;
   if (node.compact) {
     const Icon = node.overrideKind ? kindInfo(node.overrideKind).Icon : NEIGHBOUR_ICONS[cl] ?? Box;
     const title = [node.name + (cl ? ` (${cl})` : ''), node.address, node.platform, node.description?.slice(0, 120),
@@ -201,7 +206,7 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
     return (
       <div>
         <Handles connectable={!!node.connectMode} />
-        <Tile Icon={Icon} chip={node.snmp ? 'SNMP' : gone ? 'no longer seen' : 'not managed'} name={node.name} sub={node.address || null} title={title} look="neighbour"
+        <Tile Icon={Icon} chip={node.snmp ? (unifi ? 'UniFi' : 'SNMP') : gone ? 'no longer seen' : 'not managed'} name={node.name} sub={node.address || null} title={title} look="neighbour"
           dot={snmpDot} />
       </div>
     );
@@ -216,7 +221,7 @@ function ExternalNode({ data }: { data: Record<string, unknown> }) {
       </div>
       {node.address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={node.address}>{shortAddress(node.address, CARD_CHARS)}</div>}
       {node.platform && <div className="text-gray-400 dark:text-slate-500 truncate" title={node.description || undefined}>{node.platform}</div>}
-      <div className={node.snmp && !node.snmp.ok ? 'text-red-500 mt-0.5' : 'text-gray-400 dark:text-slate-500 mt-0.5'}>{how}</div>
+      <div className={node.snmp && !node.snmp.ok && !node.snmp.quiet ? 'text-red-500 mt-0.5' : 'text-gray-400 dark:text-slate-500 mt-0.5'}>{how}</div>
     </div>
   );
 }

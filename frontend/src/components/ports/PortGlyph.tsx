@@ -39,7 +39,7 @@ export function glyphKind(port: PortLike & { link_rate?: string | null; speed?: 
   return dd ? 'qsfpdd' : 'qsfp';
 }
 
-export default function PortGlyph({ kind, state, tone, watts, poe }: {
+export default function PortGlyph({ kind, state, tone, watts, poe, powering }: {
   kind: GlyphKind;
   state: GlyphState;
   /** Errors or low optic light: the frame and the "!" take this color. */
@@ -48,6 +48,8 @@ export default function PortGlyph({ kind, state, tone, watts, poe }: {
   watts?: number;
   /** The port can supply PoE (#632): a bolt in the corner, yellow while it powers something. */
   poe?: boolean;
+  /** It powers something now, where the draw isn't known (a UniFi port). */
+  powering?: boolean;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const metal = `pm${uid}`, glow = `pg${uid}`;
@@ -135,7 +137,7 @@ export default function PortGlyph({ kind, state, tone, watts, poe }: {
         <text x={3} y={6.1} textAnchor="middle" fontSize={8.5} fontWeight={800} fill="var(--surface)" fontFamily="system-ui">!</text>
       </>}
       {(poe || (watts ?? 0) > 0) && (() => {
-        const cx = W - 3, cy = 3, on = (watts ?? 0) > 0;
+        const cx = W - 3, cy = 3, on = (watts ?? 0) > 0 || !!powering;
         return <>
           <circle cx={cx} cy={cy} r={5} fill={on ? '#f59e0b' : '#9ca3af'} stroke="var(--surface)" strokeWidth={1.2} />
           <path d={`M${cx + 0.9} ${cy - 3.4} L${cx - 2} ${cy + 0.7} H${cx - 0.1} L${cx - 0.9} ${cy + 3.4} L${cx + 2} ${cy - 0.7} H${cx + 0.1} Z`}

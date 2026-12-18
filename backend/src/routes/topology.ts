@@ -7,6 +7,8 @@ import { CLIENT_SIGHTINGS, INFRA_MAC } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, siteList, type SiteScope } from '../utils/siteScope';
 import { siteSnmpDevices, isGatewayNeighbour } from '../services/topology/siteGateway';
+import { siteUnifiDevices } from '../services/unifi';
+import { placeUnifi, unifiNodeId } from '../utils/unifiTopology';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
 import { stpDomains, resolveStpUpstreams } from '../utils/stpUpstream';
 import { deviceWaysUp } from '../services/topology/wayUp';
@@ -236,7 +238,9 @@ async function neighboursIn(siteId: SiteScope): Promise<Set<string>> {
   const ospf = ospfTopologyLinks(peers, devices, graph.links, graph.externalNodes, await macIndex(peers));
   // SNMP devices discovery didn't place are on the map by their own id (#607).
   const snmp = (await siteSnmpDevices(siteList(siteId)).catch(() => [])).map((g) => `ext-snmp${g.sourceId}`);
-  return new Set([...graph.externalNodes, ...ospf.externalNodes].map((n) => n.id).concat(snmp));
+  // So are UniFi devices (1.2); a few of these ids are neighbours' already.
+  const unifi = (await siteUnifiDevices(siteList(siteId)).catch(() => [])).map((d) => unifiNodeId(d.id));
+  return new Set([...graph.externalNodes, ...ospf.externalNodes].map((n) => n.id).concat(snmp, unifi));
 }
 
 // GET /api/topology
@@ -327,11 +331,13 @@ router.get('/', async (req, res) => {
   // Every SNMP device discovery put there keeps its name and gets its role's
   // icon (#607); only a gateway has the internet above it.
   type SnmpDevice = Awaited<ReturnType<typeof siteSnmpDevices>>[number];
-  const internet: { extId: string; sourceId: number; gateway: string; ok: boolean; wan: SnmpDevice['wan'] }[] = [];
-  const snmp: { extId: string; sourceId: number; name: string; role: SnmpDevice['role']; ok: boolean }[] = [];
+  // An entry has a sourceId (SNMP), a unifiId (UniFi), or both: the device page each opens.
+  const internet: { extId: string; sourceId?: number; unifiId?: number; gateway: string; ok: boolean; wan: SnmpDevice['wan'] }[] = [];
+  const snmp: { extId: string; sourceId?: number; unifiId?: number; name: string; role: SnmpDevice['role']; ok: boolean; quiet?: boolean }[] = [];
   const discoveredCount = externalNodes.length;
   const managedAddresses = new Set(devices.map((d) => String(d.ip_address ?? '').trim().toLowerCase()).filter(Boolean));
-  for (const g of await siteSnmpDevices(siteList(siteId)).catch(() => [])) {
+  const snmpDevices = await siteSnmpDevices(siteList(siteId)).catch(() => []);
+  for (const g of snmpDevices) {
     let placed = false;
     for (const n of externalNodes.slice(0, discoveredCount)) {
       if (snmp.some((i) => i.extId === n.id) || !isGatewayNeighbour(g, { address: n.address, name: n.name })) continue;
@@ -348,6 +354,34 @@ router.get('/', async (req, res) => {
     externalNodes.push({ id: extId, name: g.name, address: g.address, platform: '', mac: '', caps: '', description: '', host: false });
     snmp.push({ extId, sourceId: g.sourceId, name: g.name, role: g.role, ok: g.ok });
     if (g.role === 'gateway') internet.push({ extId, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
+  }
+
+  // UniFi devices (1.2): a neighbour discovery heard, an SNMP device's node,
+  // or a node of their own; each linked to the UniFi device it uplinks to.
+  const unifiDevices = await siteUnifiDevices(siteList(siteId)).catch(() => []);
+  // An SNMP device's node is known by every address SNMP reads off it too.
+  const snmpAddresses = new Map<string, string[]>();
+  for (const e of snmp) {
+    const g = snmpDevices.find((x) => x.sourceId === e.sourceId);
+    if (g) snmpAddresses.set(e.extId, [...g.ownAddresses]);
+  }
+  const placement = placeUnifi(unifiDevices,
+    externalNodes.map((n) => ({ id: n.id, address: n.address ?? '', mac: n.mac ?? '', addresses: snmpAddresses.get(n.id) })), managedAddresses);
+  const unifiInternet = (extId: string, d: (typeof unifiDevices)[number]) => {
+    if (d.role !== 'gateway' || internet.some((i) => i.extId === extId)) return;
+    internet.push({ extId, unifiId: d.id, gateway: d.name, ok: d.online, wan: d.wans.map((w) => ({ iface: w, address: '', up: null, speedMbps: null, isp: null })) });
+  };
+  for (const [extId, d] of placement.placed) {
+    const entry = snmp.find((x) => x.extId === extId);
+    if (entry) entry.unifiId = d.id;
+    else snmp.push({ extId, unifiId: d.id, name: d.name, role: d.role, ok: d.online, quiet: d.quiet });
+    unifiInternet(extId, d);
+  }
+  for (const d of placement.own) {
+    const extId = unifiNodeId(d.id);
+    externalNodes.push({ id: extId, name: d.name, address: d.ip ?? '', platform: d.model ?? 'UniFi', mac: d.mac ?? '', caps: '', description: '', host: false });
+    snmp.push({ extId, unifiId: d.id, name: d.name, role: d.role, ok: d.online, quiet: d.quiet });
+    unifiInternet(extId, d);
   }
 
   // A site-scoped account sees only what's saved for its own part of the map:
@@ -377,6 +411,7 @@ router.get('/', async (req, res) => {
     externalNodes,
     internet,
     snmp,
+    unifiLinks: placement.links,
     segConns: graph.segConns,
     ambiguous: graph.ambiguous,
     nodes,

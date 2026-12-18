@@ -19,6 +19,8 @@ import SessionsPage from './pages/SessionsPage';
 import ClientIsolationPage from './pages/ClientIsolationPage';
 import GeoListsPage from './pages/GeoListsPage';
 import SnmpDevicePage from './pages/SnmpDevicePage';
+import UnifiDevicePage from './pages/UnifiDevicePage';
+import UnifiConsolePage from './pages/UnifiConsolePage';
 import TopologyPage from './pages/TopologyPage';
 import BackupsPage from './pages/BackupsPage';
 import FirmwarePage from './pages/FirmwarePage';
@@ -125,6 +127,8 @@ export default function App() {
           {/* SNMP gateways are a collection of the Devices page (#607). */}
           <Route path="gateways" element={<Navigate to="/devices?type=GW" replace />} />
           <Route path="snmp-devices/:id" element={<SnmpDevicePage />} />
+          <Route path="unifi-devices/:id" element={<KeyedByParam param="id"><UnifiDevicePage /></KeyedByParam>} />
+          <Route path="unifi-consoles/:id" element={<KeyedByParam param="id"><UnifiConsolePage /></KeyedByParam>} />
           <Route path="ipam/subnet" element={<IpamSubnetPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy routes — consolidated in the v0.16.4 UI reorganization */}

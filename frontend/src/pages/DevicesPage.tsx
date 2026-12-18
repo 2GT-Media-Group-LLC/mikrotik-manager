@@ -7,7 +7,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, RefreshCw, Router, Trash2, ChevronRight,
   Radar, Pencil, ShieldQuestion, Upload, Power} from 'lucide-react';
-import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi, gatewaysApi } from '../services/api';
+import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi, gatewaysApi, unifiApi } from '../services/api';
 import type { Device } from '../types';
 import type { DiscoveredDevice, AdoptionCandidate, SnmpRole } from '../services/api';
 import { useCanWrite, useIsSiteScoped, useAdminIn } from '../hooks/useCanWrite';
@@ -17,6 +17,8 @@ import AddDeviceModal from '../components/devices/AddDeviceModal';
 import AddAnyDeviceModal from '../components/snmp/AddAnyDeviceModal';
 import SnmpDeviceGroup, { GroupHeading } from '../components/snmp/SnmpDeviceGroup';
 import { filterSnmp } from '../utils/snmpDevices';
+import { filterUnifi, mergedSnmpIds } from '../utils/unifiDevices';
+import UnifiDeviceGroup from '../components/unifi/UnifiDeviceGroup';
 import { useSnmpSites } from '../components/snmp/SnmpDeviceForm';
 import AdoptDeviceModal from '../components/devices/AdoptDeviceModal';
 import EditDeviceModal from '../components/devices/EditDeviceModal';
@@ -375,11 +377,31 @@ export default function DevicesPage() {
     queryFn: () => gatewaysApi.list().then((r) => r.data),
     refetchInterval: 60_000,
   });
-  const snmpFiltered = useMemo(() => filterSnmp(snmpDevices, {
+  // UniFi consoles' devices (1.2), the same way: their own group. One that's
+  // also added over SNMP is listed once, as UniFi (its page links the SNMP one).
+  const { data: unifiDevices = [] } = useQuery({
+    queryKey: ['unifi-devices'],
+    queryFn: () => unifiApi.devices().then((r) => r.data),
+    refetchInterval: 60_000,
+  });
+  const { data: unifiConsoles = [] } = useQuery({
+    queryKey: ['unifi-consoles'],
+    queryFn: () => unifiApi.consoles().then((r) => r.data),
+    staleTime: 60_000,
+  });
+  const otherFilter = {
     type: typeFilter, search, status: statusFilter,
     mikrotikOnly: tagFilter != null || !!rackFilter || !!locationFilter || !!apiFilter || !!loginFilter,
-  }), [snmpDevices, typeFilter, search, statusFilter, tagFilter, rackFilter, locationFilter, apiFilter, loginFilter]);
-  const hasSnmpGateways = snmpDevices.some((g) => (g.role ?? 'gateway') === 'gateway');
+  };
+  const snmpFiltered = useMemo(() => {
+    const merged = mergedSnmpIds(unifiDevices);
+    return filterSnmp(snmpDevices.filter((g) => !(g.source_ids ?? [g.id]).some((id) => merged.has(id))), otherFilter);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snmpDevices, unifiDevices, typeFilter, search, statusFilter, tagFilter, rackFilter, locationFilter, apiFilter, loginFilter]);
+  const unifiFiltered = useMemo(() => filterUnifi(unifiDevices, otherFilter),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unifiDevices, typeFilter, search, statusFilter, tagFilter, rackFilter, locationFilter, apiFilter, loginFilter]);
+  const hasSnmpGateways = snmpDevices.some((g) => (g.role ?? 'gateway') === 'gateway') || unifiDevices.some((d) => d.role === 'gateway');
 
   // Bulk actions only ever apply to devices the operator can see. A selection
   // made before narrowing the filters must not quietly include hidden rows.
@@ -587,13 +609,13 @@ export default function DevicesPage() {
       </FilterBar>
 
       {view === 'faceplates' && !isLoading && (
-        <FaceplateStack devices={filtered.filter((d) => !d.ssh_only)} snmpLeftOut={snmpFiltered.length} />
+        <FaceplateStack devices={filtered.filter((d) => !d.ssh_only)} snmpLeftOut={snmpFiltered.length + unifiFiltered.length} />
       )}
 
       {/* Device table */}
       {view === 'faceplates' ? null : isLoading ? (
         <div className="flex items-center justify-center h-48" style={{ color: 'var(--ink-4)' }}>Loading…</div>
-      ) : filtered.length === 0 && snmpFiltered.length === 0 ? (
+      ) : filtered.length === 0 && snmpFiltered.length === 0 && unifiFiltered.length === 0 ? (
         <div className="card p-12 flex flex-col items-center gap-4 text-center">
           <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'var(--surface-2)' }}>
             <Router className="w-8 h-8" style={{ color: 'var(--ink-4)' }} />
@@ -620,7 +642,7 @@ export default function DevicesPage() {
             />
           )}
           {/* MikroTik first, then other makes read over SNMP (#607), each with its own columns. */}
-          {filtered.length > 0 && snmpFiltered.length > 0 && <GroupHeading label="MikroTik" count={filtered.length} />}
+          {filtered.length > 0 && (snmpFiltered.length > 0 || unifiFiltered.length > 0) && <GroupHeading label="MikroTik" count={filtered.length} />}
           {filtered.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -914,6 +936,7 @@ export default function DevicesPage() {
           </div>
           )}
           <SnmpDeviceGroup devices={snmpFiltered} topBorder={filtered.length > 0} />
+          <UnifiDeviceGroup devices={unifiFiltered} topBorder={filtered.length > 0 || snmpFiltered.length > 0} consoles={unifiConsoles} />
         </div>
       )}
 

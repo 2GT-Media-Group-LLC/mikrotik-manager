@@ -569,6 +569,12 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           {client.ip_address && client.ip_source === 'snmp' && (
             <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Read from a gateway's ARP table over SNMP">from the gateway</span>
           )}
+          {client.ip_address && client.ip_source === 'firewall' && (
+            <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Read from the firewall's own API">from the firewall</span>
+          )}
+          {client.ip_address && client.ip_source === 'unifi' && (
+            <span className="text-[11px] text-gray-400 dark:text-slate-500" title="Reported by a UniFi console">from UniFi</span>
+          )}
           {client.ip_address && client.client_type !== 'vpn' && <ClientLeaseStatus client={client} canWrite={canWrite} />}
           {/* Firewall address lists for this address (#145). */}
           {canWrite && client.ip_address && (
@@ -690,6 +696,18 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
         <DetailRow label="Interface">
           <span className="font-mono">{client.interface_name || '—'}</span>
         </DetailRow>
+
+        {/* Where a UniFi console sees it (1.2): the access point or switch it's really on. */}
+        {client.unifi?.device_name && (
+          <DetailRow label="UniFi">
+            {client.unifi.device_id != null ? (
+              <Link to={`/unifi-devices/${client.unifi.device_id}`} className="text-blue-600 dark:text-blue-400 hover:underline break-words">
+                {client.unifi.device_name}
+              </Link>
+            ) : client.unifi.device_name}
+            <span className="ml-1.5 text-[11px] text-gray-400 dark:text-slate-500">{client.unifi.wired ? 'wired' : 'Wi-Fi'}, by its console</span>
+          </DetailRow>
+        )}
 
         {client.ssid && (
           <DetailRow label="SSID">{client.ssid}</DetailRow>

@@ -7,6 +7,7 @@ import { normalizeMac } from '../utils/fit';
 import { logSafe } from '../utils/logSafe';
 import { requireAuth, requireAdmin, requireWrite } from '../middleware/auth';
 import { siteList, siteScopeByDevice, siteScopeByNullableDevice } from '../utils/siteScope';
+import { unifiSightings, unifiOnlyCount } from '../services/unifi';
 import { fluxDeviceFilter, roleInSite, devicesDenied } from '../utils/siteAccess';
 import { activeSite, writableScope } from '../middleware/site';
 import { PollerService } from '../services/PollerService';
@@ -299,11 +300,23 @@ router.get('/', async (req, res) => {
     scopeParams,
   ).catch(() => []);
 
+  // Where a UniFi console sees each client (1.2): the access point or switch
+  // it's really on, where a MikroTik only hears it through an uplink.
+  const viewSites = siteList(activeSite(req));
+  const rowsOut = (clients as Record<string, unknown>[]).map((r) => withCategory(withMacColumns(r)));
+  const [unifi, unifiOnly] = countOnly ? [new Map(), 0] : await Promise.all([
+    unifiSightings(rowsOut.map((r) => String(r.mac_address ?? '')), viewSites).catch(() => new Map()),
+    unifiOnlyCount(viewSites).catch(() => 0),
+  ]);
   res.json({
-    clients: (clients as Record<string, unknown>[]).map((r) => withCategory(withMacColumns(r))),
+    clients: rowsOut.map((r) => {
+      const u = unifi.get(String(r.mac_address ?? '').toLowerCase());
+      return u ? { ...r, unifi: u } : r;
+    }),
     total: parseInt(countResult[0]?.total || '0', 10),
     vlans: vlanRows.map((v) => v.vlan_id),
     network_device_macs: infraRows[0]?.n ?? 0,
+    unifi_only: unifiOnly,
   });
 });
 
@@ -427,8 +440,10 @@ router.get('/:mac', async (req, res) => {
       return [] as PathHop[];
     });
   const first = path[0];
+  const unifi = (await unifiSightings([mac], siteList(activeSite(req))).catch(() => new Map())).get(mac) ?? null;
   return res.json({
     ...row,
+    unifi,
     path,
     own_device: own ? { id: Number(own.id), name: own.name, device_type: own.device_type, ip_address: own.ip_address } : null,
     // The first step, as the page read it before the whole path (kept for API users).
