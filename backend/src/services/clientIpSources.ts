@@ -427,6 +427,19 @@ export async function storeGatewayNetworks(sourceId: number, nets: ReturnType<ty
 /** Addresses filled by a read rather than reported by a MikroTik: the next such read may change them. */
 const FILLED = `('snmp', 'firewall', 'unifi')`;
 
+/**
+ * A client address a read may set: none yet, one a read filled, or one a
+ * MikroTik gave that no MikroTik has confirmed in 15 minutes (#595). A client
+ * moved to another VLAN keeps the old address on the switch that saw it
+ * before, which only routed traffic would refresh; the firewall's or console's
+ * newer one now replaces it. A MikroTik that still reports an address confirms
+ * it every poll, so its live DHCP or ARP address is never overwritten, and one
+ * it reports again takes the row back. Same 15 minutes as currentIpOrder.
+ */
+const REPLACEABLE = (c: string, ip: string) =>
+  `(${c}.ip_address IS NULL OR ${c}.ip_address = '' OR (${c}.ip_address <> ${ip} AND (${c}.ip_source IN ${FILLED}
+     OR ${c}.ip_seen_at IS NULL OR ${c}.ip_seen_at < NOW() - INTERVAL '15 minutes')))`;
+
 /** How many of the site's clients an ARP table would give an address (new, or changed from an earlier read). */
 export async function wouldFill(siteId: number, map: Map<string, string>): Promise<number> {
   if (map.size === 0) return 0;
@@ -435,7 +448,7 @@ export async function wouldFill(siteId: number, map: Map<string, string>): Promi
        FROM clients c JOIN devices d ON d.id = c.device_id
        JOIN unnest($2::text[], $3::text[]) AS a(mac, ip) ON a.mac = LOWER(c.mac_address)
       WHERE d.site_id = $1
-        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source IN ${FILLED} AND c.ip_address <> a.ip))`,
+        AND ${REPLACEABLE('c', 'a.ip')}`,
     [siteId, [...map.keys()], [...map.values()]]);
   return Number(row?.n ?? 0);
 }
@@ -457,7 +470,7 @@ export async function fillClientIps(siteId: number, map: Map<string, string>, so
     `UPDATE clients c SET ip_address = a.ip, ip_source = $4, ip_seen_at = NOW()
        FROM devices d, unnest($2::text[], $3::text[]) AS a(mac, ip)
       WHERE c.device_id = d.id AND d.site_id = $1 AND LOWER(c.mac_address) = a.mac
-        AND (c.ip_address IS NULL OR c.ip_address = '' OR (c.ip_source IN ${FILLED} AND c.ip_address <> a.ip))
+        AND ${REPLACEABLE('c', 'a.ip')}
       RETURNING LOWER(c.mac_address) AS mac`,
     [siteId, [...map.keys()], [...map.values()], source]);
   return new Set(rows.map((r) => r.mac)).size;
