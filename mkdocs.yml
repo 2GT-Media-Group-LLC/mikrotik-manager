@@ -66,6 +66,7 @@ nav:
       - Clients: clients.md
       - IPAM: ipam.md
       - SNMP devices: gateways.md
+      - UniFi consoles: unifi.md
       - Adopting devices: adoption.md
       - Sites: sites.md
       - Topology: topology.md

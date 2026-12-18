@@ -8,6 +8,9 @@ MikroTik devices under **Inventory → Devices**, in their own **SNMP-connected*
 MikroTik one, in the same card, with the columns SNMP gives: role, make and model, address, site,
 CPU, memory and uptime.
 
+For UniFi gear, adding the [UniFi console](unifi.md) brings in every device it has adopted, with
+ports, radios and clients; SNMP can still add interfaces, graphs and sensors.
+
 ## Adding one
 
 **Add device → SNMP device** (a site's admin): pick its **role**, its site, address and SNMP

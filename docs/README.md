@@ -12,6 +12,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Clients](clients.md) | Where client data comes from, identification, history, and per-port clients |
 | [IPAM](ipam.md) | Subnets, the addresses in use and free in each, and reservations, IPv4 and IPv6 |
 | [SNMP devices](gateways.md) | Other makes' gateways, switches, access points and more over SNMP: roles, interfaces, traffic, CPU and memory |
+| [UniFi consoles](unifi.md) | A UniFi console's devices, ports, radios, clients, networks, Wi-Fi and firewall, read over its API; restart and PoE power-cycle |
 | [Topology](topology.md) | How links are discovered, spanning-tree resolution, client devices, your own nodes and hand-drawn links |
 | [Traffic analytics](traffic.md) | The NetFlow collector, top talkers, protocol breakdown, retention |
 | [Firewall logs](firewall-events.md) | Structured RouterOS firewall events and per-rule monitoring |
