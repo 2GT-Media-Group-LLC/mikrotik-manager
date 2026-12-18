@@ -2048,6 +2048,12 @@ that; it is what protects a live switch from a wrong choice.</p>
 <p><strong>The password printed on the unit.</strong> Modern MikroTik hardware ships with a unique password on
 a sticker rather than a blank one, so there is nothing to pre-fill and nothing to guess. There
 is no default and the API refuses the request without it.</p>
+<p><strong>Or a new password, for a unit that has none</strong> (#648). Older units, and ones reset without a
+printed password, log in as <code>admin</code> with no password. Tick <strong>This device has no password</strong> and
+enter a new password, at least 8 characters, twice. Once the device is confirmed
+factory-default, adoption sets that password first, logs in with it, and only then changes
+anything else. If either step fails, adoption stops there. The device is registered with the new
+password.</p>
 <p><strong>A managed device on the same broadcast domain.</strong> The manager has no path to a factory device,
 but a neighbour does. One is borrowed for about a minute. Any device that can see the new one
 is offered; pick whichever you would rather touch.</p>
@@ -2119,7 +2125,8 @@ is <code>POST /api/adoption/cleanup</code>.</p>
 no encrypted path to a device in that state. It travels only between the borrowed neighbour and
 the new device, on your local segment, for the duration of the adoption.</p>
 <p>Changing the password afterwards is worth doing regardless: the factory one is printed on the
-chassis and known to anyone with physical access.</p>
+chassis and known to anyone with physical access. A new password set for a unit that had none
+travels the same way, once.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -2132,6 +2139,14 @@ chassis and known to anyone with physical access.</p>
 <tr>
 <td>"Could not authenticate"</td>
 <td>Wrong password. It is on the sticker, not blank</td>
+</tr>
+<tr>
+<td>"didn't accept an empty password"</td>
+<td><strong>This device has no password</strong> was ticked, but the device has one. Enter it instead</td>
+</tr>
+<tr>
+<td>"Couldn't set the new password"</td>
+<td>The device refused the change. Nothing else was changed, and it still has no password</td>
 </tr>
 <tr>
 <td>"does not look factory-default"</td>
