@@ -209,7 +209,7 @@ export default function TopologyPage() {
       if (!inst) return;
       screenViewport.current = inst.getViewport();
       const bounds = inst.getNodesBounds(inst.getNodes());
-      flushSync(() => inst.setViewport(getViewportForBounds(bounds, PRINT_PAGE_PX, PRINT_MAP_HEIGHT, 0.05, 1.5, 0.04)));
+      flushSync(() => inst.setViewport(getViewportForBounds(bounds, PRINT_PAGE_PX, PRINT_MAP_HEIGHT, 0.05, 1.5, '1.9%')));
     };
     const after = () => {
       if (screenViewport.current) rf.current?.setViewport(screenViewport.current);
@@ -344,7 +344,7 @@ export default function TopologyPage() {
   const focusInMap = !focus || !!graph?.nodes.some((n) => n.id === focus);
   // Refit when the view changes what it shows.
   useEffect(() => {
-    if (focus) setTimeout(() => rf.current?.fitView({ padding: 0.2, duration: 300 }), 120);
+    if (focus) setTimeout(() => rf.current?.fitView({ padding: '8.3%', duration: 300 }), 120);
   }, [focus, hops, view?.nodes.length]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -419,7 +419,7 @@ export default function TopologyPage() {
     });
     if (fresh) {
       resetting.current = false;
-      setTimeout(() => rf.current?.fitView({ padding: 0.12, duration: 300 }), 80);
+      setTimeout(() => rf.current?.fitView({ padding: '5.4%', duration: 300 }), 80);
     }
   }, [view, connectMode, compact, setNodes]);
 
@@ -900,13 +900,16 @@ export default function TopologyPage() {
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 fitView
-                fitViewOptions={{ padding: 0.12, includeHiddenNodes: false }}
+                // React Flow 13 reads a bare number as pixels; these keep 12 and 20 %
+                // of the old units (padding p is p / (2p + 2) of the view).
+                fitViewOptions={{ padding: '5.4%', includeHiddenNodes: false }}
                 minZoom={0.08}
                 maxZoom={2.5}
                 deleteKeyCode={null}
+                // The map follows the app's theme, not the system's (React Flow 13 defaults to the system).
+                forceColorMode={theme === 'dark' ? 'dark' : 'light'}
                 className={clsx(
                   'topology-reactflow h-full min-h-[400px] bg-slate-50 dark:bg-slate-800',
-                  theme === 'dark' && 'dark',
                   connectMode && 'cursor-crosshair',
                   locked && 'select-none'
                 )}
