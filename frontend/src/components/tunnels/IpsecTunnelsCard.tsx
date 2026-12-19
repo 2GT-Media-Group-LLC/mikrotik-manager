@@ -56,8 +56,17 @@ export default function IpsecTunnelsCard() {
     onSuccess: (res) => { done(res.data.message); setRemovingId(null); },
     onError: (e) => setFailure(errMsg(e)),
   });
+  // An end whose removal failed (#652): it may be unreachable, so offer to
+  // stop tracking it without touching the device.
+  const [failedEnd, setFailedEnd] = useState<number | null>(null);
+  const forgetEndMut = useMutation({
+    mutationFn: ({ t, deviceId }: { t: IpsecTunnelView; deviceId: number }) => ipsecTunnelsApi.forgetEnd(t.id, deviceId),
+    onSuccess: (res) => { done(res.data.message); setFailedEnd(null); if (res.data.removed) setRemovingId(null); },
+    onError: (e) => setFailure(errMsg(e)),
+  });
   const remove = (t: IpsecTunnelView, deviceId: number) => {
-    const fail = (e: unknown) => { setMessage(''); setFailure(errMsg(e)); };
+    setFailedEnd(null);
+    const fail = (e: unknown) => { setMessage(''); setFailure(errMsg(e)); setFailedEnd(deviceId); };
     removeMut.mutate({ t, deviceId, confirm: false }, { onError: guard.onError(() => removeMut.mutate({ t, deviceId, confirm: true }, { onError: fail }), fail) });
   };
 
@@ -122,7 +131,7 @@ export default function IpsecTunnelsCard() {
                   <td className="px-4 py-2.5 align-top text-right whitespace-nowrap">
                     {canWrite && <>
                       <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline" onClick={() => setModal({ tunnel: t })}>Edit</button>
-                      <button className="text-xs text-red-600 dark:text-red-400 hover:underline ml-3" onClick={() => { setRemovingId(t.id); setMessage(''); setFailure(''); }}>Remove</button>
+                      <button className="text-xs text-red-600 dark:text-red-400 hover:underline ml-3" onClick={() => { setRemovingId(t.id); setMessage(''); setFailure(''); setFailedEnd(null); }}>Remove</button>
                     </>}
                   </td>
                 </tr>
@@ -151,6 +160,22 @@ export default function IpsecTunnelsCard() {
             )}
             <button className="btn-secondary text-sm ml-auto" onClick={() => setRemovingId(null)}>Cancel</button>
           </div>
+          {(() => {
+            const e = removing.ends.find((x) => x.device_id === failedEnd && !x.external && !x.deleted && removing.configured[x.end] !== false);
+            if (!e || removeMut.isPending) return null;
+            return (
+              <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/20 p-3 space-y-2">
+                <p className="text-xs text-amber-800 dark:text-amber-300">
+                  Couldn&apos;t remove it from {e.name}. If {e.name} can&apos;t be reached, you can stop tracking the tunnel there instead.
+                  Nothing is changed on {e.name}: its IPsec items, routes and firewall rules stay until you remove them there.
+                </p>
+                <button className="btn-secondary text-sm" disabled={forgetEndMut.isPending}
+                  onClick={() => forgetEndMut.mutate({ t: removing, deviceId: e.device_id! })}>
+                  Forget it on {e.name} without removing
+                </button>
+              </div>
+            );
+          })()}
           {removing.ends.some((e) => e.external) && <p className="text-xs text-gray-500 dark:text-slate-400">The device set up by hand keeps its side until you remove it there.</p>}
           <GuardedWriteUi state={guard} deviceId={removeMut.variables?.deviceId ?? removing.ends.find((e) => e.device_id)?.device_id ?? 0} pending={removeMut.isPending} />
         </div>

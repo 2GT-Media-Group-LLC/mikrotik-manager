@@ -308,6 +308,12 @@ it), and **Remove** takes everything it added off each device, one at a time. Ea
 comes from the list below, and a tunnel that goes down raises the **Tunnel down** alert like any
 IPsec peer.
 
+When a device can't be read to remove the tunnel (it's offline, or it was only reachable through
+the tunnel), **Forget it on … without removing** appears after the failed attempt (#652). It stops
+tracking the tunnel on that device without changing it: the IPsec items, routes and firewall
+rules the tunnel added stay there until you remove them on the device. Once no managed end has
+the tunnel, it leaves the list.
+
 ### Site-to-site WireGuard
 
 **Site-to-site WireGuard**, on the same page, joins two routers with a WireGuard tunnel (from

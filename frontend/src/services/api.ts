@@ -4254,6 +4254,8 @@ export const ipsecTunnelsApi = {
     api.post<{ message: string; removed: boolean }>(`/ipsec-tunnels/${id}/remove`,
       confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
   forget: (id: number) => api.delete<{ message: string }>(`/ipsec-tunnels/${id}`),
+  forgetEnd: (id: number, deviceId: number) =>
+    api.post<{ message: string; removed: boolean }>(`/ipsec-tunnels/${id}/forget-end`, {}, { params: { deviceId } }),
 };
 
 /** ZeroTier networks set up by MTM (#465). */

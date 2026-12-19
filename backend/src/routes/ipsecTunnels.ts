@@ -288,6 +288,20 @@ router.post('/apply', requireWrite, async (req, res) => {
     async (c) => { await c.collectTunnels().catch(() => undefined); });
 });
 
+/**
+ * Record that a tunnel's end is off its device, and forget the tunnel once no
+ * managed end has it. True when the tunnel is forgotten.
+ */
+async function markEndGone(id: number, end: IpsecEndKey): Promise<boolean> {
+  await query(`UPDATE ipsec_tunnels SET configured = configured || jsonb_build_object($2::text, false), updated_at = NOW() WHERE id = $1`, [id, end]);
+  const left = await queryOne<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM ipsec_tunnels t, jsonb_each(t.configured) c
+      WHERE t.id = $1 AND c.value = 'true'::jsonb
+        AND ((c.key = 'a' AND t.a_device_id IS NOT NULL) OR (c.key = 'b' AND t.b_device_id IS NOT NULL))`, [id]);
+  if (!left?.n) await query(`DELETE FROM ipsec_tunnels WHERE id = $1`, [id]);
+  return !left?.n;
+}
+
 // POST /api/ipsec-tunnels/:id/remove?deviceId= — take the tunnel off that
 // device: everything it made there. The row goes once no managed end has it.
 router.post('/:id/remove', requireWrite, async (req, res) => {
@@ -309,16 +323,7 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   } catch (err) {
     return res.status(502).json({ error: `Couldn't read ${d.name}: ${errText(err)}` });
   }
-  const finish = async () => {
-    if (previewContext()) return false;
-    await query(`UPDATE ipsec_tunnels SET configured = configured || jsonb_build_object($2::text, false), updated_at = NOW() WHERE id = $1`, [t.id, end]);
-    const left = await queryOne<{ n: number }>(
-      `SELECT COUNT(*)::int AS n FROM ipsec_tunnels t, jsonb_each(t.configured) c
-        WHERE t.id = $1 AND c.value = 'true'::jsonb
-          AND ((c.key = 'a' AND t.a_device_id IS NOT NULL) OR (c.key = 'b' AND t.b_device_id IS NOT NULL))`, [t.id]);
-    if (!left?.n) await query(`DELETE FROM ipsec_tunnels WHERE id = $1`, [t.id]);
-    return !left?.n;
-  };
+  const finish = async () => (previewContext() ? false : markEndGone(t.id, end));
   if (!plan.steps.length) {
     const gone = await finish();
     return res.json({ message: `${d.name} has nothing of ${t.name} left.`, removed: gone });
@@ -332,6 +337,26 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
       return { message: `${t.name} is removed from ${d.name}.`, removed: gone, steps: plan.steps.map((s) => s.description) };
     },
     async (c) => { await c.collectTunnels().catch(() => undefined); });
+});
+
+// POST /api/ipsec-tunnels/:id/forget-end?deviceId= — stop tracking the
+// tunnel on a device that can't be reached to remove it (#652). The device
+// isn't touched: whatever the tunnel added there stays until removed by hand.
+router.post('/:id/forget-end', requireWrite, async (req, res) => {
+  const t = await tunnel(strictId(req.params.id) ?? 0);
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  const deviceId = strictId(req.query.deviceId);
+  const end = ENDS.find((e) => deviceId !== null && t[`${e}_device_id`] === deviceId);
+  if (!deviceId || !end) return res.status(400).json({ error: 'That device isn\'t an end of this tunnel.' });
+  const gone = await markEndGone(t.id, end);
+  const name = t.config[end].name;
+  console.log(`[ipsec] ${logSafe(req.user?.username ?? '?')} forgot ${logSafe(t.name)} on ${logSafe(name)} without removing it from the device`);
+  return res.json({
+    message: gone
+      ? `${t.name} is forgotten. Its IPsec items, routes and firewall rules stay on ${name} until you remove them there.`
+      : `${t.name} is no longer tracked on ${name}. What it added there stays until you remove it there.`,
+    removed: gone,
+  });
 });
 
 // DELETE /api/ipsec-tunnels/:id — forget a tunnel whose managed ends are
