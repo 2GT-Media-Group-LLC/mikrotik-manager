@@ -7,7 +7,7 @@ LTE unit on an Ethernet port) can move to the backup when the main uplink stops 
 and back when it recovers. RouterOS has no single "failover" setting: it's a combination of
 routes, scopes and NAT, and it's easy to end up with a setup that only fails over when the
 cable is pulled, not when the ISP fails further away. MikroTik Manager sets it up for you
-(#654).
+and shows which uplink is in use (#654).
 
 Find it on a router's page under **Routing → WAN Failover**.
 
@@ -89,6 +89,16 @@ would stop the setup working, before you can apply it:
 
 It warns, without refusing, when a probe is one of the router's DNS servers: probe traffic
 always goes through the main uplink, so while on the backup the router can't reach it.
+
+## Which uplink is in use
+
+The fast poll reads the router's default routes and records which one is in use: **On main
+uplink**, or **On backup uplink since 14:02**. It shows on the router's overview, on the WAN
+Failover tab with the recent switchovers, and as a badge beside the router's name in the
+device list. A router on its backup is still polled and shown online; only the way it
+reaches the internet has changed. If the manager reaches the router by its public address,
+that address changes with the uplink, so manage it over a tunnel (WireGuard, for one) or
+its LAN.
 
 ## Not in this version
 

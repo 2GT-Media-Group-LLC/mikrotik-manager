@@ -196,11 +196,17 @@ router.get('/', async (req, res) => {
     if (!tagsByDevice[t.device_id]) tagsByDevice[t.device_id] = [];
     tagsByDevice[t.device_id].push({ id: t.id, name: t.name, color: t.color });
   }
+  // Which uplink a router with WAN failover is on (#654); null for the rest.
+  const wanRows = await query<{ device_id: number; state: string | null; uplink: string | null; state_since: string | null }>(
+    `SELECT device_id, state, uplink, state_since FROM wan_failover`
+  ).catch(() => []);
+  const wanById = new Map(wanRows.map((w) => [Number(w.device_id), { state: w.state, uplink: w.uplink, since: w.state_since }]));
   const result = (devices as { id: number; site_id: number | null }[]).map((d) => ({
     ...d,
     tags: tagsByDevice[d.id] ?? [],
     has_password: loginById.get(d.id)?.has_password ?? true,
     has_ssh_key: loginById.get(d.id)?.has_ssh_key ?? false,
+    wan_failover: wanById.get(d.id) ?? null,
   }));
 
   res.json(await withEffectiveLocation(result));

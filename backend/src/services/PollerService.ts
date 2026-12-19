@@ -51,6 +51,7 @@ import { plannedOutages, siteGoingQuiet } from './offlineAlerts';
 import { considerLoginFailures } from './loginBans';
 import { upstreamChain, dependencyVerdict, devicesBehind, behindMessage, refreshUpstreams } from './alertDependencies';
 import { runHealthCheck } from './healthCheck';
+import { checkWanFailover } from './wanFailover';
 import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedulerGate';
 import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
 import { refreshCveFeed } from './cveFeed';
@@ -1567,6 +1568,9 @@ export class PollerService {
         await collector.collectFast();
       }
       ok = true;
+      // Which uplink a router with WAN failover is on (#654); nothing for the rest.
+      // A router on its backup is still reached, and stays online like any other.
+      await checkWanFailover(collector, device);
       this.notePhases(device.id, data.type === 'full' ? 'full' : 'fast', collector.timings, Date.now() - collectStarted, collector.deviceTime());
 
       this.recordPollSuccess(device, prevStatus);

@@ -735,6 +735,19 @@ export default function DevicesPage() {
                             off the row on narrow screens. */}
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="cell-primary nowrap-compact">{device.name}</span>
+                          {/* WAN failover (#654): which uplink, only where it's set up. */}
+                          {device.wan_failover?.state === 'backup' && (
+                            <span className="text-[10px] px-[5px] py-[1px] rounded-full font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                              title={device.wan_failover.since ? `On its backup uplink since ${formatDateTime(device.wan_failover.since)}` : 'On its backup uplink'}>
+                              On backup uplink{device.wan_failover.since ? ` since ${new Date(device.wan_failover.since).toDateString() === new Date().toDateString() ? formatTime(device.wan_failover.since) : formatDateTime(device.wan_failover.since)}` : ''}
+                            </span>
+                          )}
+                          {device.wan_failover?.state === 'main' && (
+                            <span className="text-[10px] px-[5px] py-[1px] rounded-full font-medium bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+                              title="WAN failover is set up; on its main uplink">
+                              On main uplink
+                            </span>
+                          )}
                           {device.tags?.map(tag => (
                             <span
                               key={tag.id}

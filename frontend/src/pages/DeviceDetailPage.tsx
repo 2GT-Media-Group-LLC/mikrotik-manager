@@ -37,6 +37,7 @@ import SecurityTab from '../components/device-detail/SecurityTab';
 import clsx from 'clsx';
 import { displayState, STATE_LABEL } from '../utils/deviceState';
 import DeviceHealthCard from '../components/device-detail/DeviceHealthCard';
+import WanFailoverCard from '../components/device-detail/WanFailoverCard';
 import BridgesTab from '../components/device-detail/BridgesTab';
 import Dot1xTab from '../components/device-detail/Dot1xTab';
 import PollingNote from '../components/device-detail/PollingNote';
@@ -549,6 +550,14 @@ export default function DeviceDetailPage() {
           {/* Hardware health and intermittent setting (#168) */}
           <DeviceHealthCard device={device} />
 
+          {/* Which uplink is in use, where WAN failover is set up (#654) */}
+          <WanFailoverCard deviceId={deviceId} onOpen={() => {
+            const params = new URLSearchParams(searchParams);
+            params.set('tab', 'routing');
+            params.set('sub', 'wan-failover');
+            setSearchParams(params, { replace: true });
+          }} />
+
           {/* Physical location, rack & notes */}
           <DeviceLocationSection device={device} />
 
@@ -584,7 +593,7 @@ export default function DeviceDetailPage() {
           onGoToPorts={(bridgeName) => { if (bridgeName) setAutoOpenBridge(bridgeName); setActiveTab('ports'); }} />
       )}
       {shownTab === 'dot1x' && <Dot1xTab deviceId={deviceId} deviceName={device.name} canWrite={canWrite} />}
-      {shownTab === 'routing' && <RoutingTab deviceId={deviceId} deviceName={device.name} />}
+      {shownTab === 'routing' && <RoutingTab deviceId={deviceId} deviceName={device.name} initialSubTab={searchParams.get('sub') === 'wan-failover' ? 'WAN Failover' : undefined} />}
       {shownTab === 'firewall' && <FirewallTab deviceId={deviceId} deviceName={device.name} />}
       {shownTab === 'security' && <SecurityTab deviceId={deviceId} deviceName={device.name} onQuickRules={(family) => {
         const p = new URLSearchParams(searchParams);

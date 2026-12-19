@@ -12,6 +12,7 @@ import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/devi
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { previewContext } from '../utils/previewContext';
+import { invalidateWanFailoverCache } from '../services/wanFailover';
 import {
   activeUplink, hasFailoverItems, isHostIpv4, WF_TAG, parseWanFailover, planWanFailover, planWanFailoverRemoval, pointToPoint, routeInterface,
   type WfDisabledRoute, type WfInput, type WfLive,
@@ -136,6 +137,7 @@ router.post('/apply', requireWrite, async (req, res) => {
       `INSERT INTO wan_failover (device_id, config, disabled_routes, created_by) VALUES ($1, $2::jsonb, $3::jsonb, $4)
        ON CONFLICT (device_id) DO UPDATE SET config = EXCLUDED.config, disabled_routes = EXCLUDED.disabled_routes, updated_at = NOW()`,
       [d.id, JSON.stringify(input), JSON.stringify(disabled), req.user?.username ?? null]);
+    invalidateWanFailoverCache();
   };
   if (!plan.steps.length) {
     await save();
@@ -166,6 +168,7 @@ router.post('/remove', requireWrite, async (req, res) => {
     if (previewContext()) return;
     await query(`DELETE FROM wan_failover WHERE device_id = $1`, [d.id]);
     await query(`DELETE FROM wan_failover_events WHERE device_id = $1`, [d.id]);
+    invalidateWanFailoverCache();
   };
   if (!plan.steps.length) {
     await forget();

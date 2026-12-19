@@ -155,6 +155,8 @@ export interface Device {
   health_issues?: { issues?: HealthIssue[]; ignored?: HealthIssue[] } | null;
   health_checked_at?: string | null;
   health_ignored?: string[];
+  /** Which uplink a router with WAN failover is on (#654); null without failover. */
+  wan_failover?: { state: 'main' | 'backup' | 'none' | 'other' | null; uplink: 'main' | 'backup' | null; since: string | null } | null;
   /** Expected to drop out (solar, battery); see utils/deviceState. */
   intermittent?: boolean;
   intermittent_alert_after_min?: number;

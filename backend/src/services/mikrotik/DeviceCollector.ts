@@ -5749,6 +5749,16 @@ export class DeviceCollector {
     await this.client.execute(command, params);
   }
 
+  /** The default routes, for telling which uplink is in use on each poll (#654). */
+  async readDefaultRoutes(): Promise<{ routes: Record<string, string>[]; addresses: Record<string, string>[] }> {
+    const replies = await this.client.executeMany([
+      { command: '/ip/route/print', params: { '.proplist': '.id,dst-address,gateway,immediate-gw,routing-table,distance,active,disabled,dynamic,comment' }, queries: ['?dst-address=0.0.0.0/0'] },
+      { command: '/ip/address/print', params: { '.proplist': 'address,interface,actual-interface,disabled,invalid' } },
+    ]);
+    if (replies[0].error) throw replies[0].error;
+    return { routes: replies[0].rows ?? [], addresses: replies[1].error ? [] : replies[1].rows ?? [] };
+  }
+
   /**
    * Where a guest SSID served through CAPsMAN lands on the controller (#517):
    * legacy tunnels guest traffic into a guest bridge of its own; wifi puts it
