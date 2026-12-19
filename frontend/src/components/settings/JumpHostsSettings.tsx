@@ -6,6 +6,7 @@ import {
 import {
   jumpHostsApi,
   credentialPresetsApi,
+  devicesApi,
   sitesApi,
   type JumpHost,
   type JumpHostInput,
@@ -16,6 +17,7 @@ import { useSiteView } from '../../hooks/useSiteView';
 import { inView, newEntrySite } from '../../utils/siteView';
 import { deviceFromJumpHost } from '../../utils/jumpHostDevice';
 import { loginNeededAgain, redirectLocked } from '../../utils/jumpHostEdit';
+import { routerChange, routerChoices } from '../../utils/jumpHostRouter';
 import AddDeviceModal, { type AddDevicePrefill } from '../devices/AddDeviceModal';
 import SiteViewNote from './SiteViewNote';
 
@@ -35,11 +37,14 @@ interface FormState {
   credential_preset_id: string;
   host_key_fingerprint: string;
   notes: string;
+  /** The managed router it is (#567): '' = none, else a device id. */
+  device_id: string;
 }
 
 const EMPTY_FORM: FormState = {
   name: '', site_id: '', host: '', port: '22', auth: 'password', username: '',
   password: '', private_key: '', passphrase: '', credential_preset_id: '', host_key_fingerprint: '', notes: '',
+  device_id: '',
 };
 
 const errorText = (err: unknown, fallback: string): string =>
@@ -54,6 +59,7 @@ function toInput(f: FormState, editing: JumpHost | null, resendLogin = false): J
     port: f.port ? parsePort(f.port, 22) : null,
     username: f.username.trim() || null,
     notes: f.notes || null,
+    ...routerChange(f.device_id, editing),
   };
   if (f.host_key_fingerprint.trim()) input.host_key_fingerprint = f.host_key_fingerprint.trim();
   // A secret is only sent when typed: editing keeps the saved one otherwise.
@@ -95,11 +101,18 @@ export default function JumpHostsSettings() {
     // Its status changes as devices behind it are polled.
     refetchInterval: 30_000,
   });
+  const [editing, setEditing] = useState<null | 'new' | JumpHost>(null);
+  // The managed router a jump host is: any device this account sees, in any site.
+  const { data: devices = [] } = useQuery({
+    queryKey: ['devices', 'all-sites'],
+    queryFn: () => devicesApi.listAllSites().then((r) => r.data),
+    staleTime: 60_000,
+    enabled: !!editing,
+  });
   // The sites in the site selector, and fleet-wide jump hosts.
   const { view, label } = useSiteView();
   const shown = jumpHosts.filter((j) => inView(j.site_id, view));
 
-  const [editing, setEditing] = useState<null | 'new' | JumpHost>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [error, setError] = useState('');
   const [rowNote, setRowNote] = useState<{ id: number; ok: boolean; text: string } | null>(null);
@@ -128,6 +141,7 @@ export default function JumpHostsSettings() {
       username: j.username ?? '',
       credential_preset_id: j.credential_preset_id != null ? String(j.credential_preset_id) : '',
       notes: j.notes ?? '',
+      device_id: j.device_id != null ? String(j.device_id) : '',
     });
     setError('');
     setEditing(j);
@@ -143,6 +157,9 @@ export default function JumpHostsSettings() {
     && (form.auth === 'password' ? existing.has_password : existing.has_private_key);
   // Presets this jump host may use: fleet-wide ones, or its own site's.
   const presetChoices = presets.filter((p) => p.site_id == null || String(p.site_id) === form.site_id);
+  const routerGroups = routerChoices(devices, new Map(sites.map((st) => [st.id, st.name])), form.host);
+  // Its router, when this account can't see it, stays as it is.
+  const hiddenRouter = !!existing && existing.device_id != null && !devices.some((d) => d.id === existing.device_id);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -243,6 +260,11 @@ export default function JumpHostsSettings() {
                 <tr key={j.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/30 align-top">
                   <td className="px-4 py-2.5 cell-primary">
                     {j.name}
+                    {j.device_id != null && (
+                      <div className="mt-0.5 text-xs font-normal text-gray-400 dark:text-slate-500" title="Devices reached through it go up to this router for alerts">
+                        Router: {j.device_name ?? 'a device in another site'}
+                      </div>
+                    )}
                     {rowNote?.id === j.id && (
                       <div className={`mt-1 text-xs font-normal ${rowNote.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                         {rowNote.text}
@@ -484,6 +506,26 @@ export default function JumpHostsSettings() {
                 <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
                   Optional. Left blank, the key the router presents the first time is pinned, and a different one later
                   stops the connection until you trust it. Changing the address pins the key afresh.
+                </p>
+              </div>
+
+              <div>
+                <label className="label">Managed router</label>
+                <select className="input" value={form.device_id} onChange={(e) => set('device_id', e.target.value)}>
+                  <option value="">None</option>
+                  {hiddenRouter && (
+                    <option value={String(existing!.device_id)}>{existing!.device_name ?? 'A device in another site'}</option>
+                  )}
+                  {routerGroups.map((g) => (
+                    <optgroup key={g.label} label={g.label}>
+                      {g.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                    </optgroup>
+                  ))}
+                </select>
+                <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">
+                  Optional. The device this jump host is, when the manager monitors it. Devices reached through it, or
+                  with no jump host of their own in a site that has it as the default, go up to it for alerts when the
+                  map shows nothing above them: if it goes down, it alerts once instead of each of them.
                 </p>
               </div>
 

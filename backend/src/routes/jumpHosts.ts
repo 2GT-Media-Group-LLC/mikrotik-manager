@@ -8,7 +8,7 @@ import { checkPort } from '../utils/apiTls';
 import { normalizeDeviceAddress } from '../utils/deviceAddress';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 import { sshFingerprintDisplay } from '../services/identityPins';
-import { strictId } from '../utils/siteAccess';
+import { roleOnDevice, strictId } from '../utils/siteAccess';
 import {
   dropJumpHost, jumpHostStatus, parseHostKeyFingerprint, testJumpHost, trustNewJumpHostKey, type JumpHostRow,
 } from '../services/jumpHosts';
@@ -30,6 +30,7 @@ const testLimiter = rateLimitRedis({ windowSec: 60, max: 10, keyPrefix: 'jump-ho
 
 const MANAGE_REFUSED = 'You can only manage jump hosts for sites you administer.';
 const NOT_FOUND = 'Jump host not found';
+const UNKNOWN_DEVICE = 'Unknown device';
 
 type Row = JumpHostRow & {
   notes: string | null;
@@ -39,11 +40,22 @@ type Row = JumpHostRow & {
   site_name?: string | null;
   preset_name?: string | null;
   device_count?: string | number;
+  /** The managed router this jump host is (#567). */
+  device_id?: number | null;
+  device_name?: string | null;
+  device_site_id?: number | null;
 };
 
 /** Visible to a site's members, and fleet-wide ones to everyone, as a preset open to operators. */
 const visible = (caller: PresetCaller, row: { site_id: number | null }) =>
   canSeePreset(caller, { site_id: row.site_id, allow_operator_use: true });
+
+/** The router's name, to an account that can see its site (as roleInSite decides). */
+const deviceNameFor = (caller: PresetCaller, row: Row): string | null => {
+  if (row.device_id == null || !row.device_name) return null;
+  if (caller.memberSites === null) return row.device_name;
+  return row.device_site_id != null && caller.memberSites.includes(Number(row.device_site_id)) ? row.device_name : null;
+};
 
 function toPublic(row: Row, caller: PresetCaller) {
   const status = jumpHostStatus(row.id);
@@ -66,6 +78,9 @@ function toPublic(row: Row, caller: PresetCaller) {
     host_key_mismatch_at: row.host_key_mismatch_at,
     notes: row.notes,
     device_count: Number(row.device_count ?? 0),
+    /** The managed router it is: devices behind it go up to it for alerts (#567). */
+    device_id: row.device_id ?? null,
+    device_name: deviceNameFor(caller, row),
     status: status.state,
     status_error: status.error ?? null,
     can_manage: canManagePresetSite(caller, row.site_id),
@@ -76,10 +91,12 @@ function toPublic(row: Row, caller: PresetCaller) {
 
 const SELECT = `
   SELECT j.*, s.name AS site_name, p.name AS preset_name,
+         dv.name AS device_name, dv.site_id AS device_site_id,
          (SELECT COUNT(*) FROM devices d WHERE d.jump_host_id = j.id) AS device_count
     FROM jump_hosts j
     LEFT JOIN sites s ON s.id = j.site_id
-    LEFT JOIN credential_presets p ON p.id = j.credential_preset_id`;
+    LEFT JOIN credential_presets p ON p.id = j.credential_preset_id
+    LEFT JOIN devices dv ON dv.id = j.device_id`;
 
 async function loadRow(id: number): Promise<Row | null> {
   return queryOne<Row>(`${SELECT} WHERE j.id = $1`, [id]);
@@ -95,6 +112,18 @@ async function requestedSite(v: unknown): Promise<number | null | undefined | 'b
   return site ? id : 'bad';
 }
 
+/**
+ * The managed router a request says the jump host is (#567): null for none,
+ * undefined when not given, 'bad' when it isn't a device this account can see.
+ */
+async function requestedDevice(v: unknown, user: Request['user']): Promise<number | null | undefined | 'bad'> {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const id = strictId(v);
+  if (id === null || !user) return 'bad';
+  return (await roleOnDevice(user, id)) ? id : 'bad';
+}
+
 interface Body {
   name?: string;
   host?: string;
@@ -106,6 +135,7 @@ interface Body {
   credential_preset_id?: number | null;
   host_key_fingerprint?: string | null;
   notes?: string | null;
+  device_id?: unknown;
 }
 
 /**
@@ -183,6 +213,8 @@ router.post('/', mutationLimiter, async (req, res) => {
   if (secrets !== 1) return res.status(400).json({ error: 'Give exactly one of: a password, a private key, or a credential preset.' });
   const bad = await invalid(b, caller, siteId, b.credential_preset_id);
   if (bad) return res.status(400).json({ error: bad });
+  const deviceId = await requestedDevice(b.device_id, req.user);
+  if (deviceId === 'bad') return res.status(400).json({ error: UNKNOWN_DEVICE });
 
   const clash = await queryOne<{ id: number }>(
     `SELECT id FROM jump_hosts WHERE name = $1 AND COALESCE(site_id, 0) = COALESCE($2::integer, 0)`, [b.name.trim(), siteId]);
@@ -190,8 +222,8 @@ router.post('/', mutationLimiter, async (req, res) => {
 
   const rows = await query<{ id: number }>(
     `INSERT INTO jump_hosts (name, site_id, host, port, username, password_encrypted, private_key_encrypted,
-                             passphrase_encrypted, credential_preset_id, host_key_fingerprint, notes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+                             passphrase_encrypted, credential_preset_id, host_key_fingerprint, notes, device_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
     [
       b.name.trim(), siteId, addr.host, addr.port ?? 22, b.username || null,
       b.password ? encrypt(b.password) : null,
@@ -200,6 +232,7 @@ router.post('/', mutationLimiter, async (req, res) => {
       usesPreset ? b.credential_preset_id : null,
       b.host_key_fingerprint ? parseHostKeyFingerprint(b.host_key_fingerprint) : null,
       b.notes || null,
+      deviceId ?? null,
     ]);
   return res.status(201).json(toPublic((await loadRow(rows[0].id))!, caller));
 });
@@ -279,6 +312,8 @@ router.put('/:id', mutationLimiter, async (req, res) => {
     && b.credential_preset_id === undefined && !b.password && !b.private_key ? row.credential_preset_id : null;
   const bad = await invalid(b, caller, siteId, b.credential_preset_id ?? keptPreset);
   if (bad) return res.status(400).json({ error: bad });
+  const deviceId = await requestedDevice(b.device_id, req.user);
+  if (deviceId === 'bad') return res.status(400).json({ error: UNKNOWN_DEVICE });
 
   if ((b.name && b.name.trim() !== row.name) || movedTo !== undefined) {
     const clash = await queryOne<{ id: number }>(
@@ -323,6 +358,7 @@ router.put('/:id', mutationLimiter, async (req, res) => {
        seen_host_key_fingerprint = CASE WHEN $14::text IS NOT NULL OR $15::boolean THEN NULL ELSE seen_host_key_fingerprint END,
        host_key_mismatch_at  = CASE WHEN $14::text IS NOT NULL OR $15::boolean THEN NULL ELSE host_key_mismatch_at END,
        notes                 = CASE WHEN $16::boolean THEN $17::text ELSE notes END,
+       device_id             = CASE WHEN $18::boolean THEN $19::integer ELSE device_id END,
        updated_at            = NOW()
      WHERE id = $1`,
     [
@@ -335,6 +371,7 @@ router.put('/:id', mutationLimiter, async (req, res) => {
       authChange === 'preset' ? b.credential_preset_id : null,
       fingerprint, moved,
       sent(b.notes), b.notes || null,
+      deviceId !== undefined, deviceId ?? null,
     ]);
   // Its connection was opened with the old address, login or pin; a new name,
   // site or notes leave it, and the sessions through it, as they are.

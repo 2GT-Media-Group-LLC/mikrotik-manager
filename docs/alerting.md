@@ -73,8 +73,10 @@ behind it stops answering too. Those don't alert one by one: **Device offline** 
 device that went down and says how many devices are behind it.
 
 MikroTik Manager knows what's behind what from the [topology](topology.md): each device's
-way up, the managed device it reaches the manager through. It remembers the last way up seen
-while the device was online, since a device's links are cleared when it goes offline.
+way up, the managed device it reaches the manager through. A device the topology shows nothing
+managed above, reached through a [jump host](jump-hosts.md#adding-one) with a **Managed router**
+(its own jump host, or its site's default), goes up to that router. It remembers the last way up
+seen while the device was online, since a device's links are cleared when it goes offline.
 
 When a device goes offline:
 

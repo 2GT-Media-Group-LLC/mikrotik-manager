@@ -21,6 +21,11 @@
  * The way up is refreshed from devices that are online only: a device's
  * links are cleared when it goes offline, which is exactly when its way up is
  * needed.
+ *
+ * A device with no managed device above it on the map, reached through a jump
+ * host that names the managed router it is (#567), goes up to that router: a
+ * site behind a hub's tunnel is behind the hub. The jump host is the device's
+ * own, or its site's default when it has none.
  */
 import { query } from '../config/database';
 import { deviceWaysUp } from './topology/wayUp';
@@ -130,9 +135,12 @@ export function behindMessage(name: string, via: UpstreamLink): string {
  * their own links are gone until they answer again.
  */
 export async function refreshUpstreams(): Promise<number> {
-  const ways = await deviceWaysUp(`d.status = 'online'`);
-  const ids = ways.map((w) => w.deviceId);
-  const ups = ways.map((w) => w.upstreamDeviceId);
+  const up = new Map<number, number | null>();
+  for (const w of await deviceWaysUp(`d.status = 'online'`)) up.set(w.deviceId, w.upstreamDeviceId);
+  // The map's way up wins; the jump host's router only fills in for none.
+  for (const j of await jumpHostUpstreams()) if (up.get(j.id) == null) up.set(j.id, j.up);
+  const ids = [...up.keys()];
+  const ups = [...up.values()];
   const changed = await query<{ id: number }>(
     `UPDATE devices d SET upstream_device_id = u.up
        FROM (SELECT * FROM unnest($1::int[], $2::int[]) AS t(id, up)) u
@@ -144,4 +152,18 @@ export async function refreshUpstreams(): Promise<number> {
       WHERE status = 'online' AND upstream_device_id IS NOT NULL AND NOT (id = ANY($1::int[]))
       RETURNING id`, [ids]);
   return changed.length + cleared.length;
+}
+
+/**
+ * Each online device's way up through its jump host (#567): the managed router
+ * its own jump host, or else its site's default, says it is. Never itself.
+ */
+async function jumpHostUpstreams(): Promise<Array<{ id: number; up: number }>> {
+  const rows = await query<{ id: number; up: number }>(
+    `SELECT d.id, j.device_id AS up
+       FROM devices d
+       LEFT JOIN sites s ON s.id = d.site_id
+       JOIN jump_hosts j ON j.id = COALESCE(d.jump_host_id, s.default_jump_host_id)
+      WHERE d.status = 'online' AND j.device_id IS NOT NULL AND j.device_id <> d.id`);
+  return rows.map((r) => ({ id: Number(r.id), up: Number(r.up) }));
 }

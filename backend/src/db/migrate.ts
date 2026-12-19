@@ -2692,6 +2692,13 @@ CREATE TABLE IF NOT EXISTS backup_binary_settings (
   password_encrypted TEXT,
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- The managed router a jump host is (#567): a device reached through it, its
+-- own or its site's default, with no way up of its own on the map, has that
+-- router as its way up for alerts, so a hub that's down is one alert rather
+-- than one per site. Deleting the router just forgets it. Checked at the end
+-- of a configuration restore (DEFERRABLE): jump hosts go in before devices.
+ALTER TABLE jump_hosts ADD COLUMN IF NOT EXISTS device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL DEFERRABLE;
 `;
 
 const DEFAULT_SETTINGS = [

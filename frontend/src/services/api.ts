@@ -1555,6 +1555,10 @@ export interface JumpHost {
   host_key_mismatch_at: string | null;
   notes: string | null;
   device_count: number;
+  /** The managed router it is (#567): devices behind it go up to it for alerts. */
+  device_id: number | null;
+  /** That router's name; null when this account can't see its site. */
+  device_name: string | null;
   /** Its shared connection: open, not needed right now, failing, or refusing to forward (with why). */
   status: 'connected' | 'idle' | 'failing' | 'not_forwarding';
   status_error: string | null;
@@ -1575,6 +1579,8 @@ export interface JumpHostInput {
   credential_preset_id?: number | null;
   host_key_fingerprint?: string;
   notes?: string | null;
+  /** The managed router it is; null for none. Left out, an edit keeps it. */
+  device_id?: number | null;
 }
 
 export const jumpHostsApi = {

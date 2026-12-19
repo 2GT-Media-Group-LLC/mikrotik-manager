@@ -58,6 +58,15 @@ Add Device opens with its name, address, site and login filled in (a private key
 only: enter the router's password there), connected to directly. Check and change anything
 before adding it.
 
+**Managed router**, optional, is the device the jump router is, once the manager monitors it.
+A device reached through the jump host, or with no jump host of its own in a site that has it
+as the default, then has the jump router as its way up for
+[alerts](alerting.md#devices-behind-one-thats-down) whenever the [topology](topology.md) shows
+no managed device above it. So when the jump router goes down it alerts once, saying how many
+devices are behind it, instead of every device behind it alerting on its own. A way up the
+topology does show still counts first, and the jump router is never its own way up. Deleting the
+device just clears the field.
+
 With a site or group chosen in the site selector, the list shows its jump hosts and the
 fleet-wide ones, and a new jump host starts in the chosen site.
 
