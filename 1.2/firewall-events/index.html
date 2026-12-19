@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Firewall logs - MikroTik Manager</title>
+        <title>Firewall logs - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1299,7 +1297,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2205,14 +2203,14 @@ again. The API takes it as <code>?hide=&lt;deviceId&gt;|&lt;prefix&gt;</code>, r
 Logs page.</p>
 <p>The dialog shows firewall filter rules for the selected device and allows
 logging to be enabled per rule. The <strong>IPv4 / IPv6</strong> switch at the top picks the
-<code>/ip/firewall</code> or <code>/ipv6/firewall</code> filter rules. MikroTik Manager changes only the rule's
+<code>/ip/firewall</code> or <code>/ipv6/firewall</code> filter rules. MikroMan changes only the rule's
 logging settings; it does not change the rule action, match conditions, or
 order.</p>
-<p>Rules managed by MikroTik Manager use an <code>MTM-FW-*</code> log prefix so their action
+<p>Rules managed by MikroMan use an <code>MTM-FW-*</code> log prefix so their action
 can be identified when the log entry is parsed.</p>
 <p>Existing custom logging is not overwritten.</p>
 <h3 id="rule-activity-estimate">Rule activity estimate<a class="headerlink" href="#rule-activity-estimate" title="Permanent link">&para;</a></h3>
-<p>Before logging is enabled, MikroTik Manager samples the rule's packet counter
+<p>Before logging is enabled, MikroMan samples the rule's packet counter
 for approximately 5 seconds and shows an estimated packets-per-minute rate in
 the <strong>Activity</strong> column.</p>
 <p>The estimate is intended as a quick indication of how much log traffic a rule
@@ -2232,7 +2230,7 @@ require the high-volume override.</p>
 </ul>
 <p>The high-volume option only unlocks those rule toggles. It does not enable
 logging automatically.</p>
-<p>Disabling monitoring for a rule that MikroTik Manager previously enabled turns
+<p>Disabling monitoring for a rule that MikroMan previously enabled turns
 off its managed logging and removes the managed prefix.</p>
 <h2 id="which-rule-logged-it">Which rule logged it<a class="headerlink" href="#which-rule-logged-it" title="Permanent link">&para;</a></h2>
 <p>RouterOS writes a rule's log prefix in front of each line it logs, and nothing
@@ -2247,7 +2245,7 @@ the device, from Ron's request in #369:</p>
 <li>On the Firewall tab, a tagged rule shows <strong>mtm#7f3a · log lines</strong>, which opens
   this page filtered to that device and that rule's lines. <strong>Logged</strong> narrows
   the tab to the rules that log at all (<code>log=yes</code>).</li>
-<li>A rule added or edited in MikroTik Manager with logging on gets a tag by
+<li>A rule added or edited in MikroMan with logging on gets a tag by
   itself, and an edited rule keeps the tag it had. A prefix you set is kept,
   with the tag after it.</li>
 <li>Rules that already log without a tag, such as ones made in Winbox, are

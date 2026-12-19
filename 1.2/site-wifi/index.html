@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Site Wi-Fi - MikroTik Manager</title>
+        <title>Site Wi-Fi - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1134,7 +1132,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -1433,10 +1431,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#more-than-one-mikrotik-manager" class="md-nav__link">
+  <a href="#more-than-one-mikroman" class="md-nav__link">
     <span class="md-ellipsis">
       
-        More than one MikroTik Manager
+        More than one MikroMan
       
     </span>
   </a>
@@ -1956,10 +1954,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#more-than-one-mikrotik-manager" class="md-nav__link">
+  <a href="#more-than-one-mikroman" class="md-nav__link">
     <span class="md-ellipsis">
       
-        More than one MikroTik Manager
+        More than one MikroMan
       
     </span>
   </a>
@@ -2017,7 +2015,7 @@
 <p><strong>Connectivity → Wireless → Site Wi-Fi</strong> keeps one list of SSIDs per site and writes
 it onto every access point in that site. Each AP gets ordinary local SSIDs on its
 own radios, as if you had added them under <strong>Radios &amp; SSIDs</strong>. The Wi-Fi keeps
-working when MikroTik Manager is down, and there's no controller to set up or lose.</p>
+working when MikroMan is down, and there's no controller to set up or lose.</p>
 <p>It does the job CAPsMAN is usually picked for (the same SSIDs everywhere, changed in one place)
 without CAPsMAN's limits. CAPsMAN can't hand out a VLAN to an AP whose bridge filters VLANs, and
 the wifi-qcom-ac package can't take one from a controller at all. If you'd rather have a real
@@ -2155,22 +2153,22 @@ do, per network and radio:</p>
 <a href="../change-guard/">Change Guard</a>: an AP that stops answering after its change is put back, and the
 rest wait. <strong>Review changes</strong> shows the writes for one AP without making them.</p>
 <p>MTM marks the SSIDs it makes with the comment <code>mtm-site-wifi:&lt;install&gt;:&lt;id&gt;</code>: a mark of its own,
-made once per MikroTik Manager, and the network's number. Removing a network from the list and
+made once per MikroMan, and the network's number. Removing a network from the list and
 applying removes those SSIDs from the APs. A radio's own SSID (the radio interface itself, not a
 virtual AP) is never removed, and SSIDs MTM didn't make are left alone unless one has the same
 name as a network on the list.</p>
-<h3 id="more-than-one-mikrotik-manager">More than one MikroTik Manager<a class="headerlink" href="#more-than-one-mikrotik-manager" title="Permanent link">&para;</a></h3>
-<p>Two MikroTik Managers can reach the same access points: a test install next to the real one, say.
+<h3 id="more-than-one-mikroman">More than one MikroMan<a class="headerlink" href="#more-than-one-mikroman" title="Permanent link">&para;</a></h3>
+<p>Two MikroMans can reach the same access points: a test install next to the real one, say.
 Each looks after only the SSIDs with its own mark. Another one's SSIDs are never changed, taken
-over or removed; the AP says <strong>belongs to another MikroTik Manager: left alone</strong>. If both have a
+over or removed; the AP says <strong>belongs to another MikroMan: left alone</strong>. If both have a
 network with the same name, the second one's shows <strong>can't</strong> on that radio rather than taking the
-SSID over or adding a second copy. To move an SSID from one MikroTik Manager to the other, remove
+SSID over or adding a second copy. To move an SSID from one MikroMan to the other, remove
 the network in the first and apply, or clear the SSID's comment in WinBox, then apply in the
 second.</p>
 <p>Before 1.2.0-beta.21 the comment was <code>mtm-site-wifi:&lt;id&gt;</code>, without the install. An SSID with one of
 those is taken as this install's when the number is one of the site's networks, and its comment is
 brought up to date on the next apply. One whose number isn't on the list is left alone with a
-note, as it may be another MikroTik Manager's: remove it by hand if it's a leftover. Until then
+note, as it may be another MikroMan's: remove it by hand if it's a leftover. Until then
 two installs with networks of the same number could still claim each other's SSIDs, so apply in
 the install that should own them first. Legacy security profiles are renamed the same way
 (<code>mtm-site-wifi-&lt;install&gt;-&lt;id&gt;</code>).</p>

@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Sessions - MikroTik Manager</title>
+        <title>Sessions - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1249,7 +1247,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -1985,7 +1983,7 @@ per connection. It reads like the traffic log on a Palo Alto or Check Point fire
 Each row shows:</p>
 <ul>
 <li>when the connection started and ended, and which router saw it</li>
-<li>the client and the server, with ports, the client's name when MikroTik Manager knows it, and
+<li>the client and the server, with ports, the client's name when MikroMan knows it, and
   the addresses NAT changed</li>
 <li>protocol and application</li>
 <li>bytes and packets each way</li>
@@ -1996,14 +1994,14 @@ logging rule matched, often a drop. A session is a whole connection the router s
 first packet to the last, whether or not any rule logs it.</p>
 <h2 id="turning-it-on">Turning it on<a class="headerlink" href="#turning-it-on" title="Permanent link">&para;</a></h2>
 <p>Sessions build on <a href="../traffic/">Traffic analytics</a>, so the router has to export NetFlow to
-MikroTik Manager first. Then open <strong>Connectivity → Network Services → NetFlow</strong> and
-turn on <strong>Sessions</strong> for each router you want recorded. MikroTik Manager keeps more of
+MikroMan first. Then open <strong>Connectivity → Network Services → NetFlow</strong> and
+turn on <strong>Sessions</strong> for each router you want recorded. MikroMan keeps more of
 what the router already sends. Operators and admins can turn it on in their sites.</p>
 <p>A busy router can make many sessions a second, so it starts off. Sessions are kept for <strong>3
 days</strong> (<code>retention_sessions_days</code>, under <strong>Settings → Data Retention</strong>).</p>
 <h2 id="how-a-session-is-put-together">How a session is put together<a class="headerlink" href="#how-a-session-is-put-together" title="Permanent link">&para;</a></h2>
 <p>RouterOS sends each direction of a connection as its own flow record. A long connection also
-gets a new pair every active timeout, which MikroTik Manager sets to one minute. Sessions pairs
+gets a new pair every active timeout, which MikroMan sets to one minute. Sessions pairs
 the two directions, adds each minute to the same row, and orients the row from client to
 server:</p>
 <ul>
@@ -2055,9 +2053,9 @@ goes</strong> on a client's page opens Sessions this way, with the list's hours 
 (see <a href="../traffic/#from-a-destination-to-its-sessions">Traffic analytics</a>). Clear either box, or
 pick another range, to widen the list again.</p>
 <h2 id="routers-behind-nat">Routers behind NAT<a class="headerlink" href="#routers-behind-nat" title="Permanent link">&para;</a></h2>
-<p>When NAT sits between the routers and MikroTik Manager, every router's flows arrive from the
+<p>When NAT sits between the routers and MikroMan, every router's flows arrive from the
 same address (see <a href="../traffic/#flows-from-unidentified-exporters">Flows from unidentified exporters</a>).
-MikroTik Manager still tells them apart by when each one booted: every NetFlow packet carries
+MikroMan still tells them apart by when each one booted: every NetFlow packet carries
 that time, and polling records it for each device. So each router's own <strong>Sessions</strong> switch
 applies, and its traffic is also counted under its name on the NetFlow page.</p>
 <p>Two routers that booted within 10 seconds of each other, after a power cut for instance, can't

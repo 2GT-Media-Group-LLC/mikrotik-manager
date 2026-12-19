@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Security page - MikroTik Manager</title>
+        <title>Security page - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1283,7 +1281,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2069,7 +2067,7 @@ device's username and password cross the network unencrypted on every poll, ever
 seconds. API-SSL (port 8729) encrypts the whole session.</p>
 <p>While any device is still on the plain API, the Security page shows a notice listing them
 ("N devices are managed over the unencrypted API"). Once every device is on API-SSL the
-notice goes away. Muting the <em>MikroTik Manager connects over the plain API</em> check hides it
+notice goes away. Muting the <em>MikroMan connects over the plain API</em> check hides it
 too: muted fleet-wide, the notice goes; muted on a device, that device isn't counted. <strong>Switch to API-SSL</strong> (per device, or <strong>Switch all online</strong> when more
 than one is online) does this on the device:</p>
 <ol>
@@ -2098,7 +2096,7 @@ enabled</em> in Common Findings on the Security page) first checks two things:</
 </ul>
 <p>The change then runs under Change Guard. A device managed over the plain API is refused; switch
 it to API-SSL first.</p>
-<p>The same switch is on each device's <strong>Security</strong> tab, next to the <em>MikroTik Manager connects
+<p>The same switch is on each device's <strong>Security</strong> tab, next to the <em>MikroMan connects
 over the plain API</em> finding.</p>
 <h3 id="which-addresses-a-service-accepts">Which addresses a service accepts<a class="headerlink" href="#which-addresses-a-service-accepts" title="Permanent link">&para;</a></h3>
 <p>The <strong>Management Services</strong> table on a device's <strong>Security</strong> tab shows each service's

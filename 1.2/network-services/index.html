@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Network services - MikroTik Manager</title>
+        <title>Network services - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1134,7 +1132,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2661,7 +2659,7 @@ that match the filters.</p>
 <h3 id="site-to-site-ipsec">Site-to-site IPsec<a class="headerlink" href="#site-to-site-ipsec" title="Permanent link">&para;</a></h3>
 <p><strong>Site-to-site IPsec</strong>, at the top of the page, sets up an IKEv2 tunnel that joins two sites'
 networks (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #469). The two ends are two devices in
-MikroTik Manager, or one device and another one elsewhere (another vendor's firewall, say), for
+MikroMan, or one device and another one elsewhere (another vendor's firewall, say), for
 which you get the settings to enter by hand. Operators and admins press <strong>New tunnel</strong> and choose:</p>
 <ul>
 <li><strong>Type.</strong> <em>Route-based</em> makes each link a GRE interface inside IPsec: routes to the other
@@ -2686,7 +2684,7 @@ which you get the settings to enter by hand. Operators and admins press <strong>
   over. Each link needs its own address at the far end; a router with two WANs must also route to
   that address out of the right WAN (see MikroTik's
   <a href="https://manual.mikrotik.com/docs/virtual-private-networks/ipsec/firewall-and-routing/">Firewall and routing for IPsec</a>).</li>
-<li><strong>Security.</strong> A pre-shared key (one is generated; MikroTik Manager sends it to the devices and
+<li><strong>Security.</strong> A pre-shared key (one is generated; MikroMan sends it to the devices and
   doesn't keep it), the Diffie-Hellman group (19, ECP 256, by default; groups 14 to 16 are offered
   with a warning) and the encryption (AES-256-GCM by default). Phase 1 is AES-256 with SHA-256, and
   the group is used for PFS in phase 2 as well.</li>
@@ -2697,7 +2695,7 @@ else, through a route over another interface (a WireGuard tunnel to the same sit
 because they overlap one of its own: their traffic can go that way instead of through the tunnel
 (#605). It only looks at routes in the main table: static routes, and routes to exactly those
 networks. Then <strong>Set up</strong> applies one device at a time under <a href="../change-guard/">Change Guard</a>,
-in the order shown: when MikroTik Manager reaches a device at an address in the networks the tunnel
+in the order shown: when MikroMan reaches a device at an address in the networks the tunnel
 carries, that device goes first. <strong>Review changes</strong> shows exactly what both would be sent.</p>
 <p>On each device it adds a profile, a proposal, a peer and an identity named <code>mtm-&lt;name&gt;</code> (the
 second link's <code>mtm-&lt;name&gt;-2</code>), the policies, and for route-based the GRE interfaces, their
@@ -2741,13 +2739,13 @@ the tunnel, it leaves the list.</p>
   area): both routers must already run OSPF, and the networks come from it, so the peer allows
   any address.</li>
 </ul>
-<p>MikroTik Manager makes the keys: each router gets its private key with its interface, and
-MikroTik Manager keeps only the public keys. The second router's private key is kept, encrypted,
+<p>MikroMan makes the keys: each router gets its private key with its interface, and
+MikroMan keeps only the public keys. The second router's private key is kept, encrypted,
 until that router is set up, then dropped.</p>
 <p><strong>Show the plan</strong> reads both routers and lists what each one gets, any problem that stops it (the
 link subnet or port already in use, no OSPF to join), and what to know first: an end reached at a
 private address, the far networks already routed elsewhere. <strong>Set up</strong> applies one router at a
-time under <a href="../change-guard/">Change Guard</a>, the router MikroTik Manager reaches through its own
+time under <a href="../change-guard/">Change Guard</a>, the router MikroMan reaches through its own
 tunnel networks first. <strong>Review changes</strong> shows exactly what both would be sent, without the
 private keys.</p>
 <p>On each router it adds the interface, its address, the peer and, for static routing, the
@@ -2755,10 +2753,10 @@ routes, all commented <code>mtm wireguard &lt;name&gt;</code>. The firewall gets
 UDP port accepted before the input chain's first drop rule where the router is reached (not on
 an end behind NAT), OSPF on the interface where OSPF runs, and a source NAT bypass before a NAT
 rule that would rewrite the tunnel's traffic.</p>
-<p><strong>Locked tunnels.</strong> A tunnel MikroTik Manager reaches one of its routers through is locked by
+<p><strong>Locked tunnels.</strong> A tunnel MikroMan reaches one of its routers through is locked by
 itself, and <strong>Lock</strong> locks any other. A locked tunnel can change only its networks, which is what
 its peers allow; it can't be removed or have anything else changed, here or under WireGuard on
-the router's page. <strong>Unlock</strong> frees one locked by hand. One MikroTik Manager reaches a router
+the router's page. <strong>Unlock</strong> frees one locked by hand. One MikroMan reaches a router
 through stays locked.</p>
 <p><strong>Edit</strong> changes a tunnel in place (its name and routers stay), and <strong>Remove</strong> takes everything
 it added off each router, one at a time. Each end's state is its last handshake, from the slow
@@ -2999,18 +2997,18 @@ an action failed on every device.</p>
 <p>This is separate from the events the platform collects itself. The platform reads
 <code>/log/print</code> on its own cadence regardless of whether you forward logs anywhere.</p>
 <h3 id="keeping-logs-for-longer">Keeping logs for longer<a class="headerlink" href="#keeping-logs-for-longer" title="Permanent link">&para;</a></h3>
-<p>MikroTik Manager keeps the device events it reads, but it isn't a log archive. To keep and
+<p>MikroMan keeps the device events it reads, but it isn't a log archive. To keep and
 search every log line for months, add a remote action pointing at a syslog server and send the
 topics you want to it. Any syslog server works. <a href="https://github.com/inventor7777/syslog-flow">syslog-flow</a>
-is a small one with a web page for searching, and runs in Docker next to MikroTik Manager; a user
-running both suggested it (#650). It isn't part of MikroTik Manager.</p>
+is a small one with a web page for searching, and runs in Docker next to MikroMan; a user
+running both suggested it (#650). It isn't part of MikroMan.</p>
 <p>Logging firewall rules or every DHCP event can produce a lot of lines, so pick the topics with
 care.</p>
 <h2 id="netflow">NetFlow<a class="headerlink" href="#netflow" title="Permanent link">&para;</a></h2>
 <p>Configuration of the exporters on each device, and the collector built into the platform. See
 <a href="../traffic/">Traffic analytics</a> for what is done with the data.</p>
 <p>The <strong>Sessions</strong> switch on each device keeps one row per connection from its flows, on
-<strong>Security &amp; Access → Security → <a href="../sessions/">Sessions</a></strong>. It is MikroTik Manager's own setting; nothing is written
+<strong>Security &amp; Access → Security → <a href="../sessions/">Sessions</a></strong>. It is MikroMan's own setting; nothing is written
 to the device.</p>
 <h2 id="discovery-and-snmp">Discovery and SNMP<a class="headerlink" href="#discovery-and-snmp" title="Permanent link">&para;</a></h2>
 <p>Neighbour discovery protocol settings (LLDP, CDP, MNDP) per device, and SNMP configuration.</p>

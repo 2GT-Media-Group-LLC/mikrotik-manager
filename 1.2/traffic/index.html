@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Traffic analytics - MikroTik Manager</title>
+        <title>Traffic analytics - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1222,7 +1220,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2008,7 +2006,7 @@ same way.</p>
 <p>On the Dashboard, select the <strong>Top Talkers</strong> title or its chevron to open <strong>Traffic</strong>. Other linked card titles open the matching page, e.g. <strong>Connected Clients</strong> for <strong>Clients</strong>
 and <strong>Activity</strong> for <strong>Events</strong> with the same severity filters.</p>
 <p><strong>Unattributed (local)</strong> is traffic whose local end is a private, CGNAT or link-local address
-that MikroTik Manager can't match to a client it knows in that site, such as a host it hasn't
+that MikroMan can't match to a client it knows in that site, such as a host it hasn't
 seen in DHCP or ARP. Downloads through NAT are recorded as they arrive on the WAN, addressed to
 the router, and are counted for the LAN client from the post-NAT destination, so leave
 <code>nat-dst-address</code> on in the router's IPFIX settings (<strong>IP &gt; Traffic Flow &gt; IPFIX</strong>; it is on by
@@ -2085,7 +2083,7 @@ counted by the hour; the rest are added together and shown as a total under the 
 <p>Addresses on the local network are listed too, other VLANs included (#649): a NAS, a printer,
 the router itself. Each is named after the managed device or client that holds the address in
 the same site, the way the Clients page names it, and its protocol shows as <strong>LAN</strong>. A local
-address MikroTik Manager doesn't know shows as <strong>Private network</strong>.</p>
+address MikroMan doesn't know shows as <strong>Private network</strong>.</p>
 <p><strong>All</strong>, <strong>LAN</strong> and <strong>Internet</strong> above the list choose which to show; it starts on <strong>All</strong>.
 LAN means both ends of the traffic were local, the same split as the <strong>LAN</strong> protocol in App
 Traffic. Traffic between two clients is on both clients' lists, so in <strong>Top Destinations</strong> it
@@ -2107,19 +2105,19 @@ then says when recording began, so the gap doesn't read as missing traffic.</p>
 <strong>Settings → DNS Logs</strong> (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later) or Technitium DNS Server, with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. <strong>Test</strong> checks
-the address and login first. MikroTik Manager then reads each query log every minute and keeps
+the address and login first. MikroMan then reads each query log every minute and keeps
 how often each client looked up each name, per hour, and how many of those were blocked.</p>
 <p>Then the <strong>DNS</strong> protocol has a <strong>Names looked up</strong> tab, each client's row under it shows
 that client's lookups, and a client's page has <strong>Names looked up</strong>.</p>
 <p>The servers see clients by address, so lookups are matched to clients through the addresses
-MikroTik Manager knows for them in that site. A client behind another NAT, or using a different
+MikroMan knows for them in that site. A client behind another NAT, or using a different
 resolver, isn't covered. Lookups the server makes itself (Pi-hole naming its clients) aren't
 counted. Passwords are stored encrypted, and changing the address or turning off the
 certificate check needs the password typed again, so a saved one is never sent to a server it
 wasn't saved for. Pi-hole logs in with a password alone; with two-factor login on, use an app
 password from Pi-hole's settings. The servers' own logs aren't copied, only the counts.</p>
 <p><strong>Technitium DNS Server</strong> (#636) keeps its query log in an app: install <strong>Query Logs (Sqlite)</strong>
-(or the MySQL, PostgreSQL or SQL Server one) from <strong>Apps → App Store</strong> first, and MikroTik Manager
+(or the MySQL, PostgreSQL or SQL Server one) from <strong>Apps → App Store</strong> first, and MikroMan
 reads whichever is installed. The address is its web console, <code>http://&lt;server&gt;:5380</code>. For the
 login, create an API token (<strong>Administration → Sessions → Create Token</strong>) and give it as the
 password with no username, or give a username and its password; then each read logs in and out
@@ -2139,7 +2137,7 @@ behind an address, from the best source there is:</p>
    so a destination gets the domain the client asked for (<code>www.youtube.com</code> rather than just
    Google). Pi-hole doesn't log answers.</li>
 <li><strong>Routers' DNS caches:</strong> a router that answers DNS for its network (<strong>IP &gt; DNS &gt; Allow Remote
-   Requests</strong>) holds the names it resolved and their addresses. MikroTik Manager reads the cache
+   Requests</strong>) holds the names it resolved and their addresses. MikroMan reads the cache
    of those routers every fast poll and names each address by the name that was asked, following
    CNAMEs back (<code>www.netflix.com</code>, not <code>ftl-www.netflix.com</code>). This covers Pi-hole, or any
    resolver that forwards to the router, but isn't per client. Switch it off under <strong>Settings →
@@ -2157,7 +2155,7 @@ all-sites view only. Traffic recorded before 0.24.47 has no site, so on a
 multi-site install it appears in the all-sites view only. On a single-site install, or any
 selection that includes every device, nothing is filtered and all of it shows (0.24.48;
 0.24.47 hid it, and its site filter also made long ranges slow enough to time out).</p>
-<p>Protocol classification is by port and protocol (MikroTik Manager has no deep packet inspection; RouterOS offers none). It identifies what a flow <em>looks</em> like, not
+<p>Protocol classification is by port and protocol (MikroMan has no deep packet inspection; RouterOS offers none). It identifies what a flow <em>looks</em> like, not
 what it is: anything on 443 reads as HTTPS whether or not it is a browser.</p>
 <p>Ports the built-in list doesn't know count as <strong>Other TCP</strong> or <strong>Other UDP</strong>. The port names
 added under <strong>Settings → Firewall Logs</strong> (<a href="../firewall-events/#application-and-row-colors">Port names</a>)

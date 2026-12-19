@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Country and AS lists - MikroTik Manager</title>
+        <title>Country and AS lists - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -987,10 +985,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#not-locking-mikrotik-manager-out" class="md-nav__link">
+  <a href="#not-locking-mikroman-out" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Not locking MikroTik Manager out
+        Not locking MikroMan out
       
     </span>
   </a>
@@ -1216,7 +1214,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -1883,10 +1881,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#not-locking-mikrotik-manager-out" class="md-nav__link">
+  <a href="#not-locking-mikroman-out" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Not locking MikroTik Manager out
+        Not locking MikroMan out
       
     </span>
   </a>
@@ -1920,7 +1918,7 @@ with every address range of the countries or networks you choose (#594). Firewal
 the list: allow a port only from your own country, say, or drop traffic from networks you never
 want to hear from. RouterOS has no country matching of its own.</p>
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
-<p>The ranges come from the IP-to-ASN database MikroTik Manager already uses to name traffic
+<p>The ranges come from the IP-to-ASN database MikroMan already uses to name traffic
 (<a href="../traffic/">Traffic analytics</a>), refreshed weekly from iptoasn.com unless Local-Only Mode is on.
 <strong>The country is the one a network (AS) is registered in, not where each address is used.</strong> For
 most networks that's the same; for global ones (cloud providers, CDNs) it isn't. It's close, not a
@@ -1936,7 +1934,7 @@ configuration, so a very large list belongs on a CCR or RB5009, not a small home
 over the API, and the page shows progress. About 50 entries a second: a small list is done at
 once; a large country takes minutes the first time. After that only the difference is written:</p>
 <ul>
-<li>MikroTik Manager's entries carry the comment <code>mtm-geo</code>, followed by the first line of the list's
+<li>MikroMan's entries carry the comment <code>mtm-geo</code>, followed by the first line of the list's
   <strong>Notes</strong> when it has some: <code>mtm-geo: BG_SK</code> (from Stanley in Discussion #85). Changing the notes
   relabels the entries already on the router at the next sync. Entries in the same list added some
   other way are left alone, and not added twice.</li>
@@ -1952,10 +1950,10 @@ once; a large country takes minutes the first time. After that only the differen
 </ul>
 <p>The lists only hold addresses. Add the rule that uses one yourself, under <strong>Firewall</strong> on the
 device: for example <code>chain=input src-address-list=!geo-allow dst-port=443 action=drop</code>.</p>
-<h2 id="not-locking-mikrotik-manager-out">Not locking MikroTik Manager out<a class="headerlink" href="#not-locking-mikrotik-manager-out" title="Permanent link">&para;</a></h2>
+<h2 id="not-locking-mikroman-out">Not locking MikroMan out<a class="headerlink" href="#not-locking-mikroman-out" title="Permanent link">&para;</a></h2>
 <p>Address lists don't cut anything off by themselves, but a rule using one can. The database only
-has public ranges, so this matters only when MikroTik Manager reaches the router from a public
-address. Before writing, MikroTik Manager checks the address it logs in from: if it's public, a
+has public ranges, so this matters only when MikroMan reaches the router from a public
+address. Before writing, MikroMan checks the address it logs in from: if it's public, a
 firewall rule uses the list, and the change would move that address into or out of the list,
 nothing is written and the device shows why.</p>
 

@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Wireless - MikroTik Manager</title>
+        <title>Wireless - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1134,7 +1132,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2176,7 +2174,7 @@ and will read Poor here. One scale cannot serve both jobs.</p>
 <p>Scan results are stored and cross-referenced against your own SSIDs and radio MACs. A foreign
 BSSID broadcasting one of your SSIDs is flagged as an evil twin. The flags are grouped by SSID,
 since one access point often broadcasts an SSID from several BSSIDs.</p>
-<p>If you broadcast the same SSIDs from access points MikroTik Manager doesn't manage (UniFi next to
+<p>If you broadcast the same SSIDs from access points MikroMan doesn't manage (UniFi next to
 your MikroTiks, say), an operator can click <strong>Trust SSID</strong> on that group. Foreign access points on
 that SSID are then listed under <strong>trusted SSIDs</strong>, in that site only, instead of as rogues.
 <strong>Untrust</strong> flags them again. Trusting an SSID means a real evil twin on it isn't flagged either,
@@ -2187,7 +2185,7 @@ but a copy of one of your MikroTik access points' own addresses always is.</p>
 so its networks show <strong>secured</strong> or <strong>open</strong>.</p>
 <p>Some routers on the older package leave that flag out of the scan's API reply: a hAP ac² returns
 address, channel, SSID, signal, noise and SNR, and nothing about privacy (#295), though the same
-scan in the terminal has it. On those, MikroTik Manager runs the scan as a script, as the
+scan in the terminal has it. On those, MikroMan runs the scan as a script, as the
 terminal would, and reads the flag from its output; once a router is known to need this, later
 scans go straight to the script. The first scan of such a router after the manager starts runs
 twice, and a scan briefly takes the radio off its clients, as any scan on the older package does.</p>
@@ -2232,9 +2230,9 @@ those), so every AP that joins broadcasts it, and the portal runs on the control
 <p><strong>Remove</strong> on a guest network takes its guest SSID with it: the CAPsMAN configuration (off the
 rules first), or the virtual APs the setup put on the device's own radios.</p>
 <h3 id="login-page">Login page<a class="headerlink" href="#login-page" title="Permanent link">&para;</a></h3>
-<p>Each portal has a <strong>Login page</strong> choice: <strong>RouterOS default</strong>, or <strong>MikroTik Manager</strong>'s, a clean
+<p>Each portal has a <strong>Login page</strong> choice: <strong>RouterOS default</strong>, or <strong>MikroMan</strong>'s, a clean
 page that asks for the voucher code (with a link for a user name and password) and works in light
-and dark mode, with status and logout pages to match. MikroTik Manager's pages are a copy of the
+and dark mode, with status and logout pages to match. MikroMan's pages are a copy of the
 router's own page directory, <code>mtm-hotspot</code> (in <code>flash</code> on routers that have it), with only the
 login, status and logout pages replaced, so CHAP logins, redirects and the rest keep working. The
 profile's <code>html-directory-override</code> points at the copy; switching back clears it.</p>

@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Sites - MikroTik Manager</title>
+        <title>Sites - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1343,7 +1341,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2256,7 +2254,7 @@ the floor plans button on the site's row. Each floor is either:</p>
 <li>the site's managed devices,</li>
 <li>its SNMP devices, any role (<a href="../gateways/">SNMP devices</a>),</li>
 <li>nodes drawn on the <a href="../topology/">topology map</a>,</li>
-<li>neighbours discovery saw but MikroTik Manager doesn't manage, such as cameras or other brands'
+<li>neighbours discovery saw but MikroMan doesn't manage, such as cameras or other brands'
   switches,</li>
 <li>labels, such as "IDF closet".</li>
 </ul>
@@ -2267,7 +2265,7 @@ that's on another floor moves it. A device moved to another site leaves this sit
 while their SNMP reads work. Topology nodes and neighbours aren't monitored and show grey.
 Outside <strong>Place gear</strong>, clicking a device opens its page, and the page refreshes every 30 seconds.</p>
 <p>Anyone who can see the site sees its floor plans. Operators and admins of the site change them.
-Floors and their plans are saved in MikroTik Manager's database, so they're the same in every
+Floors and their plans are saved in MikroMan's database, so they're the same in every
 browser and included in <a href="../platform-backup/">server backups</a>.</p>
 <h3 id="satellite-imagery">Satellite imagery<a class="headerlink" href="#satellite-imagery" title="Permanent link">&para;</a></h3>
 <p>OpenStreetMap has no satellite imagery, so satellite floors use a provider you have a key for:
@@ -2278,10 +2276,10 @@ both providers expect their keys to be used:</p>
 <ul>
 <li><strong>Mapbox:</strong> use a public token (starting <code>pk.</code>), never a secret one, and add your MikroTik
   Manager address to the token's URL restrictions.</li>
-<li><strong>MapTiler:</strong> add your MikroTik Manager address to the key's allowed HTTP origins.</li>
+<li><strong>MapTiler:</strong> add your MikroMan address to the key's allowed HTTP origins.</li>
 </ul>
 <p>If <strong>Settings → Local-Only Mode → Maps and address lookup</strong> is off, satellite floors aren't shown.
-Uploaded plans still work, since they come from MikroTik Manager itself.</p>
+Uploaded plans still work, since they come from MikroMan itself.</p>
 <h2 id="per-site-access">Per-site access<a class="headerlink" href="#per-site-access" title="Permanent link">&para;</a></h2>
 <p>An account can be limited to particular sites, with its own role in each: <strong>admin</strong>,
 <strong>operator</strong> or <strong>viewer</strong>. Everyone else keeps fleet-wide access under their normal role,

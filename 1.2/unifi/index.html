@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>UniFi consoles - MikroTik Manager</title>
+        <title>UniFi consoles - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1299,7 +1297,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2081,7 +2079,7 @@
 
 <h1 id="unifi-consoles">UniFi consoles<a class="headerlink" href="#unifi-consoles" title="Permanent link">&para;</a></h1>
 <p><a href="../">← Documentation index</a></p>
-<p>MikroTik Manager can read a UniFi network through its console's own API: the gateway, switches,
+<p>MikroMan can read a UniFi network through its console's own API: the gateway, switches,
 access points and other devices it has adopted, their ports and radios, the clients it sees, and
 the site's networks, Wi-Fi and firewall. It's read-only apart from two actions, restarting a device
 and power-cycling a PoE port, and those only when the console's key allows them.</p>
@@ -2094,14 +2092,14 @@ API Key</strong>. Copy the key when it's shown: the console shows it only once.<
 <p>The key does what the admin who made it can do:</p>
 <ul>
 <li>A key made by a <strong>View Only</strong> admin reads everything but can't restart devices or power-cycle
-  ports. This is the safest choice if you only want to see your UniFi gear in MikroTik Manager.</li>
+  ports. This is the safest choice if you only want to see your UniFi gear in MikroMan.</li>
 <li>A key made by a full admin can do both actions as well.</li>
 </ul>
 <p>A key made at unifi.ui.com (Site Manager) won't work: it has to come from the console.</p>
 <h2 id="adding-a-console">Adding a console<a class="headerlink" href="#adding-a-console" title="Permanent link">&para;</a></h2>
 <p><strong>Inventory → Devices → Add device → UniFi console</strong> (a site's admin):</p>
 <ul>
-<li><strong>Site</strong>: the MikroTik Manager site its devices and clients belong to.</li>
+<li><strong>Site</strong>: the MikroMan site its devices and clients belong to.</li>
 <li><strong>Name</strong>: what to call the console here.</li>
 <li><strong>Address</strong>: <code>https://</code> and the console's address, with a port if it isn't 443, for example
   <code>https://192.168.1.1</code>.</li>
@@ -2114,7 +2112,7 @@ API Key</strong>. Copy the key when it's shown: the console shows it only once.<
 <p><strong>Test</strong> checks the address and key without saving and shows the console's Network version. When
 the console runs more than one UniFi site, pick which one; add the console again for each other
 site you want.</p>
-<p>Saving reads the console straight away. After that, MikroTik Manager reads its devices, their
+<p>Saving reads the console straight away. After that, MikroMan reads its devices, their
 statistics and its clients every minute, and the site's networks, Wi-Fi and firewall every five
 minutes. <strong>Read now</strong> on the console's page reads it all at once.</p>
 <h2 id="where-its-devices-show">Where its devices show<a class="headerlink" href="#where-its-devices-show" title="Permanent link">&para;</a></h2>
@@ -2145,7 +2143,7 @@ keep showing what was last read.</p>
 <li><strong>Ports</strong>: a faceplate of its ports as the console last reported them, with link speed and PoE.
   Hover a port for its details.</li>
 <li><strong>Radios</strong>, for an access point: band, Wi-Fi standard, channel, width, transmit power and retries.</li>
-<li><strong>Clients</strong>: the clients connected to it, linked to their pages in MikroTik Manager.</li>
+<li><strong>Clients</strong>: the clients connected to it, linked to their pages in MikroMan.</li>
 </ul>
 <h2 id="the-consoles-page">The console's page<a class="headerlink" href="#the-consoles-page" title="Permanent link">&para;</a></h2>
 <p>Click the console's name above the UniFi group, or on a device's page, for the console's page:</p>
@@ -2159,12 +2157,12 @@ keep showing what was last read.</p>
 </ul>
 <p>These are read-only. Change them on the console.</p>
 <h2 id="clients">Clients<a class="headerlink" href="#clients" title="Permanent link">&para;</a></h2>
-<p>Clients a UniFi console sees are matched to MikroTik Manager's clients by MAC address:</p>
+<p>Clients a UniFi console sees are matched to MikroMan's clients by MAC address:</p>
 <ul>
 <li>A Wi-Fi client shows the UniFi access point it's on, and <strong>Wi-Fi</strong> as its port.</li>
 <li>A wired client on a UniFi switch shows that switch.</li>
 <li>A wired client the console only places on its gateway is behind something the console can't see
-  (often a MikroTik switch), so it keeps the switch and port MikroTik Manager found.</li>
+  (often a MikroTik switch), so it keeps the switch and port MikroMan found.</li>
 <li>A client without an address or name gets the console's, marked <strong>from UniFi</strong>.</li>
 </ul>
 <p>A client's page shows where the console sees it. Clients only a UniFi console sees, on no MikroTik
@@ -2192,7 +2190,7 @@ as restarting a MikroTik device or power-cycling one of its ports.</p>
 <li>per-port VLANs, port profiles or neighbour (LLDP) tables,</li>
 <li>switch port for a wired client (only the device it's on),</li>
 <li>traffic history (only the rate now),</li>
-<li>way to change settings: MikroTik Manager doesn't configure UniFi gear.</li>
+<li>way to change settings: MikroMan doesn't configure UniFi gear.</li>
 </ul>
 <p>For interfaces, traffic graphs and sensors, add the device <a href="../gateways/">over SNMP</a> as well.</p>
 

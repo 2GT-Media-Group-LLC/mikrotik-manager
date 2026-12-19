@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Backing up MikroTik Manager - MikroTik Manager</title>
+        <title>Backing up MikroMan - MikroMan</title>
       
     
     
@@ -76,7 +76,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#backing-up-mikrotik-manager" class="md-skip">
+        <a href="#backing-up-mikroman" class="md-skip">
           Skip to content
         </a>
       
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,13 +109,13 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Backing up MikroTik Manager
+              Backing up MikroMan
             
           </span>
         </div>
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1145,7 +1143,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -1163,7 +1161,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2057,8 +2055,8 @@
   
 
 
-<h1 id="backing-up-mikrotik-manager">Backing up MikroTik Manager<a class="headerlink" href="#backing-up-mikrotik-manager" title="Permanent link">&para;</a></h1>
-<p><strong>Settings → Server Backup</strong> (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
+<h1 id="backing-up-mikroman">Backing up MikroMan<a class="headerlink" href="#backing-up-mikroman" title="Permanent link">&para;</a></h1>
+<p><strong>Settings → Server Backup</strong> (fleet admins; fleet operators see it read-only) backs up MikroMan itself, so you can
 restore it after a mistake or move it to a new server. This is separate from
 <a href="../backups/">device backups</a>, which back up your routers and switches.</p>
 <h2 id="what-a-backup-holds">What a backup holds<a class="headerlink" href="#what-a-backup-holds" title="Permanent link">&para;</a></h2>
@@ -2175,7 +2173,7 @@ restore, and type <code>RESTORE</code> to confirm.</p>
 </tr>
 <tr>
 <td><strong>Everything</strong></td>
-<td>The whole database is replaced with the backup, history included. Only for configuration + database backups. Use this to move MikroTik Manager to a new server</td>
+<td>The whole database is replaced with the backup, history included. Only for configuration + database backups. Use this to move MikroMan to a new server</td>
 </tr>
 </tbody>
 </table>
@@ -2199,20 +2197,20 @@ both ways, and restored under a different encryption key, and must come back ide
 <ol>
 <li>The current state is backed up first, with the passphrase you entered, so you can go
    back. These show as <strong>Pre restore</strong> in the list; the last three are kept.</li>
-<li>MikroTik Manager pauses: the API answers "restoring" and polling stops.</li>
+<li>MikroMan pauses: the API answers "restoring" and polling stops.</li>
 <li>The backup is restored in one database transaction. If anything goes wrong, nothing is
    changed.</li>
 <li>Stored secrets are re-encrypted with this server's key.</li>
-<li>MikroTik Manager restarts and everyone signs in again.</li>
+<li>MikroMan restarts and everyone signs in again.</li>
 </ol>
 <p>A restore leaves these as they are on this server: the platform backup schedule,
 destinations and backup list, the device config backup files and metrics.</p>
-<p>A backup made by a newer version of MikroTik Manager can't be restored. Update first. A
+<p>A backup made by a newer version of MikroMan can't be restored. Update first. A
 backup from an older version restores fine.</p>
 <h3 id="moving-to-a-new-server">Moving to a new server<a class="headerlink" href="#moving-to-a-new-server" title="Permanent link">&para;</a></h3>
 <ol>
 <li>On the old server, make a <strong>Configuration + database</strong> backup and download it.</li>
-<li>Install MikroTik Manager on the new server, sign in with the first-run admin account,
+<li>Install MikroMan on the new server, sign in with the first-run admin account,
    and change its password when asked. The restore replaces that account anyway.</li>
 <li>Go to <strong>Settings → Server Backup</strong>, click <strong>Restore from a file…</strong>, and restore with
    <strong>Everything</strong>.</li>

@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Devices - MikroTik Manager</title>
+        <title>Devices - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1887,7 +1885,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -4014,7 +4012,7 @@ button that opens Quick rules on Input basics.</p>
 <h3 id="ban-after-failed-logins">Ban after failed logins<a class="headerlink" href="#ban-after-failed-logins" title="Permanent link">&para;</a></h3>
 <p>The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
-<code>login failure for user admin from 203.0.113.9 via ssh</code>, and MikroTik Manager collects those lines.
+<code>login failure for user admin from 203.0.113.9 via ssh</code>, and MikroMan collects those lines.
 <strong>Security &amp; Access → Security → Ban after failed logins</strong> bans from them, the way fail2ban does (#405):</p>
 <ul>
 <li><strong>Failed logins … within (minutes):</strong> that many failures from one address within that time
@@ -4030,7 +4028,7 @@ log every failed login, with the address it came from, such as
 </ul>
 <p>A ban only takes effect where something drops <code>mtm-banned</code>: the Brute-force protection preset's
 rule, or one of your own in the filter or raw table. Devices without one are skipped, and
-MikroTik Manager doesn't add firewall rules for this. Addresses on the device's <code>mtm-bf-exempt</code>
+MikroMan doesn't add firewall rules for this. Addresses on the device's <code>mtm-bf-exempt</code>
 list (the preset's <strong>Never ban</strong>) and the address the manager reaches the device from are never
 banned.</p>
 <p>It covers logins RouterOS logs with an address: SSH, WinBox, WebFig, the API, FTP and Telnet.
@@ -4285,7 +4283,7 @@ and starts <strong>Off</strong>.</p>
   is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
   switch. Click a VLAN's color in that list to pick another: it changes for that VLAN on every
   device. The <strong>×</strong> beside it puts back the color it started with. Like tags, VLAN colors are kept
-  in MikroTik Manager; nothing is sent to the router.</li>
+  in MikroMan; nothing is sent to the router.</li>
 <li><strong>Tags</strong>: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.</li>
 <li><strong>Bridges</strong> (#631): the strip is the color of the bridge the port is in, dark when it's in
@@ -4293,7 +4291,7 @@ and starts <strong>Off</strong>.</p>
   <code>bridge</code> is the same color on every switch. The bridges are listed beside the switch. Click a
   bridge's color in that list to pick another (#642): it changes for every bridge of that name, on
   every device. The <strong>×</strong> beside it puts back the color it started with. Like VLAN colors, it's
-  kept in MikroTik Manager; nothing is sent to the router.</li>
+  kept in MikroMan; nothing is sent to the router.</li>
 <li><strong>802.1X</strong> (#631): the ports an 802.1X server runs on are lit green. It's read from the device
   when you choose it. Hover a port for the VLAN 802.1X put its device in.</li>
 </ul>
@@ -4312,7 +4310,7 @@ own faceplate. <strong>All faceplates</strong>, above the faceplate on a device'
 for every switch. Devices read over SNMP have no faceplate and are left out.</p>
 <h3 id="port-tags">Port tags<a class="headerlink" href="#port-tags" title="Permanent link">&para;</a></h3>
 <p>Tags are names with a color, such as <code>guest-isolated</code> or <code>cameras</code>, that you put on ports. They're
-kept in MikroTik Manager and shared by every device; nothing is sent to the router.</p>
+kept in MikroMan and shared by every device; nothing is sent to the router.</p>
 <p>Select one or more ports on the faceplate (shift-click for more) and click <strong>Tags…</strong>. Tick a tag to
 put it on them, untick it to take it off; a half-ticked tag is on some of them, and stays so unless
 you click it. Type a name and click <strong>Add</strong> for a new tag, picking its color from the dots first or
@@ -4482,7 +4480,7 @@ card:</p>
 (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592">#592</a>). Their entries
 name no switch, and their ports have no VLAN mode or header, so the card has the VLAN table
 alone. Tagging on those chips is set in the switch's egress VLAN tags and ingress VLAN
-translation, which MikroTik Manager doesn't edit yet: set them in WinBox (<strong>Switch</strong>).</p>
+translation, which MikroMan doesn't edit yet: set them in WinBox (<strong>Switch</strong>).</p>
 <p>Every change runs through <a href="../change-guard/">Change Guard</a> with auto-revert required. The
 lockout check can't model the switch chip, so it can't tell you in advance that a change is
 safe; instead, if the device stops answering, it restores its previous configuration. These
@@ -4674,7 +4672,7 @@ passes nothing until a device on it authenticates against a RADIUS server, such 
   port keeps what it has; when one of its VLANs is None, the form offers to put those devices in
   the port's PVID. The PVID choice needs a bridge with VLAN filtering.</li>
 <li><strong>Changing the PVID:</strong> a fallback VLAN that's the same as the port's PVID moves with it when
-  you change the port's PVID in MikroTik Manager, in the same change. <strong>Review changes</strong> shows
+  you change the port's PVID in MikroMan, in the same change. <strong>Review changes</strong> shows
   both: the bridge port and the 802.1X server. A timed change leaves them, since the switch
   puts back only the port when the time comes. A fallback VLAN set to anything else stays as it
   is, and so does 802.1X on an interface list.</li>
@@ -4746,7 +4744,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 <ul>
 <li>A new VRF goes above the built-in <code>main</code>, which takes every interface no VRF above it lists.
   One that sits below <code>main</code> gets no interfaces; the tab says so and offers <strong>Move it above main</strong>.</li>
-<li>An interface belongs to one VRF. The interface MikroTik Manager reaches the router on can't be
+<li>An interface belongs to one VRF. The interface MikroMan reaches the router on can't be
   put in a VRF: services such as the API answer in <code>main</code>, so the router would be cut off.</li>
 <li>Removing a VRF puts its interfaces back in <code>main</code>; its static routes stay in their table until
   you remove them.</li>
@@ -4754,7 +4752,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 <p><strong>Route Leaks</strong> lists the static routes that cross between VRFs: a route in one table whose
 gateway is in another. To add one, use <strong>IPv4 Routes</strong>: when the device has VRFs and the gateway
 is an address, <strong>Gateway is in</strong> chooses the table it resolves in. It defaults to the route's own
-VRF (RouterOS resolves a gateway in <code>main</code> unless told otherwise, so MikroTik Manager adds
+VRF (RouterOS resolves a gateway in <code>main</code> unless told otherwise, so MikroMan adds
 <code>@vrf</code> for you); choosing another VRF, or <code>main</code> for a route in a VRF, leaks the route, and the
 form shows the gateway it sends, such as <code>172.16.1.1@main</code>.</p>
 <h3 id="ospf-areas-and-ranges">OSPF areas and ranges<a class="headerlink" href="#ospf-areas-and-ranges" title="Permanent link">&para;</a></h3>
@@ -4775,7 +4773,7 @@ neighbours. Areas and ranges can be added, edited and removed there (from
 <p><strong>Route Filters</strong> (from <a href="https://github.com/ronchan44">@ronchan44</a>'s #544) shows a RouterOS 7 router's filter rules
 chain by chain, in the order RouterOS runs them (a route that reaches the end of a chain is
 rejected), each in words above its rule text, with the BGP connections, BGP templates and OSPF
-instances that use the chain. RouterOS 7 writes each rule as a script; MikroTik Manager builds
+instances that use the chain. RouterOS 7 writes each rule as a script; MikroMan builds
 it from fields, as on RouterOS 6:</p>
 <ul>
 <li><strong>Match</strong>: destination (a prefix, and its subnets or exactly it, or an address list), prefix

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">MikroMan</title>
+  <defs>
+    <linearGradient id="mmRing" x1="80" y1="80" x2="432" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7C6DFF"/>
+      <stop offset="0.5" stop-color="#2EA8FF"/>
+      <stop offset="1" stop-color="#23E0C1"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="#07111F"/>
+  <circle cx="256" cy="256" r="152" fill="none" stroke="url(#mmRing)" stroke-width="36"/>
+  <path d="M256 80V432M80 256H432" stroke="#F4F7FB" stroke-width="28"/>
+  <circle cx="256" cy="80" r="33" fill="#07111F" stroke="#23E0C1" stroke-width="24"/>
+  <circle cx="432" cy="256" r="33" fill="#07111F" stroke="#2EA8FF" stroke-width="24"/>
+  <circle cx="256" cy="432" r="33" fill="#07111F" stroke="#79E044" stroke-width="24"/>
+  <circle cx="80" cy="256" r="33" fill="#07111F" stroke="#7C6DFF" stroke-width="24"/>
+  <circle cx="256" cy="256" r="71.5" fill="#07111F" stroke="#F4F7FB" stroke-width="29"/>
+  <path d="M228 289V223L256 264L284 223V289" fill="none" stroke="#F4F7FB" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

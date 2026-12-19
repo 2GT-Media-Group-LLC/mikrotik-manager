@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>Alerting - MikroTik Manager</title>
+        <title>Alerting - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1416,7 +1414,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2449,7 +2447,7 @@ only send an offline alert once they have been gone longer than their limit.</p>
 <p>When a site's core router, a switch, or the far end of a tunnel goes down, every device
 behind it stops answering too. Those don't alert one by one: <strong>Device offline</strong> alerts for the
 device that went down and says how many devices are behind it.</p>
-<p>MikroTik Manager knows what's behind what from the <a href="../topology/">topology</a>: each device's
+<p>MikroMan knows what's behind what from the <a href="../topology/">topology</a>: each device's
 way up, the managed device it reaches the manager through. It remembers the last way up seen
 while the device was online, since a device's links are cleared when it goes offline.</p>
 <p>When a device goes offline:</p>
@@ -2463,7 +2461,7 @@ while the device was online, since a device's links are cleared when it goes off
 <p>Two devices that each see the other as their way up (two core switches below a firewall the
 manager doesn't manage, say) are peers, not parents: neither keeps the other quiet.</p>
 <h3 id="right-after-the-manager-starts">Right after the manager starts<a class="headerlink" href="#right-after-the-manager-starts" title="Permanent link">&para;</a></h3>
-<p>For the first 3 minutes after MikroTik Manager starts, missed polls aren't counted. Tunnels and
+<p>For the first 3 minutes after MikroMan starts, missed polls aren't counted. Tunnels and
 routes on the manager's host often come up a little after it does, and every device behind them
 used to go offline and come back, with an alert for each. A device that is still down after
 that goes offline as usual. Each device keeps its last status across a restart until a poll

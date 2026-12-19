@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>SSH keys - MikroTik Manager</title>
+        <title>SSH keys - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1271,7 +1269,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -2140,7 +2138,7 @@ password otherwise. <a href="../commands/">Bulk commands</a> use the same resolu
 not evidence the device will accept it.</p>
 <h2 id="a-key-you-already-have">A key you already have<a class="headerlink" href="#a-key-you-already-have" title="Permanent link">&para;</a></h2>
 <p>Where password SSH is already off, or one management key is used across many devices, give
-MikroTik Manager that key instead of having it make one (#562):</p>
+MikroMan that key instead of having it make one (#562):</p>
 <ul>
 <li><strong>One device:</strong> <strong>Edit Device → SSH Credentials → SSH Key</strong>. Paste the private key (OpenSSH, PEM or
   PuTTY; Ed25519, RSA or ECDSA) and its passphrase if it has one.</li>
@@ -2153,9 +2151,9 @@ MikroTik Manager that key instead of having it make one (#562):</p>
 <p>The key is checked before it's saved: a passphrase missing or wrong, or a public key pasted by
 mistake, is refused there and then. It's stored encrypted like the passwords, and only its
 fingerprint is ever shown again; <strong>Replace</strong> and <strong>Remove</strong> are beside it.</p>
-<p>MikroTik Manager doesn't install this key on the device: its public half must already be on the
+<p>MikroMan doesn't install this key on the device: its public half must already be on the
 user it logs in as (<code>/user ssh-keys import</code>). SSH then uses it for backups and exports, bulk
-commands, the terminal, packet capture and file uploads. A key MikroTik Manager made and
+commands, the terminal, packet capture and file uploads. A key MikroMan made and
 verified for the device comes first; without one, this key; without either, the password.
 Backups try the password if the device refuses the key; nothing else does, because a password
 attempt on a user with a key is refused anyway and counts as a failed login.</p>

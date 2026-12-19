@@ -20,12 +20,12 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../assets/logo.svg">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
-        <title>IPAM - MikroTik Manager</title>
+        <title>IPAM - MikroMan</title>
       
     
     
@@ -96,10 +96,9 @@
 
 <header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href=".." title="MikroTik Manager" class="md-header__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -110,7 +109,7 @@
       <div class="md-header__ellipsis">
         <div class="md-header__topic">
           <span class="md-ellipsis">
-            MikroTik Manager
+            MikroMan
           </span>
         </div>
         <div class="md-header__topic" data-md-component="header-topic">
@@ -232,13 +231,12 @@
 
 <nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href=".." title="MikroTik Manager" class="md-nav__button md-logo" aria-label="MikroTik Manager" data-md-component="logo">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+  <img src="../assets/logo.svg" alt="logo">
 
     </a>
-    MikroTik Manager
+    MikroMan
   </label>
   
     <div class="md-nav__source">
@@ -1249,7 +1247,7 @@
   <span class="md-ellipsis">
     
   
-    Backing up MikroTik Manager
+    Backing up MikroMan
   
 
     
@@ -1980,7 +1978,7 @@
 
 
 <h1 id="ipam">IPAM<a class="headerlink" href="#ipam" title="Permanent link">&para;</a></h1>
-<p><strong>Inventory → IPAM</strong> shows every subnet MikroTik Manager can see, IPv4 and IPv6, what's in use in each,
+<p><strong>Inventory → IPAM</strong> shows every subnet MikroMan can see, IPv4 and IPv6, what's in use in each,
 what's free, and the addresses reserved for particular devices. See <a href="#ipv6">IPv6</a> for how IPv6
 subnets differ.</p>
 <h2 id="where-subnets-come-from">Where subnets come from<a class="headerlink" href="#where-subnets-come-from" title="Permanent link">&para;</a></h2>
@@ -1989,10 +1987,10 @@ subnets differ.</p>
 <li><strong>Managed routers.</strong> Each address on a MikroTik interface (192.168.88.1/24 on a bridge) gives its
   subnet (192.168.88.0/24).</li>
 <li><strong>SNMP gateways and switches.</strong> When another make's router, firewall or layer 3 switch is added as
-  an <a href="../gateways/">SNMP device</a> with the Gateway or Switch role, MikroTik Manager also reads its own addresses from the
+  an <a href="../gateways/">SNMP device</a> with the Gateway or Switch role, MikroMan also reads its own addresses from the
   standard SNMP address table. Any brand that answers standard SNMP works: UniFi, pfSense, OPNsense,
   Fortinet, Cisco, plain Linux. Its address on a subnet is taken as that subnet's gateway.</li>
-<li><strong>Added by hand.</strong> <strong>Add Subnet</strong> for a network MikroTik Manager can't read.</li>
+<li><strong>Added by hand.</strong> <strong>Add Subnet</strong> for a network MikroMan can't read.</li>
 </ul>
 <p>The VLAN is worked out from the interface name where it says so: <code>vlan10</code>, <code>eth0.10</code>, <code>switch0.10</code>,
 <code>br10</code> and similar. A public range, usually a router's internet uplink, is marked <strong>Internet</strong>.</p>
@@ -2020,21 +2018,21 @@ counted as in use.</p>
 <p>A reservation keeps an address for one device.</p>
 <ul>
 <li><strong>Static DHCP leases</strong> on managed routers are copied in automatically on every client poll, marked
-  with the router and DHCP server. MikroTik Manager keeps its copy even if the lease changes or is
+  with the router and DHCP server. MikroMan keeps its copy even if the lease changes or is
   removed on the router, and shows the difference: <strong>Gone from the router</strong>, or the router now giving
   the address to another MAC. <strong>Accept</strong> takes the router's MAC and name into the copy.</li>
-<li><strong>Reserve</strong> keeps an address in MikroTik Manager, with a MAC, name and note, for a printer or
-  camera with a fixed address, or any address on a network MikroTik Manager doesn't run DHCP for.
+<li><strong>Reserve</strong> keeps an address in MikroMan, with a MAC, name and note, for a printer or
+  camera with a fixed address, or any address on a network MikroMan doesn't run DHCP for.
   Where a DHCP pool on a managed router covers the subnet, it can also make the static lease there.</li>
 </ul>
-<p>Deleting a copied static lease removes only MikroTik Manager's copy: while the lease is still on the
+<p>Deleting a copied static lease removes only MikroMan's copy: while the lease is still on the
 router, it comes back at the next poll.</p>
 <h2 id="problems">Problems<a class="headerlink" href="#problems" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>An address in use by two devices</strong> at once: both seen with it in the last half hour, each at
   its current address. A client a device still lists with an address nothing has confirmed
   lately doesn't count.</li>
-<li><strong>A fixed address inside a DHCP pool</strong>: a managed device or a reservation kept in MikroTik Manager
+<li><strong>A fixed address inside a DHCP pool</strong>: a managed device or a reservation kept in MikroMan
   that the pool could also hand out.</li>
 <li><strong>Overlapping subnets</strong>, within a site or between sites.</li>
 <li><strong>A DHCP pool 90% or more used.</strong></li>
