@@ -1,4 +1,4 @@
-import { pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../clientEntryPick';
+import { pickArp, inSubnet, pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../clientEntryPick';
 
 const MAC = '02:00:00:00:64:01';
 
@@ -74,5 +74,55 @@ describe('pickHostEntry (#646)', () => {
 
   it('a single entry is simply that entry', () => {
     expect(pickHostEntry([oldPort], new Set([hostEntryKey(uplink)]), uplink)).toEqual(oldPort);
+  });
+});
+
+describe('pickArp (#646)', () => {
+  const subnets = [
+    { address: '192.0.2.1/24', interface: 'VLAN10' },
+    { address: '198.51.100.1/24', interface: 'VLAN12' },
+  ];
+  const mac = '02:00:00:00:64:01';
+  const arp = (address: string, iface: string, status: string) => ({ 'mac-address': mac.toUpperCase(), address, interface: iface, status });
+
+  it("takes the reachable address over a permanent one left from the client's old lease", () => {
+    const picks = pickArp([arp('198.51.100.49', 'VLAN12', 'reachable'), arp('192.0.2.96', 'VLAN10', 'permanent')], subnets);
+    expect(picks.get(mac)).toEqual({ address: '198.51.100.49', interface: 'VLAN12' });
+  });
+
+  it("takes the address in the interface's subnet over a container bridge's", () => {
+    const picks = pickArp([arp('172.17.0.1', 'VLAN12', 'reachable'), arp('198.51.100.49', 'VLAN12', 'reachable')], subnets);
+    expect(picks.get(mac)?.address).toBe('198.51.100.49');
+  });
+
+  it('takes a live entry over a stale one, and the first of equals', () => {
+    expect(pickArp([arp('192.0.2.5', 'VLAN10', 'stale'), arp('192.0.2.6', 'VLAN10', 'reachable')], subnets).get(mac)?.address).toBe('192.0.2.6');
+    expect(pickArp([arp('192.0.2.5', 'VLAN10', 'reachable'), arp('192.0.2.6', 'VLAN10', 'reachable')], subnets).get(mac)?.address).toBe('192.0.2.5');
+  });
+
+  it('takes the address whose lease was seen last when the DHCP server keeps both permanent', () => {
+    const lease = (address: string, seen: string) => ({ 'mac-address': mac.toUpperCase(), address, 'active-address': address, status: 'bound', 'last-seen': seen });
+    const entries = [arp('192.0.2.199', 'VLAN10', 'permanent'), arp('198.51.100.199', 'VLAN12', 'permanent')];
+    expect(pickArp(entries, subnets, [lease('192.0.2.199', '2m32s'), lease('198.51.100.199', '33s')]).get(mac)?.address).toBe('198.51.100.199');
+    expect(pickArp(entries, subnets, [lease('192.0.2.199', '5s'), lease('198.51.100.199', '1h')]).get(mac)?.address).toBe('192.0.2.199');
+    // A reachable entry still beats a lease seen more recently.
+    expect(pickArp([arp('192.0.2.199', 'VLAN10', 'permanent'), arp('198.51.100.199', 'VLAN12', 'reachable')], subnets,
+      [lease('192.0.2.199', '1s'), lease('198.51.100.199', '1h')]).get(mac)?.address).toBe('198.51.100.199');
+  });
+
+  it('counts an entry with no status (RouterOS 6) as confirmed, and an interface with no known subnet as fitting', () => {
+    expect(pickArp([arp('192.0.2.96', 'VLAN10', 'permanent'), arp('203.0.113.7', 'ether5', '')], subnets).get(mac)?.address).toBe('203.0.113.7');
+  });
+});
+
+describe('inSubnet', () => {
+  it('checks IPv4 addresses against a prefix', () => {
+    expect(inSubnet('192.0.2.77', '192.0.2.1/24')).toBe(true);
+    expect(inSubnet('192.0.3.1', '192.0.2.1/24')).toBe(false);
+    expect(inSubnet('10.1.2.3', '0.0.0.0/0')).toBe(true);
+    expect(inSubnet('192.0.2.1', '192.0.2.1')).toBe(true);
+    expect(inSubnet('2001:db8::1', '192.0.2.1/24')).toBeNull();
+    expect(inSubnet('192.0.2.1', '192.0.2.1/33')).toBeNull();
+    expect(inSubnet('256.0.0.1', '192.0.2.1/24')).toBeNull();
   });
 });

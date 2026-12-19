@@ -93,6 +93,19 @@ export const INFRA_PORTS_CTE = `infra_ports AS (
   )
   SELECT device_id, port FROM link_ports
   UNION
+  -- The port a device learned a linked managed neighbour's MAC on (#646).
+  -- Two switches whose trunk admits only tagged frames hear each other's
+  -- discovery on their management VLAN interface, so the link reads
+  -- "VLAN10 ↔ VLAN10" and names no port; the trunk port then looked like an
+  -- access port, and every switch along the chain claimed the clients behind it.
+  SELECT hc.device_id, hc.interface_name
+    FROM clients hc
+    JOIN interfaces ni ON UPPER(ni.mac_address) = UPPER(hc.mac_address) AND ni.device_id <> hc.device_id
+   WHERE hc.interface_name IS NOT NULL AND COALESCE(hc.client_type, '') <> 'wireless'
+     AND EXISTS (SELECT 1 FROM topology_links nl
+                  WHERE (nl.from_device_id = hc.device_id AND nl.to_device_id = ni.device_id)
+                     OR (nl.from_device_id = ni.device_id AND nl.to_device_id = hc.device_id))
+  UNION
   -- The bond a link's member port belongs to: LLDP names the member
   -- (sfp-sfpplus1), the bridge host table the bond (Po1).
   SELECT bi.device_id, bi.name

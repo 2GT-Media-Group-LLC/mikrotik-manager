@@ -284,7 +284,10 @@ async function topologyClients(siteId: ReturnType<typeof activeSite>) {
       `WITH ${INFRA_PORTS_CTE}
        SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
               c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id,
-              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address) ORDER BY ${CLIENT_SIGHTING_ORDER}) AS pick
+              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address) ORDER BY ${CLIENT_SIGHTING_ORDER}) AS pick,
+              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address), COALESCE(d.site_id, 0)
+                                 ORDER BY (COALESCE(c.ip_address, '') = ''), (d.device_type = 'router') DESC,
+                                          c.last_seen DESC NULLS LAST) AS ip_pick
          FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
         WHERE c.active AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
     ),

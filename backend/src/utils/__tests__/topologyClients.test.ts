@@ -68,6 +68,24 @@ describe('clientAttachments', () => {
   });
 });
 
+describe("a client's current address (#646)", () => {
+  it("shows the router's current address, not the old one the switch that places it kept", () => {
+    const r = clientAttachments([
+      s({ device_id: 2, interface_name: 'ether5', ip_address: '192.0.2.96', site_id: 7, ip_pick: 2 }),
+      s({ device_id: 1, interface_name: 'bridge', ip_address: '198.51.100.49', site_id: 7, ip_pick: 1 }),
+    ], uplinks, types);
+    expect(r[0]).toMatchObject({ deviceId: 2, interface: 'ether5', ip: '198.51.100.49' });
+  });
+
+  it("doesn't take an address from another site", () => {
+    const r = clientAttachments([
+      s({ device_id: 2, interface_name: 'ether5', ip_address: '192.0.2.96', site_id: 7, ip_pick: 1 }),
+      s({ device_id: 1, interface_name: 'bridge', ip_address: '198.51.100.49', site_id: 8, ip_pick: 1 }),
+    ], uplinks, types);
+    expect(r[0].ip).toBe('192.0.2.96');
+  });
+});
+
 describe('clients behind an unmanaged neighbour', () => {
   it('marks a client learned on a port facing an unmanaged switch as behind it, over an ARP sighting', () => {
     const r = clientAttachments([

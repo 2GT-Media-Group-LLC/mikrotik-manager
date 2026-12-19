@@ -133,7 +133,7 @@ import { managerAddressFromActive, stripOwnSessionNoise } from '../../utils/logN
 import { ALL_MODULES, type PollModules } from '../../utils/pollModules';
 import { planVlanWrite, frameTypesFor, planTaggedRemovals, planAccessRemovals } from '../../utils/bridgeVlanPlan';
 import { arpSighting, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
-import { pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
+import { pickArp, pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
 import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortMove';
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
 import { resolveChannel } from '../../utils/updateChannel';
@@ -1797,6 +1797,7 @@ export class DeviceCollector {
       const arpLive = new Set<string>();
       const arpStale = new Set<string>();
       const arpFailed = new Set<string>(); // MACs confirmed offline by this device's ARP
+      const arpSightings: Record<string, string>[] = [];
       for (const arp of arpEntries) {
         const mac = (arp['mac-address'] || '').toLowerCase();
         if (!mac) continue;
@@ -1806,14 +1807,20 @@ export class DeviceCollector {
           if (arp['status'] === 'failed') arpFailed.add(mac);
           continue;
         }
-        // A live entry's address wins over a stale one for the same MAC
-        // (vrrp20 stale, vlan20 reachable).
-        if (seen === 'live' || !arpLive.has(mac)) {
-          arpIPs[mac] = arp['address'] || '';
-          arpInterfaces[mac] = arp['interface'] || '';
-        }
+        arpSightings.push(arp);
         if (seen === 'live') { arpLive.add(mac); arpStale.delete(mac); }
         else if (!arpLive.has(mac)) arpStale.add(mac);
+      }
+      // A MAC listed more than once keeps its current address (#646): a live
+      // entry over a stale one (vrrp20 stale, vlan20 reachable), a reachable
+      // one over a permanent one left from an old lease, one in the
+      // interface's own subnet over a container bridge's address, and the
+      // address whose lease was seen last.
+      const ownSubnets = (this.device as unknown as { ip_addresses_jsonb?: { address: string; interface: string }[] | null })
+        .ip_addresses_jsonb ?? [];
+      for (const [mac, pick] of pickArp(arpSightings, Array.isArray(ownSubnets) ? ownSubnets : [], dhcpLeases)) {
+        arpIPs[mac] = pick.address;
+        arpInterfaces[mac] = pick.interface;
       }
 
 

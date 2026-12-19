@@ -319,4 +319,49 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     expect(by['02:00:00:00:01:02'].device_id).toBe(id.rtr);
     expect(by['02:00:00:00:01:03'].mac_active).toBe(false);
   });
+
+  it('treats the port a linked managed neighbour is learned on as an uplink (#646)', async () => {
+    // Three in a chain, each linked only by its management VLAN interface
+    // ("VLAN10 ↔ VLAN10": trunks admit tagged frames only), and no spanning
+    // tree to say which way is down. A Pi is on the last switch's ether2.
+    const dev = async (n: string, ip: string) => (await db.query<{ id: number }>(
+      `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, device_type)
+       VALUES ($1, $2, 'u', 'x', $3) RETURNING id`, [n, ip, n === 'core' ? 'router' : 'switch']))[0].id;
+    const core = await dev('core', '10.98.0.10');
+    const sw1 = await dev('sw1', '10.98.0.11');
+    const sw2 = await dev('sw2', '10.98.0.12');
+    const macs: Array<[number, string]> = [[core, '02:00:00:98:00:10'], [sw1, '02:00:00:98:00:11'], [sw2, '02:00:00:98:00:12']];
+    const mac = new Map(macs);
+    for (const [d, m] of macs) {
+      await db.query(`INSERT INTO interfaces (device_id, name, type, mac_address) VALUES ($1, 'ether1', 'ether', $2)`, [d, m]);
+    }
+    const link = (a: number, b: number) => db.query(
+      `INSERT INTO topology_links (from_device_id, from_interface, to_device_id, to_interface)
+       VALUES ($1, 'VLAN10_Server', $2, 'VLAN10_Server')`, [a, b]);
+    await link(core, sw1); await link(sw1, sw2);
+    const port = (d: number, p: string) =>
+      db.query(`INSERT INTO bridge_vlan_entries (device_id, bridge, port) VALUES ($1, 'bridge', $2)`, [d, p]);
+    await port(core, 'ether10'); await port(sw1, 'ether1'); await port(sw1, 'ether5');
+    await port(sw2, 'ether1'); await port(sw2, 'ether2');
+    const seen = (d: number, m: string, iface: string, ageSec: number) => db.query(
+      `INSERT INTO clients (device_id, mac_address, interface_name, active, client_type, last_seen)
+       VALUES ($1, $2, $3, true, 'wired', NOW() - make_interval(secs => $4))`, [d, m, iface, ageSec]);
+    // Each switch's host table: the neighbours' MACs on the ports between them.
+    const learned: Array<[number, number, string]> = [
+      [core, sw1, 'ether10'], [core, sw2, 'ether10'], [sw1, core, 'ether1'], [sw1, sw2, 'ether5'], [sw2, core, 'ether1'], [sw2, sw1, 'ether1'],
+    ];
+    for (const [d, n, p] of learned) await seen(d, mac.get(n)!, p, 5);
+    // The Pi, polled last on the core, so the latest sighting is the core's.
+    const pi = '02:00:00:98:01:01';
+    await seen(sw2, pi, 'ether2', 60); await seen(sw1, pi, 'ether5', 30); await seen(core, pi, 'ether10', 1);
+
+    const infra = await db.query<{ device_id: number; port: string }>(`WITH ${INFRA_PORTS_CTE} SELECT device_id, port FROM infra_ports`);
+    const has = (d: number, p: string) => infra.some((r) => r.device_id === d && r.port === p);
+    expect(has(core, 'ether10')).toBe(true);
+    expect(has(sw1, 'ether5')).toBe(true);
+    expect(has(sw2, 'ether1')).toBe(true);
+    expect(has(sw2, 'ether2')).toBe(false);
+    Object.assign(id, { core, sw1, sw2 });
+    expect(new Map(Object.entries(await picks())).get(pi)).toBe('sw2/ether2');
+  });
 });
