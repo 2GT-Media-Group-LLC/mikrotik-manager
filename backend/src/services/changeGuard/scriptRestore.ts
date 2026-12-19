@@ -209,6 +209,9 @@ const SCOPES: Record<string, MenuKey[]> = {
   'ip.set': ['ipAddress'],
   'route.add': ['ipRoute'],
   'route.remove': ['ipRoute'],
+  // WAN failover (#654): its routes, the masquerade and WAN list membership.
+  'wan-failover.apply': ['interfaceListMember', 'ipRoute', 'firewallNat'],
+  'wan-failover.remove': ['interfaceListMember', 'ipRoute', 'firewallNat'],
   'service.toggle': ['ipService'],
   'service.allowed-from': ['ipService'],
   'firewall.add': ['firewallFilter'],

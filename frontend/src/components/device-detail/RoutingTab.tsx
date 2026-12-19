@@ -9,6 +9,7 @@ import { useCanWrite } from '../../hooks/useCanWrite';
 import RoutingRulesSubTab from './RoutingRulesSubTab';
 import VrfSubTab from './VrfSubTab';
 import IsisSubTab from './IsisSubTab';
+import WanFailoverSubTab from './WanFailoverSubTab';
 import OspfAreas from './OspfAreas';
 import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
@@ -58,7 +59,8 @@ const dApi = devicesApi as typeof devicesApi & {
 
 // In the order a router is usually set up (#629, Ron): where routes live, how
 // they're filtered, the routes themselves, then the protocols.
-const SUB_TABS = ['VRFs', 'Tables', 'Route Filters', 'IPv4 Routes', 'IPv6 Routes', 'Rules', 'BFD', 'IS-IS', 'OSPF', 'BGP'] as const;
+// WAN Failover (#654) sits beside the routes it writes.
+const SUB_TABS = ['VRFs', 'Tables', 'Route Filters', 'IPv4 Routes', 'IPv6 Routes', 'WAN Failover', 'Rules', 'BFD', 'IS-IS', 'OSPF', 'BGP'] as const;
 type SubTab = (typeof SUB_TABS)[number];
 
 // ─── Reusable helpers ─────────────────────────────────────────────────────────
@@ -1370,8 +1372,8 @@ function TablesSubTab({ deviceId }: { deviceId: number }) {
 }
 
 // ─── Main RoutingTab with sub-tabs ────────────────────────────────────────────
-export default function RoutingTab({ deviceId, deviceName }: { deviceId: number; deviceName?: string }) {
-  const [activeSubTab, setActiveSubTab] = useState<SubTab>('IPv4 Routes');
+export default function RoutingTab({ deviceId, deviceName, initialSubTab }: { deviceId: number; deviceName?: string; initialSubTab?: SubTab }) {
+  const [activeSubTab, setActiveSubTab] = useState<SubTab>(initialSubTab ?? 'IPv4 Routes');
 
   return (
     <div className="space-y-4">
@@ -1396,6 +1398,7 @@ export default function RoutingTab({ deviceId, deviceName }: { deviceId: number;
       {/* Sub-tab content */}
       {activeSubTab === 'IPv4 Routes'   && <RoutesSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'IPv6 Routes'   && <Ipv6RoutesSubTab deviceId={deviceId} deviceName={deviceName} />}
+      {activeSubTab === 'WAN Failover'  && <WanFailoverSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'Rules'         && <RoutingRulesSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'VRFs'          && <VrfSubTab deviceId={deviceId} deviceName={deviceName} />}
       {activeSubTab === 'OSPF'          && <OspfSubTab deviceId={deviceId} />}

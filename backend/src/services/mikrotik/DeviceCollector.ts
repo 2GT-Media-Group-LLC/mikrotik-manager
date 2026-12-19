@@ -165,6 +165,7 @@ import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { WG_WRITE_PATHS, wgComment, type WgLive } from '../../utils/wireguardSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
+import { WF_WRITE_COMMANDS, WF_COMMENT, type WfLive } from '../../utils/wanFailover';
 import { SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive } from '../../utils/siteWifi';
 import { PORTAL_WRITE_COMMANDS } from '../../utils/hotspotPortal';
 
@@ -5700,6 +5701,51 @@ export class DeviceCollector {
   /** One write from utils/zerotierSetup's plan. */
   async writeZerotier(command: string, params: Record<string, string>): Promise<void> {
     if (!ZT_WRITE_COMMANDS.has(command)) throw new Error(`Not a ZeroTier setup write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
+  /**
+   * What WAN failover (#654) plans against, in one round trip: interfaces,
+   * addresses, the default routes, MTM's own failover routes and any route
+   * to a probe, the DHCP and PPPoE clients, srcnat, interface lists and their
+   * members, bridge ports, DNS servers and the RouterOS version.
+   */
+  async readWanFailover(probes: string[] = []): Promise<WfLive> {
+    const props = `${ROUTE_PROPS},scope,target-scope,check-gateway`;
+    const reads = [
+      { command: '/system/resource/print', params: { '.proplist': 'version' } },
+      { command: '/interface/print', params: { '.proplist': 'name,type,running,disabled' } },
+      { command: '/ip/address/print', params: { '.proplist': 'address,interface,actual-interface,disabled,invalid,dynamic' } },
+      { command: '/ip/dhcp-client/print', params: { '.proplist': '.id,interface,disabled,add-default-route,default-route-distance,gateway,status' } },
+      { command: '/interface/pppoe-client/print', params: { '.proplist': '.id,name,interface,disabled,add-default-route,default-route-distance' } },
+      { command: '/ip/firewall/nat/print', queries: ['?chain=srcnat'] },
+      { command: '/interface/list/print', params: { '.proplist': '.id,name,comment,builtin' } },
+      { command: '/interface/list/member/print', params: { '.proplist': '.id,list,interface,comment,disabled,dynamic' } },
+      { command: '/interface/bridge/port/print', params: { '.proplist': 'interface,bridge,disabled' } },
+      { command: '/ip/dns/print', params: { '.proplist': 'servers' } },
+      { command: '/ip/route/print', params: { '.proplist': props }, queries: ['?dst-address=0.0.0.0/0'] },
+      ...[WF_COMMENT.probe, WF_COMMENT.main, WF_COMMENT.backup].map((c) => ({ command: '/ip/route/print', params: { '.proplist': props }, queries: [`?comment=${c}`] })),
+      ...probes.map((p) => ({ command: '/ip/route/print', params: { '.proplist': props }, queries: [`?dst-address=${p}/32`] })),
+    ];
+    const replies = await this.client.executeMany(reads);
+    const rows = (i: number) => { const r = replies[i]; if (r.error) throw r.error; return r.rows ?? []; };
+    // A device without the PPPoE or DHCP client menus reads as having none.
+    const optional = (i: number) => (replies[i].error ? [] : replies[i].rows ?? []);
+    const seen = new Set<string>();
+    const routes = replies.slice(10).flatMap((_, i) => rows(10 + i)).filter((r) => !r['.id'] || (!seen.has(r['.id']) && !!seen.add(r['.id'])));
+    const dns = optional(9)[0]?.servers ?? '';
+    return {
+      rosMajor: Number(String(rows(0)[0]?.version ?? '7').split('.')[0]) || 7,
+      interfaces: rows(1), addresses: rows(2), dhcpClients: optional(3), pppoeClients: optional(4),
+      nat: rows(5), lists: rows(6), members: rows(7), bridgePorts: optional(8),
+      dnsServers: dns.split(',').map((s) => s.trim()).filter(Boolean),
+      routes,
+    };
+  }
+
+  /** One write from utils/wanFailover's plan. */
+  async writeWanFailover(command: string, params: Record<string, string>): Promise<void> {
+    if (!WF_WRITE_COMMANDS.has(command)) throw new Error(`Not a WAN failover write: ${command}`);
     await this.client.execute(command, params);
   }
 

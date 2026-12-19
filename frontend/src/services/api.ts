@@ -4328,6 +4328,52 @@ export const zerotierApi = {
   members: (id: number) => api.get<{ members: ZtLiveMember[] }>(`/zerotier/${id}/members`, { timeout: 30_000 }),
 };
 
+/** WAN failover (#654): a main uplink and a backup on one router. */
+export interface WanFailoverInput {
+  mainInterface: string;
+  /** The main uplink's next hop; '' uses the interface (PPPoE, LTE). */
+  mainGateway: string;
+  backupInterface: string;
+  backupGateway: string;
+  probes: string[];
+  backupDistance: number;
+}
+export type UplinkState = 'main' | 'backup' | 'none' | 'other';
+export interface WanFailoverStatus {
+  config: WanFailoverInput | null;
+  disabled_routes?: { id: string; gateway: string; distance: string }[];
+  state?: UplinkState | null;
+  uplink?: 'main' | 'backup' | null;
+  state_since?: string | null;
+  checked_at?: string | null;
+  created_by?: string | null;
+  updated_at?: string;
+  history?: { at: string; state: UplinkState; previous: UplinkState | null; gateway: string | null }[];
+}
+export interface WanFailoverFacts {
+  ros_major: number;
+  interfaces: {
+    name: string; type: string | null; running: boolean; disabled: boolean; bridged: boolean; point_to_point: boolean;
+    addresses: string[]; dhcp: boolean; dhcp_gateway: string | null;
+  }[];
+  default_routes: { gateway: string; distance: string; interface: string | null; active: boolean; disabled: boolean; dynamic: boolean; comment: string }[];
+  suggestion: { mainInterface: string | null; mainGateway: string } | null;
+  dns_servers: string[];
+  mtm_items: boolean;
+}
+export interface WanFailoverPlan { problems: string[]; warnings: string[]; steps: string[]; field?: string }
+export const wanFailoverApi = {
+  get: (deviceId: number) => api.get<WanFailoverStatus>('/wan-failover', { params: { deviceId } }),
+  facts: (deviceId: number) => api.get<WanFailoverFacts>('/wan-failover/facts', { params: { deviceId }, timeout: 60_000 }),
+  plan: (deviceId: number, body: WanFailoverInput) => api.post<WanFailoverPlan>('/wan-failover/plan', body, { params: { deviceId }, timeout: 60_000 }),
+  apply: (deviceId: number, body: WanFailoverInput, confirmLockout = false) =>
+    api.post<{ message: string; steps: string[]; warnings: string[] }>('/wan-failover/apply',
+      { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  remove: (deviceId: number, confirmLockout = false) =>
+    api.post<{ message: string; steps: string[]; warnings: string[] }>('/wan-failover/remove',
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+};
+
 /** Site Wi-Fi (1.2): the site's SSIDs, written onto every AP's own radios. */
 export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
 export type SiteWifiSecurity = 'wpa' | 'wpa-wpa2' | 'wpa2' | 'wpa2-wpa3' | 'wpa3';

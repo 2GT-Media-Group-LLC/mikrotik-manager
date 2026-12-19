@@ -2713,6 +2713,33 @@ CREATE TABLE IF NOT EXISTS command_template_values (
 -- server-fail one (source). NULL when nothing is authenticated there.
 ALTER TABLE bridge_vlan_entries ADD COLUMN IF NOT EXISTS dot1x_vlan_id INTEGER;
 ALTER TABLE bridge_vlan_entries ADD COLUMN IF NOT EXISTS dot1x_vlan_source TEXT;
+
+-- WAN failover (#654): the main and backup uplink MTM set up on a router,
+-- the default routes it switched off (put back on removal), and which uplink
+-- the poll last found in use. uplink is the last of main or backup seen, so
+-- a moment with no default route isn't taken for a switch.
+CREATE TABLE IF NOT EXISTS wan_failover (
+  device_id       INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  config          JSONB NOT NULL,
+  disabled_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  state           TEXT CHECK (state IN ('main', 'backup', 'none', 'other')),
+  uplink          TEXT CHECK (uplink IN ('main', 'backup')),
+  state_since     TIMESTAMPTZ,
+  checked_at      TIMESTAMPTZ,
+  created_by      TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Each change of uplink the poll saw, newest first on the device page.
+CREATE TABLE IF NOT EXISTS wan_failover_events (
+  id         BIGSERIAL PRIMARY KEY,
+  device_id  INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  state      TEXT NOT NULL,
+  previous   TEXT,
+  gateway    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_wan_failover_events_device ON wan_failover_events(device_id, at DESC);
 `;
 
 const DEFAULT_SETTINGS = [

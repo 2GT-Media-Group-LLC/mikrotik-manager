@@ -49,6 +49,7 @@ applied; the rest are protected by auto-revert alone.
 | VLAN interfaces | add, edit, enable/disable, remove | Yes; an MTU change is flagged when the interface carries management |
 | Routing | static route add, remove | Yes |
 | Routing | routing rules, OSPF, BGP, routing tables, route filters | No |
+| Routing | [WAN failover](wan-failover.md) setup, edit, remove | No; auto-revert required |
 | Bonding | create, edit, delete | Flagged when a member or the bond carries management |
 | Services | management service enable/disable | Yes |
 | NAT | add, edit, move, delete | No |

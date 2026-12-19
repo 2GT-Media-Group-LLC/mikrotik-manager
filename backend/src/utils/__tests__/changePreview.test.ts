@@ -116,6 +116,10 @@ describe('isPreviewableRoute', () => {
     expect(isPreviewableRoute('POST', '/api/devices/3/routing/filters/rule/*1A/move')).toBe(true);
     expect(isPreviewableRoute('PUT', '/api/vrf/*1?deviceId=3')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/zerotier/apply?deviceId=3')).toBe(true);
+    // WAN failover (#654): set up, edit and remove are previewed; the inline check reads only.
+    expect(isPreviewableRoute('POST', '/api/wan-failover/apply?deviceId=3')).toBe(true);
+    expect(isPreviewableRoute('POST', '/api/wan-failover/remove?deviceId=3')).toBe(true);
+    expect(isPreviewableRoute('POST', '/api/wan-failover/plan?deviceId=3')).toBe(false);
     expect(isPreviewableRoute('DELETE', '/api/ipsec-tunnels/12')).toBe(false);
     expect(isPreviewableRoute('PUT', '/api/devices/7/vlans/12')).toBe(true);
     expect(isPreviewableRoute('PUT', '/api/devices/7/ports/ether1/vlan')).toBe(true);
