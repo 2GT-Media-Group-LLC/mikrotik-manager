@@ -61,7 +61,7 @@ const TABLE_LABEL: Record<string, string> = {
   insight_dismissals: 'Dismissed insights', topology_nodes: 'Topology nodes', topology_positions: 'Topology layout',
   topology_hand_links: 'Hand-drawn links', topology_hidden_links: 'Hidden links',
   topology_neighbour_overrides: 'Renamed neighbours', topology_edge_anchors: 'Link anchors',
-  floor_plans: 'Floor plans', floor_plan_pins: 'Floor plan pins',
+  floor_plans: 'Floor plans', floor_plan_pins: 'Floor plan pins', remote_sites: 'Remote sites',
 };
 
 export interface TableDiff {

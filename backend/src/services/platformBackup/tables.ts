@@ -17,6 +17,7 @@ export const CONFIG_TABLES = [
   'credential_presets',
   'jump_hosts',
   'devices',
+  'remote_sites',
   'device_ca',
   'managed_device_certs',
   'user_site_roles',

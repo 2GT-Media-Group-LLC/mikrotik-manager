@@ -1,0 +1,549 @@
+/**
+ * Connect remote site (#567) against a real Postgres: the hub's peer for a
+ * site goes on through Change Guard with only the site's public key, the
+ * tunnel address is never given twice, the site router is added through the
+ * hub's jump host, and removing a site takes its peer off the hub, never a
+ * peer someone changed. The routers are fakes; everything in the manager is
+ * real except Change Guard, which here applies the change straight away.
+ *
+ * Runs when PG_E2E_URL names a test database (CI and the preflight start one);
+ * skipped otherwise. Works in a database of its own, made next to that one.
+ */
+let currentUser: Record<string, unknown> = {};
+jest.mock('../../middleware/auth', () => {
+  const actual = jest.requireActual('../../middleware/auth');
+  return {
+    ...actual,
+    // The account the test names, with its highest role, as the real
+    // middleware gives a request that names no site.
+    requireAuth: (req: { user?: unknown }, _res: unknown, next: () => void) => {
+      const user = JSON.parse(JSON.stringify(currentUser)) as { role: string; siteRoles?: Record<string, string> };
+      if (user.siteRoles) {
+        const roles = Object.values(user.siteRoles);
+        user.role = roles.includes('admin') ? 'admin' : roles.includes('operator') ? 'operator' : 'viewer';
+      }
+      req.user = user;
+      next();
+    },
+  };
+});
+jest.mock('../../config/redis', () => {
+  const stub = (): unknown => new Proxy({}, {
+    get: (_t, prop) => (prop === 'then' ? undefined : prop === 'status' ? 'ready'
+      : () => Promise.resolve(prop === 'set' ? 'OK' : null)),
+  });
+  return { redis: stub(), limiterRedis: () => stub(), createRedisConnection: () => stub() };
+});
+jest.mock('../../config/influxdb', () => ({ getQueryApi: jest.fn(), getWriteApi: jest.fn(), bucket: 'test' }));
+
+type Row = Record<string, string>;
+interface FakeRouter { interfaces: Row[]; peers: Row[]; addresses: Row[]; ssh: Row; down?: boolean; refuseAdd?: boolean }
+const mockRouters = new Map<number, FakeRouter>();
+const mockWrites: { device: number; command: string; params: Row }[] = [];
+let mockPeerSeq = 100;
+/** A router: reads what it has; a write is applied, or recorded for Review changes as the real client does. */
+function mockCollector(d: { id: number; ip_address: string }) {
+  const r = () => {
+    const x = mockRouters.get(d.id);
+    if (!x || x.down) throw new Error('connection timed out');
+    return x;
+  };
+  const write = (command: string, params: Row, apply: () => void) => {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const preview = require('../../utils/previewContext').previewContext();
+    if (preview) { preview.steps.push(require('../../utils/changePreview').describeWrite(d.ip_address, command, params, null)); return; }
+    mockWrites.push({ device: d.id, command, params });
+    apply();
+  };
+  return {
+    connect: async () => { r(); },
+    disconnect: () => undefined,
+    getWireGuardInterfaces: async () => r().interfaces.map((x) => ({ ...x })),
+    getWireGuardPeers: async () => r().peers.map((x) => ({ ...x })),
+    commandRunner: () => ({ execute: async (cmd: string) => (cmd === '/ip/address/print' ? r().addresses.map((x) => ({ ...x })) : []) }),
+    getSshSettings: async () => ({ ...r().ssh }),
+    setSshForwarding: async (v: string) => write('/ip/ssh/set', { 'forwarding-enabled': v }, () => { r().ssh['forwarding-enabled'] = v; }),
+    addWireGuardPeer: async (p: Row) => {
+      if (r().refuseAdd) throw new Error('failure: invalid value for argument public-key');
+      write('/interface/wireguard/peers/add', p, () => { r().peers.push({ '.id': `*${mockPeerSeq++}`, ...p }); });
+    },
+    removeWireGuardPeer: async (id: string) => write('/interface/wireguard/peers/remove', { '.id': id }, () => {
+      const x = r();
+      x.peers = x.peers.filter((p) => p['.id'] !== id);
+    }),
+  };
+}
+jest.mock('../../services/mikrotik/DeviceCollector', () => ({
+  DeviceCollector: jest.fn().mockImplementation((d: { id: number; ip_address: string }) => mockCollector(d)),
+}));
+jest.mock('../../services/changeGuard/wireguardPath', () => ({
+  ...jest.requireActual('../../services/changeGuard/wireguardPath'),
+  readManagementTunnel: jest.fn(async () => null),
+}));
+/** Change Guard applies the change (or, set to refuse, predicts a lockout and changes nothing). */
+let mockGuard: 'apply' | 'refuse' = 'apply';
+jest.mock('../../services/changeGuard/guardedRoute', () => ({
+  withGuardedChange: async (id: number, _req: unknown, res: { status: (n: number) => { json: (b: unknown) => void }; json: (b: unknown) => void },
+    _meta: unknown, fn: (c: unknown) => Promise<Record<string, unknown>>) => {
+    if (mockGuard === 'refuse') { res.status(409).json({ lockout: true, reason: 'Predicted lockout' }); return; }
+    const { queryOne } = require('../../config/database');
+    const d = await queryOne('SELECT * FROM devices WHERE id = $1', [id]);
+    try {
+      res.json({ ...(await fn(mockCollector(d))), guard: { protected: true, confirmed: true } });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  },
+}));
+// Adding the site router: its API answers through the jump host.
+const mockLogins: { host: string; port: number; jumpHostId: number | null }[] = [];
+jest.mock('../../services/mikrotik/RouterOSClient', () => ({
+  RouterOSClient: jest.fn().mockImplementation((host: string, port: number, _u: string, _p: string,
+    _c?: number, _r?: number, _tls?: boolean, jumpHostId: number | null = null) => ({
+    connect: jest.fn(async () => { mockLogins.push({ host, port, jumpHostId }); }),
+    execute: jest.fn(async (cmd: string) => (cmd === '/system/routerboard/print' ? [{ 'serial-number': 'SITE0001' }]
+      : cmd === '/system/identity/print' ? [{ name: 'branch-rtr' }] : [])),
+    disconnect: jest.fn(),
+  })),
+}));
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { Client } from 'pg';
+import request from 'supertest';
+import express from 'express';
+import { wgKeyPair } from '../../utils/wireguardSetup';
+
+const PG = process.env.PG_E2E_URL;
+const suite = PG ? describe : describe.skip;
+jest.setTimeout(120_000);
+
+const HUB_KEY = wgKeyPair().publicKey;
+const HUB_PRIVATE = wgKeyPair().privateKey;
+const LAPTOP_KEY = wgKeyPair().publicKey;
+const key = () => wgKeyPair().publicKey;
+
+suite('remote sites against Postgres (#567)', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  let db: typeof import('../../config/database');
+  let crypto: typeof import('../../utils/crypto');
+  let wgPath: { readManagementTunnel: jest.Mock };
+  let app: express.Express;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mtm-e2e-remote-sites-'));
+  const id: Record<string, number> = {};
+  const admin = () => ({ userId: 1, username: 'admin', role: 'admin' });
+  const operator = () => ({ userId: 2, username: 'op', role: 'operator' });
+  const viewer = () => ({ userId: 3, username: 'view', role: 'viewer' });
+
+  const one = async <T>(sql: string, params: unknown[] = []) => (await db.query<T>(sql, params))[0];
+  const sites = () => db.query<{ id: number; name: string; tunnel_address: string; device_id: number | null }>(`SELECT * FROM remote_sites ORDER BY id`);
+  const hubRouter = (): FakeRouter => ({
+    interfaces: [{ '.id': '*1', name: 'wg-sites', 'listen-port': '13231', 'public-key': HUB_KEY, 'private-key': HUB_PRIVATE, running: 'true', disabled: 'false' }],
+    peers: [{ '.id': '*A', interface: 'wg-sites', 'public-key': LAPTOP_KEY, 'allowed-address': '10.255.0.2/32', comment: 'laptop' }],
+    addresses: [
+      { '.id': '*1', address: '10.255.0.1/24', interface: 'wg-sites', disabled: 'false' },
+      { '.id': '*2', address: '203.0.113.10/24', interface: 'ether1', disabled: 'false' },
+    ],
+    ssh: { 'forwarding-enabled': 'no', 'strong-crypto': 'yes' },
+  });
+  const create = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+    request(app).post('/api/remote-sites').set(headers).send({ hub_device_id: id.hub, wg_interface: 'wg-sites', name: 'branch', ...body });
+
+  beforeAll(async () => {
+    const base = new URL(PG!);
+    if (!/e2e|test/i.test(base.pathname)) throw new Error('PG_E2E_URL must name a test database');
+    const name = 'mtm_e2e_remote_sites';
+    const pgAdmin = new Client({ connectionString: PG });
+    await pgAdmin.connect();
+    await pgAdmin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    await pgAdmin.query(`CREATE DATABASE ${name}`);
+    await pgAdmin.end();
+    base.pathname = `/${name}`;
+    process.env.DATABASE_URL = base.toString();
+    process.env.SECRETS_DIR = dir;
+    process.env.ENCRYPTION_KEY = 'e2e-remote-sites-key-0123456789abcdef0123';
+    delete process.env.ENCRYPTION_KEY_PREVIOUS;
+    jest.resetModules();
+    require('../../utils/secrets').initSecrets();
+    db = require('../../config/database');
+    crypto = require('../../utils/crypto');
+    wgPath = require('../../services/changeGuard/wireguardPath');
+    await require('../../db/migrate').runMigrations();
+    app = express();
+    app.use(express.json());
+    app.use('/api', require('../../middleware/site').siteContext);
+    app.use('/api', require('../../middleware/changePreview').changePreview);
+    app.use('/api/remote-sites', require('../remoteSites').default);
+    app.use('/api/devices', require('../devices').default);
+    id.A = (await one<{ id: number }>(`INSERT INTO sites (name) VALUES ('A') RETURNING id`))!.id;
+    id.B = (await one<{ id: number }>(`INSERT INTO sites (name) VALUES ('B') RETURNING id`))!.id;
+  });
+
+  afterAll(async () => { await db?.pool?.end?.(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  beforeEach(async () => {
+    currentUser = admin();
+    mockGuard = 'apply';
+    mockWrites.length = 0;
+    mockLogins.length = 0;
+    wgPath.readManagementTunnel.mockReset();
+    wgPath.readManagementTunnel.mockImplementation(async () => null);
+    await db.query(`DELETE FROM remote_sites`);
+    await db.query(`DELETE FROM devices`);
+    await db.query(`DELETE FROM jump_hosts`);
+    id.hub = (await one<{ id: number }>(
+      `INSERT INTO devices (name, ip_address, api_port, api_username, api_password_encrypted, device_type, site_id, status)
+       VALUES ('hub-chr', '203.0.113.10', 8729, 'mtm', $1, 'router', $2, 'online') RETURNING id`,
+      [crypto.encrypt('HUB-API-SECRET'), id.A]))!.id;
+    mockRouters.clear();
+    mockRouters.set(id.hub, hubRouter());
+  });
+
+  const peerAdds = () => mockWrites.filter((w) => w.command === '/interface/wireguard/peers/add');
+
+  describe('the table', () => {
+    it('keeps no private key, and gives a key or an address on one hub interface once', async () => {
+      const cols = (await db.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns WHERE table_name = 'remote_sites'`)).map((c) => c.column_name);
+      expect(cols.sort()).toEqual(['created_at', 'created_by', 'device_id', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id',
+        'jump_host_id', 'name', 'public_key', 'site_id', 'tunnel_address', 'wg_interface']);
+      const k = key();
+      const insert = (pub: string, addr: string) => db.query(
+        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
+         VALUES ('s', $1, 'wg-sites', $2, '10.255.0.1/24', $3)`, [id.hub, addr, pub]);
+      await insert(k, '10.255.0.5/24');
+      await expect(insert(k, '10.255.0.6/24')).rejects.toMatchObject({ code: '23505' });
+      await expect(insert(key(), '10.255.0.5/24')).rejects.toMatchObject({ code: '23505' });
+    });
+
+    it("won't lose a hub with sites, and forgets a deleted site router", async () => {
+      const dev = (await one<{ id: number }>(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('rtr', '10.255.0.5', 'a', 'x') RETURNING id`))!.id;
+      await db.query(
+        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, device_id)
+         VALUES ('s', $1, 'wg-sites', '10.255.0.5/24', '10.255.0.1/24', $2, $3)`, [id.hub, key(), dev]);
+      await expect(db.query(`DELETE FROM devices WHERE id = $1`, [id.hub])).rejects.toMatchObject({ code: '23503' });
+      await db.query(`DELETE FROM devices WHERE id = $1`, [dev]);
+      expect((await sites())[0].device_id).toBeNull();
+    });
+  });
+
+  describe('GET /hubs', () => {
+    it("lists a hub's WireGuard interfaces and addresses, never a private key", async () => {
+      currentUser = viewer();
+      const res = await request(app).get('/api/remote-sites/hubs');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([expect.objectContaining({
+        device_id: id.hub, name: 'hub-chr', ip_address: '203.0.113.10', ssh_forwarding: 'no', forwarding_on: false, jump_host: null, problem: null,
+        interfaces: [{ name: 'wg-sites', listen_port: 13231, public_key: HUB_KEY, running: true, disabled: false, addresses: ['10.255.0.1/24'], peers: 1 }],
+      })]);
+      expect(JSON.stringify(res.body)).not.toContain(HUB_PRIVATE);
+      const cached = await one<{ data: unknown }>(`SELECT data FROM device_live_cache WHERE device_id = $1`, [id.hub]);
+      expect(JSON.stringify(cached)).not.toContain(HUB_PRIVATE);
+    });
+  });
+
+  describe('POST /', () => {
+    it("adds the site's peer with its public key only, at the next free address, and gives what the script needs", async () => {
+      const siteKey = key();
+      const res = await create({ public_key: siteKey, endpoint: 'hub.example.net' });
+      expect(res.status).toBe(200);
+      const row = (await sites())[0];
+      expect(peerAdds()).toEqual([{ device: id.hub, command: '/interface/wireguard/peers/add', params: {
+        interface: 'wg-sites', 'public-key': siteKey, 'allowed-address': '10.255.0.3/32', comment: `mtm-remote-site:${row.id}`,
+      } }]);
+      expect(res.body).toMatchObject({
+        remote_site: { id: row.id, name: 'branch', hub_device_id: id.hub, wg_interface: 'wg-sites', tunnel_address: '10.255.0.3/24',
+          hub_tunnel_address: '10.255.0.1/24', hub_endpoint: 'hub.example.net', public_key: siteKey, device_id: null, created_by: 'admin' },
+        script: { tunnelAddress: '10.255.0.3/24', hubPublicKey: HUB_KEY, hubEndpoint: 'hub.example.net', hubPort: 13231, hubTunnelAddress: '10.255.0.1' },
+        warnings: [],
+        guard: { confirmed: true },
+      });
+      expect(JSON.stringify(res.body)).not.toContain(HUB_PRIVATE);
+    });
+
+    it("dials the hub's own address when no endpoint is given, and warns when that's private", async () => {
+      const res = await create({ public_key: key() });
+      expect(res.body.script.hubEndpoint).toBe('203.0.113.10');
+      expect(res.body.warnings).toEqual([]);
+      await db.query(`UPDATE devices SET ip_address = '192.168.88.1' WHERE id = $1`, [id.hub]);
+      const priv = await create({ public_key: key(), name: 'second' });
+      expect(priv.body.warnings).toEqual(["MikroTik Manager reaches hub-chr at 192.168.88.1, a private address that sites on the internet can't dial. Give the hub's public address or host name as the endpoint."]);
+    });
+
+    it('never gives two sites added at once the same address', async () => {
+      const results = await Promise.all([1, 2, 3, 4].map((n) => create({ public_key: key(), name: `site-${n}` })));
+      expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+      const addrs = (await sites()).map((s) => s.tunnel_address).sort();
+      expect(addrs).toEqual(['10.255.0.3/24', '10.255.0.4/24', '10.255.0.5/24', '10.255.0.6/24']);
+      expect(new Set(peerAdds().map((w) => w.params['allowed-address'])).size).toBe(4);
+    });
+
+    it('reserves addresses under a lock, so concurrent reservations never collide', async () => {
+      const svc: typeof import('../../services/remoteSites') = require('../../services/remoteSites');
+      const picks = await Promise.all(Array.from({ length: 8 }, (_, n) => svc.reserveRemoteSite({
+        name: `r${n}`, hubDeviceId: id.hub, wgInterface: 'wg-sites', hubCidr: '10.255.0.1/29', taken: [],
+        publicKey: key(), siteId: null, hubEndpoint: null, createdBy: null,
+      })));
+      const ok = picks.filter((p) => p.ok).map((p) => (p as { pick: { address: string } }).pick.address).sort();
+      expect(ok).toEqual(['10.255.0.2', '10.255.0.3', '10.255.0.4', '10.255.0.5', '10.255.0.6']);
+      expect(picks.filter((p) => !p.ok)).toEqual(Array(3).fill({ ok: false, status: 409,
+        error: 'Every address in 10.255.0.0/29 is taken (by the hub, its peers or other remote sites). Give the hub a larger tunnel subnet, or remove a site you no longer need.' }));
+    });
+
+    it('refuses a full subnet and an IPv6 one before writing anything', async () => {
+      mockRouters.get(id.hub)!.addresses[0].address = '10.255.0.1/30';
+      const full = await create({ public_key: key() });
+      expect(full.status).toBe(409);
+      expect(full.body.error).toBe('Every address in 10.255.0.0/30 is taken (by the hub, its peers or other remote sites). Give the hub a larger tunnel subnet, or remove a site you no longer need.');
+      mockRouters.get(id.hub)!.addresses[0].address = 'fd00:255::1/64';
+      const v6 = await create({ public_key: key() });
+      expect(v6.status).toBe(400);
+      expect(v6.body.error).toBe("IPv6 tunnel addresses aren't supported yet. Give the hub's WireGuard interface an IPv4 address, such as 10.255.0.1/24.");
+      expect(mockWrites).toEqual([]);
+      expect(await sites()).toEqual([]);
+    });
+
+    it('refuses bad input with a reason', async () => {
+      const cases: [Record<string, unknown>, number, string][] = [
+        [{ public_key: 'nope' }, 400, "public_key must be the site's WireGuard public key: 44 characters of base64, ending in =."],
+        [{ public_key: key(), name: '' }, 400, 'Name the site with 1 to 100 characters.'],
+        [{ public_key: key(), wg_interface: 'wg-nope' }, 400, 'hub-chr has no WireGuard interface called wg-nope.'],
+        [{ public_key: key(), endpoint: 'hub.example.net:13231' }, 400, 'endpoint must be the host name or IP address sites dial the hub at, without a port.'],
+        [{ public_key: LAPTOP_KEY }, 409, 'hub-chr already has a peer with this key (on wg-sites). Make a new key for each site.'],
+        [{ public_key: HUB_KEY }, 409, "That is hub-chr's own key. Make a new key for the site."],
+        [{ public_key: key(), hub_device_id: 999999 }, 404, 'Device not found'],
+      ];
+      for (const [body, status, error] of cases) {
+        const res = await create(body);
+        expect([res.status, res.body.error]).toEqual([status, error]);
+      }
+      expect(mockWrites).toEqual([]);
+      expect(await sites()).toEqual([]);
+    });
+
+    it("refuses the interface the manager reaches the hub through (#205)", async () => {
+      wgPath.readManagementTunnel.mockImplementation(async () => ({
+        interface: 'wg-sites', interfaceId: '*1', via: 'address', peerIds: ['*A'], peerCertain: true, interfacePeerIds: ['*A'], managerIp: '10.255.0.2',
+        reason: 'The manager reaches this device through WireGuard: the address the manager connects to (10.255.0.1) is on wg-sites.',
+      }));
+      const res = await create({ public_key: key() });
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ lockout: true, management_tunnel: true });
+      expect(res.body.reason).toMatch(/^wg-sites is protected/);
+      expect(mockWrites).toEqual([]);
+      expect(await sites()).toEqual([]);
+    });
+
+    it('gives the address back when Change Guard refuses the change', async () => {
+      mockGuard = 'refuse';
+      expect((await create({ public_key: key() })).status).toBe(409);
+      expect(await sites()).toEqual([]);
+    });
+
+    it('gives the address back when the hub refuses the peer', async () => {
+      mockRouters.get(id.hub)!.refuseAdd = true;
+      const res = await create({ public_key: key() });
+      expect([res.status, res.body.error]).toEqual([500, 'failure: invalid value for argument public-key']);
+      expect(await sites()).toEqual([]);
+    });
+
+    it('previews the peer it would add, keeping nothing', async () => {
+      const siteKey = key();
+      const res = await create({ public_key: siteKey }, { 'X-Preview-Changes': '1' });
+      expect(res.status).toBe(200);
+      expect(res.body.preview.steps).toEqual([expect.objectContaining({
+        action: 'add', path: '/interface/wireguard/peers',
+        params: expect.objectContaining({ interface: 'wg-sites', 'public-key': siteKey, 'allowed-address': '10.255.0.3/32' }),
+      })]);
+      expect(mockWrites).toEqual([]);
+      expect(await sites()).toEqual([]);
+    });
+
+    it('takes write access to the hub', async () => {
+      currentUser = viewer();
+      expect((await create({ public_key: key() })).status).toBe(403);
+      // Viewer in the hub's site.
+      currentUser = { userId: 4, username: 'sv', siteRoles: { [id.A]: 'viewer' } };
+      expect((await create({ public_key: key() })).status).toBe(403);
+      // Operator elsewhere doesn't see the hub.
+      currentUser = { userId: 5, username: 'sb', siteRoles: { [id.B]: 'operator' } };
+      expect((await create({ public_key: key(), site_id: id.B })).status).toBe(404);
+      expect(mockWrites).toEqual([]);
+      currentUser = operator();
+      expect((await create({ public_key: key() })).status).toBe(200);
+      currentUser = { userId: 6, username: 'sa', siteRoles: { [id.A]: 'operator' } };
+      expect((await create({ public_key: key(), name: 'two', site_id: id.A })).status).toBe(200);
+      // But only into a site it may add devices to.
+      expect((await create({ public_key: key(), name: 'three', site_id: id.B })).status).toBe(400);
+    });
+  });
+
+  describe('POST /hubs/:deviceId/forwarding', () => {
+    it("turns on forwarding and makes the hub's jump host from its own login, without showing it", async () => {
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.status).toBe(200);
+      expect(mockWrites).toEqual([{ device: id.hub, command: '/ip/ssh/set', params: { 'forwarding-enabled': 'local' } }]);
+      const jump = await one<{ id: number; name: string; host: string; port: number; username: string; password_encrypted: string; device_id: number; site_id: number | null }>(
+        `SELECT * FROM jump_hosts`);
+      expect(jump).toMatchObject({ name: 'hub-chr (hub)', host: '203.0.113.10', port: 22, username: 'mtm', device_id: id.hub, site_id: null });
+      expect(crypto.decrypt(jump!.password_encrypted)).toBe('HUB-API-SECRET');
+      expect(res.body).toMatchObject({ forwarding: 'local', changed: true, jump_host: { id: jump!.id, name: 'hub-chr (hub)', created: true } });
+      expect(JSON.stringify(res.body)).not.toMatch(/HUB-API-SECRET|password|enc/);
+
+      // Again: nothing to change, the same jump host.
+      mockWrites.length = 0;
+      const again = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(again.body).toMatchObject({ forwarding: 'local', changed: false, jump_host: { id: jump!.id, created: false } });
+      expect(mockWrites).toEqual([]);
+      expect((await db.query(`SELECT id FROM jump_hosts`)).length).toBe(1);
+    });
+
+    it('keeps remote forwarding on, and uses a jump host already at the hub address', async () => {
+      mockRouters.get(id.hub)!.ssh['forwarding-enabled'] = 'remote';
+      const existing = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, host, username, password_encrypted) VALUES ('edge', '203.0.113.10', 'j', 'x') RETURNING id`))!.id;
+      currentUser = operator();
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(mockWrites).toEqual([{ device: id.hub, command: '/ip/ssh/set', params: { 'forwarding-enabled': 'both' } }]);
+      expect(res.body.jump_host).toEqual({ id: existing, name: 'edge', created: false });
+    });
+
+    it('leaves making a jump host to an admin, before changing anything', async () => {
+      currentUser = operator();
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.status).toBe(403);
+      expect(mockWrites).toEqual([]);
+      expect(await db.query(`SELECT id FROM jump_hosts`)).toEqual([]);
+      currentUser = viewer();
+      expect((await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({})).status).toBe(403);
+    });
+
+    it('previews the change, making no jump host', async () => {
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).set('X-Preview-Changes', '1').send({});
+      expect(res.status).toBe(200);
+      expect(res.body.preview.steps).toEqual([expect.objectContaining({ action: 'set', path: '/ip/ssh', params: { 'forwarding-enabled': 'local' } })]);
+      expect(mockWrites).toEqual([]);
+      expect(await db.query(`SELECT id FROM jump_hosts`)).toEqual([]);
+    });
+  });
+
+  describe('a site, from connecting to removal', () => {
+    const siteKey = key();
+    let siteId = 0;
+    const peer = () => mockRouters.get(id.hub)!.peers.find((p) => p['public-key'] === siteKey)!;
+    beforeEach(async () => {
+      siteId = (await create({ public_key: siteKey })).body.remote_site.id;
+      mockWrites.length = 0;
+    });
+    const status = async () => (await request(app).get(`/api/remote-sites/${siteId}/status`)).body;
+
+    it('waits for the first handshake, then is ready to add', async () => {
+      currentUser = viewer();
+      expect(await status()).toEqual({ id: siteId, state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null,
+        endpoint: null, device_id: null, ready_to_add: false });
+      Object.assign(peer(), { 'last-handshake': '12s', 'current-endpoint-address': '198.51.100.7', 'current-endpoint-port': '41820', rx: '1200', tx: '3400' });
+      expect(await status()).toEqual({ id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: 1200, tx_bytes: 3400,
+        endpoint: '198.51.100.7:41820', device_id: null, ready_to_add: true });
+      peer()['allowed-address'] = '10.255.0.0/24';
+      expect(await status()).toMatchObject({ state: 'missing', reason: "The peer's allowed addresses are now 10.255.0.0/24, not 10.255.0.3/32." });
+      mockRouters.get(id.hub)!.peers = [];
+      expect(await status()).toMatchObject({ state: 'missing', reason: "The hub has no peer with this site's key any more." });
+    });
+
+    it('adds the site router through the hub as its jump host, once connected', async () => {
+      const add = () => request(app).post(`/api/remote-sites/${siteId}/add`).send({ api_username: 'admin', api_password: 'site-pass', api_port: 8728 });
+      const early = await add();
+      expect([early.status, early.body.code]).toEqual([409, 'not_connected']);
+      peer()['last-handshake'] = '5s';
+      const noJump = await add();
+      expect([noJump.status, noJump.body.code]).toEqual([409, 'hub_not_jump_host']);
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const jumpId = (await one<{ id: number }>(`SELECT id FROM jump_hosts`))!.id;
+      currentUser = viewer();
+      expect((await add()).status).toBe(403);
+      currentUser = operator();
+      const res = await add();
+      expect(res.status).toBe(201);
+      expect(mockLogins).toEqual([{ host: '10.255.0.3', port: 8728, jumpHostId: jumpId }]);
+      const dev = await one<{ id: number; name: string; ip_address: string; jump_host_id: number }>(`SELECT * FROM devices WHERE id = $1`, [res.body.id]);
+      expect(dev).toMatchObject({ name: 'branch', ip_address: '10.255.0.3', jump_host_id: jumpId });
+      expect(res.body.remote_site).toMatchObject({ id: siteId, device_id: dev!.id, jump_host_id: jumpId });
+      expect((await sites())[0].device_id).toBe(dev!.id);
+      expect([(await add()).status]).toEqual([409]);
+    });
+
+    it("keeps the site's router and the hub from being deleted as plain devices", async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.A]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      const asDevice = await request(app).delete(`/api/devices/${dev}`);
+      expect(asDevice.status).toBe(409);
+      expect(asDevice.body).toEqual({ error: 'This device is the remote site branch. Remove the site instead (Devices → Remote sites), which also removes its peer on hub-chr.',
+        code: 'remote_site_device', remote_site_id: siteId });
+      const asHub = await request(app).delete(`/api/devices/${id.hub}`);
+      expect(asHub.status).toBe(409);
+      expect(asHub.body).toEqual({ error: '1 remote site connects through this device. Remove them first (Devices → Remote sites), so their peers come off it.', code: 'remote_site_hub' });
+      expect((await db.query(`SELECT id FROM devices`)).length).toBe(2);
+      const other = (await one<{ id: number }>(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('x', '192.0.2.9', 'a', 'x') RETURNING id`))!.id;
+      expect((await request(app).delete(`/api/devices/${other}`)).status).toBe(200);
+    });
+
+    it('removes the peer from the hub, then the device and the record', async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.A]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      const peerId = peer()['.id'];
+      currentUser = viewer();
+      expect((await request(app).delete(`/api/remote-sites/${siteId}`)).status).toBe(403);
+
+      currentUser = operator();
+      const preview = await request(app).delete(`/api/remote-sites/${siteId}`).set('X-Preview-Changes', '1');
+      expect(preview.body.preview.steps).toEqual([expect.objectContaining({ action: 'remove', path: '/interface/wireguard/peers', params: { '.id': peerId } })]);
+      expect((await sites()).length).toBe(1);
+
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ peer: 'removed', device_removed: true });
+      expect(mockWrites).toEqual([{ device: id.hub, command: '/interface/wireguard/peers/remove', params: { '.id': peerId } }]);
+      expect(await sites()).toEqual([]);
+      expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toEqual([]);
+      expect(mockRouters.get(id.hub)!.peers.map((p) => p['public-key'])).toEqual([LAPTOP_KEY]);
+    });
+
+    it("leaves a peer someone changed, and the site with it", async () => {
+      peer().comment = 'now the office';
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ code: 'peer_changed', error: `hub-chr's peer for branch has changed since it was added, so it is left alone. `
+        + `The peer's comment is now "now the office", not "mtm-remote-site:${siteId}". Remove or fix it on the hub (Network Services → WireGuard), then remove the site again.` });
+      expect(mockWrites).toEqual([]);
+      expect((await sites()).length).toBe(1);
+    });
+
+    it('just forgets a site whose peer is already gone', async () => {
+      mockRouters.get(id.hub)!.peers = mockRouters.get(id.hub)!.peers.filter((p) => p['public-key'] !== siteKey);
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.body).toMatchObject({ peer: 'missing', device_removed: false });
+      expect(mockWrites).toEqual([]);
+      expect(await sites()).toEqual([]);
+    });
+
+    it("says so when the hub can't be read, and keeps the site", async () => {
+      mockRouters.get(id.hub)!.down = true;
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.status).toBe(502);
+      expect(res.body.error).toBe("Couldn't read hub-chr to remove the site's peer: connection timed out");
+      expect((await sites()).length).toBe(1);
+    });
+
+    it('lists the site to those who can see its hub', async () => {
+      currentUser = viewer();
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, name: 'branch', hub_name: 'hub-chr', device_name: null })]);
+      currentUser = { userId: 5, username: 'sb', siteRoles: { [id.B]: 'operator' } };
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([]);
+      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).status).toBe(404);
+      expect((await request(app).get('/api/remote-sites/999999/status')).status).toBe(404);
+    });
+  });
+});

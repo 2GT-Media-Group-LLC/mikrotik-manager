@@ -8317,6 +8317,17 @@ export class DeviceCollector {
     await this.client.execute('/interface/wireguard/peers/remove', { '.id': id });
   }
 
+  /** /ip ssh settings, for whether the router forwards connections as a jump host (#567). Throws when they can't be read. */
+  async getSshSettings(): Promise<Record<string, string>> {
+    const rows = await this.client.execute('/ip/ssh/print');
+    return rows[0] ?? {};
+  }
+
+  /** Set /ip ssh forwarding-enabled, which a jump host needs (#567). */
+  async setSshForwarding(value: string): Promise<void> {
+    await this.client.execute('/ip/ssh/set', { 'forwarding-enabled': value });
+  }
+
   // Traffic Flow (NetFlow/IPFIX export) ─────────────────────────────────────────
 
   async getTrafficFlowSettings(): Promise<Record<string, string> | null> {

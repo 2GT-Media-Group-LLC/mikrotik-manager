@@ -41,6 +41,7 @@ suite('force-added serial reconciliation (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    await db.query('DELETE FROM remote_sites');
     await db.query('DELETE FROM devices');
     await db.query('DELETE FROM tags');
   });
@@ -158,6 +159,26 @@ suite('force-added serial reconciliation (PostgreSQL)', () => {
     expect(await db.query('SELECT tag_id FROM device_tags WHERE device_id = $1 AND tag_id = $2', [existing.id, tag])).toHaveLength(1);
     expect(await db.query("SELECT id FROM events WHERE device_id = $1 AND message = 'history'", [existing.id])).toHaveLength(1);
   });
+
+  it.each([['offline', 'merged'], ['online', 'removed']])(
+    'keeps remote sites tracked when a duplicate of an %s device is %s (#567)', async (status, action) => {
+      const existing = await addDevice({ name: 'existing', serial: 'AB12', status });
+      const candidate = await addDevice({ name: 'candidate', candidate: true });
+      const other = await addDevice({ name: 'other-hub' });
+      const site = async (name: string, hub: number, device: number | null) => (await db.query<{ id: number }>(
+        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, device_id)
+         VALUES ($1, $2, 'wg-sites', $3, '10.255.0.1/24', $4, $5) RETURNING id`,
+        [name, hub, `10.255.0.${hub % 200 + 2}/24`, `${name.padEnd(43, 'A')}=`, device]))[0].id;
+      // The duplicate is a hub for one site and the router of another.
+      const asHub = await site('as-hub', candidate.id, null);
+      const asRouter = await site('as-router', other.id, candidate.id);
+
+      await expect(resolve(candidate, 'AB12')).resolves.toMatchObject({ action, deviceId: existing.id });
+      expect(await db.query('SELECT id, hub_device_id, device_id FROM remote_sites ORDER BY id')).toEqual([
+        { id: asHub, hub_device_id: existing.id, device_id: null },
+        { id: asRouter, hub_device_id: other.id, device_id: existing.id },
+      ]);
+    });
 
   it('flags a cross-site match without changing or identifying the other record', async () => {
     const existing = await addDevice({ name: 'existing', serial: 'AB12', status: 'offline', site: otherSiteId });

@@ -182,6 +182,36 @@ curl -sk -X PUT 'https://manager.example.com/api/network-services/dns?deviceId=8
   -d '{"servers":["1.1.1.1","9.9.9.9"]}'
 ```
 
+## Remote sites
+
+A router behind NAT can dial a managed router with a public address, the hub, over WireGuard;
+the hub then becomes the jump host the manager reaches it through, so nothing new listens on
+the internet. The site's key pair is made by the client (the UI makes it in the browser): only
+its public key is sent, and the manager never stores or sends its private key. Phase one
+manages the site router only, not the devices behind it. Writes to the hub run under
+[Change Guard](change-guard.md) and can be previewed with `X-Preview-Changes: 1`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/remote-sites` | The sites whose hub you can see: `id`, `name`, `hub_device_id`, `hub_name`, `wg_interface`, `tunnel_address` and `hub_tunnel_address` (with prefix), `hub_endpoint`, `public_key`, `site_id`, `jump_host_id`, `device_id`, `device_name`. Honours site scoping (hub, site or device in the site) |
+| `GET /api/remote-sites/hubs` | Online routers with a WireGuard interface: each interface's `name`, `listen_port`, `public_key` and `addresses`, plus `ssh_forwarding`, `forwarding_on`, `jump_host` and a `problem` when it can't be a hub. Read from the routers a few at a time and kept for a minute; `?refresh=1` reads again, and `refreshing: true` means a read is still running |
+| `POST /api/remote-sites` | Add a site's peer on the hub. Body: `hub_device_id`, `wg_interface`, `name`, `public_key`, optional `site_id` (where its router will be added), `endpoint` (the host name or address sites dial, default the hub's address) and `hub_address` (when the interface has several IPv4 addresses). The site gets the next free address in the interface's subnet; the peer gets that address `/32` as its only allowed address, the comment `mtm-remote-site:<id>`, and no endpoint. Returns `remote_site`, `script` (`tunnelAddress`, `hubPublicKey`, `hubEndpoint`, `hubPort`, `hubTunnelAddress`), `warnings` and `guard` |
+| `POST /api/remote-sites/hubs/:deviceId/forwarding` | Let the hub forward the manager's connections (`/ip ssh forwarding-enabled=local`, or `both` where remote forwarding is on) and make sure it has a jump host: one that names it as its router, else one at its address, else one made from the hub's own login (fleet or site admins only). Returns `forwarding`, `changed` and `jump_host` (`id`, `name`, `created`), never a login |
+| `GET /api/remote-sites/:id/status` | The hub's peer for the site, read now: `state` is `waiting` (no handshake in the last 3 minutes), `connected` or `missing` (the peer is gone or changed, with a `reason`), with `last_handshake_sec`, `rx_bytes`, `tx_bytes`, `endpoint` (where the site called from) and `ready_to_add` |
+| `POST /api/remote-sites/:id/add` | Once connected, add the site router as a device at its tunnel address, through the hub's jump host. Body: the login fields `POST /api/devices` takes. Returns the device, as that does, with `remote_site` |
+| `DELETE /api/remote-sites/:id` | Take the site's peer off the hub, then remove its device and record. A peer whose interface, allowed address or comment changed is left alone (**409**, `code: "peer_changed"`); one already gone is just forgotten (`peer: "missing"`) |
+
+Refusals: **400** for bad input or an IPv6-only interface (IPv6 tunnel addresses aren't
+supported yet), **409** when the subnet is full, the key is already in use, the interface is a
+[site-to-site tunnel](network-services.md#site-to-site-wireguard) or the one the manager reaches the hub through
+(`management_tunnel: true`), the hub is itself reached through a jump host, or the site hasn't
+connected (`code: "not_connected"`) or the hub isn't a jump host yet (`code: "hub_not_jump_host"`)
+when adding; **502** when the hub can't be read. Viewers and `read` tokens can only read.
+
+A site's router, and a hub with sites, can't be deleted with `DELETE /api/devices/:id`
+(**409**, `code: "remote_site_device"` or `"remote_site_hub"`): remove the site instead, so its
+peer comes off the hub.
+
 ## Webhooks
 
 For push rather than poll, see [Alerting → outbound webhooks](alerting.md#outbound-webhooks).

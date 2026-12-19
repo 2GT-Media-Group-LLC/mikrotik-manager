@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { transaction } from '../config/database';
 import { pollJobAborted } from '../utils/pollJobContext';
 import { usesApiTls } from '../utils/apiTls';
@@ -18,6 +19,19 @@ interface Pin {
   kind: 'api-tls' | 'ssh-host' | 'serial';
   fingerprint: string | null;
   seen_fingerprint: string | null;
+}
+
+/**
+ * Remote sites (#567) that name the duplicate, as its hub or its router, name
+ * the device it was found to be instead: the same router, so its peers stay
+ * tracked and removable. A site whose router that device already is keeps
+ * its record, and forgets the duplicate (ON DELETE SET NULL).
+ */
+async function keepRemoteSites(client: PoolClient, from: number, to: number): Promise<void> {
+  await client.query('UPDATE remote_sites SET hub_device_id = $2 WHERE hub_device_id = $1', [from, to]);
+  await client.query(
+    `UPDATE remote_sites SET device_id = $2
+      WHERE device_id = $1 AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = $2)`, [from, to]);
 }
 
 /** Reconcile a force-added device before its first collection writes device data. */
@@ -84,6 +98,7 @@ export async function resolveUnknownDeviceSerial(device: DeviceRow, reported: st
         [existing.id, `A force-added duplicate at ${candidate.ip_address} was removed because this device is online.`],
       );
       if (pollJobAborted()) throw new Error('Poll cancelled: it ran past its time limit');
+      await keepRemoteSites(client, candidate.id, existing.id);
       await client.query('DELETE FROM devices WHERE id = $1', [candidate.id]);
       return { action: 'removed', deviceId: existing.id, disabled: false };
     }
@@ -140,6 +155,7 @@ export async function resolveUnknownDeviceSerial(device: DeviceRow, reported: st
       [existing.id, `A force-added device at ${candidate.ip_address} was merged into this record while it was not online, after its serial matched.`],
     );
     if (pollJobAborted()) throw new Error('Poll cancelled: it ran past its time limit');
+    await keepRemoteSites(client, candidate.id, existing.id);
     await client.query('DELETE FROM devices WHERE id = $1', [candidate.id]);
     return { action: 'merged', deviceId: existing.id, disabled: existing.status === 'disabled' };
   });

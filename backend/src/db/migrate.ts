@@ -2699,6 +2699,34 @@ CREATE TABLE IF NOT EXISTS backup_binary_settings (
 -- than one per site. Deleting the router just forgets it. Checked at the end
 -- of a configuration restore (DEFERRABLE): jump hosts go in before devices.
 ALTER TABLE jump_hosts ADD COLUMN IF NOT EXISTS device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL DEFERRABLE;
+
+-- Remote sites (#567): a router behind NAT that dials a hub over WireGuard.
+-- One row per site: the peer MikroTik Manager added on the hub (found again
+-- by its public key; the site's private key is never stored), the tunnel
+-- address it was given, and the device once it is added. A hub with sites
+-- can't be deleted (no ON DELETE): its peers would be left behind untracked,
+-- so the sites are removed first, each taking its peer off the hub. Removing
+-- the site's device, its jump host or its site just forgets them here. All
+-- checked at the end of a configuration restore (DEFERRABLE).
+CREATE TABLE IF NOT EXISTS remote_sites (
+  id                 SERIAL PRIMARY KEY,
+  name               VARCHAR(100) NOT NULL,
+  hub_device_id      INTEGER NOT NULL REFERENCES devices(id) DEFERRABLE,
+  wg_interface       VARCHAR(64) NOT NULL,
+  tunnel_address     VARCHAR(18) NOT NULL,
+  hub_tunnel_address VARCHAR(18) NOT NULL,
+  hub_endpoint       VARCHAR(255),
+  public_key         VARCHAR(44) NOT NULL UNIQUE,
+  site_id            INTEGER REFERENCES sites(id) ON DELETE SET NULL DEFERRABLE,
+  jump_host_id       INTEGER REFERENCES jump_hosts(id) ON DELETE SET NULL DEFERRABLE,
+  device_id          INTEGER UNIQUE REFERENCES devices(id) ON DELETE SET NULL DEFERRABLE,
+  created_by         VARCHAR(150),
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Two sites on one hub interface never share an address, even when two
+-- admins add them at once.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_remote_sites_address
+  ON remote_sites (hub_device_id, wg_interface, (split_part(tunnel_address, '/', 1)));
 `;
 
 const DEFAULT_SETTINGS = [
