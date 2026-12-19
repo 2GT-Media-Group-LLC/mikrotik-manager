@@ -63,6 +63,10 @@ const DEFAULT_RULES = [
   // An IPsec peer, EoIP/GRE/IPIP tunnel or PPPoE client that was up has been
   // down for the threshold, in minutes (#310). Off by default; per tunnel.
   { event_type: 'tunnel_down', enabled: false, threshold: 5, cooldown_min: 60 },
+  // A router with WAN failover moved to its backup uplink, and back (#654). On
+  // by default: it only fires where failover is set up, and only on a switch.
+  { event_type: 'wan_failover', enabled: true, threshold: null, cooldown_min: 0 },
+  { event_type: 'wan_recovered', enabled: true, threshold: null, cooldown_min: 0 },
   // A critical MLAG finding (#376): not connected, split brain, peer link down,
   // miswired bond, heartbeat storm. On by default: it says nothing without MLAG.
   { event_type: 'mlag_degraded', enabled: true, threshold: null, cooldown_min: 60 },

@@ -585,6 +585,8 @@ export default function SettingsPage() {
     link_speed_drop: 'Link speed drop: a port linked below its usual speed (a 1G uplink at 100M) or at half duplex, usually a bad cable, connector or PoE injector',
     routing_peer_down: 'Routing peer down: a BGP session, OSPF neighbour or IS-IS adjacency that was up has been down this long (threshold, minutes)',
     tunnel_down: 'Tunnel down: an IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that was up has been down this long (threshold, minutes)',
+    wan_failover: 'WAN failover: a router with failover set up switched to its backup uplink',
+    wan_recovered: 'WAN recovered: a router with failover set up is back on its main uplink',
     mlag_degraded: 'MLAG degraded: a critical MLAG problem — not connected, both peers primary, peer link down, a bond cabled to two devices, or a heartbeat storm',
     platform_backup_failed: 'Platform backup failed: a backup of MikroTik Manager itself failed or didn’t reach a destination',
     scheduled_command_failed: 'Scheduled command failed: a scheduled bulk command failed on a device, halted, or didn’t run (each schedule can turn this off)',

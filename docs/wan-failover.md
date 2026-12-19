@@ -6,8 +6,8 @@ A router with a main uplink (fiber, or an ISP router) and a backup (LTE, built i
 LTE unit on an Ethernet port) can move to the backup when the main uplink stops working,
 and back when it recovers. RouterOS has no single "failover" setting: it's a combination of
 routes, scopes and NAT, and it's easy to end up with a setup that only fails over when the
-cable is pulled, not when the ISP fails further away. MikroTik Manager sets it up for you
-and shows which uplink is in use (#654).
+cable is pulled, not when the ISP fails further away. MikroTik Manager sets it up for you,
+shows which uplink is in use, and alerts on each switch (#654).
 
 Find it on a router's page under **Routing → WAN Failover**.
 
@@ -99,6 +99,19 @@ device list. A router on its backup is still polled and shown online; only the w
 reaches the internet has changed. If the manager reaches the router by its public address,
 that address changes with the uplink, so manage it over a tunnel (WireGuard, for one) or
 its LAN.
+
+## Alerts
+
+Each switch raises an alert and a webhook event (see [Alerting](alerting.md)):
+
+| Event | When |
+|---|---|
+| `wan_failover` | A router with failover set up moved to its backup uplink |
+| `wan_recovered` | It's back on its main uplink |
+
+Both are on by default with no cooldown, so every switch is reported, and the webhook's
+`details` carry the uplink state, both interfaces and the gateway in use. A moment with no
+default route at all isn't counted as a switch either way.
 
 ## Not in this version
 

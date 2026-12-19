@@ -1,12 +1,13 @@
 /**
  * Which uplink a router with WAN failover (#654) is on, read on each fast
- * poll from its default routes, with a short history of switchovers. The
- * setup itself is routes/wanFailover.ts.
+ * poll from its default routes, with a short history of switchovers and the
+ * wan_failover / wan_recovered alerts. The setup itself is routes/wanFailover.ts.
  *
  * Only routers with failover set up are read, so the rest of the fleet pays
  * nothing: the set of them is cached for half a minute.
  */
 import { query } from '../config/database';
+import { alertService } from './AlertService';
 import { activeUplink, uplinkTransition, type UplinkState, type WfInput } from '../utils/wanFailover';
 import { logSafe } from '../utils/logSafe';
 
@@ -68,6 +69,19 @@ export async function checkWanFailover(collector: DefaultRouteReader, device: { 
       `DELETE FROM wan_failover_events WHERE device_id = $1 AND id NOT IN (
          SELECT id FROM wan_failover_events WHERE device_id = $1 ORDER BY at DESC, id DESC LIMIT $2)`,
       [device.id, HISTORY_KEEP]).catch(() => {});
+    if (t.event) {
+      const message = t.event === 'wan_failover'
+        ? `${device.name} switched to its backup uplink (${row.config.backupInterface}): the main uplink (${row.config.mainInterface}) stopped answering its probes.`
+        : `${device.name} is back on its main uplink (${row.config.mainInterface}).`;
+      await query(
+        `INSERT INTO events (device_id, event_time, severity, topic, message) VALUES ($1, NOW(), $2, 'manager,wan', $3)`,
+        [device.id, t.event === 'wan_failover' ? 'warning' : 'info', message]).catch(() => {});
+      alertService.dispatch(t.event, message, {
+        deviceId: device.id,
+        deviceName: device.name,
+        details: JSON.stringify({ state, main_interface: row.config.mainInterface, backup_interface: row.config.backupInterface, gateway }),
+      }).catch(() => {});
+    }
     return true;
   } catch (err) {
     console.warn(`[wan-failover] couldn't read ${logSafe(device.name)}'s default routes: ${logSafe((err as Error).message)}`);

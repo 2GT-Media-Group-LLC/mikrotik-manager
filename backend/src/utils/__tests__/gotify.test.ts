@@ -28,5 +28,7 @@ describe('buildGotifyRequest (#169)', () => {
     expect(gotifyPriority('device_offline')).toBe(8);
     expect(gotifyPriority('device_online')).toBe(2);
     expect(gotifyPriority('config_drift')).toBe(5);
+    expect(gotifyPriority('wan_failover')).toBe(8);
+    expect(gotifyPriority('wan_recovered')).toBe(2);
   });
 });

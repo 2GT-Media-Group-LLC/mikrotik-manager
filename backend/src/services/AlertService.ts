@@ -35,6 +35,8 @@ export type AlertEventType =
   | 'link_speed_drop'
   | 'routing_peer_down'
   | 'tunnel_down'
+  | 'wan_failover'
+  | 'wan_recovered'
   | 'mlag_degraded'
   | 'platform_backup_failed'
   | 'scheduled_command_failed'
@@ -102,6 +104,8 @@ const EVENT_LABELS: Record<string, string> = {
   link_speed_drop:          'Link Speed Drop',
   routing_peer_down:        'Routing Peer Down (BGP/OSPF)',
   tunnel_down:              'Tunnel Down (IPsec/EoIP/GRE/IPIP/PPPoE)',
+  wan_failover:             'Switched to Backup Uplink',
+  wan_recovered:            'Back on Main Uplink',
   mlag_degraded:            'MLAG Degraded',
   platform_backup_failed:   'Platform Backup Failed',
   scheduled_command_failed: 'Scheduled Command Failed',
@@ -132,6 +136,8 @@ const EVENT_EMOJI: Record<string, string> = {
   link_speed_drop:          '🐢',
   routing_peer_down:        '🛣️',
   tunnel_down:              '🚇',
+  wan_failover:             '📶',
+  wan_recovered:            '🟢',
   mlag_degraded:            '🔗',
   platform_backup_failed:   '💾',
   scheduled_command_failed: '⏰',
@@ -510,8 +516,8 @@ export class AlertService {
    * channel stays worth being woken by.
    */
   private ntfyPriority(eventType: string): number {
-    if (['device_offline', 'device_degraded', 'device_identity_changed', 'log_error', 'high_cpu', 'high_memory'].includes(eventType)) return 4;
-    if (['device_online', 'device_health_restored', 'device_discovered'].includes(eventType)) return 2;
+    if (['device_offline', 'device_degraded', 'device_identity_changed', 'log_error', 'high_cpu', 'high_memory', 'wan_failover'].includes(eventType)) return 4;
+    if (['device_online', 'device_health_restored', 'device_discovered', 'wan_recovered'].includes(eventType)) return 2;
     return 3;
   }
 
@@ -562,13 +568,13 @@ export class AlertService {
   }
 
   private slackColor(eventType: string): string {
-    if (eventType === 'device_online') return 'good';
+    if (eventType === 'device_online' || eventType === 'wan_recovered') return 'good';
     if (['device_offline', 'log_error', 'high_cpu', 'high_memory'].includes(eventType)) return 'danger';
     return 'warning';
   }
 
   private discordColor(eventType: string): number {
-    if (eventType === 'device_online')   return 0x22c55e; // green
+    if (eventType === 'device_online' || eventType === 'wan_recovered') return 0x22c55e; // green
     if (eventType === 'log_warning' || eventType === 'cert_expiry') return 0xf59e0b; // amber
     return 0xef4444; // red
   }

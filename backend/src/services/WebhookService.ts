@@ -52,6 +52,7 @@ export const WEBHOOK_EVENTS = [
   'interface_errors', 'interface_flapping', 'interface_overflow', 'optic_degraded', 'link_speed_drop',
   'routing_peer_down',
   'tunnel_down',
+  'wan_failover', 'wan_recovered',
   'mlag_degraded',
   'platform_backup_failed',
   'scheduled_command_failed',
