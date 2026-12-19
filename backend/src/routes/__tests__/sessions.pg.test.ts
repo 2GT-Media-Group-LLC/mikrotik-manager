@@ -144,6 +144,17 @@ suite('session log (#415)', () => {
     }
   });
 
+  it('filters to the sessions between two addresses, either way round (#649)', async () => {
+    const ids = async (q: Record<string, string>) =>
+      (await request(app).get('/api/sessions').query(q)).body.sessions.map((s: { id: number }) => s.id);
+    expect(await ids({ address: '192.168.1.10', peer: '8.8.8.8' })).toEqual([id.sB]);
+    expect(await ids({ address: '8.8.8.8', peer: '192.168.1.10' })).toEqual([id.sB]);
+    // The client's address after NAT counts as its end too.
+    expect(await ids({ address: '203.0.113.5', peer: '1.1.1.1' })).toEqual([id.sA]);
+    expect(await ids({ address: '1.1.1.1', peer: '8.8.8.8' })).toEqual([]);
+    expect((await request(app).get('/api/sessions').query({ peer: 'nas.lan' })).status).toBe(400);
+  });
+
   it('names a server that is a known client, from its own site only', async () => {
     // The same address in both sites: each session gets its own site's name.
     await db.query(

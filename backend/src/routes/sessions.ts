@@ -42,7 +42,7 @@ export function sessionFilters(req: Request): Parsed {
   const q = req.query;
   const raw = {
     deviceId: one(q.deviceId), since: one(q.since), until: one(q.until), address: one(q.address),
-    port: one(q.port), protocol: one(q.protocol), reason: one(q.reason), app: one(q.app),
+    peer: one(q.peer), port: one(q.port), protocol: one(q.protocol), reason: one(q.reason), app: one(q.app),
   };
   for (const [k, v] of Object.entries(raw)) if (v === null) return { error: `Invalid ${k}` };
 
@@ -63,13 +63,28 @@ export function sessionFilters(req: Request): Parsed {
     if (id === null) return { error: 'Invalid deviceId' };
     where.push(`s.device_id = ${p(id)}`);
   }
-  if (raw.address?.trim()) {
-    const a = raw.address.trim().toLowerCase();
-    if (!/^[0-9a-f.:]{2,45}$/.test(a)) return { error: 'Invalid address; expected an IPv4 or IPv6 address' };
-    const ph = p(a);
-    // The real ends and the translated ones, so a public address finds the
-    // client behind masquerade.
-    where.push(`(s.client_addr = ${ph} OR s.server_addr = ${ph} OR s.client_nat_addr = ${ph} OR s.server_nat_addr = ${ph})`);
+  const addr = (v: string | undefined, name: string): string | undefined | { error: string } => {
+    if (!v?.trim()) return undefined;
+    const a = v.trim().toLowerCase();
+    return /^[0-9a-f.:]{2,45}$/.test(a) ? a : { error: `Invalid ${name}; expected an IPv4 or IPv6 address` };
+  };
+  const address = addr(raw.address ?? undefined, 'address');
+  const peer = addr(raw.peer ?? undefined, 'peer');
+  if (typeof address === 'object') return address;
+  if (typeof peer === 'object') return peer;
+  // An end matches by its real address or its translated one, so a public
+  // address finds the client behind masquerade, and a port forward's outside
+  // address finds the server behind it.
+  const clientEnd = (ph: string) => `(s.client_addr = ${ph} OR s.client_nat_addr = ${ph})`;
+  const serverEnd = (ph: string) => `(s.server_addr = ${ph} OR s.server_nat_addr = ${ph})`;
+  if (address && peer) {
+    // Sessions between two addresses (#649): one at each end, whichever of
+    // them opened the connection.
+    const a = p(address), b = p(peer);
+    where.push(`((${clientEnd(a)} AND ${serverEnd(b)}) OR (${clientEnd(b)} AND ${serverEnd(a)}))`);
+  } else if (address || peer) {
+    const ph = p(address || peer);
+    where.push(`(${clientEnd(ph)} OR ${serverEnd(ph)})`);
   }
   if (raw.port?.trim()) {
     const port = int(raw.port.trim(), 0, 65535);
