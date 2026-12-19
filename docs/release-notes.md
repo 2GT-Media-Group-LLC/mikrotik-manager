@@ -772,7 +772,7 @@
   SSIDs tagged by earlier betas are claimed when their number is one of the site's networks, and
   their comment is brought up to date on the next apply; others are left alone with a note.
   Apply once in the install that owns the SSIDs to stamp them.
-  [Details](site-wifi.md#more-than-one-mikrotik-manager).
+  [Details](site-wifi.md#more-than-one-mikroman).
 - **Topology: network gear only.** **Display → Discovered neighbours → Network gear only** leaves
   out the computers, servers, phones, printers and UPSes discovery found over LLDP or CDP, with
   their links, so the map shows switches, routers, access points and modems. One you've linked
