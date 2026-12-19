@@ -2692,6 +2692,21 @@ CREATE TABLE IF NOT EXISTS backup_binary_settings (
   password_encrypted TEXT,
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Variables in command templates (#655): {{var:name}}, filled in from a form
+-- when the template runs. Each variable's label, type and default, in the
+-- order the command first uses them.
+ALTER TABLE command_templates ADD COLUMN IF NOT EXISTS variables JSONB NOT NULL DEFAULT '[]'::jsonb;
+-- The values a template last ran with on one device, to fill its form when it
+-- runs there again.
+CREATE TABLE IF NOT EXISTS command_template_values (
+  template_id INTEGER NOT NULL REFERENCES command_templates(id) ON DELETE CASCADE,
+  device_id   INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  var_values  JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_by  VARCHAR(100),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (template_id, device_id)
+);
 `;
 
 const DEFAULT_SETTINGS = [

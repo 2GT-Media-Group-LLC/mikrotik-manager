@@ -14,6 +14,8 @@ import { activeSite } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { commandRunner } from '../services/CommandRunner';
 import { canSeeDeviceSecrets } from '../utils/redactSecrets';
+import { resolveCommand, rememberValues } from '../services/templateVariables';
+import { hasVariables } from '../utils/commandVariables';
 
 const router = Router();
 router.use(requireAuth);
@@ -69,8 +71,8 @@ async function canSeeRunOutput(req: Request, runId: string | number): Promise<bo
 }
 
 router.post('/preview', async (req, res) => {
-  const { command, device_ids, wave_size } = req.body as
-    { command?: string; device_ids?: number[]; wave_size?: number };
+  const { command, device_ids, wave_size, template_id, variables } = req.body as
+    { command?: string; device_ids?: number[]; wave_size?: number; template_id?: number | null; variables?: unknown };
 
   if (!command?.trim()) return res.status(400).json({ error: 'command is required' });
   if (!Array.isArray(device_ids) || device_ids.length === 0) {
@@ -79,6 +81,11 @@ router.post('/preview', async (req, res) => {
   if (await refuseForeignDevices(req, res, device_ids, 'viewer')) return;
   // The ids checked are the ids used (GHSA-j9x4-qwcj-p8v8).
   if (!strictIdList(device_ids)) return res.status(400).json({ error: 'device_ids must be device ids' });
+
+  // {{var:name}} filled in first (#655), so the preview and its risk check are
+  // of the commands that will run.
+  const resolved = await resolveCommand(command, template_id, variables, device_ids);
+  if (!resolved.ok) return res.status(400).json({ error: resolved.error, errors: resolved.errors });
 
   const size = Math.max(1, Math.min(50, Number(wave_size) || 1));
   const devices = await query<{ id: number; name: string; ip_address: string; status: string }>(
@@ -96,8 +103,11 @@ router.post('/preview', async (req, res) => {
   );
 
   res.json({
-    command,
-    ...assessCommand(command),
+    // What will run, variables filled in; `source` is the command as sent.
+    command: resolved.command,
+    source: command,
+    variables: resolved.values,
+    ...assessCommand(resolved.command),
     wave_size: size,
     devices: devices.map((d, i) => ({ ...d, wave: Math.floor(i / size) + 1 })),
     waves: Math.ceil(devices.length / size),
@@ -108,11 +118,16 @@ router.post('/preview', async (req, res) => {
 // POST /api/commands/runs — create a run, optionally starting it immediately
 router.post('/runs', requireSiteAdmin, async (req, res) => {
   const {
-    name, command, device_ids, wave_size, halt_on_failure, use_change_guard, start, acknowledge_risk,
+    name, command: source, device_ids, wave_size, halt_on_failure, use_change_guard, start, acknowledge_risk,
+    template_id, variables,
   } = req.body as {
     name?: string; command?: string; device_ids?: number[]; wave_size?: number;
     halt_on_failure?: boolean; use_change_guard?: boolean; start?: boolean; acknowledge_risk?: boolean;
+    /** The template the command came from, for its variables' types and defaults (#655). */
+    template_id?: number | null;
+    variables?: unknown;
   };
+  let command = source;
 
   if (!command?.trim()) return res.status(400).json({ error: 'command is required' });
   if (!Array.isArray(device_ids) || device_ids.length === 0) {
@@ -120,6 +135,11 @@ router.post('/runs', requireSiteAdmin, async (req, res) => {
   }
   if (await refuseForeignDevices(req, res, device_ids, 'admin')) return;
   if (!strictIdList(device_ids)) return res.status(400).json({ error: 'device_ids must be device ids' });
+  // {{var:name}} (#655): filled in and checked here, so what's stored and run
+  // is the command with its values, and nothing unfilled reaches a device.
+  const resolved = await resolveCommand(command, template_id, variables, device_ids);
+  if (!resolved.ok) return res.status(400).json({ error: resolved.error, errors: resolved.errors });
+  command = resolved.command;
   // {{secret:name}} (#259): fleet admins only, and every name must exist.
   const secretRefusal = await refuseSecrets(req, command);
   if (secretRefusal) return res.status(secretRefusal.status).json({ error: secretRefusal.error });
@@ -161,6 +181,11 @@ router.post('/runs', requireSiteAdmin, async (req, res) => {
       `INSERT INTO command_run_devices (run_id, device_id, wave) VALUES ($1,$2,$3)`,
       [run!.id, d.id, Math.floor(i / size) + 1]
     );
+  }
+  // Run on one device: its values fill the form next time (#655).
+  if (ordered.length === 1 && Object.keys(resolved.values).length) {
+    await rememberValues(template_id, ordered[0].id, source ?? '', resolved.values, req.user?.username ?? null)
+      .catch((e: unknown) => console.error('[Command] remembering template values:', e));
   }
 
   if (start) {
@@ -315,6 +340,13 @@ async function refuseSchedule(req: Request, res: Response, s: ScheduleInput): Pr
   if (isSiteScoped(req.user)) {
     const outside = s.site_ids.filter((id) => !roleAtLeast(roleInSite(req.user!, id), 'admin'));
     if (outside.length) { res.status(404).json({ error: `${outside.length} of the selected sites were not found.` }); return true; }
+  }
+  // A schedule has nobody to fill in variables (#655): they're filled in on the
+  // Bulk Commands page before it's saved.
+  if (hasVariables(s.command)) {
+    const why = 'Fill in the variables ({{var:…}}) before scheduling: a scheduled run has no form to fill them in.';
+    res.status(400).json({ error: why, errors: { command: why } });
+    return true;
   }
   const secretRefusal = await refuseSecrets(req, s.command);
   if (secretRefusal) { res.status(secretRefusal.status).json({ error: secretRefusal.error }); return true; }

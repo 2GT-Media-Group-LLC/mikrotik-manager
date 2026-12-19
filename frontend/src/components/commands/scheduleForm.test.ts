@@ -22,4 +22,7 @@ describe('schedule form checks (#359)', () => {
     expect(scheduleErrors({ ...base, kind: 'cron', cron: '0 3 * * mon-fri' }, NOW)).toEqual({});
     expect(scheduleErrors({ ...base, kind: 'cron', cron: '0 3 * * ;rm' }, NOW).cron).toBeDefined();
   });
+  it('refuses a command with variables left in, which nothing would fill (#655)', () => {
+    expect(scheduleErrors({ ...base, command: '/system identity set name="{{var:site}}"' }, NOW).command).toMatch(/Fill in the variables/);
+  });
 });

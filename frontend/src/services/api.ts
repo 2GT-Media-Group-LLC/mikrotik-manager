@@ -3,6 +3,7 @@ import { useAuthStore } from '../store/authStore';
 import { useSiteStore } from '../store/siteStore';
 import type { AlignmentSnapshot } from '../types/antennaAlignment';
 import type { TimeFormatPreference, TimeFormatPreferences } from '../types/timeFormat';
+import type { VarDef } from '../utils/commandVariables';
 import type {
   Device,
   Interface,
@@ -1017,6 +1018,8 @@ export interface CommandTemplate {
   name: string;
   description: string | null;
   command: string;
+  /** {{var:name}} definitions (#655), one per variable the command uses. */
+  variables: VarDef[];
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -1031,10 +1034,13 @@ export const commandSecretsApi = {
 
 export const commandTemplatesApi = {
   list: () => api.get<CommandTemplate[]>('/command-templates'),
-  create: (data: { name: string; command: string; description?: string }) =>
+  create: (data: { name: string; command: string; description?: string; variables?: VarDef[] }) =>
     api.post<CommandTemplate>('/command-templates', data),
-  update: (id: number, data: Partial<Pick<CommandTemplate, 'name' | 'command' | 'description'>>) =>
+  update: (id: number, data: Partial<Pick<CommandTemplate, 'name' | 'command' | 'description' | 'variables'>>) =>
     api.put<CommandTemplate>(`/command-templates/${id}`, data),
+  /** The values a template last ran with on one device (#655); null when none. */
+  rememberedValues: (id: number, deviceId: number) =>
+    api.get<{ values: Record<string, string> | null; updated_at: string | null }>(`/command-templates/${id}/values`, { params: { deviceId } }),
   delete: (id: number) => api.delete(`/command-templates/${id}`),
   /** What a template can be captured from, and a draft read off a device (Discussion #85). */
   captureSections: () => api.get<{ key: string; label: string }[]>('/command-templates/capture/sections'),
@@ -1055,12 +1061,17 @@ export const timedChangesApi = {
 };
 
 export const commandsApi = {
-  preview: (command: string, device_ids: number[], wave_size: number) =>
+  /** `vars`: a template's {{var:name}} values (#655); `command` comes back with them filled in. */
+  preview: (command: string, device_ids: number[], wave_size: number, vars?: { template_id: number | null; variables: Record<string, string> }) =>
     api.post<{
-      command: string; risky: boolean; reasons: string[]; wave_size: number; waves: number;
+      /** What will run: variables filled in, secrets still as placeholders. */
+      command: string;
+      /** The command as sent. */
+      source: string;
+      risky: boolean; reasons: string[]; wave_size: number; waves: number;
       devices: { id: number; name: string; wave: number; status: string }[];
       unreachable: { id: number; name: string }[];
-    }>('/commands/preview', { command, device_ids, wave_size }),
+    }>('/commands/preview', { command, device_ids, wave_size, ...vars }),
   createRun: (body: Record<string, unknown>) => api.post<{ id: number }>('/commands/runs', body),
   listRuns: () => api.get<CommandRunSummary[]>('/commands/runs'),
   getRun: (id: number) => api.get<CommandRunDetail>(`/commands/runs/${id}`),

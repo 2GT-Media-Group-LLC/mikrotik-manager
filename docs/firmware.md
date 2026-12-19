@@ -73,7 +73,8 @@ Each device goes through the same sequence:
    is kept on the device's line in the rollout. If they fail, the upgrade still counts as done,
    but halt-on-failure applies: the same commands would likely fail on the next device too.
    Creating a rollout with them, and starting one that has them, needs admin access to every
-   device in it.
+   device in it. A template with [variables](commands.md#variables-in-templates) can't be
+   picked here, since a rollout has no form to fill them in.
 
 ### RouterBOOT only
 

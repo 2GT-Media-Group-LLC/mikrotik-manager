@@ -18,6 +18,7 @@ import { runSshCommand, looksLikeFailure, type SshExecDevice } from './sshExec';
 import { withSafeApply, type GuardDevice } from './changeGuard/ChangeGuard';
 import { interruptedOutcome } from '../utils/interrupted';
 import { fillSecrets, maskSecrets } from './commandSecrets';
+import { hasVariables } from '../utils/commandVariables';
 
 interface RunRow {
   id: number;
@@ -170,6 +171,13 @@ export class CommandRunner {
     );
     if (!device) {
       await this.finish(item.id, 'failed', null, 'Device no longer exists');
+      return false;
+    }
+
+    // Variables are filled in when the run is made (#655); one left over
+    // never goes to the device as it is.
+    if (hasVariables(run.command)) {
+      await this.finish(item.id, 'failed', null, 'The command has variables ({{var:…}}) that weren’t filled in.');
       return false;
     }
 
