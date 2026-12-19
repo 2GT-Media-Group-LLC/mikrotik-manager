@@ -2525,7 +2525,13 @@ or dark theme. It's named after what it shows and the day, for example
 <h2 id="client-devices">Client devices<a class="headerlink" href="#client-devices" title="Permanent link">&para;</a></h2>
 <p><strong>Show clients</strong> adds a chip under each switch, access point or unmanaged neighbour with the
 number of clients connected through it (and how many are on Wi-Fi). Click a chip to show each
-client; click it again to fold them back. Click a client to open it.</p>
+client; click it again to fold them back. Click a client to open it. <strong>Expand clients</strong> opens every
+chip at once and <strong>Collapse clients</strong> folds them all again (#644); on a map with more than 300
+clients, Expand asks first.</p>
+<p>Chips and clients stay with their device (#644). Drag a device and its chip and open clients move
+with it; drag a chip and its clients follow. Where you put a chip or a client is kept as its place
+next to its device, so it opens there again after the device has moved, after you fold and reopen
+it, and for everyone else.</p>
 <p>Tick <strong>By VLAN</strong> to open a chip into one chip per VLAN first, each with its count, and open those
 to see their clients (#296). A guest VLAN with hundreds of phones then stays folded while the few
 clients on management or camera VLANs are a click away. A VLAN is named after the VLAN interface

@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta62" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.62
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta61" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2469,6 +2480,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta62" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.62
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta61" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3162,6 +3184,21 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta62">1.2.0-beta.62<a class="headerlink" href="#120-beta62" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Expand all clients on the map, and clients that stay with their device</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/644">#644</a>, thanks cybr4nx). <strong>Expand clients</strong> opens every client chip at once. A
+  chip and its clients now move with their device when it's dragged, and where you put them is
+  kept next to the device rather than at a spot on the map. Before, a client or chip placed by
+  hand stayed behind when its device moved, and could open far off screen. Places saved before
+  are kept where they still make sense; ones left far behind are laid out afresh. See
+  <a href="../topology/#client-devices">Client devices</a>.</li>
+<li><strong>Fix: a gateway added as an SNMP device in two sites is drawn once</strong> on the all-sites map.
+  The second copy sat on its own, linked to nothing, beside the one merged with UniFi.</li>
+<li><strong>Fix: the map's arrangement saves with By VLAN on.</strong> A VLAN chip's name has spaces in it, and
+  the server refused the whole save while one was on screen, so moves made then were lost. Also
+  in 1.1.28.</li>
+</ul>
 <h2 id="120-beta61">1.2.0-beta.61<a class="headerlink" href="#120-beta61" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Fix: a client that moved to another subnet shows at its current address and port</strong>
@@ -4282,6 +4319,12 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1128">1.1.28<a class="headerlink" href="#1128" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The topology map's arrangement saves with By VLAN on.</strong> A VLAN chip's name has spaces in it,
+  and the server refused the whole save while one was on screen, so cards moved then went back
+  on the next visit.</li>
+</ul>
 <h2 id="1127">1.1.27<a class="headerlink" href="#1127" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A client that moved to another subnet shows at its current address and port</strong>
