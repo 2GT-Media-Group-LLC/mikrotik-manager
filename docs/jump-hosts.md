@@ -64,8 +64,10 @@ as the default, then has the jump router as its way up for
 [alerts](alerting.md#devices-behind-one-thats-down) whenever the [topology](topology.md) shows
 no managed device above it. So when the jump router goes down it alerts once, saying how many
 devices are behind it, instead of every device behind it alerting on its own. A way up the
-topology does show still counts first, and the jump router is never its own way up. Deleting the
-device just clears the field.
+topology does show still counts first, and the jump router is never its own way up. A way up
+that would go round in a loop, such as two hubs each reached through the other, is skipped: the
+one with the lower device id keeps it. Naming a router needs operator or admin on it. Deleting
+the device just clears the field.
 
 With a site or group chosen in the site selector, the list shows its jump hosts and the
 fleet-wide ones, and a new jump host starts in the chosen site.

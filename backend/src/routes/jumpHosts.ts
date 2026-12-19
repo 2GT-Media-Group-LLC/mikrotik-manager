@@ -8,7 +8,7 @@ import { checkPort } from '../utils/apiTls';
 import { normalizeDeviceAddress } from '../utils/deviceAddress';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 import { sshFingerprintDisplay } from '../services/identityPins';
-import { roleOnDevice, strictId } from '../utils/siteAccess';
+import { roleAtLeast, roleOnDevice, strictId } from '../utils/siteAccess';
 import {
   dropJumpHost, jumpHostStatus, parseHostKeyFingerprint, testJumpHost, trustNewJumpHostKey, type JumpHostRow,
 } from '../services/jumpHosts';
@@ -114,14 +114,18 @@ async function requestedSite(v: unknown): Promise<number | null | undefined | 'b
 
 /**
  * The managed router a request says the jump host is (#567): null for none,
- * undefined when not given, 'bad' when it isn't a device this account can see.
+ * undefined when not given, 'bad' when it isn't a device this account can
+ * see. It becomes the way up of every device behind the jump host, which
+ * changes how they alert, so it takes operator or more on the router: one it
+ * only views is refused the same way, not to tell it apart from no device.
+ * The caller may already manage the jump host's own site (the routes check).
  */
 async function requestedDevice(v: unknown, user: Request['user']): Promise<number | null | undefined | 'bad'> {
   if (v === undefined) return undefined;
   if (v === null || v === '') return null;
   const id = strictId(v);
   if (id === null || !user) return 'bad';
-  return (await roleOnDevice(user, id)) ? id : 'bad';
+  return roleAtLeast(await roleOnDevice(user, id), 'operator') ? id : 'bad';
 }
 
 interface Body {

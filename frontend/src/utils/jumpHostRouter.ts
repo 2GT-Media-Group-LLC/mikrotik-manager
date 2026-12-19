@@ -13,6 +13,33 @@ export interface RouterChoiceGroup {
   options: Array<{ id: number; label: string }>;
 }
 
+/**
+ * The devices this account may name as a jump host's router: any for a
+ * fleet-wide account, else those in sites where it is an operator or admin.
+ * The server refuses one it only views, as it does a device it can't see.
+ */
+export function pickableRouters<T extends RouterDevice>(devices: T[], siteRoles: Record<string, string> | null | undefined): T[] {
+  if (!siteRoles) return devices;
+  return devices.filter((d) => {
+    const role = d.site_id == null ? undefined : siteRoles[String(d.site_id)];
+    return role === 'operator' || role === 'admin';
+  });
+}
+
+/**
+ * The jump host's router as an option of its own when it isn't among the
+ * choices: in a site this account can't see or only views, or any while the
+ * devices are still loading. The select then always holds the form's value,
+ * and a save that doesn't change it sends nothing (routerChange).
+ */
+export function keptRouterOption(
+  existing: Pick<JumpHost, 'device_id' | 'device_name'> | null, groups: RouterChoiceGroup[],
+): { value: string; label: string } | null {
+  if (!existing || existing.device_id == null) return null;
+  if (groups.some((g) => g.options.some((o) => o.id === existing.device_id))) return null;
+  return { value: String(existing.device_id), label: existing.device_name ?? 'A device in another site' };
+}
+
 /** The devices to pick from, by site; one at the jump host's own address is marked. */
 export function routerChoices(devices: RouterDevice[], siteName: Map<number, string>, host: string): RouterChoiceGroup[] {
   const address = host.trim().toLowerCase();

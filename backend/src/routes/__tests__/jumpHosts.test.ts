@@ -422,6 +422,47 @@ describe('the managed router a jump host is', () => {
     expect(mockedQuery.mock.calls.some(([sql]) => /INSERT INTO jump_hosts|UPDATE jump_hosts/.test(String(sql)))).toBe(false);
   });
 
+  // Naming a router makes it the way up of every device behind the jump host:
+  // a change to how those devices alert, so it takes operator or more there.
+  it('refuses a router the account only views, as one that does not exist, and saves nothing', async () => {
+    const viewsSix: User = { userId: 4, username: 'sa2', role: 'operator', siteRoles: { 5: 'admin', 6: 'viewer' } };
+    answer([[/FROM sites WHERE id/, { id: 5 }], [/FROM devices WHERE id/, { site_id: 6 }], [/FROM jump_hosts j/, row({ site_id: 5 })]]);
+    const app = makeApp(viewsSix);
+    const created = await request(app).post('/').send({ ...base, site_id: 5, device_id: 12 });
+    expect(created.status).toBe(400);
+    expect(created.body).toEqual({ error: 'Unknown device' });
+    const edited = await request(app).put('/7').send({ device_id: 12 });
+    expect(edited.status).toBe(400);
+    expect(edited.body).toEqual({ error: 'Unknown device' });
+    expect(mockedQuery.mock.calls.some(([sql]) => /INSERT INTO jump_hosts|UPDATE jump_hosts/.test(String(sql)))).toBe(false);
+  });
+
+  it('takes a router in a site where the account is an operator', async () => {
+    const operatesSix: User = { userId: 4, username: 'sa2', role: 'operator', siteRoles: { 5: 'admin', 6: 'operator' } };
+    answer([
+      [/FROM sites WHERE id/, { id: 5 }], [/FROM devices WHERE id/, { site_id: 6 }],
+      [/FROM jump_hosts j/, row({ site_id: 5, device_id: 12, device_name: 'hub-chr', device_site_id: 6 })],
+    ]);
+    mockedQuery.mockResolvedValueOnce([{ id: 7 }] as never);
+    const app = makeApp(operatesSix);
+    const created = await request(app).post('/').send({ ...base, site_id: 5, device_id: 12 });
+    expect(created.status).toBe(201);
+    expect((insertOf()![1] as unknown[])[11]).toBe(12);
+    const edited = await request(app).put('/7').send({ device_id: 12 });
+    expect(edited.status).toBe(200);
+    expect((updateOf()![1] as unknown[]).slice(17, 19)).toEqual([true, 12]);
+  });
+
+  it('still lets a site admin clear the router, or leave one it cannot see as it is', async () => {
+    answer([[/FROM devices WHERE id/, { site_id: 6 }], [/FROM jump_hosts j/, row({ site_id: 5, device_id: 12, device_site_id: 6 })]]);
+    const app = makeApp(siteAdmin);
+    expect((await request(app).put('/7').send({ device_id: null })).status).toBe(200);
+    expect((updateOf()![1] as unknown[]).slice(17, 19)).toEqual([true, null]);
+    mockedQuery.mockClear();
+    expect((await request(app).put('/7').send({ notes: 'x' })).status).toBe(200);
+    expect((updateOf()![1] as unknown[]).slice(17, 19)).toEqual([false, null]);
+  });
+
   it('is set, cleared with null, and kept when not sent, on edit, without dropping the connection', async () => {
     answer([[/FROM devices WHERE id/, { site_id: null }], [/FROM jump_hosts j/, row({ device_id: 12 })]]);
     const app = makeApp(fleetAdmin);

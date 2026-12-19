@@ -177,6 +177,55 @@ suite("upstream from the jump host's router against Postgres (#567)", () => {
     expect(await upstreamOf(site)).toBeNull();
   });
 
+  // Two hubs each reached through a jump host that names the other would
+  // each be the other's way up: down together, each looks behind the other.
+  it('keeps one way up between two hubs whose jump hosts name each other, the lower id first', async () => {
+    const a = await addDevice('hub-a');
+    const b = await addDevice('hub-b');
+    await route(a, await addJumpHost('to-b', b));
+    await route(b, await addJumpHost('to-a', a));
+    await deps.refreshUpstreams();
+    expect(await upstreamOf(a)).toBe(b);
+    expect(await upstreamOf(b)).toBeNull();
+    expect((await deps.upstreamChain(a)).map((u) => u.name)).toEqual(['hub-b']);
+    expect(await deps.upstreamChain(b)).toEqual([]);
+    // Stable: a second refresh changes nothing.
+    expect(await deps.refreshUpstreams()).toBe(0);
+    expect(await upstreamOf(b)).toBeNull();
+  });
+
+  it("drops a jump host's way up that would lead back through the map's way up", async () => {
+    const a = await addDevice('hub-a');
+    const b = await addDevice('hub-b');
+    await link(b, a);
+    await route(a, await addJumpHost('to-b', b));
+    await deps.refreshUpstreams();
+    expect(await upstreamOf(b)).toBe(a);
+    expect(await upstreamOf(a)).toBeNull();
+  });
+
+  it('breaks a loop of three jump hosts', async () => {
+    const a = await addDevice('hub-a');
+    const b = await addDevice('hub-b');
+    const c = await addDevice('hub-c');
+    await route(a, await addJumpHost('to-b', b));
+    await route(b, await addJumpHost('to-c', c));
+    await route(c, await addJumpHost('to-a', a));
+    await deps.refreshUpstreams();
+    expect([await upstreamOf(a), await upstreamOf(b), await upstreamOf(c)]).toEqual([b, c, null]);
+    expect((await deps.upstreamChain(a)).map((u) => u.name)).toEqual(['hub-b', 'hub-c']);
+  });
+
+  it("drops a jump host's way up that would lead back through an offline device's last one", async () => {
+    const a = await addDevice('hub-a');
+    const b = await addDevice('hub-b', null, 'offline');
+    await setUpstream(b, a);
+    await route(a, await addJumpHost('to-b', b));
+    await deps.refreshUpstreams();
+    expect(await upstreamOf(b)).toBe(a);
+    expect(await upstreamOf(a)).toBeNull();
+  });
+
   it('leaves an offline device the way up it last had', async () => {
     const hub = await addDevice('hub');
     const other = await addDevice('other');

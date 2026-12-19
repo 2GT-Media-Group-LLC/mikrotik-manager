@@ -17,7 +17,7 @@ import { useSiteView } from '../../hooks/useSiteView';
 import { inView, newEntrySite } from '../../utils/siteView';
 import { deviceFromJumpHost } from '../../utils/jumpHostDevice';
 import { loginNeededAgain, redirectLocked } from '../../utils/jumpHostEdit';
-import { routerChange, routerChoices } from '../../utils/jumpHostRouter';
+import { keptRouterOption, pickableRouters, routerChange, routerChoices } from '../../utils/jumpHostRouter';
 import AddDeviceModal, { type AddDevicePrefill } from '../devices/AddDeviceModal';
 import SiteViewNote from './SiteViewNote';
 
@@ -157,9 +157,9 @@ export default function JumpHostsSettings() {
     && (form.auth === 'password' ? existing.has_password : existing.has_private_key);
   // Presets this jump host may use: fleet-wide ones, or its own site's.
   const presetChoices = presets.filter((p) => p.site_id == null || String(p.site_id) === form.site_id);
-  const routerGroups = routerChoices(devices, new Map(sites.map((st) => [st.id, st.name])), form.host);
-  // Its router, when this account can't see it, stays as it is.
-  const hiddenRouter = !!existing && existing.device_id != null && !devices.some((d) => d.id === existing.device_id);
+  const routerGroups = routerChoices(pickableRouters(devices, siteRoles), new Map(sites.map((st) => [st.id, st.name])), form.host);
+  // Its router, when this account can't pick it (or the devices are still loading), stays as it is.
+  const keptRouter = keptRouterOption(existing, routerGroups);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -513,9 +513,7 @@ export default function JumpHostsSettings() {
                 <label className="label">Managed router</label>
                 <select className="input" value={form.device_id} onChange={(e) => set('device_id', e.target.value)}>
                   <option value="">None</option>
-                  {hiddenRouter && (
-                    <option value={String(existing!.device_id)}>{existing!.device_name ?? 'A device in another site'}</option>
-                  )}
+                  {keptRouter && <option value={keptRouter.value}>{keptRouter.label}</option>}
                   {routerGroups.map((g) => (
                     <optgroup key={g.label} label={g.label}>
                       {g.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}

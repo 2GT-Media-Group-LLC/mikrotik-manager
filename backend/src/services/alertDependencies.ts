@@ -25,7 +25,10 @@
  * A device with no managed device above it on the map, reached through a jump
  * host that names the managed router it is (#567), goes up to that router: a
  * site behind a hub's tunnel is behind the hub. The jump host is the device's
- * own, or its site's default when it has none.
+ * own, or its site's default when it has none. Such a way up is only taken
+ * when it doesn't lead back to the device itself: two hubs each reached
+ * through a jump host that names the other get one way up between them, not
+ * one each way.
  */
 import { query } from '../config/database';
 import { deviceWaysUp } from './topology/wayUp';
@@ -137,8 +140,30 @@ export function behindMessage(name: string, via: UpstreamLink): string {
 export async function refreshUpstreams(): Promise<number> {
   const up = new Map<number, number | null>();
   for (const w of await deviceWaysUp(`d.status = 'online'`)) up.set(w.deviceId, w.upstreamDeviceId);
-  // The map's way up wins; the jump host's router only fills in for none.
-  for (const j of await jumpHostUpstreams()) if (up.get(j.id) == null) up.set(j.id, j.up);
+  // The map's way up wins; the jump host's router only fills in for none,
+  // and never closes a loop with the ways up already chosen (the map's, an
+  // offline device's last one, or a jump host's taken before it, by id).
+  const fallbacks = await jumpHostUpstreams();
+  if (fallbacks.length) {
+    const graph = await loadGraph();
+    const next = (id: number): number | null => {
+      const node = graph.get(id);
+      if (!node) return null;
+      if (node.status !== 'online') return node.upstream;
+      return up.get(id) ?? null;
+    };
+    const leadsTo = (from: number, target: number): boolean => {
+      const seen = new Set<number>();
+      for (let cur: number | null = from; cur != null && !seen.has(cur); cur = next(cur)) {
+        if (cur === target) return true;
+        seen.add(cur);
+      }
+      return false;
+    };
+    for (const j of fallbacks) {
+      if (up.get(j.id) == null && !leadsTo(j.up, j.id)) up.set(j.id, j.up);
+    }
+  }
   const ids = [...up.keys()];
   const ups = [...up.values()];
   const changed = await query<{ id: number }>(
@@ -157,6 +182,7 @@ export async function refreshUpstreams(): Promise<number> {
 /**
  * Each online device's way up through its jump host (#567): the managed router
  * its own jump host, or else its site's default, says it is. Never itself.
+ * By device id, so which edge of a would-be loop is kept doesn't change.
  */
 async function jumpHostUpstreams(): Promise<Array<{ id: number; up: number }>> {
   const rows = await query<{ id: number; up: number }>(
@@ -164,6 +190,7 @@ async function jumpHostUpstreams(): Promise<Array<{ id: number; up: number }>> {
        FROM devices d
        LEFT JOIN sites s ON s.id = d.site_id
        JOIN jump_hosts j ON j.id = COALESCE(d.jump_host_id, s.default_jump_host_id)
-      WHERE d.status = 'online' AND j.device_id IS NOT NULL AND j.device_id <> d.id`);
+      WHERE d.status = 'online' AND j.device_id IS NOT NULL AND j.device_id <> d.id
+      ORDER BY d.id`);
   return rows.map((r) => ({ id: Number(r.id), up: Number(r.up) }));
 }
