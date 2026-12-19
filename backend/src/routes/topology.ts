@@ -6,7 +6,7 @@ import { query, queryOne } from '../config/database';
 import { CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, siteList, type SiteScope } from '../utils/siteScope';
-import { siteSnmpDevices, isGatewayNeighbour } from '../services/topology/siteGateway';
+import { siteSnmpDevices, isGatewayNeighbour, onePerDevice } from '../services/topology/siteGateway';
 import { siteUnifiDevices } from '../services/unifi';
 import { placeUnifi, unifiNodeId } from '../utils/unifiTopology';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
@@ -336,7 +336,8 @@ router.get('/', async (req, res) => {
   const snmp: { extId: string; sourceId?: number; unifiId?: number; name: string; role: SnmpDevice['role']; ok: boolean; quiet?: boolean }[] = [];
   const discoveredCount = externalNodes.length;
   const managedAddresses = new Set(devices.map((d) => String(d.ip_address ?? '').trim().toLowerCase()).filter(Boolean));
-  const snmpDevices = await siteSnmpDevices(siteList(siteId)).catch(() => []);
+  // One node per device, though it may be an SNMP device in several sites.
+  const snmpDevices = onePerDevice(await siteSnmpDevices(siteList(siteId)).catch(() => []));
   for (const g of snmpDevices) {
     let placed = false;
     for (const n of externalNodes.slice(0, discoveredCount)) {

@@ -1,6 +1,6 @@
 /** #607: roles and shared system names, without a database. */
 jest.mock('../../../config/database', () => ({ query: jest.fn(), queryOne: jest.fn() }));
-import { gatewayOf, withUniqueNames, isGatewayNeighbour } from '../siteGateway';
+import { gatewayOf, withUniqueNames, isGatewayNeighbour, onePerDevice } from '../siteGateway';
 
 const row = (id: number, address: string, sysName: string | null, role: 'gateway' | 'ap' = 'gateway', site = 1) => ({
   id, site_id: site, name: null, address, last_error: null, enabled: true, role,
@@ -35,5 +35,17 @@ describe('SNMP devices by role (#607)', () => {
   it('counts one device answering on two sources (one per site) as one name', () => {
     const list = withUniqueNames([gatewayOf(row(1, '10.0.0.1', 'fw')), gatewayOf(row(2, '10.0.0.1', 'fw'))]);
     expect(list.every((g) => g.nameUnique)).toBe(true);
+  });
+});
+
+describe('one map node per SNMP device', () => {
+  it('draws a device added in two sites once, by its first source', () => {
+    const list = [
+      gatewayOf(row(2, '192.0.2.1', 'efg')),
+      gatewayOf(row(3, '192.0.2.1', 'efg', 'gateway', 3)),
+      gatewayOf(row(5, '192.0.2.127', 'ap3', 'ap')),
+      gatewayOf(row(6, ' 192.0.2.1 ', 'efg', 'gateway', 4)),
+    ];
+    expect(onePerDevice(list).map((g) => g.sourceId)).toEqual([2, 5]);
   });
 });

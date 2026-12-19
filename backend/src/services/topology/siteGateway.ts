@@ -77,6 +77,22 @@ export async function siteSnmpDevices(siteIds: number[] | null): Promise<SiteGat
   return withUniqueNames(rows.map((r) => gatewayOf(r)));
 }
 
+/**
+ * One entry per device for the map: the same device added as an SNMP device
+ * in two sites (a gateway serving both) is polled at one address, and drawn
+ * twice in the all-sites view, the second copy on its own, linked to nothing.
+ * The first source (lowest id) stands for it.
+ */
+export function onePerDevice(list: SiteGateway[]): SiteGateway[] {
+  const seen = new Set<string>();
+  return list.filter((g) => {
+    const k = norm(g.address);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** Marks the devices whose system name another device in the same site shares (another address). */
 export function withUniqueNames(list: SiteGateway[]): SiteGateway[] {
   const addresses = new Map<string, Set<string>>();
