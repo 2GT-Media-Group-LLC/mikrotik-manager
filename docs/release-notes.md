@@ -3,6 +3,37 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.63
+
+- **WAN failover** ([#654](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/654), thanks rem5411). Under a router's Routing → **WAN Failover**,
+  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MTM writes the
+  recursive default route with check-gateway, the backup route, the masquerade and the WAN list,
+  with Review changes and Change Guard. The device page and the device list show which uplink is
+  in use, with a short history, and new alerts fire on failover and recovery. See
+  [WAN failover](wan-failover.md).
+- **Variables in command templates** ([#655](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/655), thanks rem5411). `{{var:name}}` with a
+  type (text, IP, CIDR, VLAN ID, integer, interface) and a default. Running the template asks for
+  the values, checks them, and the preview shows the final commands. Values that could break a
+  command are refused, and values for a single device are remembered. See
+  [Variables in templates](commands.md#variables-in-templates).
+- **LAN destinations in Where it goes** ([#649](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/649), thanks ebs-10). Traffic to local addresses
+  is kept and named after the device or client that has the address, with an All / LAN /
+  Internet filter. Each destination links to Sessions filtered to that pair of addresses. LAN
+  destinations start from this version. See [Local destinations](traffic.md#local-destinations).
+- **802.1X fallback VLANs can follow the port's PVID** ([#656](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/656), thanks ddavehauser). The
+  reject, server-down and guest VLANs can be set to the port's PVID, and change with it when the
+  PVID is changed in MTM. The port colors show the VLAN 802.1X put a device in.
+- **WireGuard responder peers** ([#651](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/651), thanks ronchan44). A **Responder** checkbox on the
+  peer form makes the router wait for that peer instead of dialing it.
+- **Forget an IPsec tunnel end that can't be reached** ([#652](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/652), thanks ronchan44). When a
+  removal fails because a device can't be read, MTM offers to stop tracking the tunnel there
+  without touching the device.
+- **Docs: keeping logs for longer** ([#650](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/650), thanks ebs-10), with syslog-flow as an example.
+  See [Keeping logs for longer](network-services.md#keeping-logs-for-longer).
+- **Fix: clients behind a chain of switches land on the right port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10), the map shows a client's current address, and the right ARP
+  entry wins when a MAC answers on several subnets. Also in 1.1.29.
+
 ## 1.2.0-beta.62
 
 - **Expand all clients on the map, and clients that stay with their device**
@@ -1142,6 +1173,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.29
+
+- **Clients behind a chain of switches land on the right port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10).
+  When switches only hear each other on a management VLAN, their uplinks looked like access
+  ports, so each switch along the chain claimed the client and it jumped between them. A port
+  where a switch learns another managed device's MAC now counts as an uplink.
+- **The map shows a client's current address.** It took the address from the switch that
+  places the client, which can keep an old one; it now uses the same address as the Clients page.
+- **The right ARP entry wins when a MAC answers on several subnets.** A reachable entry, one in
+  the interface's own subnet, and the lease seen most recently now come before a permanent
+  leftover or a Docker bridge's 172.17.0.1.
 
 ## 1.1.28
 
