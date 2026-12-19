@@ -7,6 +7,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.29
+
+- **Clients behind a chain of switches land on the right port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10).
+  When switches only hear each other on a management VLAN, their uplinks looked like access
+  ports, so each switch along the chain claimed the client and it jumped between them. A port
+  where a switch learns another managed device's MAC now counts as an uplink.
+- **The map shows a client's current address.** It took the address from the switch that
+  places the client, which can keep an old one; it now uses the same address as the Clients page.
+- **The right ARP entry wins when a MAC answers on several subnets.** A reachable entry, one in
+  the interface's own subnet, and the lease seen most recently now come before a permanent
+  leftover or a Docker bridge's 172.17.0.1.
+
 ## 1.1.28
 
 - **The topology map's arrangement saves with By VLAN on.** A VLAN chip's name has spaces in it,
