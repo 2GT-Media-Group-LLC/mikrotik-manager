@@ -547,6 +547,17 @@ an action failed on every device.
 This is separate from the events the platform collects itself. The platform reads
 `/log/print` on its own cadence regardless of whether you forward logs anywhere.
 
+### Keeping logs for longer
+
+MikroTik Manager keeps the device events it reads, but it isn't a log archive. To keep and
+search every log line for months, add a remote action pointing at a syslog server and send the
+topics you want to it. Any syslog server works. [syslog-flow](https://github.com/inventor7777/syslog-flow)
+is a small one with a web page for searching, and runs in Docker next to MikroTik Manager; a user
+running both suggested it (#650). It isn't part of MikroTik Manager.
+
+Logging firewall rules or every DHCP event can produce a lot of lines, so pick the topics with
+care.
+
 ## NetFlow
 
 Configuration of the exporters on each device, and the collector built into the platform. See
