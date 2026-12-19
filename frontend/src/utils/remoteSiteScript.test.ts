@@ -38,6 +38,9 @@ function quotedStrings(line: string): string[] {
   return out;
 }
 
+/** A script line with the contents of its quoted strings blanked, so messages don't read as commands. */
+const unquoted = (line: string): string => line.trim().replace(/"(?:\\.|[^"\\])*"/g, '""');
+
 describe('buildRemoteSiteScript', () => {
   it('builds the whole script for a typical site', () => {
     expect(build()).toBe([
@@ -46,61 +49,167 @@ describe('buildRemoteSiteScript', () => {
       '# The router dials the hub at hub.example.com:13231, takes tunnel address 10.255.0.5/24,',
       '# and lets the hub (10.255.0.1) reach API, API-SSL and SSH over the tunnel only.',
       '# Safe to run twice: each item is looked up first and updated, never added twice.',
-      '',
-      "# WireGuard interface, with this router's private key",
-      ':if ([:len [/interface wireguard find where name="mtm-hub"]] = 0) do={ /interface wireguard add name="mtm-hub" }',
-      `/interface wireguard set [find where name="mtm-hub"] private-key="${SITE_KEY}" comment="mtm-remote-site"`,
-      '',
-      '# The hub as its peer; the keepalive keeps the way open through NAT',
-      `:if ([:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}"]] = 0) do={ /interface wireguard peers add interface="mtm-hub" public-key="${HUB_KEY}" allowed-address="10.255.0.1/32" }`,
-      `/interface wireguard peers set [find where interface="mtm-hub" and public-key="${HUB_KEY}"] endpoint-address="hub.example.com" endpoint-port=13231 allowed-address="10.255.0.1/32" persistent-keepalive="25s" comment="mtm-remote-site"`,
-      '',
-      '# Tunnel address',
-      ':if ([:len [/ip address find where interface="mtm-hub"]] = 0) do={ /ip address add interface="mtm-hub" address="10.255.0.5/24" network="10.255.0.0" }',
-      '/ip address set [find where interface="mtm-hub"] address="10.255.0.5/24" network="10.255.0.0" comment="mtm-remote-site"',
-      '',
-      '# Let the hub reach API, API-SSL and SSH over the tunnel',
-      ':if ([:len [/ip firewall filter find where chain=input and comment="mtm-remote-site"]] = 0) do={ /ip firewall filter add chain=input comment="mtm-remote-site" action=accept protocol=tcp src-address="10.255.0.1" in-interface="mtm-hub" dst-port="8728,8729,22" }',
-      '/ip firewall filter set [find where chain=input and comment="mtm-remote-site"] action=accept protocol=tcp src-address="10.255.0.1" in-interface="mtm-hub" dst-port="8728,8729,22" disabled=no',
-      '',
-      '# Keep that rule above the first drop or reject rule on the input chain',
+      '# It changes only what it made itself (marked with its comment), and stops before',
+      '# changing anything when a name or comment it needs belongs to something else.',
       '{',
-      '  :local rule ([/ip firewall filter find where chain=input and comment="mtm-remote-site"]->0)',
-      '  :local drops [/ip firewall filter find where chain=input and disabled=no and dynamic=no and (action=drop or action=reject)]',
-      '  :if ([:len $drops] > 0) do={',
-      '    :local all [/ip firewall filter find]',
-      '    :if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }',
+      '  # Stop here, before any change, when a name or comment belongs to something else',
+      '  :if ([:len [/interface find where name="mtm-hub"]] > 0) do={',
+      '    :if ([:len [/interface wireguard find where name="mtm-hub"]] = 0) do={ :error "MikroTik Manager: interface mtm-hub already exists and is not a WireGuard interface. Nothing was changed; choose another interface name." }',
+      '    :if ([:len [/interface wireguard find where name="mtm-hub" and comment="mtm-remote-site"]] = 0) do={ :error "MikroTik Manager: WireGuard interface mtm-hub was not made by this script (its comment is not mtm-remote-site). Nothing was changed; choose another interface name." }',
       '  }',
-      '}',
+      `  :if ([:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}"]] > [:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"]]) do={ :error "MikroTik Manager: interface mtm-hub has a peer with the hub's public key that this script did not make. Nothing was changed; remove that peer and run the script again." }`,
+      `  :if ([:len [/ip firewall filter find where chain=input and comment="mtm-remote-site"]] > [:len [/ip firewall filter find where chain=input and comment="mtm-remote-site" and action=accept]]) do={ :error "MikroTik Manager: an input firewall rule with the comment mtm-remote-site is not an accept rule. Nothing was changed; change that rule's comment or choose another marker comment." }`,
       '',
-      "# API, API-SSL and SSH: where a service is limited to some addresses, add the hub's.",
-      '# A service open to any address stays open, and a disabled one stays off.',
-      ':foreach id in=[/ip service find where (name="api" or name="api-ssl" or name="ssh")] do={',
-      '  :local svc [/ip service get $id name]',
-      '  :local addrs [/ip service get $id address]',
-      '  :if ([:len $addrs] > 0) do={',
-      '    :local found false',
-      '    :local text ""',
-      '    :foreach a in=$addrs do={',
-      '      :if (([:tostr $a] = "10.255.0.1") || ([:tostr $a] = "10.255.0.1/32")) do={ :set found true }',
-      '      :set text ($text . [:tostr $a] . ",")',
+      "  # WireGuard interface, with this router's private key",
+      '  :if ([:len [/interface wireguard find where name="mtm-hub" and comment="mtm-remote-site"]] = 0) do={ /interface wireguard add name="mtm-hub" comment="mtm-remote-site" }',
+      `  /interface wireguard set [find where name="mtm-hub" and comment="mtm-remote-site"] private-key="${SITE_KEY}"`,
+      '',
+      "  # The hub as its peer; peers this script didn't add are left alone.",
+      '  # A hub peer it added before under another public key is removed, so one hub peer remains.',
+      '  # The keepalive keeps the way open through NAT.',
+      `  :foreach i in=[/interface wireguard peers find where interface="mtm-hub" and comment="mtm-remote-site"] do={ :if ([/interface wireguard peers get $i public-key] != "${HUB_KEY}") do={ /interface wireguard peers remove $i } }`,
+      `  :if ([:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"]] = 0) do={ /interface wireguard peers add interface="mtm-hub" public-key="${HUB_KEY}" comment="mtm-remote-site" allowed-address="10.255.0.1/32" }`,
+      `  /interface wireguard peers set [find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"] endpoint-address="hub.example.com" endpoint-port=13231 allowed-address="10.255.0.1/32" persistent-keepalive="25s"`,
+      '',
+      "  # Tunnel address: one, marked with the comment; addresses this script didn't add are left alone",
+      '  :local seen false',
+      '  :foreach i in=[/ip address find where interface="mtm-hub" and comment="mtm-remote-site"] do={',
+      '    :if ($seen) do={ /ip address remove $i }',
+      '    :set seen true',
+      '  }',
+      '  :if ([:len [/ip address find where interface="mtm-hub" and comment="mtm-remote-site"]] = 0) do={ /ip address add interface="mtm-hub" comment="mtm-remote-site" address="10.255.0.5/24" network="10.255.0.0" }',
+      '  /ip address set [find where interface="mtm-hub" and comment="mtm-remote-site"] address="10.255.0.5/24" network="10.255.0.0"',
+      '',
+      '  # Let the hub reach API, API-SSL and SSH over the tunnel',
+      '  :if ([:len [/ip firewall filter find where chain=input and comment="mtm-remote-site" and action=accept and in-interface="mtm-hub"]] = 0) do={ /ip firewall filter add chain=input comment="mtm-remote-site" action=accept in-interface="mtm-hub" protocol=tcp src-address="10.255.0.1" dst-port="8728,8729,22" }',
+      '  /ip firewall filter set [find where chain=input and comment="mtm-remote-site" and action=accept and in-interface="mtm-hub"] protocol=tcp src-address="10.255.0.1" dst-port="8728,8729,22" disabled=no',
+      '',
+      '  # Keep that rule above the first enabled, static drop or reject rule on the input chain',
+      '  {',
+      '    :local rule ([/ip firewall filter find where chain=input and comment="mtm-remote-site" and action=accept and in-interface="mtm-hub"]->0)',
+      '    :local drops [/ip firewall filter find where chain=input and disabled=no and dynamic=no and (action=drop or action=reject)]',
+      '    :if ([:len $drops] > 0) do={',
+      '      :local all [/ip firewall filter find]',
+      '      :if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }',
       '    }',
-      '    :if (!$found) do={ /ip service set $id address=($text . "10.255.0.1/32") }',
       '  }',
-      '  :if ([/ip service get $id disabled]) do={ :put ("Warning: the " . $svc . " service is disabled. This script leaves it off; enable it if MikroTik Manager should use it.") }',
-      '}',
       '',
-      ':put "MikroTik Manager: done. Interface mtm-hub dials hub.example.com:13231."',
-      ':put "Once the hub shows a handshake, add this router in MikroTik Manager."',
+      "  # API, API-SSL and SSH: where a service is limited to some addresses, add the hub's.",
+      '  # A service open to any address stays open, and a disabled one stays off.',
+      '  :foreach id in=[/ip service find where (name="api" or name="api-ssl" or name="ssh")] do={',
+      '    :local svc [/ip service get $id name]',
+      '    :local addrs [/ip service get $id address]',
+      '    :if ([:len $addrs] > 0) do={',
+      '      :local found false',
+      '      :local text ""',
+      '      :foreach a in=$addrs do={',
+      '        :if (([:tostr $a] = "10.255.0.1") || ([:tostr $a] = "10.255.0.1/32")) do={ :set found true }',
+      '        :set text ($text . [:tostr $a] . ",")',
+      '      }',
+      '      :if (!$found) do={ /ip service set $id address=($text . "10.255.0.1/32") }',
+      '    }',
+      '    :if ([/ip service get $id disabled]) do={ :put ("Warning: the " . $svc . " service is disabled. This script leaves it off; enable it if MikroTik Manager should use it.") }',
+      '  }',
+      '',
+      '  :put "MikroTik Manager: done. Interface mtm-hub dials hub.example.com:13231."',
+      '  :put "Once the hub shows a handshake, add this router in MikroTik Manager."',
+      '}',
       '',
     ].join('\n'));
+  });
+
+  it('runs as one block, so a refusal stops the whole paste', () => {
+    const lines = build().split('\n');
+    const code = lines.filter((l) => l.trim() !== '' && !l.startsWith('#'));
+    expect(code[0]).toBe('{');
+    expect(code[code.length - 1]).toBe('}');
+    // Nothing outside the block but comments: every other line is indented.
+    expect(code.slice(1, -1).every((l) => l.startsWith('  '))).toBe(true);
+  });
+
+  it('makes every ownership check before any add, set, remove or move', () => {
+    const lines = build().split('\n').map(unquoted);
+    const errors = lines.flatMap((l, i) => (l.includes(':error ') ? [i] : []));
+    const changes = lines.flatMap((l, i) => (/\/[a-z /]+? (add|set|remove|move) /.test(l) ? [i] : []));
+    expect(errors).toHaveLength(4);
+    expect(changes.length).toBeGreaterThan(0);
+    expect(Math.max(...errors)).toBeLessThan(Math.min(...changes));
+    // The checks only look: no line before the first change writes anything.
+    for (const l of lines.slice(0, Math.min(...changes))) expect(l).not.toMatch(/ (add|set|remove|move) /);
+  });
+
+  it('refuses an interface of that name that is not WireGuard', () => {
+    const lines = build().split('\n').map((l) => l.trim());
+    const outer = lines.indexOf(':if ([:len [/interface find where name="mtm-hub"]] > 0) do={');
+    expect(outer).toBeGreaterThan(0);
+    expect(lines[outer + 1]).toBe(':if ([:len [/interface wireguard find where name="mtm-hub"]] = 0) do={ :error "MikroTik Manager: interface mtm-hub already exists and is not a WireGuard interface. Nothing was changed; choose another interface name." }');
+  });
+
+  it('refuses a WireGuard interface of that name without the marker comment', () => {
+    expect(build({ interfaceName: 'wg-hq', comment: 'hq-link' })).toContain(
+      '    :if ([:len [/interface wireguard find where name="wg-hq" and comment="hq-link"]] = 0) do={ :error "MikroTik Manager: WireGuard interface wg-hq was not made by this script (its comment is not hq-link). Nothing was changed; choose another interface name." }',
+    );
+  });
+
+  it("refuses a peer with the hub's key that the script didn't make", () => {
+    expect(build()).toContain(
+      `  :if ([:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}"]] > [:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"]]) do={ :error `,
+    );
+  });
+
+  it('refuses an input rule with the marker comment that is not an accept rule', () => {
+    expect(build()).toContain(
+      '  :if ([:len [/ip firewall filter find where chain=input and comment="mtm-remote-site"]] > [:len [/ip firewall filter find where chain=input and comment="mtm-remote-site" and action=accept]]) do={ :error "MikroTik Manager: an input firewall rule with the comment mtm-remote-site is not an accept rule.',
+    );
+  });
+
+  it('quotes the names inside its refusals', () => {
+    const script = build({ interfaceName: 'wg"$x', comment: 'c?"' });
+    expect(script).toContain(':error "MikroTik Manager: interface wg\\"\\$x already exists and is not a WireGuard interface.');
+    expect(script).toContain('(its comment is not c\\?\\"). Nothing was changed');
+  });
+
+  it('only ever sets or removes items carrying the marker comment', () => {
+    const lines = build().split('\n').map((l) => l.trim());
+    const owned = lines.filter((l) => /^\/(interface wireguard( peers)?|ip address|ip firewall filter) set /.test(l));
+    expect(owned).toHaveLength(4);
+    for (const l of owned) expect(l, l).toMatch(/^\/[a-z /]+ set \[find where [^\]]*comment="mtm-remote-site"[^\]]*\] /);
+    // Every remove is of an item from a find on the marker comment.
+    const removes = lines.map(unquoted).filter((l) => / remove /.test(l));
+    expect(removes).toHaveLength(2);
+    for (const l of lines.filter((x) => x.startsWith(':foreach i in='))) expect(l, l).toContain('comment="mtm-remote-site"]');
+  });
+
+  it('removes a hub peer it added before under another public key, and leaves other peers alone', () => {
+    const lines = build().split('\n').map((l) => l.trim());
+    const peerChanges = lines.filter((l) => /\/interface wireguard peers (add|set|remove) /.test(l));
+    expect(peerChanges).toEqual([
+      `:foreach i in=[/interface wireguard peers find where interface="mtm-hub" and comment="mtm-remote-site"] do={ :if ([/interface wireguard peers get $i public-key] != "${HUB_KEY}") do={ /interface wireguard peers remove $i } }`,
+      `:if ([:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"]] = 0) do={ /interface wireguard peers add interface="mtm-hub" public-key="${HUB_KEY}" comment="mtm-remote-site" allowed-address="10.255.0.1/32" }`,
+      `/interface wireguard peers set [find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"] endpoint-address="hub.example.com" endpoint-port=13231 allowed-address="10.255.0.1/32" persistent-keepalive="25s"`,
+    ]);
+    expect(lines).toContain("# The hub as its peer; peers this script didn't add are left alone.");
+  });
+
+  it('keeps one marked tunnel address and removes the extra marked ones', () => {
+    const lines = build().split('\n').map((l) => l.trim());
+    const start = lines.indexOf(':local seen false');
+    expect(lines.slice(start, start + 5)).toEqual([
+      ':local seen false',
+      ':foreach i in=[/ip address find where interface="mtm-hub" and comment="mtm-remote-site"] do={',
+      ':if ($seen) do={ /ip address remove $i }',
+      ':set seen true',
+      '}',
+    ]);
+    // ...before the find-or-add, so a rerun ends with exactly one.
+    expect(lines[start + 5]).toMatch(/^:if \(\[:len \[\/ip address find where interface="mtm-hub" and comment="mtm-remote-site"\]\] = 0\) do=\{ \/ip address add /);
   });
 
   it('puts the private key in the script once, on the interface only', () => {
     const script = build();
     expect(script.split(SITE_KEY)).toHaveLength(2);
     const line = script.split('\n').find((l) => l.includes(SITE_KEY));
-    expect(line).toMatch(/^\/interface wireguard set \[find where name="mtm-hub"\] private-key="/);
+    expect(line).toMatch(/^ {2}\/interface wireguard set \[find where name="mtm-hub" and comment="mtm-remote-site"\] private-key="/);
   });
 
   it('never makes the router a responder', () => {
@@ -108,7 +217,7 @@ describe('buildRemoteSiteScript', () => {
   });
 
   it('guards every add with a find on the same key, then sets that key (safe to run twice)', () => {
-    const lines = build().split('\n');
+    const lines = build().split('\n').map((l) => l.trim());
     // Every RouterOS `<menu> add`, wherever it sits on a line.
     const adds = lines.filter((l) => /\/[a-z /]+ add /.test(l));
     expect(adds).toHaveLength(4);
@@ -125,6 +234,8 @@ describe('buildRemoteSiteScript', () => {
     expect(adds.map((a) => guarded.exec(a)![1])).toEqual([
       '/interface wireguard', '/interface wireguard peers', '/ip address', '/ip firewall filter',
     ]);
+    // Every key carries the marker comment, so the item found is one the script made.
+    for (const add of adds) expect(guarded.exec(add)![2]).toContain('comment="mtm-remote-site"');
   });
 
   it('moves the allowance above the first enabled, static drop or reject rule only when it is below it', () => {
@@ -140,14 +251,14 @@ describe('buildRemoteSiteScript', () => {
     expect(script).not.toMatch(/\/ip service (enable|disable)/);
     expect(script).not.toMatch(/disabled=yes/);
     const serviceSets = script.split('\n').filter((l) => l.includes('/ip service set'));
-    expect(serviceSets).toEqual(['    :if (!$found) do={ /ip service set $id address=($text . "10.255.0.1/32") }']);
+    expect(serviceSets).toEqual(['      :if (!$found) do={ /ip service set $id address=($text . "10.255.0.1/32") }']);
   });
 
   it('applies the defaults and takes other values', () => {
     const script = build({ interfaceName: 'wg-hq', comment: 'hq-link', keepalive: '1m' });
-    expect(script).toContain('/interface wireguard add name="wg-hq"');
-    expect(script).toContain('persistent-keepalive="60s" comment="hq-link"');
-    expect(script).toContain('in-interface="wg-hq" dst-port="8728,8729,22"');
+    expect(script).toContain('/interface wireguard add name="wg-hq" comment="hq-link"');
+    expect(script).toContain('persistent-keepalive="60s"\n');
+    expect(script).toContain('in-interface="wg-hq" protocol=tcp src-address="10.255.0.1" dst-port="8728,8729,22"');
     expect(script).not.toContain('mtm-hub');
     expect(script).not.toContain('mtm-remote-site');
   });
@@ -155,6 +266,20 @@ describe('buildRemoteSiteScript', () => {
   it('takes other API, API-SSL and SSH ports', () => {
     expect(build({ apiPorts: { api: 18728, ssh: 2222 } })).toContain('dst-port="18728,8729,2222"');
     expect(build({ apiPorts: { api: 22, apiSsl: 22, ssh: 22 } })).toContain('dst-port="22"');
+  });
+
+  it('falls back to the default port for a member given as undefined', () => {
+    expect(build({ apiPorts: { api: undefined, apiSsl: undefined, ssh: 2222 } })).toContain('dst-port="8728,8729,2222"');
+    expect(build({ apiPorts: undefined })).toContain('dst-port="8728,8729,22"');
+  });
+
+  it('takes a /31 tunnel, whose two addresses are both hosts', () => {
+    expect(build({ tunnelAddress: '10.255.0.0/31', hubTunnelAddress: '10.255.0.1' })).toContain('address="10.255.0.0/31" network="10.255.0.0"');
+  });
+
+  it("takes a keepalive up to 65535s, WireGuard's 16-bit limit", () => {
+    expect(build({ keepalive: '65535s' })).toContain('persistent-keepalive="65535s"');
+    expect(() => build({ keepalive: '65536s' })).toThrow(/Keepalive/);
   });
 
   it('writes an IPv6 endpoint without brackets, and shows it with them', () => {
@@ -179,13 +304,13 @@ describe('buildRemoteSiteScript', () => {
     expect(script).toContain('comment="a\\" ; /system reset-configuration ; :put \\"\\$b\\?\\nc"');
     expect(script.split('\n')).toHaveLength(build().split('\n').length);
     for (const line of script.split('\n')) {
-      if (line.startsWith('#')) continue;
+      if (line.trimStart().startsWith('#')) continue;
       for (const s of quotedStrings(line)) {
         expect(s, line).not.toMatch(/(^|[^\\])(\\\\)*[$?]/);
       }
     }
     // The values never appear raw in a comment line.
-    for (const line of script.split('\n').filter((l) => l.startsWith('#'))) {
+    for (const line of script.split('\n').filter((l) => l.trimStart().startsWith('#'))) {
       expect(line).not.toContain('wg"');
       expect(line).not.toContain('reset-configuration');
     }
@@ -250,10 +375,10 @@ describe('remoteSiteScriptObjects', () => {
   it('lists what the script creates, without the private key', () => {
     const objects = remoteSiteScriptObjects(base);
     expect(objects).toEqual([
-      { menu: '/interface wireguard', match: 'name=mtm-hub', description: 'WireGuard interface mtm-hub' },
-      { menu: '/interface wireguard peers', match: `interface=mtm-hub, public-key=${HUB_KEY}`, description: 'The hub as its only peer: hub.example.com:13231, allowed address 10.255.0.1/32, keepalive 25s' },
-      { menu: '/ip address', match: 'interface=mtm-hub', description: 'Tunnel address 10.255.0.5/24' },
-      { menu: '/ip firewall filter', match: 'chain=input, comment=mtm-remote-site', description: 'Input rule accepting TCP 8728,8729,22 from 10.255.0.1 on mtm-hub, above the first drop or reject rule' },
+      { menu: '/interface wireguard', match: 'name=mtm-hub, comment=mtm-remote-site', description: 'WireGuard interface mtm-hub' },
+      { menu: '/interface wireguard peers', match: `interface=mtm-hub, public-key=${HUB_KEY}, comment=mtm-remote-site`, description: "The hub as its peer: hub.example.com:13231, allowed address 10.255.0.1/32, keepalive 25s; a hub peer it added before under another public key is removed, and peers this script didn't add are left alone" },
+      { menu: '/ip address', match: 'interface=mtm-hub, comment=mtm-remote-site', description: "Tunnel address 10.255.0.5/24; addresses this script didn't add are left alone" },
+      { menu: '/ip firewall filter', match: 'chain=input, comment=mtm-remote-site, action=accept, in-interface=mtm-hub', description: 'Input rule accepting TCP 8728,8729,22 from 10.255.0.1 on mtm-hub, above the first enabled, static drop or reject rule on the input chain' },
     ]);
     expect(JSON.stringify(objects)).not.toContain(SITE_KEY);
   });

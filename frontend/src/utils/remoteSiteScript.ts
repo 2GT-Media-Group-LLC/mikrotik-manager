@@ -5,8 +5,10 @@
  * The site's key pair is made in the browser; its private key goes only into
  * this script, on the WireGuard interface, and is never stored or sent to the
  * hub. The script is RouterOS 7 and safe to run twice: every item is looked up
- * by a key (interface name, hub public key, interface, marker comment), added
- * only when missing, then set to the values below.
+ * by a key that includes the marker comment, added only when missing, then set
+ * to the values below. It only changes items carrying the marker comment; when
+ * the interface name, the hub's peer or the comment is taken by something it
+ * didn't make, it stops with `:error` before its first change.
  */
 import { rosQuote } from './rosQuote';
 import { rosDurationSeconds } from './rosDuration';
@@ -62,6 +64,9 @@ interface Checked {
 }
 
 // 32 bytes of base64: 43 characters, the last carrying 4 bits, then one `=`.
+/** WireGuard's persistent keepalive is a 16-bit count of seconds. */
+const MAX_KEEPALIVE_SECONDS = 65535;
+
 const WG_KEY = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
 const CONTROL = /[\x00-\x1f\x7f]/; // eslint-disable-line no-control-regex
 /** One label of a host name: letters, digits and inner hyphens, up to 63 characters. */
@@ -127,6 +132,8 @@ function check(input: RemoteSiteScriptInput): Checked {
   const mask = prefix === 32 ? 0xffffffff : (0xffffffff << (32 - prefix)) >>> 0;
   const net = (site & mask) >>> 0;
   const broadcast = (net | (~mask >>> 0)) >>> 0;
+  // A /31 (RFC 3021) has two hosts and a /32 one: neither has a network or
+  // broadcast address to avoid.
   const edge = (n: number) => prefix <= 30 && (n === net || n === broadcast);
   if (edge(site)) throw new Error('Tunnel address is the network or broadcast address of its subnet; pick a host address.');
 
@@ -140,11 +147,14 @@ function check(input: RemoteSiteScriptInput): Checked {
   const hubPort = checkPort(input.hubPort, 'Hub port');
 
   const keepaliveSeconds = rosDurationSeconds(input.keepalive ?? REMOTE_SITE_DEFAULTS.keepalive);
-  if (keepaliveSeconds === null || keepaliveSeconds < 1 || keepaliveSeconds > 65535) {
+  if (keepaliveSeconds === null || keepaliveSeconds < 1 || keepaliveSeconds > MAX_KEEPALIVE_SECONDS) {
     throw new Error('Keepalive must be a duration from 1s to 65535s, e.g. 25s.');
   }
 
-  const p = { ...REMOTE_SITE_DEFAULTS.apiPorts, ...input.apiPorts };
+  // Per member, so one given as undefined still gets its default.
+  const given = input.apiPorts ?? {};
+  const d = REMOTE_SITE_DEFAULTS.apiPorts;
+  const p = { api: given.api ?? d.api, apiSsl: given.apiSsl ?? d.apiSsl, ssh: given.ssh ?? d.ssh };
   const ports = [
     checkPort(p.api, 'API port'), checkPort(p.apiSsl, 'API-SSL port'), checkPort(p.ssh, 'SSH port'),
   ].filter((v, i, all) => all.indexOf(v) === i);
@@ -169,7 +179,8 @@ function check(input: RemoteSiteScriptInput): Checked {
 
 /**
  * Add the item found by `key` when it's missing, then set it: the line pair
- * that makes the script safe to run twice. Values come already quoted.
+ * that makes the script safe to run twice. Values come already quoted; the key
+ * carries the marker comment, so the item found is always one the script made.
  */
 function findOrAdd(path: string, key: [string, string][], addProps: string[], setProps: string[]): string[] {
   const where = key.map(([k, v]) => `${k}=${v}`).join(' and ');
@@ -185,39 +196,66 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
   const q = rosQuote;
   const iface = q(c.iface);
   const comment = q(c.comment);
+  const hubKey = q(c.hubPublicKey);
   const hubHost = q(`${c.hub}/32`);
-  const hubPeer: [string, string][] = [['interface', iface], ['public-key', q(c.hubPublicKey)]];
-  const fwMatch = ['action=accept', 'protocol=tcp', `src-address=${q(c.hub)}`, `in-interface=${iface}`, `dst-port=${q(c.ports.join(','))}`];
-  const fwKey: [string, string][] = [['chain', 'input'], ['comment', comment]];
-  const fwFind = `[/ip firewall filter find where chain=input and comment=${comment}]`;
+  const ifaceKey: [string, string][] = [['name', iface], ['comment', comment]];
+  const hubPeer: [string, string][] = [['interface', iface], ['public-key', hubKey], ['comment', comment]];
+  const addrKey: [string, string][] = [['interface', iface], ['comment', comment]];
+  const fwKey: [string, string][] = [['chain', 'input'], ['comment', comment], ['action', 'accept'], ['in-interface', iface]];
+  const fwMatch = ['protocol=tcp', `src-address=${q(c.hub)}`, `dst-port=${q(c.ports.join(','))}`];
+  const fwFind = `[/ip firewall filter find where ${fwKey.map(([k, v]) => `${k}=${v}`).join(' and ')}]`;
+  const marked = `comment=${comment}`;
   const shown = endpointWithPort(c.endpoint, String(c.hubPort));
+  /** Stops the whole script, which is one block, with a quoted message. */
+  const stop = (message: string, then: string) =>
+    `:error ${q(`MikroTik Manager: ${message} Nothing was changed; ${then}`)}`;
 
-  return [
-    // Only checked addresses go into comment lines: a name or comment could end the line.
-    '# MikroTik Manager: connect this router to its hub over WireGuard.',
-    "# Generated by MikroTik Manager. Paste it into this router's terminal (RouterOS 7).",
-    `# The router dials the hub at ${shown}, takes tunnel address ${c.siteAddress},`,
-    `# and lets the hub (${c.hub}) reach API, API-SSL and SSH over the tunnel only.`,
-    '# Safe to run twice: each item is looked up first and updated, never added twice.',
+  // Everything runs as one block: an `:error` in the checks ends the whole
+  // paste before its first change, where top-level lines would run on.
+  const body = [
+    '# Stop here, before any change, when a name or comment belongs to something else',
+    `:if ([:len [/interface find where name=${iface}]] > 0) do={`,
+    `  :if ([:len [/interface wireguard find where name=${iface}]] = 0) do={ ${stop(
+      `interface ${c.iface} already exists and is not a WireGuard interface.`, 'choose another interface name.',
+    )} }`,
+    `  :if ([:len [/interface wireguard find where name=${iface} and ${marked}]] = 0) do={ ${stop(
+      `WireGuard interface ${c.iface} was not made by this script (its comment is not ${c.comment}).`, 'choose another interface name.',
+    )} }`,
+    '}',
+    // Counted rather than `comment!=`: an item without a comment may not match a negation.
+    `:if ([:len [/interface wireguard peers find where interface=${iface} and public-key=${hubKey}]] > [:len [/interface wireguard peers find where interface=${iface} and public-key=${hubKey} and ${marked}]]) do={ ${stop(
+      `interface ${c.iface} has a peer with the hub's public key that this script did not make.`, 'remove that peer and run the script again.',
+    )} }`,
+    `:if ([:len [/ip firewall filter find where chain=input and ${marked}]] > [:len [/ip firewall filter find where chain=input and ${marked} and action=accept]]) do={ ${stop(
+      `an input firewall rule with the comment ${c.comment} is not an accept rule.`, "change that rule's comment or choose another marker comment.",
+    )} }`,
     '',
     "# WireGuard interface, with this router's private key",
-    ...findOrAdd('/interface wireguard', [['name', iface]], [], [`private-key=${q(c.privateKey)}`, `comment=${comment}`]),
+    ...findOrAdd('/interface wireguard', ifaceKey, [], [`private-key=${q(c.privateKey)}`]),
     '',
-    '# The hub as its peer; the keepalive keeps the way open through NAT',
+    "# The hub as its peer; peers this script didn't add are left alone.",
+    '# A hub peer it added before under another public key is removed, so one hub peer remains.',
+    '# The keepalive keeps the way open through NAT.',
+    `:foreach i in=[/interface wireguard peers find where interface=${iface} and ${marked}] do={ :if ([/interface wireguard peers get $i public-key] != ${hubKey}) do={ /interface wireguard peers remove $i } }`,
     ...findOrAdd('/interface wireguard peers', hubPeer, [`allowed-address=${hubHost}`], [
       `endpoint-address=${q(c.endpoint)}`, `endpoint-port=${c.hubPort}`, `allowed-address=${hubHost}`,
-      `persistent-keepalive=${q(c.keepalive)}`, `comment=${comment}`,
+      `persistent-keepalive=${q(c.keepalive)}`,
     ]),
     '',
-    '# Tunnel address',
-    ...findOrAdd('/ip address', [['interface', iface]], [`address=${q(c.siteAddress)}`, `network=${q(c.network)}`], [
-      `address=${q(c.siteAddress)}`, `network=${q(c.network)}`, `comment=${comment}`,
+    "# Tunnel address: one, marked with the comment; addresses this script didn't add are left alone",
+    ':local seen false',
+    `:foreach i in=[/ip address find where interface=${iface} and ${marked}] do={`,
+    '  :if ($seen) do={ /ip address remove $i }',
+    '  :set seen true',
+    '}',
+    ...findOrAdd('/ip address', addrKey, [`address=${q(c.siteAddress)}`, `network=${q(c.network)}`], [
+      `address=${q(c.siteAddress)}`, `network=${q(c.network)}`,
     ]),
     '',
     '# Let the hub reach API, API-SSL and SSH over the tunnel',
     ...findOrAdd('/ip firewall filter', fwKey, fwMatch, [...fwMatch, 'disabled=no']),
     '',
-    '# Keep that rule above the first drop or reject rule on the input chain',
+    '# Keep that rule above the first enabled, static drop or reject rule on the input chain',
     '{',
     `  :local rule (${fwFind}->0)`,
     '  :local drops [/ip firewall filter find where chain=input and disabled=no and dynamic=no and (action=drop or action=reject)]',
@@ -246,6 +284,20 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     '',
     `:put ${q(`MikroTik Manager: done. Interface ${c.iface} dials ${shown}.`)}`,
     ':put "Once the hub shows a handshake, add this router in MikroTik Manager."',
+  ];
+
+  return [
+    // Only checked addresses go into comment lines: a name or comment could end the line.
+    '# MikroTik Manager: connect this router to its hub over WireGuard.',
+    "# Generated by MikroTik Manager. Paste it into this router's terminal (RouterOS 7).",
+    `# The router dials the hub at ${shown}, takes tunnel address ${c.siteAddress},`,
+    `# and lets the hub (${c.hub}) reach API, API-SSL and SSH over the tunnel only.`,
+    '# Safe to run twice: each item is looked up first and updated, never added twice.',
+    '# It changes only what it made itself (marked with its comment), and stops before',
+    '# changing anything when a name or comment it needs belongs to something else.',
+    '{',
+    ...body.map((l) => (l ? `  ${l}` : l)),
+    '}',
     '',
   ].join('\n');
 }
@@ -254,17 +306,21 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
 export function remoteSiteScriptObjects(input: RemoteSiteScriptInput): RemoteSiteObject[] {
   const c = check(input);
   return [
-    { menu: '/interface wireguard', match: `name=${c.iface}`, description: `WireGuard interface ${c.iface}` },
+    { menu: '/interface wireguard', match: `name=${c.iface}, comment=${c.comment}`, description: `WireGuard interface ${c.iface}` },
     {
       menu: '/interface wireguard peers',
-      match: `interface=${c.iface}, public-key=${c.hubPublicKey}`,
-      description: `The hub as its only peer: ${endpointWithPort(c.endpoint, String(c.hubPort))}, allowed address ${c.hub}/32, keepalive ${c.keepalive}`,
+      match: `interface=${c.iface}, public-key=${c.hubPublicKey}, comment=${c.comment}`,
+      description: `The hub as its peer: ${endpointWithPort(c.endpoint, String(c.hubPort))}, allowed address ${c.hub}/32, keepalive ${c.keepalive}; a hub peer it added before under another public key is removed, and peers this script didn't add are left alone`,
     },
-    { menu: '/ip address', match: `interface=${c.iface}`, description: `Tunnel address ${c.siteAddress}` },
+    {
+      menu: '/ip address',
+      match: `interface=${c.iface}, comment=${c.comment}`,
+      description: `Tunnel address ${c.siteAddress}; addresses this script didn't add are left alone`,
+    },
     {
       menu: '/ip firewall filter',
-      match: `chain=input, comment=${c.comment}`,
-      description: `Input rule accepting TCP ${c.ports.join(',')} from ${c.hub} on ${c.iface}, above the first drop or reject rule`,
+      match: `chain=input, comment=${c.comment}, action=accept, in-interface=${c.iface}`,
+      description: `Input rule accepting TCP ${c.ports.join(',')} from ${c.hub} on ${c.iface}, above the first enabled, static drop or reject rule on the input chain`,
     },
   ];
 }
