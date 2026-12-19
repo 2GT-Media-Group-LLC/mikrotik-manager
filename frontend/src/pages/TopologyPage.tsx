@@ -25,14 +25,14 @@ import {
   ConnectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { RefreshCw, GitBranch, Link2, Link2Off, AlertCircle, Plus, Users, ChevronUp, RotateCcw, Crosshair, Building2, Download, Monitor, Workflow, Lock, LockOpen } from 'lucide-react';
+import { RefreshCw, GitBranch, Link2, Link2Off, AlertCircle, Plus, Users, ChevronUp, ChevronDown, RotateCcw, Crosshair, Building2, Download, Monitor, Workflow, Lock, LockOpen } from 'lucide-react';
 import { topologyApi, sitesApi, devicesApi } from '../services/api';
 import { useSiteStore } from '../store/siteStore';
 import { nodesWithinHops } from '../utils/topologyFocus';
 import type { TopologyDevice, TopologyNode, HandLinkEnd } from '../types';
 import clsx from 'clsx';
 import { useThemeStore } from '../store/themeStore';
-import { buildTopologyGraph, endFor, type GraphEdge, type LayoutDirection, type StpUpstream } from '../utils/topologyGraph';
+import { buildTopologyGraph, clientOffsetKey, endFor, type GraphEdge, type GraphNode as GraphNodeT, type LayoutDirection, type StpUpstream } from '../utils/topologyGraph';
 import type { BridgeInfo } from '../utils/stpRoot';
 import { spreadCurveEnds, type Rect, type Side } from '../utils/topologyGeometry';
 import { downloadTopology, exportFileName, type ExportFormat } from '../utils/topologyExport';
@@ -53,6 +53,8 @@ import { QuickMaintenanceControl } from '../components/layout/QuickMaintenance';
 
 const edgeTypes = { topo: TopoEdge };
 const SHOW_CLIENTS_KEY = 'topology.showClients';
+/** Expanding every client chip asks first above this many clients (#644). */
+const EXPAND_ALL_ASK = 300;
 const SHOW_TUNNELS_KEY = 'topology.showTunnels';
 const BY_VLAN_KEY = 'topology.clientsByVlan';
 const LINKS_KEY = 'topology.links';
@@ -191,6 +193,8 @@ export default function TopologyPage() {
   const [linkError, setLinkError] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; edgeId: string } | null>(null);
   const [anchorEdits, setAnchorEdits] = useState<Anchors>({});
+  /** Client chip and card offsets saved since the map was fetched, so a chip reopened at once has them (#644). */
+  const [offsetEdits, setOffsetEdits] = useState<Record<string, { x: number; y: number }>>({});
   const rf = useRef<ReactFlowInstance | null>(null);
   // Export the map as an image (#367).
   const mapRef = useRef<HTMLDivElement>(null);
@@ -234,6 +238,8 @@ export default function TopologyPage() {
   };
   /** Client cards moved by hand; others follow their chip and aren't saved. */
   const movedClients = useRef(new Set<string>());
+  /** Client chips and cards whose place saved the old way, on the map, was removed (#644). */
+  const forgotten = useRef(new Set<string>());
 
   // One device's view (#305): ?device=ID, that device and what's within ?hops= of it.
   const [params, setParams] = useSearchParams();
@@ -317,13 +323,13 @@ export default function TopologyPage() {
       clients: showClients ? data.clients ?? [] : null,
       expandedClients: expanded,
       groupClientsByVlan: byVlan,
-      saved: data.layout?.positions ?? {},
+      saved: { ...(data.layout?.positions ?? {}), ...offsetEdits },
       hidden: new Set((data.hiddenLinks ?? []).map((h) => h.key)),
       neighbourOverrides: data.neighbourOverrides ?? {},
       direction,
       networkGearOnly: gearOnly,
     });
-  }, [data, showClients, showTunnels, expanded, byVlan, direction, gearOnly]);
+  }, [data, showClients, showTunnels, expanded, byVlan, direction, gearOnly, offsetEdits]);
 
   // The device's view keeps what's within `hops` of it (#305).
   const view = useMemo(() => {
@@ -345,6 +351,11 @@ export default function TopologyPage() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const nodesRef = useRef<Node[]>([]);
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
+  /** What each card hangs from, for saving a client's place by its chip (#644). */
+  const parentOfRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    parentOfRef.current = new Map((view?.nodes ?? []).filter((n) => n.parent).map((n) => [n.id, n.parent!]));
+  }, [view]);
 
   // Cards already on screen keep where they are, whatever changed: a new link,
   // a new node or a refresh must not rearrange the map. Only new cards take the
@@ -370,7 +381,31 @@ export default function TopologyPage() {
           const size = n.measured?.width && n.measured?.height ? { w: n.measured.width, h: n.measured.height } : estimatedSize(n.type ?? '');
           return [n.id, { ...n.position, ...size }];
         }));
-        return makeRoom(added.map((n) => ({ ...position(n.id), ...estimatedSize(n.kind) })), existing, keep);
+        // Room is made for each opened chip's cards in turn (#644): several
+        // opened at once, all over the map, would otherwise be one band as
+        // wide as the map, and every card in it moved aside.
+        const groups = new Map<string, GraphNodeT[]>();
+        for (const n of added) {
+          let top = n.id;
+          for (let p = n.parent, i = 0; p && !here.has(p) && i < 64; p = byId.get(p)?.parent, i++) top = p;
+          const anchor = byId.get(top)?.parent ?? top;
+          if (!groups.has(anchor)) groups.set(anchor, []);
+          groups.get(anchor)!.push(n);
+        }
+        const total = new Map<string, { x: number; y: number }>();
+        for (const group of groups.values()) {
+          const placedHere = group.map((n) => [n.id, { ...position(n.id), ...estimatedSize(n.kind) }] as const);
+          const moves = makeRoom(placedHere.map(([, r]) => r), existing, keep);
+          for (const [id, m] of moves) {
+            const t = total.get(id) ?? { x: 0, y: 0 };
+            total.set(id, { x: t.x + m.x, y: t.y + m.y });
+            const r = existing.get(id);
+            if (r) existing.set(id, { ...r, x: r.x + m.x, y: r.y + m.y });
+          }
+          // Cards placed for this chip are in the way of the next one's.
+          for (const [id, r] of placedHere) existing.set(id, r);
+        }
+        return total;
       })();
       return view.nodes.map((n) => {
         const at = position(n.id);
@@ -418,17 +453,74 @@ export default function TopologyPage() {
   const saveArrangement = useCallback(async () => {
     if (!canWrite) return;
     const positions: Record<string, { x: number; y: number }> = {};
+    const at = new Map(nodesRef.current.map((n) => [n.id, n.position]));
+    const oldClientKeys: string[] = [];
     for (const n of nodesRef.current) {
-      if (n.type === 'client' && !movedClients.current.has(n.id)) continue;
       // Hosts in an opened chip follow the chip (#367); their places aren't kept.
       if ((n.data as { inChip?: boolean }).inChip) continue;
+      if (n.type === 'client' || n.type === 'clientGroup') {
+        if (n.type === 'client' && !movedClients.current.has(n.id)) continue;
+        // Kept as an offset from what it hangs from (#644), so it stays with its device.
+        const from = at.get(parentOfRef.current.get(n.id) ?? '');
+        if (!from) continue;
+        positions[clientOffsetKey(n.id)] = { x: Math.round(n.position.x - from.x), y: Math.round(n.position.y - from.y) };
+        if (!forgotten.current.has(n.id)) oldClientKeys.push(n.id);
+        continue;
+      }
       positions[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
     }
+    const offsets = Object.entries(positions).filter(([k]) => k.startsWith('crel-'));
+    if (offsets.length) setOffsetEdits((o) => ({ ...o, ...Object.fromEntries(offsets) }));
     await topologyApi.saveLayout({ positions }).catch(() => { /* the map still works; it just isn't saved */ });
+    // A place saved the old way, on the map rather than by the chip, goes.
+    if (oldClientKeys.length) {
+      await topologyApi.resetLayout(oldClientKeys, []).then(() => oldClientKeys.forEach((k) => forgotten.current.add(k))).catch(() => { /* tried again next save */ });
+    }
   }, [canWrite]);
+
+  // A device's or chip's open clients move with it when it's dragged (#644):
+  // left behind, they ended up far from it.
+  const followers = useRef(new Map<string, { from: { x: number; y: number }; lead: string }>());
+  const dragFrom = useRef(new Map<string, { x: number; y: number }>());
+  const onNodeDragStart = useCallback((_: unknown, _node: Node, dragged: Node[]) => {
+    const kids = new Map<string, string[]>();
+    for (const [id, p] of parentOfRef.current) {
+      if (!kids.has(p)) kids.set(p, []);
+      kids.get(p)!.push(id);
+    }
+    const byId = new Map(nodesRef.current.map((n) => [n.id, n]));
+    const follows = (n: Node | undefined) => !!n && (n.type === 'client' || n.type === 'clientGroup' || !!(n.data as { inChip?: boolean }).inChip);
+    const moving = new Set(dragged.map((d) => d.id));
+    followers.current = new Map();
+    dragFrom.current = new Map(dragged.map((d) => [d.id, { ...d.position }]));
+    for (const d of dragged) {
+      const roots = d.type === 'clientGroup' ? [d.id] : [`clients-${d.id}`, `hosts-${d.id}`].filter((id) => byId.has(id));
+      const stack = d.type === 'clientGroup' ? [...(kids.get(d.id) ?? [])] : roots;
+      while (stack.length) {
+        const id = stack.pop()!;
+        const n = byId.get(id);
+        if (!follows(n) || moving.has(id) || followers.current.has(id)) continue;
+        followers.current.set(id, { from: { ...n!.position }, lead: d.id });
+        stack.push(...(kids.get(id) ?? []));
+      }
+    }
+  }, []);
+  const onNodeDrag = useCallback((_: unknown, _node: Node, dragged: Node[]) => {
+    if (!followers.current.size) return;
+    const delta = new Map(dragged.map((d) => {
+      const from = dragFrom.current.get(d.id) ?? d.position;
+      return [d.id, { x: d.position.x - from.x, y: d.position.y - from.y }];
+    }));
+    setNodes((prev) => prev.map((n) => {
+      const f = followers.current.get(n.id);
+      const dd = f ? delta.get(f.lead) : undefined;
+      return f && dd ? { ...n, position: { x: f.from.x + dd.x, y: f.from.y + dd.y } } : n;
+    }));
+  }, [setNodes]);
 
   const onNodeDragStop = useCallback((_: unknown, _node: Node, moved: Node[]) => {
     for (const n of moved) if (n.type === 'client') movedClients.current.add(n.id);
+    followers.current = new Map();
     void saveArrangement();
   }, [saveArrangement]);
 
@@ -454,20 +546,26 @@ export default function TopologyPage() {
     void topologyApi.saveLayout({ anchors: { [edgeId]: source || target ? { sourceHandle: source, targetHandle: target } : null } });
   }, []);
 
+  /** The saved places of what's in view: each card, and each client chip's and card's offset (#644). */
+  const layoutKeysInView = () => nodesRef.current.flatMap((n) =>
+    (n.type === 'client' || n.type === 'clientGroup' ? [n.id, clientOffsetKey(n.id)] : [n.id]));
+
   // Arrange: the cards only. The sides links were told to attach at, and their
   // colors, stay; Reset layout forgets those too.
   const arrangeCards = useCallback(async () => {
     if (!window.confirm('Arrange the map automatically? Where cards were moved to is forgotten for everything in view, for everyone. The sides links attach to are kept.')) return;
-    await topologyApi.resetLayout(nodesRef.current.map((n) => n.id), []);
+    await topologyApi.resetLayout(layoutKeysInView(), []);
     movedClients.current.clear();
+    setOffsetEdits({});
     resetting.current = true;
     invalidate();
   }, [invalidate]);
 
   const resetLayout = useCallback(async () => {
     if (!window.confirm('Lay the map out automatically again? Where cards were moved to, and which sides links attach to, is forgotten for everything in view.')) return;
-    await topologyApi.resetLayout(nodesRef.current.map((n) => n.id), edges.map((e) => e.id));
+    await topologyApi.resetLayout(layoutKeysInView(), edges.map((e) => e.id));
     movedClients.current.clear();
+    setOffsetEdits({});
     setAnchorEdits(Object.fromEntries(edges.map((e) => [e.id, { sourceHandle: null, targetHandle: null }])));
     resetting.current = true;
     invalidate();
@@ -553,6 +651,14 @@ export default function TopologyPage() {
     }
   };
 
+  // Every client chip open at once (#644).
+  const expandAll = () => {
+    const chips = graph?.clientChips ?? [];
+    const count = graph?.clientCount ?? 0;
+    if (count > EXPAND_ALL_ASK && !window.confirm(`Show all ${count} clients on the map? A map this full can be slow to move around.`)) return;
+    setExpanded(new Set(chips));
+  };
+
   const toggleClients = () => {
     const next = !showClients;
     setShowClients(next);
@@ -626,6 +732,12 @@ export default function TopologyPage() {
             <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-300" title="Open a device's clients into one group per VLAN first">
               <input type="checkbox" checked={byVlan} onChange={toggleByVlan} /> By VLAN
             </label>
+          )}
+          {showClients && !!graph?.clientChips?.length && graph.clientChips.some((c) => !expanded.has(c)) && (
+            <button className="text-sm text-sky-700 dark:text-sky-300 hover:underline flex items-center gap-1" onClick={expandAll}
+              title="Open every device's clients on the map">
+              <ChevronDown className="w-3.5 h-3.5" />Expand clients
+            </button>
           )}
           {showClients && expanded.size > 0 && (
             <button className="text-sm text-sky-700 dark:text-sky-300 hover:underline flex items-center gap-1" onClick={() => setExpanded(new Set())}>
@@ -769,6 +881,8 @@ export default function TopologyPage() {
                 nodesConnectable={!locked}
                 connectionMode={ConnectionMode.Loose}
                 onEdgeClick={onEdgeClick}
+                onNodeDragStart={onNodeDragStart}
+                onNodeDrag={onNodeDrag}
                 onNodeDragStop={onNodeDragStop}
                 nodesDraggable={!viewOnly && !locked}
                 panOnDrag={!locked}

@@ -231,6 +231,9 @@ suite('the map and discovered neighbours stay in their sites', () => {
     expect(chipPos.status).toBe(200);
     expect((await db.query(`SELECT 1 FROM topology_positions WHERE node_key = $1`, [chip])).length).toBe(1);
     expect((await request(app).put('/api/topology/layout').send({ positions: { [`clients-${id.devB}:vlan:VLAN 10`]: { x: 0, y: 150 } } })).status).toBe(403);
+    // A chip's or client's place by its device (#644) is checked as that device's.
+    expect((await request(app).put('/api/topology/layout').send({ positions: { [`crel-${chip}`]: { x: 0, y: 150 } } })).status).toBe(200);
+    expect((await request(app).put('/api/topology/layout').send({ positions: { [`crel-clients-${id.devB}`]: { x: 0, y: 150 } } })).status).toBe(403);
     const hide = await request(app).post('/api/topology/hidden-links').send({ key: `cable:${id.devA}@ether3|${id.devA2}@ether3` });
     expect(hide.status).toBe(200);
     const show = await request(app).delete('/api/topology/hidden-links').query({ key: `cable:${id.devA}@ether3|${id.devA2}@ether3` });

@@ -14,6 +14,7 @@ describe('topologyKeyEnds', () => {
     expect(topologyKeyEnds('cgedge-12')).toEqual([{ kind: 'device', id: 12 }]);
     expect(topologyKeyEnds('cvedge-clients-12:vlan:10')).toEqual([{ kind: 'device', id: 12 }]);
     expect(topologyKeyEnds('client-AA:BB:CC:DD:EE:FF')).toEqual([{ kind: 'client', mac: 'aa:bb:cc:dd:ee:ff' }]);
+    expect(topologyKeyEnds('crel-client-AA:BB:CC:DD:EE:FF')).toEqual([{ kind: 'client', mac: 'aa:bb:cc:dd:ee:ff' }]);
     expect(topologyKeyEnds('cedge-AA:BB:CC:DD:EE:FF')).toEqual([{ kind: 'client', mac: 'aa:bb:cc:dd:ee:ff' }]);
     expect(topologyKeyEnds('ext-d0ea110ade77')).toEqual([{ kind: 'ext', id: 'ext-d0ea110ade77' }]);
     expect(topologyKeyEnds('something-else')).toEqual([{ kind: 'unknown' }]);
@@ -39,6 +40,7 @@ describe('keyInReach', () => {
     expect(keyInReach('node-9', reach())).toBe(false);
     expect(keyInReach('hand-5', reach())).toBe(false);
     expect(keyInReach('client-11:22:33:44:55:66', reach())).toBe(false);
+    expect(keyInReach('crel-client-11:22:33:44:55:66', reach())).toBe(false);
     expect(keyInReach('ext-2gtnwap4', reach())).toBe(false);
     expect(keyInReach('something-else', reach())).toBe(false);
   });

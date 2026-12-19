@@ -318,7 +318,14 @@ or dark theme. It's named after what it shows and the day, for example
 
 **Show clients** adds a chip under each switch, access point or unmanaged neighbour with the
 number of clients connected through it (and how many are on Wi-Fi). Click a chip to show each
-client; click it again to fold them back. Click a client to open it.
+client; click it again to fold them back. Click a client to open it. **Expand clients** opens every
+chip at once and **Collapse clients** folds them all again (#644); on a map with more than 300
+clients, Expand asks first.
+
+Chips and clients stay with their device (#644). Drag a device and its chip and open clients move
+with it; drag a chip and its clients follow. Where you put a chip or a client is kept as its place
+next to its device, so it opens there again after the device has moved, after you fold and reopen
+it, and for everyone else.
 
 Tick **By VLAN** to open a chip into one chip per VLAN first, each with its count, and open those
 to see their clients (#296). A guest VLAN with hundreds of phones then stays folded while the few

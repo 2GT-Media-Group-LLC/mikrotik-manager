@@ -92,6 +92,65 @@ describe('buildTopologyGraph', () => {
     expect(open.edges.filter((e) => e.kind === 'client' && e.source === chip.id)).toHaveLength(2);
   });
 
+  describe('client places (#644)', () => {
+    const withClients = (over: Partial<GraphInput> = {}) => base({
+      devices: [dev(1), dev(2)],
+      links: [link(1, 1, 2, 'ether1', 'sfp1')],
+      clients: [
+        { mac: 'A', name: 'laptop', ip: null, deviceId: 2, interface: 'ether5', wireless: false, portKnown: true, vlan: 'VLAN 10' },
+        { mac: 'B', name: 'phone', ip: null, deviceId: 2, interface: 'wifi1', wireless: true, portKnown: true, vlan: 'VLAN 20' },
+      ],
+      expandedClients: new Set(['2']),
+      ...over,
+    });
+    const at = (g: ReturnType<typeof buildTopologyGraph>, id: string) => g.nodes.find((n) => n.id === id)!;
+
+    it('keeps a client card at its offset from its chip, wherever the device went', () => {
+      const saved = { '1': { x: 0, y: 0 }, '2': { x: 3000, y: 900 }, 'clients-2': { x: 3000, y: 1050 }, 'crel-client-A': { x: -200, y: 120 } };
+      const g = buildTopologyGraph(withClients({ saved }));
+      expect(at(g, 'client-A')).toMatchObject({ x: 2800, y: 1170 });
+      expect(at(g, 'client-A').pinned).toBeFalsy();
+      expect(at(g, 'client-A').parent).toBe('clients-2');
+    });
+
+    it('turns a place saved on the map into an offset from where its chip was saved', () => {
+      const saved = { '1': { x: 0, y: 0 }, '2': { x: 400, y: 300 }, 'clients-2': { x: 400, y: 450 }, 'client-A': { x: 300, y: 560 } };
+      const g = buildTopologyGraph(withClients({ saved }));
+      expect(at(g, 'client-A')).toMatchObject({ x: 300, y: 560 });
+      expect(at(g, 'client-A').pinned).toBeFalsy();
+    });
+
+    it('lays out afresh a client saved far from its chip', () => {
+      const saved = { '1': { x: 0, y: 0 }, '2': { x: 400, y: 300 }, 'clients-2': { x: 400, y: 450 }, 'client-A': { x: 9000, y: 7000 } };
+      const g = buildTopologyGraph(withClients({ saved }));
+      const a = at(g, 'client-A');
+      expect(Math.abs(a.x - 400)).toBeLessThan(1500);
+      expect(Math.abs(a.y - 450)).toBeLessThan(1500);
+    });
+
+    it('places unsaved cards below what is on the map, not below closed clients', () => {
+      const saved = { '1': { x: 0, y: 0 }, '2': { x: 0, y: 150 }, 'client-A': { x: 0, y: 50000 }, '77': { x: 0, y: 90000 } };
+      const g = buildTopologyGraph(withClients({ devices: [dev(1), dev(2), dev(3)], expandedClients: new Set(), saved }));
+      expect(at(g, '3').y).toBeLessThan(2000);
+    });
+
+    it('keeps the chip by its device too, and lays out afresh one left far behind', () => {
+      const moved = buildTopologyGraph(withClients({ saved: { '1': { x: 0, y: 0 }, '2': { x: 5000, y: 6000 }, 'crel-clients-2': { x: 40, y: 160 } } }));
+      expect(at(moved, 'clients-2')).toMatchObject({ x: 5040, y: 6160 });
+      const left = buildTopologyGraph(withClients({ saved: { '1': { x: 0, y: 0 }, '2': { x: 235, y: 6048 }, 'clients-2': { x: 420, y: 1595 } } }));
+      const chip = at(left, 'clients-2');
+      expect(Math.abs(chip.y - 6048)).toBeLessThan(1000);
+    });
+
+    it('lists every client chip for opening them all', () => {
+      expect(buildTopologyGraph(withClients({ expandedClients: new Set() }))).toMatchObject({ clientChips: ['2'], clientCount: 2 });
+      const byVlan = buildTopologyGraph(withClients({ expandedClients: new Set(), groupClientsByVlan: true }));
+      expect(byVlan.clientChips).toEqual(['2', 'clients-2:vlan:VLAN 10', 'clients-2:vlan:VLAN 20']);
+      const all = buildTopologyGraph(withClients({ expandedClients: new Set(byVlan.clientChips), groupClientsByVlan: true }));
+      expect(all.nodes.filter((n) => n.kind === 'client')).toHaveLength(2);
+    });
+  });
+
   it('hangs clients learned on a port facing an unmanaged switch under that switch', () => {
     const g = buildTopologyGraph(base({
       devices: [dev(8)],

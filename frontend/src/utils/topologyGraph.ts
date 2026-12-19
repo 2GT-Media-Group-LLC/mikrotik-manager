@@ -61,7 +61,11 @@ export interface GraphInput {
   expandedClients: Set<string>;
   /** Open a device's clients into one group per VLAN first, rather than straight into clients (#296). */
   groupClientsByVlan?: boolean;
-  /** Positions someone arranged by hand, in pixels, by node id (#147). */
+  /**
+   * Positions someone arranged by hand, in pixels, by node id (#147). A client
+   * chip's or client card's is kept as an offset from what it hangs from,
+   * under `crel-<node id>` (#644), so it stays with its device wherever that goes.
+   */
   saved?: Record<string, { x: number; y: number }>;
   /** Discovered links hidden by hand, by link id (discussion #85). Left out before layout. */
   hidden?: Set<string>;
@@ -138,7 +142,22 @@ export interface GraphOutput {
   orphanCount: number;
   /** Discovered neighbours left out because they aren't network gear. */
   hiddenNeighbours?: number;
+  /** Every client chip that can be opened, for opening them all at once (#644). */
+  clientChips?: string[];
+  /** How many clients opening them all would show. */
+  clientCount?: number;
 }
+
+/**
+ * Where a client chip's or client card's place is saved: an offset from what
+ * it hangs from (#644), the device or the chip.
+ */
+export const clientOffsetKey = (nodeId: string) => `crel-${nodeId}`;
+/**
+ * A place saved on the map, before offsets, this far from what it hangs from
+ * was left behind when that moved: laid out afresh instead.
+ */
+const MAX_OLD_OFFSET = 3000;
 
 /** Pixel size of one layout slot and row. */
 export const SLOT_W = 240;
@@ -356,6 +375,8 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   // ── Clients hang off the device they connect through ─────────────────────
   const clientNodes: GraphNode[] = [];
   const clientEdges: GraphEdge[] = [];
+  const clientChips: string[] = [];
+  let clientCount = 0;
   if (clients) {
     // A client learned on a port facing an unmanaged neighbour is behind that
     // neighbour, so it hangs there rather than on the switch that saw it.
@@ -387,7 +408,8 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
         data: { deviceId: dev, count: list.length, wireless: list.filter((c) => c.wireless).length, expanded: open },
       });
       clientEdges.push({ id: `cgedge-${dev}`, kind: 'client', source: dev, target: group, parallel: 0 });
-      if (!open) continue;
+      clientChips.push(dev);
+      clientCount += list.length;
       const hang = (parent: string, members: TopologyClient[]) => {
         for (const c of members) {
           const id = nodeId.client(c.mac);
@@ -405,8 +427,11 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
         if (!byVlan.has(k)) byVlan.set(k, []);
         byVlan.get(k)!.push(c);
       }
-      if (!input.groupClientsByVlan || byVlan.size < 2) { hang(group, list); continue; }
+      const vlanChips = input.groupClientsByVlan && byVlan.size >= 2;
       const order = [...byVlan.keys()].sort((a, b) => (a === 'No VLAN' ? 1 : b === 'No VLAN' ? -1 : a.localeCompare(b, undefined, { numeric: true })));
+      if (vlanChips) for (const label of order) clientChips.push(`${group}:vlan:${label}`);
+      if (!open) continue;
+      if (!vlanChips) { hang(group, list); continue; }
       for (const label of order) {
         const members = byVlan.get(label)!;
         const vg = `${group}:vlan:${label}`;
@@ -638,10 +663,32 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   // place but a saved parent goes where the layout would put it relative to
   // that parent, so a new switch or an opened client list appears next to what
   // it hangs from. Anything else unsaved goes below the arranged part.
-  const saved = Object.fromEntries(Object.entries(input.saved ?? {}).filter(([id]) => !chipHosts.has(id)));
+  // Client chips and client cards go by their offset from what they hang
+  // from (#644), never a place on the map: one saved at a place stayed there
+  // when its device moved, and could open far off screen.
+  const relIds = new Set(clientNodes.map((c) => c.id));
+  const allSaved = new Map(Object.entries(input.saved ?? {}));
+  const saved = Object.fromEntries([...allSaved]
+    .filter(([id]) => !chipHosts.has(id) && !relIds.has(id) && !id.startsWith('crel-')));
+  const savedAt = new Map(Object.entries(saved));
   for (const t of trees) for (const [p, kids] of t.children) for (const k of kids) parentOf.set(k, p);
+  const relOffset = new Map<string, { x: number; y: number }>();
+  for (const id of relIds) {
+    const parent = parentOf.get(id);
+    const off = allSaved.get(clientOffsetKey(id));
+    if (off) { relOffset.set(id, off); continue; }
+    // One saved before 1.2.0-beta.62 at a place: an offset from where what it
+    // hangs from was saved, unless that's so far it was left behind.
+    const old = allSaved.get(id);
+    const from = parent ? allSaved.get(parent) : undefined;
+    if (old && from && Math.abs(old.x - from.x) <= MAX_OLD_OFFSET && Math.abs(old.y - from.y) <= MAX_OLD_OFFSET) {
+      relOffset.set(id, { x: old.x - from.x, y: old.y - from.y });
+    }
+  }
   const placed = new Map<string, { x: number; y: number }>();
-  const savedVals = Object.values(saved);
+  // Only what's on the map: places saved for cards not shown (closed clients,
+  // gone neighbours) pushed everything unsaved down past them.
+  const savedVals = [...savedAt].filter(([id]) => adj.has(id)).map(([, v]) => v);
   const anySaved = savedVals.length > 0;
   const belowY = anySaved ? Math.max(...savedVals.map((v) => v.y)) + ROW_H * 1.5 : 0;
   const unsavedTop = (() => {
@@ -675,8 +722,13 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     const hit = placed.get(id);
     if (hit) return hit;
     let out: { x: number; y: number };
+    const off = relOffset.get(id);
+    const offParent = off ? parentOf.get(id) : undefined;
     if (saved[id]) out = saved[id];
-    else {
+    else if (off && offParent && depth < 64) {
+      const pp = resolve(offParent, depth + 1);
+      out = { x: pp.x + off.x, y: pp.y + off.y };
+    } else {
       const parent = parentOf.get(id);
       // The internet goes above its gateway wherever that was put: it's the
       // top of the tree, so it has no parent to go by.
@@ -768,7 +820,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
   for (const e of internetEdges) edges.push({ ...e, parallel: nextParallel(e.source, e.target) });
 
   const orphanCount = devices.filter((d) => !hasEdge.has(nodeId.device(d.id)) && loose.includes(nodeId.device(d.id))).length;
-  return { nodes: outNodes, edges, orphanCount, hiddenNeighbours };
+  return { nodes: outNodes, edges, orphanCount, hiddenNeighbours, clientChips, clientCount };
 }
 
 /**
