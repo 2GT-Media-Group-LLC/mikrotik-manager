@@ -3,6 +3,21 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.62
+
+- **Expand all clients on the map, and clients that stay with their device**
+  ([#644](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/644), thanks cybr4nx). **Expand clients** opens every client chip at once. A
+  chip and its clients now move with their device when it's dragged, and where you put them is
+  kept next to the device rather than at a spot on the map. Before, a client or chip placed by
+  hand stayed behind when its device moved, and could open far off screen. Places saved before
+  are kept where they still make sense; ones left far behind are laid out afresh. See
+  [Client devices](topology.md#client-devices).
+- **Fix: a gateway added as an SNMP device in two sites is drawn once** on the all-sites map.
+  The second copy sat on its own, linked to nothing, beside the one merged with UniFi.
+- **Fix: the map's arrangement saves with By VLAN on.** A VLAN chip's name has spaces in it, and
+  the server refused the whole save while one was on screen, so moves made then were lost. Also
+  in 1.1.28.
+
 ## 1.2.0-beta.61
 
 - **Fix: a client that moved to another subnet shows at its current address and port**
@@ -1127,6 +1142,12 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.28
+
+- **The topology map's arrangement saves with By VLAN on.** A VLAN chip's name has spaces in it,
+  and the server refused the whole save while one was on screen, so cards moved then went back
+  on the next visit.
 
 ## 1.1.27
 
