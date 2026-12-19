@@ -7,6 +7,12 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.28
+
+- **The topology map's arrangement saves with By VLAN on.** A VLAN chip's name has spaces in it,
+  and the server refused the whole save while one was on screen, so cards moved then went back
+  on the next visit.
+
 ## 1.1.27
 
 - **A client that moved to another subnet shows at its current address and port**
