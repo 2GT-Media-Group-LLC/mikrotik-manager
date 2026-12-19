@@ -3289,7 +3289,10 @@ export interface NetflowSession {
 export interface SessionFilters {
   deviceId?: number;
   since?: string;
+  until?: string;
   address?: string;
+  /** The other end: with `address`, the sessions between the two (#649). */
+  peer?: string;
   port?: string;
   protocol?: string;
   reason?: string;
@@ -3390,7 +3393,7 @@ export const trafficApi = {
       `/traffic/client/${encodeURIComponent(mac)}`, { params: trafficWindowParams(range) }
     ),
   /** Where traffic goes (#366 step 2): the site, one application, one client, or both. */
-  destinations: ({ range = '24h', ...opts }: { range?: string; app?: string; mac?: string; limit?: number }) =>
+  destinations: ({ range = '24h', ...opts }: { range?: string; app?: string; mac?: string; limit?: number; reach?: 'lan' | 'internet' }) =>
     api.get<TrafficDestinations>('/traffic/destinations', { params: { ...trafficWindowParams(range), ...opts } }),
   /** The clients that talked to one remote address. */
   destinationClients: (remote: string, range = '24h', app?: string) =>
@@ -3462,6 +3465,16 @@ export interface RemoteOwner {
   name: string | null;
   /** Names the client looked up that answered with this address (AdGuard Home, #366 step 3). */
   domains?: string[];
+  /** Traffic with this address stayed on the local network, other VLANs included (#649). */
+  lan?: boolean;
+  /** The managed device or client that holds this local address, in the same site (#649). */
+  local?: LocalAddressName | null;
+}
+export interface LocalAddressName {
+  name: string;
+  kind: 'device' | 'client';
+  mac?: string;
+  device_id?: number;
 }
 export interface TrafficDestination extends RemoteOwner {
   remote: string;
@@ -3480,6 +3493,11 @@ export interface TrafficDestinations {
   /** When recording began, if that's inside the range (just after an upgrade). */
   recorded_since?: string | null;
   names_available: boolean;
+  /** The hours the rows cover (#649): from the first whole hour, to `until` or now. */
+  since?: string;
+  until?: string | null;
+  /** With one client asked for, its addresses, for its end of the sessions. */
+  client_addresses?: string[] | null;
   destinations: TrafficDestination[];
 }
 export interface TrafficDestinationClients extends RemoteOwner {

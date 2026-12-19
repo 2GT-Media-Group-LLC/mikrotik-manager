@@ -59,6 +59,12 @@ Address (matches the client, the server, or either NAT address, so a public addr
 client behind masquerade), port, protocol, ending, device and time range. Click any address in
 the table to filter by it.
 
+**Talking to** takes a second address: with both filled in, only the sessions between the two
+are listed, whichever of them started the connection. A destination clicked under **Where it
+goes** on a client's page opens Sessions this way, with the list's hours as the time range
+(see [Traffic analytics](traffic.md#from-a-destination-to-its-sessions)). Clear either box, or
+pick another range, to widen the list again.
+
 ## Routers behind NAT
 
 When NAT sits between the routers and MikroTik Manager, every router's flows arrive from the

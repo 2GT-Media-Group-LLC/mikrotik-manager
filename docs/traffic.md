@@ -159,8 +159,31 @@ such as Cloudflare or Akamai carries many sites. The name the client actually lo
 the sources under [Names for addresses](#names-for-addresses).
 
 To keep it small, each client keeps its busiest 20 addresses per protocol in each minute,
-counted by the hour; the rest are added together and shown as a total under the list. Only
-traffic between a client and an address outside the network is counted.
+counted by the hour; the rest are added together and shown as a total under the list.
+
+#### Local destinations
+
+Addresses on the local network are listed too, other VLANs included (#649): a NAS, a printer,
+the router itself. Each is named after the managed device or client that holds the address in
+the same site, the way the Clients page names it, and its protocol shows as **LAN**. A local
+address MikroTik Manager doesn't know shows as **Private network**.
+
+**All**, **LAN** and **Internet** above the list choose which to show; it starts on **All**.
+LAN means both ends of the traffic were local, the same split as the **LAN** protocol in App
+Traffic. Traffic between two clients is on both clients' lists, so in **Top Destinations** it
+counts once for each end. **Traffic by Application** still covers internet traffic only.
+
+Local destinations are recorded from the release that added them, so hours before it list
+internet destinations only.
+
+#### From a destination to its sessions
+
+On a client's page, and for a client opened from Top Talkers, clicking a destination opens
+[Sessions](sessions.md) with the sessions between that client and the address, over the same
+hours as the list. Sessions are only recorded for routers with the session log turned on, and
+are kept for 3 days by default, so an older range or another router can show none. When the
+client has no address of the destination's kind (an IPv6 destination for a client known only by
+its IPv4 address), Sessions opens with every session of the destination instead.
 
 Destinations start from when the manager began recording them, for a new install or right after
 the upgrade that added them, so for a while a 24-hour view holds only the hours since. The list

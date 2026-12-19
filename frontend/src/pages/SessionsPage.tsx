@@ -10,6 +10,7 @@ import DevicePicker from '../components/common/DevicePicker';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatBytes } from '../utils/firewallSummary';
+import { sessionsUrlFilters } from '../utils/destinationLinks';
 
 const PAGE_SIZE = 100;
 
@@ -52,15 +53,22 @@ export function duration(ms: number): string {
 export default function SessionsPage() {
   const { formatDateTime } = useDateTimeFormat();
   const [urlParams] = useSearchParams();
-  const [address, setAddress] = useState(() => urlParams.get('address') ?? '');
-  const [port, setPort] = useState(() => urlParams.get('port') ?? '');
-  const [deviceId, setDeviceId] = useState(() => (/^\d+$/.test(urlParams.get('device') ?? '') ? urlParams.get('device')! : ''));
+  // Filters a link can set: an address, the other end (a client's
+  // destination, #649), a port, a device and a time window.
+  const [fromUrl] = useState(() => sessionsUrlFilters(urlParams));
+  const [address, setAddress] = useState(fromUrl.address);
+  const [peer, setPeer] = useState(fromUrl.peer);
+  const [port, setPort] = useState(fromUrl.port);
+  const [deviceId, setDeviceId] = useState(fromUrl.device);
   const [protocol, setProtocol] = useState('');
   const [reason, setReason] = useState('');
-  const [range, setRange] = useState('24h');
+  // 'window': the window from the link, until another range is picked.
+  const [range, setRange] = useState(fromUrl.window ? 'window' : '24h');
   const [page, setPage] = useState(0);
   const debouncedAddress = useDebouncedValue(address.trim());
+  const debouncedPeer = useDebouncedValue(peer.trim());
   const debouncedPort = useDebouncedValue(port.trim());
+  const linkWindow = range === 'window' ? fromUrl.window : null;
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
@@ -68,10 +76,12 @@ export default function SessionsPage() {
   });
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
-    queryKey: ['sessions', { debouncedAddress, debouncedPort, deviceId, protocol, reason, range, page }],
+    queryKey: ['sessions', { debouncedAddress, debouncedPeer, debouncedPort, deviceId, protocol, reason, range, page }],
     queryFn: () => sessionsApi.list({
-      since: new Date(Date.now() - RANGES[range].ms).toISOString(),
+      since: linkWindow ? linkWindow.since : new Date(Date.now() - RANGES[range].ms).toISOString(),
+      until: linkWindow?.until ?? undefined,
       address: debouncedAddress || undefined,
+      peer: debouncedPeer || undefined,
       port: debouncedPort || undefined,
       deviceId: deviceId ? Number(deviceId) : undefined,
       protocol: protocol || undefined,
@@ -113,6 +123,9 @@ export default function SessionsPage() {
           <input type="text" className="input pl-9" placeholder="Address (client, server, or NAT)"
             value={address} onChange={(e) => reset(setAddress)(e.target.value)} aria-label="Address" />
         </div>
+        <input type="text" className="input w-full sm:w-48" placeholder="Talking to (address)"
+          title="With an address: only the sessions between the two, whichever started them"
+          value={peer} onChange={(e) => reset(setPeer)(e.target.value)} aria-label="Talking to" />
         <input type="text" inputMode="numeric" className="input w-full sm:w-28" placeholder="Port"
           value={port} onChange={(e) => reset(setPort)(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-label="Port" />
         <select className="input w-full sm:w-36" value={protocol} onChange={(e) => reset(setProtocol)(e.target.value)} aria-label="Protocol">
@@ -128,7 +141,15 @@ export default function SessionsPage() {
           <option value="">Any ending</option>
           {(Object.keys(REASONS) as SessionEndReason[]).map((r) => <option key={r} value={r}>{REASONS[r].label}</option>)}
         </select>
-        <select className="input w-full sm:w-40" value={range} onChange={(e) => reset(setRange)(e.target.value)} aria-label="Time range">
+        <select className={clsx('input w-full', fromUrl.window ? 'sm:w-80' : 'sm:w-40')} value={range}
+          onChange={(e) => reset(setRange)(e.target.value)} aria-label="Time range">
+          {fromUrl.window && (
+            <option value="window">
+              {fromUrl.window.until
+                ? `${formatDateTime(fromUrl.window.since, { year: undefined })} – ${formatDateTime(fromUrl.window.until, { year: undefined })}`
+                : `Since ${formatDateTime(fromUrl.window.since, { year: undefined })}`}
+            </option>
+          )}
           {Object.entries(RANGES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </select>
         <DevicePicker className="w-full sm:w-56" emptyLabel="All devices" devices={devices} aria-label="Device"
