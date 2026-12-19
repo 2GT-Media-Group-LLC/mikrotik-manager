@@ -79,7 +79,7 @@ export function canonicalIp(raw: string): string {
   }
 }
 
-function deviceAddresses(d: DeviceRow): string[] {
+export function deviceAddresses(d: Pick<DeviceRow, 'ip_address' | 'ip_addresses_jsonb'>): string[] {
   const out = [canonicalIp(d.ip_address)];
   for (const entry of d.ip_addresses_jsonb || []) {
     const ip = (entry.address || '').split('/')[0];
