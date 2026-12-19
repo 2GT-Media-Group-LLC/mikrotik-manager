@@ -3,6 +3,17 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.64
+
+- **MikroTik Manager is now MikroMan**
+  ([announcement](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/658)). The
+  new name and logo are on the sign-in page, the menu, the browser tab, emails, alerts and these
+  docs. Nothing changes for an install: the image names, the database and the settings stay as
+  they were, and so do the comments and names MikroMan leaves on your devices. Authenticator apps
+  set up before keep the old name on their entry.
+- **Updated libraries**, among them React Flow 13 for the topology map and helmet 9. The map
+  looks and works as before.
+
 ## 1.2.0-beta.63
 
 - **WAN failover** ([#654](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/654), thanks rem5411). Under a router's Routing → **WAN Failover**,
