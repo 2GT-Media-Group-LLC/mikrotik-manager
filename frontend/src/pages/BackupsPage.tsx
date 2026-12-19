@@ -24,6 +24,7 @@ const TYPE_LABEL: Record<string, string> = {
   scheduled: 'Scheduled',
   manual: 'Manual',
   'pre-upgrade': 'Pre-upgrade',
+  'pre-change': 'Pre-change',
 };
 
 function formatBytes(bytes?: number): string {
@@ -434,12 +435,16 @@ export default function BackupsPage() {
                         backup.backup_type === 'scheduled' &&
                           'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400',
                         backup.backup_type === 'manual' &&
-                          'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300'
+                          'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300',
+                        backup.backup_type === 'pre-change' &&
+                          'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
                       )}
                       title={
                         backup.backup_type === 'config-snapshot'
                           ? 'Auto-created by Config History — tied to a config snapshot'
-                          : undefined
+                          : backup.backup_type === 'pre-change'
+                            ? 'Saved just before a change, so it can be undone after it was confirmed'
+                            : undefined
                       }
                     >
                       {TYPE_LABEL[backup.backup_type ?? ''] ?? backup.backup_type ?? 'Manual'}

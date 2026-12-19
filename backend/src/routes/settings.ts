@@ -90,6 +90,9 @@ router.put('/', requireAdmin, async (req, res) => {
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });
   }
+  if ('change_guard_pre_backup' in updates && typeof updates['change_guard_pre_backup'] !== 'boolean') {
+    return res.status(400).json({ error: 'change_guard_pre_backup must be true or false.' });
+  }
   // Firewall Logs names and colors (#415): every viewer's page reads them.
   if (FIREWALL_LOG_SERVICES_KEY in updates) {
     const err = servicesError(updates[FIREWALL_LOG_SERVICES_KEY]);

@@ -379,7 +379,7 @@ export interface Backup {
   device_name?: string;
   filename: string;
   size_bytes?: number;
-  backup_type: 'manual' | 'scheduled' | 'config-snapshot';
+  backup_type: 'manual' | 'scheduled' | 'config-snapshot' | 'pre-upgrade' | 'pre-change';
   notes?: string;
   created_at: string;
   /** Holds passwords and keys; encrypted on disk, admin-only to view (#172). */

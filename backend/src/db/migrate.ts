@@ -2802,6 +2802,8 @@ const DEFAULT_SETTINGS = [
   { key: 'change_guard_enabled', value: true },
   { key: 'change_guard_mode', value: 'binary' },
   { key: 'change_guard_timeout_sec', value: 120 },
+  // A listed backup before each guarded change (#515).
+  { key: 'change_guard_pre_backup', value: true },
   // Firmware timeouts. Hardcoded until a user pointed out that CRS switches can
   // take a full 12 minutes to come back, which is exactly the old ceiling, and
   // that MikroTik's download servers intermittently stall (#141).

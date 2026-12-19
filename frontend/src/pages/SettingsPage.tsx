@@ -779,6 +779,21 @@ export default function SettingsPage() {
                   disabled={!isAdmin || settings['change_guard_enabled'] === false}
                 />
               </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium text-ink-2">Back up before each change</div>
+                  <div className="text-xs text-ink-3 mt-0.5 max-w-md">
+                    Saves a backup to the Backups list first, so a change you confirmed can still be undone later.
+                    Skipped when the device was backed up in the last 10 minutes; the newest 20 are kept per device.
+                  </div>
+                </div>
+                <SettingsToggle
+                  label="Back up before each change"
+                  checked={settings['change_guard_pre_backup'] !== false}
+                  onChange={() => saveSettings({ change_guard_pre_backup: settings['change_guard_pre_backup'] === false })}
+                  disabled={!isAdmin}
+                />
+              </div>
             </div>
           </div>
 

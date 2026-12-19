@@ -28,6 +28,28 @@ a revert loop is impossible.
 Everything runs over the RouterOS API, so it works on devices with no SSH credentials
 configured.
 
+### A backup to go back to later
+
+The restore point is deleted once a change is confirmed, so it can't undo a change that
+reached the device fine but turned out to be wrong an hour later. For that, MikroMan first
+saves an ordinary backup of the device, of type `pre-change`, with the note
+**Before change:** and what the change was (#515, from David Coulson's design). Restore it
+from the [Backups](backups.md#restoring) page like any other.
+
+- It's best effort. A device MikroMan can't export, or an export that takes more than
+  20 seconds, never holds the change up: the change goes ahead without one, and the backend
+  log says why.
+- It's skipped when the device already has a backup from the last 10 minutes, so a run of
+  changes makes one backup, not one each.
+- Backup restores and firmware updates don't make one: a firmware rollout takes its own
+  `pre-upgrade` backup.
+- The newest 20 per device are kept; older `pre-change` backups are deleted as new ones are
+  saved. Other backup types are never touched.
+- It runs with Change Guard turned off too, where it's the only way back.
+- **Review changes** doesn't make one, since nothing is applied.
+
+Turn it off with **Back up before each change** in the Change Guard settings.
+
 ### Covered changes
 
 Every write that can take a device off the network runs under Change Guard. Some are
@@ -148,7 +170,7 @@ While a revert may still fire, the device stays locked against other protected c
 
 ### Settings
 
-**Settings → Change Control → Change Guard** has all three (admins only; before 0.48.0 they could only
+**Settings → Change Control → Change Guard** has all four (admins only; before 0.48.0 they could only
 be set through the API).
 
 | Setting | Default | Description |
@@ -156,6 +178,7 @@ be set through the API).
 | `change_guard_enabled` | `true` | Master switch. When off, routine guarded changes apply with no safety net, and changes that need protection (see below) are refused. |
 | `change_guard_mode` | `binary` | See below. |
 | `change_guard_timeout_sec` | `120` | How long the device waits before rescuing itself. |
+| `change_guard_pre_backup` | `true` | Save a `pre-change` backup before each change ([above](#a-backup-to-go-back-to-later)). |
 
 **Choosing a mode:**
 

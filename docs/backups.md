@@ -148,6 +148,7 @@ Types:
 | `manual` | The Create Backup button |
 | `scheduled` | The daily/weekly/monthly schedule |
 | `pre-upgrade` | A firmware rollout, before it touches the device |
+| `pre-change` | Change Guard, before a change, so it can be undone after it was confirmed ([details](change-guard.md#a-backup-to-go-back-to-later)); the newest 20 per device are kept |
 | `config-snapshot` | Config History, when it captures a change |
 
 A `config-snapshot` is only stored when the configuration changes, so a device that hasn't

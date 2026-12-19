@@ -4,12 +4,14 @@ jest.mock('../../../config/redis', () => ({
 }));
 jest.mock('../../../utils/crypto', () => ({ decrypt: () => 'pw' }));
 jest.mock('../../mikrotik/RouterOSClient');
+jest.mock('../preChangeBackup', () => ({ backupBeforeChange: jest.fn().mockResolvedValue('skipped') }));
 
 import { withSafeApply, probeCapability, GuardRequiredError, type GuardDevice } from '../ChangeGuard';
 import { PartialApplyError, PartialApplyRevertError } from '../partialApply';
 import { RouterOSClient } from '../../mikrotik/RouterOSClient';
 import { query, queryOne } from '../../../config/database';
 import { redis } from '../../../config/redis';
+import { backupBeforeChange } from '../preChangeBackup';
 
 const mockedQuery = jest.mocked(query);
 /** redis.set calls as plain values (its overloads defeat direct comparison). */
@@ -138,6 +140,33 @@ describe('withSafeApply', () => {
     // Restore point must exist before the scheduler, so a restore also clears it
     expect(armIdx).toBeLessThan(schedIdx);
     expect(schedIdx).toBeLessThan(applyIdx);
+  });
+
+  it('saves the pre-change backup (#515) under the lock, before the restore point', async () => {
+    const seen: { commands: number; locked: boolean }[] = [];
+    jest.mocked(backupBeforeChange).mockImplementationOnce(async () => {
+      seen.push({ commands: commands.length, locked: setCalls().some((c) => String(c[0]).startsWith('changeguard:lock:')) });
+      return 'saved';
+    });
+    const meta = { kind: 'test', summary: 's' };
+    const out = await withSafeApply(device, meta, async () => 'ok');
+    expect(backupBeforeChange).toHaveBeenCalledWith(device.id, meta);
+    expect(seen).toEqual([{ commands: 0, locked: true }]);
+    expect(out.timings).toHaveProperty('backup');
+  });
+
+  it('takes no pre-change backup while another change holds the device', async () => {
+    jest.mocked(redis.set).mockResolvedValueOnce(null as never);
+    await expect(withSafeApply(device, { kind: 'test', summary: 's' }, async () => 'ok')).rejects.toThrow(/already in progress/);
+    expect(backupBeforeChange).not.toHaveBeenCalled();
+  });
+
+  it('still saves the pre-change backup when Change Guard is turned off', async () => {
+    mockedQuery.mockResolvedValueOnce([{ key: 'change_guard_enabled', value: false }] as never);
+    const order: string[] = [];
+    jest.mocked(backupBeforeChange).mockImplementationOnce(async () => { order.push('BACKUP'); return 'saved'; });
+    await withSafeApply(device, { kind: 'test', summary: 's' }, async () => { order.push('APPLY'); return 'ok'; });
+    expect(order).toEqual(['BACKUP', 'APPLY']);
   });
 
   it('commits by disarming the scheduler when the device stays reachable', async () => {
