@@ -478,23 +478,25 @@ export class NetflowCollector {
       this.flowsAttributed++;
     };
 
-    if (srcMac && dstMac) {
-      // Client-to-client on the local network
-      add(src, 'upload', APP_LAN);
-      add(dst, 'download', APP_LAN);
-      return;
-    }
-    if (srcLocal && dstLocal) {
-      // Local flow we can't fully attribute (e.g. printer ↔ unknown host)
-      if (srcMac) add(src, 'upload', APP_LAN);
-      else add(dst, 'download', APP_LAN);
-      return;
-    }
-    // A client and a remote address: also where the client's traffic goes (#366).
+    // Counted for the client, and kept as where its traffic goes (#366): the
+    // other end, on the internet or, as "LAN", on the local network (#649).
     const toward = (side: { mac?: string; siteId: number | null }, direction: Direction, app: string, remote: string) => {
       add(side, direction, app);
       this.destinations.add({ exporterId, siteId: side.siteId, clientKey: side.mac || CLIENT_UNKNOWN, app, remote, direction, bytes, packets });
     };
+
+    if (srcMac && dstMac) {
+      // Client-to-client on the local network
+      toward(src, 'upload', APP_LAN, dstAddr);
+      toward(dst, 'download', APP_LAN, srcAddr);
+      return;
+    }
+    if (srcLocal && dstLocal) {
+      // Local flow we can't fully attribute (e.g. printer ↔ unknown host)
+      if (srcMac) toward(src, 'upload', APP_LAN, dstAddr);
+      else toward(dst, 'download', APP_LAN, srcAddr);
+      return;
+    }
     if (srcLocal && !dstLocal) {
       toward(src, 'upload', classifyApp(protocol, srcPort, dstPort), dstAddr);
       return;

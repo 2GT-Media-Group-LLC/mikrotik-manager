@@ -1,7 +1,9 @@
 // Where clients' traffic goes (#366 step 2), gathered between flushes.
 //
-// Fed only flows with one local end and one remote end, keyed by exporter,
-// client, application and remote address. A flow that crosses two managed
+// Fed the flows a client is counted for, keyed by exporter, client,
+// application and the other end's address: a remote one, or a local one under
+// the application "LAN" (#649). Before #649 only flows with one local end and
+// one remote end were fed, so older hours hold no LAN rows. A flow that crosses two managed
 // routers is exported twice, so at drain time each client keeps only the
 // exporter that saw the most of its bytes, as FlowAggregator does for totals.
 // Then each client and application keeps its busiest remote addresses; the
