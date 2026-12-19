@@ -77,6 +77,12 @@ const WIFI_ROLE_RECHECK_MS = 24 * 60 * 60 * 1000;
 const pendingWifiRole = new Map<number, WifiRole>();
 
 /**
+ * Each device's host table entries at its previous client poll, per MAC, so a
+ * MAC listed in two VLANs goes with the entry that has just appeared (#646).
+ */
+const lastHostEntries = new Map<number, Map<string, Set<string>>>();
+
+/**
  * What one CAPsMAN reported, by key, for removing what's gone afterwards; null
  * where the read failed.
  */
@@ -127,6 +133,7 @@ import { managerAddressFromActive, stripOwnSessionNoise } from '../../utils/logN
 import { ALL_MODULES, type PollModules } from '../../utils/pollModules';
 import { planVlanWrite, frameTypesFor, planTaggedRemovals, planAccessRemovals } from '../../utils/bridgeVlanPlan';
 import { arpSighting, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
+import { pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
 import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortMove';
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
 import { resolveChannel } from '../../utils/updateChannel';
@@ -1727,16 +1734,6 @@ export class DeviceCollector {
       }
       const bridgeHosts = bridgeRead ?? [];
 
-      // DHCP hostname + IP lookup
-      const dhcpHostnames: Record<string, string> = {};
-      const dhcpIPs: Record<string, string> = {};
-      for (const lease of dhcpLeases) {
-        const mac = (lease['mac-address'] || '').toLowerCase();
-        if (mac) {
-          dhcpHostnames[mac] = lease['host-name'] || lease['comment'] || '';
-          dhcpIPs[mac] = lease['address'] || '';
-        }
-      }
 
       // Wireless signal / traffic data
       // Field names differ between packages:
@@ -1820,6 +1817,17 @@ export class DeviceCollector {
       }
 
 
+      // DHCP hostname + IP. A MAC with a lease in two subnets (#646) takes the
+      // lease it's live in ARP on, else the one seen most recently, not
+      // whichever the server lists last.
+      const leasePicks = pickLeases(dhcpLeases, (mac) => (arpLive.has(mac) ? arpIPs[mac] : undefined));
+      const dhcpHostnames: Record<string, string> = {};
+      const dhcpIPs: Record<string, string> = {};
+      for (const [mac, l] of leasePicks) {
+        dhcpHostnames[mac] = l.hostname;
+        dhcpIPs[mac] = l.address;
+      }
+
       // Bridge host table — primary client source for switched/bridged devices.
       // RouterOS includes an 'age' field (seconds since last frame seen).
       // On software bridges (CCR, CHR) the table ages out at ~300s, so anything
@@ -1831,7 +1839,7 @@ export class DeviceCollector {
       //     (belt-and-suspenders for CRS hardware whose FDB doesn't self-age)
       //   - Keep all others (missing age field = software bridge, treat as fresh)
       const MAX_BRIDGE_AGE_S = 600;
-      const bridgeHostMap: Record<string, { port: string; vid: number | null }> = {};
+      const hostEntries = new Map<string, HostEntry[]>();
       for (const host of bridgeHosts) {
         if (host['local'] === 'true') continue;
         if (host['dynamic'] === 'false') continue;
@@ -1840,11 +1848,59 @@ export class DeviceCollector {
         const age = host['age'] ? parseInt(host['age'], 10) : 0;
         // Exclude stale hardware-FDB entries: old AND ARP-confirmed offline
         if (age > MAX_BRIDGE_AGE_S && arpFailed.has(mac)) continue;
-        bridgeHostMap[mac] = {
+        if (!hostEntries.has(mac)) hostEntries.set(mac, []);
+        hostEntries.get(mac)!.push({
           port: host['on-interface'] || host['interface'] || '',
           vid: host['vid'] ? parseInt(host['vid'], 10) : null,
-        };
+        });
       }
+      // A MAC listed in more than one VLAN (#646): a client that moved leaves
+      // its old VLAN's entry on the old port until it ages out. The entry that
+      // has just appeared is where it is now; RouterOS 7 gives no age to tell.
+      const previousEntries = lastHostEntries.get(this.device.id);
+      const multi = [...hostEntries].filter(([, list]) => list.length > 1).map(([mac]) => mac);
+      const storedEntry = new Map<string, HostEntry>();
+      // The VLAN the client is live in: this device's live ARP entry on a VLAN
+      // interface, else the VLAN another device in the site has it in along
+      // with its address (the router that routes it), freshest first.
+      const liveVid = new Map<string, number>();
+      if (multi.length) {
+        // Read only when it can matter: a MAC in two VLANs that's live in ARP here.
+        const arpHere = multi.some((m) => arpLive.has(m) && arpInterfaces[m]);
+        const [stored, vlanIfaces, others] = await Promise.all([
+          query<{ mac_address: string; interface_name: string | null; vlan_id: number | null }>(
+            `SELECT LOWER(mac_address) AS mac_address, interface_name, vlan_id FROM clients
+              WHERE device_id = $1 AND mac_address = ANY($2::text[])`,
+            [this.device.id, multi]).catch(() => []),
+          arpHere
+            ? this.client.execute('/interface/vlan/print', { '.proplist': 'name,vlan-id' }).catch(() => [] as Record<string, string>[])
+            : Promise.resolve([] as Record<string, string>[]),
+          query<{ mac_address: string; vlan_id: number }>(
+            `SELECT DISTINCT ON (LOWER(c.mac_address)) LOWER(c.mac_address) AS mac_address, c.vlan_id
+               FROM clients c JOIN devices d ON d.id = c.device_id
+              WHERE c.device_id <> $1 AND LOWER(c.mac_address) = ANY($2::text[]) AND c.active
+                AND c.vlan_id IS NOT NULL AND c.ip_address IS NOT NULL
+                AND d.site_id IS NOT DISTINCT FROM (SELECT site_id FROM devices WHERE id = $1)
+              ORDER BY LOWER(c.mac_address), c.ip_seen_at DESC NULLS LAST, c.last_seen DESC NULLS LAST`,
+            [this.device.id, multi]).catch(() => []),
+        ]);
+        for (const r of stored) if (r.interface_name) storedEntry.set(r.mac_address, { port: r.interface_name, vid: r.vlan_id });
+        for (const r of others) liveVid.set(r.mac_address, r.vlan_id);
+        const vidOf = new Map(vlanIfaces.filter((v) => v['name'] && /^\d+$/.test(v['vlan-id'] ?? ''))
+          .map((v) => [v['name'], Number(v['vlan-id'])]));
+        for (const mac of multi) {
+          const own = arpLive.has(mac) ? vidOf.get(arpInterfaces[mac]) : undefined;
+          if (own != null) liveVid.set(mac, own);
+        }
+      }
+      const bridgeHostMap: Record<string, HostEntry> = {};
+      const seenEntries = new Map<string, Set<string>>();
+      for (const [mac, list] of hostEntries) {
+        bridgeHostMap[mac] = pickHostEntry(list, previousEntries?.get(mac) ?? (previousEntries ? new Set() : undefined),
+          storedEntry.get(mac), liveVid.get(mac));
+        seenEntries.set(mac, new Set(list.map(hostEntryKey)));
+      }
+      if (bridgeRead !== null) lastHostEntries.set(this.device.id, seenEntries);
 
       const allMacs = new Set<string>([
         ...Object.keys(wifiSignal),
