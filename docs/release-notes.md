@@ -3,6 +3,14 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.61
+
+- **Fix: a client that moved to another subnet shows at its current address and port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10). A client with a reservation in two subnets keeps both
+  leases bound, and a switch keeps the old VLAN's host table entry until it ages out; the one
+  listed last was used, so a moved client could show its old address and sit on its old port or
+  a switch's uplink. Also in 1.1.27.
+
 ## 1.2.0-beta.60
 
 - **Adopt a device that has no password**
@@ -1119,6 +1127,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.27
+
+- **A client that moved to another subnet shows at its current address and port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10). A client with a DHCP reservation in two subnets keeps
+  both leases bound until the old one expires, and a switch keeps the old VLAN's host table
+  entry until it ages out. Clients and the map took whichever came last in each list, so a
+  moved client could show its old address for the rest of the lease, and sit on its old port or
+  on a switch's uplink. They now use the lease the router has live in ARP (else the one seen
+  most recently), and the host table entry in the VLAN the client is live in.
 
 ## 1.1.26
 
