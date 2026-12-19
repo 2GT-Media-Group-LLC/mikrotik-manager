@@ -109,7 +109,7 @@ import { parseBgpConnection, parseBgpInstance, parseOspfInstance } from '../util
 import { parseBfdConfig } from '../utils/bfdConfig';
 import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
-import { parseDot1xServer, parseDot1xClient, parseRadius } from '../utils/dot1xEdit';
+import { parseDot1xServer, parseDot1xClient, parseRadius, describeDot1xFollow } from '../utils/dot1xEdit';
 import { isItemId } from '../utils/userManager';
 import { tracerouteHops } from '../utils/traceroute';
 import { bridgesView } from '../utils/bridgesView';
@@ -1235,16 +1235,21 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
     },
     async (c) => {
       if (revertAt) before = await readPortState(c, req.params.name);
-      const { notRemoved, mvrp } = await c.setPortVlanConfig(
+      const { notRemoved, mvrp, dot1x } = await c.setPortVlanConfig(
         req.params.name,
         pvid ?? 1,
         tagged_vlans as number[],
         untagged_vlans as number[],
         role,
         replaceTagged,
-        taggedOnly
+        taggedOnly,
+        // A timed change goes back on the switch by a script that puts back
+        // only the port, so its 802.1X fallback VLANs stay as they are (#656).
+        { followDot1x: !revertAt },
       );
-      const base = mvrp ? 'VLAN configuration applied. The bridge runs MVRP, so its VLAN table was left to MVRP' : 'VLAN configuration applied';
+      const moved = dot1x?.length ? describeDot1xFollow(dot1x, pvid ?? 1) : null;
+      const base = (mvrp ? 'VLAN configuration applied. The bridge runs MVRP, so its VLAN table was left to MVRP' : 'VLAN configuration applied')
+        + (moved ? `. ${moved}` : '');
       return {
         message: notRemoved.length
           ? `${base}. Not removed: ${notRemoved.join(', ')} — they share a bridge VLAN row (a range) with VLANs this port keeps. Edit that row under VLANs to remove them.`
@@ -4741,7 +4746,7 @@ router.get('/:id/dot1x', async (req, res) => {
     await c.connect();
     const d = await c.getDot1x();
     res.json({
-      supported: d.supported, servers: d.servers, state: d.state, active: d.active,
+      supported: d.supported, servers: d.servers, state: d.state, active: d.active, ports: d.ports,
       clients: d.clients.map((r) => withoutSecret(r, 'password')),
       radius: d.radius.map((r) => withoutSecret(r, 'secret')),
     });

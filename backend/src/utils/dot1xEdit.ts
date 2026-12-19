@@ -226,3 +226,79 @@ export function vlanFromAttributes(attributes: string | undefined): number | nul
   const m = /(?:^|,)\s*Tunnel-Private-Group-ID:(\d{1,4})\s*(?:,|$)/i.exec(attributes ?? '');
   return m ? Number(m[1]) : null;
 }
+
+// ─── Fallback VLANs that follow the port's PVID (#656) ─────────────────────
+
+/**
+ * The VLANs an authenticator puts a port in when RADIUS doesn't place the
+ * device: guest (no 802.1X answer, dot1x alone), reject (RADIUS said no, which
+ * is what an unknown MAC gets with MAC authentication) and server-fail (RADIUS
+ * didn't answer). Set to the port's PVID, a device RADIUS doesn't know lands
+ * where it would without 802.1X.
+ */
+export const FALLBACK_VLAN_FIELDS = ['guest-vlan-id', 'reject-vlan-id', 'server-fail-vlan-id'] as const;
+
+export interface Dot1xFollow {
+  /** The authenticator's .id. */
+  id: string;
+  interface: string;
+  /** The old PVID they were. */
+  from: number;
+  /** Only the fallback VLANs that move, to the new PVID. */
+  fields: Record<string, string>;
+}
+
+/**
+ * When a port's PVID changes from `from` to `to`: the fallback VLANs of the
+ * authenticators on that port that were the old PVID, moved to the new one.
+ * "Follows the PVID" is worked out, not stored: a fallback VLAN equal to the
+ * PVID is the port's PVID, so it stays right whoever set it and however the
+ * entry was made. Only an authenticator on the port itself counts, not one on
+ * an interface list the port is in.
+ */
+export function planDot1xPvidFollow(
+  servers: Record<string, string>[], port: string, from: number | null, to: number,
+): Dot1xFollow[] {
+  if (from === null || !Number.isInteger(from) || from === to) return [];
+  const out: Dot1xFollow[] = [];
+  for (const s of servers) {
+    if (s['interface'] !== port || !s['.id'] || s['dynamic'] === 'true') continue;
+    const fields: Record<string, string> = {};
+    for (const k of FALLBACK_VLAN_FIELDS) if (s[k] === String(from)) fields[k] = String(to);
+    if (Object.keys(fields).length) out.push({ id: s['.id'], interface: port, from, fields });
+  }
+  return out;
+}
+
+/** One line for a route's message: what moved with the PVID. */
+export function describeDot1xFollow(follows: Dot1xFollow[], to: number): string | null {
+  if (!follows.length) return null;
+  const from = follows[0].from;
+  const names: Record<string, string> = { 'guest-vlan-id': 'guest', 'reject-vlan-id': 'reject', 'server-fail-vlan-id': 'server-down' };
+  const moved = new Set(follows.flatMap((f) => Object.keys(f.fields)));
+  const which = FALLBACK_VLAN_FIELDS.filter((k) => moved.has(k)).map((k) => names[k]);
+  const list = which.length > 1 ? `${which.slice(0, -1).join(', ')} and ${which[which.length - 1]}` : which[0];
+  return `802.1X ${list} VLAN${which.length > 1 ? 's' : ''} moved from ${from} to ${to} with the PVID`;
+}
+
+/** A port's PVID as the 802.1X form offers it (#656). */
+export interface Dot1xPortPvid {
+  bridge: string;
+  pvid: number;
+  /** Fallback VLANs only work on a bridge that filters VLANs. */
+  vlan_filtering: boolean;
+}
+
+/** Each bridge port's PVID and whether its bridge filters VLANs, by port name. */
+export function dot1xPortPvids(bridgePorts: Record<string, string>[], bridges: Record<string, string>[]): Record<string, Dot1xPortPvid> {
+  const filtering = new Map(bridges.map((b) => [b['name'], b['vlan-filtering'] === 'true' || b['vlan-filtering'] === 'yes']));
+  const out: Record<string, Dot1xPortPvid> = {};
+  for (const p of bridgePorts) {
+    const name = p['interface'];
+    const pvid = Number(p['pvid'] || '1');
+    if (!name || !p['bridge'] || p['dynamic'] === 'true' || !Number.isInteger(pvid)) continue;
+    if (Object.prototype.hasOwnProperty.call(out, name) || name === '__proto__') continue;
+    out[name] = { bridge: p['bridge'], pvid, vlan_filtering: filtering.get(p['bridge']) ?? false };
+  }
+  return out;
+}

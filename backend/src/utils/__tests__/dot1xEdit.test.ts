@@ -1,4 +1,7 @@
-import { parseDot1xServer, parseDot1xClient, parseRadius, newSharedSecret, withVlanAttributes, vlanFromAttributes } from '../dot1xEdit';
+import {
+  parseDot1xServer, parseDot1xClient, parseRadius, newSharedSecret, withVlanAttributes, vlanFromAttributes,
+  planDot1xPvidFollow, describeDot1xFollow, dot1xPortPvids,
+} from '../dot1xEdit';
 import { randomBytes } from 'crypto';
 
 describe('802.1X edits (#360)', () => {
@@ -82,5 +85,54 @@ describe('User Manager users (#360)', () => {
     expect(parseUmUser({ attributes: 'not an attribute' }, false, opts)).toMatchObject({ field: 'attributes' });
     expect(parseUmUser({ attributes: '', vlan_id: 5000 }, false, opts)).toMatchObject({ field: 'vlan_id' });
     expect(parseUmUser({ attributes: 'Mikrotik-Group:full', vlan_id: null }, false, opts)).toEqual({ fields: { attributes: 'Mikrotik-Group:full' } });
+  });
+});
+
+describe('802.1X fallback VLANs that follow the PVID (#656)', () => {
+  const servers: Record<string, string>[] = [
+    { '.id': '*1', interface: 'ether5', 'auth-types': 'dot1x,mac-auth', 'reject-vlan-id': '10', 'server-fail-vlan-id': '10' },
+    { '.id': '*2', interface: 'ether6', 'reject-vlan-id': '10' },
+    { '.id': '*3', interface: 'ether5', 'guest-vlan-id': '10', 'reject-vlan-id': '99' },
+    { '.id': '*4', interface: 'access-ports', 'reject-vlan-id': '10' },
+  ];
+
+  it('moves the fallback VLANs that were the old PVID, on that port only', () => {
+    expect(planDot1xPvidFollow(servers, 'ether5', 10, 20)).toEqual([
+      { id: '*1', interface: 'ether5', from: 10, fields: { 'reject-vlan-id': '20', 'server-fail-vlan-id': '20' } },
+      { id: '*3', interface: 'ether5', from: 10, fields: { 'guest-vlan-id': '20' } },
+    ]);
+  });
+
+  it('leaves a fallback VLAN that was set to something else, and an interface list', () => {
+    expect(planDot1xPvidFollow(servers, 'ether5', 99, 20)).toEqual([
+      { id: '*3', interface: 'ether5', from: 99, fields: { 'reject-vlan-id': '20' } },
+    ]);
+    expect(planDot1xPvidFollow(servers, 'ether7', 10, 20)).toEqual([]);
+  });
+
+  it('moves nothing when the PVID stays or the old one is unknown', () => {
+    expect(planDot1xPvidFollow(servers, 'ether5', 10, 10)).toEqual([]);
+    expect(planDot1xPvidFollow(servers, 'ether5', null, 20)).toEqual([]);
+  });
+
+  it('says what moved', () => {
+    expect(describeDot1xFollow(planDot1xPvidFollow(servers, 'ether5', 10, 20), 20))
+      .toBe('802.1X guest, reject and server-down VLANs moved from 10 to 20 with the PVID');
+    expect(describeDot1xFollow(planDot1xPvidFollow(servers, 'ether6', 10, 30), 30))
+      .toBe('802.1X reject VLAN moved from 10 to 30 with the PVID');
+    expect(describeDot1xFollow([], 30)).toBeNull();
+  });
+});
+
+describe('ports for the 802.1X form (#656)', () => {
+  it('gives each port its PVID and whether its bridge filters VLANs', () => {
+    expect(dot1xPortPvids(
+      [{ interface: 'ether2', bridge: 'br1', pvid: '20' }, { interface: 'ether3', bridge: 'br2' },
+        { interface: 'wifi1', bridge: 'br1', pvid: '30', dynamic: 'true' }],
+      [{ name: 'br1', 'vlan-filtering': 'true' }, { name: 'br2', 'vlan-filtering': 'false' }],
+    )).toEqual({
+      ether2: { bridge: 'br1', pvid: 20, vlan_filtering: true },
+      ether3: { bridge: 'br2', pvid: 1, vlan_filtering: false },
+    });
   });
 });

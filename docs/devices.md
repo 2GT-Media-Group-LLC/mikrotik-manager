@@ -1356,6 +1356,18 @@ passes nothing until a device on it authenticates against a RADIUS server, such 
   **reject VLAN** when RADIUS says no, and a **server down VLAN** when RADIUS doesn't answer.
   These, and VLANs RADIUS assigns, need VLAN filtering on the bridge. Each port shows its
   state: authorized, un-authorized, rejected or down.
+- **The port's PVID as the fallback** (#656): each of the three VLANs can be **None** (the
+  device is blocked), the **port's PVID**, or another VLAN. A new port starts with the port's
+  PVID, so a device RADIUS doesn't know lands where it would without 802.1X, and only the
+  devices RADIUS knows get a VLAN from it. That suits MAC authentication with most devices not
+  in RADIUS: RADIUS refuses an unknown MAC, and the reject VLAN puts it in the PVID. An existing
+  port keeps what it has; when one of its VLANs is None, the form offers to put those devices in
+  the port's PVID. The PVID choice needs a bridge with VLAN filtering.
+- **Changing the PVID:** a fallback VLAN that's the same as the port's PVID moves with it when
+  you change the port's PVID in MikroTik Manager, in the same change. **Review changes** shows
+  both: the bridge port and the 802.1X server. A timed change leaves them, since the switch
+  puts back only the port when the time comes. A fallback VLAN set to anything else stays as it
+  is, and so does 802.1X on an interface list.
 - **Authenticated now:** each device that's in, with its MAC, user, how it got in (802.1X, MAC,
   or one of the fallback VLANs) and its VLAN.
 - **RADIUS servers:** the servers this device asks for 802.1X. Shared secrets are never shown;

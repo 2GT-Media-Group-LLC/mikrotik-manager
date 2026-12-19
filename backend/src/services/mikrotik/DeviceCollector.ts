@@ -34,6 +34,7 @@ import { decrypt } from '../../utils/crypto';
 import { lookupVendor, ouiLoaded } from '../../utils/oui';
 import { buildServerArpMap } from '../../utils/serverArp';
 import { aggregateBridgeVlans, portVlanMembership, expandVlanIds, rosList } from '../../utils/vlan';
+import { planDot1xPvidFollow, dot1xPortPvids, type Dot1xFollow, type Dot1xPortPvid } from '../../utils/dot1xEdit';
 import {
   classifyWifiRole, isCapsmanManaged, parseCapsmanStatus, parseCapStatus,
   normalizeRadios, macIndexKeys, parseRadioMonitor, resolveDatapath,
@@ -6341,13 +6342,20 @@ export class DeviceCollector {
     role?: 'access' | 'trunk',
     replaceTagged = false,
     /** A trunk that drops untagged frames instead of putting them in the PVID's VLAN. */
-    taggedOnly = false
-  ): Promise<{ notRemoved: number[]; mvrp?: boolean }> {
+    taggedOnly = false,
+    /**
+     * followDot1x: move the port's 802.1X fallback VLANs that were the old
+     * PVID to the new one (#656). Off for a timed change, whose change back
+     * on the switch only puts the PVID back.
+     */
+    opts: { followDot1x?: boolean } = {}
+  ): Promise<{ notRemoved: number[]; mvrp?: boolean; dot1x?: Dot1xFollow[] }> {
     const bridgePorts = await this.client
       .execute('/interface/bridge/port/print', {}, [`?interface=${portName}`])
       .catch(() => []);
 
     const bridgePortEntry = bridgePorts[0];
+    let dot1x: Dot1xFollow[] = [];
     if (bridgePortEntry?.['.id']) {
       // PVID *and* frame admission. Setting only the PVID left a trunk still
       // accepting untagged frames and an access port still accepting tagged
@@ -6357,7 +6365,9 @@ export class DeviceCollector {
         pvid: String(pvid),
         ...(role ? frameTypesFor(role, taggedOnly) : {}),
       });
+      if (opts.followDot1x !== false) dot1x = await this.followPvidOnDot1x(portName, bridgePortEntry['pvid'], pvid);
     }
+    const followed = dot1x.length ? { dot1x } : {};
 
     const bridge = bridgePortEntry?.['bridge'] || '';
     if (!bridge) return { notRemoved: [] };
@@ -6404,7 +6414,7 @@ export class DeviceCollector {
     // VLANs than both the old and new configuration agree on (#165). An access
     // port leaves every VLAN but its PVID's: left tagged on them, it kept
     // sending them out tagged and still read as a trunk.
-    if (!replaceTagged && role !== 'access') return { notRemoved: [], ...(mvrp ? { mvrp } : {}) };
+    if (!replaceTagged && role !== 'access') return { notRemoved: [], ...(mvrp ? { mvrp } : {}), ...followed };
     const rows = await this.client
       .execute('/interface/bridge/vlan/print', {}, [`?bridge=${bridge}`])
       .catch(() => []);
@@ -6418,7 +6428,23 @@ export class DeviceCollector {
         '.id': w.id, tagged: w.tagged, untagged: w.untagged,
       });
     }
-    return { notRemoved: plan.mixed, ...(mvrp ? { mvrp } : {}) };
+    return { notRemoved: plan.mixed, ...(mvrp ? { mvrp } : {}), ...followed };
+  }
+
+  /**
+   * The port's 802.1X fallback VLANs that were its old PVID, moved to the new
+   * one (#656), written right after the PVID so Review changes shows both. A
+   * device without 802.1X (SMIPS) or a read that fails moves nothing.
+   */
+  private async followPvidOnDot1x(port: string, oldPvid: string | undefined, pvid: number): Promise<Dot1xFollow[]> {
+    const from = oldPvid && /^\d+$/.test(oldPvid) ? Number(oldPvid) : null;
+    if (from === null || from === pvid) return [];
+    const servers = await this.client
+      .execute('/interface/dot1x/server/print', {}, [`?interface=${port}`])
+      .catch(() => [] as Record<string, string>[]);
+    const follows = planDot1xPvidFollow(servers, port, from, pvid);
+    for (const f of follows) await this.client.execute('/interface/dot1x/server/set', { '.id': f.id, ...f.fields });
+    return follows;
   }
 
   /**
@@ -8275,6 +8301,7 @@ export class DeviceCollector {
     supported: boolean;
     servers: Record<string, string>[]; state: Record<string, string>[]; active: Record<string, string>[];
     clients: Record<string, string>[]; radius: Record<string, string>[];
+    ports: Record<string, Dot1xPortPvid>;
   }> {
     const run = (cmd: string) => this.client.execute(cmd, { detail: '' });
     let supported = true;
@@ -8282,13 +8309,16 @@ export class DeviceCollector {
       if (e instanceof RouterOSTrapError) supported = false;
       return [] as Record<string, string>[];
     });
-    const [state, active, clients, radius] = await Promise.all([
+    const [state, active, clients, radius, bridgePorts, bridges] = await Promise.all([
       supported ? run('/interface/dot1x/server/state/print').catch(() => []) : [],
       supported ? run('/interface/dot1x/server/active/print').catch(() => []) : [],
       supported ? run('/interface/dot1x/client/print').catch(() => []) : [],
       run('/radius/print').catch(() => []),
+      // Each port's PVID, which the form offers as the fallback VLAN (#656).
+      supported ? this.client.execute('/interface/bridge/port/print', { '.proplist': 'interface,bridge,pvid,dynamic' }).catch(() => []) : [],
+      supported ? this.client.execute('/interface/bridge/print', { '.proplist': 'name,vlan-filtering' }).catch(() => []) : [],
     ]);
-    return { supported, servers, state, active, clients, radius };
+    return { supported, servers, state, active, clients, radius, ports: dot1xPortPvids(bridgePorts, bridges) };
   }
 
   async addMenuItem(menu: '/interface/dot1x/server' | '/interface/dot1x/client' | '/radius', fields: Record<string, string>): Promise<void> {

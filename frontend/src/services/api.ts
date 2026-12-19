@@ -4693,4 +4693,6 @@ export interface Dot1xView {
   active: Record<string, string>[];
   clients: (Record<string, string | boolean> & { has_password: boolean })[];
   radius: (Record<string, string | boolean> & { has_secret: boolean })[];
+  /** Each bridge port's PVID, which the form offers as the fallback VLAN (#656). */
+  ports?: Record<string, { bridge: string; pvid: number; vlan_filtering: boolean }>;
 }
