@@ -103,3 +103,86 @@ export function pickHostEntry(
   }
   return entries[entries.length - 1];
 }
+
+export interface ArpPick {
+  address: string;
+  interface: string;
+}
+
+/** An IPv4 address as a number, or null. */
+function ipv4(s: string): number | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s.trim());
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  if (p.some((n) => n > 255)) return null;
+  return ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3];
+}
+
+/** Whether `address` is in `cidr` ("192.0.2.1/24"); null when either isn't IPv4. */
+export function inSubnet(address: string, cidr: string): boolean | null {
+  const [net, bits] = cidr.split('/');
+  const a = ipv4(address);
+  const n = ipv4(net ?? '');
+  const len = bits === undefined ? 32 : Number(bits);
+  if (a === null || n === null || !Number.isInteger(len) || len < 0 || len > 32) return null;
+  if (len === 0) return true;
+  const mask = (0xffffffff << (32 - len)) >>> 0;
+  return ((a & mask) >>> 0) === ((n & mask) >>> 0);
+}
+
+/**
+ * Each MAC's address when the device's ARP table lists it more than once
+ * (#646). A client that moved subnet leaves a permanent entry the DHCP server
+ * added for its old lease, and a PC running containers answers ARP for their
+ * bridge's address (172.17.0.1) on every VLAN it's in. The last entry listed
+ * won, which could be either. A confirmed entry (reachable, or no status on
+ * RouterOS 6) beats a permanent one, which beats a stale one; then one whose
+ * address is in a subnet of the interface it was heard on; then the one whose
+ * DHCP lease was seen most recently, since a DHCP server set to add ARP
+ * entries keeps both permanent while both leases are bound; then the first.
+ *
+ * `entries` are the ones that count as a sighting (not failed or incomplete);
+ * `subnets` the device's own addresses ("192.0.2.1/24" on "vlan10"); `leases`
+ * the device's DHCP leases, if it serves any.
+ */
+export function pickArp(
+  entries: Record<string, string | undefined>[],
+  subnets: { address: string; interface: string }[],
+  leases: Record<string, string | undefined>[] = [],
+): Map<string, ArpPick> {
+  const leaseAgo = new Map<string, number>();
+  for (const l of leases) {
+    const mac = (l['mac-address'] || '').toLowerCase();
+    const address = l['active-address'] || l['address'] || '';
+    const ago = rosDurationSeconds(l['last-seen']);
+    if (!mac || !address || ago == null) continue;
+    const k = `${mac}|${address}`;
+    leaseAgo.set(k, Math.min(ago, leaseAgo.get(k) ?? Infinity));
+  }
+  const statusRank = (s: string) => {
+    const v = s.trim().toLowerCase();
+    if (v === '' || v === 'reachable' || v === 'delay' || v === 'probe') return 0;
+    if (v === 'stale') return 2;
+    return 1;
+  };
+  const outside = (address: string, iface: string) => {
+    const own = subnets.filter((s) => s.interface === iface);
+    if (!own.length) return 0;
+    const fits = own.map((s) => inSubnet(address, s.address));
+    if (fits.every((f) => f === null)) return 0;
+    return fits.some((f) => f === true) ? 0 : 1;
+  };
+  const best = new Map<string, { pick: ArpPick; score: number[] }>();
+  entries.forEach((e, i) => {
+    const mac = (e['mac-address'] || '').toLowerCase();
+    if (!mac) return;
+    const pick = { address: e['address'] || '', interface: e['interface'] || '' };
+    const score = [
+      statusRank(e['status'] || ''), outside(pick.address, pick.interface),
+      leaseAgo.get(`${mac}|${pick.address}`) ?? Number.MAX_SAFE_INTEGER, i,
+    ];
+    const cur = best.get(mac);
+    if (!cur || compare(score, cur.score) < 0) best.set(mac, { pick, score });
+  });
+  return new Map([...best].map(([mac, { pick }]) => [mac, pick]));
+}

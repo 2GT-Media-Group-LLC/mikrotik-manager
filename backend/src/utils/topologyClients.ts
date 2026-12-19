@@ -33,6 +33,8 @@ export interface ClientSighting {
   site_id?: number | null;
   /** Its place in the Clients page's order of this MAC's sightings, 1 first (#646). */
   pick?: number | string | null;
+  /** Its place in the order of the site's sightings of this MAC by whose address is current, 1 first (#646). */
+  ip_pick?: number | string | null;
 }
 
 export interface TopoClient {
@@ -115,7 +117,12 @@ export function clientAttachments(
     const others = list.filter((s) => (s.site_id ?? 0) === site)
       .sort((a, b) => (Date.parse(b.last_seen ?? '') || 0) - (Date.parse(a.last_seen ?? '') || 0));
     const hostname = best.hostname || others.find((s) => s.hostname)?.hostname || null;
-    const ip = best.ip_address || others.find((s) => s.ip_address)?.ip_address || null;
+    // The client's current address, which the sighting that places it may not
+    // hold (#646): a switch keeps the address it last had in its management
+    // VLAN after the client moved to a VLAN the switch has no address in.
+    const ipPick = (s: ClientSighting) => (s.ip_pick == null ? Infinity : Number(s.ip_pick));
+    const current = others.filter((s) => s.ip_address && s.ip_pick != null).sort((a, b) => ipPick(a) - ipPick(b))[0];
+    const ip = current?.ip_address || best.ip_address || others.find((s) => s.ip_address)?.ip_address || null;
     out.push({
       mac,
       name: (best.custom_name || hostname || best.vendor || mac).trim(),
