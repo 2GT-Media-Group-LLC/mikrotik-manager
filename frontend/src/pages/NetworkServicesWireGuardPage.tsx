@@ -156,6 +156,10 @@ function PeerForm({ deviceId, ifaceName, existing, onClose, serverPublicKey, lis
   // field looked empty and saving it cleared the setting (#206).
   const [keepalive, setKeepalive]   = useState(String(rosDurationSeconds(existing?.['persistent-keepalive']) ?? ''));
   const [presharedKey, setPresharedKey] = useState('');
+  // Responder (#651): the router waits for this peer to connect and never
+  // dials it, for a peer behind NAT or on an address that changes.
+  const wasResponder = existing?.['responder'] === 'true';
+  const [responder, setResponder] = useState(wasResponder);
 
   // A client key pair generated in the browser, so the resulting .conf/QR can
   // be shown once it's saved — never sent anywhere but into this peer and
@@ -195,6 +199,9 @@ function PeerForm({ deviceId, ifaceName, existing, onClose, serverPublicKey, lis
       if (keepalive) body['persistent-keepalive'] = `${keepalive}s`;
       else if (existing) body['persistent-keepalive'] = '0';
       if (presharedKey) body['preshared-key'] = presharedKey;
+      // Sent only when it changes, so a RouterOS build without the setting can
+      // still save every other peer.
+      if (!(generateClient && genKeys) && responder !== wasResponder) body['responder'] = responder ? 'yes' : 'no';
 
       // Stored on the router the same way this fleet's existing peers were
       // (via WinBox's own peer wizard), so "View" keeps working on this peer
@@ -319,6 +326,18 @@ function PeerForm({ deviceId, ifaceName, existing, onClose, serverPublicKey, lis
               <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Preshared Key</label>
               <input className="input w-full font-mono text-xs" value={presharedKey} onChange={e => setPresharedKey(e.target.value)} placeholder="Optional" type="password" />
             </div>
+          </div>
+          <div>
+            <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+              <input type="checkbox" checked={responder || (generateClient && !!genKeys)} disabled={generateClient && !!genKeys}
+                onChange={e => setResponder(e.target.checked)} />
+              Responder: wait for this peer to connect
+            </label>
+            <p className="mt-0.5 ml-5 text-xs text-gray-400">
+              The router answers this peer but never dials it. For a peer behind NAT or on an address that changes; the peer
+              keeps the tunnel up with its own keepalive. Needs a RouterOS 7 build with the WireGuard responder setting.
+              {generateClient && genKeys && ' Always on for a client generated here.'}
+            </p>
           </div>
           {generateClient && genKeys && (
             <div className="space-y-3 pt-2 border-t border-gray-100 dark:border-slate-700">
@@ -691,6 +710,12 @@ function DeviceWireGuardCard({ device }: { device: { id: number; name: string; d
                               <td className="px-3 py-2 text-xs font-mono text-gray-600 dark:text-slate-300">{peer['allowed-address'] || '—'}</td>
                               <td className="px-3 py-2 text-xs text-gray-600 dark:text-slate-300">
                                 {peer['endpoint-address'] ? `${peer['endpoint-address']}:${peer['endpoint-port'] || '?'}` : '—'}
+                                {peer['responder'] === 'true' && (
+                                  <span title="The router waits for this peer to connect and never dials it"
+                                    className="ml-1.5 inline-flex px-1 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300">
+                                    Responder
+                                  </span>
+                                )}
                               </td>
                               <td className="px-3 py-2 text-xs text-gray-500 dark:text-slate-400">
                                 {(peer['tx'] || peer['rx']) ? `${formatBytes(peer['tx'] || '0')} / ${formatBytes(peer['rx'] || '0')}` : '—'}

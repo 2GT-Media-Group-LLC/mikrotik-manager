@@ -97,6 +97,12 @@ doesn't show up here — it has its own page.
 
 A peer's persistent keepalive is in seconds; leave it empty to turn keepalive off.
 
+**Responder** makes the router wait for a peer to connect and never dial it (#651). Use it for a
+peer behind NAT, or on an address that changes: the peer keeps the tunnel up with its own
+keepalive, and the router answers from wherever it comes. The peer list marks these peers. It
+needs a RouterOS 7 build with the WireGuard responder setting; on others, leave it off. A peer
+made with **Generate a client key pair now** is always a responder.
+
 ### Client config and QR code
 
 **View** (the eye) on a peer shows the client's `.conf` and a QR code to scan into the WireGuard
