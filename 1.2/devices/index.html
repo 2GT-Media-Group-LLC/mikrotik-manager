@@ -2163,6 +2163,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -4267,8 +4295,12 @@ and starts <strong>Off</strong>.</p>
   every device. The <strong>×</strong> beside it puts back the color it started with. Like VLAN colors, it's
   kept in MikroTik Manager; nothing is sent to the router.</li>
 <li><strong>802.1X</strong> (#631): the ports an 802.1X server runs on are lit green. It's read from the device
-  when you choose it.</li>
+  when you choose it. Hover a port for the VLAN 802.1X put its device in.</li>
 </ul>
+<p>When 802.1X puts a port's device in a VLAN other than the port's PVID, from RADIUS or a fallback
+VLAN, the <strong>VLANs</strong> strip shows it (#656): a short unlit piece in the PVID's color, then the
+802.1X VLAN's color, lit. Hover it to see which VLAN and how the device got there. It's read at
+each poll, and at <strong>Refresh</strong> on the Ports tab, from the device's 802.1X sessions.</p>
 <h3 id="several-switches-at-once">Several switches at once<a class="headerlink" href="#several-switches-at-once" title="Permanent link">&para;</a></h3>
 <p><strong>Faceplates</strong>, beside the device table on the Devices page, shows the devices the filters leave
 as their faceplates, one above the other (#631). Pick <strong>SW</strong> for every switch, or narrow it by
@@ -4634,6 +4666,18 @@ passes nothing until a device on it authenticates against a RADIUS server, such 
   <strong>reject VLAN</strong> when RADIUS says no, and a <strong>server down VLAN</strong> when RADIUS doesn't answer.
   These, and VLANs RADIUS assigns, need VLAN filtering on the bridge. Each port shows its
   state: authorized, un-authorized, rejected or down.</li>
+<li><strong>The port's PVID as the fallback</strong> (#656): each of the three VLANs can be <strong>None</strong> (the
+  device is blocked), the <strong>port's PVID</strong>, or another VLAN. A new port starts with the port's
+  PVID, so a device RADIUS doesn't know lands where it would without 802.1X, and only the
+  devices RADIUS knows get a VLAN from it. That suits MAC authentication with most devices not
+  in RADIUS: RADIUS refuses an unknown MAC, and the reject VLAN puts it in the PVID. An existing
+  port keeps what it has; when one of its VLANs is None, the form offers to put those devices in
+  the port's PVID. The PVID choice needs a bridge with VLAN filtering.</li>
+<li><strong>Changing the PVID:</strong> a fallback VLAN that's the same as the port's PVID moves with it when
+  you change the port's PVID in MikroTik Manager, in the same change. <strong>Review changes</strong> shows
+  both: the bridge port and the 802.1X server. A timed change leaves them, since the switch
+  puts back only the port when the time comes. A fallback VLAN set to anything else stays as it
+  is, and so does 802.1X on an interface list.</li>
 <li><strong>Authenticated now:</strong> each device that's in, with its MAC, user, how it got in (802.1X, MAC,
   or one of the fallback VLANs) and its VLAN.</li>
 <li><strong>RADIUS servers:</strong> the servers this device asks for 802.1X. Shared secrets are never shown;

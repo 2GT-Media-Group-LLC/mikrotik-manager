@@ -1139,6 +1139,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#variables-in-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variables in templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#config-templates" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1597,6 +1608,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -1972,6 +2011,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#variables-in-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variables in templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#config-templates" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2157,6 +2207,53 @@ that doesn't exist is refused before it runs. Values can't contain quotes, backs
 line breaks, since they're placed inside a RouterOS command.</p>
 <p>To have the manager use a user created this way, see
 <a href="../devices/#changing-the-login-for-many-devices">Changing the login for many devices</a>.</p>
+<h3 id="variables-in-templates">Variables in templates<a class="headerlink" href="#variables-in-templates" title="Permanent link">&para;</a></h3>
+<p>A template can ask for values each time it runs, so one template describes a whole site layout
+and is reused for every site (#655). Write <code>{{var:name}}</code> where a value goes, for example:</p>
+<div class="highlight"><pre><span></span><code>/interface vlan add name=vlan-pos vlan-id={{var:vlan_pos}} interface={{var:uplink}}
+/ip address add address={{var:pos_gateway}} interface=vlan-pos
+/ip pool add name=pool-pos ranges={{var:pos_pool}}
+/system identity set name="{{var:site_name}}-R2"
+</code></pre></div>
+<p>A name uses letters, digits, dash and underscore. When you edit the template, each variable in
+its commands gets a row under <strong>Variables</strong>, where you can give it:</p>
+<ul>
+<li><strong>A label</strong>, shown in the form instead of the name.</li>
+<li><strong>A type</strong>, which its value is checked as:</li>
+<li><strong>Text:</strong> anything that's safe in a command (see below).</li>
+<li><strong>IP address:</strong> IPv4 or IPv6, such as <code>192.0.2.1</code> or <code>2001:db8::1</code>.</li>
+<li><strong>Address with prefix (CIDR):</strong> such as <code>192.0.2.0/24</code>, <code>192.0.2.1/24</code> or <code>2001:db8::/64</code>.</li>
+<li><strong>VLAN ID:</strong> 1 to 4094.</li>
+<li><strong>Whole number.</strong></li>
+<li><strong>Interface:</strong> picked from the interfaces the selected devices have.</li>
+<li><strong>A default</strong>, used when the field is left empty. With no default, the value is required.</li>
+</ul>
+<p>The template list shows what each template asks for.</p>
+<p>When you run the template (or load it on Bulk Commands), a <strong>Variables</strong> form appears with one
+field per variable. Values are checked as you type, and again by the manager before anything
+runs. Once every value is in, <strong>Commands with these values</strong> shows exactly what will be sent,
+and the preview's checks (such as commands that can cut management access) are made on those
+commands. The run then goes through waves and Change Guard as usual, and its history shows the
+commands with the values filled in. A variable with no value and no default stops the run; it
+is never sent as <code>{{var:…}}</code>.</p>
+<p>Run on one device, the values are remembered for that template and device, and the form is
+filled in with them the next time you run it there. Run on several devices, the same values
+are used on all of them and nothing is remembered. For an interface variable, the list then
+holds the interfaces every selected device has. A device whose interfaces haven't been read
+yet isn't held against the value.</p>
+<p>Values go into RouterOS commands, so some characters are refused, with the reason shown next
+to the field:</p>
+<ul>
+<li>Everywhere: line breaks, <code>;</code>, <code>"</code>, <code>\</code>, <code>$</code>, <code>[ ]</code> and <code>{ }</code>. These could end a quoted
+  string, start another command, or bring in a secret.</li>
+<li>Where the template uses the variable outside quotes (<code>vlan-id={{var:vlan_pos}}</code>), also
+  spaces, <code>#</code> and <code>( )</code>, since a space would add another parameter. To allow spaces, put the
+  variable in quotes in the template: <code>name="{{var:site_name}}"</code>.</li>
+</ul>
+<p>Variables and secrets can be used in the same template: variables are filled in first, and
+secrets only as the command goes to the device. Schedules and firmware rollouts have no form, so
+they can't use a template with variables. <strong>Schedule…</strong> on Bulk Commands saves the commands
+with the values you filled in.</p>
 <h3 id="config-templates">Config Templates<a class="headerlink" href="#config-templates" title="Permanent link">&para;</a></h3>
 <p>Config Templates, which could only set DNS servers, NTP servers and a syslog host, have been
 merged into templates. Existing ones are converted automatically on upgrade, marked "from

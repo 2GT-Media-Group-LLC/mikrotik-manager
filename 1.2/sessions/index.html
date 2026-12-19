@@ -1525,6 +1525,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -2021,6 +2049,11 @@ server:</p>
 <p>Address (matches the client, the server, or either NAT address, so a public address finds the
 client behind masquerade), port, protocol, ending, device and time range. Click any address in
 the table to filter by it.</p>
+<p><strong>Talking to</strong> takes a second address: with both filled in, only the sessions between the two
+are listed, whichever of them started the connection. A destination clicked under <strong>Where it
+goes</strong> on a client's page opens Sessions this way, with the list's hours as the time range
+(see <a href="../traffic/#from-a-destination-to-its-sessions">Traffic analytics</a>). Clear either box, or
+pick another range, to widen the list again.</p>
 <h2 id="routers-behind-nat">Routers behind NAT<a class="headerlink" href="#routers-behind-nat" title="Permanent link">&para;</a></h2>
 <p>When NAT sits between the routers and MikroTik Manager, every router's flows arrive from the
 same address (see <a href="../traffic/#flows-from-unidentified-exporters">Flows from unidentified exporters</a>).

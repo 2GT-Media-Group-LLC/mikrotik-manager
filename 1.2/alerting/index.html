@@ -1692,6 +1692,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -2358,6 +2386,10 @@ cooldown that prevents a flapping device from flooding your channels.</p>
 <td>An IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that has been up is down for longer than the threshold, in minutes (default 5; off by default) (#310). Ones that have never come up, disabled ones, passive IPsec peers and PPPoE servers waiting for someone, and PPP sessions (which end rather than go down) are left out. Tunnels are read with the slow poll and checked every minute; the cooldown applies to each tunnel separately. See <a href="../network-services/#tunnels-and-ppp">Tunnels and PPP</a></td>
 </tr>
 <tr>
+<td><code>wan_failover</code> / <code>wan_recovered</code></td>
+<td>A router with <a href="../wan-failover/">WAN failover</a> moved to its backup uplink, or back to its main one (#654). On by default, with no cooldown, so every switch is reported; it says nothing on routers without failover. Read with the fast poll</td>
+</tr>
+<tr>
 <td><code>mlag_degraded</code></td>
 <td>A critical MLAG problem (#376): a peer not connected, both peers primary, the peer link down, an <code>mlag-id</code> cabled to two devices, or more than 30 heartbeat timeouts in an hour (on by default; nothing happens without MLAG). Checked every minute; the cooldown applies to each pair and problem separately. See <a href="../network-services/#mlag">MLAG</a></td>
 </tr>
@@ -2692,7 +2724,7 @@ being woken by:</p>
 </thead>
 <tbody>
 <tr>
-<td>Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure</td>
+<td>Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure, switched to a backup uplink</td>
 <td><strong>4</strong> — breaks through do-not-disturb</td>
 </tr>
 <tr>
@@ -2700,7 +2732,7 @@ being woken by:</p>
 <td>3 — default</td>
 </tr>
 <tr>
-<td>Device recovery, new device discovered</td>
+<td>Device recovery, back on the main uplink, new device discovered</td>
 <td>2 — low</td>
 </tr>
 </tbody>
@@ -2742,7 +2774,7 @@ wake only for the events you care about rather than needing a channel per event.
 </thead>
 <tbody>
 <tr>
-<td>Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure</td>
+<td>Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure, switched to a backup uplink</td>
 <td><strong>8</strong></td>
 </tr>
 <tr>
@@ -2750,16 +2782,17 @@ wake only for the events you care about rather than needing a channel per event.
 <td>5</td>
 </tr>
 <tr>
-<td>Recovery, new device discovered</td>
+<td>Recovery, back on the main uplink, new device discovered</td>
 <td>2</td>
 </tr>
 </tbody>
 </table>
 <h2 id="outbound-webhooks">Outbound webhooks<a class="headerlink" href="#outbound-webhooks" title="Permanent link">&para;</a></h2>
-<p>Subscribe any URL to seventeen events: device up/down, log errors and warnings, high CPU,
+<p>Subscribe any URL to any of these events: device up/down, log errors and warnings, high CPU,
 high memory, certificate expiry, device discovered, firmware update available, config drift,
 firmware rollout completed/failed, hardware degraded/healthy again, a changed device
-certificate or host key, a serious CVE affecting the fleet, and a stale WireGuard peer.</p>
+certificate or host key, a serious CVE affecting the fleet, a stale WireGuard peer, and a
+router switching to its backup uplink or back (<code>wan_failover</code>, <code>wan_recovered</code>).</p>
 <p>Deliveries are JSON <code>POST</code>s, <strong>HMAC-SHA256 signed</strong> in <code>X-MTM-Signature</code> when a secret is
 set. The secret is stored encrypted. Last-delivery status is tracked per webhook and there is a Send-test button.</p>
 <p>Webhooks fire through the same pipeline as other alerts, so they respect alert rules,

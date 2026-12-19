@@ -1664,6 +1664,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -2306,7 +2334,8 @@ delay rather than a risk.</p>
    is kept on the device's line in the rollout. If they fail, the upgrade still counts as done,
    but halt-on-failure applies: the same commands would likely fail on the next device too.
    Creating a rollout with them, and starting one that has them, needs admin access to every
-   device in it.</li>
+   device in it. A template with <a href="../commands/#variables-in-templates">variables</a> can't be
+   picked here, since a rollout has no form to fill them in.</li>
 </ol>
 <h3 id="routerboot-only">RouterBOOT only<a class="headerlink" href="#routerboot-only" title="Permanent link">&para;</a></h3>
 <p>To upgrade the bootloader without touching RouterOS (#262), choose <strong>Upgrade: RouterBOOT only</strong>

@@ -1498,6 +1498,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -2052,8 +2080,25 @@ Mode</strong> turns that off. An organisation is who owns the address, not alway
 such as Cloudflare or Akamai carries many sites. The name the client actually looked up comes from
 the sources under <a href="#names-for-addresses">Names for addresses</a>.</p>
 <p>To keep it small, each client keeps its busiest 20 addresses per protocol in each minute,
-counted by the hour; the rest are added together and shown as a total under the list. Only
-traffic between a client and an address outside the network is counted.</p>
+counted by the hour; the rest are added together and shown as a total under the list.</p>
+<h4 id="local-destinations">Local destinations<a class="headerlink" href="#local-destinations" title="Permanent link">&para;</a></h4>
+<p>Addresses on the local network are listed too, other VLANs included (#649): a NAS, a printer,
+the router itself. Each is named after the managed device or client that holds the address in
+the same site, the way the Clients page names it, and its protocol shows as <strong>LAN</strong>. A local
+address MikroTik Manager doesn't know shows as <strong>Private network</strong>.</p>
+<p><strong>All</strong>, <strong>LAN</strong> and <strong>Internet</strong> above the list choose which to show; it starts on <strong>All</strong>.
+LAN means both ends of the traffic were local, the same split as the <strong>LAN</strong> protocol in App
+Traffic. Traffic between two clients is on both clients' lists, so in <strong>Top Destinations</strong> it
+counts once for each end. <strong>Traffic by Application</strong> still covers internet traffic only.</p>
+<p>Local destinations are recorded from the release that added them, so hours before it list
+internet destinations only.</p>
+<h4 id="from-a-destination-to-its-sessions">From a destination to its sessions<a class="headerlink" href="#from-a-destination-to-its-sessions" title="Permanent link">&para;</a></h4>
+<p>On a client's page, and for a client opened from Top Talkers, clicking a destination opens
+<a href="../sessions/">Sessions</a> with the sessions between that client and the address, over the same
+hours as the list. Sessions are only recorded for routers with the session log turned on, and
+are kept for 3 days by default, so an older range or another router can show none. When the
+client has no address of the destination's kind (an IPv6 destination for a client known only by
+its IPv4 address), Sessions opens with every session of the destination instead.</p>
 <p>Destinations start from when the manager began recording them, for a new install or right after
 the upgrade that added them, so for a while a 24-hour view holds only the hours since. The list
 then says when recording began, so the gap doesn't read as missing traffic.</p>

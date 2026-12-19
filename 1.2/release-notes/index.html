@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.63
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta62" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2139,6 +2150,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../user-manager/" class="md-nav__link">
         
   
@@ -2478,6 +2517,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#120-beta63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.63
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#120-beta62" class="md-nav__link">
@@ -3184,6 +3234,37 @@
 <h1 id="mikrotik-manager-12-beta">MikroTik Manager 1.2 (beta)<a class="headerlink" href="#mikrotik-manager-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta63">1.2.0-beta.63<a class="headerlink" href="#120-beta63" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>WAN failover</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/654">#654</a>, thanks rem5411). Under a router's Routing → <strong>WAN Failover</strong>,
+  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MTM writes the
+  recursive default route with check-gateway, the backup route, the masquerade and the WAN list,
+  with Review changes and Change Guard. The device page and the device list show which uplink is
+  in use, with a short history, and new alerts fire on failover and recovery. See
+  <a href="../wan-failover/">WAN failover</a>.</li>
+<li><strong>Variables in command templates</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/655">#655</a>, thanks rem5411). <code>{{var:name}}</code> with a
+  type (text, IP, CIDR, VLAN ID, integer, interface) and a default. Running the template asks for
+  the values, checks them, and the preview shows the final commands. Values that could break a
+  command are refused, and values for a single device are remembered. See
+  <a href="../commands/#variables-in-templates">Variables in templates</a>.</li>
+<li><strong>LAN destinations in Where it goes</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/649">#649</a>, thanks ebs-10). Traffic to local addresses
+  is kept and named after the device or client that has the address, with an All / LAN /
+  Internet filter. Each destination links to Sessions filtered to that pair of addresses. LAN
+  destinations start from this version. See <a href="../traffic/#local-destinations">Local destinations</a>.</li>
+<li><strong>802.1X fallback VLANs can follow the port's PVID</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/656">#656</a>, thanks ddavehauser). The
+  reject, server-down and guest VLANs can be set to the port's PVID, and change with it when the
+  PVID is changed in MTM. The port colors show the VLAN 802.1X put a device in.</li>
+<li><strong>WireGuard responder peers</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/651">#651</a>, thanks ronchan44). A <strong>Responder</strong> checkbox on the
+  peer form makes the router wait for that peer instead of dialing it.</li>
+<li><strong>Forget an IPsec tunnel end that can't be reached</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/652">#652</a>, thanks ronchan44). When a
+  removal fails because a device can't be read, MTM offers to stop tracking the tunnel there
+  without touching the device.</li>
+<li><strong>Docs: keeping logs for longer</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/650">#650</a>, thanks ebs-10), with syslog-flow as an example.
+  See <a href="../network-services/#keeping-logs-for-longer">Keeping logs for longer</a>.</li>
+<li><strong>Fix: clients behind a chain of switches land on the right port</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646">#646</a>, thanks ebs-10), the map shows a client's current address, and the right ARP
+  entry wins when a MAC answers on several subnets. Also in 1.1.29.</li>
+</ul>
 <h2 id="120-beta62">1.2.0-beta.62<a class="headerlink" href="#120-beta62" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Expand all clients on the map, and clients that stay with their device</strong>
@@ -4319,6 +4400,19 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1129">1.1.29<a class="headerlink" href="#1129" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Clients behind a chain of switches land on the right port</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646">#646</a>, thanks ebs-10).
+  When switches only hear each other on a management VLAN, their uplinks looked like access
+  ports, so each switch along the chain claimed the client and it jumped between them. A port
+  where a switch learns another managed device's MAC now counts as an uplink.</li>
+<li><strong>The map shows a client's current address.</strong> It took the address from the switch that
+  places the client, which can keep an old one; it now uses the same address as the Clients page.</li>
+<li><strong>The right ARP entry wins when a MAC answers on several subnets.</strong> A reachable entry, one in
+  the interface's own subnet, and the lease seen most recently now come before a permanent
+  leftover or a Docker bridge's 172.17.0.1.</li>
+</ul>
 <h2 id="1128">1.1.28<a class="headerlink" href="#1128" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The topology map's arrangement saves with By VLAN on.</strong> A VLAN chip's name has spaces in it,

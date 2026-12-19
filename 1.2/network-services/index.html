@@ -14,7 +14,7 @@
         <link rel="prev" href="../antenna-aligner/">
       
       
-        <link rel="next" href="../user-manager/">
+        <link rel="next" href="../wan-failover/">
       
       
         
@@ -1657,6 +1657,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Logging (syslog)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keeping-logs-for-longer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keeping logs for longer
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1713,6 +1730,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2279,6 +2324,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Logging (syslog)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#keeping-logs-for-longer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keeping logs for longer
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2432,6 +2494,11 @@ there's actually something to add; one the overview couldn't read yet gets a one
 details</strong> instead. <code>back-to-home-vpn</code>, MikroTik's own WireGuard tunnel for Back To Home below,
 doesn't show up here — it has its own page.</p>
 <p>A peer's persistent keepalive is in seconds; leave it empty to turn keepalive off.</p>
+<p><strong>Responder</strong> makes the router wait for a peer to connect and never dial it (#651). Use it for a
+peer behind NAT, or on an address that changes: the peer keeps the tunnel up with its own
+keepalive, and the router answers from wherever it comes. The peer list marks these peers. It
+needs a RouterOS 7 build with the WireGuard responder setting; on others, leave it off. A peer
+made with <strong>Generate a client key pair now</strong> is always a responder.</p>
 <h3 id="client-config-and-qr-code">Client config and QR code<a class="headerlink" href="#client-config-and-qr-code" title="Permanent link">&para;</a></h3>
 <p><strong>View</strong> (the eye) on a peer shows the client's <code>.conf</code> and a QR code to scan into the WireGuard
 app, when the router keeps the client's private key for that peer. Peers made with WinBox's
@@ -2649,6 +2716,11 @@ The firewall gets only what it needs:</p>
 it), and <strong>Remove</strong> takes everything it added off each device, one at a time. Each end's state
 comes from the list below, and a tunnel that goes down raises the <strong>Tunnel down</strong> alert like any
 IPsec peer.</p>
+<p>When a device can't be read to remove the tunnel (it's offline, or it was only reachable through
+the tunnel), <strong>Forget it on … without removing</strong> appears after the failed attempt (#652). It stops
+tracking the tunnel on that device without changing it: the IPsec items, routes and firewall
+rules the tunnel added stay there until you remove them on the device. Once no managed end has
+the tunnel, it leaves the list.</p>
 <h3 id="site-to-site-wireguard">Site-to-site WireGuard<a class="headerlink" href="#site-to-site-wireguard" title="Permanent link">&para;</a></h3>
 <p><strong>Site-to-site WireGuard</strong>, on the same page, joins two routers with a WireGuard tunnel (from
 <a href="https://github.com/ronchan44">@ronchan44</a>'s #626). Operators and admins press <strong>New tunnel</strong>:</p>
@@ -2926,6 +2998,14 @@ echo, remote) can be edited but not renamed or changed to another kind. Before 0
 an action failed on every device.</p>
 <p>This is separate from the events the platform collects itself. The platform reads
 <code>/log/print</code> on its own cadence regardless of whether you forward logs anywhere.</p>
+<h3 id="keeping-logs-for-longer">Keeping logs for longer<a class="headerlink" href="#keeping-logs-for-longer" title="Permanent link">&para;</a></h3>
+<p>MikroTik Manager keeps the device events it reads, but it isn't a log archive. To keep and
+search every log line for months, add a remote action pointing at a syslog server and send the
+topics you want to it. Any syslog server works. <a href="https://github.com/inventor7777/syslog-flow">syslog-flow</a>
+is a small one with a web page for searching, and runs in Docker next to MikroTik Manager; a user
+running both suggested it (#650). It isn't part of MikroTik Manager.</p>
+<p>Logging firewall rules or every DHCP event can produce a lot of lines, so pick the topics with
+care.</p>
 <h2 id="netflow">NetFlow<a class="headerlink" href="#netflow" title="Permanent link">&para;</a></h2>
 <p>Configuration of the exporters on each device, and the collector built into the platform. See
 <a href="../traffic/">Traffic analytics</a> for what is done with the data.</p>
