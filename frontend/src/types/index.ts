@@ -244,6 +244,9 @@ export interface BridgeVlanEntry {
   tagged: boolean;
   /** The bridge-port row as RouterOS printed it: `hw-offload`, `dynamic` and the rest. */
   config_json?: Record<string, string> | null;
+  /** The VLAN 802.1X put the port in at the last poll (#656), and how; null when none. */
+  dot1x_vlan_id?: number | null;
+  dot1x_vlan_source?: 'radius' | 'guest' | 'reject' | 'server-fail' | null;
 }
 
 export interface SwitchPort extends Interface {

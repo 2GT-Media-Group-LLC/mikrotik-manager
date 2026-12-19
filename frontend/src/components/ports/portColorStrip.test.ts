@@ -60,3 +60,38 @@ describe('bridge and 802.1X strips (#631)', () => {
     expect(html).toContain('#123456');
   });
 });
+
+describe('the VLAN 802.1X put a port in (#656)', () => {
+  const render = async (mode: 'vlans' | 'dot1x', v: import('../../utils/portVlanColors').PortVlans) => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { PortColorContext, PortColorStrip } = await import('./portColorStrip');
+    return renderToStaticMarkup(createElement(PortColorContext.Provider, {
+      value: { mode, tagsByPort: {}, vlansByPort: { ether2: v }, vlanNames: new Map([[30, 'Staff']]), dot1xPorts: new Set(['ether2']) },
+    }, createElement(PortColorStrip, { port: 'ether2', width: 40 })));
+  };
+
+  it('says where 802.1X put the device, and when that is the PVID', async () => {
+    const { vlanStripTitle } = await import('./portColorStrip');
+    expect(vlanStripTitle({ native: 20, tagged: [], dot1x: { vlan: 30, source: 'radius' } }, new Map([[30, 'Staff']])))
+      .toBe('802.1X put the device in VLAN 30 Staff: from RADIUS · Native VLAN 20');
+    expect(vlanStripTitle({ native: 20, tagged: [], dot1x: { vlan: 20, source: 'reject' } }))
+      .toBe('802.1X put the device in VLAN 20 (the port’s PVID): its reject VLAN, RADIUS refused the device · Native VLAN 20');
+  });
+
+  it('splits the strip when the VLAN isn\'t the native one, and not when it is', async () => {
+    const { vlanColor } = await import('../../utils/portVlanColors');
+    const moved = await render('vlans', { native: 20, tagged: [], dot1x: { vlan: 30, source: 'radius' } });
+    expect(moved).toContain('data-dot1x-vlan="30"');
+    expect(moved).toContain(vlanColor(30));
+    expect(moved).toContain(vlanColor(20));
+    const same = await render('vlans', { native: 20, tagged: [], dot1x: { vlan: 20, source: 'guest' } });
+    expect(same).not.toContain('data-dot1x-vlan');
+    expect(same).toContain('its guest VLAN');
+  });
+
+  it('names the VLAN in the 802.1X colors too', async () => {
+    expect(await render('dot1x', { native: 20, tagged: [], dot1x: { vlan: 30, source: 'radius' } }))
+      .toContain('802.1X authenticates this port · 802.1X put the device in VLAN 30 Staff: from RADIUS');
+  });
+});

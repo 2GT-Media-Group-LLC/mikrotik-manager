@@ -281,6 +281,33 @@ export function describeDot1xFollow(follows: Dot1xFollow[], to: number): string 
   return `802.1X ${list} VLAN${which.length > 1 ? 's' : ''} moved from ${from} to ${to} with the PVID`;
 }
 
+// ─── The VLAN 802.1X put a port in (#656) ──────────────────────────────────
+
+/** How the port got its VLAN: from RADIUS, or one of the fallbacks. */
+export type Dot1xVlanSource = 'radius' | 'guest' | 'reject' | 'server-fail';
+
+/**
+ * Each port's VLAN from /interface/dot1x/server/active: `vlan-id` is the VLAN
+ * the port is untagged in for the session, from RADIUS (Tunnel-Private-Group-ID)
+ * or a guest, reject or server-fail VLAN, which `auth-info` says ("mac-auth",
+ * "dot1x (guest vlan)", "mac-auth (reject vlan)"…). The bridge port keeps
+ * printing its own PVID, and the bridge's dynamic VLAN row reads "added by
+ * pvid" either way, so this is the one place that tells them apart.
+ */
+export function dot1xPortVlans(active: Record<string, string>[]): Map<string, { vlan: number; source: Dot1xVlanSource }> {
+  const out = new Map<string, { vlan: number; source: Dot1xVlanSource }>();
+  for (const r of active) {
+    const port = r['interface'];
+    const vlan = Number(r['vlan-id']);
+    if (!port || !Number.isInteger(vlan) || vlan < 1 || vlan > 4094 || out.has(port)) continue;
+    const info = (r['auth-info'] || '').toLowerCase();
+    const source: Dot1xVlanSource = info.includes('guest') ? 'guest' : info.includes('reject') ? 'reject'
+      : info.includes('server fail') ? 'server-fail' : 'radius';
+    out.set(port, { vlan, source });
+  }
+  return out;
+}
+
 /** A port's PVID as the 802.1X form offers it (#656). */
 export interface Dot1xPortPvid {
   bridge: string;

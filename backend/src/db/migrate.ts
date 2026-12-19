@@ -2707,6 +2707,12 @@ CREATE TABLE IF NOT EXISTS command_template_values (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (template_id, device_id)
 );
+
+-- The VLAN 802.1X put a bridge port in (#656), from the authenticator's
+-- active session at each poll: RADIUS's VLAN, or the guest, reject or
+-- server-fail one (source). NULL when nothing is authenticated there.
+ALTER TABLE bridge_vlan_entries ADD COLUMN IF NOT EXISTS dot1x_vlan_id INTEGER;
+ALTER TABLE bridge_vlan_entries ADD COLUMN IF NOT EXISTS dot1x_vlan_source TEXT;
 `;
 
 const DEFAULT_SETTINGS = [

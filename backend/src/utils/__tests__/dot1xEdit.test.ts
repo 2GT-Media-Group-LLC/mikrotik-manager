@@ -1,6 +1,6 @@
 import {
   parseDot1xServer, parseDot1xClient, parseRadius, newSharedSecret, withVlanAttributes, vlanFromAttributes,
-  planDot1xPvidFollow, describeDot1xFollow, dot1xPortPvids,
+  planDot1xPvidFollow, describeDot1xFollow, dot1xPortVlans, dot1xPortPvids,
 } from '../dot1xEdit';
 import { randomBytes } from 'crypto';
 
@@ -121,6 +121,25 @@ describe('802.1X fallback VLANs that follow the PVID (#656)', () => {
     expect(describeDot1xFollow(planDot1xPvidFollow(servers, 'ether6', 10, 30), 30))
       .toBe('802.1X reject VLAN moved from 10 to 30 with the PVID');
     expect(describeDot1xFollow([], 30)).toBeNull();
+  });
+});
+
+describe('the VLAN 802.1X put a port in (#656)', () => {
+  it('reads each session as RouterOS 7.25 prints it', () => {
+    const m = dot1xPortVlans([
+      { interface: 'ether2', 'client-mac': '02:00:00:00:00:01', 'vlan-id': '30', 'auth-info': 'mac-auth' },
+      { interface: 'ether3', 'vlan-id': '20', 'auth-info': 'mac-auth (reject vlan)' },
+      { interface: 'ether4', 'client-mac': '00:00:00:00:00:00', 'vlan-id': '20', 'auth-info': 'dot1x (guest vlan)' },
+      { interface: 'ether5', 'vlan-id': '20', 'auth-info': 'dot1x (server fail vlan)' },
+      { interface: 'ether6', 'auth-info': 'dot1x' },
+      { interface: 'ether7', 'vlan-id': '5000', 'auth-info': 'dot1x' },
+    ]);
+    expect(Object.fromEntries(m)).toEqual({
+      ether2: { vlan: 30, source: 'radius' },
+      ether3: { vlan: 20, source: 'reject' },
+      ether4: { vlan: 20, source: 'guest' },
+      ether5: { vlan: 20, source: 'server-fail' },
+    });
   });
 });
 

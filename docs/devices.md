@@ -953,7 +953,12 @@ and starts **Off**.
   every device. The **×** beside it puts back the color it started with. Like VLAN colors, it's
   kept in MikroTik Manager; nothing is sent to the router.
 - **802.1X** (#631): the ports an 802.1X server runs on are lit green. It's read from the device
-  when you choose it.
+  when you choose it. Hover a port for the VLAN 802.1X put its device in.
+
+When 802.1X puts a port's device in a VLAN other than the port's PVID, from RADIUS or a fallback
+VLAN, the **VLANs** strip shows it (#656): a short unlit piece in the PVID's color, then the
+802.1X VLAN's color, lit. Hover it to see which VLAN and how the device got there. It's read at
+each poll, and at **Refresh** on the Ports tab, from the device's 802.1X sessions.
 
 ### Several switches at once
 

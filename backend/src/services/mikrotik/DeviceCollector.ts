@@ -34,7 +34,7 @@ import { decrypt } from '../../utils/crypto';
 import { lookupVendor, ouiLoaded } from '../../utils/oui';
 import { buildServerArpMap } from '../../utils/serverArp';
 import { aggregateBridgeVlans, portVlanMembership, expandVlanIds, rosList } from '../../utils/vlan';
-import { planDot1xPvidFollow, dot1xPortPvids, type Dot1xFollow, type Dot1xPortPvid } from '../../utils/dot1xEdit';
+import { planDot1xPvidFollow, dot1xPortVlans, dot1xPortPvids, type Dot1xFollow, type Dot1xPortPvid } from '../../utils/dot1xEdit';
 import {
   classifyWifiRole, isCapsmanManaged, parseCapsmanStatus, parseCapStatus,
   normalizeRadios, macIndexKeys, parseRadioMonitor, resolveDatapath,
@@ -1772,6 +1772,13 @@ export class DeviceCollector {
 
       const membership = portVlanMembership(bridgeVlans);
 
+      // The VLAN 802.1X put each authenticated port in (#656): from RADIUS, or
+      // a guest, reject or server-fail VLAN. Only the session says so; the
+      // bridge port keeps printing its own PVID. No menu (SMIPS) reads as none.
+      const dot1xActive = await this.client.execute('/interface/dot1x/server/active/print', { detail: '' })
+        .catch(() => [] as Record<string, string>[]);
+      const dot1xVlans = dot1xPortVlans(dot1xActive);
+
       const seenPorts: string[] = [];
       for (const port of bridgePorts) {
         const pvid = parseInt(port['pvid'] || '1', 10);
@@ -1784,14 +1791,16 @@ export class DeviceCollector {
         const taggedIds = m.tagged.map(String);
         const untaggedIds = m.untagged.map(String);
         const allIds = [...new Set([...m.tagged, ...m.untagged])].sort((a, b) => a - b).map(String);
+        const d1x = dot1xVlans.get(portName);
 
         await query(
           `INSERT INTO bridge_vlan_entries
-             (device_id, bridge, port, pvid, tagged, vlan_ids, tagged_vlan_ids, untagged_vlan_ids, config_json, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+             (device_id, bridge, port, pvid, tagged, vlan_ids, tagged_vlan_ids, untagged_vlan_ids, config_json,
+              dot1x_vlan_id, dot1x_vlan_source, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
            ON CONFLICT (device_id, bridge, port) DO UPDATE SET
              pvid=$4, tagged=$5, vlan_ids=$6, tagged_vlan_ids=$7, untagged_vlan_ids=$8,
-             config_json=$9, updated_at=NOW()`,
+             config_json=$9, dot1x_vlan_id=$10, dot1x_vlan_source=$11, updated_at=NOW()`,
           [
             this.device.id,
             bridge,
@@ -1802,6 +1811,8 @@ export class DeviceCollector {
             taggedIds,
             untaggedIds,
             JSON.stringify(port),
+            d1x?.vlan ?? null,
+            d1x?.source ?? null,
           ]
         );
       }

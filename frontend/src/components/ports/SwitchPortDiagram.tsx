@@ -11,7 +11,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, bridgeColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
-import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, DOT1X_COLOR, type StripTag, type PortColorMode } from './portColorStrip';
+import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, DOT1X_COLOR, dot1xMoved, type StripTag, type PortColorMode } from './portColorStrip';
 import { portVlans, portHorizon, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
 import { VlanColorSwatch, BridgeColorSwatch } from './LegendColorSwatch';
 import PortTagsModal from './PortTagsModal';
@@ -1676,7 +1676,9 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   }
   const vlanNames = new Map(vlans.filter((v) => v.name && !/^vlan[\s_-]*\d+$/i.test(v.name.trim())).map((v) => [v.vlan_id, v.name as string]));
   // The VLANs on this device's ports, for the legend.
-  const deviceVlans = [...new Set(Object.values(vlansByPort).flatMap((v) => (v ? [...(v.native != null ? [v.native] : []), ...v.tagged] : [])))].sort((a, b) => a - b);
+  const deviceVlans = [...new Set(Object.values(vlansByPort).flatMap((v) => (v ? [...(v.native != null ? [v.native] : []), ...v.tagged, ...(v.dot1x ? [v.dot1x.vlan] : [])] : [])))].sort((a, b) => a - b);
+  // Ports whose device 802.1X put in another VLAN than the native one (#656), for the legend.
+  const dot1xMovedCount = Object.values(vlansByPort).filter(dot1xMoved).length;
   // Port colors by bridge (#631): a bond's members are in the bond's.
   const bridgesByPort: Record<string, string | null> = {};
   for (const p of ports) {
@@ -2225,6 +2227,16 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               {colorMode === 'vlans' && deviceVlans.map((id) => (
                 <VlanColorSwatch key={id} vlan={id} name={vlanNames.get(id)} picked={vlanColors.get(id)} canWrite={canWrite} />
               ))}
+              {colorMode === 'vlans' && dot1xMovedCount > 0 && (
+                <span className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}
+                  title="A short piece in the native VLAN's color, then the VLAN 802.1X put the device in, as of the last poll">
+                  <span style={{ display: 'flex', gap: 1, width: 16, height: 4, flexShrink: 0 }}>
+                    <span style={{ flex: 1, borderRadius: 2, background: 'var(--ink-4)' }} />
+                    <span style={{ flex: 3, borderRadius: 2, background: 'var(--ink-2)' }} />
+                  </span>
+                  in another VLAN by 802.1X ({dot1xMovedCount})
+                </span>
+              )}
               {/* Requested alongside wrapping: "maybe put them in multiple rows,
                   or make it user customizable". Fit-to-width is the default and
                   answers the complaint on its own; the fixed densities are for
