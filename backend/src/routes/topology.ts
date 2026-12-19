@@ -516,7 +516,12 @@ router.post('/discover', requireWrite, async (req, res) => {
 
 // ─── The arrangement of the map (#147) ──────────────────────────────────────
 
-const LAYOUT_KEY = /^[A-Za-z0-9:_.|@-]{1,400}$/;
+/**
+ * A map key: up to 400 characters, none of them control characters. A VLAN
+ * chip's id carries the VLAN's name ("clients-8:vlan:VLAN 10 · guests"), and
+ * a narrower pattern refused every save made with one on screen (#644).
+ */
+const LAYOUT_KEY = { test: (k: string) => k.length >= 1 && k.length <= 400 && !/\p{Cc}/u.test(k) };
 const HANDLES = new Set(['t', 'b', 'l', 'r']);
 const MAX_LAYOUT_ENTRIES = 20_000;
 
@@ -542,6 +547,9 @@ router.put('/layout', requireWrite, async (req, res) => {
     if (!LAYOUT_KEY.test(k) || !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 1e7 || Math.abs(y) > 1e7) {
       return res.status(400).json({ error: `Bad position for ${k.slice(0, 60)}` });
     }
+    // The column holds 200: a longer key (a VLAN chip with a very long name)
+    // isn't kept, rather than the whole arrangement being refused.
+    if (k.length > 200) continue;
     keys.push(k); xs.push(x); ys.push(y);
   }
   const setKeys: string[] = []; const srcs: (string | null)[] = []; const tgts: (string | null)[] = []; const clear: string[] = [];

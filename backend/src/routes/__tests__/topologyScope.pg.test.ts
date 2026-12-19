@@ -225,6 +225,12 @@ suite('the map and discovered neighbours stay in their sites', () => {
   it('topology: A still arranges its own part', async () => {
     const pos = await request(app).put('/api/topology/layout').send({ positions: { [String(id.devA)]: { x: 5, y: 5 } }, colors: { [keys.cableA]: '#abcdef' } });
     expect(pos.status).toBe(200);
+    // A VLAN chip's id carries the VLAN's name, spaces and all (#644).
+    const chip = `clients-${id.devA}:vlan:VLAN 10 · guests`;
+    const chipPos = await request(app).put('/api/topology/layout').send({ positions: { [chip]: { x: 0, y: 150 }, [`clients-${id.devA}:vlan:${'x'.repeat(220)}`]: { x: 1, y: 1 } } });
+    expect(chipPos.status).toBe(200);
+    expect((await db.query(`SELECT 1 FROM topology_positions WHERE node_key = $1`, [chip])).length).toBe(1);
+    expect((await request(app).put('/api/topology/layout').send({ positions: { [`clients-${id.devB}:vlan:VLAN 10`]: { x: 0, y: 150 } } })).status).toBe(403);
     const hide = await request(app).post('/api/topology/hidden-links').send({ key: `cable:${id.devA}@ether3|${id.devA2}@ether3` });
     expect(hide.status).toBe(200);
     const show = await request(app).delete('/api/topology/hidden-links').query({ key: `cable:${id.devA}@ether3|${id.devA2}@ether3` });
