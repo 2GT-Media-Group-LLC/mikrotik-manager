@@ -811,7 +811,7 @@ export class PollerService {
         );
       }
 
-      // Platform backups of MikroTik Manager itself — checked every minute; the
+      // Platform backups of MikroMan itself — checked every minute; the
       // schedule's own last-run time stops a double run.
       platformBackupTick(appTimezone).catch((e) => console.error('[Poller] Platform backup schedule error:', e));
       deviceCertRenewalTick().catch((e) => console.error('[Poller] Device certificate renewal error:', e));

@@ -2,7 +2,7 @@
 # browsing the repository on GitHub — the site renders those files rather than
 # replacing them. Keeping docs beside the code is the only thing that reliably
 # prevents drift: the same pull request changes behaviour and description.
-site_name: MikroTik Manager
+site_name: MikroMan
 site_description: Self-hosted management for MikroTik fleets
 repo_url: https://github.com/2GT-Media-Group-LLC/mikrotik-manager
 repo_name: 2GT-Media-Group-LLC/mikrotik-manager
@@ -12,6 +12,8 @@ docs_dir: docs
 
 theme:
   name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -84,7 +86,7 @@ nav:
       - Bulk commands: commands.md
       - Firmware rollouts: firmware.md
       - Backups: backups.md
-      - Backing up MikroTik Manager: platform-backup.md
+      - Backing up MikroMan: platform-backup.md
       - Support files: support-files.md
       - Device certificates: certificates.md
       - Anonymous usage statistics: telemetry.md

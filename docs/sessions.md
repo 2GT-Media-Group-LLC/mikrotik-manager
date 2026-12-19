@@ -5,7 +5,7 @@ per connection. It reads like the traffic log on a Palo Alto or Check Point fire
 Each row shows:
 
 - when the connection started and ended, and which router saw it
-- the client and the server, with ports, the client's name when MikroTik Manager knows it, and
+- the client and the server, with ports, the client's name when MikroMan knows it, and
   the addresses NAT changed
 - protocol and application
 - bytes and packets each way
@@ -18,8 +18,8 @@ first packet to the last, whether or not any rule logs it.
 ## Turning it on
 
 Sessions build on [Traffic analytics](traffic.md), so the router has to export NetFlow to
-MikroTik Manager first. Then open **Connectivity → Network Services → NetFlow** and
-turn on **Sessions** for each router you want recorded. MikroTik Manager keeps more of
+MikroMan first. Then open **Connectivity → Network Services → NetFlow** and
+turn on **Sessions** for each router you want recorded. MikroMan keeps more of
 what the router already sends. Operators and admins can turn it on in their sites.
 
 A busy router can make many sessions a second, so it starts off. Sessions are kept for **3
@@ -28,7 +28,7 @@ days** (`retention_sessions_days`, under **Settings → Data Retention**).
 ## How a session is put together
 
 RouterOS sends each direction of a connection as its own flow record. A long connection also
-gets a new pair every active timeout, which MikroTik Manager sets to one minute. Sessions pairs
+gets a new pair every active timeout, which MikroMan sets to one minute. Sessions pairs
 the two directions, adds each minute to the same row, and orients the row from client to
 server:
 
@@ -67,9 +67,9 @@ pick another range, to widen the list again.
 
 ## Routers behind NAT
 
-When NAT sits between the routers and MikroTik Manager, every router's flows arrive from the
+When NAT sits between the routers and MikroMan, every router's flows arrive from the
 same address (see [Flows from unidentified exporters](traffic.md#flows-from-unidentified-exporters)).
-MikroTik Manager still tells them apart by when each one booted: every NetFlow packet carries
+MikroMan still tells them apart by when each one booted: every NetFlow packet carries
 that time, and polling records it for each device. So each router's own **Sessions** switch
 applies, and its traffic is also counted under its name on the NetFlow page.
 

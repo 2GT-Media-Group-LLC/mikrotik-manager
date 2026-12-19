@@ -285,7 +285,7 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
                     </p>
                   )}
                   {pv != null && keys.some((k) => server[k].mode === 'pvid') && (
-                    <p className="text-xs text-gray-500 dark:text-slate-400">A VLAN set to the port&apos;s PVID moves with it when you change the PVID in MikroTik Manager.</p>
+                    <p className="text-xs text-gray-500 dark:text-slate-400">A VLAN set to the port&apos;s PVID moves with it when you change the PVID in MikroMan.</p>
                   )}
                 </div>
               );

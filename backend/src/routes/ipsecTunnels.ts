@@ -58,7 +58,7 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: Ipsec
   const id = req.body?.id === undefined || req.body?.id === null ? null : strictId(req.body.id);
   if (req.body?.id !== undefined && req.body?.id !== null && id === null) { res.status(400).json({ error: 'Malformed tunnel id' }); return null; }
   const existing = id === null ? null : await tunnel(id);
-  if (id !== null && !existing) { res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' }); return null; }
+  if (id !== null && !existing) { res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' }); return null; }
   const parsed = parseIpsecTunnel(req.body, existing);
   if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return null; }
   const { input } = parsed;
@@ -306,7 +306,7 @@ async function markEndGone(id: number, end: IpsecEndKey): Promise<boolean> {
 // device: everything it made there. The row goes once no managed end has it.
 router.post('/:id/remove', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const deviceId = strictId(req.query.deviceId);
   const end = ENDS.find((e) => deviceId !== null && t[`${e}_device_id`] === deviceId);
   if (!deviceId || !end) return res.status(400).json({ error: 'That device isn\'t an end of this tunnel.' });
@@ -344,7 +344,7 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
 // isn't touched: whatever the tunnel added there stays until removed by hand.
 router.post('/:id/forget-end', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const deviceId = strictId(req.query.deviceId);
   const end = ENDS.find((e) => deviceId !== null && t[`${e}_device_id`] === deviceId);
   if (!deviceId || !end) return res.status(400).json({ error: 'That device isn\'t an end of this tunnel.' });
@@ -363,7 +363,7 @@ router.post('/:id/forget-end', requireWrite, async (req, res) => {
 // gone from MTM or already cleared; the devices aren't touched.
 router.delete('/:id', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const ids = managedIds(t);
   if (ids.length && (await devicesDenied(req.user!, ids, 'operator')).length) return res.status(404).json({ error: 'Device not found' });
   const still = ENDS.filter((e) => t[`${e}_device_id`] !== null && t.configured[e]);

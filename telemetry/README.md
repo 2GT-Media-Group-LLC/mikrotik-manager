@@ -1,4 +1,4 @@
-# MikroTik Manager telemetry endpoint
+# MikroMan telemetry endpoint
 
 Where installs that turn on anonymous usage statistics send their daily
 check-in. A Cloudflare Worker with a D1 database, at

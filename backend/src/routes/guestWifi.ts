@@ -300,7 +300,7 @@ router.put('/servers/:id', requireWrite, async (req, res) => {
 });
 
 // PUT /api/guest-wifi/portal?deviceId= { profile, theme: 'routeros' | 'mtm' } —
-// the hotspot profile's login pages: RouterOS's own, or MikroTik Manager's (#517).
+// the hotspot profile's login pages: RouterOS's own, or MikroMan's (#517).
 router.put('/portal', requireWrite, async (req, res) => {
   const deviceId = requestDeviceId(req);
   if (!deviceId) { res.status(400).json({ error: 'deviceId is required' }); return; }
@@ -310,7 +310,7 @@ router.put('/portal', requireWrite, async (req, res) => {
   const device = await getDevice(deviceId);
   if (!device) { res.status(404).json({ error: 'Device not found' }); return; }
   await withGuardedChange(deviceId, req, res,
-    { kind: 'hotspot.portal', summary: `${profile}: ${theme === 'mtm' ? "MikroTik Manager's" : "RouterOS's"} login pages` },
+    { kind: 'hotspot.portal', summary: `${profile}: ${theme === 'mtm' ? "MikroMan's" : "RouterOS's"} login pages` },
     async (c) => {
       const p = (await c.getHotspotProfiles()).find((x) => x['name'] === profile);
       if (!p) throw Object.assign(new Error(`There is no hotspot profile ${profile}.`), { status: 404 });
@@ -324,7 +324,7 @@ router.put('/portal', requireWrite, async (req, res) => {
       }
       for (const s of steps) { await c.writePortal(s.command, s.params); done.push(s); }
       steps = done;
-      return { message: theme === 'mtm' ? `${profile} shows MikroTik Manager's login pages.` : `${profile} shows RouterOS's login pages.`, steps: steps.map((s) => s.description) };
+      return { message: theme === 'mtm' ? `${profile} shows MikroMan's login pages.` : `${profile} shows RouterOS's login pages.`, steps: steps.map((s) => s.description) };
     });
 });
 

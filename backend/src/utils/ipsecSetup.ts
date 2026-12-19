@@ -201,7 +201,7 @@ export function parseIpsecTunnel(body: unknown, existing?: { name: string; mode:
   if (typeof a === 'string') return { error: a };
   const bEnd = end(b.b, 'the second site');
   if (typeof bEnd === 'string') return { error: bEnd };
-  if (a.deviceId === null && bEnd.deviceId === null) return { error: 'At least one end must be a device in MikroTik Manager.' };
+  if (a.deviceId === null && bEnd.deviceId === null) return { error: 'At least one end must be a device in MikroMan.' };
   if (a.deviceId !== null && a.deviceId === bEnd.deviceId) return { error: 'Choose two different devices.' };
   for (const x of a.subnets) {
     for (const y of bEnd.subnets) {
@@ -674,11 +674,11 @@ export function applyOrder(input: IpsecTunnelInput, managementIp: Partial<Record
     const ip = managementIp[e];
     const n = ip ? ipToInt(ip) : null;
     if (n === null) continue;
-    // Its own network: if MikroTik Manager is at the other site, the other end
+    // Its own network: if MikroMan is at the other site, the other end
     // sends MTM's traffic for it into the tunnel, which isn't up until this end has its half.
     const via = input[e].subnets.find((s) => contains(parseCidr(s)!, n));
     if (!via) continue;
-    warnings.push(`MikroTik Manager reaches ${input[e].name} at ${ip}, in ${via}, which the tunnel carries. If MikroTik Manager is at the other site, it reaches ${input[e].name} through the tunnel once it is up, so ${input[e].name} is set up first.`);
+    warnings.push(`MikroMan reaches ${input[e].name} at ${ip}, in ${via}, which the tunnel carries. If MikroMan is at the other site, it reaches ${input[e].name} through the tunnel once it is up, so ${input[e].name} is set up first.`);
     first = first ?? e;
   }
   const order = first ? [first, ...managed.filter((e) => e !== first)] : managed;

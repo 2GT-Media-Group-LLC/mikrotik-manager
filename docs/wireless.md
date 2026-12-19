@@ -108,7 +108,7 @@ Scan results are stored and cross-referenced against your own SSIDs and radio MA
 BSSID broadcasting one of your SSIDs is flagged as an evil twin. The flags are grouped by SSID,
 since one access point often broadcasts an SSID from several BSSIDs.
 
-If you broadcast the same SSIDs from access points MikroTik Manager doesn't manage (UniFi next to
+If you broadcast the same SSIDs from access points MikroMan doesn't manage (UniFi next to
 your MikroTiks, say), an operator can click **Trust SSID** on that group. Foreign access points on
 that SSID are then listed under **trusted SSIDs**, in that site only, instead of as rogues.
 **Untrust** flags them again. Trusting an SSID means a real evil twin on it isn't flagged either,
@@ -122,7 +122,7 @@ so its networks show **secured** or **open**.
 
 Some routers on the older package leave that flag out of the scan's API reply: a hAP ac² returns
 address, channel, SSID, signal, noise and SNR, and nothing about privacy (#295), though the same
-scan in the terminal has it. On those, MikroTik Manager runs the scan as a script, as the
+scan in the terminal has it. On those, MikroMan runs the scan as a script, as the
 terminal would, and reads the flag from its output; once a router is known to need this, later
 scans go straight to the script. The first scan of such a router after the manager starts runs
 twice, and a scan briefly takes the radio off its clients, as any scan on the older package does.
@@ -179,9 +179,9 @@ rules first), or the virtual APs the setup put on the device's own radios.
 
 ### Login page
 
-Each portal has a **Login page** choice: **RouterOS default**, or **MikroTik Manager**'s, a clean
+Each portal has a **Login page** choice: **RouterOS default**, or **MikroMan**'s, a clean
 page that asks for the voucher code (with a link for a user name and password) and works in light
-and dark mode, with status and logout pages to match. MikroTik Manager's pages are a copy of the
+and dark mode, with status and logout pages to match. MikroMan's pages are a copy of the
 router's own page directory, `mtm-hotspot` (in `flash` on routers that have it), with only the
 login, status and logout pages replaced, so CHAP logins, redirects and the rest keep working. The
 profile's `html-directory-override` points at the copy; switching back clears it.

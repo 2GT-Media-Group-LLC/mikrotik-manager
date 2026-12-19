@@ -321,7 +321,7 @@ manager to a new host with only a database dump: restore `secrets.json` and rest
 
 **Settings → Server Backup** makes encrypted backups of the manager, on a schedule if you
 like, and copies them to S3, SFTP or email. It also restores them, including onto a new
-server. See [Backing up MikroTik Manager](platform-backup.md), which also lists what to keep
+server. See [Backing up MikroMan](platform-backup.md), which also lists what to keep
 if you'd rather back up by hand.
 
 ## Settings stored in the database

@@ -40,7 +40,7 @@ function reloadFor(version: string): void {
 }
 
 /**
- * "MikroTik Manager was updated": reload to get the new version. Still out of
+ * "MikroMan was updated": reload to get the new version. Still out of
  * date after a reload, the web container (nginx) wasn't updated, only the
  * backend, and reloading again won't help: it says so.
  */
@@ -52,7 +52,7 @@ export default function UpdatedBanner() {
     <div className="flex items-center justify-between gap-3 bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 px-4 py-2 text-sm text-blue-900 dark:text-blue-100">
       {stuck ? (
         <span>
-          The server runs MikroTik Manager <span className="font-semibold">{newer}</span>, but the web interface is
+          The server runs MikroMan <span className="font-semibold">{newer}</span>, but the web interface is
           still the older version: its container wasn&apos;t updated. On the host, run{' '}
           <code className="font-mono text-xs">docker compose pull &amp;&amp; docker compose up -d</code>, or rebuild it if you
           build from source.
@@ -60,7 +60,7 @@ export default function UpdatedBanner() {
       ) : (
         <>
           <span>
-            MikroTik Manager was updated to <span className="font-semibold">{newer}</span>. This page is still the
+            MikroMan was updated to <span className="font-semibold">{newer}</span>. This page is still the
             older version; reload it to use the new one.
           </span>
           <button onClick={() => reloadFor(newer)}

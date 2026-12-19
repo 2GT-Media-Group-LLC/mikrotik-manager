@@ -8,7 +8,7 @@ website (#483).
 ## Opening a support file
 
 **Choose a .rif file** opens one made in Winbox (**Files → Make Supout.rif**) or one someone
-sent you. It's decoded in your browser: the file isn't uploaded to MikroTik Manager or
+sent you. It's decoded in your browser: the file isn't uploaded to MikroMan or
 anywhere else.
 
 The file opens as a list of its sections (`resource`, `log`, `export`, `interface` and so on,
@@ -27,7 +27,7 @@ reads it back and opens it, in one step:
   slow device.
 - It's written to the device's storage first, so the device needs about 2.5 MB free (the
   expected size plus room for RouterOS itself); otherwise it isn't made.
-- The file is removed from the device as soon as it's read, and MikroTik Manager keeps it only
+- The file is removed from the device as soon as it's read, and MikroMan keeps it only
   until your browser collects it (15 minutes at most).
 - A support file describes the whole router, configuration included, so making one takes the
   **admin** role in the device's site.

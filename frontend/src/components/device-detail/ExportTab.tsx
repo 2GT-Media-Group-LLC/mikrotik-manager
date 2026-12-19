@@ -70,7 +70,7 @@ export default function ExportTab({ deviceId, deviceName }: Props) {
   const download = (keys: RscSectionKey[], file: string, what: string) => {
     if (!split) return;
     saveText(`${safeName}_${stamp}_${file}.rsc`,
-      buildRsc(split, keys, `${what}, from ${deviceName}'s configuration of ${takenAt}, exported by MikroTik Manager`));
+      buildRsc(split, keys, `${what}, from ${deviceName}'s configuration of ${takenAt}, exported by MikroMan`));
   };
   const present = RSC_SECTIONS.filter((s) => summary?.has(s.key));
   const toggle = (key: RscSectionKey) => setSelected((prev) => {

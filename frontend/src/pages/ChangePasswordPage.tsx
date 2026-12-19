@@ -1,6 +1,6 @@
 import { useState, FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Network, KeyRound, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { KeyRound, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { authApi, signOut } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
@@ -64,11 +64,11 @@ export default function ChangePasswordPage() {
     >
       <CircuitBackground theme={theme} />
       <div className="w-full max-w-sm relative z-10">
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 bg-blue-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg">
-            <Network className="w-7 h-7 text-white" />
-          </div>
-          <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>Mikrotik Manager</h1>
+        <div className="flex items-center justify-center gap-5 mb-8">
+          <img src="/logo.svg" alt="" className={`w-16 h-16 shrink-0 ${
+            isDark ? 'drop-shadow-[0_8px_16px_rgba(46,168,255,0.25)]' : 'drop-shadow-[0_8px_16px_rgba(7,17,31,0.25)]'
+          }`} />
+          <h1 className={`text-4xl font-bold leading-none tracking-tight ${isDark ? 'text-white' : 'text-slate-800'}`}>MikroMan</h1>
         </div>
 
         <div className={`backdrop-blur-sm rounded-xl shadow-2xl p-6 ${

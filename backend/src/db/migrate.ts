@@ -1011,7 +1011,7 @@ ALTER TABLE command_runs ADD COLUMN IF NOT EXISTS schedule_id INTEGER REFERENCES
 ALTER TABLE command_runs ADD COLUMN IF NOT EXISTS note TEXT;
 
 -- Timed changes (#580): a port change the switch puts back by itself at
--- revert_at, from a one-time scheduler entry MikroTik Manager adds. The row
+-- revert_at, from a one-time scheduler entry MikroMan adds. The row
 -- tracks it: scheduled, then done, failed or missed once checked; cancelled
 -- or removed (gone from the switch early) otherwise.
 CREATE TABLE IF NOT EXISTS timed_changes (
@@ -1639,7 +1639,7 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS poll_overrides JSONB;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS poll_overrides JSONB;
 -- Outages before this don't count toward "had N outages this week" (#85).
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS outages_reset_at TIMESTAMPTZ;
--- Platform backup of MikroTik Manager itself: the schedule (one row), the
+-- Platform backup of MikroMan itself: the schedule (one row), the
 -- off-box destinations, and the backups made. Never part of a platform
 -- backup's restore: each server keeps its own.
 CREATE TABLE IF NOT EXISTS platform_backup_settings (

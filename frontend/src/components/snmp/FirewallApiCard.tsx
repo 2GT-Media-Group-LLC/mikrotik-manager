@@ -10,7 +10,7 @@ const KINDS: { kind: FirewallKind; label: string; url: string; hint: string }[] 
   { kind: 'opnsense', label: 'OPNsense', url: 'https://192.168.1.1',
     hint: 'An API key and secret. Under System → Access → Users, a user with the Diagnostics: ARP Table privilege, and Status: DHCP leases (ISC), Services: DHCP: Kea(v4) or Services: Dnsmasq DNS/DHCP: Settings for its leases; then the key button on its row.' },
   { kind: 'pfsense', label: 'pfSense 26.07 or later', url: 'https://192.168.1.1:8443',
-    hint: 'pfSense’s built-in API, on port 8443 (add a firewall rule letting MikroTik Manager reach it), with a username and password. An account without two-factor login.' },
+    hint: 'pfSense’s built-in API, on port 8443 (add a firewall rule letting MikroMan reach it), with a username and password. An account without two-factor login.' },
   { kind: 'pfrest', label: 'pfSense REST API package', url: 'https://192.168.1.1',
     hint: 'For older pfSense: install pfSense-pkg-RESTAPI, turn on API key login under System → REST API, and give it a key with read access to the ARP table and DHCP leases.' },
 ];

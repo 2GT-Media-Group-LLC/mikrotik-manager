@@ -3,7 +3,7 @@
  *
  * Arming adds a /system script that changes the port back (utils/timedPortRevert)
  * and a one-time /system scheduler entry that runs it at the set time, then
- * removes both. The switch does it alone, so it happens if MikroTik Manager is
+ * removes both. The switch does it alone, so it happens if MikroMan is
  * down; this service only keeps track:
  *
  *   - before the time, every half hour, that the entry is still on the switch
@@ -81,10 +81,10 @@ async function addEntry(c: DeviceCollector, name: string, port: string, at: Date
   const start = deviceStartFor(clock, new Date(), at);
   if (!start) throw new Error("Couldn't read the switch's clock, so the change back wasn't scheduled.");
   await removeEntry(c, name);
-  await c.exec('/system/script/add', { name, source, comment: `MikroTik Manager: changes ${port} back` });
+  await c.exec('/system/script/add', { name, source, comment: `MikroMan: changes ${port} back` });
   await c.exec('/system/scheduler/add', {
     name, 'start-date': start.startDate, 'start-time': start.startTime, interval: '0s',
-    'on-event': revertOnEvent(name), comment: `MikroTik Manager: changes ${port} back, then removes itself`,
+    'on-event': revertOnEvent(name), comment: `MikroMan: changes ${port} back, then removes itself`,
   });
   return skewNote(start.skewSec);
 }

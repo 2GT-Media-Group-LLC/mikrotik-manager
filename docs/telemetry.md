@@ -1,6 +1,6 @@
 # Anonymous usage statistics
 
-MikroTik Manager can send a small, anonymous daily report so the developers can see which
+MikroMan can send a small, anonymous daily report so the developers can see which
 versions are in use and how large installs get. It's **off** unless a fleet admin turns it on.
 
 ## Turning it on or off
@@ -40,7 +40,7 @@ Once a day, at a random time, an install that opted in sends this to
 | Field | What it is |
 |---|---|
 | `install_id` | A random id made when you turn this on. It identifies nothing; turning the setting off deletes it, and turning it on again makes a new one |
-| `version` | The MikroTik Manager version |
+| `version` | The MikroMan version |
 | `devices` | Managed devices |
 | `sites` | Sites |
 | `clients` | Distinct clients seen in the last 24 hours, not counting network equipment |
@@ -58,5 +58,5 @@ in the repository.
 
 ## Backups
 
-Restoring a [MikroTik Manager backup](platform-backup.md) keeps the install's own choice and id:
+Restoring a [MikroMan backup](platform-backup.md) keeps the install's own choice and id:
 a backup never opts an install in, and two installs never end up sharing an id.

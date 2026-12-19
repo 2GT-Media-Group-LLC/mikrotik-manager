@@ -485,10 +485,10 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors(corsMiddlewareOptions()));
 app.use(compression());
 // While a platform backup is being restored the data is being replaced:
-// nothing else may read or write it until MikroTik Manager restarts.
+// nothing else may read or write it until MikroMan restarts.
 app.use('/api', (req, res, next) => {
   if (!isRestoring() || req.path === '/health' || req.path === '/platform-backup/restore/progress') return next();
-  res.status(503).json({ error: 'MikroTik Manager is restoring a platform backup and will restart in a moment.', restoring: true });
+  res.status(503).json({ error: 'MikroMan is restoring a platform backup and will restart in a moment.', restoring: true });
 });
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -770,7 +770,7 @@ async function start(): Promise<void> {
   // IPv4 peers then appear as ::ffff:a.b.c.d; clientIpBehindProxy and the audit
   // log strip that prefix.
   httpServer.listen(PORT, () => {
-    console.log(`✓ Mikrotik Manager backend running on port ${PORT}`);
+    console.log(`✓ MikroMan backend running on port ${PORT}`);
 
     // The Events partial indexes are built concurrently once the server is up:
     // on a large log table the first build can take minutes, and the compose

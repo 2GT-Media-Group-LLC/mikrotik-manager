@@ -137,7 +137,7 @@ export interface SiteWifiPlan {
 export const SITE_WIFI_TAG_PREFIX = 'mtm-site-wifi:';
 /**
  * The comment on an SSID MTM made: `mtm-site-wifi:<install>:<network>`. The
- * install (8 hex, one per MikroTik Manager) is there because two managers can
+ * install (8 hex, one per MikroMan) is there because two managers can
  * share an AP, and network numbers are each one's own: without it, one's
  * Apply took the other's SSIDs for its own deleted networks and removed them.
  */
@@ -460,14 +460,14 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       const on = live.interfaces.filter((i) => i['name'] === radio.name || i['master-interface'] === radio.name);
       const mine = on.find((i) => ownedId(i) === n.id);
       const found = mine ?? on.find((i) => !tagOf(i) && ssidOf(live, i) === n.ssid);
-      // The same SSID run by another MikroTik Manager: not taken over, and not doubled.
+      // The same SSID run by another MikroMan: not taken over, and not doubled.
       const theirs = found ? undefined : on.find((i) => foreign(i) && ssidOf(live, i) === n.ssid);
       const cell: SiteWifiCell = { networkId: n.id, radio: radio.name, band, state: 'ok', iface: (found ?? theirs)?.['name'] ?? null, notes: [] };
       cells.push(cell);
       if (found) kept.add(found['name']);
       const blocked = (why: string) => { cell.state = 'blocked'; cell.notes = [why]; };
       if (theirs) {
-        blocked(`${theirs['name']} already broadcasts ${n.ssid} for another MikroTik Manager (its comment is ${theirs['comment']}). Remove it there, or clear that comment to let this one take it over.`);
+        blocked(`${theirs['name']} already broadcasts ${n.ssid} for another MikroMan (its comment is ${theirs['comment']}). Remove it there, or clear that comment to let this one take it over.`);
         continue;
       }
       if (radio.capsman) { blocked(`${radio.name} is provisioned by CAPsMAN.`); continue; }
@@ -587,7 +587,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
   }
 
   // This install's SSIDs nobody wants now: removed. A radio's own SSID can't
-  // be. Another MikroTik Manager's are left alone, and said so.
+  // be. Another MikroMan's are left alone, and said so.
   const removals: SiteWifiPlan['removals'] = [];
   const removedNames = new Set<string>();
   for (const i of live.interfaces) {
@@ -595,8 +595,8 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     if (foreign(i)) {
       const t = tagOf(i)!;
       cautions.push(t.install
-        ? `${i['name']} (${ssidOf(live, i)}) belongs to another MikroTik Manager: left alone.`
-        : `${i['name']} (${ssidOf(live, i)}) carries an older Site Wi-Fi tag (${i['comment']}) for a network this site doesn't have: left alone, as it may be another MikroTik Manager's. Remove it by hand if it's left over.`);
+        ? `${i['name']} (${ssidOf(live, i)}) belongs to another MikroMan: left alone.`
+        : `${i['name']} (${ssidOf(live, i)}) carries an older Site Wi-Fi tag (${i['comment']}) for a network this site doesn't have: left alone, as it may be another MikroMan's. Remove it by hand if it's left over.`);
       continue;
     }
     const id = ownedId(i);

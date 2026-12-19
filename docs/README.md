@@ -1,4 +1,4 @@
-# MikroTik Manager documentation
+# MikroMan documentation
 
 Reference material for people already running the platform. If you are still deciding
 whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/blob/main/README.md) is the better starting point.
@@ -37,7 +37,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Bulk commands](commands.md) | Running one command across a fleet, in waves |
 | [Firmware rollouts](firmware.md) | Waves, the upgrade pipeline, and what upgrading several at once costs |
 | [Backups](backups.md) | Finding, reading, comparing and deleting configuration backups |
-| [Backing up MikroTik Manager](platform-backup.md) | Backing up the manager itself, schedules, destinations, and restoring |
+| [Backing up MikroMan](platform-backup.md) | Backing up the manager itself, schedules, destinations, and restoring |
 | [Device certificates](certificates.md) | The manager's own CA, issuing and renewing device certificates, trusting the CA, and the reverse proxy |
 | [Polling and scaling](scaling.md) | Poller health, headroom, tuning, and clearing a backlog |
 | [API and automation](api.md) | Scoped tokens, authentication, and driving the platform from scripts |

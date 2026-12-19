@@ -254,7 +254,7 @@ export default function WanFailoverSubTab({ deviceId, deviceName }: { deviceId: 
                   {plan.warnings.map((w) => <div key={w} className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{w}</div>)}
                   {!plan.problems.length && (plan.steps.length ? (
                     <div className="text-sm">
-                      <p className="text-xs font-semibold text-gray-700 dark:text-slate-300">What MikroTik Manager changes, under Change Guard</p>
+                      <p className="text-xs font-semibold text-gray-700 dark:text-slate-300">What MikroMan changes, under Change Guard</p>
                       <ol className="list-decimal ml-5 text-xs text-gray-600 dark:text-slate-300 space-y-0.5 mt-1">{plan.steps.map((s) => <li key={s}>{s}</li>)}</ol>
                     </div>
                   ) : <p className="text-xs text-gray-500 dark:text-slate-400">The router already has exactly this; nothing to change.</p>)}

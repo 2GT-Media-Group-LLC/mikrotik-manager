@@ -344,11 +344,10 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
     >
       {/* Brand block */}
       <div className={clsx('flex h-16 shrink-0 items-center gap-2.5 px-3', isCollapsed && 'md:justify-center md:px-0')}>
-        {/* Theme-aware logo: light-tile icon in light mode, navy-tile icon in dark mode */}
-        <img src="/logo-light.svg" alt="" className="size-9 shrink-0 dark:hidden" />
-        <img src="/logo-dark.svg" alt="" className="hidden size-9 shrink-0 dark:block" />
+        {/* The MikroMan mark: the same dark tile in both themes, as the brand guide shows it */}
+        <img src="/logo.svg" alt="" className="size-9 shrink-0" />
         <div className={clsx('min-w-0', isCollapsed && 'md:sr-only')}>
-          <div className="whitespace-nowrap text-sm font-semibold leading-5 text-ink">MikroTik Manager</div>
+          <div className="whitespace-nowrap text-sm font-bold leading-5 tracking-tight text-ink">MikroMan</div>
           <div className="whitespace-nowrap text-[11px] leading-4 text-ink-3">{APP_VERSION}</div>
         </div>
         <button

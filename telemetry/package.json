@@ -1,7 +1,7 @@
 {
   "name": "mtm-telemetry",
   "private": true,
-  "description": "MikroTik Manager's anonymous usage endpoint (Cloudflare Worker + D1)",
+  "description": "MikroMan's anonymous usage endpoint (Cloudflare Worker + D1)",
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",

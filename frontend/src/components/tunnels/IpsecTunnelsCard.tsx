@@ -23,7 +23,7 @@ function LinkBadge({ s, label }: { s: IpsecLinkState | null; label?: string }) {
 }
 
 /**
- * Site-to-site IPsec tunnels set up by MikroTik Manager (#469), with each
+ * Site-to-site IPsec tunnels set up by MikroMan (#469), with each
  * end's state from the slow poll, and the wizard to add, change or remove one.
  */
 export default function IpsecTunnelsCard() {
@@ -88,7 +88,7 @@ export default function IpsecTunnelsCard() {
         <div className="p-6 flex justify-center text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
       ) : tunnels.length === 0 ? (
         <p className="p-4 text-sm text-gray-500 dark:text-slate-400">
-          None yet. A tunnel joins two sites&rsquo; networks: two devices in MikroTik Manager, or one and a device elsewhere.
+          None yet. A tunnel joins two sites&rsquo; networks: two devices in MikroMan, or one and a device elsewhere.
         </p>
       ) : (
         <div className="overflow-x-auto">

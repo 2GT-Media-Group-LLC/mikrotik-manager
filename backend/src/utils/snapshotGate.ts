@@ -3,7 +3,7 @@
  *
  * The export logs in over SSH, which shows up hourly in the device's log even
  * with the API sessions kept open. RouterOS logs every configuration change
- * ("... changed by admin", "... added by api:..."), and MikroTik Manager
+ * ("... changed by admin", "... added by api:..."), and MikroMan
  * already reads the log, so an export is only needed after such a line, or
  * when the log can't tell: never exported yet, the log not read since the last
  * export, or a day gone by (changes a reboot or a full log buffer hid).

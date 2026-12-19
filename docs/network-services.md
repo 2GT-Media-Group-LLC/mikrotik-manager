@@ -251,7 +251,7 @@ that match the filters.
 
 **Site-to-site IPsec**, at the top of the page, sets up an IKEv2 tunnel that joins two sites'
 networks (from [@ronchan44](https://github.com/ronchan44)'s #469). The two ends are two devices in
-MikroTik Manager, or one device and another one elsewhere (another vendor's firewall, say), for
+MikroMan, or one device and another one elsewhere (another vendor's firewall, say), for
 which you get the settings to enter by hand. Operators and admins press **New tunnel** and choose:
 
 - **Type.** *Route-based* makes each link a GRE interface inside IPsec: routes to the other
@@ -276,7 +276,7 @@ which you get the settings to enter by hand. Operators and admins press **New tu
   over. Each link needs its own address at the far end; a router with two WANs must also route to
   that address out of the right WAN (see MikroTik's
   [Firewall and routing for IPsec](https://manual.mikrotik.com/docs/virtual-private-networks/ipsec/firewall-and-routing/)).
-- **Security.** A pre-shared key (one is generated; MikroTik Manager sends it to the devices and
+- **Security.** A pre-shared key (one is generated; MikroMan sends it to the devices and
   doesn't keep it), the Diffie-Hellman group (19, ECP 256, by default; groups 14 to 16 are offered
   with a warning) and the encryption (AES-256-GCM by default). Phase 1 is AES-256 with SHA-256, and
   the group is used for PFS in phase 2 as well.
@@ -287,7 +287,7 @@ else, through a route over another interface (a WireGuard tunnel to the same sit
 because they overlap one of its own: their traffic can go that way instead of through the tunnel
 (#605). It only looks at routes in the main table: static routes, and routes to exactly those
 networks. Then **Set up** applies one device at a time under [Change Guard](change-guard.md),
-in the order shown: when MikroTik Manager reaches a device at an address in the networks the tunnel
+in the order shown: when MikroMan reaches a device at an address in the networks the tunnel
 carries, that device goes first. **Review changes** shows exactly what both would be sent.
 
 On each device it adds a profile, a proposal, a peer and an identity named `mtm-<name>` (the
@@ -335,14 +335,14 @@ the tunnel, it leaves the list.
   area): both routers must already run OSPF, and the networks come from it, so the peer allows
   any address.
 
-MikroTik Manager makes the keys: each router gets its private key with its interface, and
-MikroTik Manager keeps only the public keys. The second router's private key is kept, encrypted,
+MikroMan makes the keys: each router gets its private key with its interface, and
+MikroMan keeps only the public keys. The second router's private key is kept, encrypted,
 until that router is set up, then dropped.
 
 **Show the plan** reads both routers and lists what each one gets, any problem that stops it (the
 link subnet or port already in use, no OSPF to join), and what to know first: an end reached at a
 private address, the far networks already routed elsewhere. **Set up** applies one router at a
-time under [Change Guard](change-guard.md), the router MikroTik Manager reaches through its own
+time under [Change Guard](change-guard.md), the router MikroMan reaches through its own
 tunnel networks first. **Review changes** shows exactly what both would be sent, without the
 private keys.
 
@@ -352,10 +352,10 @@ UDP port accepted before the input chain's first drop rule where the router is r
 an end behind NAT), OSPF on the interface where OSPF runs, and a source NAT bypass before a NAT
 rule that would rewrite the tunnel's traffic.
 
-**Locked tunnels.** A tunnel MikroTik Manager reaches one of its routers through is locked by
+**Locked tunnels.** A tunnel MikroMan reaches one of its routers through is locked by
 itself, and **Lock** locks any other. A locked tunnel can change only its networks, which is what
 its peers allow; it can't be removed or have anything else changed, here or under WireGuard on
-the router's page. **Unlock** frees one locked by hand. One MikroTik Manager reaches a router
+the router's page. **Unlock** frees one locked by hand. One MikroMan reaches a router
 through stays locked.
 
 **Edit** changes a tunnel in place (its name and routers stay), and **Remove** takes everything
@@ -549,11 +549,11 @@ This is separate from the events the platform collects itself. The platform read
 
 ### Keeping logs for longer
 
-MikroTik Manager keeps the device events it reads, but it isn't a log archive. To keep and
+MikroMan keeps the device events it reads, but it isn't a log archive. To keep and
 search every log line for months, add a remote action pointing at a syslog server and send the
 topics you want to it. Any syslog server works. [syslog-flow](https://github.com/inventor7777/syslog-flow)
-is a small one with a web page for searching, and runs in Docker next to MikroTik Manager; a user
-running both suggested it (#650). It isn't part of MikroTik Manager.
+is a small one with a web page for searching, and runs in Docker next to MikroMan; a user
+running both suggested it (#650). It isn't part of MikroMan.
 
 Logging firewall rules or every DHCP event can produce a lot of lines, so pick the topics with
 care.
@@ -564,7 +564,7 @@ Configuration of the exporters on each device, and the collector built into the 
 [Traffic analytics](traffic.md) for what is done with the data.
 
 The **Sessions** switch on each device keeps one row per connection from its flows, on
-**Security & Access → Security → [Sessions](sessions.md)**. It is MikroTik Manager's own setting; nothing is written
+**Security & Access → Security → [Sessions](sessions.md)**. It is MikroMan's own setting; nothing is written
 to the device.
 
 ## Discovery and SNMP

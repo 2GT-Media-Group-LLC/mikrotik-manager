@@ -41,7 +41,7 @@ describe('SNMP walk file', () => {
     expect(body).toContain('= Counter64: 256');
     expect(body).toContain('.1.3.6.1.4.1.12356.1.2.15.192.0.2.1 = Gauge32: 5');
     expect(body).toContain('.1.3.6.1.2.1.31.1.1.1.18.3 = STRING: "(removed)"');
-    expect(out).toMatch(/^# SNMP walk saved by MikroTik Manager, 2026-12-12/);
+    expect(out).toMatch(/^# SNMP walk saved by MikroMan, 2026-12-12/);
     expect(out).toContain('Read the file before you share it.');
   });
 

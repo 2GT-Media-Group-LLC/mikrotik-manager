@@ -548,7 +548,7 @@ async function tunnelGate(deviceId: number, res: Response, rule: (t: ManagementT
 
 /**
  * A site-to-site tunnel set up by the WireGuard wizard and locked (#626, Ron):
- * by hand, or because MikroTik Manager reaches the router through it. Its
+ * by hand, or because MikroMan reaches the router through it. Its
  * interface and peer are the wizard's to change, and here only the peer's
  * allowed addresses may. Returns false when the write was refused.
  */

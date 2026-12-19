@@ -663,7 +663,7 @@ button that opens Quick rules on Input basics.
 
 The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
-`login failure for user admin from 203.0.113.9 via ssh`, and MikroTik Manager collects those lines.
+`login failure for user admin from 203.0.113.9 via ssh`, and MikroMan collects those lines.
 **Security & Access → Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
 
 - **Failed logins … within (minutes):** that many failures from one address within that time
@@ -679,7 +679,7 @@ log every failed login, with the address it came from, such as
 
 A ban only takes effect where something drops `mtm-banned`: the Brute-force protection preset's
 rule, or one of your own in the filter or raw table. Devices without one are skipped, and
-MikroTik Manager doesn't add firewall rules for this. Addresses on the device's `mtm-bf-exempt`
+MikroMan doesn't add firewall rules for this. Addresses on the device's `mtm-bf-exempt`
 list (the preset's **Never ban**) and the address the manager reaches the device from are never
 banned.
 
@@ -943,7 +943,7 @@ and starts **Off**.
   is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
   switch. Click a VLAN's color in that list to pick another: it changes for that VLAN on every
   device. The **×** beside it puts back the color it started with. Like tags, VLAN colors are kept
-  in MikroTik Manager; nothing is sent to the router.
+  in MikroMan; nothing is sent to the router.
 - **Tags**: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.
 - **Bridges** (#631): the strip is the color of the bridge the port is in, dark when it's in
@@ -951,7 +951,7 @@ and starts **Off**.
   `bridge` is the same color on every switch. The bridges are listed beside the switch. Click a
   bridge's color in that list to pick another (#642): it changes for every bridge of that name, on
   every device. The **×** beside it puts back the color it started with. Like VLAN colors, it's
-  kept in MikroTik Manager; nothing is sent to the router.
+  kept in MikroMan; nothing is sent to the router.
 - **802.1X** (#631): the ports an 802.1X server runs on are lit green. It's read from the device
   when you choose it. Hover a port for the VLAN 802.1X put its device in.
 
@@ -974,7 +974,7 @@ for every switch. Devices read over SNMP have no faceplate and are left out.
 ### Port tags
 
 Tags are names with a color, such as `guest-isolated` or `cameras`, that you put on ports. They're
-kept in MikroTik Manager and shared by every device; nothing is sent to the router.
+kept in MikroMan and shared by every device; nothing is sent to the router.
 
 Select one or more ports on the faceplate (shift-click for more) and click **Tags…**. Tick a tag to
 put it on them, untick it to take it off; a half-ticked tag is on some of them, and stays so unless
@@ -1160,7 +1160,7 @@ The CRS1xx/2xx switches (CRS112, CRS125, CRS226 and others) have a switch chip o
 ([#592](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592)). Their entries
 name no switch, and their ports have no VLAN mode or header, so the card has the VLAN table
 alone. Tagging on those chips is set in the switch's egress VLAN tags and ingress VLAN
-translation, which MikroTik Manager doesn't edit yet: set them in WinBox (**Switch**).
+translation, which MikroMan doesn't edit yet: set them in WinBox (**Switch**).
 
 Every change runs through [Change Guard](change-guard.md) with auto-revert required. The
 lockout check can't model the switch chip, so it can't tell you in advance that a change is
@@ -1369,7 +1369,7 @@ passes nothing until a device on it authenticates against a RADIUS server, such 
   port keeps what it has; when one of its VLANs is None, the form offers to put those devices in
   the port's PVID. The PVID choice needs a bridge with VLAN filtering.
 - **Changing the PVID:** a fallback VLAN that's the same as the port's PVID moves with it when
-  you change the port's PVID in MikroTik Manager, in the same change. **Review changes** shows
+  you change the port's PVID in MikroMan, in the same change. **Review changes** shows
   both: the bridge port and the 802.1X server. A timed change leaves them, since the switch
   puts back only the port when the time comes. A fallback VLAN set to anything else stays as it
   is, and so does 802.1X on an interface list.
@@ -1450,7 +1450,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 
 - A new VRF goes above the built-in `main`, which takes every interface no VRF above it lists.
   One that sits below `main` gets no interfaces; the tab says so and offers **Move it above main**.
-- An interface belongs to one VRF. The interface MikroTik Manager reaches the router on can't be
+- An interface belongs to one VRF. The interface MikroMan reaches the router on can't be
   put in a VRF: services such as the API answer in `main`, so the router would be cut off.
 - Removing a VRF puts its interfaces back in `main`; its static routes stay in their table until
   you remove them.
@@ -1458,7 +1458,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 **Route Leaks** lists the static routes that cross between VRFs: a route in one table whose
 gateway is in another. To add one, use **IPv4 Routes**: when the device has VRFs and the gateway
 is an address, **Gateway is in** chooses the table it resolves in. It defaults to the route's own
-VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroTik Manager adds
+VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroMan adds
 `@vrf` for you); choosing another VRF, or `main` for a route in a VRF, leaks the route, and the
 form shows the gateway it sends, such as `172.16.1.1@main`.
 
@@ -1483,7 +1483,7 @@ These are RouterOS 7's OSPF settings.
 **Route Filters** (from [@ronchan44](https://github.com/ronchan44)'s #544) shows a RouterOS 7 router's filter rules
 chain by chain, in the order RouterOS runs them (a route that reaches the end of a chain is
 rejected), each in words above its rule text, with the BGP connections, BGP templates and OSPF
-instances that use the chain. RouterOS 7 writes each rule as a script; MikroTik Manager builds
+instances that use the chain. RouterOS 7 writes each rule as a script; MikroMan builds
 it from fields, as on RouterOS 6:
 
 - **Match**: destination (a prefix, and its subnets or exactly it, or an address list), prefix

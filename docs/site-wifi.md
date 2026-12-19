@@ -3,7 +3,7 @@
 **Connectivity → Wireless → Site Wi-Fi** keeps one list of SSIDs per site and writes
 it onto every access point in that site. Each AP gets ordinary local SSIDs on its
 own radios, as if you had added them under **Radios & SSIDs**. The Wi-Fi keeps
-working when MikroTik Manager is down, and there's no controller to set up or lose.
+working when MikroMan is down, and there's no controller to set up or lose.
 
 It does the job CAPsMAN is usually picked for (the same SSIDs everywhere, changed in one place)
 without CAPsMAN's limits. CAPsMAN can't hand out a VLAN to an AP whose bridge filters VLANs, and
@@ -106,25 +106,25 @@ Open an AP to see the exact list of changes, and anything to read first. **Apply
 rest wait. **Review changes** shows the writes for one AP without making them.
 
 MTM marks the SSIDs it makes with the comment `mtm-site-wifi:<install>:<id>`: a mark of its own,
-made once per MikroTik Manager, and the network's number. Removing a network from the list and
+made once per MikroMan, and the network's number. Removing a network from the list and
 applying removes those SSIDs from the APs. A radio's own SSID (the radio interface itself, not a
 virtual AP) is never removed, and SSIDs MTM didn't make are left alone unless one has the same
 name as a network on the list.
 
-### More than one MikroTik Manager
+### More than one MikroMan
 
-Two MikroTik Managers can reach the same access points: a test install next to the real one, say.
+Two MikroMans can reach the same access points: a test install next to the real one, say.
 Each looks after only the SSIDs with its own mark. Another one's SSIDs are never changed, taken
-over or removed; the AP says **belongs to another MikroTik Manager: left alone**. If both have a
+over or removed; the AP says **belongs to another MikroMan: left alone**. If both have a
 network with the same name, the second one's shows **can't** on that radio rather than taking the
-SSID over or adding a second copy. To move an SSID from one MikroTik Manager to the other, remove
+SSID over or adding a second copy. To move an SSID from one MikroMan to the other, remove
 the network in the first and apply, or clear the SSID's comment in WinBox, then apply in the
 second.
 
 Before 1.2.0-beta.21 the comment was `mtm-site-wifi:<id>`, without the install. An SSID with one of
 those is taken as this install's when the number is one of the site's networks, and its comment is
 brought up to date on the next apply. One whose number isn't on the list is left alone with a
-note, as it may be another MikroTik Manager's: remove it by hand if it's a leftover. Until then
+note, as it may be another MikroMan's: remove it by hand if it's a leftover. Until then
 two installs with networks of the same number could still claim each other's SSIDs, so apply in
 the install that should own them first. Legacy security profiles are renamed the same way
 (`mtm-site-wifi-<install>-<id>`).

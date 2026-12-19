@@ -409,7 +409,7 @@ function RestoreDialog({ source, appVersion, onClose, onStarted }: { source: Res
   const src = { backup_id: source.backup_id, upload_id: source.upload_id };
   const check = useMutation({
     mutationFn: () => platformBackupApi.check(src, pass),
-    onSuccess: (r) => { setErr(''); setChecked(true); if (!r.data.restorable) setErr(`This backup is from MikroTik Manager ${r.data.header.app_version}, newer than this one (${appVersion}). Update first.`); },
+    onSuccess: (r) => { setErr(''); setChecked(true); if (!r.data.restorable) setErr(`This backup is from MikroMan ${r.data.header.app_version}, newer than this one (${appVersion}). Update first.`); },
     onError: (e) => { setChecked(false); setErr(errText(e)); },
   });
   const go = useMutation({ mutationFn: () => platformBackupApi.restore(src, pass, mode), onSuccess: onStarted, onError: (e) => setErr(errText(e)) });
@@ -431,7 +431,7 @@ function RestoreDialog({ source, appVersion, onClose, onStarted }: { source: Res
       <div className="p-5 space-y-4 text-sm">
         <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1">
           <dt className="text-ink-3">Backup</dt><dd className="font-mono text-xs break-all">{source.label}</dd>
-          <dt className="text-ink-3">Made</dt><dd>{formatDateTime(source.header.created_at)} by MikroTik Manager {source.header.app_version}</dd>
+          <dt className="text-ink-3">Made</dt><dd>{formatDateTime(source.header.created_at)} by MikroMan {source.header.app_version}</dd>
           <dt className="text-ink-3">Holds</dt><dd>{CONTENTS_LABEL[source.header.contents]}</dd>
         </dl>
         <div><label htmlFor="restore-backup-passphrase" className="label">Passphrase</label><PassphraseInput id="restore-backup-passphrase" value={pass} autoFocus onChange={(v) => { setPass(v); setChecked(false); }} /></div>
@@ -440,10 +440,10 @@ function RestoreDialog({ source, appVersion, onClose, onStarted }: { source: Res
             <span><span className="font-medium">Configuration only</span><br /><span className="text-xs text-ink-3">Replaces devices, users, settings and the rest of the setup. History is kept for devices that are in the backup; devices that aren’t are removed with their history.</span></span></label>
           <label className={clsx('flex items-start gap-2', source.header.contents !== 'config+database' && 'opacity-40')}>
             <input type="radio" name="restore-backup-scope" className="mt-1" disabled={source.header.contents !== 'config+database'} checked={mode === 'full'} onChange={() => setMode('full')} />
-            <span><span className="font-medium">Everything</span><br /><span className="text-xs text-ink-3">Replaces the whole database with the backup, history included. Use this to move MikroTik Manager to a new server.</span></span></label>
+            <span><span className="font-medium">Everything</span><br /><span className="text-xs text-ink-3">Replaces the whole database with the backup, history included. Use this to move MikroMan to a new server.</span></span></label>
         </div>
         <div className="rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3 text-xs text-red-700 dark:text-red-300 space-y-1">
-          <p>The current state is backed up first (with this passphrase), so you can go back. MikroTik Manager then pauses, restores, and restarts; everyone is signed out.</p>
+          <p>The current state is backed up first (with this passphrase), so you can go back. MikroMan then pauses, restores, and restarts; everyone is signed out.</p>
           <p>This server’s platform backup settings, destinations and backups, device config backup files and metrics are left as they are.</p>
         </div>
         {err && <Note ok={false} text={err} />}
@@ -498,7 +498,7 @@ function RestoreProgress({ initial }: { initial: PlatformRestoreState }) {
         }
       } catch {
         // The backend is restarting.
-        setState((s) => ({ ...s, phase: 'restarting', message: 'MikroTik Manager is restarting…' }));
+        setState((s) => ({ ...s, phase: 'restarting', message: 'MikroMan is restarting…' }));
       }
     }, 2000);
     return () => clearInterval(t);
@@ -511,7 +511,7 @@ function RestoreProgress({ initial }: { initial: PlatformRestoreState }) {
           {back ? 'Restored' : state.phase === 'failed' ? 'The restore failed' : 'Restoring'}
         </h3>
         <p className="text-sm text-ink-2">
-          {back ? 'MikroTik Manager is back with the restored data. Sign in again to continue.' : state.phase === 'failed' ? (state.error ? `Nothing was changed. ${state.error}` : state.message) : state.message || 'Working…'}
+          {back ? 'MikroMan is back with the restored data. Sign in again to continue.' : state.phase === 'failed' ? (state.error ? `Nothing was changed. ${state.error}` : state.message) : state.message || 'Working…'}
         </p>
         {back && <button className="btn-primary" onClick={() => { logout(); window.location.href = '/login'; }}>Sign in</button>}
         {state.phase === 'failed' && <button className="btn-secondary" onClick={async () => { await platformBackupApi.clearRestore().catch(() => {}); window.location.reload(); }}>Close</button>}

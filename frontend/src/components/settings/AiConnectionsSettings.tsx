@@ -131,7 +131,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
 
         <div className="settings-section space-y-4">
           <p className="text-sm text-ink-2">
-            AI tools can read what MikroTik Manager has already stored: sites, devices, security findings, config health,
+            AI tools can read what MikroMan has already stored: sites, devices, security findings, config health,
             CVE matches, interfaces and event metadata. They can&apos;t change anything, run commands or connect to devices,
             and passwords, keys and raw configuration are never included. Each call is recorded in the audit log.{' '}
             <a className="text-blue-600 dark:text-blue-400 hover:underline" href={docsUrl('ai-connections/')} target="_blank" rel="noreferrer">How to connect a tool</a>
@@ -144,7 +144,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                 <input className="input w-full" value={form.public_url} placeholder={window.location.origin}
                   onChange={(e) => set('public_url', e.target.value)} />
                 <p className="mt-1 text-xs text-ink-3">
-                  The address AI tools reach MikroTik Manager at. Blank uses this browser&apos;s address. OAuth needs it set.
+                  The address AI tools reach MikroMan at. Blank uses this browser&apos;s address. OAuth needs it set.
                 </p>
               </div>
 
@@ -185,9 +185,9 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
                         placeholder={form.has_oauth_secret ? '•••••••• (blank keeps it)' : ''} onChange={(e) => { setSecret(e.target.value); setJustSaved(false); }} />
                     </div>
                     <p className="sm:col-span-2 text-xs text-ink-3 leading-snug">
-                      A confidential client MikroTik Manager uses to check each token (token introspection). Tokens need the
+                      A confidential client MikroMan uses to check each token (token introspection). Tokens need the
                       scope <span className="font-mono">mcp:read</span> and the MCP server URL below as their audience. People
-                      must already have a MikroTik Manager account they&apos;ve signed in to with SSO.
+                      must already have a MikroMan account they&apos;ve signed in to with SSO.
                     </p>
                     <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
                       <button type="button" className="btn-secondary flex items-center gap-1.5"

@@ -2,7 +2,7 @@
 
 [← Documentation index](README.md)
 
-MikroTik Manager can read a UniFi network through its console's own API: the gateway, switches,
+MikroMan can read a UniFi network through its console's own API: the gateway, switches,
 access points and other devices it has adopted, their ports and radios, the clients it sees, and
 the site's networks, Wi-Fi and firewall. It's read-only apart from two actions, restarting a device
 and power-cycling a PoE port, and those only when the console's key allows them.
@@ -19,7 +19,7 @@ API Key**. Copy the key when it's shown: the console shows it only once.
 The key does what the admin who made it can do:
 
 - A key made by a **View Only** admin reads everything but can't restart devices or power-cycle
-  ports. This is the safest choice if you only want to see your UniFi gear in MikroTik Manager.
+  ports. This is the safest choice if you only want to see your UniFi gear in MikroMan.
 - A key made by a full admin can do both actions as well.
 
 A key made at unifi.ui.com (Site Manager) won't work: it has to come from the console.
@@ -28,7 +28,7 @@ A key made at unifi.ui.com (Site Manager) won't work: it has to come from the co
 
 **Inventory → Devices → Add device → UniFi console** (a site's admin):
 
-- **Site**: the MikroTik Manager site its devices and clients belong to.
+- **Site**: the MikroMan site its devices and clients belong to.
 - **Name**: what to call the console here.
 - **Address**: `https://` and the console's address, with a port if it isn't 443, for example
   `https://192.168.1.1`.
@@ -42,7 +42,7 @@ A key made at unifi.ui.com (Site Manager) won't work: it has to come from the co
 the console runs more than one UniFi site, pick which one; add the console again for each other
 site you want.
 
-Saving reads the console straight away. After that, MikroTik Manager reads its devices, their
+Saving reads the console straight away. After that, MikroMan reads its devices, their
 statistics and its clients every minute, and the site's networks, Wi-Fi and firewall every five
 minutes. **Read now** on the console's page reads it all at once.
 
@@ -82,7 +82,7 @@ Click a UniFi device for its page:
 - **Ports**: a faceplate of its ports as the console last reported them, with link speed and PoE.
   Hover a port for its details.
 - **Radios**, for an access point: band, Wi-Fi standard, channel, width, transmit power and retries.
-- **Clients**: the clients connected to it, linked to their pages in MikroTik Manager.
+- **Clients**: the clients connected to it, linked to their pages in MikroMan.
 
 ## The console's page
 
@@ -99,12 +99,12 @@ These are read-only. Change them on the console.
 
 ## Clients
 
-Clients a UniFi console sees are matched to MikroTik Manager's clients by MAC address:
+Clients a UniFi console sees are matched to MikroMan's clients by MAC address:
 
 - A Wi-Fi client shows the UniFi access point it's on, and **Wi-Fi** as its port.
 - A wired client on a UniFi switch shows that switch.
 - A wired client the console only places on its gateway is behind something the console can't see
-  (often a MikroTik switch), so it keeps the switch and port MikroTik Manager found.
+  (often a MikroTik switch), so it keeps the switch and port MikroMan found.
 - A client without an address or name gets the console's, marked **from UniFi**.
 
 A client's page shows where the console sees it. Clients only a UniFi console sees, on no MikroTik
@@ -138,6 +138,6 @@ The console's Network API is narrower than its own web app. It has no:
 - per-port VLANs, port profiles or neighbour (LLDP) tables,
 - switch port for a wired client (only the device it's on),
 - traffic history (only the rate now),
-- way to change settings: MikroTik Manager doesn't configure UniFi gear.
+- way to change settings: MikroMan doesn't configure UniFi gear.
 
 For interfaces, traffic graphs and sensors, add the device [over SNMP](gateways.md) as well.

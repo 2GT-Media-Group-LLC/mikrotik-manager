@@ -2066,7 +2066,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
               <button
                 className="btn-secondary text-[11px] flex items-center gap-[6px]"
                 style={{ padding: '5px 10px' }}
-                title="Tags kept in MikroTik Manager, shown on the faceplate with Port colors set to Tags"
+                title="Tags kept in MikroMan, shown on the faceplate with Port colors set to Tags"
                 onClick={() => setTagPorts(Array.from(selectedPorts))}
               >
                 <Tag className="w-3 h-3" /> Tags…

@@ -6,7 +6,7 @@ A router with a main uplink (fiber, or an ISP router) and a backup (LTE, built i
 LTE unit on an Ethernet port) can move to the backup when the main uplink stops working,
 and back when it recovers. RouterOS has no single "failover" setting: it's a combination of
 routes, scopes and NAT, and it's easy to end up with a setup that only fails over when the
-cable is pulled, not when the ISP fails further away. MikroTik Manager sets it up for you,
+cable is pulled, not when the ISP fails further away. MikroMan sets it up for you,
 shows which uplink is in use, and alerts on each switch (#654).
 
 Find it on a router's page under **Routing → WAN Failover**.

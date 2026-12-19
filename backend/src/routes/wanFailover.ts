@@ -162,7 +162,7 @@ router.post('/remove', requireWrite, async (req, res) => {
   const existing = await getFailover(d.id);
   let live: WfLive;
   try { live = await withDevice(d, (c) => c.readWanFailover(existing?.config.probes ?? [])); } catch (err) { return res.status(502).json({ error: `Couldn't read ${d.name}: ${errText(err)}` }); }
-  if (!existing && !hasFailoverItems(live)) return res.status(404).json({ error: `${d.name} has no WAN failover set up by MikroTik Manager.` });
+  if (!existing && !hasFailoverItems(live)) return res.status(404).json({ error: `${d.name} has no WAN failover set up by MikroMan.` });
   const plan = planWanFailoverRemoval(live, existing?.config ?? null, existing?.disabled_routes ?? []);
   const forget = async () => {
     if (previewContext()) return;

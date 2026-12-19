@@ -1,6 +1,6 @@
 import { planSiteWifi as planFor, parseSiteWifiNetwork, parseSiteWifiRadioSettings, siteWifiAuthTypes, widthValue, siteWifiTag, parseSiteWifiTag, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork, type SiteWifiRadioSettings, NO_RADIO_SETTINGS, ssidRegexp, siteWifiRoamTag } from '../siteWifi';
 
-/** This install's mark, and another MikroTik Manager's on the same APs. */
+/** This install's mark, and another MikroMan's on the same APs. */
 const I = 'a1b2c3d4';
 const OTHER = 'ffee0011';
 const planSiteWifi = (networks: SiteWifiNetwork[], live: SiteWifiLive, radio?: Partial<SiteWifiRadioSettings>, apIndex = 0) =>
@@ -198,7 +198,7 @@ describe('parseSiteWifiNetwork', () => {
   });
 });
 
-describe('planSiteWifi, two MikroTik Managers on the same APs', () => {
+describe('planSiteWifi, two MikroMans on the same APs', () => {
   // The lab, 2026-12-06: production made IoT its network 2 on three APs. The
   // local stack, with no networks left, then removed them on Apply.
   const shared = () => {
@@ -211,13 +211,13 @@ describe('planSiteWifi, two MikroTik Managers on the same APs', () => {
     const p = planSiteWifi([], shared());
     expect(p.steps).toEqual([]);
     expect(p.removals).toEqual([]);
-    expect(p.cautions.join(' ')).toMatch(/wifi5 \(IoT\) belongs to another MikroTik Manager: left alone/);
+    expect(p.cautions.join(' ')).toMatch(/wifi5 \(IoT\) belongs to another MikroMan: left alone/);
   });
 
   it("won't take over or double the same SSID another install runs", () => {
     const p = planSiteWifi([net({ id: 2, ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa2' })], shared());
     expect(p.cells.map((c) => [c.iface, c.state])).toEqual([['wifi5', 'blocked'], ['wifi7', 'blocked']]);
-    expect(p.cells[0].notes[0]).toMatch(/wifi5 already broadcasts IoT for another MikroTik Manager.*clear that comment/);
+    expect(p.cells[0].notes[0]).toMatch(/wifi5 already broadcasts IoT for another MikroMan.*clear that comment/);
     expect(p.steps).toEqual([]);
   });
 
@@ -457,7 +457,7 @@ describe('planSiteWifi, roaming without CAPsMAN', () => {
     expect(planSiteWifi([iot()], live, { roamSignal: -75 }).steps).toEqual([]);
     expect(planSiteWifi([iot()], live, { roamSignal: -70 }).steps[0]).toMatchObject({ command: '/interface/wifi/access-list/set', params: { '.id': '*R', 'signal-range': '-70..120', disabled: 'no' } });
     expect(planSiteWifi([iot()], live).steps[0]).toMatchObject({ command: '/interface/wifi/access-list/remove', params: { '.id': '*R' } });
-    // Another MikroTik Manager's rule is left alone.
+    // Another MikroMan's rule is left alone.
     live.accessList = [{ ...rule, comment: siteWifiRoamTag(OTHER, 7) }];
     expect(planSiteWifi([iot()], live).steps).toEqual([]);
   });

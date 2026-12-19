@@ -131,18 +131,18 @@ describe('/api/wireguard-tunnels', () => {
     expect(stored!.pending_keys).toEqual({});
   });
 
-  it('locks a tunnel MikroTik Manager reaches a router through: only its networks change, and it stays', async () => {
+  it('locks a tunnel MikroMan reaches a router through: only its networks change, and it stays', async () => {
     await request(app).post('/api/wireguard-tunnels/apply?deviceId=1').send(body);
     stored = { ...stored!, managed_via: { a: true } };
     const moved = await request(app).post('/api/wireguard-tunnels/apply?deviceId=1').send({ ...body, id: 9, link: '172.31.253.0/30' });
     expect(moved.status).toBe(409);
-    expect(moved.body.error).toBe("This tunnel is locked: only its networks (what its peers allow) can change. MikroTik Manager reaches Hub through it, so it stays locked.");
+    expect(moved.body.error).toBe("This tunnel is locked: only its networks (what its peers allow) can change. MikroMan reaches Hub through it, so it stays locked.");
     expect((await request(app).post('/api/wireguard-tunnels/apply?deviceId=1').send({ ...body, id: 9, b: { ...body.b, subnets: ['10.72.0.0/16'] } })).status).toBe(200);
     expect((await request(app).post('/api/wireguard-tunnels/9/remove?deviceId=1').send({})).status).toBe(409);
     expect((await request(app).put('/api/wireguard-tunnels/9/lock').send({ locked: false })).status).toBe(409);
   });
 
-  it('refuses to remove a tunnel locked by hand until it is unlocked, and finds one carrying MikroTik Manager', async () => {
+  it('refuses to remove a tunnel locked by hand until it is unlocked, and finds one carrying MikroMan', async () => {
     await request(app).post('/api/wireguard-tunnels/apply?deviceId=1').send(body);
     expect((await request(app).put('/api/wireguard-tunnels/9/lock').send({ locked: true })).status).toBe(200);
     const res = await request(app).post('/api/wireguard-tunnels/9/remove?deviceId=1').send({});

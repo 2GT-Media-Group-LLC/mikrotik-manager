@@ -23,7 +23,7 @@ function StateBadge({ end }: { end: WgTunnelView['ends'][number] }) {
 }
 
 /**
- * Site-to-site WireGuard tunnels set up by MikroTik Manager (#626), with each
+ * Site-to-site WireGuard tunnels set up by MikroMan (#626), with each
  * end's last handshake from the slow poll, a lock, and the wizard to add,
  * change or remove one.
  */
@@ -84,7 +84,7 @@ export default function WireguardTunnelsCard() {
         <div className="p-6 flex justify-center text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
       ) : tunnels.length === 0 ? (
         <p className="p-4 text-sm text-gray-500 dark:text-slate-400">
-          None yet. A tunnel joins two routers in MikroTik Manager; a main router with several sites gets one tunnel, and one interface, per site.
+          None yet. A tunnel joins two routers in MikroMan; a main router with several sites gets one tunnel, and one interface, per site.
         </p>
       ) : (
         <div className="overflow-x-auto">

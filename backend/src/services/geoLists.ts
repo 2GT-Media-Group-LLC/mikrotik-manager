@@ -51,7 +51,7 @@ async function managerAddresses(c: RouterOSClient, d: DeviceRow): Promise<string
 }
 
 /**
- * Bring one router's list in line: `remove` takes all of MikroTik Manager's
+ * Bring one router's list in line: `remove` takes all of MikroMan's
  * entries off instead (the list or the router left the list). Throws on a
  * lockout or a failure; the state row says what happened either way.
  */
@@ -108,7 +108,7 @@ export async function syncListOnDevice(listId: number, deviceId: number, remove 
         const after = [...currentOf[f].filter((r) => r['disabled'] !== 'true' && !removed.has(r['.id'])).map((r) => entryKey(r['address'] ?? '')), ...plans[f].add];
         for (const ip of mine) {
           if (inEntries(ip, before) !== inEntries(ip, after)) {
-            throw new Error(`MikroTik Manager reaches ${d.name} from ${ip}, which this change would move ${inEntries(ip, after) ? 'into' : 'out of'} ${list.name}, and a firewall rule uses that list. Nothing was changed: it could cut MikroTik Manager off. Add ${ip} to an exception before the rule, or reach the router another way.`);
+            throw new Error(`MikroMan reaches ${d.name} from ${ip}, which this change would move ${inEntries(ip, after) ? 'into' : 'out of'} ${list.name}, and a firewall rule uses that list. Nothing was changed: it could cut MikroMan off. Add ${ip} to an exception before the rule, or reach the router another way.`);
           }
         }
       }

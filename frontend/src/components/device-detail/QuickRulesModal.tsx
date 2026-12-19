@@ -194,7 +194,7 @@ export default function QuickRulesModal({ deviceId, deviceName, family, initial,
                   <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Also allow (addresses or prefixes)</label>
                   <input className="input w-full font-mono" value={addresses} onChange={(e) => setAddresses(e.target.value)} placeholder={v6 ? '2001:db8:10::/64, 2001:db8::5' : '192.168.88.0/24, 10.0.0.5'} />
                   {errors.addresses && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{errors.addresses}</p>}
-                  {plan?.manager_ip && <p className="mt-0.5 text-xs text-gray-500">MikroTik Manager ({plan.manager_ip}) is added for you.</p>}
+                  {plan?.manager_ip && <p className="mt-0.5 text-xs text-gray-500">MikroMan ({plan.manager_ip}) is added for you.</p>}
                 </div>
               </div>
               <div>
@@ -249,7 +249,7 @@ export default function QuickRulesModal({ deviceId, deviceName, family, initial,
                   <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Never ban (addresses or prefixes)</label>
                   <input className="input w-full font-mono" value={neverBan} onChange={(e) => setNeverBan(e.target.value)} placeholder={v6 ? '2001:db8:10::/64, 2001:db8::5' : '192.168.88.0/24, 10.0.0.5'} />
                   {errors.addresses && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{errors.addresses}</p>}
-                  {plan?.manager_ip && <p className="mt-0.5 text-xs text-gray-500">MikroTik Manager ({plan.manager_ip}) is never banned.</p>}
+                  {plan?.manager_ip && <p className="mt-0.5 text-xs text-gray-500">MikroMan ({plan.manager_ip}) is never banned.</p>}
                 </div>
               </div>
             </div>

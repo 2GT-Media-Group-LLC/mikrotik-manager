@@ -119,7 +119,7 @@ class CommandScheduler {
       [s.id, next, s.kind === 'once' ? false : s.enabled, at]);
     if (!claimed) return;
     if (dueDecision(at, now) === 'missed') {
-      await this.missed(s, `It was due at ${at.toISOString()}, while MikroTik Manager wasn't running.`);
+      await this.missed(s, `It was due at ${at.toISOString()}, while MikroMan wasn't running.`);
       return;
     }
     await this.fire(s);

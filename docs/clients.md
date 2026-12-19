@@ -86,7 +86,7 @@ switches and access points know their MACs only, and the list shows no IP. **Sit
 sources** reads that gateway's ARP table over SNMP instead (v2c or v3, read-only) and fills in the
 addresses. Add the gateway's address and SNMP login; **Test** reads the table once and says how
 many clients it would fill, without changing anything. The site's routers that neighbour
-discovery reports, but that MikroTik Manager doesn't manage, are offered as addresses.
+discovery reports, but that MikroMan doesn't manage, are offered as addresses.
 
 Once saved, it is read every five minutes. It fills only clients that have no address, or whose
 address it filled before (so it follows a DHCP change). An address a MikroTik reports always
@@ -234,7 +234,7 @@ table is one click away if you want it.
   drops the device and everything reached through it until it reconnects. Each disconnect is in
   the audit log.
 - **Block this client**, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
-  unblocked, with an optional reason. MikroTik Manager writes it in two places:
+  unblocked, with an optional reason. MikroMan writes it in two places:
     - the router the client goes up through: a raw drop on its MAC, first in
       `/ip firewall raw` and `/ipv6 firewall raw`, so connections that were fasttracked stop too.
       Change Guard watches this one;
@@ -243,7 +243,7 @@ table is one click away if you want it.
       turned away when it tries to come back.
 
   Every entry has the comment `mtm-block <mac>`. **Unblock** removes them all; a timed block is
-  lifted by MikroTik Manager when the time is up, since access lists have no expiry (so a block
+  lifted by MikroMan when the time is up, since access lists have no expiry (so a block
   outlasts its time while the manager is down). Blocked clients are listed at the top of the
   Clients page. **Review changes** shows every write first.
 

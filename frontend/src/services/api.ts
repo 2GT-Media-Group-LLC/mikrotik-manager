@@ -4014,7 +4014,7 @@ export interface ClientAddressListView {
 }
 
 /** L3 hardware offloading on a device's switch chip (#254). */
-// ─── Platform backup (MikroTik Manager itself) ────────────────────────────────
+// ─── Platform backup (MikroMan itself) ────────────────────────────────
 export type PlatformBackupContents = 'config' | 'config+database';
 export interface PlatformBackupHeader { format: number; app_version: string; created_at: string; contents: PlatformBackupContents }
 export interface PlatformBackupRow {

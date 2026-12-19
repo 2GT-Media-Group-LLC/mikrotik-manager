@@ -87,7 +87,7 @@ export default function VrfSubTab({ deviceId, deviceName }: { deviceId: number; 
                 const mgmt = i.name === data.management_interface;
                 return (
                   <label key={i.name} className={clsx('flex items-center gap-1.5 text-sm', (inOther || mgmt) && 'opacity-50')}
-                    title={mgmt ? 'MikroTik Manager reaches the router through it: in a VRF it would be cut off' : inOther ? `In the VRF ${other}` : i.type ?? undefined}>
+                    title={mgmt ? 'MikroMan reaches the router through it: in a VRF it would be cut off' : inOther ? `In the VRF ${other}` : i.type ?? undefined}>
                     <input type="checkbox" disabled={inOther || mgmt} checked={form.interfaces.includes(i.name)}
                       onChange={(e) => setForm({ ...form, interfaces: e.target.checked ? [...form.interfaces, i.name] : form.interfaces.filter((x) => x !== i.name) })} />
                     <span className="font-mono text-xs">{i.name}</span>

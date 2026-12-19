@@ -58,7 +58,7 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: ZtNet
   const id = req.body?.id === undefined || req.body?.id === null ? null : strictId(req.body.id);
   if (req.body?.id !== undefined && req.body?.id !== null && id === null) { res.status(400).json({ error: 'Malformed network id' }); return null; }
   const existing = id === null ? null : await network(id);
-  if (id !== null && !existing) { res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' }); return null; }
+  if (id !== null && !existing) { res.status(404).json({ error: 'That network is no longer in MikroMan.' }); return null; }
   const parsed = parseZtNetwork(req.body, existing ? { name: existing.name, mode: existing.mode, network_id: existing.network_id, members: existing.config.members } : null);
   if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return null; }
   const { input } = parsed;
@@ -364,7 +364,7 @@ router.post('/apply', requireWrite, async (req, res) => {
 // that hosts the network, the network itself goes, for every router in it.
 router.post('/:id/remove', requireWrite, async (req, res) => {
   const net = await network(strictId(req.params.id) ?? 0);
-  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' });
+  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroMan.' });
   const deviceId = strictId(req.query.deviceId);
   const member = net.config.members.find((m) => m.deviceId === deviceId);
   if (!deviceId || !member) return res.status(400).json({ error: 'That router isn\'t in this network.' });
@@ -429,7 +429,7 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
 // DELETE /api/zerotier/:id — forget a network no router has any more; the routers aren't touched.
 router.delete('/:id', requireWrite, async (req, res) => {
   const net = await network(strictId(req.params.id) ?? 0);
-  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' });
+  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroMan.' });
   const ids = net.config.members.map((m) => m.deviceId);
   if (ids.length && (await devicesDenied(req.user!, ids, 'operator')).length) return res.status(404).json({ error: 'Device not found' });
   const still = net.config.members.filter((m) => net.configured[String(m.deviceId)]);
@@ -442,7 +442,7 @@ router.delete('/:id', requireWrite, async (req, res) => {
 // GET /api/zerotier/:id/members — the hosting router's member list, live: who is authorized and last seen.
 router.get('/:id/members', async (req, res) => {
   const net = await network(strictId(req.params.id) ?? 0);
-  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' });
+  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroMan.' });
   if (net.mode !== 'hosted' || !net.controller_device_id) return res.json({ members: [] });
   if ((await devicesDenied(req.user!, [net.controller_device_id], 'viewer')).length) return res.status(404).json({ error: 'Device not found' });
   const ctrl = await device(net.controller_device_id);

@@ -38,7 +38,7 @@ tags.
 - Each device's way up, the port towards the device above it on the
   [topology map](topology.md), is left alone and marked **the way up, left alone**. On a simple
   switch the uplink can be an access port of the same VLAN; with the horizon on it, the clients
-  would lose the gateway. If MikroTik Manager doesn't know a device's way up, check the list
+  would lose the gateway. If MikroMan doesn't know a device's way up, check the list
   before you apply.
 - The ports come from each device when you open the VLAN. A port moved into the VLAN later shows
   up as a change to apply. A port moved out of it keeps its horizon until you clear it on the

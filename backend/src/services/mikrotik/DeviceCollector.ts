@@ -7826,7 +7826,7 @@ export class DeviceCollector {
     } else {
       if (!c.localAs) throw new Error('Enter the local AS: this device has no BGP instance yet, and one is created with it.');
       instance = 'default';
-      await this.client.execute('/routing/bgp/instance/add', { name: instance, as: c.localAs, comment: 'created by MikroTik Manager' });
+      await this.client.execute('/routing/bgp/instance/add', { name: instance, as: c.localAs, comment: 'created by MikroMan' });
       instanceCreated = instance;
     }
     await this.client.execute('/routing/bgp/connection/add', { ...base, instance: instance! });

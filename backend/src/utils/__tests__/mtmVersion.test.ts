@@ -1,6 +1,6 @@
 import { compareMtmVersions, parseMtmVersion, releaseBranch } from '../mtmVersion';
 
-describe('MikroTik Manager version order', () => {
+describe('MikroMan version order', () => {
   it('reads every form the version appears in', () => {
     expect(parseMtmVersion('0.77.1-beta')).toEqual({ nums: [0, 77, 1], rank: 2, preNum: 0 });
     expect(parseMtmVersion('v0.77.1 Beta')).toEqual({ nums: [0, 77, 1], rank: 2, preNum: 0 });

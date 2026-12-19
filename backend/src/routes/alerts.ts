@@ -70,7 +70,7 @@ const DEFAULT_RULES = [
   // A critical MLAG finding (#376): not connected, split brain, peer link down,
   // miswired bond, heartbeat storm. On by default: it says nothing without MLAG.
   { event_type: 'mlag_degraded', enabled: true, threshold: null, cooldown_min: 60 },
-  // A platform backup of MikroTik Manager itself that failed, or didn't reach
+  // A platform backup of MikroMan itself that failed, or didn't reach
   // a destination. On by default: an unnoticed failing backup is the worst kind.
   { event_type: 'platform_backup_failed', enabled: true, threshold: null, cooldown_min: 60 },
   // A scheduled bulk command that failed on a device, halted, or didn't run

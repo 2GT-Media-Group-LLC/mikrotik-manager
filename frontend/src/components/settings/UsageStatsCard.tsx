@@ -51,7 +51,7 @@ export default function UsageStatsCard() {
             <h3 className="font-semibold text-ink">Anonymous Usage Statistics</h3>
           </div>
           <p className="text-xs text-ink-3">
-            Helps the developers see how MikroTik Manager is used and how large installs get. Once a day this
+            Helps the developers see how MikroMan is used and how large installs get. Once a day this
             install sends its version and how many devices, sites and clients it has, with a random id. No
             names, addresses, MACs or settings. Off unless you turn it on.{' '}
             <a href={docsUrl('telemetry/')} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline">More</a>

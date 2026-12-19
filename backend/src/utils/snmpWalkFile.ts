@@ -210,7 +210,7 @@ export function walkFile(rows: WalkRow[], meta: WalkFileMeta): string {
   const values = rows.map((r) => formatValue(r, m));
   const lines = rows.map((r, i) => `.${m.oid(r.oid)} = ${values[i]}`);
   return [
-    `# SNMP walk saved by MikroTik Manager, ${meta.at.toISOString()}`,
+    `# SNMP walk saved by MikroMan, ${meta.at.toISOString()}`,
     `# Agent: ${meta.agent ?? 'not recognised'}; sysObjectID ${meta.objectId ? `.${meta.objectId}` : 'not given'}`,
     `# ${rows.length} values${meta.complete ? '' : '. Stopped early at the time or size limit, so some tables are missing'}.`,
     '# Left out: ARP and neighbour tables, routes, connections, the gateway\'s own address tables, bridge forwarding tables.',

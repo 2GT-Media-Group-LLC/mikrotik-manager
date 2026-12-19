@@ -12,7 +12,7 @@ export type ListKind = 'country' | 'asn';
 export type ListFamily = 'ipv4' | 'ipv6' | 'both';
 
 /**
- * Entries MikroTik Manager keeps in a list carry this comment, followed by the
+ * Entries MikroMan keeps in a list carry this comment, followed by the
  * list's notes when it has some ("mtm-geo: BG_SK", Stanley in Discussion #85);
  * any others are left alone.
  */
@@ -25,13 +25,13 @@ export function entryComment(notes: string | null | undefined): string {
   return first ? `${LIST_MARKER}: ${first}` : LIST_MARKER;
 }
 
-/** Whether an entry's comment says MikroTik Manager keeps it, with or without notes. */
+/** Whether an entry's comment says MikroMan keeps it, with or without notes. */
 export const isOurEntry = (comment: string | undefined): boolean =>
   comment === LIST_MARKER || (comment ?? '').startsWith(`${LIST_MARKER}: `);
 /** More than this many entries in one list is refused: a router holds them in RAM and in its config. */
 export const MAX_ENTRIES = 200_000;
 
-/** A RouterOS address-list name MikroTik Manager may own. */
+/** A RouterOS address-list name MikroMan may own. */
 export function listNameError(name: string): string | null {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(name)) return 'A list name is 1 to 63 letters, digits, dots, dashes or underscores, such as geo-allow.';
   if (name === 'mtm-banned') return 'That list is brute-force protection\'s.';

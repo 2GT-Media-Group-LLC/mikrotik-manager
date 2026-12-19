@@ -119,7 +119,7 @@ export default function BulkTagBar({ devices, tags, tagsStatus, onClear, onChang
       )}
       {onChangePassword && (
         <button onClick={onChangePassword} className="flex items-center gap-1.5 text-[12px] px-2 py-1 rounded" style={selectStyle}
-          title="Change the password of the user MikroTik Manager logs in as, on the devices themselves">
+          title="Change the password of the user MikroMan logs in as, on the devices themselves">
           <KeySquare className="w-3.5 h-3.5" /> Change device password…
         </button>
       )}

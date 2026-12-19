@@ -161,7 +161,7 @@ export function renderSummary(s) {
 <title>MTM Telemetry</title>
 ${PAGE_STYLE}</head>
 <body><main>
-  <h1>MikroTik Manager telemetry</h1>
+  <h1>MikroMan telemetry</h1>
   <p class="sub">Installs that opted in. Active: checked in within ${s.thresholds.active_days} days;
     stale: ${s.thresholds.active_days}–${s.thresholds.gone_days} days; gone: longer. Updated ${esc(s.generated_at.slice(0, 16).replace('T', ' '))} UTC.</p>
 

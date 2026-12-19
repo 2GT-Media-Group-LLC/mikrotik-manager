@@ -1,6 +1,6 @@
 /**
  * Timed port changes (#580): a port VLAN change that the switch itself puts
- * back at a set time, so it still happens if MikroTik Manager is down.
+ * back at a set time, so it still happens if MikroMan is down.
  *
  * The port's settings and its VLAN memberships are read before and after the
  * change. The revert script puts back only what the change touched: the
@@ -99,7 +99,7 @@ const bool = (v: string) => (v === 'true' ? 'yes' : v === 'false' ? 'no' : v);
  * that fails is logged and the rest still run.
  */
 export function buildPortRevertScript(plan: RevertPlan, bridge: string, label: string): string {
-  const say = (level: 'info' | 'warning', msg: string) => `:log ${level} ${rosQuote(`MikroTik Manager: ${msg}`)}`;
+  const say = (level: 'info' | 'warning', msg: string) => `:log ${level} ${rosQuote(`MikroMan: ${msg}`)}`;
   const p = rosQuote(plan.port);
   const lines: string[] = [`:local p ${p}`];
 
@@ -138,7 +138,7 @@ export function revertOnEvent(name: string): string {
   const n = rosQuote(name);
   return [
     `/system scheduler remove [find name=${n}]`,
-    `:do { /system script run [find name=${n}] } on-error={ :log warning ${rosQuote(`MikroTik Manager: ${name} failed`)} }`,
+    `:do { /system script run [find name=${n}] } on-error={ :log warning ${rosQuote(`MikroMan: ${name} failed`)} }`,
     `:do { /system script remove [find name=${n}] } on-error={}`,
   ].join('\n');
 }

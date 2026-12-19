@@ -14,5 +14,5 @@ function resolveAppVersion(): string {
   }
 }
 
-/** This install's MikroTik Manager version, e.g. "1.2.0-beta.10". */
+/** This install's MikroMan version, e.g. "1.2.0-beta.10". */
 export const APP_VERSION = resolveAppVersion();

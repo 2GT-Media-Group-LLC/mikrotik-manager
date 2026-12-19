@@ -160,7 +160,7 @@ backup at all, or when neither a backup nor a successful check happened in the l
 
 The check is an export, and an export logs in over SSH, so it shows in the device's log
 every interval. RouterOS logs every configuration change (`address added by admin`,
-`filter rule changed by api:...`), and MikroTik Manager already reads that log. With
+`filter rule changed by api:...`), and MikroMan already reads that log. With
 **Settings → Change Control → Configuration Snapshots → Only after a logged change** on (the
 default, #461), each interval exports only when:
 

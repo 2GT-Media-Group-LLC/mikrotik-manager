@@ -64,7 +64,7 @@ function LifetimePicker({ value, onChange, max }: { value: number; onChange: (d:
 
 function SetUpCa({ choices, onDone }: { choices: number[]; onDone: () => void }) {
   const [mode, setMode] = useState<'create' | 'import'>('create');
-  const [cn, setCn] = useState('MikroTik Manager CA');
+  const [cn, setCn] = useState('MikroMan CA');
   const [org, setOrg] = useState('');
   const [years, setYears] = useState(choices.includes(3650) ? 3650 : choices[0]);
   const [certPem, setCertPem] = useState('');

@@ -122,7 +122,7 @@ export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCance
             <span className="mt-1 flex flex-wrap gap-1">
               {suggestions.map((s) => (
                 <button key={s.address} type="button" className="px-1.5 py-0.5 rounded border border-gray-300 dark:border-slate-600 text-[11px]"
-                  onClick={() => set({ address: s.address, name: form.name || s.name || '' })} title="A router its neighbours report that MikroTik Manager doesn't manage">
+                  onClick={() => set({ address: s.address, name: form.name || s.name || '' })} title="A router its neighbours report that MikroMan doesn't manage">
                   {s.address}{s.name ? ` (${s.name})` : ''}
                 </button>
               ))}

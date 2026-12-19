@@ -48,7 +48,7 @@ OSPF. A tunnel joins two managed devices when its far end is one of them:
 - a WireGuard peer's endpoint is, or one of its allowed addresses is a single address (a /32) of
   the other device, such as its end of the tunnel. An allowed network says nothing about which
   device is behind it, so it isn't used;
-- an IPsec tunnel MikroTik Manager [set up itself](network-services.md#site-to-site-ipsec) joins
+- an IPsec tunnel MikroMan [set up itself](network-services.md#site-to-site-ipsec) joins
   its two ends whatever NAT is between them.
 
 A tunnel is drawn dotted and named by its interface, or by the IPsec peer or tunnel; hover it for

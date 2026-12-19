@@ -1,7 +1,7 @@
 /**
  * What a platform backup holds.
  *
- * Configuration: how MikroTik Manager is set up, in dependency order (parents
+ * Configuration: how MikroMan is set up, in dependency order (parents
  * first). These tables only reference each other, so a configuration restore
  * can replace them without touching history.
  *

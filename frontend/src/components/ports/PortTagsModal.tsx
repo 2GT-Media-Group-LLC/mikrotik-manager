@@ -110,7 +110,7 @@ export default function PortTagsModal({ deviceId, ports, onClose }: { deviceId: 
             <button type="submit" disabled={busy || !newName.trim()} className="btn-secondary text-xs py-1.5 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Add</button>
           </form>
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Tags are kept in MikroTik Manager and shared by every device; nothing is sent to the router. Set
+            Tags are kept in MikroMan and shared by every device; nothing is sent to the router. Set
             <strong> Port colors</strong> above the faceplate to <strong>Tags</strong> to see them.
           </p>
           {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}

@@ -1,4 +1,4 @@
-# MikroTik Manager 1.2 (beta)
+# MikroMan 1.2 (beta)
 
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.

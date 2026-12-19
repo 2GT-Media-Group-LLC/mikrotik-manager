@@ -88,7 +88,7 @@ function SourceForm({ initial, saved, onDone }: { initial: Form; saved?: DnsSour
       </div>
       {field('Address', errors.url, <input className="input w-full font-mono text-sm" value={f.url} onChange={(e) => set({ url: e.target.value })}
         placeholder={f.kind === 'pihole' ? 'http://192.168.88.3' : f.kind === 'technitium' ? 'http://192.168.88.4:5380' : 'http://192.168.88.2:3000'} />,
-        `The ${PRODUCT[f.kind]} web interface address, as MikroTik Manager’s server reaches it`)}
+        `The ${PRODUCT[f.kind]} web interface address, as MikroMan’s server reaches it`)}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {f.kind !== 'pihole' && field('Username', null, <input className="input w-full" value={f.username} maxLength={200} autoComplete="off" onChange={(e) => set({ username: e.target.value })}
           placeholder={f.kind === 'technitium' ? 'none, with an API token' : ''} />)}
@@ -147,7 +147,7 @@ export default function DnsSourcesCard() {
         <h3 className="font-semibold text-ink">DNS Servers</h3>
         <p className="text-xs text-ink-3 mt-1">
           NetFlow shows where traffic goes, but not the names behind it. Add the AdGuard Home, Pi-hole or Technitium DNS servers that
-          answer a site&apos;s DNS (all of them, when several share the load) and MikroTik Manager reads their query logs
+          answer a site&apos;s DNS (all of them, when several share the load) and MikroMan reads their query logs
           every minute: Traffic shows the names each client looked up and which were blocked. AdGuard Home and Technitium
           also log the addresses each name answered with, so destinations get the domain the client asked for (Technitium
           needs a query log app, such as Query Logs (Sqlite) from its App Store); Pi-hole

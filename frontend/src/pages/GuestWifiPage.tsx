@@ -493,7 +493,7 @@ export default function GuestWifiPage() {
                           value={overview.portal[s['profile']]} disabled={!canWrite || setPortal.isPending}
                           onChange={(e) => setPortal.mutate({ profile: s['profile'], theme: e.target.value as 'routeros' | 'mtm' })}>
                           <option value="routeros">RouterOS default</option>
-                          <option value="mtm">MikroTik Manager</option>
+                          <option value="mtm">MikroMan</option>
                         </select>
                         {setPortal.isPending && <RefreshCw className="w-3 h-3 animate-spin" />}
                       </label>

@@ -8,7 +8,7 @@
  * new ones go above it. A route's gateway resolves in `main` unless it says
  * otherwise (`10.0.0.1@vrf1`), which is how routes leak from one VRF to
  * another. Services listen in `main` by default, the API included, so the
- * interface MikroTik Manager reaches the router on must stay out of VRFs.
+ * interface MikroMan reaches the router on must stay out of VRFs.
  */
 
 type Row = Record<string, string>;
@@ -73,7 +73,7 @@ export interface VrfInput { name: string; interfaces: string[]; disabled: boolea
 
 /**
  * Checks a VRF add or edit. `id` is the VRF being edited. `management` is the
- * interface MikroTik Manager reaches the router on (where its address is).
+ * interface MikroMan reaches the router on (where its address is).
  */
 export function vrfProblem(input: VrfInput, rows: Row[], knownInterfaces: string[], management: string | null, id?: string): string | null {
   if (!VRF_NAME.test(input.name)) return 'Name the VRF with letters, digits, dots, dashes and underscores, starting with a letter.';
@@ -84,7 +84,7 @@ export function vrfProblem(input: VrfInput, rows: Row[], knownInterfaces: string
   for (const i of input.interfaces) {
     if (!knownInterfaces.includes(i)) return `${i} isn't an interface of this router.`;
     if (i === management) {
-      return `MikroTik Manager reaches this router through ${i}. In a VRF it would be cut off, since the API answers in the main VRF. Leave ${i} out.`;
+      return `MikroMan reaches this router through ${i}. In a VRF it would be cut off, since the API answers in the main VRF. Leave ${i} out.`;
     }
     const other = rows.find((r) => r['.id'] !== id && r.name !== 'main' && !yes(r.builtin) && list(r.interfaces).includes(i));
     if (other) return `${i} is in the VRF ${other.name} already: an interface belongs to one VRF.`;

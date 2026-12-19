@@ -72,7 +72,7 @@ On the Dashboard, select the **Top Talkers** title or its chevron to open **Traf
 and **Activity** for **Events** with the same severity filters.
 
 **Unattributed (local)** is traffic whose local end is a private, CGNAT or link-local address
-that MikroTik Manager can't match to a client it knows in that site, such as a host it hasn't
+that MikroMan can't match to a client it knows in that site, such as a host it hasn't
 seen in DHCP or ARP. Downloads through NAT are recorded as they arrive on the WAN, addressed to
 the router, and are counted for the LAN client from the post-NAT destination, so leave
 `nat-dst-address` on in the router's IPFIX settings (**IP > Traffic Flow > IPFIX**; it is on by
@@ -166,7 +166,7 @@ counted by the hour; the rest are added together and shown as a total under the 
 Addresses on the local network are listed too, other VLANs included (#649): a NAS, a printer,
 the router itself. Each is named after the managed device or client that holds the address in
 the same site, the way the Clients page names it, and its protocol shows as **LAN**. A local
-address MikroTik Manager doesn't know shows as **Private network**.
+address MikroMan doesn't know shows as **Private network**.
 
 **All**, **LAN** and **Internet** above the list choose which to show; it starts on **All**.
 LAN means both ends of the traffic were local, the same split as the **LAN** protocol in App
@@ -195,14 +195,14 @@ NetFlow carries addresses, not names. Add the servers that answer a site's DNS u
 **Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later) or Technitium DNS Server, with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. **Test** checks
-the address and login first. MikroTik Manager then reads each query log every minute and keeps
+the address and login first. MikroMan then reads each query log every minute and keeps
 how often each client looked up each name, per hour, and how many of those were blocked.
 
 Then the **DNS** protocol has a **Names looked up** tab, each client's row under it shows
 that client's lookups, and a client's page has **Names looked up**.
 
 The servers see clients by address, so lookups are matched to clients through the addresses
-MikroTik Manager knows for them in that site. A client behind another NAT, or using a different
+MikroMan knows for them in that site. A client behind another NAT, or using a different
 resolver, isn't covered. Lookups the server makes itself (Pi-hole naming its clients) aren't
 counted. Passwords are stored encrypted, and changing the address or turning off the
 certificate check needs the password typed again, so a saved one is never sent to a server it
@@ -210,7 +210,7 @@ wasn't saved for. Pi-hole logs in with a password alone; with two-factor login o
 password from Pi-hole's settings. The servers' own logs aren't copied, only the counts.
 
 **Technitium DNS Server** (#636) keeps its query log in an app: install **Query Logs (Sqlite)**
-(or the MySQL, PostgreSQL or SQL Server one) from **Apps → App Store** first, and MikroTik Manager
+(or the MySQL, PostgreSQL or SQL Server one) from **Apps → App Store** first, and MikroMan
 reads whichever is installed. The address is its web console, `http://<server>:5380`. For the
 login, create an API token (**Administration → Sessions → Create Token**) and give it as the
 password with no username, or give a username and its password; then each read logs in and out
@@ -233,7 +233,7 @@ behind an address, from the best source there is:
    so a destination gets the domain the client asked for (`www.youtube.com` rather than just
    Google). Pi-hole doesn't log answers.
 2. **Routers' DNS caches:** a router that answers DNS for its network (**IP > DNS > Allow Remote
-   Requests**) holds the names it resolved and their addresses. MikroTik Manager reads the cache
+   Requests**) holds the names it resolved and their addresses. MikroMan reads the cache
    of those routers every fast poll and names each address by the name that was asked, following
    CNAMEs back (`www.netflix.com`, not `ftl-www.netflix.com`). This covers Pi-hole, or any
    resolver that forwards to the router, but isn't per client. Switch it off under **Settings →
@@ -253,7 +253,7 @@ multi-site install it appears in the all-sites view only. On a single-site insta
 selection that includes every device, nothing is filtered and all of it shows (0.24.48;
 0.24.47 hid it, and its site filter also made long ranges slow enough to time out).
 
-Protocol classification is by port and protocol (MikroTik Manager has no deep packet inspection; RouterOS offers none). It identifies what a flow *looks* like, not
+Protocol classification is by port and protocol (MikroMan has no deep packet inspection; RouterOS offers none). It identifies what a flow *looks* like, not
 what it is: anything on 443 reads as HTTPS whether or not it is a browser.
 
 Ports the built-in list doesn't know count as **Other TCP** or **Other UDP**. The port names

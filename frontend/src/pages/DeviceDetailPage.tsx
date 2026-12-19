@@ -332,7 +332,7 @@ export default function DeviceDetailPage() {
             <button
               onClick={() => setShowPassword(true)}
               className="btn-secondary flex items-center gap-2 text-sm"
-              title="Change the password of the user MikroTik Manager logs in as, on the device and here"
+              title="Change the password of the user MikroMan logs in as, on the device and here"
             >
               <KeySquare className="w-4 h-4" />
               <span className="hidden sm:inline">Password</span>

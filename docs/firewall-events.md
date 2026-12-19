@@ -146,18 +146,18 @@ Logs page.
 
 The dialog shows firewall filter rules for the selected device and allows
 logging to be enabled per rule. The **IPv4 / IPv6** switch at the top picks the
-`/ip/firewall` or `/ipv6/firewall` filter rules. MikroTik Manager changes only the rule's
+`/ip/firewall` or `/ipv6/firewall` filter rules. MikroMan changes only the rule's
 logging settings; it does not change the rule action, match conditions, or
 order.
 
-Rules managed by MikroTik Manager use an `MTM-FW-*` log prefix so their action
+Rules managed by MikroMan use an `MTM-FW-*` log prefix so their action
 can be identified when the log entry is parsed.
 
 Existing custom logging is not overwritten.
 
 ### Rule activity estimate
 
-Before logging is enabled, MikroTik Manager samples the rule's packet counter
+Before logging is enabled, MikroMan samples the rule's packet counter
 for approximately 5 seconds and shows an estimated packets-per-minute rate in
 the **Activity** column.
 
@@ -181,7 +181,7 @@ For safety:
 The high-volume option only unlocks those rule toggles. It does not enable
 logging automatically.
 
-Disabling monitoring for a rule that MikroTik Manager previously enabled turns
+Disabling monitoring for a rule that MikroMan previously enabled turns
 off its managed logging and removes the managed prefix.
 
 ## Which rule logged it
@@ -200,7 +200,7 @@ MTM-FW-DROP mtm#7f3a input: in:ether1 out:(unknown 0), proto TCP ...
 - On the Firewall tab, a tagged rule shows **mtm#7f3a · log lines**, which opens
   this page filtered to that device and that rule's lines. **Logged** narrows
   the tab to the rules that log at all (`log=yes`).
-- A rule added or edited in MikroTik Manager with logging on gets a tag by
+- A rule added or edited in MikroMan with logging on gets a tag by
   itself, and an edited rule keeps the tag it had. A prefix you set is kept,
   with the tag after it.
 - Rules that already log without a tag, such as ones made in Winbox, are

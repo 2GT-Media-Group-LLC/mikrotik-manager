@@ -1,5 +1,5 @@
 /**
- * This MikroTik Manager's own mark in Site Wi-Fi tags (utils/siteWifi): 8 hex
+ * This MikroMan's own mark in Site Wi-Fi tags (utils/siteWifi): 8 hex
  * characters, made once and kept in app_settings. Two managers that share an
  * access point tell their SSIDs apart by it. A platform restore brings it
  * back with the rest, so the restored install still knows its SSIDs.

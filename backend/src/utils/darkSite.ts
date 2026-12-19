@@ -43,7 +43,7 @@ export const DARK_SITE_FEATURES: DarkSiteFeature[] = [
     key: 'update_check_enabled',
     label: 'Platform update check',
     destination: 'raw.githubusercontent.com',
-    cost: 'The dashboard no longer says when a newer MikroTik Manager release exists.',
+    cost: 'The dashboard no longer says when a newer MikroMan release exists.',
   },
   {
     key: 'device_update_check_enabled',

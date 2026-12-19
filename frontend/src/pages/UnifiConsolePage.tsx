@@ -193,7 +193,7 @@ export default function UnifiConsolePage() {
     for (const k of ['unifi-console', 'unifi-devices', 'unifi-consoles']) qc.invalidateQueries({ queryKey: [k] });
   });
   const remove = () => run('remove', async () => {
-    if (!window.confirm(`Remove the UniFi console ${name}? Its ${c.devices.length} devices leave MikroTik Manager; nothing changes on the console.`)) return;
+    if (!window.confirm(`Remove the UniFi console ${name}? Its ${c.devices.length} devices leave MikroMan; nothing changes on the console.`)) return;
     await unifiApi.remove(c.id);
     for (const k of ['unifi-consoles', 'unifi-devices', 'topology', 'clients']) qc.invalidateQueries({ queryKey: [k] });
     navigate('/devices');

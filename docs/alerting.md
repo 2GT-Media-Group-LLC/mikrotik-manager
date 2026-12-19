@@ -73,7 +73,7 @@ When a site's core router, a switch, or the far end of a tunnel goes down, every
 behind it stops answering too. Those don't alert one by one: **Device offline** alerts for the
 device that went down and says how many devices are behind it.
 
-MikroTik Manager knows what's behind what from the [topology](topology.md): each device's
+MikroMan knows what's behind what from the [topology](topology.md): each device's
 way up, the managed device it reaches the manager through. It remembers the last way up seen
 while the device was online, since a device's links are cleared when it goes offline.
 
@@ -90,7 +90,7 @@ manager doesn't manage, say) are peers, not parents: neither keeps the other qui
 
 ### Right after the manager starts
 
-For the first 3 minutes after MikroTik Manager starts, missed polls aren't counted. Tunnels and
+For the first 3 minutes after MikroMan starts, missed polls aren't counted. Tunnels and
 routes on the manager's host often come up a little after it does, and every device behind them
 used to go offline and come back, with an alert for each. A device that is still down after
 that goes offline as usual. Each device keeps its last status across a restart until a poll

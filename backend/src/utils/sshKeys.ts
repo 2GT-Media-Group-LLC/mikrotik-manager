@@ -163,7 +163,7 @@ export function inspectPrivateKey(privateKey: string, passphrase?: string | null
   const parsed = passphrase ? sshUtils.parseKey(text, passphrase) : plain;
   const one = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!one || one instanceof Error) {
-    return { ok: false, error: encrypted ? 'The passphrase doesn\'t open this key.' : 'That isn\'t a private key MikroTik Manager can read (OpenSSH, PEM or PuTTY).' };
+    return { ok: false, error: encrypted ? 'The passphrase doesn\'t open this key.' : 'That isn\'t a private key MikroMan can read (OpenSSH, PEM or PuTTY).' };
   }
   if (one.isPrivateKey && !one.isPrivateKey()) return { ok: false, error: 'That is a public key. Paste the private key.' };
   const publicKey = `${one.type} ${one.getPublicSSH().toString('base64')}`;
