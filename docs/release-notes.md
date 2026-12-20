@@ -7,6 +7,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.31
+
+- **A hand-drawn link on the map can only be deleted in Connect Mode**
+  ([#663](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/663), thanks ebs-10).
+  Its × showed, and worked, all the time, so a stray click removed it.
+- **A peer link that's down no longer makes every VLAN look missing on MLAG.** The check read
+  the ports RouterOS lists as active, which leave out a port that's down; it now reads the
+  configured ones. A bond without its LACP partner no longer hides its VLANs either.
+
+Updating changes nothing in the database.
+
 ## 1.1.30
 
 Security fixes from a review of 1.2, where they shipped in 1.2.0-beta.65.
