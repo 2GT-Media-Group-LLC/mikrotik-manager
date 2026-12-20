@@ -117,11 +117,14 @@ async function carriesManager(d: DeviceRow, name: string): Promise<boolean | nul
 // see, with each end's state from the slow poll's WireGuard peers. With a site
 // chosen, only the tunnels with an end in it.
 router.get('/', async (req, res) => {
-  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null }>(
-    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site
+  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null; a_site_name: string | null; b_site_name: string | null }>(
+    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site,
+            sa.name AS a_site_name, sb.name AS b_site_name
        FROM wireguard_tunnels t
        LEFT JOIN devices da ON da.id = t.a_device_id
        LEFT JOIN devices db ON db.id = t.b_device_id
+       LEFT JOIN sites sa ON sa.id = da.site_id
+       LEFT JOIN sites sb ON sb.id = db.site_id
       ORDER BY t.name`);
   const sites = siteList(activeSite(req));
   const visible: typeof rows = [];
@@ -143,6 +146,8 @@ router.get('/', async (req, res) => {
       const handshake = p && p.last_handshake_sec !== null ? Number(p.last_handshake_sec) + Number(p.age) : null;
       return {
         end: e, device_id: deviceId, name: r[`${e}_name`] ?? `${r.config[e].name} (deleted)`, deleted: deviceId === null,
+        // Its site's name, for the tunnel diagram (#660).
+        site: r[`${e}_site_name`] ?? null,
         state: !p ? null : handshake !== null && handshake < 180 ? 'up' : 'down', last_handshake_sec: handshake,
       };
     }),

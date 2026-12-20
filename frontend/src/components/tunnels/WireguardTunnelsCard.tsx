@@ -6,6 +6,8 @@ import { wireguardTunnelsApi, type WgTunnelView } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import WireguardTunnelModal from './WireguardTunnelModal';
+import TunnelDiagram from './TunnelDiagram';
+import { wgDiagram } from '../../utils/tunnelDiagram';
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { error?: string } } })?.response?.data?.error || (e as Error)?.message || 'That didn’t work';
 
@@ -33,6 +35,8 @@ export default function WireguardTunnelsCard() {
   const guard = useGuardedWrite();
   const [modal, setModal] = useState<{ tunnel?: WgTunnelView } | null>(null);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  // The tunnel whose diagram is open (#660).
+  const [diagramId, setDiagramId] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const { data: tunnels = [], isLoading } = useQuery({
@@ -41,6 +45,7 @@ export default function WireguardTunnelsCard() {
     refetchInterval: 60_000,
   });
   const removing = tunnels.find((t) => t.id === removingId) ?? null;
+  const diagram = tunnels.find((t) => t.id === diagramId) ?? null;
 
   const done = (msg: string) => {
     setMessage(msg); setFailure('');
@@ -124,6 +129,12 @@ export default function WireguardTunnelsCard() {
                     </div>
                   </td>
                   <td className="px-4 py-2.5 align-top text-right whitespace-nowrap">
+                    <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline mr-3" aria-expanded={diagramId === t.id}
+                      onClick={() => {
+                        const open = diagramId !== t.id;
+                        setDiagramId(open ? t.id : null);
+                        if (open) setTimeout(() => document.getElementById(`tunnel-diagram-${t.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+                      }}>{diagramId === t.id ? 'Hide diagram' : 'Diagram'}</button>
                     {canWrite && <>
                       {t.auto_locked ? null : (
                         <button className="text-xs text-gray-600 dark:text-slate-300 hover:underline inline-flex items-center gap-1" disabled={lockMut.isPending}
@@ -141,6 +152,16 @@ export default function WireguardTunnelsCard() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {diagram && (
+        // Below the table, not in it: a phone shows the whole picture, not the table's scrolled width.
+        <div id={`tunnel-diagram-${diagram.id}`} className="border-t border-gray-200 dark:border-slate-700 p-4 space-y-3 bg-gray-50/60 dark:bg-slate-900/30">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{diagram.name}</h3>
+            <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline" onClick={() => setDiagramId(null)}>Close</button>
+          </div>
+          <TunnelDiagram model={wgDiagram(diagram)} />
         </div>
       )}
 

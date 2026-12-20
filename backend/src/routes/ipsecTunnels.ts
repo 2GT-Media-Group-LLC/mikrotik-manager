@@ -109,11 +109,14 @@ async function readEnd(d: DeviceRow, input: IpsecTunnelInput, end: IpsecEndKey) 
 // the tunnels with an end in it (#605); one whose devices are both gone stays
 // in every site, so it can still be removed.
 router.get('/', async (req, res) => {
-  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null }>(
-    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site
+  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null; a_site_name: string | null; b_site_name: string | null }>(
+    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site,
+            sa.name AS a_site_name, sb.name AS b_site_name
        FROM ipsec_tunnels t
        LEFT JOIN devices da ON da.id = t.a_device_id
        LEFT JOIN devices db ON db.id = t.b_device_id
+       LEFT JOIN sites sa ON sa.id = da.site_id
+       LEFT JOIN sites sb ON sb.id = db.site_id
       ORDER BY t.name`);
   const sites = siteList(activeSite(req));
   const visible: typeof rows = [];
@@ -135,6 +138,8 @@ router.get('/', async (req, res) => {
       return {
         end: e, device_id: deviceId, name: external ? r.config[e].name : (r[`${e}_name`] ?? `${r.config[e].name} (deleted)`),
         external, deleted: !external && deviceId === null,
+        // Its site's name, for the tunnel diagram (#660).
+        site: external ? null : r[`${e}_site_name`] ?? null,
         links: r.config.links.map((_, i) => state.find((s) => s.device_id === deviceId && s.tunnel_key === `peer:${linkName(r.name, i)}`) ?? null),
       };
     }),

@@ -386,6 +386,16 @@ through stays locked.
 it added off each router, one at a time. Each end's state is its last handshake, from the slow
 poll.
 
+### Tunnel diagrams
+
+**Diagram** on a site-to-site IPsec or WireGuard tunnel's row draws it (from
+[@ronchan44](https://github.com/ronchan44)'s #660): each site with its networks, where the other
+end reaches it on the internet (or *behind NAT*), and its address inside the tunnel; the tunnel
+between them with its state (from the last handshake, or the IPsec peer's state, at the slow
+poll); and what each site reaches through it. An IPsec tunnel with two links shows both, the
+preferred one first. **Key Details** lists the tunnel's settings. The diagram is drawn from what
+MikroMan stored when it set the tunnel up, so nothing is read from the routers to show it.
+
 ### ZeroTier
 
 **ZeroTier**, on the same page, puts routers on one ZeroTier network (from

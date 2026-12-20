@@ -4254,7 +4254,7 @@ export interface IpsecTunnelView {
   id: number; name: string; mode: IpsecMode; configured: Partial<Record<IpsecEndKey, boolean>>;
   created_by: string | null; created_at: string; updated_at: string;
   config: Omit<IpsecTunnelRequest, 'psk' | 'id'>;
-  ends: { end: IpsecEndKey; device_id: number | null; name: string; external: boolean; deleted: boolean; links: (IpsecLinkState | null)[] }[];
+  ends: { end: IpsecEndKey; device_id: number | null; name: string; site: string | null; external: boolean; deleted: boolean; links: (IpsecLinkState | null)[] }[];
 }
 // Site-to-site WireGuard (#626)
 export type WgEndKey = 'a' | 'b';
@@ -4269,7 +4269,7 @@ export interface WgTunnelView {
   id: number; name: string; config: Omit<WgTunnelRequest, 'id'>; configured: Partial<Record<WgEndKey, boolean>>;
   locked: boolean; auto_locked: boolean; lock_reason: string | null;
   created_by: string | null; created_at: string; updated_at: string;
-  ends: { end: WgEndKey; device_id: number | null; name: string; deleted: boolean; state: 'up' | 'down' | null; last_handshake_sec: number | null }[];
+  ends: { end: WgEndKey; device_id: number | null; name: string; site: string | null; deleted: boolean; state: 'up' | 'down' | null; last_handshake_sec: number | null }[];
 }
 export const wireguardTunnelsApi = {
   list: () => api.get<WgTunnelView[]>('/wireguard-tunnels'),
