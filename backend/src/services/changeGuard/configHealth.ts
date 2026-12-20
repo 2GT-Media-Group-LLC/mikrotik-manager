@@ -29,6 +29,7 @@ import {
 import type { GuardDevice } from './ChangeGuard';
 import type { RouterOSClient } from '../mikrotik/RouterOSClient';
 import { stpDomains, type StpBridge, type StpLink } from '../../utils/stpUpstream';
+import { wifiFindings } from '../../utils/wifiHealth';
 
 export type FindingSeverity = 'critical' | 'warning' | 'info';
 
@@ -952,6 +953,7 @@ export function auditConfig(snap: DeviceSnapshot, device: GuardDevice): ConfigFi
     ...ruleStpLegacyMode(snap),
     ...ruleDeviceMode(snap),
     ...ruleL3HwOffloadOff(snap),
+    ...wifiFindings(snap.wifi),
   ];
   return findings.sort(
     (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.rule.localeCompare(b.rule)
@@ -988,7 +990,7 @@ export interface ConfigHealthResult {
  * removed — the table always describes the device as it is now.
  */
 export async function runConfigHealth(device: GuardDevice, session?: RouterOSClient): Promise<ConfigHealthResult> {
-  const snap = await captureSnapshot(device, session);
+  const snap = await captureSnapshot(device, session, { wifi: true });
   let findings = auditConfig(snap, device);
   // Zones (#369): the filter table should still be what the last apply wrote.
   try {

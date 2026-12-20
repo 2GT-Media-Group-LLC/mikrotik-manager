@@ -24,6 +24,32 @@ const RSTP = (bridge: string): FixPlan => ({
 
 /** A plain RouterOS object name, so nothing odd ends up in a command. */
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** Authentication types the WPA fix may leave an SSID with. */
+const WIFI_AUTH = new Set(['wpa2-psk', 'wpa3-psk', 'owe', 'wpa2-eap', 'wpa3-eap', 'wpa3-eap-192']);
+/** The 5.9 GHz fix's frequency list (utils/wifiHealth FREQ_NO_UNII4). */
+export const WIFI_FREQ_NO_UNII4 = '5180-5825';
+
+/** The Wi-Fi settings a fix writes with /interface/wifi/set, or null: what the route sends, and what the confirmation shows. */
+export function wifiFixSettings(rule: string, objects: string[]): { iface: string; set: Record<string, string> } | null {
+  const iface = objects[0];
+  if (!iface || !SAFE_NAME.test(iface)) return null;
+  switch (rule) {
+    case 'wifi-ft-no-controller':
+      return { iface, set: { 'security.ft': 'no', 'security.ft-over-ds': 'no' } };
+    case 'wifi-wpa1-no-tkip': {
+      const types = (objects[2] ?? '').split(',').filter(Boolean);
+      return types.length && types.every((t) => WIFI_AUTH.has(t))
+        ? { iface, set: { 'security.authentication-types': types.join(',') } }
+        : null;
+    }
+    case 'wifi-unii4-channel':
+      return { iface, set: { 'channel.frequency': WIFI_FREQ_NO_UNII4 } };
+    default:
+      return null;
+  }
+}
+
+const ssidOf = (objects: string[]): string => (objects[1] ? ` (${objects[1]})` : '');
 
 /** The fix for a finding, or null when it has none. */
 export function fixFor(rule: string, objects: string[]): FixPlan | null {
@@ -55,6 +81,19 @@ export function fixFor(rule: string, objects: string[]): FixPlan | null {
           + `/interface/bridge/port: ${port} pvid=${pvid} frame-types=admit-only-untagged-and-priority-tagged`,
       };
     }
+    case 'wifi-ft-no-controller':
+    case 'wifi-wpa1-no-tkip':
+    case 'wifi-unii4-channel': {
+      const w = wifiFixSettings(rule, objects);
+      if (!w) return null;
+      const what = rule === 'wifi-ft-no-controller' ? 'Turn off fast roaming (802.11r) on'
+        : rule === 'wifi-wpa1-no-tkip' ? `Offer ${w.set['security.authentication-types']} only on`
+        : 'Keep 5 GHz below the 5.9 GHz channels on';
+      return {
+        summary: `${what} ${w.iface}${ssidOf(objects)}`,
+        command: `/interface/wifi set ${w.iface} ${Object.entries(w.set).map(([k, v]) => `${k}=${v}`).join(' ')}`,
+      };
+    }
     default:
       return null;
   }
@@ -78,6 +117,8 @@ export const NO_FIX_REASON: Record<string, string> = {
   'device-mode-flagged': 'Device-mode can only be changed at the device itself (a button press or power cycle).',
   'device-mode-no-scheduler': 'Device-mode can only be changed at the device itself (a button press or power cycle).',
   'device-mode-blocks-features': 'Device-mode can only be changed at the device itself (a button press or power cycle).',
+  'wifi-wpa1-tkip': 'Something on the network may still need WPA with TKIP; only you know whether it does.',
+  'wifi-unii4-pinned': 'Its channel list was set by hand, so which channels it keeps is your choice.',
 };
 
 export function noFixReason(rule: string): string {

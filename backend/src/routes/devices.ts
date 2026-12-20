@@ -53,7 +53,7 @@ import {
 import { previewContext } from '../utils/previewContext';
 import { analyzeChange, type PlannedChange } from '../services/changeGuard/analyzeChange';
 import { runConfigHealth } from '../services/changeGuard/configHealth';
-import { fixFor, noFixReason } from '../utils/configHealthFixes';
+import { fixFor, noFixReason, wifiFixSettings } from '../utils/configHealthFixes';
 import { expandVlanIds } from '../utils/vlan';
 import { isMultiVlanSpec } from '../utils/vlan';
 import { bondMemberIn, bondMemberRefusal, type BondRow } from '../utils/bondMembers';
@@ -2428,6 +2428,22 @@ router.post('/:id/config-health/fix', requireWrite, async (req, res) => {
         };
       },
       async (c) => { await c.collectVlans().catch(() => {}); await rescan(); });
+  }
+
+  const wifiFix = wifiFixSettings(rule, objects as string[]);
+  if (wifiFix) {
+    // Guarded like any wireless edit: an AP managed over its own wireless
+    // link loses it for a moment, and the change undoes itself if it doesn't
+    // come back.
+    return withGuardedChange(req.params.id, req, res,
+      { kind: 'config-health.fix', summary: plan.summary,
+        change: { kind: 'path-object.change', name: wifiFix.iface, what: 'Changing this wireless interface' } },
+      async (c) => {
+        await c.assertNotCapsmanManaged(wifiFix.iface);
+        await c.exec('/interface/wifi/set', { numbers: wifiFix.iface, ...wifiFix.set });
+        return { message: `${plan.summary}: done` };
+      },
+      async (c) => { await c.collectWirelessInterfaces().catch(() => {}); await rescan(); });
   }
 
   return res.status(400).json({ error: noFixReason(rule) });

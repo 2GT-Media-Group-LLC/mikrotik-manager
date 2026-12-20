@@ -19,6 +19,7 @@
  * Capture and resolution are deliberately separate so resolution stays a pure
  * function over a snapshot and can be unit-tested against fixtures.
  */
+import type { WifiSnapshot } from '../../utils/wifiHealth';
 import { readApiConnections, readCoveringRoutes } from './targetedReads';
 import { isIP } from 'net';
 import { RouterOSClient } from '../mikrotik/RouterOSClient';
@@ -72,6 +73,8 @@ export interface DeviceSnapshot {
   v6Vrfs?: RosRow[];
   /** False when /ip/vrf could not be read, so a VRF-bound path can't be confirmed. */
   vrfsRead?: boolean;
+  /** Access point state for Config Health (wifi package); absent unless asked for, null without one. */
+  wifi?: WifiSnapshot | null;
 }
 
 export type HopKind = 'address' | 'vlan-interface' | 'bridge' | 'bond' | 'port';
@@ -164,7 +167,12 @@ const ADDRESS_LIST_READ_TIMEOUT_MS = 10_000;
  * and a confident "safe" (outside review P2-7). Connection tracking is the one
  * exception: it is often switched off, and the model copes without it.
  */
-export async function captureSnapshot(device: GuardDevice, session?: RouterOSClient): Promise<DeviceSnapshot> {
+export async function captureSnapshot(
+  device: GuardDevice,
+  session?: RouterOSClient,
+  /** wifi: also read the access point state, for Config Health only (it costs a read per radio). */
+  opts: { wifi?: boolean } = {},
+): Promise<DeviceSnapshot> {
   // A session already open (the poller's kept one, #461) is used as it is and
   // left open; otherwise one is opened for this read and closed after it.
   const client = session ?? new RouterOSClient(
@@ -247,6 +255,8 @@ export async function captureSnapshot(device: GuardDevice, session?: RouterOSCli
       } catch { /* left unread: rules using it evaluate as "maybe" */ }
     }
 
+    const wifi = opts.wifi ? await readWifi(client) : undefined;
+
     return {
       addresses, interfaces, vlanInterfaces, bridges, bridgePorts,
       bridgeVlans, bonds, routes, arp, bridgeHosts, services, firewallFilter, mgmtConnections,
@@ -257,10 +267,36 @@ export async function captureSnapshot(device: GuardDevice, session?: RouterOSCli
       vrfs,
       v6Vrfs,
       vrfsRead,
+      ...(wifi !== undefined ? { wifi } : {}),
     };
   } finally {
     if (!session) client.disconnect();
   }
+}
+
+/**
+ * The access point state Config Health's Wi-Fi checks need, or null on a
+ * device without the wifi package. Each radio's channel comes from its
+ * monitor: /interface/wifi/radio lists the channels it may use, not the one
+ * it's on.
+ */
+async function readWifi(client: RouterOSClient): Promise<WifiSnapshot | null> {
+  let interfaces: RosRow[];
+  try { interfaces = await client.execute('/interface/wifi/print', { detail: '' }); }
+  catch { return null; }
+  if (!interfaces.length) return null;
+  const on = async (menu: string) => {
+    const rows = await client.execute(menu).catch(() => [] as RosRow[]);
+    return rows.some((r) => r['enabled'] === 'true' || r['enabled'] === 'yes');
+  };
+  const [controller, cap] = await Promise.all([on('/interface/wifi/capsman/print'), on('/interface/wifi/cap/print')]);
+  const monitors: Record<string, RosRow> = {};
+  for (const r of interfaces) {
+    if (r['master'] !== 'true' || r['disabled'] === 'true' || !r['name']) continue;
+    const row = (await client.execute('/interface/wifi/monitor', { numbers: r['name'], once: '' }).catch(() => [] as RosRow[]))[0];
+    if (row) monitors[r['name']] = row;
+  }
+  return { interfaces, monitors, capsman: controller || cap };
 }
 
 // ─── helpers ──────────────────────────────────────────────────────────────────

@@ -425,6 +425,9 @@ finding clears:
 | Bridge running classic STP | `/interface/bridge set <bridge> protocol-mode=rstp` |
 | VLAN interface whose VLAN the bridge is not tagged in | Adds the bridge to that VLAN's tagged ports, creating the entry if there is none. A VLAN that's part of a multi-VLAN entry is left for you to change on the device |
 | Access port still in other VLANs | Saves the port as access again, as the port editor does: it stays untagged in its PVID's VLAN and leaves every other one. A VLAN in a range row that also covers the PVID is left, and the result says which |
+| Fast roaming (802.11r) on without a controller | `/interface/wifi set <interface> security.ft=no security.ft-over-ds=no` |
+| WPA (v1) offered without TKIP | `/interface/wifi set <interface> security.authentication-types=<the rest>`, WPA2 when WPA was all there was |
+| 5 GHz on a 5.9 GHz channel the radio chose | `/interface/wifi set <radio> channel.frequency=5180-5825` |
 
 The others have no button, and say why: most have more than one reasonable fix (move the
 address or take the port out of the bridge? lower the MTU or raise the L2 MTU?), and
@@ -461,6 +464,25 @@ device-mode can only be changed at the device. Their advice is unchanged.
 
 Changing [device-mode](https://help.mikrotik.com/docs/spaces/ROS/pages/93749258/Device-mode)
 needs someone at the device: RouterOS asks for a button press or power-cycle to confirm.
+
+### Wi-Fi checks
+
+These cover access points on the wifi package, whether you set them up by hand, with
+[Site Wi-Fi](site-wifi.md) or from an old CAPsMAN trial. Each one keeps some devices off the
+network, and RouterOS logs nothing about it, because it only logs joins that get going. All three
+were found on one network in December 2026, where older smart plugs and a power strip sat offline
+for days next to the AP, and two APs had no 5 GHz clients. Each fixed itself within seconds of the
+change.
+
+| Finding | What you see | Fix button |
+|---|---|---|
+| Fast roaming (802.11r) on, and the device is neither a CAPsMAN controller nor a CAP | Some older devices (smart plugs, cameras, printers) never try to join. Without a controller, RouterOS uses 802.11r only between one AP's own radios, never from one AP to the next, so turning it off costs nothing | Yes: clients on that SSID reconnect for a moment |
+| WPA (v1) offered without TKIP | WPA devices need TKIP, so it lets in nothing WPA2 doesn't, while some older devices skip a network that offers WPA | Yes: keeps the other types, or WPA2 |
+| WPA (v1) with TKIP (info) | The SSID still lets in TKIP devices, which has been broken for years | No: only you know whether something still needs it |
+| 5 GHz radio on a 5.9 GHz channel (169 to 177) | Most phones and laptops can't use these channels, so they stay on 2.4 GHz. A radio picking its own channel often lands here because it looks empty | Yes, when the radio chose it: keeps it below 5.9 GHz, with radar channels as they were. A channel list set by hand gets advice instead |
+
+SSIDs that CAPsMAN provisions are skipped: a change on the AP would be undone at the next
+provisioning, so change them in the controller's configuration.
 
 ### Settings
 
