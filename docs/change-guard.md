@@ -428,6 +428,7 @@ finding clears:
 | Fast roaming (802.11r) on without a controller | `/interface/wifi set <interface> security.ft=no security.ft-over-ds=no` |
 | WPA (v1) offered without TKIP | `/interface/wifi set <interface> security.authentication-types=<the rest>`, WPA2 when WPA was all there was |
 | 5 GHz on a 5.9 GHz channel the radio chose | `/interface/wifi set <radio> channel.frequency=5180-5825` |
+| MLAG peer port not tagged in a VLAN its MLAG bonds carry | Adds the peer port to each missing VLAN's tagged ports, creating the entry if there is none. A VLAN that's part of a multi-VLAN entry is left for you to change on the device. Do the same on the other peer |
 
 The others have no button, and say why: most have more than one reasonable fix (move the
 address or take the port out of the bridge? lower the MTU or raise the L2 MTU?), and
@@ -483,6 +484,28 @@ change.
 
 SSIDs that CAPsMAN provisions are skipped: a change on the AP would be undone at the next
 provisioning, so change them in the controller's configuration.
+
+### MLAG checks
+
+These cover switches with an MLAG bridge (a bridge with `mlag-peer-port` set), on RouterOS 7.
+Each one follows a requirement in MikroTik's
+[MLAG guide](https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/),
+and is judged from one switch, so it shows up on that switch's Config tab. Checks that compare
+the two peers are on the [MLAG page](network-services.md#mlag).
+
+| Finding | Severity | What it does | Fix button |
+|---|---|---|---|
+| L3 hardware offloading on with MLAG | critical | MikroTik says it must be off on the whole switch chip with MLAG; off on single ports isn't enough | No: turning it off moves routing to the CPU, so pick the moment |
+| VLAN filtering off on the MLAG bridge | warning | The guide sets MLAG up on a bridge with `vlan-filtering=yes`, and the peer port's VLAN check below needs it on | No: turning it on drops every port not set up for VLANs yet |
+| MLAG peer port isn't a port of the bridge | critical | Nothing crosses the peer link, so the peers can't sync | No: it needs the port's VLAN settings too |
+| MLAG peer port shares its untagged VLAN with other ports (info) | info | The guide keeps the peer port's untagged VLAN apart: a dedicated PVID, or `frame-types=admit-only-vlan-tagged` | No: more than one right answer |
+| MLAG peer port not tagged in a VLAN its MLAG bonds carry | warning | Hosts in that VLAN can't sync between the peers ("peer failed to sync") | Yes |
+| MLAG bond not in 802.3ad mode | critical | MLAG needs LACP (`mode=802.3ad`) on every MLAG bond | No: the device at the other end has to match |
+| MLAG bond (with an `mlag-id`) that isn't in a bridge | warning | The `mlag-id` does nothing until the bond is a port of the MLAG bridge | No: it needs the bond's VLAN settings too |
+| MLAG bond sending LACP every 30 seconds (info) | info | The guide sets `lacp-rate=1sec`, so a dead link leaves the bond in about 3 seconds rather than 90 | No: the device at the other end should match |
+
+When a switch has an MLAG bridge, the "routing between VLANs on the CPU" check stays quiet, since
+MLAG needs hardware routing off.
 
 ### Settings
 

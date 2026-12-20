@@ -31,6 +31,7 @@ import { fit, normalizeMac } from '../../utils/fit';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import { guestSsidTag, legacyAuthTypes, legacyProfileName, legacyProfileParams } from './legacySecurity';
 import { planPppoePassive, PPPOE_WRITE_COMMANDS } from '../../utils/ospfPppoe';
+import { mlagBondConfigs } from '../../utils/mlagConfig';
 import { decrypt } from '../../utils/crypto';
 import { lookupVendor, ouiLoaded } from '../../utils/oui';
 import { buildServerArpMap } from '../../utils/serverArp';
@@ -2599,10 +2600,12 @@ export class DeviceCollector {
       await query(`DELETE FROM mlag_bonds WHERE device_id = $1`, [this.device.id]).catch(() => {});
       return;
     }
-    const [bonds, vlans, ifaces] = await Promise.all([
+    const [bonds, vlans, ifaces, bridgePorts] = await Promise.all([
       this.client.execute('/interface/bonding/print', { detail: '' }).catch(() => null),
       this.client.execute('/interface/bridge/vlan/print').catch(() => null),
       this.client.execute('/interface/print').catch(() => [] as Record<string, string>[]),
+      // The bonds' PVIDs and spanning-tree port settings, compared between the peers (Discussion #85).
+      this.client.execute('/interface/bridge/port/print', { detail: '' }).catch(() => null),
     ]);
     if (bonds === null) return;
     const list = (v: string | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -2611,6 +2614,9 @@ export class DeviceCollector {
       for (const br of mlag) {
         const peerPort = br['mlag-peer-port'];
         const mine = bonds.filter((b) => b['name'] === peerPort || (b['mlag-id'] && b['mlag-id'] !== 'none'));
+        const configs = vlans !== null && bridgePorts !== null
+          ? mlagBondConfigs({ bridges: mlag, bridgePorts, bridgeVlans: vlans, bonds }, br['name'])
+          : new Map();
         for (const b of mine) {
           const mon = (await this.client.execute('/interface/bonding/monitor', { numbers: b['name'], once: '' })
             .catch(() => [] as Record<string, string>[]))[0] ?? {};
@@ -2618,17 +2624,18 @@ export class DeviceCollector {
           seen.push(b['name']);
           await query(
             `INSERT INTO mlag_bonds (device_id, bond, bridge, mlag_id, is_peer_link, slaves, running, active_ports, inactive_ports, partner_sys_id,
-                                     last_running_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $7::boolean THEN NOW() END,NOW())
+                                     last_running_at, updated_at, config)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $7::boolean THEN NOW() END,NOW(),$11)
              ON CONFLICT (device_id, bond) DO UPDATE SET bridge = EXCLUDED.bridge, mlag_id = EXCLUDED.mlag_id,
                is_peer_link = EXCLUDED.is_peer_link, slaves = EXCLUDED.slaves, running = EXCLUDED.running,
                active_ports = EXCLUDED.active_ports, inactive_ports = EXCLUDED.inactive_ports,
-               partner_sys_id = EXCLUDED.partner_sys_id,
+               partner_sys_id = EXCLUDED.partner_sys_id, config = EXCLUDED.config,
                last_running_at = CASE WHEN EXCLUDED.running THEN NOW() ELSE mlag_bonds.last_running_at END, updated_at = NOW()`,
             [this.device.id, b['name'], br['name'], Number.isInteger(mlagId) ? mlagId : null, b['name'] === peerPort,
              b['slaves'] || null, b['running'] === 'true',
              mon['active-ports'] || null, mon['inactive-ports'] || null,
-             (mon['lacp-partner-system-id'] || '').toUpperCase() || null]);
+             (mon['lacp-partner-system-id'] || '').toUpperCase() || null,
+             configs.has(b['name']) ? JSON.stringify(configs.get(b['name'])) : null]);
         }
         // A peer port that is a plain port, not a bond: one member, up or not.
         if (!mine.some((b) => b['name'] === peerPort)) {
@@ -2738,13 +2745,14 @@ export class DeviceCollector {
                WHEN mlag_state IS NULL AND mlag_role IS NULL THEN mlag_state_changed_at
                WHEN mlag_state IS DISTINCT FROM $8 OR mlag_role IS DISTINCT FROM $9 THEN NOW()
                ELSE mlag_state_changed_at END,
-             mlag_state = $8, mlag_role = $9
+             mlag_state = $8, mlag_role = $9, mlag_bridge_priority = $10
            WHERE device_id = $1 AND bridge_name = $2`,
           [this.device.id, name, peerPort,
            peerPort && Number.isFinite(Number(bridge['mlag-priority'])) ? Number(bridge['mlag-priority']) : null,
            peerPort ? bridge['mlag-heartbeat'] || null : null, peerPort ? bridge['mlag-init-delay'] || null : null,
            peerPort ? yesNo(bridge['mlag-lacp-fallback']) : null,
-           peerPort ? m['mlag-state'] || null : null, peerPort ? m['mlag-active-role'] || null : null]
+           peerPort ? m['mlag-state'] || null : null, peerPort ? m['mlag-active-role'] || null : null,
+           peerPort ? bridge['priority'] || null : null]
         ).catch(() => {});
       }
       await this.collectMlag(bridges);

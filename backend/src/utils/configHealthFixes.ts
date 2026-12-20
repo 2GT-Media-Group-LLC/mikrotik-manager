@@ -49,6 +49,19 @@ export function wifiFixSettings(rule: string, objects: string[]): { iface: strin
   }
 }
 
+/**
+ * The MLAG peer-port fix's bridge, peer port and VLANs (objects as the
+ * finding records them), or null if anything looks off. Adding the peer port
+ * as tagged only adds forwarding between the two peers, which MLAG needs.
+ */
+export function mlagPeerFix(objects: string[]): { bridge: string; peer: string; vids: number[] } | null {
+  const [bridge, peer, ...rest] = objects;
+  const vids = rest.map(Number);
+  if (!bridge || !SAFE_NAME.test(bridge) || !peer || !SAFE_NAME.test(peer) || !vids.length || vids.length > 64
+      || !vids.every((v) => Number.isInteger(v) && v >= 1 && v <= 4094)) return null;
+  return { bridge, peer, vids };
+}
+
 const ssidOf = (objects: string[]): string => (objects[1] ? ` (${objects[1]})` : '');
 
 /** The fix for a finding, or null when it has none. */
@@ -79,6 +92,15 @@ export function fixFor(rule: string, objects: string[]): FixPlan | null {
         summary: `Make ${port} an access port on VLAN ${pvid} only, taking it out of VLAN${vids.length > 1 ? 's' : ''} ${vids.join(', ')}`,
         command: `/interface/bridge/vlan: remove ${port} from VLAN${vids.length > 1 ? 's' : ''} ${vids.join(', ')} on ${bridge}, keep it untagged in VLAN ${pvid}; `
           + `/interface/bridge/port: ${port} pvid=${pvid} frame-types=admit-only-untagged-and-priority-tagged`,
+      };
+    }
+    case 'mlag-peer-port-missing-vlans': {
+      const v = mlagPeerFix(objects);
+      if (!v) return null;
+      return {
+        summary: `Tag MLAG peer port ${v.peer} in VLAN${v.vids.length > 1 ? 's' : ''} ${v.vids.join(', ')} on ${v.bridge}`,
+        command: `/interface/bridge/vlan: add ${v.peer} to the tagged ports of VLAN${v.vids.length > 1 ? 's' : ''} ${v.vids.join(', ')} on ${v.bridge} `
+          + '(creating an entry where there is none). Do the same on the other peer.',
       };
     }
     case 'wifi-ft-no-controller':
@@ -119,6 +141,13 @@ export const NO_FIX_REASON: Record<string, string> = {
   'device-mode-blocks-features': 'Device-mode can only be changed at the device itself (a button press or power cycle).',
   'wifi-wpa1-tkip': 'Something on the network may still need WPA with TKIP; only you know whether it does.',
   'wifi-unii4-pinned': 'Its channel list was set by hand, so which channels it keeps is your choice.',
+  'mlag-l3-hw-offload': 'Turning offload off moves all routing onto the CPU; plan it, and do it on the device\u2019s L3 offload card.',
+  'mlag-vlan-filtering-off': 'The bridge VLAN table has to be right before filtering goes on, or traffic stops.',
+  'mlag-peer-port-not-in-bridge': 'Adding the peer port joins the two peers\u2019 bridges; check the cabling and its VLANs first.',
+  'mlag-peer-port-untagged-shared': 'Changing the peer port\u2019s frame types or PVID needs the same change on the other peer at the same time.',
+  'mlag-bond-not-lacp': 'The bond mode has to change on both peers and on the client together, or the link drops.',
+  'mlag-bond-not-in-bridge': 'Which bridge, PVID and VLANs the bond gets should match the other peer; set it there.',
+  'mlag-lacp-rate-slow': 'The rate should change on both peers, and on the client if it can; LACP renegotiates when it does.',
 };
 
 export function noFixReason(rule: string): string {

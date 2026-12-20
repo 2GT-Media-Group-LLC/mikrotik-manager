@@ -506,6 +506,22 @@ It checks, worst first:
 | State or role changed in the last 24 hours (the first value the manager reads doesn't count) | warning |
 | Heartbeat timeouts in the last hour (critical over 30), host sync failures in the last hour, peer link down in the last 24 hours, from the devices' logs | warning |
 
+It also compares the two peers' settings, as MikroTik's
+[MLAG guide](https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/)
+asks for the same on both (Discussion #85). They appear once both peers have been read by a slow poll
+after the update:
+
+| Check | Severity |
+|---|---|
+| The two MLAG bridges have different bridge priorities | warning |
+| An `mlag-id`'s bond has a different PVID on the two peers: untagged traffic lands in a different VLAN depending on the link | critical |
+| An `mlag-id`'s bond carries different VLANs on the two peers | warning |
+| An `mlag-id`'s bond has different STP settings (priority, path cost, edge) on the two peers | warning |
+| An `mlag-id`'s bond has a different LACP rate on the two peers | warning |
+
+Checks that need only one switch (L3 hardware offloading, VLAN filtering, the peer port's VLANs,
+LACP mode) are in [Config Health](change-guard.md#mlag-checks).
+
 The **MLAG degraded** alert ([Alerting](alerting.md)) reports critical findings. It's on by
 default, and does nothing on a fleet without MLAG.
 

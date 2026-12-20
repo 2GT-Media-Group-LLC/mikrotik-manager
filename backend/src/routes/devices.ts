@@ -1,4 +1,4 @@
-import { PartialApplyError, isPartialApply, stepFailure } from '../services/changeGuard/partialApply';
+import { PartialApplyError, applySteps, isPartialApply, stepFailure } from '../services/changeGuard/partialApply';
 import { resolveAuth } from '../services/sshExec';
 import { sshKeyFromBody } from '../utils/sshKeyInput';
 import { readSshInfo, refreshOverSsh, promoteToApi, type SshOnlyDevice } from '../services/sshOnly';
@@ -53,7 +53,7 @@ import {
 import { previewContext } from '../utils/previewContext';
 import { analyzeChange, type PlannedChange } from '../services/changeGuard/analyzeChange';
 import { runConfigHealth } from '../services/changeGuard/configHealth';
-import { fixFor, noFixReason, wifiFixSettings } from '../utils/configHealthFixes';
+import { fixFor, mlagPeerFix, noFixReason, wifiFixSettings } from '../utils/configHealthFixes';
 import { expandVlanIds } from '../utils/vlan';
 import { isMultiVlanSpec } from '../utils/vlan';
 import { bondMemberIn, bondMemberRefusal, type BondRow } from '../utils/bondMembers';
@@ -2373,6 +2373,48 @@ router.post('/:id/config-health/fix', requireWrite, async (req, res) => {
         change: { kind: 'path-object.change', name: bridge, what: 'Changing the bridge\u2019s spanning tree mode' } },
       async (c) => { await c.setBridgeProtocolMode(bridge, 'rstp'); return { message: `${plan.summary}: done` }; },
       rescan);
+  }
+
+  // The MLAG peer port tagged in the VLANs its bonds carry (Discussion #85).
+  // Added to what each entry has, never anything taken away.
+  const mlagFix = rule === 'mlag-peer-port-missing-vlans' ? mlagPeerFix(objects as string[]) : null;
+  if (mlagFix) {
+    const { bridge, peer, vids } = mlagFix;
+    const writes: { vid: number; entry: Record<string, string> | undefined }[] = [];
+    const reader = new DeviceCollector(deviceRow);
+    try {
+      await reader.connect();
+      const entries = (await reader.getBridgeVlanEntries(bridge)).filter((e) => e['dynamic'] !== 'true');
+      for (const vid of vids) {
+        const matches = entries.filter((e) => expandVlanIds(e['vlan-ids']).includes(vid));
+        if (matches.some((e) => expandVlanIds(e['vlan-ids']).length > 1)) {
+          return res.status(409).json({ error: `VLAN ${vid} on ${bridge} is part of a multi-VLAN entry; add ${peer} as tagged there on the device.` });
+        }
+        writes.push({ vid, entry: matches[0] });
+      }
+    } catch (err) {
+      return res.status(502).json({ error: `Could not read the bridge VLAN table: ${(err as Error).message}` });
+    } finally {
+      reader.disconnect();
+    }
+    const list = (v: string | undefined) => (v || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return withGuardedChange(req.params.id, req, res,
+      { kind: 'config-health.fix', summary: plan.summary,
+        change: { kind: 'path-object.change', name: peer, what: 'Tagging the MLAG peer port in more VLANs' } },
+      async (c) => {
+        await applySteps(writes, async ({ vid, entry }) => {
+          const tagged = [...new Set([...list(entry?.['tagged']), peer])];
+          const untagged = list(entry?.['untagged']).filter((p) => p !== peer);
+          if (!entry) { await c.addBridgeVlan(bridge, vid, tagged, []); return; }
+          // A set on the entry, not remove-and-add: the VLAN stays up on every other port meanwhile.
+          await c.exec('/interface/bridge/vlan/set', {
+            '.id': entry['.id'], tagged: tagged.join(','),
+            ...(untagged.length !== list(entry['untagged']).length ? { untagged: untagged.join(',') } : {}),
+          });
+        });
+        return { message: `${plan.summary}: done. Do the same on the other peer.` };
+      },
+      async (c) => { await c.collectVlans().catch(() => {}); await rescan(); });
   }
 
   if (rule === 'vlan-iface-not-tagged-on-bridge') {

@@ -1988,6 +1988,12 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS disabled_packages TEXT[];
 -- MLAG (#376): when a bond was last up, so one never cabled reads "unused".
 ALTER TABLE mlag_bonds ADD COLUMN IF NOT EXISTS last_running_at TIMESTAMPTZ;
 
+-- MLAG configuration checks (Discussion #85): each MLAG bond's settings both
+-- peers should share (mode, LACP rate, VLANs, spanning-tree port settings),
+-- and the bridge's own STP priority, which MikroTik says both peers set alike.
+ALTER TABLE mlag_bonds ADD COLUMN IF NOT EXISTS config JSONB;
+ALTER TABLE device_bridges ADD COLUMN IF NOT EXISTS mlag_bridge_priority VARCHAR(16);
+
 -- Let's Encrypt (ACME) certificates RouterOS requests and renews itself (#358).
 ALTER TABLE device_certificates ADD COLUMN IF NOT EXISTS acme_managed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE device_certificates ADD COLUMN IF NOT EXISTS acme_status TEXT;

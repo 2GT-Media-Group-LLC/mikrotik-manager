@@ -6,6 +6,8 @@
  */
 import { expandVlanIds } from './vlan';
 
+import { mlagPairConfigFindings, type MlagBondConfig, type PairSide } from './mlagConfig';
+
 export interface MlagBridge {
   device_id: number;
   device_name: string;
@@ -20,6 +22,8 @@ export interface MlagBridge {
   mlag_role: string | null;
   mlag_state_changed_at: string | Date | null;
   mlag_missing_vlans: number[] | null;
+  /** The bridge's own STP priority, e.g. "0x1000" (Discussion #85). */
+  mlag_bridge_priority?: string | null;
 }
 
 export interface MlagBond {
@@ -37,6 +41,8 @@ export interface MlagBond {
   partner_device_name?: string | null;
   /** When the bond was last seen running; null if never, since the manager started recording it. */
   last_running_at?: string | Date | null;
+  /** Its settings both peers should share (Discussion #85); null before they were recorded. */
+  config?: MlagBondConfig | null;
 }
 
 export interface PeerLink { from_device_id: number; from_interface: string | null; to_device_id: number | null }
@@ -138,6 +144,15 @@ export function bondRows(a: MlagBridge, b: MlagBridge | null, bonds: MlagBond[])
   });
 }
 
+/** One peer's stored configuration, for the pair checks. */
+function pairSide(p: MlagBridge, bonds: MlagBond[]): PairSide {
+  const mine = new Map<number, MlagBondConfig>();
+  for (const x of bonds) {
+    if (x.device_id === p.device_id && !x.is_peer_link && x.mlag_id != null && x.config) mine.set(x.mlag_id, x.config);
+  }
+  return { device_name: p.device_name, bridgePriority: p.mlag_bridge_priority ?? null, bonds: mine };
+}
+
 const changedRecently = (t: string | Date | null, now: number) =>
   !!t && now - new Date(t).getTime() < 86_400_000;
 
@@ -216,6 +231,8 @@ export function mlagFindings(a: MlagBridge, b: MlagBridge | null, bonds: MlagBon
     if (e.fdbFailHour > 0) f.push({ severity: 'warning', code: 'fdb-sync', text: `${p.device_name}: ${e.fdbFailHour} host sync failure${e.fdbFailHour > 1 ? 's' : ''} in the last hour. Check that every VLAN is tagged on the peer link.` });
     if (e.peerLinkDownDay > 0) f.push({ severity: 'warning', code: 'peer-link-flap', text: `${p.device_name}: the peer link went down ${e.peerLinkDownDay} time${e.peerLinkDownDay > 1 ? 's' : ''} in the last 24 hours.` });
   }
+  // 12. Configuration the two peers should share (Discussion #85).
+  if (b) f.push(...mlagPairConfigFindings(pairSide(a, bonds), pairSide(b, bonds)));
   if (!b) f.push({ severity: 'warning', code: 'no-peer', text: `${a.device_name}'s MLAG peer wasn't found: it isn't managed here, or neighbour discovery doesn't see it on ${a.mlag_peer_port}. Checks between the peers are skipped.` });
 
   const rank = (s: MlagSeverity) => (s === 'critical' ? 0 : 1);

@@ -30,6 +30,7 @@ import type { GuardDevice } from './ChangeGuard';
 import type { RouterOSClient } from '../mikrotik/RouterOSClient';
 import { stpDomains, type StpBridge, type StpLink } from '../../utils/stpUpstream';
 import { wifiFindings } from '../../utils/wifiHealth';
+import { mlagBridges, mlagConfigFindings } from '../../utils/mlagConfig';
 
 export type FindingSeverity = 'critical' | 'warning' | 'info';
 
@@ -907,6 +908,8 @@ function ruleDeviceMode(snap: DeviceSnapshot): ConfigFinding[] {
 export function ruleL3HwOffloadOff(snap: DeviceSnapshot): ConfigFinding[] {
   const chip = (snap.switches ?? []).find((s) => isL3HwChip(s['type']));
   if (!chip || isTrue(chip['l3-hw-offloading'])) return [];
+  // MLAG needs it off on the whole switch (Discussion #85): never advise turning it on there.
+  if (mlagBridges(snap).length) return [];
   const vlanNames = new Set(snap.vlanInterfaces.filter((v) => !isTrue(v['disabled'])).map((v) => v['name']));
   const routed = [...new Set(snap.addresses
     .filter((a) => !isTrue(a['disabled']) && vlanNames.has(a['interface']))
@@ -954,6 +957,7 @@ export function auditConfig(snap: DeviceSnapshot, device: GuardDevice): ConfigFi
     ...ruleDeviceMode(snap),
     ...ruleL3HwOffloadOff(snap),
     ...wifiFindings(snap.wifi),
+    ...mlagConfigFindings(snap),
   ];
   return findings.sort(
     (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.rule.localeCompare(b.rule)
