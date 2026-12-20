@@ -536,16 +536,13 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
       // An access point's own bridge (a vendor's 2.2.2.2, #607) is no network of the site's.
       await query(`DELETE FROM gateway_networks WHERE source_id = $1`, [r.id]).catch(() => undefined);
     }
-    // Its own status for its device page, read once per device: one
-    // firewall serving several sites is a source on each, and the one with
-    // the lowest id reads it for all. Without an ARP read, the status read
-    // is what says whether it answers.
-    const first = await queryOne<{ id: number }>(
-      `SELECT MIN(id) AS id FROM client_ip_sources WHERE enabled AND lower(address) = lower($1)`, [r.address]);
-    if (!first?.id || first.id === r.id) {
-      const status = readGatewayStatus(cfg, r.id);
-      if (readsArp(r.role)) await status.catch(() => undefined); else await status;
-    } else await query(`DELETE FROM gateway_status WHERE source_id = $1`, [r.id]).catch(() => undefined);
+    // Its own status for its device page, read with its own credentials. One
+    // firewall serving several sites is a source on each, and each reads it:
+    // an address is only what someone typed (and private ones repeat), so a
+    // source never shows what another site's credentials read. Without an
+    // ARP read, the status read is what says whether it answers.
+    const status = readGatewayStatus(cfg, r.id);
+    if (readsArp(r.role)) await status.catch(() => undefined); else await status;
     await query(`UPDATE client_ip_sources SET last_run_at = NOW(), last_found = $2, last_filled = $3, last_error = NULL WHERE id = $1`,
       [r.id, map.size, filled]);
     // The firewall's own API after SNMP, so its fuller table has the last word (#595).
