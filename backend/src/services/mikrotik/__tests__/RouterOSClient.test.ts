@@ -502,3 +502,101 @@ describe('file chunks, byte for byte (#392)', () => {
     expect(Buffer.from(internals.tryParseSentence()!.words['data'], 'latin1')).toEqual(Buffer.from([0x61, 0x62, 0xc3]));
   });
 });
+
+// ── Whole-sentence ceilings ────────────────────────────────────────────
+
+describe('reply ceilings', () => {
+  type Internals = {
+    buffer: Buffer; connected: boolean; poisoned: boolean; socket: unknown; sentenceQueue: RouterOSSentence[];
+    maxQueuedBytes: number; maxResultBytes: number; processBuffer(): void;
+  };
+  const many = (n: number, ...kv: string[]) => Buffer.concat(Array.from({ length: n }, () => sentence(...kv)));
+
+  /** A client whose fake device answers every command with `reply`, a chunk at a time. */
+  function client(reply: Buffer[], limits: { queue?: number; result?: number } = {}) {
+    const c = new RouterOSClient('127.0.0.1', 8728, 'x', 'x');
+    const i = c as unknown as Internals;
+    i.connected = true;
+    if (limits.queue) i.maxQueuedBytes = limits.queue;
+    if (limits.result) i.maxResultBytes = limits.result;
+    i.socket = {
+      destroy() {},
+      write: (_d: Buffer, cb: () => void) => {
+        cb();
+        // Fed in pieces, each parsed as it lands, as a socket would.
+        let k = 0;
+        const next = () => { if (k >= reply.length || i.poisoned) return; i.buffer = Buffer.concat([i.buffer, reply[k++]]); i.processBuffer(); setImmediate(next); };
+        setImmediate(next);
+      },
+    };
+    return { c, i };
+  }
+
+  it('drops the connection when many small complete sentences pile up unread', () => {
+    const c = new RouterOSClient('127.0.0.1', 8728, 'x', 'x');
+    const i = c as unknown as Internals;
+    i.connected = true;
+    i.socket = { destroy() {} };
+    i.maxQueuedBytes = 64 * 1024;
+    i.buffer = many(10_000, 'a=b');
+    i.processBuffer();
+    expect(i.poisoned).toBe(true);
+    expect(i.sentenceQueue).toHaveLength(0);
+    expect(i.buffer.length).toBe(0);
+  });
+
+  it('keeps a queue under the ceiling', () => {
+    const c = new RouterOSClient('127.0.0.1', 8728, 'x', 'x');
+    const i = c as unknown as Internals;
+    i.connected = true;
+    i.socket = { destroy() {} };
+    i.maxQueuedBytes = 64 * 1024;
+    i.buffer = many(100, 'a=b');
+    i.processBuffer();
+    expect(i.poisoned).toBe(false);
+    expect(i.sentenceQueue).toHaveLength(100);
+  });
+
+  it('stops one command\'s rows at its ceiling, even while it drains them as they come', async () => {
+    // 2,000 rows in 20 pieces: the queue empties as the command reads, so only
+    // the per-command total can catch it.
+    const { c, i } = client(Array.from({ length: 20 }, () => many(100, 'name=ether1', 'mtu=1500')), { result: 32 * 1024 });
+    await expect(c.execute('/interface/print')).rejects.toThrow(/larger than/);
+    expect(i.poisoned).toBe(true);
+    await expect(c.execute('/system/identity/print')).rejects.toThrow(/Not connected/);
+  });
+
+  it('counts empty rows too', async () => {
+    const { c } = client([Buffer.concat([...Array.from({ length: 2_000 }, () => rawSentence('!re')), done()])], { result: 32 * 1024 });
+    await expect(c.execute('/interface/print')).rejects.toThrow(/larger than/);
+  });
+
+  it('returns a reply under the ceiling whole', async () => {
+    const { c, i } = client([many(50, 'name=ether1'), done()], { result: 32 * 1024 });
+    const rows = await c.execute('/interface/print');
+    expect(rows).toHaveLength(50);
+    expect(i.poisoned).toBe(false);
+  });
+
+  it('applies one ceiling across reads sent together', async () => {
+    const tagged = (type: string, tag: string, ...kv: string[]): Buffer =>
+      Buffer.concat([word(type), ...kv.map(p => word('=' + p)), word(`.tag=${tag}`), Buffer.from([0x00])]);
+    const c = new RouterOSClient('127.0.0.1', 8728, 'x', 'x');
+    const i = c as unknown as Internals;
+    i.connected = true;
+    i.maxResultBytes = 16 * 1024;
+    let n = 0;
+    i.socket = {
+      destroy() {},
+      write: (d: Buffer, cb: () => void) => {
+        cb();
+        const tag = /\.tag=(\d+)/.exec(d.toString('latin1'))![1];
+        if (++n < 2) return;
+        // Each read alone under the ceiling, together over it.
+        const rows = (t: string) => Buffer.concat([...Array.from({ length: 150 }, () => tagged('!re', t, 'name=ether1')), tagged('!done', t)]);
+        setImmediate(() => { i.buffer = Buffer.concat([rows(String(Number(tag) - 1)), rows(tag)]); i.processBuffer(); });
+      },
+    };
+    await expect(c.executeMany([{ command: '/interface/print' }, { command: '/ip/address/print' }])).rejects.toThrow(/larger than/);
+  });
+});
