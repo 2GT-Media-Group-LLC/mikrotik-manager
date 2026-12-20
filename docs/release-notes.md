@@ -3,6 +3,23 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.70
+
+- **Simple queues run under Change Guard.** Adding, editing or removing a simple queue on the
+  Bandwidth tab, or with **Limit this client**, now goes through Change Guard like Queue Tree.
+  A queue whose target matches MikroMan's own connection, or that has no target, applies only
+  with auto-revert. See [Bandwidth queues and FastTrack](devices.md#bandwidth-queues-and-fasttrack).
+- **Fixes:**
+    - Topology links heard over a VLAN are drawn on the physical port the VLAN runs over, not
+      on the VLAN interface ([#676](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/676), thanks ebs-10). See
+      [How links are found](topology.md#how-links-are-found).
+    - When a router's clock is more than 2 minutes off, its flows and sessions are placed by
+      MikroMan's clock, so they no longer land outside the time window you're looking at, and
+      a router behind NAT is still recognized. The NetFlow page shows how far off the clock
+      is ([#671](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/671), thanks ebs-10). See [Limits](sessions.md#limits).
+
+Updating adds one column to topology links.
+
 ## 1.2.0-beta.69
 
 - **Planned downtime doesn't count** ([#674](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/674), thanks ddavehauser). An outage that
