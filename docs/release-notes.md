@@ -3,6 +3,20 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.68
+
+- **Multicast in Traffic** ([#664](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/664), thanks ebs-10). A stream sent to a
+  multicast group from outside the site, such as IPTV from the ISP, has no local end, so it was
+  dropped as transit and never counted. It's now counted as a download in a **Multicast** entry
+  per site, under the **Multicast** application, with the groups under **Where it goes**. A
+  stream that several routers export is counted once. See [Traffic](traffic.md).
+- **Edit a static DHCP lease** ([#665](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/665), thanks ebs-10). A static lease's edit
+  button changes its address, MAC address (DUID for IPv6), server and comment in place. An
+  address another lease on the server has, or a MAC that already has a static lease, is
+  refused in the form. See [DHCP](network-services.md#dhcp).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-beta.67
 
 - **Site VLANs** ([#662](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662), thanks ebs-10). **Network Services → Site VLANs** keeps
