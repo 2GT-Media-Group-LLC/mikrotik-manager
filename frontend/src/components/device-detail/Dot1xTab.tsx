@@ -7,6 +7,7 @@ import { devicesApi, type Dot1xMenu } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiError';
 import { LockoutVerdictDialog, lockoutVerdictOf, guardOutcomeMessage, type LockoutVerdict, type GuardResult } from '../ChangeGuardDialog';
 import ReviewChangesButton from '../common/ReviewChangesButton';
+import Dot1xBulkAdd, { type BulkServerForm } from './Dot1xBulkAdd';
 import { fallbackFrom, fallbackValue, fallbackError, defaultFallback, usablePvid, type Fallback, type FallbackKey, type FallbackMode, type PortPvid } from '../../utils/dot1xFallback';
 
 /**
@@ -61,6 +62,7 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [lockout, setLockout] = useState<{ verdict: LockoutVerdict; retry: () => void } | null>(null);
   const [server, setServer] = useState<ServerForm | null>(null);
+  const [bulk, setBulk] = useState(false);
   const [radius, setRadius] = useState<RadiusForm | null>(null);
   const [client, setClient] = useState<ClientForm | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
@@ -68,12 +70,13 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
   const done = (r: { data?: { message?: string; guard?: GuardResult } }) => {
     const g = guardOutcomeMessage(r.data?.guard);
     setNote(g ? { ok: g.tone === 'ok', text: g.text } : { ok: true, text: r.data?.message || 'Saved' });
-    setLockout(null); setServer(null); setRadius(null); setClient(null); setConfirmRemove(null);
+    setLockout(null); setServer(null); setBulk(false); setRadius(null); setClient(null); setConfirmRemove(null);
     void qc.invalidateQueries({ queryKey: ['dot1x', deviceId] });
   };
   const write = useMutation({
-    mutationFn: (w: { op: 'add' | 'set' | 'remove'; menu: Dot1xMenu; id?: string; body?: Record<string, unknown>; iface?: string; confirm?: boolean }) =>
-      w.op === 'add' ? devicesApi.addDot1x(deviceId, w.menu, w.body ?? {}, w.confirm)
+    mutationFn: (w: { op: 'add' | 'set' | 'remove' | 'bulk'; menu: Dot1xMenu; id?: string; body?: Record<string, unknown>; servers?: Record<string, unknown>[]; iface?: string; confirm?: boolean }) =>
+      w.op === 'bulk' ? devicesApi.addDot1xBulk(deviceId, w.servers ?? [], w.confirm)
+        : w.op === 'add' ? devicesApi.addDot1x(deviceId, w.menu, w.body ?? {}, w.confirm)
         : w.op === 'set' ? devicesApi.updateDot1x(deviceId, w.menu, w.id!, w.body ?? {}, w.confirm)
           : devicesApi.removeDot1x(deviceId, w.menu, w.id!, w.iface, w.confirm),
     onSuccess: done,
@@ -176,7 +179,13 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
       <div className="card overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-700 flex items-center gap-2">
           <h3 className="text-sm font-semibold text-gray-800 dark:text-slate-100 flex-1">Ports That Authenticate</h3>
-          {canWrite && !server && (
+          {canWrite && !server && !bulk && (
+            <button type="button" className="btn-secondary text-xs flex items-center gap-1" title="The same settings on several ports, each falling back to its own PVID"
+              onClick={() => setBulk(true)}>
+              <Plus className="w-3.5 h-3.5" />Add many ports
+            </button>
+          )}
+          {canWrite && !server && !bulk && (
             <button type="button" className="btn-secondary text-xs flex items-center gap-1" onClick={() => setServer({
               interface: '', dot1x: true, mac: false, guest: defaultFallback(undefined), reject: defaultFallback(undefined), fail: defaultFallback(undefined),
               retrans: '30', reauth: '', macMode: 'mac-as-username', accounting: true, comment: '', touched: [],
@@ -185,7 +194,15 @@ export default function Dot1xTab({ deviceId, deviceName, canWrite }: { deviceId:
             </button>
           )}
         </div>
-        {data.servers.length === 0 && !server && <div className="p-4 text-sm text-gray-400">No port uses 802.1X.</div>}
+        {bulk && (
+          <Dot1xBulkAdd freePorts={ports.filter((p) => !data.servers.some((r) => r.interface === p))} portPvid={portPvid}
+            bodyFor={(port: string, f: BulkServerForm) => serverBody({ ...f, interface: port, touched: [] })}
+            deviceName={deviceName} busy={busy}
+            request={(servers) => devicesApi.addDot1xBulk(deviceId, servers)}
+            onSave={(servers) => write.mutate({ op: 'bulk', menu: 'servers', servers })}
+            onCancel={() => setBulk(false)} />
+        )}
+        {data.servers.length === 0 && !server && !bulk && <div className="p-4 text-sm text-gray-400">No port uses 802.1X.</div>}
         {data.servers.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

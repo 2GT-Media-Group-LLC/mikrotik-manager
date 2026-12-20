@@ -1341,6 +1341,9 @@ export const devicesApi = {
   getDot1x: (id: number) => api.get<Dot1xView>(`/devices/${id}/dot1x`),
   addDot1x: (id: number, menu: Dot1xMenu, data: Record<string, unknown>, confirmLockout = false) =>
     api.post(`/devices/${id}/dot1x/${menu}`, { ...data, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  /** 802.1X on many ports at once (#670): one body per port, as for addDot1x('servers'). */
+  addDot1xBulk: (id: number, servers: Record<string, unknown>[], confirmLockout = false) =>
+    api.post(`/devices/${id}/dot1x/servers/bulk`, { servers, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   updateDot1x: (id: number, menu: Dot1xMenu, rid: string, data: Record<string, unknown>, confirmLockout = false) =>
     api.put(`/devices/${id}/dot1x/${menu}/${rid}`, { ...data, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   removeDot1x: (id: number, menu: Dot1xMenu, rid: string, iface?: string, confirmLockout = false) =>

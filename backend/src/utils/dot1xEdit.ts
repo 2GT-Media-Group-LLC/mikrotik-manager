@@ -113,6 +113,35 @@ export function parseDot1xServer(body: Record<string, unknown>, adding: boolean)
   return common(body, f);
 }
 
+/** The most ports one bulk add takes (#670): a 48-port switch stack many times over. */
+export const DOT1X_BULK_MAX = 512;
+
+/**
+ * Many authenticators at once (#670): `{ servers: [body, …] }`, each body as
+ * for one add. Each port has its own fallback VLANs (its PVID, usually), so
+ * the bodies are sent whole rather than one body for a list of ports. A port
+ * may appear once.
+ */
+export function parseDot1xServerBulk(body: Record<string, unknown>): { servers: Fields[] } | { error: string; field: string } {
+  const list = body.servers;
+  if (!Array.isArray(list) || list.length === 0) return { error: 'Choose at least one port.', field: 'servers' };
+  if (list.length > DOT1X_BULK_MAX) return { error: `At most ${DOT1X_BULK_MAX} ports at a time.`, field: 'servers' };
+  const servers: Fields[] = [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return { error: 'Each port is an object.', field: 'servers' };
+    const p = parseDot1xServer(item as Record<string, unknown>, true);
+    if ('error' in p) {
+      const port = typeof (item as Record<string, unknown>).interface === 'string' ? `${(item as Record<string, unknown>).interface as string}: ` : '';
+      return { error: `${port}${p.error}`, field: p.field };
+    }
+    if (seen.has(p.fields.interface)) return { error: `${p.fields.interface} is in the list twice.`, field: 'interface' };
+    seen.add(p.fields.interface);
+    servers.push(p.fields);
+  }
+  return { servers };
+}
+
 /** The device authenticating to an upstream switch: /interface/dot1x/client. */
 export function parseDot1xClient(body: Record<string, unknown>, adding: boolean): Result {
   const f: Fields = {};

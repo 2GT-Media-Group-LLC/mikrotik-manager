@@ -110,7 +110,7 @@ import { parseOspfTemplate, templateParams, templateUnset, templateLabel } from 
 import { parseBfdConfig } from '../utils/bfdConfig';
 import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
-import { parseDot1xServer, parseDot1xClient, parseRadius, describeDot1xFollow } from '../utils/dot1xEdit';
+import { parseDot1xServer, parseDot1xServerBulk, parseDot1xClient, parseRadius, describeDot1xFollow } from '../utils/dot1xEdit';
 import { isItemId } from '../utils/userManager';
 import { tracerouteHops } from '../utils/traceroute';
 import { bridgesView } from '../utils/bridgesView';
@@ -4880,6 +4880,33 @@ function dot1xChange(menu: Dot1xMenu, iface: string | undefined, what: string): 
   if (menu === 'radius' || !iface) return undefined;
   return { kind: 'path-object.change', name: iface, what };
 }
+
+// POST /api/devices/:id/dot1x/servers/bulk — authenticators on many ports at
+// once (#670), as one guarded change. Each port is flagged, so Change Guard
+// asks first when the port management comes in by is among them. RouterOS
+// adds them one by one; if one is refused, the ones before it stay and the
+// message says how far it got.
+router.post('/:id/dot1x/servers/bulk', requireWrite, async (req, res) => {
+  const p = parseDot1xServerBulk((req.body ?? {}) as Record<string, unknown>);
+  if ('error' in p) return res.status(400).json({ error: p.error, field: p.field });
+  const ports = p.servers.map((f) => f.interface);
+  const changes: PlannedChange[] = ports.map((name) => ({ kind: 'path-object.change', name, what: 'Turning on 802.1X, which blocks the port until a client authenticates' }));
+  const label = ports.length === 1 ? `802.1X on ${ports[0]}` : `802.1X on ${ports.length} ports`;
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'dot1x.server', summary: `Add ${label}: ${ports.slice(0, 12).join(', ')}${ports.length > 12 ? ` and ${ports.length - 12} more` : ''}`, change: changes.length === 1 ? changes[0] : { kind: 'batch', changes } },
+    async (c) => {
+      let added = 0;
+      for (const f of p.servers) {
+        try {
+          await c.addMenuItem('/interface/dot1x/server', f);
+        } catch (e) {
+          throw new Error(`${added ? `Added ${added} of ${ports.length} ports, then ` : ''}${f.interface} was refused: ${(e as Error).message}`, { cause: e });
+        }
+        added++;
+      }
+      return { message: `Added ${label}` };
+    });
+});
 
 // POST /api/devices/:id/dot1x/:menu — add an authenticator, supplicant or RADIUS server.
 router.post('/:id/dot1x/:menu', requireWrite, async (req, res) => {

@@ -1373,6 +1373,14 @@ passes nothing until a device on it authenticates against a RADIUS server, such 
   in RADIUS: RADIUS refuses an unknown MAC, and the reject VLAN puts it in the PVID. An existing
   port keeps what it has; when one of its VLANs is None, the form offers to put those devices in
   the port's PVID. The PVID choice needs a bridge with VLAN filtering.
+- **Many ports at once** (#670): **Add many ports** turns 802.1X on for every port you pick,
+  with the same settings. A fallback set to **Each port's PVID** uses each port's own PVID, so
+  access ports in different VLANs each fall back to their own. The list shows each port's PVID;
+  **Those with a PVID** picks the ports in a bridge with VLAN filtering, and ports without one are
+  named, with an offer to leave them out. It's one change under Change Guard: **Review changes**
+  lists every port, and picking the port the device is managed through asks first. RouterOS adds
+  the ports one by one, so if it refuses one, the ports before it stay and the message says how
+  far it got.
 - **Changing the PVID:** a fallback VLAN that's the same as the port's PVID moves with it when
   you change the port's PVID in MikroMan, in the same change. **Review changes** shows
   both: the bridge port and the 802.1X server. A timed change leaves them, since the switch

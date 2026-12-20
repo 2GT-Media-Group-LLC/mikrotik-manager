@@ -1,6 +1,6 @@
 import {
   parseDot1xServer, parseDot1xClient, parseRadius, newSharedSecret, withVlanAttributes, vlanFromAttributes,
-  planDot1xPvidFollow, describeDot1xFollow, dot1xPortVlans, dot1xPortPvids,
+  planDot1xPvidFollow, describeDot1xFollow, dot1xPortVlans, dot1xPortPvids, parseDot1xServerBulk, DOT1X_BULK_MAX,
 } from '../dot1xEdit';
 import { randomBytes } from 'crypto';
 
@@ -153,5 +153,26 @@ describe('ports for the 802.1X form (#656)', () => {
       ether2: { bridge: 'br1', pvid: 20, vlan_filtering: true },
       ether3: { bridge: 'br2', pvid: 1, vlan_filtering: false },
     });
+  });
+});
+
+describe('802.1X on many ports at once (#670)', () => {
+  const port = (iface: string, vlan: number) => ({ interface: iface, auth_types: ['dot1x', 'mac-auth'], reject_vlan_id: vlan, server_fail_vlan_id: vlan, mac_auth_mode: 'mac-as-username' });
+
+  it('takes one body per port, each with its own fallback VLANs', () => {
+    const r = parseDot1xServerBulk({ servers: [port('ether2', 10), port('ether3', 20)] });
+    expect('servers' in r && r.servers.map((f) => [f.interface, f['reject-vlan-id'], f['server-fail-vlan-id']])).toEqual([['ether2', '10', '10'], ['ether3', '20', '20']]);
+  });
+
+  it('refuses an empty list, too many ports, or a port twice', () => {
+    expect(parseDot1xServerBulk({})).toHaveProperty('error');
+    expect(parseDot1xServerBulk({ servers: [] })).toHaveProperty('error');
+    expect(parseDot1xServerBulk({ servers: Array.from({ length: DOT1X_BULK_MAX + 1 }, (_, i) => port(`ether${i + 1}`, 10)) })).toHaveProperty('error');
+    expect(parseDot1xServerBulk({ servers: [port('ether2', 10), port('ether2', 20)] })).toMatchObject({ error: 'ether2 is in the list twice.' });
+  });
+
+  it('names the port whose settings are wrong', () => {
+    expect(parseDot1xServerBulk({ servers: [port('ether2', 10), port('ether3', 5000)] })).toMatchObject({ error: 'ether3: A VLAN ID is 1 to 4094.', field: 'reject_vlan_id' });
+    expect(parseDot1xServerBulk({ servers: ['ether2'] })).toHaveProperty('error');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fallbackFrom, fallbackValue, fallbackError, defaultFallback } from './dot1xFallback';
+import { fallbackFrom, fallbackValue, fallbackError, defaultFallback, portsWithoutPvid, type PortPvid } from './dot1xFallback';
 
 const filtering = { pvid: 20, vlan_filtering: true };
 const plain = { pvid: 1, vlan_filtering: false };
@@ -32,5 +32,22 @@ describe('802.1X fallback VLANs (#656)', () => {
     expect(fallbackError({ mode: 'vlan', vlan: '' }, filtering)).toBe('Enter a VLAN ID');
     expect(fallbackError({ mode: 'vlan', vlan: '4095' }, filtering)).toBe('1 to 4094');
     expect(fallbackError({ mode: 'none', vlan: '' }, plain)).toBeNull();
+  });
+});
+
+describe('802.1X on many ports: who has no PVID (#670)', () => {
+  const pvids: Record<string, PortPvid> = {
+    ether2: { pvid: 10, vlan_filtering: true },
+    ether3: { pvid: 20, vlan_filtering: false },
+  };
+  const of = (p: string) => pvids[p];
+  const pvid = { mode: 'pvid' as const, vlan: '' }, none = { mode: 'none' as const, vlan: '' }, vlan = { mode: 'vlan' as const, vlan: '99' };
+
+  it('lists the ports outside a VLAN-filtering bridge when a fallback uses the PVID', () => {
+    expect(portsWithoutPvid(['ether2', 'ether3', 'ether4'], [none, pvid, vlan], of)).toEqual(['ether3', 'ether4']);
+  });
+
+  it('has nothing to say when no fallback uses the PVID', () => {
+    expect(portsWithoutPvid(['ether3', 'ether4'], [none, vlan, vlan], of)).toEqual([]);
   });
 });

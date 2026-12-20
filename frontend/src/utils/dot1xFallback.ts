@@ -45,3 +45,12 @@ export function fallbackError(f: Fallback, port: PortPvid): string | null {
   if (f.mode === 'vlan') return f.vlan.trim() ? vlanError(f.vlan) : 'Enter a VLAN ID';
   return null;
 }
+
+/**
+ * Picked ports a bulk add (#670) can't give "the port's PVID": those outside a
+ * VLAN-filtering bridge, when any fallback uses the PVID. Empty otherwise.
+ */
+export function portsWithoutPvid(ports: string[], fallbacks: Fallback[], pvidOf: (port: string) => PortPvid): string[] {
+  if (!fallbacks.some((f) => f.mode === 'pvid')) return [];
+  return ports.filter((p) => usablePvid(pvidOf(p)) == null);
+}
