@@ -49,10 +49,35 @@ export interface SiteWifiRadioSettings {
   channels2ghz: 'spread' | null;
   /** 5 GHz radios skip radar (DFS) channels. Off leaves the radios as they are. */
   avoidDfs: boolean;
+  /**
+   * 802.11r on the site's SSIDs (wifi package). Without a controller it works
+   * only between one AP's own radios, and some older devices won't join a
+   * network that offers it, so it's off unless chosen.
+   */
+  fastRoaming: boolean;
+  /**
+   * 5 GHz radios may use the 5.9 GHz channels (169-177, where the radio has
+   * them). Most phones and laptops can't, and an AP that picks one because it
+   * looks empty has no 5 GHz clients, so they're left out unless chosen.
+   */
+  allowUnii4: boolean;
 }
 export const NO_RADIO_SETTINGS: SiteWifiRadioSettings = {
   width2ghz: null, width5ghz: null, bandSteering: false, roamSignal: null, channels2ghz: null, avoidDfs: false,
+  fastRoaming: false, allowUnii4: false,
 };
+/** The first 5.9 GHz (UNII-4) channel, 169: most clients can't use it or any above it. */
+export const UNII4_FROM = 5845;
+/** 5 GHz channels without 5.9 GHz: all of them, or only those without radar. */
+export const FREQ_5GHZ_NO_UNII4 = '5180-5825';
+export const FREQ_5GHZ_NO_UNII4_NO_DFS = '5180-5240,5745-5825';
+/** A frequency setting Site Wi-Fi wrote, so it may change it again. */
+const OWN_5GHZ_FREQS = new Set([FREQ_5GHZ_NO_UNII4, FREQ_5GHZ_NO_UNII4_NO_DFS]);
+/** The highest frequency a channel.frequency setting allows ("5180-5240,5745" → 5745), or null. */
+export function maxFrequency(setting: string): number | null {
+  const n = (setting.match(/\d{4}/g) ?? []).map(Number);
+  return n.length ? Math.max(...n) : null;
+}
 /** The 2.4 GHz channels that don't overlap: 1, 6 and 11. */
 export const SPREAD_2GHZ = ['2412', '2437', '2462'];
 /** How long a client's signal can stay below roamSignal before it's disconnected. */
@@ -107,7 +132,7 @@ export interface SiteWifiCell {
 export interface SiteWifiRadioChange {
   radio: string;
   band: '2ghz' | '5ghz';
-  setting: 'width' | 'channel' | 'dfs';
+  setting: 'width' | 'channel' | 'dfs' | 'frequency';
   /** As the radio has it set; empty: not set on the interface (a channel profile's, or RouterOS's default). */
   current: string;
   want: string;
@@ -168,6 +193,8 @@ export const siteWifiProfile = (install: string, id: number): string => `mtm-sit
 /** Only these writes; DeviceCollector.writeSiteWifi refuses anything else. */
 export const SITE_WIFI_WRITE_COMMANDS = new Set([
   '/interface/wifi/add', '/interface/wifi/set', '/interface/wifi/remove',
+  // Only to give a 5 GHz radio its channel choice back (channel.frequency).
+  '/interface/wifi/unset',
   '/interface/wireless/add', '/interface/wireless/set', '/interface/wireless/remove',
   '/interface/wireless/security-profiles/add', '/interface/wireless/security-profiles/set',
   '/interface/wireless/security-profiles/remove',
@@ -221,6 +248,8 @@ export function parseSiteWifiRadioSettings(body: unknown): { settings: SiteWifiR
       bandSteering: b.band_steering === true, roamSignal,
       channels2ghz: c2 === 'spread' ? 'spread' : null,
       avoidDfs: b.avoid_dfs === true,
+      fastRoaming: b.fast_roaming === true,
+      allowUnii4: b.allow_unii4 === true,
     },
   };
 }
@@ -498,6 +527,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
             'security.authentication-types': authFor(n).join(','), 'security.passphrase': n.passphrase,
             ...(tagOwn ? { 'datapath.vlan-id': String(n.vlanId) } : {}),
             ...(probeDelay(n, band) ? { 'steering.2g-probe-delay': 'yes' } : {}),
+            ...(radioSettings.fastRoaming ? { 'security.ft': 'yes' } : {}),
             comment: siteWifiTag(install, n.id), disabled: 'no',
           }
           : {
@@ -528,6 +558,14 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
           diffs.push(`band steering ${probe ? 'off → on' : 'on → off'}`);
           set['steering.2g-probe-delay'] = probe ? 'yes' : 'no';
         }
+        // Fast roaming is the site's choice either way, so a value left from
+        // a hand setup or a CAPsMAN trial doesn't stay on unseen.
+        const ft = radioSettings.fastRoaming;
+        if (isOn(found['security.ft']) !== ft) {
+          diffs.push(`fast roaming ${ft ? 'off → on' : 'on → off'}`);
+          set['security.ft'] = ft ? 'yes' : 'no';
+        }
+        if (!ft && isOn(found['security.ft-over-ds'])) set['security.ft-over-ds'] = 'no';
       } else if (found['security-profile'] !== siteWifiProfile(install, n.id)) {
         ensureProfile(n);
         diffs.push(`security profile ${found['security-profile'] || '(none)'} → ${siteWifiProfile(install, n.id)}`);
@@ -680,12 +718,45 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
         : null;
       consider('dfs', key('channel.skip-dfs-channels', 'skip-dfs-channels'), 'all', (from) => `skip radar channels ${from} → all`, problem);
     }
+    // 5.9 GHz channels, on a radio that has them (wifi package): left out
+    // unless the site allows them, by a frequency list Site Wi-Fi owns. A list
+    // set by hand is left alone; if it reaches 5.9 GHz, the plan says so.
+    let unsetFrequency = false;
+    const has59 = wifi && band === '5ghz'
+      && (live.radios.find((r) => r['interface'] === radio.name)?.['5g-channels'] ?? '').split(',').some((f) => Number(f) >= UNII4_FROM);
+    if (has59) {
+      const freq = has.get('channel.frequency') ?? '';
+      const own = freq === '' || OWN_5GHZ_FREQS.has(freq);
+      if (!radioSettings.allowUnii4) {
+        const want = radioSettings.avoidDfs ? FREQ_5GHZ_NO_UNII4_NO_DFS : FREQ_5GHZ_NO_UNII4;
+        const reaches = (maxFrequency(freq) ?? 0) >= UNII4_FROM;
+        if (own) consider('frequency', 'channel.frequency', want, (from) => `channels ${from} → ${want} (no 5.9 GHz)`, null);
+        else if (reaches) {
+          radioChanges.push({ radio: radio.name, band, setting: 'frequency', current: freq, want, state: 'blocked',
+            note: `${radio.name} is set to ${freq} by hand, which includes the 5.9 GHz channels most devices can't use: change it on the device, or allow 5.9 GHz channels.` });
+        }
+      } else if (OWN_5GHZ_FREQS.has(freq)) {
+        // Allowed again: the list Site Wi-Fi wrote goes, so the radio may pick any channel.
+        radioChanges.push({ radio: radio.name, band, setting: 'frequency', current: freq, want: '', state: 'update', note: null });
+        said.push(`channels ${freq} → any (5.9 GHz allowed)`);
+        unsetFrequency = true;
+      }
+    }
     if (!said.length) continue;
-    radioSteps.push({
-      command: `${menu}/set`,
-      params: { '.id': row['.id'] ?? radio.name, ...Object.fromEntries(set) },
-      description: `Set ${radio.name} (${bandLabel(band)}): ${said.join(', ')}`,
-    });
+    if (set.size) {
+      radioSteps.push({
+        command: `${menu}/set`,
+        params: { '.id': row['.id'] ?? radio.name, ...Object.fromEntries(set) },
+        description: `Set ${radio.name} (${bandLabel(band)}): ${said.filter((d) => !d.endsWith('(5.9 GHz allowed)')).join(', ')}`,
+      });
+    }
+    if (unsetFrequency) {
+      radioSteps.push({
+        command: `${menu}/unset`,
+        params: { numbers: row['.id'] ?? radio.name, 'value-name': 'channel.frequency' },
+        description: `Let ${radio.name} (${bandLabel(band)}) pick any channel again, 5.9 GHz included`,
+      });
+    }
     cautions.push(`${radio.name} (${bandLabel(band)}) changes: ${said.join(', ')}. That's the radio's, so every SSID on it changes, and its clients drop for a moment and reconnect.`);
     changes.push({ kind: 'path-object.change', name: radio.name, what: `Radio settings: ${said.join(', ')}` });
   }

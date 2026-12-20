@@ -48,11 +48,13 @@ async function radioSettings(siteId: number): Promise<SiteWifiRadioSettings> {
   const r = await queryOne<{
     width_2ghz: SiteWifiWidth | null; width_5ghz: SiteWifiWidth | null;
     band_steering: boolean; roam_signal: number | null; channels_2ghz: 'spread' | null; avoid_dfs: boolean;
-  }>(`SELECT width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs FROM site_wifi_settings WHERE site_id = $1`, [siteId]);
+    fast_roaming: boolean; allow_unii4: boolean;
+  }>(`SELECT width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs, fast_roaming, allow_unii4 FROM site_wifi_settings WHERE site_id = $1`, [siteId]);
   return r
     ? {
       width2ghz: r.width_2ghz, width5ghz: r.width_5ghz, bandSteering: r.band_steering,
       roamSignal: r.roam_signal, channels2ghz: r.channels_2ghz, avoidDfs: r.avoid_dfs,
+      fastRoaming: r.fast_roaming, allowUnii4: r.allow_unii4,
     }
     : NO_RADIO_SETTINGS;
 }
@@ -60,6 +62,7 @@ async function radioSettings(siteId: number): Promise<SiteWifiRadioSettings> {
 const radioView = (r: SiteWifiRadioSettings) => ({
   width_2ghz: r.width2ghz, width_5ghz: r.width5ghz, band_steering: r.bandSteering,
   roam_signal: r.roamSignal, channels_2ghz: r.channels2ghz, avoid_dfs: r.avoidDfs,
+  fast_roaming: r.fastRoaming, allow_unii4: r.allowUnii4,
 });
 
 /** The site's access points, by name: their order spreads 2.4 GHz channels. */
@@ -114,7 +117,7 @@ router.post('/', requireWrite, async (req, res) => {
 });
 
 // PUT /api/site-wifi/radio { site_id, width_2ghz, width_5ghz, band_steering,
-// roam_signal, channels_2ghz, avoid_dfs } — the site's radio and roaming
+// roam_signal, channels_2ghz, avoid_dfs, fast_roaming, allow_unii4 } — the site's radio and roaming
 // settings; an empty width or channel leaves the radios as they are.
 router.put('/radio', requireWrite, async (req, res) => {
   const siteId = await siteOf(req);
@@ -124,12 +127,13 @@ router.put('/radio', requireWrite, async (req, res) => {
   if ('error' in p) return res.status(400).json({ error: p.error });
   const v = p.settings;
   await query(
-    `INSERT INTO site_wifi_settings (site_id, width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs, updated_by, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+    `INSERT INTO site_wifi_settings (site_id, width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs, fast_roaming, allow_unii4, updated_by, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
      ON CONFLICT (site_id) DO UPDATE SET width_2ghz = EXCLUDED.width_2ghz, width_5ghz = EXCLUDED.width_5ghz,
        band_steering = EXCLUDED.band_steering, roam_signal = EXCLUDED.roam_signal, channels_2ghz = EXCLUDED.channels_2ghz,
-       avoid_dfs = EXCLUDED.avoid_dfs, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-    [siteId, v.width2ghz, v.width5ghz, v.bandSteering, v.roamSignal, v.channels2ghz, v.avoidDfs, req.user?.username ?? null]);
+       avoid_dfs = EXCLUDED.avoid_dfs, fast_roaming = EXCLUDED.fast_roaming, allow_unii4 = EXCLUDED.allow_unii4,
+       updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+    [siteId, v.width2ghz, v.width5ghz, v.bandSteering, v.roamSignal, v.channels2ghz, v.avoidDfs, v.fastRoaming, v.allowUnii4, req.user?.username ?? null]);
   res.json({ ok: true });
 });
 

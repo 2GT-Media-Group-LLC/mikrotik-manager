@@ -85,6 +85,26 @@ A good start is **Below -75 dBm** and the 2.4 GHz spread. If clients still cling
 try -70 dBm. Going higher than that can disconnect clients that are only in reach of one AP
 more often than it helps.
 
+## Advanced
+
+Both settings are off unless you choose them, because each one keeps some devices off the network
+with nothing in the log. [Config Health](change-guard.md#wi-fi-checks) flags them on access points
+Site Wi-Fi doesn't manage too.
+
+| Setting | Off (the default) | On |
+|---|---|---|
+| **Offer fast roaming (802.11r)** | `security.ft=no` on the site's SSIDs, also where it was set by hand or left from a CAPsMAN trial. Applying shows "fast roaming on → off" for those | `security.ft=yes` on the site's SSIDs. Without CAPsMAN it only speeds up a move between one AP's own radios, never from one AP to the next, and some older devices (smart plugs, cameras) see it offered and never try to join |
+| **Allow channels 169 to 177** (5.9 GHz) | 5 GHz radios that have these channels (in the US and Canada) get `channel.frequency=5180-5825`, or `5180-5240,5745-5825` with radar channels avoided, so RouterOS picks below 5.9 GHz | The list MTM set is removed, so the radio picks from every channel again |
+
+Most phones and laptops can't use the 5.9 GHz channels. A radio choosing its own channel often
+picks one because it looks empty, and then has no 5 GHz clients: everyone near it stays on
+2.4 GHz. A channel list you set on a radio by hand is left alone; if it includes 5.9 GHz channels,
+the AP's row says so. Both settings are on the wifi package only.
+
+On **Security**, WPA and WPA/WPA2 use AES only, so a device that needs WPA with TKIP still can't
+join. Offering WPA also makes some older devices skip the network, so WPA2 is the better choice
+unless a device needs WPA.
+
 ## Access points
 
 Below the list, every access point in the site is read live and shown with what applying would

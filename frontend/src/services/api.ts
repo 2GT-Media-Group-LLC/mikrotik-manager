@@ -4403,9 +4403,13 @@ export interface SiteWifiRadioView {
   /** 'spread': each AP's 2.4 GHz radio on 1, 6 or 11 in turn. */
   channels_2ghz: 'spread' | null;
   avoid_dfs: boolean;
+  /** 802.11r on the site's SSIDs; off unless chosen (some older devices won't join with it). */
+  fast_roaming: boolean;
+  /** 5 GHz radios may use the 5.9 GHz channels (169-177); off unless chosen. */
+  allow_unii4: boolean;
 }
 export interface SiteWifiRadioChangeView {
-  radio: string; band: '2ghz' | '5ghz'; setting: 'width' | 'channel' | 'dfs'; current: string; want: string;
+  radio: string; band: '2ghz' | '5ghz'; setting: 'width' | 'channel' | 'dfs' | 'frequency'; current: string; want: string;
   state: 'ok' | 'update' | 'blocked'; note: string | null;
 }
 export interface SiteWifiNetworkView {

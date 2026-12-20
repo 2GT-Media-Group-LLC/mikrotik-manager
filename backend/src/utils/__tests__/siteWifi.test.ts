@@ -1,4 +1,4 @@
-import { planSiteWifi as planFor, parseSiteWifiNetwork, parseSiteWifiRadioSettings, siteWifiAuthTypes, widthValue, siteWifiTag, parseSiteWifiTag, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork, type SiteWifiRadioSettings, NO_RADIO_SETTINGS, ssidRegexp, siteWifiRoamTag } from '../siteWifi';
+import { planSiteWifi as planFor, parseSiteWifiNetwork, parseSiteWifiRadioSettings, siteWifiAuthTypes, widthValue, siteWifiTag, parseSiteWifiTag, SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive, type SiteWifiNetwork, type SiteWifiRadioSettings, NO_RADIO_SETTINGS, ssidRegexp, siteWifiRoamTag, maxFrequency } from '../siteWifi';
 
 /** This install's mark, and another MikroMan's on the same APs. */
 const I = 'a1b2c3d4';
@@ -521,5 +521,87 @@ describe('planSiteWifi, roaming without CAPsMAN', () => {
       .toEqual({ settings: { ...NO_RADIO_SETTINGS, bandSteering: true, roamSignal: -75, channels2ghz: 'spread', avoidDfs: true } });
     expect('error' in parseSiteWifiRadioSettings({ roam_signal: -50 })).toBe(true);
     expect('error' in parseSiteWifiRadioSettings({ channels_2ghz: '1' })).toBe(true);
+  });
+});
+
+describe('Site Wi-Fi fast roaming and 5.9 GHz channels (Rich, 2026-12-19)', () => {
+  // Older TP-Link plugs never tried to join an SSID with 802.11r on, and two
+  // APs on a 5.9 GHz channel had no 5 GHz clients: Site Wi-Fi now owns both.
+  const plain = () => {
+    const live = ap({ bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [] });
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) {
+      Object.assign(i, { comment: siteWifiTag(I, 7), 'security.authentication-types': 'wpa2-psk' });
+    }
+    return live;
+  };
+  const iot = (over: Partial<SiteWifiNetwork> = {}) => net({ ssid: 'IoT', vlanId: null, passphrase: 'Secret123', security: 'wpa2', ...over });
+  /** The 5 GHz radio of a US cAP ax: it has 5845-5885. */
+  const unii4 = (live: SiteWifiLive) => {
+    live.radios[1]['5g-channels'] = '5180,5200,5220,5240,5260,5500,5745,5765,5785,5805,5825,5845,5865,5885';
+    return live;
+  };
+
+  it('fast roaming left on by hand is turned off, ft-over-ds with it', () => {
+    const live = plain();
+    Object.assign(live.interfaces[2], { 'security.ft': 'true', 'security.ft-over-ds': 'true' });
+    const p = planSiteWifi([iot()], live);
+    expect(p.steps.find((s) => s.params['.id'] === '*wifi5')?.params).toEqual({ '.id': '*wifi5', 'security.ft': 'no', 'security.ft-over-ds': 'no' });
+    expect(p.cells.find((c) => c.iface === 'wifi5')?.notes).toContain('fast roaming on → off');
+  });
+
+  it('fast roaming chosen: on for the SSIDs already there and the new ones', () => {
+    const p = planSiteWifi([iot()], plain(), { fastRoaming: true });
+    expect(p.steps.map((s) => s.params)).toEqual([{ '.id': '*wifi5', 'security.ft': 'yes' }, { '.id': '*wifi7', 'security.ft': 'yes' }]);
+    const add = planSiteWifi([iot({ id: 8, ssid: 'Guest' })], plain(), { fastRoaming: true }).steps.filter((s) => s.command === '/interface/wifi/add');
+    expect(add).toHaveLength(2);
+    expect(add.every((s) => s.params['security.ft'] === 'yes')).toBe(true);
+  });
+
+  it('nothing to do when the SSIDs already have fast roaming off', () => {
+    expect(planSiteWifi([iot()], plain()).steps).toEqual([]);
+  });
+
+  it('a radio with 5.9 GHz channels keeps below them, with or without radar channels', () => {
+    const p = planSiteWifi([iot()], unii4(plain()));
+    expect(p.steps).toEqual([expect.objectContaining({ command: '/interface/wifi/set', params: { '.id': '*wifi2', 'channel.frequency': '5180-5825' } })]);
+    expect(p.steps[0].description).toMatch(/channels not set → 5180-5825 \(no 5\.9 GHz\)/);
+    expect(planSiteWifi([iot()], unii4(plain()), { avoidDfs: true }).steps[0].params)
+      .toEqual({ '.id': '*wifi2', 'channel.skip-dfs-channels': 'all', 'channel.frequency': '5180-5240,5745-5825' });
+  });
+
+  it('a radio without 5.9 GHz channels (most countries) is left as it is', () => {
+    expect(planSiteWifi([iot()], plain()).steps).toEqual([]);
+  });
+
+  it('a channel list set by hand is left alone, but the plan says when it reaches 5.9 GHz', () => {
+    const live = unii4(plain());
+    live.interfaces[1]['channel.frequency'] = '5745-5885';
+    const p = planSiteWifi([iot()], live);
+    expect(p.steps).toEqual([]);
+    expect(p.radioChanges).toEqual([expect.objectContaining({ radio: 'wifi2', setting: 'frequency', state: 'blocked' })]);
+    live.interfaces[1]['channel.frequency'] = '5180,5745';
+    expect(planSiteWifi([iot()], live).radioChanges).toEqual([]);
+  });
+
+  it('5.9 GHz allowed again: the list Site Wi-Fi wrote goes, a hand-set one stays', () => {
+    const live = unii4(plain());
+    live.interfaces[1]['channel.frequency'] = '5180-5825';
+    const p = planSiteWifi([iot()], live, { allowUnii4: true });
+    expect(p.steps).toEqual([expect.objectContaining({ command: '/interface/wifi/unset', params: { numbers: '*wifi2', 'value-name': 'channel.frequency' } })]);
+    expect(p.steps.every((s) => SITE_WIFI_WRITE_COMMANDS.has(s.command))).toBe(true);
+    live.interfaces[1]['channel.frequency'] = '5745-5885';
+    expect(planSiteWifi([iot()], live, { allowUnii4: true }).steps).toEqual([]);
+  });
+
+  it('reads the highest frequency of a list', () => {
+    expect(maxFrequency('5180-5240,5745-5825')).toBe(5825);
+    expect(maxFrequency('5885')).toBe(5885);
+    expect(maxFrequency('')).toBeNull();
+  });
+
+  it('checks the form', () => {
+    expect(parseSiteWifiRadioSettings({ fast_roaming: true, allow_unii4: true }))
+      .toEqual({ settings: { ...NO_RADIO_SETTINGS, fastRoaming: true, allowUnii4: true } });
+    expect(parseSiteWifiRadioSettings({})).toEqual({ settings: NO_RADIO_SETTINGS });
   });
 });

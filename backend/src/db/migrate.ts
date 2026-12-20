@@ -2396,6 +2396,12 @@ ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS band_steering BOOLEAN NO
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS roam_signal SMALLINT CHECK (roam_signal BETWEEN -90 AND -60);
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS channels_2ghz VARCHAR(16) CHECK (channels_2ghz IN ('spread'));
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS avoid_dfs BOOLEAN NOT NULL DEFAULT FALSE;
+-- Fast roaming (802.11r) on the site's SSIDs, off unless chosen: without a
+-- controller it works only between one AP's own radios, and some older devices
+-- won't join a network that offers it. And the 5.9 GHz channels (169-177),
+-- left out unless chosen: most clients can't use them.
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS fast_roaming BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS allow_unii4 BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- VPN users as clients (Discussion #486): client_type 'vpn', keyed
 -- vpn-<hash> instead of a MAC; what the VPN server says about the session.
