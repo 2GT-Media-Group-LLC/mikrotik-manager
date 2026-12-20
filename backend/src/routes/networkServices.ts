@@ -216,11 +216,45 @@ router.get('/dhcp', async (req, res) => {
   });
 });
 
+/**
+ * The DHCP server settings these routes write. A lease script runs on the
+ * router whenever a lease changes, so it's a command, which needs the admin
+ * role on the device (docs/commands.md); an operator's edit here never carries
+ * one, nor any other setting not listed.
+ */
+const DHCP_SERVER_KEYS: Record<'ipv4' | 'ipv6', ReadonlySet<string>> = {
+  ipv4: new Set([
+    'name', 'interface', 'address-pool', 'lease-time', 'disabled', 'comment', 'authoritative', 'add-arp', 'always-broadcast',
+    'bootp-support', 'bootp-lease-time', 'client-mac-limit', 'conflict-detection', 'delay-threshold', 'dhcp-option-set',
+    'insert-queue-before', 'parent-queue', 'relay', 'server-address', 'src-address', 'use-framed-as-classless', 'use-radius',
+    'use-reconfigure', 'address-lists', 'allow-dual-stack-queue', 'dynamic-lease-identifiers',
+  ]),
+  ipv6: new Set([
+    'name', 'interface', 'address-pool', 'lease-time', 'disabled', 'comment', 'preference', 'rapid-commit', 'route-distance',
+    'dhcp-option', 'prefix-pool', 'use-radius', 'allow-dual-stack-queue', 'insert-queue-before', 'parent-queue',
+  ]),
+};
+
+/** A RouterOS property that holds a script: never written from a settings form. */
+const isScriptKey = (k: string) => /script/i.test(k) || /^on-/i.test(k);
+
+/** Why these settings can't be written here, or null if they can. */
+function settingsRefusal(params: Record<string, unknown>, allowed?: ReadonlySet<string>): { status: number; error: string } | null {
+  const keys = Object.keys(params);
+  const script = keys.find(isScriptKey);
+  if (script) return { status: 403, error: `${script} runs a script on the router, so it can't be set here. Set it with a command instead (admin role).` };
+  const unknown = allowed ? keys.find((k) => !allowed.has(k)) : keys.find((k) => k.startsWith('.'));
+  if (unknown) return { status: 400, error: `Unknown setting: ${unknown}` };
+  return null;
+}
+
 // POST /api/network-services/dhcp/server?deviceId=X — create DHCP server
 router.post('/dhcp/server', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   const { protocol, ...params } = req.body;
   if (protocol !== 'ipv4' && protocol !== 'ipv6') return res.status(400).json({ error: 'protocol must be "ipv4" or "ipv6"' });
+  const refused = settingsRefusal(params, DHCP_SERVER_KEYS[protocol as 'ipv4' | 'ipv6']);
+  if (refused) return res.status(refused.status).json({ error: refused.error });
   await withDevice(deviceId, res, async (collector) => {
     await collector.addDhcpServer(params, protocol as 'ipv4' | 'ipv6');
     const updated = await collector.getDhcpServers(protocol as 'ipv4' | 'ipv6');
@@ -233,6 +267,8 @@ router.put('/dhcp/server/:id', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   const { protocol, ...params } = req.body;
   if (protocol !== 'ipv4' && protocol !== 'ipv6') return res.status(400).json({ error: 'protocol required' });
+  const refused = settingsRefusal(params, DHCP_SERVER_KEYS[protocol as 'ipv4' | 'ipv6']);
+  if (refused) return res.status(refused.status).json({ error: refused.error });
   await withDevice(deviceId, res, async (collector) => {
     await collector.updateDhcpServer(req.params.id, params, protocol as 'ipv4' | 'ipv6');
     const updated = await collector.getDhcpServers(protocol as 'ipv4' | 'ipv6');
@@ -327,6 +363,8 @@ router.post('/dhcp/pool', requireWrite, async (req, res) => {
   const deviceId = deviceIdParam(req, res); if (!deviceId) return;
   const { protocol, ...params } = req.body;
   if (protocol !== 'ipv4' && protocol !== 'ipv6') return res.status(400).json({ error: 'protocol required' });
+  const refused = settingsRefusal(params);
+  if (refused) return res.status(refused.status).json({ error: refused.error });
   await withDevice(deviceId, res, async (collector) => {
     await collector.addDhcpPool(params, protocol as 'ipv4' | 'ipv6');
     const updated = await collector.getDhcpPools(protocol as 'ipv4' | 'ipv6');
@@ -364,6 +402,8 @@ router.post('/dhcp/static-lease', requireWrite, async (req, res) => {
   if (protocol === 'ipv6' && params['mac-address'] !== undefined) {
     return res.status(400).json({ error: 'An IPv6 binding is matched by the client DUID, not a MAC address.' });
   }
+  const refused = settingsRefusal(params);
+  if (refused) return res.status(refused.status).json({ error: refused.error });
   await withDevice(deviceId, res, async (collector) => {
     await collector.addStaticDhcpLease(params, protocol as 'ipv4' | 'ipv6');
     res.json({ success: true });
