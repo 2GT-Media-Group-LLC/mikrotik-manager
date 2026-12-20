@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { devicesApi } from '../../services/api';
@@ -9,6 +9,7 @@ const dApi = devicesApi as typeof devicesApi & {
   addOspfInstance: (id: number, d: Record<string, unknown>) => Promise<unknown>;
   setOspfInstance: (id: number, itemId: string, d: Record<string, unknown>) => Promise<unknown>;
   removeOspfInstance: (id: number, itemId: string) => Promise<unknown>;
+  getRouteFilters: (id: number) => Promise<{ data: Record<string, unknown> }>;
 };
 
 type Row = Record<string, string>;
@@ -42,6 +43,15 @@ export default function OspfInstances({ deviceId, instances, areas, canWrite, on
     mutationFn: (id: string) => dApi.removeOspfInstance(deviceId, id),
     onSuccess: done, onError: (err: unknown) => onError(errMsg(err)),
   });
+  // The chains on the Route Filters sub-tab, to choose from (#659); one the instance names that isn't there stays choosable.
+  const { data: filters } = useQuery({
+    queryKey: ['routing-filters', deviceId],
+    queryFn: () => dApi.getRouteFilters(deviceId).then((r) => r.data),
+    enabled: edit !== null,
+    staleTime: 60_000,
+  });
+  const chains = (filters?.chains as string[] | undefined) ?? [];
+  const choices = (current: string) => (current && !chains.includes(current) ? [...chains, current] : chains);
   const set = (patch: Partial<InstanceForm>) => setForm((f) => ({ ...f, ...patch }));
   const toggle = (k: string) => set({ redistribute: form.redistribute.includes(k) ? form.redistribute.filter((x) => x !== k) : [...form.redistribute, k] });
 
@@ -62,10 +72,18 @@ export default function OspfInstances({ deviceId, instances, areas, canWrite, on
                     title="Whether this router sends a default route into its areas">
                     {ORIGINATE_DEFAULT.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select></div>
-                <div><label className="label" htmlFor="ospf-inst-in">In filter chain</label>
-                  <input id="ospf-inst-in" className="input font-mono" value={form.in_filter_chain} onChange={(e) => set({ in_filter_chain: e.target.value })} placeholder="ospf-in" /></div>
-                <div><label className="label" htmlFor="ospf-inst-out">Out filter chain</label>
-                  <input id="ospf-inst-out" className="input font-mono" value={form.out_filter_chain} onChange={(e) => set({ out_filter_chain: e.target.value })} placeholder="ospf-out" /></div>
+                {([['in_filter_chain', 'ospf-inst-in', 'In filter chain', 'The route filter chain routes learned through OSPF go through'],
+                  ['out_filter_chain', 'ospf-inst-out', 'Out filter chain', 'The route filter chain routes sent out through OSPF go through']] as const).map(([k, id, label, hint]) => {
+                  const value = k === 'in_filter_chain' ? form.in_filter_chain : form.out_filter_chain;
+                  return (
+                  <div key={k}><label className="label" htmlFor={id}>{label}</label>
+                    <select id={id} className="input font-mono" value={value} onChange={(e) => set(k === 'in_filter_chain' ? { in_filter_chain: e.target.value } : { out_filter_chain: e.target.value })}
+                      title={`${hint}. Make chains under Route Filters.`}>
+                      <option value="">None</option>
+                      {choices(value).map((ch) => <option key={ch} value={ch}>{ch}{chains.includes(ch) ? '' : ' (not on the device)'}</option>)}
+                    </select></div>
+                  );
+                })}
               </div>
               <fieldset>
                 <legend className="label">Redistribute</legend>
@@ -78,7 +96,7 @@ export default function OspfInstances({ deviceId, instances, areas, canWrite, on
                 </div>
               </fieldset>
               <p className="text-xs text-gray-500 dark:text-slate-400">
-                Filter chains are the routing filter rules on the <strong>Route Filters</strong> sub-tab. A chain that doesn&rsquo;t exist yet lets every route through.
+                Filter chains are the routing filter rules on the <strong>Route Filters</strong> sub-tab: add a rule there to start a new chain.
               </p>
               {problem && (form.name || edit) && <p className="text-xs text-red-600 dark:text-red-400">{problem}</p>}
               <div className="flex gap-2">
