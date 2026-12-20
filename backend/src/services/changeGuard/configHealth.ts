@@ -396,6 +396,11 @@ function ruleAccessPortInOtherVlans(snap: DeviceSnapshot): ConfigFinding[] {
  * throughput collapses under load without any error.
  */
 function ruleMultipleHwBridges(snap: DeviceSnapshot): ConfigFinding[] {
+  // Only with exactly one switch chip. RouterOS sets hw=yes on bridge ports by
+  // default, so a CHR or x86 router, with no switch chip, asked for offload it
+  // can never have (#673). With two chips (an RB4011), each can offload its own
+  // bridge, and which ports sit on which chip isn't read here.
+  if (snap.switches?.length !== 1) return [];
   const hwBridges = new Set<string>();
   for (const p of snap.bridgePorts) {
     if (isTrue(p['disabled'])) continue;
