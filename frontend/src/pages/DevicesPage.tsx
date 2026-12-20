@@ -6,10 +6,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, RefreshCw, Router, Trash2, ChevronRight,
-  Radar, Pencil, ShieldQuestion, Upload, Power} from 'lucide-react';
+  Radar, Pencil, ShieldQuestion, Upload, Power, Globe} from 'lucide-react';
 import { devicesApi, topologyApi, metricsApi, tagsApi, adoptionApi, gatewaysApi, unifiApi } from '../services/api';
 import type { Device } from '../types';
-import type { DiscoveredDevice, AdoptionCandidate, SnmpRole } from '../services/api';
+import type { DiscoveredDevice, AdoptionCandidate, SnmpRole, RemoteSite } from '../services/api';
 import { useCanWrite, useIsSiteScoped, useAdminIn } from '../hooks/useCanWrite';
 import { useSocket } from '../hooks/useSocket';
 import clsx from 'clsx';
@@ -26,6 +26,8 @@ import BulkCredentialsModal from '../components/devices/BulkCredentialsModal';
 import DevicePasswordModal from '../components/devices/DevicePasswordModal';
 import TryAllDiscoveredModal from '../components/devices/TryAllDiscoveredModal';
 import CsvImportModal from '../components/devices/CsvImportModal';
+import ConnectRemoteSiteModal from '../components/remoteSites/ConnectRemoteSiteModal';
+import RemoteSitesCard from '../components/remoteSites/RemoteSitesCard';
 import BulkTagBar from '../components/devices/BulkTagBar';
 import ColumnPicker from '../components/devices/ColumnPicker';
 import { invalidateDevice } from '../utils/invalidateDevice';
@@ -177,6 +179,8 @@ export default function DevicesPage() {
   const [hideDuplicates, setHideDuplicates] = useState(true);
   const [showTryAllModal, setShowTryAllModal] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
+  // Connect remote site (#567): a new one, or one resumed from the list.
+  const [remoteWizard, setRemoteWizard] = useState<{ resume?: RemoteSite } | null>(null);
   // Row selection for bulk tagging (#161).
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkLoginOpen, setBulkLoginOpen] = useState(false);
@@ -290,6 +294,11 @@ export default function DevicesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['devices'] });
       setDeleteConfirm(null);
+    },
+    // A remote site's router or hub (#567) is refused: the server says to remove the site instead.
+    onError: (e: unknown) => {
+      setDeleteConfirm(null);
+      setRowNote({ ok: false, text: (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Couldn’t delete the device' });
     },
   });
 
@@ -493,6 +502,14 @@ export default function DevicesPage() {
             >
               <Upload className="w-3.5 h-3.5" />
               Import CSV
+            </button>
+            <button
+              onClick={() => setRemoteWizard({})}
+              className="btn-secondary flex items-center gap-2 text-[12px] py-[6px]"
+              title="Add a router behind NAT: it dials a hub over WireGuard and is managed through it"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              Connect remote site
             </button>
             <button
               onClick={() => { setAddPrefill(undefined); setShowAddModal(true); }}
@@ -940,6 +957,8 @@ export default function DevicesPage() {
         </div>
       )}
 
+      {view === 'table' && <RemoteSitesCard canWrite={canWrite} onResume={(site) => setRemoteWizard({ resume: site })} />}
+
       {/* Discovered (unmanaged) MikroTik neighbors */}
       {view === 'table' && discoveredList.length > 0 && (
         <div className="space-y-3">
@@ -1190,6 +1209,10 @@ export default function DevicesPage() {
             queryClient.invalidateQueries({ queryKey: ['devices-discovered'] });
           }}
         />
+      )}
+
+      {remoteWizard && (
+        <ConnectRemoteSiteModal resume={remoteWizard.resume} onClose={() => setRemoteWizard(null)} />
       )}
 
       {bulkPasswordOpen && (
