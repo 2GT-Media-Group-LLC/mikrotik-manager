@@ -295,8 +295,8 @@ describe('Site Wi-Fi security choices (Rich, 2026-12-08)', () => {
     }
     const p = planSiteWifi([net({ ssid: 'IoT', vlanId: 666, passphrase: 'Secret123', security: 'wpa-wpa2' })], live);
     expect(p.steps.map((s) => s.params)).toEqual([
-      { '.id': '*wifi5', 'security.authentication-types': 'wpa-psk,wpa2-psk' },
-      { '.id': '*wifi7', 'security.authentication-types': 'wpa-psk,wpa2-psk' },
+      { '.id': '*wifi5', 'security.authentication-types': 'wpa-psk,wpa2-psk', 'security.encryption': 'ccmp,tkip', 'security.group-encryption': 'tkip' },
+      { '.id': '*wifi7', 'security.authentication-types': 'wpa-psk,wpa2-psk', 'security.encryption': 'ccmp,tkip', 'security.group-encryption': 'tkip' },
     ]);
   });
 
@@ -603,5 +603,73 @@ describe('Site Wi-Fi fast roaming and 5.9 GHz channels (Rich, 2026-12-19)', () =
     expect(parseSiteWifiRadioSettings({ fast_roaming: true, allow_unii4: true }))
       .toEqual({ settings: { ...NO_RADIO_SETTINGS, fastRoaming: true, allowUnii4: true } });
     expect(parseSiteWifiRadioSettings({})).toEqual({ settings: NO_RADIO_SETTINGS });
+  });
+});
+
+describe('Site Wi-Fi WPA choices offer TKIP (Rich, 2026-12-19)', () => {
+  // WPA devices can only use TKIP; with AES only, "WPA" let in nothing WPA2 didn't.
+  const plain = (auth = 'wpa2-psk') => {
+    const live = ap({ bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [] });
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) {
+      Object.assign(i, { comment: siteWifiTag(I, 7), 'security.authentication-types': auth });
+    }
+    return live;
+  };
+  const iot = (over: Partial<SiteWifiNetwork> = {}) => net({ ssid: 'IoT', vlanId: null, passphrase: 'Secret123', security: 'wpa2', ...over });
+
+  it('a new WPA/WPA2 SSID gets TKIP next to AES, and TKIP as the group cipher', () => {
+    const add = planSiteWifi([iot({ id: 8, ssid: 'Old', security: 'wpa-wpa2' })], plain()).steps.filter((s) => s.command === '/interface/wifi/add');
+    expect(add).toHaveLength(2);
+    for (const s of add) expect(s.params).toMatchObject({ 'security.encryption': 'ccmp,tkip', 'security.group-encryption': 'tkip' });
+    const wpa2 = planSiteWifi([iot({ id: 8, ssid: 'New' })], plain()).steps.filter((s) => s.command === '/interface/wifi/add');
+    expect(wpa2.some((s) => 'security.encryption' in s.params || 'security.group-encryption' in s.params)).toBe(false);
+  });
+
+  it('an SSID moved to WPA/WPA2 turns TKIP on, and says so', () => {
+    const p = planSiteWifi([iot({ security: 'wpa-wpa2' })], plain());
+    expect(p.steps.find((s) => s.params['.id'] === '*wifi5')?.params).toEqual({
+      '.id': '*wifi5', 'security.authentication-types': 'wpa-psk,wpa2-psk', 'security.encryption': 'ccmp,tkip', 'security.group-encryption': 'tkip',
+    });
+    expect(p.cells.find((c) => c.iface === 'wifi5')?.notes).toContain('TKIP off → on');
+  });
+
+  it('nothing to do when TKIP is already on, in whatever order RouterOS prints it', () => {
+    const live = plain('wpa-psk,wpa2-psk');
+    for (const i of live.interfaces.filter((x) => x['configuration.ssid'] === 'IoT')) {
+      Object.assign(i, { 'security.encryption': 'tkip,ccmp', 'security.group-encryption': 'tkip' });
+    }
+    expect(planSiteWifi([iot({ security: 'wpa-wpa2' })], live).steps).toEqual([]);
+  });
+
+  it('back to WPA2: TKIP comes off, other ciphers set by hand stay', () => {
+    const live = plain();
+    Object.assign(live.interfaces[2], { 'security.encryption': 'tkip,ccmp,gcmp', 'security.group-encryption': 'tkip' });
+    const p = planSiteWifi([iot()], live);
+    expect(p.steps.find((s) => s.params['.id'] === '*wifi5')?.params).toEqual({ '.id': '*wifi5', 'security.encryption': 'ccmp,gcmp', 'security.group-encryption': 'ccmp' });
+    expect(p.cells.find((c) => c.iface === 'wifi5')?.notes).toContain('TKIP on → off');
+  });
+
+  it('legacy: the WPA choices put TKIP on the profile, the others keep AES only', () => {
+    const live = ap({
+      pkg: 'wireless', radios: [], bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [],
+      interfaces: [{ '.id': '*1', name: 'wlan1', band: '2ghz-b/g/n', mode: 'ap-bridge', ssid: 'home', disabled: 'false', 'channel-width': '20/40mhz-XX' }],
+      bridgePorts: [{ '.id': '*P1', interface: 'wlan1', bridge: 'bridge' }],
+    });
+    expect(planSiteWifi([net({ security: 'wpa', vlanId: null })], live).steps[0].params).toMatchObject({ 'unicast-ciphers': 'tkip,aes-ccm', 'group-ciphers': 'tkip' });
+    expect(planSiteWifi([net({ security: 'wpa2', vlanId: null })], live).steps[0].params).toMatchObject({ 'unicast-ciphers': 'aes-ccm', 'group-ciphers': 'aes-ccm' });
+  });
+
+  it('legacy: a profile already right, listed in another order, is left alone', () => {
+    const live = ap({
+      pkg: 'wireless', radios: [], bridges: [{ '.id': '*B', name: 'bridge', 'vlan-filtering': 'false' }], bridgeVlans: [],
+      interfaces: [
+        { '.id': '*1', name: 'wlan1', band: '2ghz-b/g/n', mode: 'ap-bridge', ssid: 'home', disabled: 'false', 'channel-width': '20/40mhz-XX' },
+        { '.id': '*2', name: 'wlan2', 'master-interface': 'wlan1', ssid: 'Office', 'security-profile': `mtm-site-wifi-${I}-7`, comment: siteWifiTag(I, 7), disabled: 'false' },
+      ],
+      bridgePorts: [{ '.id': '*P1', interface: 'wlan1', bridge: 'bridge' }, { '.id': '*P2', interface: 'wlan2', bridge: 'bridge' }],
+    });
+    live.securityProfiles = [{ '.id': '*S1', name: `mtm-site-wifi-${I}-7`, mode: 'dynamic-keys', 'authentication-types': 'wpa2-psk,wpa-psk',
+      'unicast-ciphers': 'aes-ccm,tkip', 'group-ciphers': 'tkip', 'wpa-pre-shared-key': 'Password1', 'wpa2-pre-shared-key': 'Password1' }];
+    expect(planSiteWifi([net({ security: 'wpa-wpa2', vlanId: null })], live).steps).toEqual([]);
   });
 });

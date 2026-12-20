@@ -15,8 +15,8 @@ const errMsg = (e: unknown) => (e as { response?: { data?: { error?: string } } 
 const BAND_LABEL: Record<string, string> = { both: '2.4 + 5 GHz', '2ghz': '2.4 GHz', '5ghz': '5 GHz' };
 const SECURITY_LABEL: Record<string, string> = { wpa: 'WPA', 'wpa-wpa2': 'WPA/WPA2', wpa2: 'WPA2', 'wpa2-wpa3': 'WPA2/WPA3', wpa3: 'WPA3' };
 const SECURITY_HINT: Record<string, string> = {
-  wpa: 'WPA here uses AES only, so devices that need TKIP still can\u2019t join, and some older devices skip a network that offers WPA. Choose WPA2 unless a device needs this.',
-  'wpa-wpa2': 'Lets in no more devices than WPA2: WPA here uses AES only, and WPA-only devices need TKIP. Some older devices skip a network that offers WPA, so they look offline. WPA2 is usually the better choice.',
+  wpa: 'For old devices that can only do WPA: adds TKIP, which has been broken for years and isn\u2019t part of Wi-Fi 4, 5 or 6, so some newer devices may not work well on this network. Choose WPA2 unless a device needs this.',
+  'wpa-wpa2': 'Lets in WPA-only devices too, by adding TKIP next to AES. TKIP has been broken for years and isn\u2019t part of Wi-Fi 4, 5 or 6, so some newer devices may not work well, and some older ones skip a network that offers WPA. Put WPA-only devices on a network of their own, and keep WPA2 for the rest.',
   'wpa3': 'Only devices that do WPA3 can join. Legacy-wireless APs have no WPA3, so they don’t get this network.',
 };
 const WIDTHS_2: SiteWifiWidth[] = ['20', '20/40'];

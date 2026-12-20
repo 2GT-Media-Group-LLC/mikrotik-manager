@@ -218,6 +218,15 @@ export function siteWifiAuthTypes(security: SiteWifiSecurity): string[] {
     case 'wpa3': return ['wpa3-psk'];
   }
 }
+/**
+ * WPA (v1) devices can only use TKIP, so the choices that offer WPA add it next
+ * to AES, with TKIP as the group cipher every client then shares. RouterOS
+ * otherwise offers CCMP only, and WPA lets in nothing WPA2 doesn't.
+ */
+export function siteWifiTkip(security: SiteWifiSecurity): boolean {
+  return security === 'wpa' || security === 'wpa-wpa2';
+}
+
 export const SITE_WIFI_SECURITY_LABEL: Record<SiteWifiSecurity, string> = {
   wpa: 'WPA', 'wpa-wpa2': 'WPA/WPA2', wpa2: 'WPA2', 'wpa2-wpa3': 'WPA2/WPA3', wpa3: 'WPA3',
 };
@@ -326,6 +335,9 @@ const listOf = (v: string | undefined): string[] => (v ?? '').split(',').map((s)
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const bandLabel = (b: string) => (b === '2ghz' ? '2.4 GHz' : b === '5ghz' ? '5 GHz' : b);
 const isOn = (v: string | undefined) => v === 'true' || v === 'yes';
+/** A legacy profile value as RouterOS prints it; lists come back in its own order. */
+const sameValue = (key: string, have: string | undefined, want: string) =>
+  /ciphers$|authentication-types$/.test(key) ? sameSet(listOf(have), listOf(want)) : (have ?? '') === want;
 /** Radar (DFS) channels: 5250 to 5730 MHz (UNII-2 and 2C) in every regulatory domain that has them. */
 const isDfs = (mhz: number) => mhz > 5250 && mhz < 5730;
 
@@ -429,17 +441,17 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     profileReady.add(n.id);
     const name = siteWifiProfile(install, n.id);
     const auth = legacyAuth(n.security) ?? 'wpa2-psk';
-    const want = legacyProfileParams(n.passphrase, auth);
+    const want = legacyProfileParams(n.passphrase, auth, siteWifiTkip(n.security));
     const have = live.securityProfiles.find((p) => p['name'] === name);
     if (!have) {
       const label = auth === 'wpa-psk' ? 'WPA' : auth === 'wpa-psk,wpa2-psk' ? 'WPA/WPA2' : 'WPA2';
       profileSteps.push({ command: '/interface/wireless/security-profiles/add', params: { name, ...want }, description: `Add security profile ${name} (${label}) for ${n.ssid}` });
-    } else if (Object.entries(want).some(([k, v]) => (have[k] ?? '') !== v)) {
+    } else if (Object.entries(want).some(([k, v]) => !sameValue(k, have[k], v))) {
       profileSteps.push({ command: '/interface/wireless/security-profiles/set', params: { '.id': have['.id'], ...want }, description: `Update security profile ${name} for ${n.ssid}` });
       const authChanged = !sameSet(listOf(have['authentication-types']), listOf(auth));
       // Both keys are the one passphrase; a WPA key added for WPA/WPA2 isn't a new password.
       const keyChanged = (have['wpa2-pre-shared-key'] ?? '') !== want['wpa2-pre-shared-key'];
-      const differs = new Set(Object.entries(want).filter(([k, v]) => (new Map(Object.entries(have)).get(k) ?? '') !== v).map(([k]) => k));
+      const differs = new Set(Object.entries(want).filter(([k, v]) => !sameValue(k, new Map(Object.entries(have)).get(k), v)).map(([k]) => k));
       const otherChanged = [...differs].some((k) => !/pre-shared-key|authentication-types/.test(k));
       return [
         ...(authChanged ? [`security ${have['authentication-types'] || '(none)'} → ${auth}`] : []),
@@ -525,6 +537,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
           ? {
             name, 'master-interface': radio.name, 'configuration.ssid': n.ssid,
             'security.authentication-types': authFor(n).join(','), 'security.passphrase': n.passphrase,
+            ...(siteWifiTkip(n.security) ? { 'security.encryption': 'ccmp,tkip', 'security.group-encryption': 'tkip' } : {}),
             ...(tagOwn ? { 'datapath.vlan-id': String(n.vlanId) } : {}),
             ...(probeDelay(n, band) ? { 'steering.2g-probe-delay': 'yes' } : {}),
             ...(radioSettings.fastRoaming ? { 'security.ft': 'yes' } : {}),
@@ -552,6 +565,20 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
         if (!sameSet(listOf(found['security.authentication-types']), authFor(n))) {
           diffs.push(`security ${found['security.authentication-types'] || '(none)'} → ${authFor(n).join(',')}`);
           set['security.authentication-types'] = authFor(n).join(',');
+        }
+        // TKIP is on for the WPA choices and off for the rest; other ciphers set by hand stay.
+        const ciphers = listOf(found['security.encryption']);
+        const group = found['security.group-encryption'] ?? '';
+        if (siteWifiTkip(n.security)) {
+          if (!ciphers.includes('tkip') || group !== 'tkip') {
+            diffs.push('TKIP off → on');
+            if (!ciphers.includes('tkip')) set['security.encryption'] = [...(ciphers.length ? ciphers : ['ccmp']), 'tkip'].join(',');
+            if (group !== 'tkip') set['security.group-encryption'] = 'tkip';
+          }
+        } else if (ciphers.includes('tkip') || group === 'tkip') {
+          diffs.push('TKIP on → off');
+          if (ciphers.includes('tkip')) set['security.encryption'] = ciphers.filter((c) => c !== 'tkip').join(',') || 'ccmp';
+          if (group === 'tkip') set['security.group-encryption'] = 'ccmp';
         }
         const probe = probeDelay(n, band);
         if (isOn(found['steering.2g-probe-delay']) !== probe) {

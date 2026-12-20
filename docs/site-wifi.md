@@ -101,9 +101,13 @@ picks one because it looks empty, and then has no 5 GHz clients: everyone near i
 2.4 GHz. A channel list you set on a radio by hand is left alone; if it includes 5.9 GHz channels,
 the AP's row says so. Both settings are on the wifi package only.
 
-On **Security**, WPA and WPA/WPA2 use AES only, so a device that needs WPA with TKIP still can't
-join. Offering WPA also makes some older devices skip the network, so WPA2 is the better choice
-unless a device needs WPA.
+On **Security**, WPA and WPA/WPA2 are for old devices that can only do WPA, which means TKIP. They
+set `security.encryption=ccmp,tkip` and `security.group-encryption=tkip` on the SSIDs (`tkip,aes-ccm`
+and `tkip` on a legacy security profile); the other choices take TKIP off again. TKIP has been
+broken for years and isn't part of Wi-Fi 4, 5 or 6: RouterOS warns that some devices may not work
+on such an SSID, and offering WPA makes some older devices skip the network. So put WPA-only devices
+on a network of their own and keep WPA2 for everything else. Applying shows "TKIP off → on" or
+"TKIP on → off" for each SSID that changes.
 
 ## Access points
 
