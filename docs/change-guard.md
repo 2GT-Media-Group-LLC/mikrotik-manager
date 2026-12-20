@@ -75,6 +75,7 @@ applied; the rest are protected by auto-revert alone.
 | Bonding | create, edit, delete | Flagged when a member or the bond carries management |
 | Services | management service enable/disable | Yes |
 | NAT | add, edit, move, delete | No |
+| Simple queues | add, edit, remove | Flagged when the queue's target (and destination, if set) matches the manager's connection: its address, the device's management address, or an interface that carries management |
 | Queue Tree | add, edit, enable/disable, remove | Flagged when the queue hangs on global or on an interface that carries management (#675) |
 | WireGuard | interface enable/disable, delete | Yes; the tunnel the manager arrives through is read-only, below |
 | WireGuard | interface edit, peers | Flagged when the tunnel carries management; the manager's own tunnel is read-only, below |

@@ -1437,9 +1437,9 @@ export const devicesApi = {
   // Simple queues (bandwidth control)
   getQueues: (id: number) => api.get<Record<string, string>[]>(`/devices/${id}/queues`),
   addQueue: (id: number, data: Record<string, unknown>) =>
-    api.post<Record<string, string>[]>(`/devices/${id}/queues`, data),
+    api.post<{ message: string }>(`/devices/${id}/queues`, data),
   updateQueue: (id: number, queueId: string, data: Record<string, unknown>) =>
-    api.put<Record<string, string>[]>(`/devices/${id}/queues/${encodeURIComponent(queueId)}`, data),
+    api.put<{ message: string }>(`/devices/${id}/queues/${encodeURIComponent(queueId)}`, data),
   removeQueue: (id: number, queueId: string) =>
     api.delete(`/devices/${id}/queues/${encodeURIComponent(queueId)}`),
   // Queue Tree (#675), under Change Guard

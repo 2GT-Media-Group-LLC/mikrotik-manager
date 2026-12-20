@@ -1002,3 +1002,46 @@ describe('Queue Tree entries (#675)', () => {
     expect(q('ether9').severity).toBe('safe');
   });
 });
+
+describe('simple queues', () => {
+  const withManager = () => baseSnapshot({
+    mgmtConnections: [{ protocol: 'tcp', 'src-address': '10.9.1.5:50000', 'dst-address': '192.168.0.40:8728' }],
+  });
+  const sq = (target: string, dst = '', snap = withManager()) =>
+    analyzeChange(snap, device, { kind: 'simple-queue.change', target, dst, what: 'Simple queue "q1" (max 1M/1M)' });
+
+  it('a queue on one client is safe', () => {
+    expect(sq('192.168.0.50/32').severity).toBe('safe');
+    expect(sq('10.9.1.6/32').severity).toBe('safe');
+  });
+
+  it("a queue covering the manager's address or the device's own is a warning", () => {
+    const v = sq('10.9.1.0/24');
+    expect(v.severity).toBe('warning');
+    expect(v.violations.map((x) => x.id)).toEqual(['queue-on-path']);
+    expect(v.violations[0].detail).toContain('10.9.1.0/24');
+    expect(sq('192.168.0.0/24').severity).toBe('warning');
+    expect(sq('192.168.0.50/32,10.9.1.5/32').severity).toBe('warning');
+  });
+
+  it('an empty target matches everything', () => {
+    expect(sq('').severity).toBe('warning');
+    expect(sq('0.0.0.0/0').severity).toBe('warning');
+  });
+
+  it('an interface target matches when it is on the management path', () => {
+    expect(sq('sfp28-1').severity).toBe('warning');
+    expect(sq('bridge').severity).toBe('warning');
+    expect(sq('ether9').severity).toBe('safe');
+  });
+
+  it('a dst that leaves the manager out narrows the match', () => {
+    expect(sq('192.168.0.0/24', '8.8.8.8/32').severity).toBe('safe');
+    expect(sq('192.168.0.0/24', '10.9.1.0/24').severity).toBe('warning');
+  });
+
+  it("an address target is a warning when the manager's address isn't known", () => {
+    expect(sq('172.16.5.5/32', '', baseSnapshot()).severity).toBe('warning');
+    expect(sq('ether9', '', baseSnapshot()).severity).toBe('safe');
+  });
+});

@@ -533,6 +533,12 @@ forwards, or a switch chip offloads, never reaches its queues. Picking a switch 
 still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
 form offers **Make static**, or the limit stays behind when the client gets another address.
 
+Simple queues run under [Change Guard](change-guard.md). A queue whose target covers
+MikroMan's address or the device's management address, an interface the manager's connection
+uses, or everything (no target, or `0.0.0.0/0`) can slow that connection, so it's applied only
+with auto-revert. A destination that leaves both out narrows this. When the device can't tell
+which address MikroMan connects from, any address target is treated this way.
+
 #### Queue Tree
 
 Below the simple queues, the **Bandwidth** tab lists the device's Queue Tree (`/queue/tree`,

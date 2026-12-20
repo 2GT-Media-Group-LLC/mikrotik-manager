@@ -2914,18 +2914,54 @@ router.get('/:id/queues', async (req, res) => {
   await withCollector(req.params.id, res, (c) => c.getSimpleQueues());
 });
 
+const SIMPLE_QUEUE_ID = /^\*[0-9A-F]{1,8}$/i;
+
+/** Change Guard's view of a simple queue as it will be; none for a disabled one. */
+function simpleQueueChange(p: Record<string, string>): PlannedChange | undefined {
+  if (p.disabled === 'yes' || p.disabled === 'true') return undefined;
+  const limit = p['max-limit'] ? ` (max ${p['max-limit']})` : '';
+  return { kind: 'simple-queue.change', target: p.target ?? '', dst: p.dst ?? '', what: `Simple queue "${p.name ?? ''}"${limit}` };
+}
+
+async function readSimpleQueue(id: string, queueId: string): Promise<Record<string, string> | null | undefined> {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
+  if (!deviceRow) return undefined;
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    return (await collector.getSimpleQueues()).find((q) => q['.id'] === queueId) ?? null;
+  } finally { collector.disconnect(); }
+}
+
+// Simple queues run under Change Guard: one whose target matches the
+// manager's own connection can starve it.
 router.post('/:id/queues', requireWrite, async (req, res) => {
   const { name, target, max_limit } = req.body;
   if (!name || !target || !max_limit) return res.status(400).json({ error: 'name, target and max_limit are required' });
-  await withCollector(req.params.id, res, async (c) => { await c.addSimpleQueue(queueBodyToRos(req.body)); return c.getSimpleQueues(); });
+  const p = queueBodyToRos(req.body);
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'simple-queue.add', summary: `Add simple queue "${p.name}"`, change: simpleQueueChange(p) },
+    async (c) => { await c.addSimpleQueue(p); return { message: 'Queue added' }; });
 });
 
 router.put('/:id/queues/:queueId', requireWrite, async (req, res) => {
-  await withCollector(req.params.id, res, async (c) => { await c.updateSimpleQueue(req.params.queueId, queueBodyToRos(req.body, true)); return c.getSimpleQueues(); });
+  const queueId = req.params.queueId;
+  if (!SIMPLE_QUEUE_ID.test(queueId)) return res.status(400).json({ error: 'Unknown queue' });
+  let current: Record<string, string> | null | undefined;
+  try { current = await readSimpleQueue(req.params.id, queueId); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (current === undefined) return res.status(404).json({ error: 'Device not found' });
+  if (!current) return res.status(404).json({ error: 'That queue is no longer on the device. Refresh and try again.' });
+  const p = queueBodyToRos(req.body, true);
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'simple-queue.set', summary: `Edit simple queue "${p.name ?? current.name}"`, change: simpleQueueChange({ ...current, ...p }) },
+    async (c) => { await c.updateSimpleQueue(queueId, p); return { message: 'Queue updated' }; });
 });
 
 router.delete('/:id/queues/:queueId', requireWrite, async (req, res) => {
-  await withCollector(req.params.id, res, async (c) => { await c.removeSimpleQueue(req.params.queueId); return { message: 'Queue removed' }; });
+  const queueId = req.params.queueId;
+  if (!SIMPLE_QUEUE_ID.test(queueId)) return res.status(400).json({ error: 'Unknown queue' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'simple-queue.remove', summary: 'Remove simple queue' },
+    async (c) => { await c.removeSimpleQueue(queueId); return { message: 'Queue removed' }; });
 });
 
 // ─── Queue Tree (#675) ──────────────────────────────────────────────────────────
