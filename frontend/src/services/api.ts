@@ -3558,11 +3558,18 @@ export interface MaintenanceWindow {
   recurring_cron: string | null;
   active: boolean;
   created_at: string;
-  /** Quick maintenance (D589): the site it covers, null for all sites. */
+  /** The site it covers (quick maintenance, D589, or a site window, #674); null otherwise. */
   site_id?: number | null;
   quick?: boolean;
   created_by?: string | null;
   site_name?: string | null;
+  note?: string | null;
+  /** What it covers (#674): one site, chosen devices, or every device. */
+  scope?: 'site' | 'devices' | 'all';
+  /** When the occurrence on now ends; null when the window isn't on. */
+  open_until?: string | null;
+  /** Whether this account may change it. */
+  can_edit?: boolean;
 }
 export const maintenanceApi = {
   /** The quick maintenance on now for the site in view (D589). */
@@ -3571,9 +3578,10 @@ export const maintenanceApi = {
   startQuick: (minutes: 30 | 60 | 120 | null) => api.post<MaintenanceWindow>('/maintenance-windows/quick', { minutes }),
   endQuick: (id: number) => api.delete(`/maintenance-windows/quick/${id}`),
   list: () => api.get<MaintenanceWindow[]>('/maintenance-windows'),
-  create: (data: Omit<MaintenanceWindow, 'id' | 'created_at'>) =>
+  /** The body from windowPayload (utils/maintenanceWindows): scope, and a one-off or weekly timing. */
+  create: (data: Record<string, unknown>) =>
     api.post<MaintenanceWindow>('/maintenance-windows', data),
-  update: (id: number, data: Partial<MaintenanceWindow>) =>
+  update: (id: number, data: Partial<MaintenanceWindow> | Record<string, unknown>) =>
     api.put<MaintenanceWindow>(`/maintenance-windows/${id}`, data),
   delete: (id: number) => api.delete(`/maintenance-windows/${id}`),
 };

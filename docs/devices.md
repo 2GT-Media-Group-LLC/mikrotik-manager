@@ -418,7 +418,9 @@ powered devices, or anything else that drops out normally. Such a device:
 Two figures sound alike and aren't (#326):
 
 - **Availability** (the dashboard's *Availability 30d*, and the device page's 30-day card) is the
-  share of the last 30 days the manager could reach the device.
+  share of the last 30 days the manager could reach the device, leaving out
+  [planned downtime](alerting.md#planned-downtime): maintenance windows, and reboots and
+  upgrades the manager runs (#674).
 - **Uptime** (on the device page) is how long since the device last booted, with the boot time
   under it.
 

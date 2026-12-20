@@ -27,6 +27,9 @@ import { phaseTimer } from '../utils/phaseTimer';
 import { trendPeak } from '../utils/cpuTrend';
 import { channelUsage } from '../services/channelUsage';
 import { routeOf } from '../services/jumpHosts';
+import { plannedReasons } from '../services/plannedDowntime';
+import { plannedOfflineItem } from '../utils/plannedDowntime';
+import { outageCountsSql } from '../utils/outageWindow';
 
 const router = Router();
 
@@ -168,6 +171,8 @@ router.get('/insights', async (req, res) => {
       WHERE a.went_offline_at > NOW() - INTERVAL '7 days'
         -- Outages before a reset don't count (#85).
         AND (d.outages_reset_at IS NULL OR a.went_offline_at > d.outages_reset_at)
+        -- Planned downtime isn't an outage (#674).
+        AND ${outageCountsSql('a')}
         ${availFilter ? `AND ${availFilter}` : ''}
       GROUP BY a.device_id, d.name`),
     query<{ count: string }>(`
@@ -193,8 +198,12 @@ router.get('/insights', async (req, res) => {
 
   const attention: AttentionItem[] = [];
 
+  // Offline on purpose (#674): in a maintenance window, or a reboot or upgrade MikroMan runs.
+  const plannedNow = await plannedReasons(devices.filter((d) => d.status === 'offline').map((d) => d.id)).catch(() => null);
   for (const d of devices) {
     if (d.status !== 'offline') continue;
+    const planned = plannedNow?.get(d.id);
+    if (planned) { attention.push(plannedOfflineItem(d, planned)); continue; }
     // A device expected to go offline at times is only worth a line once it's
     // been gone longer than its own alert limit, and never with 0 (#672).
     if (d.intermittent) {

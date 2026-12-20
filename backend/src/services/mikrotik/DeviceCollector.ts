@@ -18,7 +18,7 @@ import { lease, dropSessions, type Lease, type SessionLane } from './sessionPool
 import { RouterOSClient, RouterOSTrapError, isNoSuchCommand, type ReadSpec } from './RouterOSClient';
 import { usesApiTls } from '../../utils/apiTls';
 import { query, queryOne } from '../../config/database';
-import { expectReboot } from '../offlineAlerts';
+import { expectReboot, PLANNED_REBOOT_MIN } from '../offlineAlerts';
 import { bootChange } from '../../utils/bootTime';
 import { logSafe } from '../../utils/logSafe';
 import { legacyScanScript, parseLegacyScanOutput } from '../../utils/apScan';
@@ -7655,6 +7655,9 @@ export class DeviceCollector {
   }
 
   async installUpdate(): Promise<void> {
+    // It downloads, then reboots: planned downtime, with time for the
+    // download (#674).
+    await expectReboot(this.device.id, PLANNED_REBOOT_MIN + 5);
     await this.client.execute('/system/package/update/install');
   }
 

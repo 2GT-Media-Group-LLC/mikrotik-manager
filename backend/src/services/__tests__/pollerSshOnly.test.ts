@@ -127,7 +127,8 @@ describe('SSH-only polling', () => {
     expect(query).toHaveBeenCalledWith(expect.stringContaining("status = 'offline'"), [45]);
     expect(query).toHaveBeenCalledWith(expect.stringContaining('NOT force_add_pending'), [45]);
     expect(poller.announceOffline).toHaveBeenCalledWith(45, online, 'online', 'SSH unavailable');
-    expect(query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO device_availability'), [45]);
+    // Not planned: nothing about a window or a reboot in the mocked database (#674).
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO device_availability'), [45, null, null, null, null]);
     expect(query).toHaveBeenCalledWith(expect.stringContaining('UPDATE clients SET active = FALSE'), [45]);
     expect(query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM topology_links'), [45]);
   });

@@ -19,6 +19,8 @@ import { withSafeApply, type GuardDevice } from './changeGuard/ChangeGuard';
 import { interruptedOutcome } from '../utils/interrupted';
 import { fillSecrets, maskSecrets } from './commandSecrets';
 import { hasVariables } from '../utils/commandVariables';
+import { commandReboots } from '../utils/plannedDowntime';
+import { expectReboot } from './offlineAlerts';
 
 interface RunRow {
   id: number;
@@ -190,6 +192,9 @@ export class CommandRunner {
     // stored and shown keeps the placeholder, and an echoed value is masked.
     let secretValues: string[] = [];
     const execute = async () => {
+      // A command that reboots the device is planned downtime (#674): no
+      // offline alert, and not counted against availability.
+      if (commandReboots(run.command)) await expectReboot(device.id);
       const filled = await fillSecrets(run.command);
       secretValues = filled.values;
       const raw = (await runSshCommand(device, filled.text)).output;

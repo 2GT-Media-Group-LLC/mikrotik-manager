@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, RefreshCw, Layers, Clock, ExternalLink, TerminalSquare, ShieldCheck, Copy, Check, GitBranch, KeySquare, LifeBuoy } from 'lucide-react';
+  ArrowLeft, RefreshCw, Layers, Clock, ExternalLink, TerminalSquare, Copy, Check, GitBranch, KeySquare, LifeBuoy } from 'lucide-react';
 import { hostPort, winboxAddress } from '../utils/deviceAddress';
 import { devicesApi, metricsApi } from '../services/api';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
@@ -45,6 +45,7 @@ import { DeviceIdentityBanner } from '../components/security/IdentityChange';
 import { isWirelessDevice } from '../utils/wireless';
 import SshOnlyBanner from '../components/device-detail/SshOnlyBanner';
 import DeviceTopTraffic from '../components/device-detail/DeviceTopTraffic';
+import DeviceAvailabilityCard from '../components/device-detail/DeviceAvailabilityCard';
 
 type TabKey = 'overview' | 'ports' | 'bridges' | 'dot1x' | 'vlans' | 'routing' | 'firewall' | 'security' | 'queues' | 'connections' | 'config' | 'firmware' | 'config-history' | 'export' | 'hardware' | 'graphs' | 'tools' | 'radios' | 'alignment' | 'lte';
 
@@ -277,6 +278,13 @@ export default function DeviceDetailPage() {
                   </span>
                 );
               })()}
+              {/* Planned downtime on now (#674): a window, or MikroMan's own reboot or upgrade while it's down. */}
+              {availability?.plannedNow && (availability.plannedNow.kind === 'window' || device.status === 'offline') && (
+                <span title={`Planned: ${availability.plannedNow.reason}, until ${formatDateTime(availability.plannedNow.until)}. Not alerted or counted against availability.`}
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300">
+                  {availability.plannedNow.kind === 'window' ? 'In Maintenance' : 'Planned Downtime'}
+                </span>
+              )}
               {device.user_manager && (
                 <Link to={`/user-manager?device=${device.id}`} title="This device runs User Manager (RADIUS)"
                   className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 hover:underline">
@@ -447,60 +455,8 @@ export default function DeviceDetailPage() {
           {/* What's driving the traffic (#524), from NetFlow; hidden without any. */}
           <DeviceTopTraffic deviceId={device.id} />
 
-          {/* Availability card */}
-          <div className="card p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <ShieldCheck className="w-4 h-4 text-blue-500" />
-              <span className="text-sm font-semibold text-gray-900 dark:text-white">30-Day Availability</span>
-            </div>
-            {availability ? (
-              <div className="flex flex-wrap gap-6">
-                <div>
-                  <div className={clsx(
-                    'text-3xl font-bold',
-                    availability.uptimePct >= 99 ? 'text-green-500' : availability.uptimePct >= 95 ? 'text-yellow-500' : 'text-red-500'
-                  )}>
-                    {availability.uptimePct.toFixed(2)}%
-                  </div>
-                  <div className="text-xs text-gray-500 dark:text-slate-400 mt-0.5" title="Share of the last 30 days the manager could reach this device">Availability</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-900 dark:text-white">{availability.totalOutages}</div>
-                  <div className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Outages</div>
-                </div>
-                {/* Reboots, seen from the uptime counter: one quicker than a poll never shows as an outage (#326). */}
-                <div title={device.last_reboot_at ? `Last: ${formatDateTime(device.last_reboot_at)}` : 'Counted from the device’s uptime, including reboots too quick to show as outages'}>
-                  <div className="text-2xl font-bold text-gray-900 dark:text-white">{device.reboots_30d ?? 0}</div>
-                  <div className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Reboots</div>
-                </div>
-                {availability.longestOutageSec > 0 && (
-                  <div>
-                    <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                      {availability.longestOutageSec < 60
-                        ? `${availability.longestOutageSec}s`
-                        : availability.longestOutageSec < 3600
-                        ? `${Math.round(availability.longestOutageSec / 60)}m`
-                        : `${(availability.longestOutageSec / 3600).toFixed(1)}h`}
-                    </div>
-                    <div className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">Longest outage</div>
-                  </div>
-                )}
-                <div className="flex-1 min-w-[120px] self-center">
-                  <div className="h-2 bg-gray-200 dark:bg-slate-600 rounded-full overflow-hidden">
-                    <div
-                      className={clsx(
-                        'h-full rounded-full transition-all',
-                        availability.uptimePct >= 99 ? 'bg-green-500' : availability.uptimePct >= 95 ? 'bg-yellow-500' : 'bg-red-500'
-                      )}
-                      style={{ width: `${availability.uptimePct}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="text-sm text-gray-400 dark:text-slate-500">No availability data yet</div>
-            )}
-          </div>
+          {/* Availability card, with planned downtime left out (#674) */}
+          <DeviceAvailabilityCard availability={availability} reboots30d={device.reboots_30d ?? 0} lastRebootAt={device.last_reboot_at} />
 
           {/* System details */}
           <div className="card p-5">

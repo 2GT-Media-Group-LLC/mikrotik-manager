@@ -2570,7 +2570,7 @@ export default function SettingsPage() {
 
       {/* ── Maintenance Windows ── */}
       {activeTab === 'maintenance' && (
-        <MaintenanceWindowsCard isAdmin={isAdmin} timeZone={appTimezone} />
+        <MaintenanceWindowsCard timeZone={appTimezone} />
       )}
 
       {/* ── Audit Log ── */}

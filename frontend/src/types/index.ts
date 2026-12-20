@@ -545,9 +545,21 @@ export interface MetricsSummary {
   availability?: { fleetUptimePct30d: number; reboots30d?: number; intermittentExcluded?: number };
 }
 
+/** Why a device is down on purpose (#674). */
+export interface PlannedReason {
+  kind: 'window' | 'reboot' | 'rollout' | 'upstream';
+  reason: string;
+  until: string;
+  windowId: number | null;
+  byDeviceId: number | null;
+}
+
 export interface DeviceAvailability {
   uptimePct: number;
+  /** Outages that counted: planned ones (#674) aren't in it. */
   totalOutages: number;
+  plannedOutages?: number;
+  plannedOutageSec?: number;
   longestOutageSec: number;
   totalOutageSec: number;
   outages: {
@@ -555,8 +567,15 @@ export interface DeviceAvailability {
     went_offline_at: string;
     came_back_online_at: string | null;
     duration_seconds: number | null;
+    /** Planned up to here (#674); null when it wasn't planned. */
+    planned_until?: string | null;
+    planned_kind?: PlannedReason['kind'] | null;
+    planned_reason?: string | null;
+    maintenance_window_id?: number | null;
   }[];
   range: string;
+  /** Planned downtime on now: a maintenance window, or a reboot or upgrade MikroMan runs. */
+  plannedNow?: PlannedReason | null;
 }
 
 export interface TimeSeriesPoint {

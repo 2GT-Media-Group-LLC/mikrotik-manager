@@ -2777,6 +2777,18 @@ CREATE TABLE IF NOT EXISTS site_vlans (
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (site_id, vlan_id)
 );
+
+-- Planned downtime (#674): an outage that began in a maintenance window, or
+-- while MikroMan was rebooting or upgrading the device (or the one it is
+-- behind), is planned up to planned_until and doesn't count against
+-- availability. maintenance_window_id has no foreign key: outage history
+-- outlives the window, and a configuration restore replaces windows without
+-- touching history. planned_reason keeps the window's name as it was.
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_until TIMESTAMPTZ;
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_kind VARCHAR(20);
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_reason TEXT;
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS maintenance_window_id INTEGER;
+ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS note TEXT;
 `;
 
 const DEFAULT_SETTINGS = [

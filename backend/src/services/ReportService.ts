@@ -3,7 +3,7 @@
 // enabled email alert channel. An hourly scheduler sends whatever is due.
 
 import { escapeHtml } from '../utils/html';
-import { outageOverlapsSql, outageSecondsSql } from '../utils/outageWindow';
+import { outageCountsSql, outageOverlapsSql, outageSecondsSql } from '../utils/outageWindow';
 import { openConfig } from '../utils/alertChannelSecrets';
 import nodemailer from 'nodemailer';
 import { smtpTransportOptions, describeSmtpError } from '../utils/smtpTransport';
@@ -108,8 +108,9 @@ export class ReportService {
                 COUNT(*) FILTER (WHERE firmware_update_available)::text AS updates
          FROM devices`),
       query<{ n: string; secs: string }>(
-        // Every outage overlapping the period, clipped to it (P2-25).
-        `SELECT COUNT(*)::text AS n, COALESCE(SUM(${outageSecondsSql(`($1 || ' days')::interval`)}),0)::bigint::text AS secs
+        // Every outage overlapping the period, clipped to it (P2-25). Planned
+        // downtime isn't counted, in the number or the time (#674).
+        `SELECT COUNT(*) FILTER (WHERE ${outageCountsSql()})::text AS n, COALESCE(SUM(${outageSecondsSql(`($1 || ' days')::interval`)}),0)::bigint::text AS secs
          FROM device_availability WHERE ${outageOverlapsSql(`($1 || ' days')::interval`)}`, [days]),
       query<{ errors: string; warnings: string }>(
         // The severity test is in the WHERE too, so only error and warning rows are read
