@@ -254,3 +254,16 @@ export function isLocalAddress(ip: string): boolean {
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
   return false;
 }
+
+/** A multicast group: 224.0.0.0/4 or ff00::/8 (#664). */
+export function isMulticastAddress(ip: string): boolean {
+  if (ip.includes(':')) {
+    const lower = ip.toLowerCase();
+    if (lower.startsWith('::ffff:')) return isMulticastAddress(lower.slice(7));
+    return lower.startsWith('ff');
+  }
+  const parts = ip.split('.');
+  if (parts.length !== 4) return false;
+  const a = Number(parts[0]);
+  return a >= 224 && a <= 239;
+}

@@ -15,6 +15,12 @@ export type Direction = 'upload' | 'download';
 // Pseudo-client keys (not real MACs, but stored in the same mac slot)
 export const CLIENT_UNKNOWN = 'unknown';
 export const CLIENT_OTHER = 'other';
+/**
+ * Streams to multicast groups from outside the site, e.g. IPTV (#664): a group
+ * isn't a client. One bucket per site, deduplicated like a client, so a stream
+ * that several routers export is counted once, from the one that saw the most.
+ */
+export const CLIENT_MULTICAST = 'multicast';
 
 export interface FlowSample {
   exporterId: number; // managed device id that exported the flow
@@ -69,7 +75,7 @@ export class FlowAggregator {
 
   // Drain the window: dedup across exporters, then fold clients beyond the
   // top-N (by total bytes) into CLIENT_OTHER to bound series cardinality.
-  // Pseudo-clients (unknown) are never folded — they're already aggregates.
+  // Pseudo-clients (unknown, multicast) are never folded — they're already aggregates.
   drain(topN: number): AggregatedRow[] {
     const all = Array.from(this.buckets.values());
     this.buckets.clear();
@@ -122,7 +128,7 @@ export class FlowAggregator {
     }
 
     // 3. Top-N fold
-    const realClients = Array.from(clientBytes.keys()).filter((c) => !c.endsWith(`|${CLIENT_UNKNOWN}`));
+    const realClients = Array.from(clientBytes.keys()).filter((c) => !c.endsWith(`|${CLIENT_UNKNOWN}`) && !c.endsWith(`|${CLIENT_MULTICAST}`));
     const keep = new Set(
       realClients
         .sort((a, c) => (clientBytes.get(c) || 0) - (clientBytes.get(a) || 0))
@@ -133,7 +139,7 @@ export class FlowAggregator {
     for (const row of merged.values()) {
       // Folded clients go to their own site's 'other' bucket.
       const clientKey =
-        row.clientKey === CLIENT_UNKNOWN || keep.has(clientId(row))
+        row.clientKey === CLIENT_UNKNOWN || row.clientKey === CLIENT_MULTICAST || keep.has(clientId(row))
           ? row.clientKey
           : CLIENT_OTHER;
       const key = `${row.siteId ?? ''}|${clientKey}|${row.direction}|${row.app}`;

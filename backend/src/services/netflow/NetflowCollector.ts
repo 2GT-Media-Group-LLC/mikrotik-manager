@@ -10,8 +10,8 @@ import { Point } from '@influxdata/influxdb-client';
 import { query } from '../../config/database';
 import { getWriteApi } from '../../config/influxdb';
 import { decodePacket, pruneTemplateCache, TemplateCache } from './decoder';
-import { classifyApp, APP_LAN, setSavedPortNames } from './appCategories';
-import { FlowAggregator, CLIENT_UNKNOWN, Direction } from './FlowAggregator';
+import { classifyApp, APP_LAN, APP_MULTICAST, setSavedPortNames } from './appCategories';
+import { FlowAggregator, CLIENT_UNKNOWN, CLIENT_MULTICAST, Direction } from './FlowAggregator';
 import { DestinationAggregator } from './DestinationAggregator';
 import { writeDestinations } from './destinationStore';
 import { PacketRateLimiter } from './rateLimiter';
@@ -19,7 +19,7 @@ import { SessionTracker } from './sessions';
 import { writeSessions } from './sessionStore';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import {
-  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isDeviceAddress, isExporterAddress, isLocalAddress, matchClient,
+  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isDeviceAddress, isExporterAddress, isLocalAddress, isMulticastAddress, matchClient,
   type AttributionMaps, type ClientRow, type DeviceRow, type ExporterInfo,
   canonicalIp,
 } from './attribution';
@@ -441,6 +441,8 @@ export class NetflowCollector {
   //    (client = source → upload, client = destination → download)
   //  - both endpoints known clients → LAN traffic, attributed to both
   //  - a local/private endpoint we can't map to a client → "unknown" bucket
+  //  - a remote source sending to a multicast group (IPTV, #664) → the
+  //    site's multicast bucket
   //  - neither endpoint local (e.g. post-NAT duplicate record where the
   //    source is the router's WAN address) → dropped
   //  - a managed device's own address and a remote one → dropped too: the
@@ -503,6 +505,14 @@ export class NetflowCollector {
     }
     if (!srcLocal && dstLocal) {
       toward(dst, 'download', classifyApp(protocol, dstPort, srcPort), srcAddr);
+      return;
+    }
+    // A stream to a multicast group from outside, e.g. IPTV from the ISP
+    // (#664): no local end, but it's the site's traffic. Counted in the site's
+    // multicast bucket, with the group as where it went.
+    if (isMulticastAddress(dstAddr)) {
+      const site = { siteId: exporter ? exporter.siteId : this.maps.soleSite, mac: CLIENT_MULTICAST };
+      toward(site, 'download', APP_MULTICAST, dstAddr);
       return;
     }
     // Neither endpoint local — transit or post-NAT duplicate; drop.

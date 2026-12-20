@@ -7,6 +7,7 @@ import { trafficApi, type RemoteOwner, type TrafficDestination } from '../../ser
 import { formatBytes } from '../../utils/formatBytes';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { REACHES, REACH_LABEL, emptyText, reachParam, sessionsLink, type DestinationReach } from '../../utils/destinationLinks';
+import { isRealClient, trafficClientLabel } from '../../utils/trafficClients';
 
 /**
  * Where traffic goes (#366 step 2): the busiest remote addresses for a site,
@@ -68,12 +69,12 @@ function DestinationClients({ remote, range, app }: { remote: string; range: str
   return (
     <div className="pl-10 pr-5 pb-2 space-y-1">
       {data.clients.map((c) => {
-        const isReal = c.mac !== 'unknown' && c.mac !== 'other';
+        const isReal = isRealClient(c.mac);
         return (
           <div key={c.mac} onClick={() => isReal && navigate(`/clients/${encodeURIComponent(c.mac)}`)}
             className={clsx('flex items-center gap-2 text-xs', isReal && 'cursor-pointer hover:underline')}>
             <span className="text-gray-700 dark:text-slate-300 truncate flex-1">
-              {c.mac === 'unknown' ? 'Unattributed (local)' : c.custom_name || c.hostname || c.vendor || c.mac}
+              {trafficClientLabel(c)}
               {isReal && c.ip_address && <span className="ml-1.5 font-mono text-gray-400">{c.ip_address}</span>}
             </span>
             <span className="text-gray-400 truncate max-w-[10rem]">{c.apps.join(', ')}</span>

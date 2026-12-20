@@ -85,6 +85,15 @@ internet, such as the router's VPN and tunnel packets, isn't counted at all, sin
 client's. Before 1.1.4 and 1.2.0-beta.4 it was counted here when the router's WAN address was
 private, so a VPN user's traffic was counted twice (Discussion #486).
 
+**Multicast** is streams sent to a multicast group (224.0.0.0/4, or ff00::/8 for IPv6) from
+outside the site, such as IPTV from the ISP
+([#664](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/664)). A group isn't a
+client, so each site has one Multicast entry, counted as a download under the **Multicast**
+application. Its **Where it goes** tab lists the groups, busiest first. When several routers
+export the same stream, it's counted once, from the router that saw the most of it, the same
+way a client's traffic is. A multicast stream that a host on the LAN sends is that host's
+upload, as before. Before 1.2.0-beta.68, multicast from outside wasn't counted at all.
+
 Clicking a protocol in **Traffic by Protocol**, on the chart or its list, opens the
 clients behind it over the same range: each one's download, upload and share of that
 protocol's traffic, busiest first, up to 50 (from [@azizfayziev](https://github.com/azizfayziev)'s

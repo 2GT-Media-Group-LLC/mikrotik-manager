@@ -10,6 +10,8 @@ const ICMPV6 = 58;
 
 export const APP_LAN = 'LAN';
 export const APP_OTHER = 'Other';
+/** A stream to a multicast group from outside the site, e.g. IPTV (#664). */
+export const APP_MULTICAST = 'Multicast';
 
 // `${protocol}/${port}` → category
 const PORT_MAP: Record<string, string> = {

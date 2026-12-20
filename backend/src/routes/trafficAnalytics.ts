@@ -50,10 +50,11 @@ async function siteFilter(req: Request): Promise<string> {
 }
 
 // MACs are used inside Flux queries — restrict to safe charsets (real MACs
-// plus the 'unknown'/'other' pseudo-clients).
+// plus the 'unknown'/'other'/'multicast' pseudo-clients).
+const PSEUDO_CLIENTS = new Set(['unknown', 'other', 'multicast']);
 function sanitizeMac(raw: string): string | null {
   const mac = raw.toLowerCase();
-  if (mac === 'unknown' || mac === 'other') return mac;
+  if (PSEUDO_CLIENTS.has(mac)) return mac;
   return /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(mac) ? mac : null;
 }
 
@@ -125,7 +126,7 @@ type ClientNames = { hostname: string | null; custom_name: string | null; vendor
 
 /** Client identity from Postgres for real MACs, from the clients in view only. */
 async function withClientNames<T extends { mac: string }>(req: Request, rows: T[]): Promise<(T & ClientNames)[]> {
-  const realMacs = rows.map((r) => r.mac).filter((m) => m !== 'unknown' && m !== 'other');
+  const realMacs = rows.map((r) => r.mac).filter((m) => !PSEUDO_CLIENTS.has(m));
   const names = new Map<string, ClientNames>();
   if (realMacs.length > 0) {
     // Names come from the clients in view, never another site's record of a MAC.
@@ -236,7 +237,7 @@ router.get('/device/:id', async (req, res) => {
           ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
        )
        SELECT mac FROM best WHERE device_id = $1 LIMIT ${DEVICE_CLIENTS_MAX}`, [id]);
-    const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && m !== 'unknown' && m !== 'other');
+    const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && !PSEUDO_CLIENTS.has(m));
     clientCount = macs.length;
     if (macs.length === 0) return res.json({ scope, clientCount, totalBytes: 0, clients: [], apps: [], applications: [] });
     deviceMacs = macs;

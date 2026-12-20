@@ -10,6 +10,7 @@ import clsx from 'clsx';
 import { trafficApi, type AppCategory, type AppKind } from '../../services/api';
 import { formatBytes } from '../../utils/formatBytes';
 import { OwnerLine } from './DestinationsList';
+import { isRealClient, trafficClientLabel } from '../../utils/trafficClients';
 
 /** An icon per category: brand logos aren't ours to use. */
 const CATEGORY_ICON: Record<AppCategory, LucideIcon> = {
@@ -27,10 +28,7 @@ const KIND_NOTE: Partial<Record<AppKind, string>> = {
   owner: 'owner',
 };
 
-function clientLabel(c: { mac: string; custom_name: string | null; hostname: string | null; vendor: string | null }): string {
-  if (c.mac === 'unknown') return 'Unattributed (local)';
-  return c.custom_name || c.hostname || c.vendor || c.mac;
-}
+const clientLabel = trafficClientLabel;
 
 /** One application opened: who uses it and where it goes. */
 function ApplicationDetail({ id, range }: { id: string; range: string }) {
@@ -56,7 +54,7 @@ function ApplicationDetail({ id, range }: { id: string; range: string }) {
       {tab === 'clients' ? (
         <div className="divide-y divide-gray-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
           {data.clients.map((c) => {
-            const real = c.mac !== 'unknown';
+            const real = isRealClient(c.mac);
             return (
               <div key={c.mac} onClick={() => real && navigate(`/clients/${encodeURIComponent(c.mac)}`)}
                 className={clsx('px-5 py-1.5', real && 'cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-700/40')}>
