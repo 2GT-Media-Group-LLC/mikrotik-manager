@@ -664,7 +664,7 @@ router.get('/summary', async (req, res) => {
   const cliFilter = siteScopeByDevice(siteId, 'device_id');
   const evtFilter = siteScopeByNullableDevice(siteId, 'device_id');
   const [deviceStats, clientStats, alertStats, availStats, rebootStats] = await Promise.all([
-    query<{ total: string; online: string; offline: string; degraded: string; intermittent_offline: string }>(
+    query<{ total: string; online: string; offline: string; degraded: string; intermittent_offline: string; intermittent: string }>(
       // Offline excludes devices marked intermittent: they are expected to drop
       // out and are counted on their own (#168).
       `SELECT
@@ -672,7 +672,8 @@ router.get('/summary', async (req, res) => {
         COUNT(*) FILTER (WHERE status='online') as online,
         COUNT(*) FILTER (WHERE status='offline' AND NOT intermittent) as offline,
         COUNT(*) FILTER (WHERE status='online' AND health_status='degraded') as degraded,
-        COUNT(*) FILTER (WHERE status='offline' AND intermittent) as intermittent_offline
+        COUNT(*) FILTER (WHERE status='offline' AND intermittent) as intermittent_offline,
+        COUNT(*) FILTER (WHERE intermittent) as intermittent
        FROM devices ${devFilter ? `WHERE ${devFilter}` : ''}`
     ),
     query<{ total: string; active: string }>(
@@ -691,10 +692,12 @@ router.get('/summary', async (req, res) => {
          ${evtFilter ? `AND ${evtFilter}` : ''}`
     ),
     query<{ total_outage_sec: string }>(
-      // Clipped to the 30 days, ongoing outages included (P2-25).
+      // Clipped to the 30 days, ongoing outages included (P2-25). Devices
+      // expected to go offline at times are left out of the score (#672).
       `SELECT COALESCE(SUM(${outageSecondsSql(`INTERVAL '30 days'`)}), 0)::bigint::text AS total_outage_sec
        FROM device_availability
        WHERE ${outageOverlapsSql(`INTERVAL '30 days'`)}
+         AND device_id NOT IN (SELECT id FROM devices WHERE intermittent)
          ${cliFilter ? `AND ${cliFilter}` : ''}`
     ),
     // Reboots the polls didn't see as outages (#326).
@@ -705,8 +708,9 @@ router.get('/summary', async (req, res) => {
   ]);
 
   const deviceTotal = parseInt(deviceStats[0]?.total || '0', 10);
+  const intermittentTotal = parseInt(deviceStats[0]?.intermittent || '0', 10);
   const totalOutageSec = parseInt(availStats[0]?.total_outage_sec || '0', 10);
-  const possibleDeviceSeconds = deviceTotal * 30 * 86400;
+  const possibleDeviceSeconds = (deviceTotal - intermittentTotal) * 30 * 86400;
   const fleetUptimePct = possibleDeviceSeconds > 0
     ? parseFloat(Math.max(0, Math.min(100, (1 - totalOutageSec / possibleDeviceSeconds) * 100)).toFixed(2))
     : 100;
@@ -730,6 +734,8 @@ router.get('/summary', async (req, res) => {
     availability: {
       fleetUptimePct30d: fleetUptimePct,
       reboots30d: parseInt(rebootStats[0]?.n || '0', 10),
+      /** Devices marked "expected to go offline at times": not in the score (#672). */
+      intermittentExcluded: intermittentTotal,
     },
   });
 });

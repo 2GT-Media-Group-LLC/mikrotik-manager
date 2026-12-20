@@ -45,3 +45,14 @@ export function describeDuration(minutes: number): string {
   if (minutes < 48 * 60) return `${Math.round(minutes / 60)} hours`;
   return `${Math.round(minutes / 1440)} days`;
 }
+
+/**
+ * Whether an intermittent device has been offline longer than its limit, for
+ * the dashboard (#672). 0 or less: never. A device never seen counts as overdue.
+ */
+export function intermittentOverdue(alertAfterMin: number | null | undefined, lastSeen: string | Date | null, now = new Date()): boolean {
+  const limit = alertAfterMin ?? DEFAULT_INTERMITTENT_ALERT_AFTER_MIN;
+  if (limit <= 0) return false;
+  if (!lastSeen) return true;
+  return (now.getTime() - new Date(lastSeen).getTime()) / 60000 >= limit;
+}

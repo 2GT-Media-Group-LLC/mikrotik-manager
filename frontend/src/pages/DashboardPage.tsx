@@ -199,7 +199,7 @@ function DeviceLocationsMap({ devices }: { devices: Device[] }) {
 function HealthBar({
   summary, wirelessCount, clientSparkline,
 }: {
-  summary: { devices: { total: number; online: number; offline: number }; clients: { active: number; total: number }; alerts: { critical: number; warning: number }; availability?: { fleetUptimePct30d: number; reboots30d?: number } } | undefined;
+  summary: { devices: { total: number; online: number; offline: number }; clients: { active: number; total: number }; alerts: { critical: number; warning: number }; availability?: { fleetUptimePct30d: number; reboots30d?: number; intermittentExcluded?: number } } | undefined;
   wirelessCount: number;
   clientSparkline: number[];
 }) {
@@ -295,7 +295,10 @@ function HealthBar({
             // Availability, not time since boot (#326), with the reboots the
             // polls were too slow to see as outages.
             label: 'Availability 30d',
-            title: 'Share of the last 30 days the manager could reach your devices. A device’s Uptime is time since it last booted.',
+            title: 'Share of the last 30 days the manager could reach your devices. A device’s Uptime is time since it last booted.'
+              + ((summary?.availability?.intermittentExcluded ?? 0) > 0
+                ? ` Not counted: ${summary!.availability!.intermittentExcluded} device${summary!.availability!.intermittentExcluded === 1 ? '' : 's'} expected to go offline at times.`
+                : ''),
             value: summary?.availability != null
               ? `${summary.availability.fleetUptimePct30d.toFixed(1)}%`
               : '—',

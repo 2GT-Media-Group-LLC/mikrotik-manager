@@ -542,7 +542,7 @@ export interface MetricsSummary {
   devices: { total: number; online: number; offline: number; degraded?: number; intermittent_offline?: number };
   clients: { total: number; active: number };
   alerts: { critical: number; warning: number };
-  availability?: { fleetUptimePct30d: number };
+  availability?: { fleetUptimePct30d: number; reboots30d?: number; intermittentExcluded?: number };
 }
 
 export interface DeviceAvailability {
