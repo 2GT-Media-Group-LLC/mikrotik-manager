@@ -3,6 +3,35 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.67
+
+- **Site VLANs** ([#662](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662), thanks ebs-10). **Network Services → Site VLANs** keeps
+  one list of VLAN IDs and names per site and shows which devices have each one, under the
+  site's name, another name, no name, or not at all. **Deploy…** puts them on any device's
+  bridge, router, switch or AP alike, with their tagged and access ports, under Change Guard. It
+  only adds: it never takes a VLAN off a port, except to move an access port. Suggestions come
+  from IPAM, Site Wi-Fi and the devices, and a site can copy another's list. See
+  [Site VLANs](site-vlans.md).
+- **Copy Bridge VLANs on every device type** ([#662](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662)). The button on the
+  VLANs tab was on switches only, and copied only from switches. It's now on routers and APs
+  too, from any other device.
+- **MLAG configuration checks** ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85), thanks eableson). Config Health
+  checks each MLAG switch against MikroTik's MLAG guide: L3 hardware offloading off, VLAN
+  filtering on, the peer port in the bridge and tagged in every VLAN its bonds carry, LACP and
+  its rate. The peer port's missing VLANs have a Fix it button. The MLAG page also compares the
+  two peers' bridge priority and each bond's PVID, VLANs, spanning-tree settings and LACP rate;
+  a PVID that differs is critical. See [MLAG checks](change-guard.md#mlag-checks).
+- **Fixes:**
+    - A hand-drawn link on the map can only be deleted in Connect Mode
+      ([#663](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/663), thanks ebs-10).
+    - A peer link that's down no longer makes every VLAN look missing on MLAG, and a bond
+      without its LACP partner no longer hides its VLANs.
+    - The "route between VLANs in hardware" advice is no longer given on MLAG switches, which
+      need L3 hardware offloading off.
+
+Updating adds one table and two columns. The MLAG pair checks show once both peers have been
+read by a slow poll after the update.
+
 ## 1.2.0-beta.66
 
 - **Wi-Fi checks in Config Health.** A device's Config Health now flags three Wi-Fi settings
