@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta68" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.68
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta67" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2589,6 +2600,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta68" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.68
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta67" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3348,6 +3370,19 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta68">1.2.0-beta.68<a class="headerlink" href="#120-beta68" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Multicast in Traffic</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/664">#664</a>, thanks ebs-10). A stream sent to a
+  multicast group from outside the site, such as IPTV from the ISP, has no local end, so it was
+  dropped as transit and never counted. It's now counted as a download in a <strong>Multicast</strong> entry
+  per site, under the <strong>Multicast</strong> application, with the groups under <strong>Where it goes</strong>. A
+  stream that several routers export is counted once. See <a href="../traffic/">Traffic</a>.</li>
+<li><strong>Edit a static DHCP lease</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/665">#665</a>, thanks ebs-10). A static lease's edit
+  button changes its address, MAC address (DUID for IPv6), server and comment in place. An
+  address another lease on the server has, or a MAC that already has a static lease, is
+  refused in the form. See <a href="../network-services/#dhcp">DHCP</a>.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-beta67">1.2.0-beta.67<a class="headerlink" href="#120-beta67" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Site VLANs</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662">#662</a>, thanks ebs-10). <strong>Network Services → Site VLANs</strong> keeps

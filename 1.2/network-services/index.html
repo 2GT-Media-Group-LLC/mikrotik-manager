@@ -2484,7 +2484,14 @@ lists the rest.</p>
   choice; the IPv6 bindings follow it too. Add a reservation with <strong>Static</strong>, remove one with
   its delete button (it asks first). Each dynamic lease has <strong>Make static</strong>, which turns it
   into a reservation for the address it has now, as WinBox's Make Static does (#555).
-  Dynamic leases are also on the <a href="../clients/">Clients</a> page, which knows far more about each
+  A static lease's edit button changes its address, MAC address (DUID for IPv6), server and
+  comment in place, so the lease keeps its other settings
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/665">#665</a>). The form, and
+  the device, refuse an address that another lease on the same server has, unless that lease
+  is the same client's own dynamic one, and a MAC address that already has a static lease. A
+  client holding the lease moves to the new address when it renews. That makes the usual flow
+  quick: a new device gets a dynamic lease, <strong>Make static</strong> keeps it, and editing it sets the
+  address you want. Dynamic leases are also on the <a href="../clients/">Clients</a> page, which knows far more about each
   client. (Before 1.2.0-beta.9 the list showed static leases unless you clicked <strong>Show dynamic
   leases</strong> under it.)</li>
 <li><strong>Pools</strong> and <strong>servers</strong> can be created, edited and removed.</li>
