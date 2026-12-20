@@ -3108,6 +3108,9 @@ export const networkServicesApi = {
     api.get<NS[]>('/network-services/dhcp/leases', { params: { deviceId, protocol } }),
   addStaticLease: (deviceId: number, body: NS & { protocol: 'ipv4' | 'ipv6' }) =>
     api.post('/network-services/dhcp/static-lease', body, { params: { deviceId } }),
+  /** A static lease's address, MAC/DUID, server or comment changed in place (#665). */
+  updateStaticLease: (deviceId: number, id: string, body: NS & { protocol: 'ipv4' | 'ipv6' }) =>
+    api.put(`/network-services/dhcp/static-lease/${encodeURIComponent(id)}`, body, { params: { deviceId } }),
   deleteStaticLease: (deviceId: number, id: string, protocol: 'ipv4' | 'ipv6') =>
     api.delete(`/network-services/dhcp/static-lease/${encodeURIComponent(id)}`, { params: { deviceId, protocol } }),
   /** A dynamic lease made static, keeping its address (#555). */

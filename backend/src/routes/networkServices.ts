@@ -21,6 +21,7 @@ import { netflowCollector } from '../services/netflow/NetflowCollector';
 import { getLldpStatuses, setLldpForTypes, parseDeviceTypes, LLDP_DEVICE_TYPES } from '../services/lldpApply';
 import netinstallRoutes from './netinstall';
 import { applySnmpConfig, getSnmpStatuses, getSnmpTemplates, SnmpInputError, type SnmpConfigInput, type SnmpTarget } from '../services/snmpApply';
+import { parseLeaseEdit, leaseEditConflict, leaseEditParams } from '../utils/dhcpLeaseEdit';
 
 const router = Router();
 router.use(requireAuth);
@@ -407,6 +408,26 @@ router.post('/dhcp/static-lease', requireWrite, async (req, res) => {
   await withDevice(deviceId, res, async (collector) => {
     await collector.addStaticDhcpLease(params, protocol as 'ipv4' | 'ipv6');
     res.json({ success: true });
+  });
+});
+
+// PUT /api/network-services/dhcp/static-lease/:id?deviceId=X { protocol, address,
+// mac-address | duid, server?, comment? } — a static lease edited in place (#665),
+// refused if another lease on the server has the address or the MAC.
+router.put('/dhcp/static-lease/:id', requireWrite, async (req, res) => {
+  const deviceId = deviceIdParam(req, res); if (!deviceId) return;
+  const protocol = (req.body as { protocol?: unknown })?.protocol;
+  if (protocol !== 'ipv4' && protocol !== 'ipv6') return res.status(400).json({ error: 'protocol required' });
+  if (!/^\*[0-9A-Fa-f]+$/.test(req.params.id)) return res.status(400).json({ error: 'Not a lease id' });
+  const edit = parseLeaseEdit(req.body as Record<string, unknown>, protocol);
+  if ('error' in edit) return res.status(400).json({ error: edit.error });
+  await withDevice(deviceId, res, async (collector) => {
+    const leases = await collector.getDhcpLeases(protocol);
+    const conflict = leaseEditConflict(leases, req.params.id, edit, protocol);
+    if (conflict) return res.status(409).json({ error: conflict });
+    const params = leaseEditParams(leases.find((l) => l['.id'] === req.params.id)!, edit, protocol);
+    if (params) await collector.setStaticDhcpLease(params, protocol);
+    res.json({ success: true, changed: !!params });
   });
 });
 

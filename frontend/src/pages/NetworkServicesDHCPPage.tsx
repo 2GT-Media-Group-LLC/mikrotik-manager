@@ -15,6 +15,7 @@ import { DhcpPoolUsage } from '../components/wireless/RfHealth';
 import DevicePicker from '../components/common/DevicePicker';
 import { shortList } from '../utils/deviceCards';
 import { FilterSegment } from '../components/common/FilterBar';
+import { leaseConflict } from '../utils/dhcpLeaseEdit';
 
 type NS = Record<string, string>;
 
@@ -259,15 +260,22 @@ interface StaticLeaseFormProps {
   protocol: 'ipv4' | 'ipv6';
   servers: NS[];
   deviceId: number;
+  /** The server's leases, to say inline what the device would refuse (#665). */
+  leases: NS[];
+  /** The static lease being edited (#665); adding a new one without. */
+  existing?: NS;
   onClose: () => void;
 }
 
-function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFormProps) {
+function StaticLeaseForm({ protocol, servers, deviceId, leases, existing, onClose }: StaticLeaseFormProps) {
   const qc = useQueryClient();
-  const [mac, setMac] = useState('');
-  const [address, setAddress] = useState('');
-  const [server, setServer] = useState(servers[0]?.['name'] || '');
-  const [comment, setComment] = useState('');
+  const [mac, setMac] = useState(existing?.[protocol === 'ipv4' ? 'mac-address' : 'duid'] || '');
+  const [address, setAddress] = useState(existing?.['address'] || '');
+  const [server, setServer] = useState(existing?.['server'] || servers[0]?.['name'] || '');
+  const [comment, setComment] = useState(existing?.['comment'] || '');
+  const conflict = leaseConflict(leases, existing?.['.id'] ?? null, address, mac, server);
+  // A server RouterOS lists that isn't one of the device's own (e.g. "all") stays choosable.
+  const serverNames = [...new Set([...servers.map((s) => s['name']), ...(existing?.['server'] ? [existing['server']] : [])])];
 
   const saveRequest = () => {
       const body: NS & { protocol: 'ipv4' | 'ipv6' } = {
@@ -275,7 +283,9 @@ function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFo
         // mac-address on it (outside review C7).
         protocol, [protocol === 'ipv4' ? 'mac-address' : 'duid']: mac, address, comment, server,
       };
-      return networkServicesApi.addStaticLease(deviceId, body);
+      return existing
+        ? networkServicesApi.updateStaticLease(deviceId, existing['.id'], body)
+        : networkServicesApi.addStaticLease(deviceId, body);
     };
   const save = useMutation({
     meta: { inlineError: true },
@@ -287,7 +297,7 @@ function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFo
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-sm">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-slate-700">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Add Static Lease</h3>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{existing ? 'Edit Static Lease' : 'Add Static Lease'}</h3>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5 space-y-4">
@@ -299,11 +309,11 @@ function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFo
             <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">{protocol === 'ipv4' ? 'IP Address' : 'Prefix'} *</label>
             <input className="input w-full font-mono" value={address} onChange={e => setAddress(e.target.value)} placeholder={protocol === 'ipv4' ? '192.168.1.50' : '2001:db8:1::/64'} />
           </div>
-          {servers.length > 0 && (
+          {serverNames.length > 0 && (
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">DHCP Server</label>
               <select className="input w-full" value={server} onChange={e => setServer(e.target.value)}>
-                {servers.map(s => <option key={s['.id']} value={s['name']}>{s['name']}</option>)}
+                {serverNames.map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
           )}
@@ -311,17 +321,21 @@ function StaticLeaseForm({ protocol, servers, deviceId, onClose }: StaticLeaseFo
             <label className="block text-xs font-medium text-gray-600 dark:text-slate-300 mb-1">Comment</label>
             <input className="input w-full" value={comment} onChange={e => setComment(e.target.value)} placeholder="Optional" />
           </div>
+          {conflict && <p className="text-xs text-red-600 dark:text-red-400">{conflict}</p>}
+          {existing && !conflict && address !== existing['address'] && (
+            <p className="text-xs text-gray-500 dark:text-slate-400">A client that has the lease now moves to the new address when it renews.</p>
+          )}
         </div>
         <div className="px-5 pb-4 flex items-center gap-3">
           <button
             onClick={() => save.mutate()}
-            disabled={!mac || !address || save.isPending}
+            disabled={!mac || !address || !!conflict || save.isPending}
             className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg disabled:opacity-50 transition-colors"
           >
             <Check className="w-3.5 h-3.5" />
-            {save.isPending ? 'Adding…' : 'Add Lease'}
+            {existing ? (save.isPending ? 'Saving…' : 'Save') : (save.isPending ? 'Adding…' : 'Add Lease')}
           </button>
-          <ReviewChangesButton request={saveRequest} onApply={() => save.mutate()} applyLabel="Save" disabled={!mac || !address || save.isPending} />
+          <ReviewChangesButton request={saveRequest} onApply={() => save.mutate()} applyLabel="Save" disabled={!mac || !address || !!conflict || save.isPending} />
           <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700">Cancel</button>
           {save.isError && <span className="text-xs text-red-500">{apiErrorMessage(save.error)}</span>}
         </div>
@@ -499,6 +513,8 @@ interface LeaseTableProps {
   leases: NS[];
   canWrite: boolean;
   onDelete: (id: string) => void;
+  /** Edit a static lease's address, MAC/DUID, server or comment (#665). */
+  onEdit?: (lease: NS) => void;
   /** Make a dynamic lease static, keeping its address (#555). */
   onMakeStatic?: (id: string) => void;
   /** The lease being made static, while it is. */
@@ -507,7 +523,7 @@ interface LeaseTableProps {
 
 const LEASE_PREVIEW = 100;
 
-function LeaseTable({ leases, canWrite, onDelete, onMakeStatic, makingStatic }: LeaseTableProps) {
+function LeaseTable({ leases, canWrite, onDelete, onEdit, onMakeStatic, makingStatic }: LeaseTableProps) {
   // A busy server can hold thousands of leases: the first 100 show, the rest on
   // request, now that the card is always open (#211).
   const [showAll, setShowAll] = useState(false);
@@ -551,6 +567,15 @@ function LeaseTable({ leases, canWrite, onDelete, onMakeStatic, makingStatic }: 
                         <Pin className={clsx('w-3.5 h-3.5', makingStatic === l['.id'] && 'animate-pulse')} />Make static
                       </button>
                     )}
+                    {isStatic && onEdit && (
+                      <button
+                        onClick={() => onEdit(l)}
+                        aria-label="Edit DHCP lease"
+                        title="Edit the address, MAC, server or comment"
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {isStatic && (
                       <button
                         onClick={() => {
@@ -589,7 +614,7 @@ export default function NetworkServicesDHCPPage() {
   // Modals
   const [serverForm, setServerForm] = useState<{ protocol: 'ipv4' | 'ipv6'; existing?: NS } | null>(null);
   const [poolForm, setPoolForm] = useState<'ipv4' | 'ipv6' | null>(null);
-  const [leaseForm, setLeaseForm] = useState<'ipv4' | 'ipv6' | null>(null);
+  const [leaseForm, setLeaseForm] = useState<{ protocol: 'ipv4' | 'ipv6'; existing?: NS } | null>(null);
   // Which leases the tables show (#555), remembered in this browser.
   const [leaseView, setLeaseViewState] = useState<LeaseView>(() => {
     try {
@@ -696,8 +721,10 @@ export default function NetworkServicesDHCPPage() {
       {poolForm && <PoolForm protocol={poolForm} deviceId={deviceId} onClose={() => setPoolForm(null)} />}
       {leaseForm && (
         <StaticLeaseForm
-          protocol={leaseForm}
-          servers={leaseForm === 'ipv4' ? (dhcp?.ipv4 || []) : (dhcp?.ipv6 || [])}
+          protocol={leaseForm.protocol}
+          existing={leaseForm.existing}
+          leases={leaseForm.protocol === 'ipv4' ? leasesV4 : leasesV6}
+          servers={leaseForm.protocol === 'ipv4' ? (dhcp?.ipv4 || []) : (dhcp?.ipv6 || [])}
           deviceId={deviceId}
           onClose={() => setLeaseForm(null)}
         />
@@ -783,10 +810,11 @@ export default function NetworkServicesDHCPPage() {
           <Section color="text-sky-500" title="IPv4 Leases" count={pickLeases(leasesV4, leaseView).length}
             action={<div className="flex items-center gap-2">
               <LeaseViewSwitch leases={leasesV4} value={leaseView} onChange={setLeaseView} />
-              {canWrite && <button onClick={() => setLeaseForm('ipv4')} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
+              {canWrite && <button onClick={() => setLeaseForm({ protocol: 'ipv4' })} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
             </div>}>
             <LeaseTable leases={pickLeases(leasesV4, leaseView)} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })}
+              onEdit={(lease) => setLeaseForm({ protocol: 'ipv4', existing: lease })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv4' })} makingStatic={makingStatic} />
             {(leaseView !== 'static' || makeStatic.isError) && (
               <div className="px-5 py-2.5 border-t border-gray-100 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
@@ -817,10 +845,11 @@ export default function NetworkServicesDHCPPage() {
           <Section color="text-purple-500" title="IPv6 Bindings" count={pickLeases(leasesV6, leaseView).length}
             action={<div className="flex items-center gap-2">
               <LeaseViewSwitch leases={leasesV6} value={leaseView} onChange={setLeaseView} />
-              {canWrite && <button onClick={() => setLeaseForm('ipv6')} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
+              {canWrite && <button onClick={() => setLeaseForm({ protocol: 'ipv6' })} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
             </div>}>
             <LeaseTable leases={pickLeases(leasesV6, leaseView)} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })}
+              onEdit={(lease) => setLeaseForm({ protocol: 'ipv6', existing: lease })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv6' })} makingStatic={makingStatic} />
           </Section>
         </>

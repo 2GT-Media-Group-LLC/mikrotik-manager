@@ -8205,6 +8205,12 @@ export class DeviceCollector {
     await this.client.execute(`${base}/add`, params);
   }
 
+  /** A static lease's address, MAC/DUID, server or comment changed in place (#665). */
+  async setStaticDhcpLease(params: Record<string, string>, protocol: 'ipv4' | 'ipv6'): Promise<void> {
+    const base = protocol === 'ipv4' ? '/ip/dhcp-server/lease' : '/ipv6/dhcp-server/binding';
+    await this.client.execute(`${base}/set`, params);
+  }
+
   async removeStaticDhcpLease(id: string, protocol: 'ipv4' | 'ipv6'): Promise<void> {
     const base = protocol === 'ipv4' ? '/ip/dhcp-server/lease' : '/ipv6/dhcp-server/binding';
     await this.client.execute(`${base}/remove`, { '.id': id });
