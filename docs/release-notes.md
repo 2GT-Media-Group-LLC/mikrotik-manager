@@ -3,6 +3,45 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.65
+
+- **OSPF interface templates and loopback** ([#659](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659), thanks ronchan44). Under a
+  router's Routing → **OSPF**: interface templates (which interfaces or networks run OSPF, the
+  network type, cost, priority, passive and BFD), instances you can now change (router ID,
+  originate default, in and out filter chains, redistribute), and the loopback's address, with
+  **Advertise It** to put it in OSPF. See [Routing](network-services.md#routing).
+- **Tunnel diagrams** ([#660](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/660), thanks ronchan44). **Diagram** on a site-to-site IPsec or
+  WireGuard tunnel draws the two sites with their networks and addresses, the tunnel and its
+  state, and what each site reaches through it. See
+  [Tunnel diagrams](network-services.md#tunnel-diagrams).
+- **A backup before each change** ([#515](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/515), thanks davidcoulson). Before Change Guard
+  applies a change, MikroMan saves a `pre-change` backup of the device, so a change found wrong
+  later can still be undone. Best effort, at most one per device every 10 minutes, and the newest
+  20 are kept. See [A backup to go back to later](change-guard.md#a-backup-to-go-back-to-later).
+- **Security fixes** from a code review:
+    - Accounts limited to some sites can't change shared settings that reach other sites: geo
+      address lists on other sites' routers, port tags and client isolation settings (fleet
+      accounts only now), or another site's copy of an SNMP gateway or client IP source.
+    - Accounts that can't see command output no longer see the command either, nor names,
+      errors and remembered template values that could hold a password.
+    - DHCP servers, pools and leases take only known settings, and no script settings.
+    - Logouts, used 2FA codes and the 2FA lockout are kept in Postgres, so they hold while
+      Redis is down. A sign-in waiting for its 2FA code ends when the password is changed,
+      sessions are ended or 2FA is set up again.
+    - A UniFi console's API key has to be typed again when its address changes or the
+      certificate check is turned off.
+    - An open terminal or Torch closes when the account loses access to that device.
+    - How much a device's reply can fill memory is capped.
+- **Fixes:**
+    - A WAN failover, WireGuard, IPsec, ZeroTier, Site Wi-Fi, Guest Wi-Fi or wireless change that
+      stops half-way keeps the automatic revert armed, and what MikroMan records about a change
+      is saved once Change Guard knows whether it stands.
+    - Platform backups include 1.2's settings (port tags, IPAM, Site Wi-Fi, tunnels, WAN
+      failover, command schedules and more), and every stored secret is re-encrypted on restore.
+    - A device password change whose last step went unanswered keeps whichever password logs
+      in, and is checked again every few minutes.
+    - An OSPF area that an interface template uses can't be removed.
+
 ## 1.2.0-beta.64
 
 - **MikroTik Manager is now MikroMan**
