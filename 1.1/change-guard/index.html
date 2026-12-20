@@ -2542,7 +2542,7 @@ device-mode can only be changed at the device. Their advice is unchanged.</p>
 <td>The switch keeps sending those VLANs out of it and drops what comes back tagged. A trunk set to access before 1.0.4 was left like this</td>
 </tr>
 <tr>
-<td>Several bridges competing for hardware offload</td>
+<td>Several bridges competing for hardware offload on a device with one switch chip (not on a CHR or x86, which have none, #673)</td>
 <td>One silently falls back to CPU forwarding</td>
 </tr>
 <tr>

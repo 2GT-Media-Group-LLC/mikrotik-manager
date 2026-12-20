@@ -3052,6 +3052,11 @@ powered devices, or anything else that drops out normally. Such a device:</p>
 <li>sends no offline alert when it drops out</li>
 <li>alerts once if it stays offline longer than its limit (24 hours by default; 0 means never),
   and then sends a recovery alert when it returns</li>
+<li>isn't listed in the dashboard's <strong>Things to Handle</strong> while offline, nor for its outages that
+  week, until it has been offline longer than its limit (never with 0)</li>
+<li>isn't counted in the dashboard's <strong>Availability 30d</strong>; hovering it says how many devices
+  were left out. Before 1.1.32 and 1.2.0-beta.69, both still counted them
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/672">#672</a>).</li>
 </ul>
 <h3 id="availability-uptime-and-reboots">Availability, uptime and reboots<a class="headerlink" href="#availability-uptime-and-reboots" title="Permanent link">&para;</a></h3>
 <p>Two figures sound alike and aren't (#326):</p>
