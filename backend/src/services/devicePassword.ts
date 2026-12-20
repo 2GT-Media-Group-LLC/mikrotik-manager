@@ -22,7 +22,7 @@ import { encrypt, decrypt } from '../utils/crypto';
 import { logSafe } from '../utils/logSafe';
 import { safeConnectionError } from '../utils/safeClientError';
 import { usesApiTls } from '../utils/apiTls';
-import { RouterOSClient } from './mikrotik/RouterOSClient';
+import { RouterOSClient, RouterOSTrapError } from './mikrotik/RouterOSClient';
 import { routeOf } from './jumpHosts';
 import { previewContext } from '../utils/previewContext';
 import { tryDeviceLock } from './changeGuard/deviceLock';
@@ -156,15 +156,33 @@ async function changeOne(d: DeviceRow, newPassword: string): Promise<DevicePassw
     // 1. Pending first, so a restart from here on can still get in.
     await query(`UPDATE devices SET api_password_pending_encrypted = $2 WHERE id = $1`, [d.id, encrypt(newPassword)]);
 
-    // 2. On the device.
+    // 2. On the device. Only RouterOS saying no (a !trap) proves nothing
+    // changed: a timeout or a dropped connection may have come after the
+    // device took the new password, so then fresh logins decide.
     try {
       await setOwnPassword(c, d.api_username, oldPassword, newPassword);
     } catch (err) {
-      await clearPending(d.id);
       const msg = (err as Error).message || 'unknown error';
-      return fail(/permission/i.test(msg)
-        ? `RouterOS refused: ${d.api_username} isn't allowed to change its password (${msg}).`
-        : `RouterOS refused the new password: ${msg}`);
+      if (err instanceof RouterOSTrapError) {
+        await clearPending(d.id);
+        return fail(/permission/i.test(msg)
+          ? `RouterOS refused: ${d.api_username} isn't allowed to change its password (${msg}).`
+          : `RouterOS refused the new password: ${msg}`);
+      }
+      if (await canLogInSoon(d, newPassword)) {
+        await saveAsLogin(d, newPassword, notes);
+        notes.push(`The device didn't answer the change (${msg}), but logging in with the new password works, so it was saved.`);
+        console.log(`[device-password] ${logSafe(d.name)}: reply lost, new password works; saved`);
+        return { id: d.id, name: d.name, ok: true, notes };
+      }
+      if (await canLogIn(d, oldPassword)) {
+        await clearPending(d.id);
+        return fail(`The device didn't answer the change (${msg}), and the old password still works, so nothing changed.`);
+      }
+      // Neither logs in now: keep both, for recovery to settle.
+      console.error(`[device-password] ${logSafe(d.name)}: change unanswered (${logSafe(msg)}); neither password logs in yet`);
+      return fail(`The device didn't answer the change (${msg}), and neither password logs in right now. `
+        + 'The manager keeps both and checks again every few minutes, keeping whichever works.');
     }
 
     // 3. A new login with it.
@@ -182,19 +200,11 @@ async function changeOne(d: DeviceRow, newPassword: string): Promise<DevicePassw
       // Leave the pending password: recovery tries both.
       console.error(`[device-password] ${logSafe(d.name)}: new password set but unusable, old one not restored`);
       return fail('RouterOS took the new password, logging in with it failed, and putting the old one back failed too. '
-        + 'The manager will keep trying both. Check the device\'s users in Winbox or the console.');
+        + 'The manager keeps both and checks again every few minutes. Check the device\'s users in Winbox or the console.');
     }
 
     // 4. Saved as the login. The SSH login too when it is the same user.
-    const sameSsh = sshIsSameUser(d);
-    await query(
-      `UPDATE devices SET api_password_encrypted = $2, api_password_pending_encrypted = NULL,
-              ssh_password_encrypted = CASE WHEN $3 THEN $2 ELSE ssh_password_encrypted END,
-              updated_at = NOW()
-        WHERE id = $1`,
-      [d.id, encrypt(newPassword), sameSsh]);
-    dropSessions(d.id);
-    if (sameSsh) notes.push('The SSH login is the same user and was updated too.');
+    await saveAsLogin(d, newPassword, notes);
     console.log(`[device-password] ${logSafe(d.name)}: password changed on the device and saved`);
     return { id: d.id, name: d.name, ok: true, ...(notes.length ? { notes } : {}) };
   } finally {
@@ -203,18 +213,35 @@ async function changeOne(d: DeviceRow, newPassword: string): Promise<DevicePassw
   }
 }
 
+/** The new password, proven to log in, becomes the login (and the SSH login when it's the same user). */
+async function saveAsLogin(d: DeviceRow, newPassword: string, notes: string[]): Promise<void> {
+  const sameSsh = sshIsSameUser(d);
+  await query(
+    `UPDATE devices SET api_password_encrypted = $2, api_password_pending_encrypted = NULL,
+            ssh_password_encrypted = CASE WHEN $3 THEN $2 ELSE ssh_password_encrypted END,
+            updated_at = NOW()
+      WHERE id = $1`,
+    [d.id, encrypt(newPassword), sameSsh]);
+  dropSessions(d.id);
+  if (sameSsh) notes.push('The SSH login is the same user and was updated too.');
+}
+
 async function clearPending(id: number): Promise<void> {
   await query(`UPDATE devices SET api_password_pending_encrypted = NULL WHERE id = $1`, [id]).catch(() => {});
 }
 
 /**
- * After a restart, or a change that couldn't put the old password back: for
- * each device with a pending password, keep whichever of the two logs in.
+ * After a restart, or a change whose outcome wasn't known: for each device
+ * with a pending password, keep whichever of the two logs in. At startup and
+ * every few minutes after (index.ts); a device with a change in progress
+ * holds its lock and is left to that change.
  */
 export async function recoverPendingPasswords(): Promise<void> {
   const rows = await query<DeviceRow>(
     `SELECT ${COLS} FROM devices WHERE api_password_pending_encrypted IS NOT NULL AND NOT ssh_only`).catch(() => []);
   for (const d of rows) {
+    const unlock = await tryDeviceLock(d.id).catch(() => null);
+    if (!unlock) continue;
     try {
       const pending = decrypt(d.api_password_pending_encrypted!);
       if (await canLogIn(d, decrypt(d.api_password_encrypted))) {
@@ -233,6 +260,8 @@ export async function recoverPendingPasswords(): Promise<void> {
       // Neither: leave it for the next start, and the device shows as unreachable.
     } catch (err) {
       console.warn(`[device-password] ${logSafe(d.name)}: recovery check failed: ${logSafe((err as Error).message)}`);
+    } finally {
+      unlock();
     }
   }
 }

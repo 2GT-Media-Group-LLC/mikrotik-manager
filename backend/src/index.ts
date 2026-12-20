@@ -686,7 +686,9 @@ async function start(): Promise<void> {
   // has since restored itself, so settle those rows.
   reconcileStaleGuards().catch(() => {});
 
-  // A device password change that stopped half-way: keep whichever password logs in.
+  // A device password change that stopped half-way, or whose outcome wasn't
+  // known: keep whichever password logs in. Again every few minutes, so one
+  // left pending while running doesn't wait for a restart.
   recoverPendingPasswords().catch(() => {});
 
   // Anonymous usage statistics: a daily report, only when a fleet admin turned it on.
@@ -708,6 +710,7 @@ async function start(): Promise<void> {
     `SELECT value FROM app_settings WHERE key = 'asn_download_enabled'`
   ).then((r) => r[0]?.value !== false).catch(() => false));
   // Country and AS lists (#594) follow the database: synced again when it's
+  setInterval(() => { void recoverPendingPasswords().catch(() => {}); }, 5 * 60_000).unref();
   // newer, or a week on. Checked every six hours, first ten minutes in.
   setTimeout(() => { void resyncStaleLists().catch(() => {}); }, 600_000).unref();
   setInterval(() => { void resyncStaleLists().catch(() => {}); }, 6 * 3_600_000).unref();

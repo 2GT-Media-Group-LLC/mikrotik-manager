@@ -1,11 +1,14 @@
 jest.mock('../../config/database');
-jest.mock('../mikrotik/RouterOSClient');
+jest.mock('../mikrotik/RouterOSClient', () => {
+  const actual = jest.requireActual('../mikrotik/RouterOSClient');
+  return { ...actual, RouterOSClient: jest.fn() };
+});
 jest.mock('../../utils/crypto', () => ({ encrypt: (s: string) => `enc(${s})`, decrypt: (s: string) => s.replace(/^enc\((.*)\)$/, '$1') }));
 jest.mock('../changeGuard/deviceLock', () => ({ tryDeviceLock: jest.fn(async () => () => {}) }));
 jest.mock('../mikrotik/sessionPool', () => ({ dropSessions: jest.fn() }));
 
 import { query } from '../../config/database';
-import { RouterOSClient } from '../mikrotik/RouterOSClient';
+import { RouterOSClient, RouterOSTrapError } from '../mikrotik/RouterOSClient';
 import { tryDeviceLock } from '../changeGuard/deviceLock';
 import { changeDevicePasswords, recoverPendingPasswords } from '../devicePassword';
 
@@ -16,7 +19,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 /** A pretend RouterOS: one user's password, and switches for what goes wrong. */
-let dev: { password: string; refuseSet?: boolean; newLoginBroken?: boolean; keys?: number };
+let dev: { password: string; refuseSet?: boolean; newLoginBroken?: boolean; keys?: number; replyLost?: boolean; unreachableAfter?: boolean };
 const sql = () => (query as jest.Mock).mock.calls.map(([s, p]: [string, unknown[]]) => [s.replace(/\s+/g, ' ').trim(), p]);
 const updates = () => sql().filter(([s]) => /^UPDATE devices/.test(s as string));
 
@@ -26,15 +29,19 @@ beforeEach(() => {
   dev = { password: 'old' };
   (RouterOSClient as unknown as jest.Mock).mockImplementation((_h: string, _p: number, _u: string, pass: string) => ({
     connect: jest.fn(async () => {
+      if (dev.unreachableAfter && dev.password !== 'old') throw new Error('connect ETIMEDOUT');
       if (pass !== dev.password || (dev.newLoginBroken && pass !== 'old')) throw new Error('invalid user name or password (6)');
     }),
     execute: jest.fn(async (cmd: string, params: Record<string, string>) => {
       if (cmd === '/password') {
-        if (dev.refuseSet) throw new Error('not enough permissions (9)');
-        if (params['old-password'] !== dev.password) throw new Error('old password does not match');
+        if (dev.refuseSet) throw new RouterOSTrapError('not enough permissions (9)');
+        if (params['old-password'] !== dev.password) throw new RouterOSTrapError('old password does not match');
         dev.password = params['new-password'];
+        // The device took it; the answer never came back.
+        if (dev.replyLost) throw new Error('Read timeout waiting for API response');
         return [];
       }
+      if (cmd === '/user/print' && dev.replyLost) throw new Error('Not connected');
       if (cmd === '/user/ssh-keys/print') return Array.from({ length: dev.keys ?? 0 }, () => ({}));
       if (cmd === '/user/print') return [];
       return [{ name: 'r1' }];
@@ -113,5 +120,49 @@ describe('recoverPendingPasswords', () => {
     select([row({ api_password_pending_encrypted: 'enc(n3w)' })]);
     await recoverPendingPasswords();
     expect(updates()[0][0]).toMatch(/SET api_password_pending_encrypted = NULL/);
+  });
+});
+
+describe('an unanswered change', () => {
+  it('saves the new password when the device took it and only the answer was lost', async () => {
+    select([row()]);
+    dev.replyLost = true;
+    const [r] = await changeDevicePasswords([1], 'n3w-pass');
+    expect(dev.password).toBe('n3w-pass');
+    expect(r.ok).toBe(true);
+    expect(r.notes?.join(' ')).toMatch(/didn't answer the change .*logging in with the new password works/);
+    const u = updates();
+    expect(u[u.length - 1][0]).toMatch(/api_password_encrypted = \$2, api_password_pending_encrypted = NULL/);
+    expect(u[u.length - 1][1]).toEqual([1, 'enc(n3w-pass)', true]);
+  });
+
+  it('keeps the pending password when neither logs in yet, and says so truthfully', async () => {
+    select([row()]);
+    dev.replyLost = true;
+    dev.unreachableAfter = true;
+    const [r] = await changeDevicePasswords([1], 'n3w-pass');
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/neither password logs in right now.*checks again every few minutes/);
+    expect(r.error).not.toMatch(/refused/);
+    // Pending set and never cleared; the login never overwritten.
+    const u = updates();
+    expect(u).toHaveLength(1);
+    expect(u[0][0]).toMatch(/api_password_pending_encrypted = \$2/);
+  });
+
+  it('a refusal from RouterOS still clears the pending password', async () => {
+    select([row()]);
+    dev.refuseSet = true;
+    const [r] = await changeDevicePasswords([1], 'n3w-pass');
+    expect(r.error).toMatch(/RouterOS refused/);
+    expect(updates()[1][0]).toMatch(/api_password_pending_encrypted = NULL WHERE id/);
+  });
+
+  it('recovery leaves a device whose change is in progress to that change', async () => {
+    select([row({ api_password_pending_encrypted: 'enc(n3w-pass)' })]);
+    jest.mocked(tryDeviceLock).mockResolvedValueOnce(null);
+    await recoverPendingPasswords();
+    expect(RouterOSClient).not.toHaveBeenCalled();
+    expect(updates()).toHaveLength(0);
   });
 });
