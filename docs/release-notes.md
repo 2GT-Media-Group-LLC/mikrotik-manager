@@ -7,6 +7,27 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.30
+
+Security fixes from a review of 1.2, where they shipped in 1.2.0-beta.65.
+
+- **Security fixes:**
+    - Accounts that can't see command output no longer see the command either, nor a run or
+      schedule name made from it, nor device errors that echo it: a command can hold a password.
+    - DHCP servers, pools and leases take only known settings, and no script settings.
+    - Logouts, used 2FA codes and the 2FA lockout are kept in Postgres, so they hold while Redis
+      is down. A sign-in waiting for its 2FA code ends when the password is changed, sessions
+      are ended or 2FA is set up again.
+    - An open terminal or Torch closes when the account loses access to that device.
+    - How much a device's reply can fill memory is capped.
+- **Fixes:**
+    - A CAPsMAN setup that stops half-way keeps the automatic revert armed.
+    - Configuration backups include command schedules, firewall zones and DNS sources, and a
+      package mirror's login is re-encrypted on restore.
+
+Updating adds one table and three columns, nothing else. Anyone halfway through a 2FA sign-in
+when the server restarts signs in again, and a logout now says so if it couldn't be recorded.
+
 ## 1.1.29
 
 - **Clients behind a chain of switches land on the right port**
