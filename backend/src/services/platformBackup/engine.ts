@@ -15,7 +15,7 @@ import type { PoolClient } from 'pg';
 import { pool } from '../../config/database';
 import { allDecryptionKeys, setExtraDecryptionKeys } from '../../utils/secrets';
 import { reencryptAll } from '../encryptedData';
-import { CONFIG_TABLES, NEVER_RESTORED, APP_SETTINGS_STATE_KEYS } from './tables';
+import { CONFIG_TABLES, NEVER_RESTORED, APP_SETTINGS_STATE_KEYS, CONFIG_SKIPPED_COLUMNS } from './tables';
 import { readHeader, readRecords, type BackupContents, type BackupRecord } from './format';
 
 const FETCH = 2000;
@@ -214,7 +214,8 @@ export async function restoreFromFile(
           continue;
         }
         const have = new Set(columnsOf.get(name) ?? []);
-        cols = ((rec.columns as string[]) ?? []).filter((c) => have.has(c));
+        const skipped = mode === 'config' ? CONFIG_SKIPPED_COLUMNS[name] ?? [] : [];
+        cols = ((rec.columns as string[]) ?? []).filter((c) => have.has(c) && !skipped.includes(c));
         table = name;
         result.tables++;
         if (mode === 'config') configRows.set(name, { columns: cols, rows: [] });

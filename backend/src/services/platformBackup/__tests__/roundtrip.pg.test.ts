@@ -82,6 +82,14 @@ suite('platform backup round trip against Postgres', () => {
     for (let i = 0; i < 50; i++) {
       await db.query(`INSERT INTO events (device_id, event_time, severity, topic, message) VALUES ($1, NOW(), 'info', 'system', $2)`, [dev!.id, `event ${i}`]);
     }
+    // Settings that were once left out of configuration backups: a DNS
+    // source, firewall zones, a package mirror with its login, and a schedule
+    // whose last run is history a configuration restore doesn't bring.
+    await db.query(`INSERT INTO dns_sources (name, site_id, url) VALUES ('adguard', $1, 'https://192.0.2.53')`, [site!.id]);
+    await db.query(`INSERT INTO firewall_zone_configs (device_id, config, desired) VALUES ($1, '{"zones":[]}', '{"zones":[]}')`, [dev!.id]);
+    await db.query(`INSERT INTO firmware_mirrors (device_id, password_encrypted) VALUES ($1, $2)`, [dev!.id, crypto.encrypt('mirror-secret')]);
+    const lastRun = await one<{ id: number }>(`INSERT INTO command_runs (name, command, status) VALUES ('nightly', '/system identity print', 'completed') RETURNING id`);
+    await db.query(`INSERT INTO command_schedules (name, command, kind, last_run_id) VALUES ('nightly', '/system identity print', 'once', $1)`, [lastRun!.id]);
     for (const t of ['devices', 'users', 'sites', 'tags', 'app_settings', 'events', 'jump_hosts']) snapshot[t] = await count(t);
 
     await format.writeBackup(file, PASS, { appVersion: VERSION, contents: 'config+database' }, engine.exportRecords('config+database', VERSION));
@@ -187,5 +195,25 @@ suite('platform backup round trip against Postgres', () => {
     expect(crypto.ciphertextKeyState(jump!.password_encrypted)).toBe('current');
     expect((await one<{ jump_host_id: number }>(`SELECT jump_host_id FROM devices WHERE name = 'edge-r'`))!.jump_host_id).toBe(jump!.id);
     expect((await compare.compareWithFile(file, PASS)).identical).toBe(true);
+  });
+
+  it('restores DNS sources, firewall zones and schedules into an empty install', async () => {
+    // A fresh install (still under key B), and the full backup restored as configuration only.
+    await db.query('DROP SCHEMA public CASCADE');
+    await db.query('CREATE SCHEMA public');
+    await require('../../../db/migrate').runMigrations();
+    const res = await engine.restoreFromFile(file, PASS, 'config', VERSION);
+    expect(res.unreadable).toBe(0);
+    for (const t of ['dns_sources', 'firewall_zone_configs', 'firmware_mirrors', 'command_schedules']) {
+      expect([t, await count(t)]).toEqual([t, 1]);
+    }
+    // History stays out: the schedule comes back without its last run.
+    expect(await count('command_runs')).toBe(0);
+    expect(await count('events')).toBe(0);
+    expect((await one<{ last_run_id: number | null }>(`SELECT last_run_id FROM command_schedules`))!.last_run_id).toBeNull();
+    // The mirror's login is under this server's key.
+    const v = (await one<{ v: string }>(`SELECT password_encrypted AS v FROM firmware_mirrors`))!.v;
+    expect(crypto.decrypt(v)).toBe('mirror-secret');
+    expect(crypto.ciphertextKeyState(v)).toBe('current');
   });
 });

@@ -38,6 +38,9 @@ const COLUMNS: Array<{ table: string; id: string; column: string; label: string 
   { table: 'jump_hosts', id: 'id', column: 'password_encrypted', label: 'Jump host passwords' },
   { table: 'jump_hosts', id: 'id', column: 'private_key_encrypted', label: 'Jump host private keys' },
   { table: 'jump_hosts', id: 'id', column: 'passphrase_encrypted', label: 'Jump host key passphrases' },
+  // Missed at first: a restore on a new server, or a key change, left it
+  // under the old key.
+  { table: 'firmware_mirrors', id: 'id', column: 'password_encrypted', label: 'Package mirror logins' },
 ];
 
 const OIDC_KEY = 'oidc_config';
