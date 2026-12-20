@@ -16,7 +16,8 @@ Add the site's networks at the top of the page:
 
 - **SSID** and **password** (8 to 63 characters).
 - **Band:** both, 2.4 GHz only, or 5 GHz only. 6 GHz radios are left alone.
-- **Security:** one of these. The cipher is AES (CCMP) for all of them.
+- **Security:** one of these. The cipher is AES (CCMP); WPA and WPA/WPA2 add TKIP for old
+  devices (see [Advanced](#advanced)).
 
   | Choice | Who can join |
   |---|---|
