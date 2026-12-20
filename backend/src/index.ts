@@ -41,7 +41,7 @@ import { netflowCollector } from './services/netflow/NetflowCollector';
 import { verifyToken, highestRole, type AuthPayload } from './middleware/auth';
 import { roleOnDevice } from './utils/siteAccess';
 import { attachTorch, TORCH_ROLES } from './services/torch';
-import { validateSession } from './utils/sessionState';
+import { validateSession, onAccessChange } from './utils/sessionState';
 import { verifyDeviceIdentity } from './services/identityPins';
 import { RouterOSClient } from './services/mikrotik/RouterOSClient';
 import { rateLimitRedis } from './middleware/rateLimitRedis';
@@ -327,23 +327,41 @@ terminalNs.use((socket, next) => {
 // Re-check every open socket's session once a minute. Sockets used to keep the
 // payload they connected with, so a terminal stayed open after its session had
 // expired, been logged out or lost its role.
+//
+// An open shell or Torch is also checked against the device it's on: a
+// role taken away in that site, or the device moved to a site the account
+// can't use, closes it even while the account keeps access elsewhere.
 const SOCKET_RECHECK_MS = 60_000;
-setInterval(() => {
-  const check = async (socket: import('socket.io').Socket, allowed?: Set<string>) => {
-    const user = await socketSession(socket.data.token as string | undefined);
-    // Site access changed: reconnecting puts the socket in the right rooms.
-    const roomsChanged = !allowed && !!user && socketRooms(user).join(',') !== socket.data.rooms;
-    if (!user || user.mustChangePassword || roomsChanged || (allowed && !allowed.has(user.role))) {
-      socket.emit('error', 'Your session has ended. Please sign in again.');
+async function checkSocket(socket: import('socket.io').Socket, allowed?: Set<string>): Promise<void> {
+  const user = await socketSession(socket.data.token as string | undefined);
+  // Site access changed: reconnecting puts the socket in the right rooms.
+  const roomsChanged = !allowed && !!user && socketRooms(user).join(',') !== socket.data.rooms;
+  if (!user || user.mustChangePassword || roomsChanged || (allowed && !allowed.has(user.role))) {
+    socket.emit('error', 'Your session has ended. Please sign in again.');
+    socket.disconnect(true);
+    return;
+  }
+  const deviceId = socket.data.activeDeviceId as number | undefined;
+  if (allowed && deviceId != null) {
+    const role = await roleOnDevice(user, deviceId);
+    if (!role || !allowed.has(role)) {
+      socket.emit('error', 'You no longer have access to this device, so the session was closed.');
       socket.disconnect(true);
       return;
     }
-    socket.data.user = user;
-  };
-  for (const s of io.sockets.sockets.values()) void check(s);
-  for (const s of terminalNs.sockets.values()) void check(s, TERMINAL_ROLES);
-  for (const s of torchNs.sockets.values()) void check(s, TORCH_ROLES);
-}, SOCKET_RECHECK_MS).unref();
+  }
+  socket.data.user = user;
+}
+function recheckSockets(userId: number | null): void {
+  const mine = (s: import('socket.io').Socket) => userId === null || (s.data.user as AuthPayload | undefined)?.userId === userId;
+  for (const s of io.sockets.sockets.values()) if (mine(s)) checkSocket(s).catch(() => {});
+  for (const s of terminalNs.sockets.values()) if (mine(s)) checkSocket(s, TERMINAL_ROLES).catch(() => {});
+  for (const s of torchNs.sockets.values()) if (mine(s)) checkSocket(s, TORCH_ROLES).catch(() => {});
+}
+setInterval(() => recheckSockets(null), SOCKET_RECHECK_MS).unref();
+// When an account's roles change, its open sockets are checked straight away
+// (after the change has been written).
+onAccessChange((userId) => { setTimeout(() => recheckSockets(userId), 250).unref(); });
 
 terminalNs.on('connection', (socket) => {
   let sshClient: SshClient | null = null;
@@ -412,6 +430,7 @@ terminalNs.on('connection', (socket) => {
           (err, stream) => {
             if (err) { socket.emit('error', err.message); return; }
             shellStream = stream;
+            socket.data.activeDeviceId = deviceId;
             auditTerminal(user, clientIp, `opened SSH shell on device ${deviceId} (${device.ip_address}) using ${auth.kind} auth`, deviceId);
             socket.emit('ready');
 
@@ -422,6 +441,7 @@ terminalNs.on('connection', (socket) => {
               socket.emit('data', data.toString('binary'));
             });
             stream.on('close', () => {
+              socket.data.activeDeviceId = undefined;
               socket.emit('close');
               sshClient?.end();
             });
@@ -690,6 +710,7 @@ async function start(): Promise<void> {
   // known: keep whichever password logs in. Again every few minutes, so one
   // left pending while running doesn't wait for a restart.
   recoverPendingPasswords().catch(() => {});
+  setInterval(() => { void recoverPendingPasswords().catch(() => {}); }, 5 * 60_000).unref();
 
   // Anonymous usage statistics: a daily report, only when a fleet admin turned it on.
   startTelemetry();
@@ -710,7 +731,6 @@ async function start(): Promise<void> {
     `SELECT value FROM app_settings WHERE key = 'asn_download_enabled'`
   ).then((r) => r[0]?.value !== false).catch(() => false));
   // Country and AS lists (#594) follow the database: synced again when it's
-  setInterval(() => { void recoverPendingPasswords().catch(() => {}); }, 5 * 60_000).unref();
   // newer, or a week on. Checked every six hours, first ten minutes in.
   setTimeout(() => { void resyncStaleLists().catch(() => {}); }, 600_000).unref();
   setInterval(() => { void resyncStaleLists().catch(() => {}); }, 6 * 3_600_000).unref();

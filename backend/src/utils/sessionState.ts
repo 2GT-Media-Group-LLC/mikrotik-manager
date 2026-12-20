@@ -64,9 +64,23 @@ async function loadAccount(userId: number): Promise<SessionAccount | null> {
   return account;
 }
 
-/** Forget a cached account, e.g. after it was deleted. */
+/**
+ * Told when an account's access may have changed (null: any account), so an
+ * open terminal or Torch is checked against its device at once rather than at
+ * the next periodic check.
+ */
+const accessListeners: Array<(userId: number | null) => void> = [];
+export function onAccessChange(fn: (userId: number | null) => void): void {
+  accessListeners.push(fn);
+}
+function accessChanged(userId: number | null): void {
+  for (const fn of accessListeners) { try { fn(userId); } catch { /* a listener never breaks the change */ } }
+}
+
+/** Forget a cached account, e.g. after it was deleted or its roles changed. */
 export function forgetSessionAccount(userId: number): void {
   cache.delete(userId);
+  accessChanged(userId);
 }
 
 /**
@@ -75,6 +89,7 @@ export function forgetSessionAccount(userId: number): void {
  */
 export function forgetAllSessionAccounts(): void {
   cache.clear();
+  accessChanged(null);
 }
 
 /** End every session the account has; the next request with one is refused. */
@@ -82,6 +97,7 @@ export async function endAllSessions(userId: number): Promise<number> {
   const row = await queryOne<{ session_version: number }>(
     `UPDATE users SET session_version = session_version + 1 WHERE id = $1 RETURNING session_version`, [userId]);
   cache.delete(userId);
+  accessChanged(userId);
   return row?.session_version ?? 0;
 }
 
