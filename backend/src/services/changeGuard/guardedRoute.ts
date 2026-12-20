@@ -16,6 +16,19 @@ import { logSafe } from '../../utils/logSafe';
 import { previewContext } from '../../utils/previewContext';
 
 /**
+ * Thrown by a guarded change to refuse it with a status of its own, such as a
+ * 409 when what the route checked before Change Guard started has changed
+ * meanwhile, rather than as a 500. Throw it before writing to the device:
+ * Change Guard then finds the device as it was and disarms.
+ */
+export class GuardedRefusal extends Error {
+  constructor(readonly status: number, readonly body: Record<string, unknown> & { error: string }) {
+    super(body.error);
+    this.name = 'GuardedRefusal';
+  }
+}
+
+/**
  * Run a device mutation under the Change Guard safety net (see
  * services/changeGuard/ChangeGuard.ts): the device saves a restore point and arms
  * a self-restore before the change, and disarms it only once we prove the device
@@ -45,6 +58,14 @@ export async function withGuardedChange<T>(
      * Guard puts back never leaves one behind.
      */
     afterApplied?: (c: DeviceCollector) => Promise<Record<string, unknown>>;
+    /**
+     * Change Guard is putting the change back (the device didn't answer
+     * afterwards, the revert was about to fire, or the change only partly
+     * applied), not in a preview: undo what the route recorded for it in the
+     * manager. `mayHaveFired`: the revert may or may not have run, so the
+     * change may still stand. Its fields join the response.
+     */
+    afterReverting?: (info: { mayHaveFired: boolean }) => Promise<Record<string, unknown>>;
   } = {},
 ): Promise<void> {
   const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
@@ -82,7 +103,8 @@ export async function withGuardedChange<T>(
       const result = await fn(pc);
       res.json(typeof result === 'object' && result !== null ? result : { result });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      if (err instanceof GuardedRefusal) res.status(err.status).json(err.body);
+      else res.status(500).json({ error: (err as Error).message });
     } finally {
       try { pc.disconnect(); } catch { /* ignore */ }
     }
@@ -141,9 +163,9 @@ export async function withGuardedChange<T>(
     if (outcome.confirmed && afterConfirmed) {
       await afterConfirmed(collector).catch(() => { /* best effort */ });
     }
-    const extra = opts.afterApplied && !outcome.autoReverting && outcome.result !== undefined
-      ? await opts.afterApplied(collector)
-      : {};
+    const extra = outcome.autoReverting
+      ? (opts.afterReverting ? await opts.afterReverting({ mayHaveFired: !!outcome.revertMayHaveFired }) : {})
+      : (opts.afterApplied && outcome.result !== undefined ? await opts.afterApplied(collector) : {});
     // Where the time went, so a slow device can be diagnosed from the log (#258).
     const sec = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
     const parts = [
@@ -176,7 +198,14 @@ export async function withGuardedChange<T>(
       },
     });
   } catch (err) {
+    if (err instanceof GuardedRefusal) {
+      res.status(err.status).json(err.body);
+      return;
+    }
     if (err instanceof PartialApplyRevertError) {
+      await opts.afterReverting?.({ mayHaveFired: false }).catch((e) => {
+        console.warn(`[guard] ${logSafe(meta.kind)}: undoing after a revert failed: ${logSafe((e as Error).message)}`);
+      });
       res.status(500).json({
         error: err.message,
         guard: { protected: true, confirmed: false, auto_reverting: true, revert_may_fire_at: err.revertAt.toISOString() },
