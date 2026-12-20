@@ -196,7 +196,7 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['PUT', /^\/api\/devices\/\d+\/services\/[^/]+$/],
   ['PUT', /^\/api\/devices\/\d+\/(system-config|clock|l3hw)$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/ip-addresses(\/[^/]+)?$/],
-  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/routing(\/(ospf\/instance|ospf\/area-range|ospf\/area|bgp\/connection|bgp\/instance|bfd|tables|rules|filters\/rule|ipv6))?(\/[^/]+)?$/],
+  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/routing(\/(ospf\/instance|ospf\/area-range|ospf\/area|ospf\/template|bgp\/connection|bgp\/instance|bfd|tables|rules|filters\/rule|ipv6))?(\/[^/]+)?$/],
   ['POST', /^\/api\/devices\/\d+\/routing\/filters\/rule\/[^/]+\/move$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(vlans|bonds)(\/[^/]+)?$/],
   ['PUT', /^\/api\/devices\/\d+\/bridge\/[^/]+\/vlan-filtering$/],

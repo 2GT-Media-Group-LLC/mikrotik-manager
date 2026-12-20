@@ -11,6 +11,9 @@ import VrfSubTab from './VrfSubTab';
 import IsisSubTab from './IsisSubTab';
 import WanFailoverSubTab from './WanFailoverSubTab';
 import OspfAreas from './OspfAreas';
+import OspfInstances from './OspfInstances';
+import OspfTemplates from './OspfTemplates';
+import OspfLoopback from './OspfLoopback';
 import RouteFilterEditor from './RouteFilterEditor';
 import { vrfApi } from '../../services/api';
 import { routeInputProblem, ipv6RouteInputProblem } from '../../utils/ipPrefix';
@@ -546,30 +549,13 @@ function Ipv6RoutesSubTab({ deviceId, deviceName }: { deviceId: number; deviceNa
 
 // ─── OSPF sub-tab ─────────────────────────────────────────────────────────────
 function OspfSubTab({ deviceId }: { deviceId: number }) {
-  const queryClient = useQueryClient();
   const canWrite = useCanWrite();
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['routing-ospf', deviceId],
     queryFn: () => dApi.getOspf(deviceId).then(r => r.data),
   });
-
-  const [showAddInstance, setShowAddInstance] = useState(false);
-  const [instanceForm, setInstanceForm] = useState({ name: '', 'router-id': '' });
   const [error, setError] = useState('');
-
-  const addInstanceRequest = () => dApi.addOspfInstance(deviceId, instanceForm);
-  const addInstanceMutation = useMutation({
-    mutationFn: addInstanceRequest,
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['routing-ospf', deviceId] }); setShowAddInstance(false); setInstanceForm({ name: '', 'router-id': '' }); setError(''); },
-    onError: (err: unknown) => setError(errMsg(err)),
-  });
-
-  const removeInstanceMutation = useMutation({
-    mutationFn: (id: string) => dApi.removeOspfInstance(deviceId, id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['routing-ospf', deviceId] }),
-    onError: (err: unknown) => setError(errMsg(err)),
-  });
 
   if (isLoading) return <div className="text-center py-8 text-gray-400">Loading…</div>;
 
@@ -577,78 +563,25 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
   const areas     = (data?.areas     as Record<string, string>[]) || [];
   const ranges    = (data?.ranges    as Record<string, string>[]) || [];
   // RouterOS 7 interface templates (6: interfaces); the backend sends both as interfaceTemplates.
-  const interfaces= (data?.interfaceTemplates as Record<string, string>[]) || [];
+  const templates = (data?.interfaceTemplates as Record<string, string>[]) || [];
   const neighbors = (data?.neighbors  as Record<string, string>[]) || [];
 
   return (
     <div className="space-y-6">
       {error && <div className="flex items-center gap-2 text-sm text-red-500"><AlertCircle className="w-4 h-4" />{error}</div>}
 
-      {/* Instances */}
+      {/* Instances: router ID, default route, filters and redistribution (#629, #659) */}
       <div>
         <SectionHeader title="Instances" onRefresh={refetch} isFetching={isFetching} />
-        {canWrite && (
-          <div className="mb-3">
-            {showAddInstance ? (
-              <div className="card p-4 space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div><label className="label">Name</label><input className="input" value={instanceForm.name} onChange={e => setInstanceForm(f => ({ ...f, name: e.target.value }))} placeholder="default" /></div>
-                  <div><label className="label">Router ID</label><input className="input font-mono" value={instanceForm['router-id']} onChange={e => setInstanceForm(f => ({ ...f, 'router-id': e.target.value }))} placeholder="1.2.3.4" /></div>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => addInstanceMutation.mutate()} disabled={!instanceForm.name || addInstanceMutation.isPending} className="btn-primary text-sm flex items-center gap-1.5">
-                    {addInstanceMutation.isPending && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Add
-                  </button>
-                  <ReviewChangesButton request={addInstanceRequest} onApply={() => addInstanceMutation.mutate()} applyLabel="Add" disabled={!instanceForm.name || addInstanceMutation.isPending} />
-                  <button onClick={() => setShowAddInstance(false)} className="btn-secondary text-sm">Cancel</button>
-                </div>
-              </div>
-            ) : (
-              <button onClick={() => setShowAddInstance(true)} className="btn-secondary flex items-center gap-1.5 text-sm"><Plus className="w-3.5 h-3.5" /> Add Instance</button>
-            )}
-          </div>
-        )}
-        {instances.length === 0 ? <Empty text="No OSPF instances." /> : (
-          <div className="card overflow-hidden">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50">
-                <th className="table-header px-4 py-2.5 text-left">Name</th>
-                <th className="table-header px-4 py-2.5 text-left">Router ID</th>
-                <th className="table-header px-4 py-2.5 text-left">State</th>
-                {canWrite && <th className="w-10" />}
-              </tr></thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
-                {instances.map((inst, i) => (
-                  <tr key={inst['.id'] || i} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
-                    <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{inst['name'] || '—'}</td>
-                    <td className="px-4 py-2.5 font-mono text-gray-500 dark:text-slate-400">{inst['router-id'] || '—'}</td>
-                    <td className="px-4 py-2.5 text-gray-500 dark:text-slate-400">{inst['state'] || inst['status'] || '—'}</td>
-                    {canWrite && <td className="px-4 py-2.5">
-                      {inst['.id'] && <button onClick={() => {
-                        // Typed out (#629): removing an instance drops every route OSPF learned through it.
-                        const typed = prompt(`Remove OSPF instance ${inst['name']}? Type its name to confirm.`);
-                        if (typed === inst['name']) removeInstanceMutation.mutate(inst['.id']);
-                        else if (typed !== null) setError(`The name didn't match, so ${inst['name']} was kept.`);
-                      }} className="p-1 text-gray-400 hover:text-red-500" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>}
-                    </td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <OspfInstances deviceId={deviceId} instances={instances} areas={areas} canWrite={canWrite} onError={setError} />
       </div>
 
       {/* Areas and their ranges, added and edited here (#606) */}
       <OspfAreas deviceId={deviceId} areas={areas} ranges={ranges} instances={instances} canWrite={canWrite} onError={setError} />
 
-      {/* Interfaces (read-only) */}
-      {interfaces.length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Interface Templates</h3>
-          <KVTable rows={interfaces} />
-        </div>
-      )}
+      {/* Which interfaces run OSPF, and the loopback (#659) */}
+      <OspfTemplates deviceId={deviceId} templates={templates} areas={areas} canWrite={canWrite} onError={setError} />
+      <OspfLoopback deviceId={deviceId} templates={templates} areas={areas} canWrite={canWrite} onError={setError} />
 
       {/* Neighbors (read-only) */}
       <div>

@@ -2590,6 +2590,16 @@ Object.assign(devicesApi, {
     api.post(`/devices/${id}/routing/ospf/instance`, data),
   removeOspfInstance: (id: number, itemId: string) =>
     api.delete(`/devices/${id}/routing/ospf/instance/${encodeURIComponent(itemId)}`),
+  /** Change an instance's router ID, filters, default route and redistribution (#659). */
+  setOspfInstance: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/ospf/instance/${encodeURIComponent(itemId)}`, data, GUARDED),
+  /** Interface templates (#659). */
+  addOspfTemplate: (id: number, data: Record<string, unknown>) =>
+    api.post(`/devices/${id}/routing/ospf/template`, data, GUARDED),
+  setOspfTemplate: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/ospf/template/${encodeURIComponent(itemId)}`, data, GUARDED),
+  removeOspfTemplate: (id: number, itemId: string) =>
+    api.delete(`/devices/${id}/routing/ospf/template/${encodeURIComponent(itemId)}`, GUARDED),
   addOspfArea: (id: number, data: Record<string, unknown>) =>
     api.post(`/devices/${id}/routing/ospf/area`, data),
   removeOspfArea: (id: number, itemId: string) =>

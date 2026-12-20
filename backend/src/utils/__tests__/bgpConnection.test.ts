@@ -1,4 +1,4 @@
-import { parseBgpConnection, bgpOptionParams, parseBgpInstance, parseOspfInstance } from '../bgpConnection';
+import { parseBgpConnection, bgpOptionParams, parseBgpInstance, parseOspfInstance, ospfInstanceChange } from '../bgpConnection';
 
 describe('parseBgpConnection', () => {
   it('accepts the form as the Routing tab sends it', () => {
@@ -113,5 +113,23 @@ describe('BGP and OSPF instances (#629)', () => {
   it('checks an OSPF instance, passing only what\'s known', () => {
     expect(parseOspfInstance({ name: 'v2', 'router-id': '10.0.0.1', disabled: 'yes' })).toEqual({ name: 'v2', 'router-id': '10.0.0.1' });
     expect(parseOspfInstance({ name: 'v3', version: '4' })).toHaveProperty('error');
+  });
+});
+
+describe('OSPF instance options (#659)', () => {
+  it('adds an instance with its filters, default route and redistribution', () => {
+    expect(parseOspfInstance({ name: 'v2', router_id: '10.255.0.1', originate_default: 'if-installed', in_filter_chain: 'ospf-in', out_filter_chain: 'ospf-out', redistribute: ['connected', 'static'] }))
+      .toEqual({ name: 'v2', 'router-id': '10.255.0.1', 'originate-default': 'if-installed', 'in-filter-chain': 'ospf-in', 'out-filter-chain': 'ospf-out', redistribute: 'connected,static' });
+    // never is RouterOS's own, so it isn't sent on add.
+    expect(parseOspfInstance({ name: 'v2', originate_default: 'never', redistribute: '' })).toEqual({ name: 'v2' });
+    expect(parseOspfInstance({ name: 'v2', originate_default: 'sometimes' })).toEqual({ error: expect.stringMatching(/Originate default/) });
+    expect(parseOspfInstance({ name: 'v2', in_filter_chain: 'bad chain' })).toEqual({ error: expect.stringMatching(/In filter/) });
+    expect(parseOspfInstance({ name: 'v2', redistribute: 'copy' })).toEqual({ error: expect.stringMatching(/Redistribute/) });
+  });
+
+  it('changes an instance: empty filters are unset, an empty router ID goes back to main', () => {
+    expect(ospfInstanceChange({ router_id: '', originate_default: 'always', in_filter_chain: 'ospf-in', out_filter_chain: '', redistribute: [] }))
+      .toEqual({ set: { 'router-id': 'main', 'originate-default': 'always', 'in-filter-chain': 'ospf-in', redistribute: '' }, unset: ['out-filter-chain'] });
+    expect(ospfInstanceChange({ name: 'v2' })).toEqual({ error: 'Nothing to change' });
   });
 });

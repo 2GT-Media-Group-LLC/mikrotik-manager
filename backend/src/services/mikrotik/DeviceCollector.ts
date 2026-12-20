@@ -7734,8 +7734,52 @@ export class DeviceCollector {
     await this.client.execute('/routing/ospf/area/add', rest);
   }
 
+  /**
+   * Remove an area, but not while an interface template still uses it: RouterOS
+   * would remove it anyway and leave the templates inactive (#659, 7.25).
+   */
   async removeOspfArea(id: string): Promise<void> {
+    const area = (await this.client.execute('/routing/ospf/area/print')).find((a) => a['.id'] === id);
+    if (!area) throw new Error('That OSPF area is no longer on the device.');
+    const used = (await this.client.execute('/routing/ospf/interface-template/print').catch(() => [] as Record<string, string>[]))
+      .filter((t) => t['area'] === area['name']);
+    if (used.length) {
+      throw new Error(`OSPF area ${area['name']} still has ${used.length} interface template${used.length === 1 ? '' : 's'}: remove ${used.length === 1 ? 'it' : 'them'} first.`);
+    }
     await this.client.execute('/routing/ospf/area/remove', { '.id': id });
+  }
+
+  /** Change an OSPF instance's router ID, filters, default route and redistribution (#659). */
+  async setOspfInstance(id: string, set: Record<string, string>, unset: string[]): Promise<void> {
+    if (Object.keys(set).length) await this.client.execute('/routing/ospf/instance/set', { '.id': id, ...set });
+    for (const k of unset) await this.client.execute('/routing/ospf/instance/unset', { numbers: id, 'value-name': k });
+  }
+
+  // OSPF interface templates (#659): RouterOS 7 only; 6 has /routing ospf interface and network instead.
+  private async ospfTemplateCall(command: string, params: Record<string, string>): Promise<void> {
+    try {
+      await this.client.execute(`/routing/ospf/interface-template/${command}`, params);
+    } catch (err) {
+      // The message, not the trap category: 0 also means "no such item".
+      if (err instanceof RouterOSTrapError && /^no such command/i.test(err.message)) {
+        throw new Error('OSPF interface templates need RouterOS 7.', { cause: err });
+      }
+      throw err;
+    }
+  }
+
+  async addOspfTemplate(params: Record<string, string>): Promise<void> {
+    await this.ospfTemplateCall('add', params);
+  }
+
+  /** Change a template: unset first what the form turned off (passive is a flag), then set the rest. */
+  async setOspfTemplate(id: string, params: Record<string, string>, unset: string[]): Promise<void> {
+    for (const k of unset) await this.ospfTemplateCall('unset', { numbers: id, 'value-name': k }).catch(() => undefined);
+    await this.ospfTemplateCall('set', { '.id': id, ...params });
+  }
+
+  async removeOspfTemplate(id: string): Promise<void> {
+    await this.ospfTemplateCall('remove', { '.id': id });
   }
 
   /**

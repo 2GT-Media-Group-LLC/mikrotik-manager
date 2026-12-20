@@ -189,8 +189,32 @@ two.
 added, changed (local AS, router ID, comment) and removed there. An instance can't be renamed,
 since its connections name it, and can't be removed while a connection still belongs to it:
 RouterOS would remove it anyway and leave the connection broken. Removing one asks you to type
-its name. OSPF instances are added on the **OSPF** sub-tab; one can't be removed while an area
-belongs to it, and removing one asks for its name too.
+its name.
+
+The **OSPF** sub-tab sets up OSPF on RouterOS 7 (from
+[@ronchan44](https://github.com/ronchan44)'s #659), top to bottom in the order it's usually done:
+
+- **Instances.** The router ID, **Originate default** (send a default route into the areas:
+  never, always, or only while this router has one), the **in and out filter chains** (routing
+  filter chains from **Route Filters**), and what else is **redistributed** into OSPF
+  (connected, static, BGP and so on). The pencil changes these; an instance can't be renamed,
+  since its areas name it, and can't be removed while an area belongs to it. Removing one asks
+  for its name. An empty router ID goes back to RouterOS's own choice.
+- **Areas** and **Area Ranges**, as above. An area can't be removed while an interface template
+  uses it: RouterOS would remove it anyway and leave the template inactive.
+- **Interface Templates.** Which interfaces or networks run OSPF, and in which area: the
+  **network type** (broadcast, point-to-point, point-to-multipoint, point-to-point unnumbered
+  or NBMA), **cost**, **priority** (which router becomes the designated router; 0 never does),
+  **Passive** (the networks are advertised but no neighbor forms: a loopback or a LAN) and
+  **Use BFD** (set up BFD on the BFD sub-tab too). Choose interfaces, type networks, or both. An
+  empty cost or priority is RouterOS's default (1 and 128).
+- **Loopback.** The addresses on the router's loopback interface `lo`, which stays up while
+  any link does, so it makes a stable router ID. Add a /32 there, and **Advertise It** adds a
+  passive template for `lo`. RouterOS versions without `lo` say so; an empty bridge does the
+  same job, with its address added on the IP Addresses card.
+
+Every change runs under [Change Guard](change-guard.md), with **Review changes**. RouterOS 6
+shows its OSPF interfaces read only.
 
 The **BFD** sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
 neighbour in well under a second: the interfaces it runs on (or all), optionally only for

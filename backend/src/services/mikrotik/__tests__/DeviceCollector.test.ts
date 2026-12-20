@@ -1461,3 +1461,39 @@ describe('port VLAN on a bridge running MVRP (#637)', () => {
     expect(calls.find(([cmd]) => cmd === '/interface/bridge/vlan/add')?.[1]).toMatchObject({ 'vlan-ids': '30', untagged: 'ether5' });
   });
 });
+
+// ── OSPF interface templates (#659) ─────────────────────────────────────────
+
+describe('OSPF areas and interface templates (#659)', () => {
+  const withExecute = (impl: (path: string, params?: Record<string, string>) => unknown) => {
+    const collector = new DeviceCollector(testDevice);
+    const execute = jest.fn((p: string, params?: Record<string, string>) => Promise.resolve().then(() => impl(p, params)));
+    (collector as unknown as { client: { execute: jest.Mock } }).client.execute = execute;
+    return { collector, execute };
+  };
+
+  it('keeps an area that a template still uses: RouterOS would orphan the template', async () => {
+    const { collector, execute } = withExecute((p) =>
+      p === '/routing/ospf/area/print' ? [{ '.id': '*1', name: 'backbone' }]
+        : p === '/routing/ospf/interface-template/print' ? [{ '.id': '*2', area: 'backbone', interfaces: 'lo' }] : []);
+    await expect(collector.removeOspfArea('*1')).rejects.toThrow(/still has 1 interface template/);
+    expect(execute.mock.calls.map((c) => c[0])).not.toContain('/routing/ospf/area/remove');
+  });
+
+  it('removes an area no template uses', async () => {
+    const { collector, execute } = withExecute((p) => (p === '/routing/ospf/area/print' ? [{ '.id': '*1', name: 'backbone' }] : []));
+    await collector.removeOspfArea('*1');
+    expect(execute).toHaveBeenLastCalledWith('/routing/ospf/area/remove', { '.id': '*1' });
+  });
+
+  it('unsets passive before the set on edit, and says RouterOS 6 lacks templates', async () => {
+    const { collector, execute } = withExecute(() => []);
+    await collector.setOspfTemplate('*2', { area: 'backbone', interfaces: 'lo' }, ['passive']);
+    expect(execute.mock.calls).toEqual([
+      ['/routing/ospf/interface-template/unset', { numbers: '*2', 'value-name': 'passive' }],
+      ['/routing/ospf/interface-template/set', { '.id': '*2', area: 'backbone', interfaces: 'lo' }],
+    ]);
+    const v6 = withExecute(() => { throw Object.create(RouterOSTrapError.prototype, { message: { value: 'no such command prefix' } }); });
+    await expect(v6.collector.addOspfTemplate({ area: 'backbone' })).rejects.toThrow('OSPF interface templates need RouterOS 7.');
+  });
+});

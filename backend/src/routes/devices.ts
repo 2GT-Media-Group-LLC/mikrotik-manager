@@ -105,7 +105,8 @@ import { switchVlanEntry, switchPortVlan, validPortName } from '../utils/switchV
 import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
 import { routeInputProblem, ipv6RouteInputProblem } from '../utils/routeInput';
 import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
-import { parseBgpConnection, parseBgpInstance, parseOspfInstance } from '../utils/bgpConnection';
+import { parseBgpConnection, parseBgpInstance, parseOspfInstance, ospfInstanceChange } from '../utils/bgpConnection';
+import { parseOspfTemplate, templateParams, templateUnset, templateLabel } from '../utils/ospfTemplate';
 import { parseBfdConfig } from '../utils/bfdConfig';
 import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
@@ -3960,6 +3961,15 @@ router.post('/:id/routing/ospf/instance', requireWrite, async (req, res) => {
     async (collector) => { await collector.addOspfInstance(inst); return { success: true }; });
 });
 
+// Change an instance's router ID, filters, default route and redistribution (#659).
+router.put('/:id/routing/ospf/instance/:itemId', requireWrite, async (req, res) => {
+  const change = ospfInstanceChange(req.body ?? {});
+  if ('error' in change) return res.status(400).json({ error: change.error });
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 64) : '';
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.instance.put', summary: `Change OSPF instance${name ? ` ${name}` : ''}` },
+    async (collector) => { await collector.setOspfInstance(decodeURIComponent(req.params.itemId), change.set, change.unset); return { success: true }; });
+});
+
 router.delete('/:id/routing/ospf/instance/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.instance.delete', summary: 'Remove routing ospf instance' },
     async (collector) => { await collector.removeOspfInstance(decodeURIComponent(req.params.itemId)); return { success: true }; });
@@ -4002,6 +4012,26 @@ router.delete('/:id/routing/ospf/area-range/:itemId', requireWrite, async (req, 
 router.delete('/:id/routing/ospf/area/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.area.delete', summary: 'Remove routing ospf area' },
     async (collector) => { await collector.removeOspfArea(decodeURIComponent(req.params.itemId)); return { success: true }; });
+});
+
+// Interface templates (#659): which interfaces or networks run OSPF, in which area, and how.
+router.post('/:id/routing/ospf/template', requireWrite, async (req, res) => {
+  const t = parseOspfTemplate(req.body ?? {});
+  if ('error' in t) return res.status(400).json({ error: t.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.post', summary: `Run OSPF on ${templateLabel(t)}` },
+    async (collector) => { await collector.addOspfTemplate(templateParams(t, false)); return { success: true }; });
+});
+
+router.put('/:id/routing/ospf/template/:itemId', requireWrite, async (req, res) => {
+  const t = parseOspfTemplate(req.body ?? {});
+  if ('error' in t) return res.status(400).json({ error: t.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.put', summary: `Change OSPF on ${templateLabel(t)}` },
+    async (collector) => { await collector.setOspfTemplate(decodeURIComponent(req.params.itemId), templateParams(t, true), templateUnset(t)); return { success: true }; });
+});
+
+router.delete('/:id/routing/ospf/template/:itemId', requireWrite, async (req, res) => {
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.delete', summary: 'Remove OSPF interface template' },
+    async (collector) => { await collector.removeOspfTemplate(decodeURIComponent(req.params.itemId)); return { success: true }; });
 });
 
 // ─── BGP ──────────────────────────────────────────────────────────────────────
