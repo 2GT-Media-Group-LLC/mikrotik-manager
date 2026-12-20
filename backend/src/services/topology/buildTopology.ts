@@ -68,6 +68,8 @@ export interface LinkRow {
   from_interface_type?: string | null;
   /** The bond the reporting port is a member of on its own device (#367). */
   from_interface_bond?: string | null;
+  /** The interface RouterOS reported the neighbour on, when from_interface was worked out from it (#676). */
+  from_interface_via?: string | null;
   /** The reporting port's own MAC: the one its LLDP frames go out from (Discussion #85). */
   from_interface_mac?: string | null;
   /** The unmanaged node at the far end, when the link names it (OSPF, #373). */
@@ -346,6 +348,27 @@ export function buildTopology(
   };
 
   links = links.filter((l) => l.link_type === 'lldp' || !isLldpCovered(l));
+
+  // ── Step 3b: The far end's port, as that device worked it out ──────────────
+  // A neighbour names the interface it sent from, which over a VLAN is the
+  // VLAN interface. A managed device that heard us over the same VLAN has
+  // already worked out the port under it (#676), so its own report gives the
+  // far end's port: the map shows cables between ports, not VLAN names.
+  const lastSegment = (v: string) => v.slice(v.lastIndexOf('/') + 1);
+  const resolvedPort = new Map<string, string>();
+  for (const l of allLinks) {
+    if (l.from_device_id && l.from_interface && l.from_interface_via) {
+      resolvedPort.set(`${l.from_device_id}::${l.from_interface_via}`, l.from_interface);
+    }
+  }
+  if (resolvedPort.size) {
+    links = links.map((l) => {
+      if (!l.to_device_id || !l.to_interface) return l;
+      const port = resolvedPort.get(`${l.to_device_id}::${l.to_interface}`)
+        ?? resolvedPort.get(`${l.to_device_id}::${lastSegment(l.to_interface)}`);
+      return port ? { ...l, to_interface: port } : l;
+    });
+  }
 
   // ── Step 4: Merge reciprocal reports of the same cable ─────────────────────
   // Per physical link, not per device pair (J6): two cables between the same

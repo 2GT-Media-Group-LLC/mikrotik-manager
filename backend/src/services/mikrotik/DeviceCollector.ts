@@ -1,4 +1,5 @@
 import { neighbourProtocol } from '../../utils/neighbourProtocol';
+import { neighbourPort, needsHostTable, learnedKey, type PortContext } from '../../utils/neighbourPort';
 import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
 import { bgpOptionParams, type BgpConnectionInput, type BgpInstanceInput } from '../../utils/bgpConnection';
@@ -2467,6 +2468,29 @@ export class DeviceCollector {
       if (neighborRead === null) return;
       const neighbors = neighborRead;
 
+      // A neighbour heard over a VLAN is reported on the VLAN interface; the
+      // link is drawn on the port under it (#676). The bridge host table is
+      // read only when a bridge is in the way.
+      const [vlanIfaces, bridgeRows] = await Promise.all([
+        this.client.execute('/interface/vlan/print', { '.proplist': 'name,interface' }).catch(() => [] as Record<string, string>[]),
+        this.client.execute('/interface/bridge/print', { '.proplist': 'name' }).catch(() => [] as Record<string, string>[]),
+      ]);
+      const portCtx: PortContext = {
+        vlanParent: new Map(vlanIfaces.filter((v) => v['name'] && v['interface']).map((v) => [v['name'], v['interface']])),
+        bridges: new Set(bridgeRows.map((b) => b['name']).filter(Boolean)),
+        learnedOn: new Map(),
+      };
+      const reportedOn = neighbors.map((nb) => (nb['interface'] || '').split(',')[0].trim()).filter(Boolean);
+      if (needsHostTable(reportedOn, portCtx)) {
+        const hosts = await this.client.execute('/interface/bridge/host/print', { '.proplist': 'mac-address,on-interface,bridge' })
+          .catch(() => [] as Record<string, string>[]);
+        for (const h of hosts) {
+          if (h['bridge'] && h['mac-address'] && h['on-interface'] && h['on-interface'] !== h['bridge']) {
+            portCtx.learnedOn.set(learnedKey(h['bridge'], h['mac-address']), h['on-interface']);
+          }
+        }
+      }
+
       // Build MAC → IPv4 lookup from ARP and DHCP as fallback for neighbors
       // whose MNDP advertisement only contains an IPv6 address.
       const macToIpv4: Record<string, string> = {};
@@ -2502,7 +2526,8 @@ export class DeviceCollector {
         // first entry is always the physical port; the rest are the bridge/bond parents.
         // Store only the physical port so topology edges show the actual cable endpoint.
         const rawInterface = nb['interface'] || '';
-        const fromInterface = (rawInterface.split(',')[0].trim() || rawInterface);
+        const reported = (rawInterface.split(',')[0].trim() || rawInterface);
+        const { port: fromInterface, via: fromInterfaceVia } = neighbourPort(reported, nb['mac-address'] || null, portCtx);
 
         // interface-name is the neighbor's own outgoing interface (format: bridge/port or just port)
         const toInterfaceRaw = (nb['interface-name'] || '').trim() || null;
@@ -2562,8 +2587,8 @@ export class DeviceCollector {
           `INSERT INTO topology_links
              (from_device_id, from_interface, to_interface, neighbor_address, neighbor_identity,
               neighbor_platform, neighbor_mac, neighbor_caps, link_type, discovered_by, neighbor_description, discovered_at,
-              stp_role, stp_state, bridge_name)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),$12,$13,$14)`,
+              stp_role, stp_state, bridge_name, from_interface_via)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),$12,$13,$14,$15)`,
           [
             this.device.id,
             fromInterface,
@@ -2579,6 +2604,7 @@ export class DeviceCollector {
             stpByPort.get(fromInterface)?.stp_role ?? null,
             stpByPort.get(fromInterface)?.stp_state ?? null,
             stpByPort.get(fromInterface)?.bridge_name ?? null,
+            fromInterfaceVia ? fromInterfaceVia.slice(0, 64) : null,
           ]
         );
       }

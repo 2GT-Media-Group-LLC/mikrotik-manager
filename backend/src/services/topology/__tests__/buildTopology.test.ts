@@ -554,3 +554,23 @@ describe('neighbours that are end hosts', () => {
     expect(g.links[0].from_interface_type).toBe('vlan');
   });
 });
+
+describe('ports, not VLAN interfaces, at both ends (#676)', () => {
+  const devices = [dev(1, 'R1', '10.0.0.1'), dev(2, 'R2', '10.0.0.2')];
+  it('gives the far end the port its own device worked out', () => {
+    for (const type of ['mndp', 'lldp']) {
+      const g = buildTopology(devices, [
+        link({ link_type: type, from_device_id: 1, to_device_id: 2, from_interface: 'ether5', from_interface_via: 'VLAN10_Server', to_interface: 'L3-VLAN10_Server' }),
+        link({ link_type: type, from_device_id: 2, to_device_id: 1, from_interface: 'sfp1', from_interface_via: 'L3-VLAN10_Server', to_interface: 'VLAN10_Server' }),
+      ], [], []);
+      const ends = g.links.map((l) => `${l.from_interface}>${l.to_interface}`).sort();
+      expect([type, ends]).toEqual([type, type === 'lldp' ? ['ether5>sfp1'] : ['ether5>sfp1', 'sfp1>ether5']]);
+    }
+  });
+  it('keeps the reported name where the far end has no report of its own', () => {
+    const g = buildTopology(devices, [
+      link({ from_device_id: 1, to_device_id: 2, from_interface: 'ether5', from_interface_via: 'VLAN10_Server', to_interface: 'L3-VLAN10_Server' }),
+    ], [], []);
+    expect(g.links[0]).toMatchObject({ from_interface: 'ether5', to_interface: 'L3-VLAN10_Server' });
+  });
+});

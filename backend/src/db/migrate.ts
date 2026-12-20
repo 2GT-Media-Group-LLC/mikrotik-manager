@@ -2789,6 +2789,10 @@ ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_kind VARCHAR(20
 ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_reason TEXT;
 ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS maintenance_window_id INTEGER;
 ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS note TEXT;
+
+-- The interface RouterOS reported a neighbour on, when the link's port was
+-- worked out from it: a VLAN interface, or a bridge (#676).
+ALTER TABLE topology_links ADD COLUMN IF NOT EXISTS from_interface_via VARCHAR(64);
 `;
 
 const DEFAULT_SETTINGS = [

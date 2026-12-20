@@ -813,10 +813,11 @@ describe('collectNeighbors keeps the spanning-tree roles', () => {
     const inserts = q.mock.calls.filter(([sql]) => /INSERT INTO topology_links/.test(sql)).map(([, p]) => p as unknown[]);
     expect(inserts).toHaveLength(2);
     expect(inserts[0][1]).toBe('sfp28-2');
-    expect(inserts[0].slice(-3)).toEqual(['root', 'forwarding', 'bridge']);
+    expect(inserts[0].slice(11, 14)).toEqual(['root', 'forwarding', 'bridge']);
+    expect(inserts[0][14]).toBeNull(); // heard on the port itself, not through a VLAN
     // A port the spanning-tree read hasn't seen yet gets its role on the next read.
     expect(inserts[1][1]).toBe('ether5');
-    expect(inserts[1].slice(-3)).toEqual([null, null, null]);
+    expect(inserts[1].slice(11, 14)).toEqual([null, null, null]);
     q.mockReset();
   });
 });

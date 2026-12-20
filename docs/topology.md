@@ -78,6 +78,11 @@ A port in a bond keeps the bond, so a LAG still reads as one: `bridge/Po1/sfp-sf
 bonds, so an uplink between two bonds reads `Po9·sfp9 ↔ Po1·sfp2`. Cisco ports take Cisco's short forms (`GigabitEthernet1/0/17` is `Gi1/0/17`).
 Hover a label, or the link, for the full names.
 
+A neighbour heard over a VLAN is shown on the port the VLAN runs over, not on the VLAN interface
+(#676). A VLAN on a port or bond gives that port or bond; a VLAN on a bridge gives the bridge port
+the neighbour's MAC address was learned on, and the bridge itself until it's learned. Each end is
+named by its own device where both are managed.
+
 **Display → Port labels** chooses how much to show, remembered in this browser:
 
 | Choice | `bridge/Po1/sfp-sfpplus1` | `bridge/ether17` |
