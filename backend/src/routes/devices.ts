@@ -4045,6 +4045,17 @@ router.put('/:id/routing/ospf/template/:itemId', requireWrite, async (req, res) 
     async (collector) => { await collector.setOspfTemplate(decodeURIComponent(req.params.itemId), templateParams(t, true), templateUnset(t)); return { success: true }; });
 });
 
+// Passive on every PPPoE session (#659): a list the PPPoE profiles fill, and one passive template on it.
+router.post('/:id/routing/ospf/pppoe-passive', requireWrite, async (req, res) => {
+  const area = typeof req.body?.area === 'string' ? req.body.area.trim() : '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(area)) return res.status(400).json({ error: 'Choose the area' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.pppoe-passive', summary: `Run OSPF passive on all PPPoE sessions (area ${area})` },
+    async (collector) => {
+      const done = await collector.setupOspfPppoePassive(area);
+      return { success: true, steps: done.steps, profiles: done.profiles };
+    });
+});
+
 router.delete('/:id/routing/ospf/template/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.delete', summary: 'Remove OSPF interface template' },
     async (collector) => { await collector.removeOspfTemplate(decodeURIComponent(req.params.itemId)); return { success: true }; });

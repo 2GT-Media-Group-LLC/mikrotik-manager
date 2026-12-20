@@ -580,7 +580,8 @@ function OspfSubTab({ deviceId }: { deviceId: number }) {
       <OspfAreas deviceId={deviceId} areas={areas} ranges={ranges} instances={instances} canWrite={canWrite} onError={setError} />
 
       {/* Which interfaces run OSPF, and the loopback (#659) */}
-      <OspfTemplates deviceId={deviceId} templates={templates} areas={areas} canWrite={canWrite} onError={setError} />
+      <OspfTemplates deviceId={deviceId} templates={templates} areas={areas} canWrite={canWrite} onError={setError}
+        interfaceLists={(data?.interfaceLists as string[] | undefined) ?? []} pppoeServers={Number(data?.pppoeServers ?? 0)} />
       <OspfLoopback deviceId={deviceId} templates={templates} areas={areas} canWrite={canWrite} onError={setError} />
 
       {/* Neighbors (read-only) */}

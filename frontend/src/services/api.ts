@@ -2600,6 +2600,8 @@ Object.assign(devicesApi, {
     api.put(`/devices/${id}/routing/ospf/template/${encodeURIComponent(itemId)}`, data, GUARDED),
   removeOspfTemplate: (id: number, itemId: string) =>
     api.delete(`/devices/${id}/routing/ospf/template/${encodeURIComponent(itemId)}`, GUARDED),
+  setupOspfPppoePassive: (id: number, data: Record<string, unknown>) =>
+    api.post(`/devices/${id}/routing/ospf/pppoe-passive`, data, GUARDED),
   addOspfArea: (id: number, data: Record<string, unknown>) =>
     api.post(`/devices/${id}/routing/ospf/area`, data),
   removeOspfArea: (id: number, itemId: string) =>

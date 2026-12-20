@@ -30,6 +30,7 @@ import { verifyDeviceSerial, IdentityMismatchError } from '../identityPins';
 import { fit, normalizeMac } from '../../utils/fit';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import { guestSsidTag, legacyAuthTypes, legacyProfileName, legacyProfileParams } from './legacySecurity';
+import { planPppoePassive, PPPOE_WRITE_COMMANDS } from '../../utils/ospfPppoe';
 import { decrypt } from '../../utils/crypto';
 import { lookupVendor, ouiLoaded } from '../../utils/oui';
 import { buildServerArpMap } from '../../utils/serverArp';
@@ -7679,8 +7680,10 @@ export class DeviceCollector {
     ranges: Record<string, string>[];
     interfaceTemplates: Record<string, string>[];
     neighbors: Record<string, string>[];
+    interfaceLists: string[];
+    pppoeServers: number;
   }> {
-    const [instances, areas, ranges, interfaceTemplates, neighbors] = await Promise.all([
+    const [instances, areas, ranges, interfaceTemplates, neighbors, lists, pppoe] = await Promise.all([
       this.client.execute('/routing/ospf/instance/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       this.client.execute('/routing/ospf/area/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       // Area ranges (#606): the summaries an area border router advertises.
@@ -7689,8 +7692,15 @@ export class DeviceCollector {
       this.client.execute('/routing/ospf/interface-template/print', { detail: '' })
         .catch(() => this.client.execute('/routing/ospf/interface/print', { detail: '' }).catch(() => [] as Record<string, string>[])),
       this.client.execute('/routing/ospf/neighbor/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
+      // A template can name an interface list too, and PPPoE sessions only ever come as one (#659).
+      this.client.execute('/interface/list/print', { '.proplist': 'name' }).catch(() => [] as Record<string, string>[]),
+      this.client.execute('/interface/pppoe-server/server/print', { '.proplist': 'disabled' }).catch(() => [] as Record<string, string>[]),
     ]);
-    return { instances, areas, ranges, interfaceTemplates, neighbors };
+    return {
+      instances, areas, ranges, interfaceTemplates, neighbors,
+      interfaceLists: lists.map((l) => l['name']).filter((n) => n && n !== 'none'),
+      pppoeServers: pppoe.filter((p) => p['disabled'] !== 'true').length,
+    };
   }
 
   /** IS-IS on one device (#564): instances, interfaces, adjacencies and the link-state database. */
@@ -7780,6 +7790,31 @@ export class DeviceCollector {
 
   async removeOspfTemplate(id: string): Promise<void> {
     await this.ospfTemplateCall('remove', { '.id': id });
+  }
+
+  /**
+   * Run OSPF passive on every PPPoE session (#659): an interface list the
+   * PPPoE profiles fill as sessions connect, and one passive template on it.
+   */
+  async setupOspfPppoePassive(area: string): Promise<{ steps: string[]; profiles: string[] }> {
+    const read = (path: string, params: Record<string, string> = {}) =>
+      this.client.execute(path, params).catch(() => [] as Record<string, string>[]);
+    const [servers, secrets, profiles, lists, templates, areas] = await Promise.all([
+      read('/interface/pppoe-server/server/print'),
+      // Never the passwords.
+      read('/ppp/secret/print', { '.proplist': 'name,service,profile,disabled' }),
+      read('/ppp/profile/print'),
+      read('/interface/list/print', { '.proplist': '.id,name' }),
+      read('/routing/ospf/interface-template/print'),
+      read('/routing/ospf/area/print', { '.proplist': '.id,name' }),
+    ]);
+    const plan = planPppoePassive({ servers, secrets, profiles, lists, templates, areas }, area);
+    if ('error' in plan) throw new Error(plan.error);
+    for (const step of plan.steps) {
+      if (!PPPOE_WRITE_COMMANDS.has(step.command)) throw new Error(`Refusing ${step.command}`);
+      await this.client.execute(step.command, step.params);
+    }
+    return { steps: plan.steps.map((st) => st.description), profiles: plan.profiles };
   }
 
   /**

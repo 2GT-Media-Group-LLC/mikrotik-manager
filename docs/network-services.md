@@ -195,8 +195,8 @@ The **OSPF** sub-tab sets up OSPF on RouterOS 7 (from
 [@ronchan44](https://github.com/ronchan44)'s #659), top to bottom in the order it's usually done:
 
 - **Instances.** The router ID, **Originate default** (send a default route into the areas:
-  never, always, or only while this router has one), the **in and out filter chains** (routing
-  filter chains from **Route Filters**), and what else is **redistributed** into OSPF
+  never, always, or only while this router has one), the **in and out filter chains** (picked
+  from the chains on **Route Filters**; add a rule there to start a new one), and what else is **redistributed** into OSPF
   (connected, static, BGP and so on). The pencil changes these; an instance can't be renamed,
   since its areas name it, and can't be removed while an area belongs to it. Removing one asks
   for its name. An empty router ID goes back to RouterOS's own choice.
@@ -207,7 +207,18 @@ The **OSPF** sub-tab sets up OSPF on RouterOS 7 (from
   or NBMA), **cost**, **priority** (which router becomes the designated router; 0 never does),
   **Passive** (the networks are advertised but no neighbor forms: a loopback or a LAN) and
   **Use BFD** (set up BFD on the BFD sub-tab too). Choose interfaces, type networks, or both. An
-  empty cost or priority is RouterOS's default (1 and 128).
+  empty cost or priority is RouterOS's default (1 and 128). **Filter** narrows the interface
+  list by name. PPPoE, L2TP, SSTP and other sessions are dynamic interfaces that come and go, so
+  they're hidden unless you tick **Show dynamic interfaces**; choose an **interface list** for
+  them instead, which also covers interfaces that join the list later.
+- **Passive on All PPPoE Sessions** shows on a router that runs a PPPoE server. Every session
+  then runs OSPF passive: its address is advertised, but no neighbor forms with a subscriber. It
+  adds the interface list `pppoe-sessions`, sets `interface-list=pppoe-sessions` on the PPP
+  profiles the sessions use (each PPPoE server's default profile, and the profiles of secrets
+  for PPPoE or any service), and adds one passive point-to-point template for the list. Sessions
+  already connected join the list the next time they connect. A profile that already puts its
+  sessions in another list is left alone, and applying says so: that list may be in firewall
+  rules, so add it to a passive template yourself instead.
 - **Loopback.** The addresses on the router's loopback interface `lo`, which stays up while
   any link does, so it makes a stable router ID. Add a /32 there, and **Advertise It** adds a
   passive template for `lo`. RouterOS versions without `lo` say so; an empty bridge does the
