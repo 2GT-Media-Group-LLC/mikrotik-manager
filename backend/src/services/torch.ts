@@ -182,6 +182,8 @@ export function attachTorch(io: Server, deps: TorchDeps): Namespace {
       if (!socket.connected || abort) return;
       const ctrl = new AbortController();
       abort = ctrl;
+      // Checked again while it runs, against this device (index.ts).
+      socket.data.activeDeviceId = deviceId;
       perDevice.set(deviceId, (perDevice.get(deviceId) ?? 0) + 1);
       audit(current, deps.clientIp(socket), `torch on ${p.params.interface} of device ${deviceId}`, deviceId);
 
@@ -223,6 +225,7 @@ export function attachTorch(io: Server, deps: TorchDeps): Namespace {
         client.disconnect();
         perDevice.set(deviceId, Math.max(0, (perDevice.get(deviceId) ?? 1) - 1));
         abort = null;
+        socket.data.activeDeviceId = undefined;
         socket.emit('stopped', { reason: reason.text });
       }
     });

@@ -1,4 +1,4 @@
-import { validateSession, endAllSessions, revokeSessionToken, forgetSessionAccount } from '../sessionState';
+import { validateSession, endAllSessions, revokeSessionToken, forgetSessionAccount, forgetAllSessionAccounts, onAccessChange } from '../sessionState';
 import { query, queryOne } from '../../config/database';
 import { redis } from '../../config/redis';
 
@@ -93,6 +93,19 @@ describe('validateSession', () => {
   });
 });
 
+describe('onAccessChange', () => {
+  it('tells listeners when an account or every account may have changed access', async () => {
+    const seen: Array<number | null> = [];
+    onAccessChange(() => { throw new Error('a broken listener'); });
+    onAccessChange((id) => seen.push(id));
+    forgetSessionAccount(4);
+    forgetAllSessionAccounts();
+    mockQueryOne.mockResolvedValueOnce({ session_version: 2 });
+    await endAllSessions(9);
+    expect(seen).toEqual([4, null, 9]);
+  });
+});
+
 describe('revokeSessionToken', () => {
   it('revokes in Postgres until the token would have expired', async () => {
     const exp = Math.floor(Date.now() / 1000) + 600;
@@ -102,6 +115,7 @@ describe('revokeSessionToken', () => {
     expect([jti, user]).toEqual(['abc', 1]);
     expect(ttl).toBeGreaterThan(590);
     expect(ttl).toBeLessThanOrEqual(600);
+    expect(mockSet).not.toHaveBeenCalled();
   });
 
   it('does nothing for a token issued before tokens had an id', async () => {
