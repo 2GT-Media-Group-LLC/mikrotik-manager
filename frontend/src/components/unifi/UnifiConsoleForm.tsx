@@ -7,6 +7,11 @@ import { apiErrorMessage } from '../../utils/apiError';
 
 /** A key as the console makes them: letters, digits and a few marks, no spaces (as the server checks). */
 const KEY = /^[A-Za-z0-9_\-.]{16,128}$/;
+
+/** The console's address as the server compares it: https, host and port. */
+function originOf(v: string): string {
+  try { return new URL(/^[a-z]+:\/\//i.test(v.trim()) ? v.trim() : `https://${v.trim()}`).host.toLowerCase(); } catch { return v.trim().toLowerCase(); }
+}
 /** An address the server will take: a host, maybe https:// and a port, nothing after. */
 const ADDRESS = /^(https:\/\/)?(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?\/?$/;
 
@@ -35,7 +40,10 @@ export default function UnifiConsoleForm({ sites, stored, onDone, onCancel }: {
   const url = (form.url ?? '').trim();
   const key = (form.key ?? '').trim();
   const urlError = url && !ADDRESS.test(url) ? (/^http:\/\//i.test(url) ? 'The console answers on https.' : 'Just the address, like 192.168.1.1 or https://unifi.lan.') : '';
-  const keyError = key && !KEY.test(key) ? 'That doesn\'t look like a UniFi API key: copy it from the console again.' : '';
+  // A saved key is only kept for the address it was saved for (as the server checks).
+  const moved = !!stored && !!url && (originOf(url) !== originOf(stored.url) || (stored.tls_verify && !form.tls_verify));
+  const keyError = key && !KEY.test(key) ? 'That doesn\'t look like a UniFi API key: copy it from the console again.'
+    : !key && moved ? 'The address or certificate check changed, so enter the API key again.' : '';
   const canTest = (form.site_id ?? 0) > 0 && !!url && !urlError && !keyError && (!!key || !!stored);
   const canSubmit = canTest && (!consoleSites || consoleSites.length <= 1 || !!form.unifi_site_id || !!stored);
 
