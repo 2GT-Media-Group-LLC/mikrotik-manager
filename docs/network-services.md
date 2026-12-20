@@ -37,7 +37,11 @@ lists the rest.
   address you want. Dynamic leases are also on the [Clients](clients.md) page, which knows far more about each
   client. (Before 1.2.0-beta.9 the list showed static leases unless you clicked **Show dynamic
   leases** under it.)
-- **Pools** and **servers** can be created, edited and removed.
+- **Pools** and **servers** can be created, edited and removed. When another managed device in
+  the same site already runs a DHCP server, the page warns before you add one, since two on one
+  network hand out clashing addresses. Devices in other sites aren't counted. Before 1.1.32 and
+  1.2.0-beta.69 they were, so a multi-site setup always showed the warning
+  ([#669](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/669)).
 - A static **IPv6 binding** is matched by the client's DUID, not its MAC address, and assigns
   a prefix. Before 0.24.51 the form asked for a MAC address, which RouterOS refused.
 
