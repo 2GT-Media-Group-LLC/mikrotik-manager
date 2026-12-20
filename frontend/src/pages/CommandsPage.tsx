@@ -305,7 +305,9 @@ export default function CommandsPage() {
                 <button className="w-full px-5 py-3 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-slate-700/40"
                         onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
                   {openRun === r.id ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
-                  <span className="font-mono text-xs text-gray-900 dark:text-white truncate flex-1">{r.command}</span>
+                  {r.command_hidden
+                    ? <span className="text-xs text-gray-900 dark:text-white truncate flex-1">{r.name}</span>
+                    : <span className="font-mono text-xs text-gray-900 dark:text-white truncate flex-1">{r.command}</span>}
                   {r.schedule_id != null && <span title="Started by a schedule"><CalendarClock className="w-3.5 h-3.5 text-gray-400" /></span>}
                   <span className={`text-xs px-2 py-0.5 rounded ${
                     r.status === 'completed' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
@@ -335,7 +337,7 @@ export default function CommandsPage() {
                     </div>
                     {detail.output_hidden && (
                       <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
-                        What the devices printed is shown to operators and admins, since it can include passwords and keys.
+                        The command and what the devices printed are shown to operators and admins, since they can include passwords and keys.
                       </p>
                     )}
                     {detail.devices.map(d => (

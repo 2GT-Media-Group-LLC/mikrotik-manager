@@ -149,6 +149,61 @@ suite('site-scoped accounts stay in their sites (GHSA-j9x4-qwcj-p8v8)', () => {
     expect(run.status).toBe(403);
   });
 
+  it('commands: what was typed, and a name made from it, is hidden where the output is', async () => {
+    const secret = 'synthetic-private-secret';
+    const typed = `/user set review password=${secret}\n/log info "done"`;
+    const run = await one(`INSERT INTO command_runs (name, command, status) VALUES ($1, $2, 'failed') RETURNING id`, [typed.slice(0, 120), typed]);
+    const mixed = await one(`INSERT INTO command_runs (name, command, status) VALUES ('Nightly', $1, 'completed') RETURNING id`, [typed]);
+    await db.query(
+      `INSERT INTO command_run_devices (run_id, device_id, status, error) VALUES ($1, $2, 'failed', $3)`,
+      [run, id.devA, `bad command name review (line 1 column 11) password=${secret}`]);
+    await db.query(
+      `INSERT INTO command_run_devices (run_id, device_id, status, error) VALUES ($1, $2, 'success', NULL), ($1, $3, 'success', NULL)`,
+      [mixed, id.devA, id.devB]);
+    const sched = await one(
+      `INSERT INTO command_schedules (name, command, device_ids, kind, run_at, next_run_at, created_by_user_id)
+       VALUES ($1, $2, $3, 'once', NOW() + INTERVAL '1 day', NOW() + INTERVAL '1 day', 1) RETURNING id`,
+      [typed.split('\n')[0], typed, [id.devA]]);
+    const leaks = async (runId: number) => {
+      const list = await request(app).get('/api/commands/runs');
+      const detail = await request(app).get(`/api/commands/runs/${runId}`);
+      const csv = await request(app).get(`/api/commands/runs/${runId}/export`);
+      const schedules = await request(app).get('/api/commands/schedules');
+      const listed = (list.body as { id: number }[]).find((r) => r.id === runId);
+      return {
+        status: [list.status, detail.status, csv.status],
+        listed: !!listed,
+        leaks: [JSON.stringify(listed ?? {}), JSON.stringify(detail.body), csv.text, JSON.stringify(schedules.body)].map((t) => t.includes(secret)),
+        name: detail.body.name,
+      };
+    };
+
+    // Viewers, a read token and a viewer in A: status yes, the secret nowhere.
+    for (const viewer of [
+      { userId: 4, username: 'v', role: 'viewer' },
+      { userId: 5, username: 't', role: 'viewer', tokenAuth: true },
+      { userId: 6, username: 'sv', role: 'viewer', siteRoles: { [id.A]: 'viewer' } },
+    ]) {
+      currentUser = viewer;
+      const r = await leaks(run);
+      expect(r).toEqual({ status: [200, 200, 200], listed: true, leaks: [false, false, false, false], name: `Command run #${run}` });
+    }
+    // Operator in A, viewer in B: a run that also reached B is hidden; its own name stays.
+    currentUser = { userId: 7, username: 'mix', role: 'operator', siteRoles: { [id.A]: 'operator', [id.B]: 'viewer' } };
+    const m = await leaks(mixed);
+    expect(m.listed).toBe(true);
+    expect(m.leaks.slice(0, 3)).toEqual([false, false, false]);
+    expect(m.name).toBe('Nightly');
+    // Operators and admins see it all, as before.
+    for (const allowed of [operatorInA(), fleetAdmin()]) {
+      currentUser = allowed;
+      const r = await leaks(run);
+      expect(r.leaks.slice(0, 3)).toEqual([true, true, true]);
+    }
+    await db.query(`DELETE FROM command_schedules WHERE id = $1`, [sched]);
+    await db.query(`DELETE FROM command_runs WHERE id = ANY($1::int[])`, [[run, mixed]]);
+  });
+
   it('commands: a device id sent as a string is still checked', async () => {
     // A site admin, so the site check is what answers, not the role (#411).
     currentUser = { userId: 1, username: 'sa', role: 'admin', siteRoles: { [id.A]: 'admin' } };

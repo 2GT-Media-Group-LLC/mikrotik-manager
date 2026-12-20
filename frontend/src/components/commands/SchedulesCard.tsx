@@ -50,7 +50,7 @@ export default function SchedulesCard({ schedules, timeZone, canWrite, onEdit, o
           <div key={s.id} className={clsx('px-5 py-3 flex items-start gap-3', !s.enabled && 'opacity-60')}>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium text-gray-900 dark:text-white truncate">{s.name}</div>
-              <div className="font-mono text-xs text-gray-500 dark:text-slate-400 truncate">{s.command.split('\n')[0]}</div>
+              {!s.command_hidden && <div className="font-mono text-xs text-gray-500 dark:text-slate-400 truncate">{s.command.split('\n')[0]}</div>}
               <div className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
                 {s.description}
                 {' · '}{s.target_count} device{s.target_count === 1 ? '' : 's'} now

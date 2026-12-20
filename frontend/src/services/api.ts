@@ -722,6 +722,8 @@ export interface CommandRunSummary {
   total: number; succeeded: number; failed: number; created_at: string;
   /** The schedule that made it (#359), and why a scheduled run didn't happen. */
   schedule_id?: number | null; note?: string | null;
+  /** Viewers get no command text (it can hold a password): command is empty and name generic. */
+  command_hidden?: boolean;
 }
 
 /** A scheduled bulk command (#359). */
@@ -737,6 +739,8 @@ export interface CommandSchedule {
   last_run_id: number | null; last_status: string | null; last_run_at?: string | null;
   created_by: string | null;
   description: string; target_count: number;
+  /** As on a run: a viewer sees when it runs, not what it types. */
+  command_hidden?: boolean;
 }
 export type CommandScheduleInput = Omit<CommandSchedule, 'id' | 'enabled' | 'next_run_at' | 'last_run_id' | 'last_status' | 'last_run_at' | 'created_by' | 'description' | 'target_count'>;
 
