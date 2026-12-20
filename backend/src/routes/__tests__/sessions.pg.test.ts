@@ -155,6 +155,18 @@ suite('session log (#415)', () => {
     expect((await request(app).get('/api/sessions').query({ peer: 'nas.lan' })).status).toBe(400);
   });
 
+  it('filters by subnet, at either end and through NAT (#666)', async () => {
+    const ids = async (q: Record<string, string>) =>
+      (await request(app).get('/api/sessions').query(q)).body.sessions.map((s: { id: number }) => s.id);
+    const all = await ids({});
+    expect((await ids({ address: '192.168.1.0/24' })).sort()).toEqual([...all].sort());
+    expect(await ids({ address: '203.0.113.99/24' })).toEqual([id.sA]);
+    expect(await ids({ address: '192.168.0.0/16', peer: '8.8.8.0/24' })).toEqual([id.sB]);
+    expect(await ids({ address: '10.0.0.0/8' })).toEqual([]);
+    expect(await ids({ address: '2001:db8::/32' })).toEqual([]);
+    expect((await request(app).get('/api/sessions').query({ address: '192.168.1.0/33' })).status).toBe(400);
+  });
+
   it('names a server that is a known client, from its own site only', async () => {
     // The same address in both sites: each session gets its own site's name.
     await db.query(

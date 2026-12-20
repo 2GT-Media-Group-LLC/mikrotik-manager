@@ -59,6 +59,13 @@ Address (matches the client, the server, or either NAT address, so a public addr
 client behind masquerade), port, protocol, ending, device and time range. Click any address in
 the table to filter by it.
 
+The address boxes take a subnet too, such as `192.168.10.0/24` or `2001:db8::/32`: every
+session with an address inside it at that end is listed, NAT addresses included.
+
+**Custom range…** at the bottom of the time range list opens a start and an end. Leave the end
+empty to list everything since the start. Sessions are kept for 3 days by default, so a range
+further back than your retention finds nothing.
+
 **Talking to** takes a second address: with both filled in, only the sessions between the two
 are listed, whichever of them started the connection. A destination clicked under **Where it
 goes** on a client's page opens Sessions this way, with the list's hours as the time range
