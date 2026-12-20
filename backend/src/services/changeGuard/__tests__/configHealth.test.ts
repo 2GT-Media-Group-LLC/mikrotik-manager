@@ -304,7 +304,23 @@ describe('auditConfig', () => {
           { interface: 'ether5', bridge: 'bridge2', pvid: '1', disabled: 'false', hw: 'true' },
         ],
       });
-      expect(rules(snap)).toContain('multiple-hw-bridges');
+      expect(rules({ ...snap, switches: [{ name: 'switch1', type: 'Marvell-98DX8216' }] })).toContain('multiple-hw-bridges');
+    });
+
+    it('stays quiet with no switch chip, as on a CHR, or with two chips (#673)', () => {
+      const snap = healthy({
+        bridges: [
+          { name: 'bridge', 'vlan-filtering': 'true', pvid: '1' },
+          { name: 'bridge2', 'vlan-filtering': 'false', pvid: '1' },
+        ],
+        bridgePorts: [
+          { interface: 'ether1', bridge: 'bridge', pvid: '1', disabled: 'false', hw: 'true' },
+          { interface: 'ether2', bridge: 'bridge2', pvid: '1', disabled: 'false', hw: 'true' },
+        ],
+      });
+      expect(rules({ ...snap, switches: [] })).not.toContain('multiple-hw-bridges');
+      expect(rules({ ...snap, switches: undefined })).not.toContain('multiple-hw-bridges');
+      expect(rules({ ...snap, switches: [{ name: 'switch1' }, { name: 'switch2' }] })).not.toContain('multiple-hw-bridges');
     });
   });
 

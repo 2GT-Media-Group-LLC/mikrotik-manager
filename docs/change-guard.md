@@ -420,7 +420,7 @@ device-mode can only be changed at the device. Their advice is unchanged.
 | Multi-VLAN bridge entry with untagged ports | Ambiguous; RouterOS warns and applies it anyway |
 | PVID next to `frame-type=admit-only-vlan-tagged` | The PVID is stored but never applied |
 | Access port (admits only untagged frames) still listed in other VLANs | The switch keeps sending those VLANs out of it and drops what comes back tagged. A trunk set to access before 1.0.4 was left like this |
-| Several bridges competing for hardware offload | One silently falls back to CPU forwarding |
+| Several bridges competing for hardware offload on a device with one switch chip (not on a CHR or x86, which have none, #673) | One silently falls back to CPU forwarding |
 | Routing between VLANs on the CPU of a switch chip that can do it in hardware | Inter-VLAN traffic runs at a fraction of the ports' speed; see [Routing between VLANs in hardware](devices.md#routing-between-vlans-in-hardware) |
 | MTU above L2MTU | Large frames dropped without error |
 | Duplicate address on two interfaces in the same VRF | Only one can answer; which is not stated by the config. `/32` addresses, including addresses without a prefix, are excluded only when their reported network differs from the address. VRF membership follows ordered VRF entries (RouterOS 7 `/ip/vrf` or RouterOS 6 `/ip/route/vrf`) and interface lists; interfaces without an explicit VRF are checked together in `main`. If membership cannot be determined, the audit reports it as unconfirmed instead. |
