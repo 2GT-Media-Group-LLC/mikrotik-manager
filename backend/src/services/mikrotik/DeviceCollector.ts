@@ -5017,6 +5017,52 @@ export class DeviceCollector {
     await this.client.execute('/queue/simple/remove', { '.id': id });
   }
 
+  // ─── Queue Tree (#675) ──────────────────────────────────────────────────────
+
+  /**
+   * The queue tree with its live counters, and what the form offers: the
+   * interfaces a queue can hang on, the queue types, and the packet marks the
+   * device's mangle rules set (IPv4 and IPv6). RouterOS 7 prints the counters
+   * with a plain print; `stats` asks RouterOS 6 for them too.
+   */
+  async getQueueTreeData(): Promise<{
+    rows: Record<string, string>[]; interfaces: string[]; queueTypes: string[] | null; packetMarks: string[]; rosMajor: number;
+  }> {
+    const none = () => [] as Record<string, string>[];
+    const marksOf = (rows: Record<string, string>[]) => rows
+      .filter((r) => r['action'] === 'mark-packet' && r['new-packet-mark'])
+      .map((r) => r['new-packet-mark']);
+    const [rows, ifaces, types, mangle4, mangle6, resource] = await Promise.all([
+      this.client.execute('/queue/tree/print', { detail: '', stats: '' })
+        .catch(() => this.client.execute('/queue/tree/print', { detail: '' })),
+      this.client.execute('/interface/print', { '.proplist': 'name' }).catch(none),
+      this.client.execute('/queue/type/print', { '.proplist': 'name' }).catch(() => null),
+      this.client.execute('/ip/firewall/mangle/print', { '.proplist': 'action,new-packet-mark' }).catch(none),
+      this.client.execute('/ipv6/firewall/mangle/print', { '.proplist': 'action,new-packet-mark' }).catch(none),
+      this.client.execute('/system/resource/print', { '.proplist': 'version' }).catch(none),
+    ]);
+    return {
+      rows,
+      interfaces: ifaces.map((r) => r['name']).filter(Boolean),
+      queueTypes: types ? types.map((r) => r['name']).filter(Boolean) : null,
+      packetMarks: [...new Set([...marksOf(mangle4), ...marksOf(mangle6)])].sort(),
+      rosMajor: Number(String(resource[0]?.version ?? '7').split('.')[0]) || 7,
+    };
+  }
+
+  async addQueueTreeEntry(params: Record<string, string>): Promise<void> {
+    // Empty values add nothing; leaving them out keeps the review short.
+    await this.client.execute('/queue/tree/add', Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '')));
+  }
+
+  async updateQueueTreeEntry(id: string, params: Record<string, string>): Promise<void> {
+    await this.setItem('/queue/tree', id, params);
+  }
+
+  async removeQueueTreeEntry(id: string): Promise<void> {
+    await this.client.execute('/queue/tree/remove', { '.id': id });
+  }
+
   // ─── Hotspot (Guest WiFi captive portal + vouchers) ─────────────────────────
 
   async getHotspotServers(): Promise<Record<string, string>[]> {

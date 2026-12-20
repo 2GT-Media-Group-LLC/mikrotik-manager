@@ -601,7 +601,7 @@ export default function DeviceDetailPage() {
         if (family === 'ipv6') p.set('family', 'ipv6'); else p.delete('family');
         setSearchParams(p, { replace: true });
       }} />}
-      {shownTab === 'queues' && <QueuesTab deviceId={deviceId} />}
+      {shownTab === 'queues' && <QueuesTab deviceId={deviceId} deviceName={device.name} />}
       {shownTab === 'connections' && <ConnectionsTab deviceId={deviceId} />}
       {shownTab === 'config' && <SystemConfigTab deviceId={deviceId} device={device} />}
       {shownTab === 'firmware' && <FirmwareTab deviceId={deviceId} device={device} />}

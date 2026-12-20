@@ -45,6 +45,10 @@ import { portTagChange } from '../utils/portTags';
 import { managerAddressFromActive } from '../utils/logNoise';
 import { messagesFrom, SMS_ID } from '../utils/lteSms';
 import { readRules, analyseRules, routesByTable, parseRuleInput } from '../utils/routingRules';
+import {
+  readQueueTree, planQueueTreeEntry, entryAsInput, attachmentOf, descendantsOf, describeEntry,
+  type QueueTreeEntry, type QueueTreeInput,
+} from '../utils/queueTree';
 import { tagOf, withTag, tagsIn, tagParams, planTags } from '../utils/ruleTags';
 import {
   parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, zoneRulesOutdated, unzoned, pairKey, zoneHosts, planHostLists, interfaceZones,
@@ -2922,6 +2926,105 @@ router.put('/:id/queues/:queueId', requireWrite, async (req, res) => {
 
 router.delete('/:id/queues/:queueId', requireWrite, async (req, res) => {
   await withCollector(req.params.id, res, async (c) => { await c.removeSimpleQueue(req.params.queueId); return { message: 'Queue removed' }; });
+});
+
+// ─── Queue Tree (#675) ──────────────────────────────────────────────────────────
+// Read fresh before every write: the checks (names, parents, loops) are against
+// the device as it is, and the guard needs to know where the entry hangs.
+async function loadQueueTree(id: string) {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
+  if (!deviceRow) return null;
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    const data = await collector.getQueueTreeData();
+    return { ...data, entries: readQueueTree(data.rows) };
+  } finally { collector.disconnect(); }
+}
+
+const QUEUE_TREE_ID = /^\*[0-9A-F]{1,8}$/i;
+const QUEUE_TREE_KEYS = new Set(['name', 'parent', 'packet_marks', 'limit_at', 'max_limit', 'burst_limit', 'burst_threshold',
+  'burst_time', 'priority', 'queue', 'comment', 'disabled']);
+
+function queueTreeInput(body: unknown): QueueTreeInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(b).filter(([k, v]) => QUEUE_TREE_KEYS.has(k) && v !== undefined));
+}
+
+/** Change Guard's view: an enabled entry on global or the management path is a warning. */
+function queueTreeChange(entries: QueueTreeEntry[], p: Record<string, string>, disabled: boolean): PlannedChange | undefined {
+  if (disabled) return undefined;
+  return { kind: 'queue-tree.change', attachedTo: attachmentOf(entries, p.name, p.parent) ?? p.parent, what: describeEntry(p) };
+}
+
+router.get('/:id/queue-tree', async (req, res) => {
+  try {
+    const t = await loadQueueTree(req.params.id);
+    if (!t) return res.status(404).json({ error: 'Device not found' });
+    res.json({ entries: t.entries, interfaces: t.interfaces, queue_types: t.queueTypes, packet_marks: t.packetMarks, ros_major: t.rosMajor });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+router.post('/:id/queue-tree', requireWrite, async (req, res) => {
+  let t: Awaited<ReturnType<typeof loadQueueTree>>;
+  try { t = await loadQueueTree(req.params.id); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (!t) return res.status(404).json({ error: 'Device not found' });
+  const plan = planQueueTreeEntry(queueTreeInput(req.body), { entries: t.entries, interfaces: t.interfaces, queueTypes: t.queueTypes, rosMajor: t.rosMajor });
+  if (plan.errors) return res.status(400).json({ error: Object.values(plan.errors)[0], errors: plan.errors });
+  const p = plan.params;
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'queue-tree.add', summary: `Add ${describeEntry(p)}`, change: queueTreeChange(t.entries, p, p.disabled === 'yes') },
+    async (c) => { await c.addQueueTreeEntry(p); return { message: 'Queue added' }; });
+});
+
+// Edit, or enable/disable with { disabled } alone: the request is laid over
+// the entry as it is and checked whole.
+router.put('/:id/queue-tree/:entryId', requireWrite, async (req, res) => {
+  const entryId = req.params.entryId;
+  if (!QUEUE_TREE_ID.test(entryId)) return res.status(400).json({ error: 'Unknown queue' });
+  let t: Awaited<ReturnType<typeof loadQueueTree>>;
+  try { t = await loadQueueTree(req.params.id); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (!t) return res.status(404).json({ error: 'Device not found' });
+  const current = t.entries.find((e) => e.id === entryId);
+  if (!current) return res.status(404).json({ error: 'That queue is no longer on the device. Refresh and try again.' });
+  if (current.dynamic) return res.status(400).json({ error: 'A dynamic queue is managed by RouterOS and can\'t be edited.' });
+  const input = queueTreeInput(req.body);
+  const plan = planQueueTreeEntry({ ...entryAsInput(current), ...input },
+    { entries: t.entries, interfaces: t.interfaces, queueTypes: t.queueTypes, rosMajor: t.rosMajor, editing: current });
+  if (plan.errors) return res.status(400).json({ error: Object.values(plan.errors)[0], errors: plan.errors });
+  const p = plan.params;
+  const toggleOnly = Object.keys(input).length === 1 && input.disabled !== undefined;
+  const summary = toggleOnly ? `${p.disabled === 'yes' ? 'Disable' : 'Enable'} Queue Tree entry "${current.name}"` : `Edit ${describeEntry(p)}`;
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'queue-tree.set', summary, change: queueTreeChange(t.entries, p, p.disabled === 'yes') },
+    async (c) => {
+      await c.updateQueueTreeEntry(entryId, toggleOnly ? { disabled: p.disabled } : p);
+      return { message: 'Queue updated' };
+    });
+});
+
+// A removed parent leaves its children pointing at nothing, and RouterOS marks
+// them invalid; they go with it, deepest first.
+router.delete('/:id/queue-tree/:entryId', requireWrite, async (req, res) => {
+  const entryId = req.params.entryId;
+  if (!QUEUE_TREE_ID.test(entryId)) return res.status(400).json({ error: 'Unknown queue' });
+  let t: Awaited<ReturnType<typeof loadQueueTree>>;
+  try { t = await loadQueueTree(req.params.id); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (!t) return res.status(404).json({ error: 'Device not found' });
+  const current = t.entries.find((e) => e.id === entryId);
+  if (!current) return res.status(404).json({ error: 'That queue is no longer on the device. Refresh and try again.' });
+  const below = descendantsOf(t.entries, current.name)
+    .map((n) => t.entries.find((e) => e.name === n)?.id)
+    .filter((id): id is string => !!id)
+    .reverse();
+  const summary = `Remove Queue Tree entry "${current.name}"${below.length ? ` and the ${below.length} queue${below.length === 1 ? '' : 's'} below it` : ''}`;
+  await withGuardedChange(req.params.id, req, res, { kind: 'queue-tree.remove', summary },
+    async (c) => {
+      for (const id of [...below, entryId]) await c.removeQueueTreeEntry(id);
+      return { message: 'Queue removed', removed: below.length + 1 };
+    });
 });
 
 // ─── IP Services + Security Posture audit ────────────────────────────────────────

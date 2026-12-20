@@ -68,6 +68,15 @@ export type PlannedChange =
   | { kind: 'vlan-iface.add'; name: string; vlanId: number; parent: string; disabled?: boolean }
   | { kind: 'vlan-iface.set'; id: string; fields: Record<string, string> }
   | { kind: 'vlan-iface.remove'; id: string }
+  /**
+   * A Queue Tree entry added, edited or turned on (#675). `attachedTo` is
+   * where its traffic comes from once its parents are followed up: `global`
+   * or an interface. A queue isn't simulated (it shapes, rather than drops,
+   * and its packet marks depend on mangle rules), so one that the manager's
+   * traffic can pass through is a warning: a tiny max limit there can starve
+   * the connection, and the change runs only with auto-revert.
+   */
+  | { kind: 'queue-tree.change'; attachedTo: string; what: string }
   /** Several changes applied in order, e.g. a VLAN copy. */
   | { kind: 'batch'; changes: PlannedChange[] };
 
@@ -469,6 +478,7 @@ export function simulate(snap: DeviceSnapshot, change: PlannedChange): DeviceSna
     }
 
     case 'path-object.change':
+    case 'queue-tree.change':
       break; // not simulated; see analyzeChange
 
     case 'batch': {
@@ -534,6 +544,12 @@ function pathObjects(path: ManagementPath): Set<string> {
 function pathObjectChanges(change: PlannedChange): { name: string; what: string }[] {
   if (change.kind === 'path-object.change') return [{ name: change.name, what: change.what }];
   if (change.kind === 'batch') return change.changes.flatMap(pathObjectChanges);
+  return [];
+}
+
+function queueTreeChanges(change: PlannedChange): { attachedTo: string; what: string }[] {
+  if (change.kind === 'queue-tree.change') return [{ attachedTo: change.attachedTo, what: change.what }];
+  if (change.kind === 'batch') return change.changes.flatMap(queueTreeChanges);
   return [];
 }
 
@@ -615,6 +631,21 @@ export function analyzeChange(
       after: true,
       detail: `${p.what} on ${p.name}, which the manager's connection runs through. ` +
         `This can't be simulated, so it runs only with auto-revert.`,
+      severity: 'warning',
+    });
+  }
+
+  // A queue on global sees every packet the router handles, the manager's
+  // included; one on an interface sees what leaves through it.
+  for (const q of queueTreeChanges(change)) {
+    if (q.attachedTo !== 'global' && !onPath.has(q.attachedTo)) continue;
+    violations.push({
+      id: 'queue-on-path',
+      title: 'A queue the management traffic can pass through is being changed',
+      before: true,
+      after: true,
+      detail: `${q.what}: ${q.attachedTo === 'global' ? 'on global, it can shape every packet the router handles' : `${q.attachedTo} carries the manager's connection`}. ` +
+        `A low limit there can starve that connection, and queues can't be simulated, so it runs only with auto-revert.`,
       severity: 'warning',
     });
   }

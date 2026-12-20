@@ -192,7 +192,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['PUT', /^\/api\/devices\/\d+\/interfaces\/[^/]+$/],
   ['PUT', /^\/api\/devices\/\d+\/ports\/[^/]+\/vlan$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(firewall|nat)(\/[^/]+)?$/],
-  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(address-lists|queues)(\/[^/]+)?$/],
+  // Simple queues, and Queue Tree (#675)
+  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(address-lists|queues|queue-tree)(\/[^/]+)?$/],
   ['PUT', /^\/api\/devices\/\d+\/services\/[^/]+$/],
   ['PUT', /^\/api\/devices\/\d+\/(system-config|clock|l3hw)$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/ip-addresses(\/[^/]+)?$/],

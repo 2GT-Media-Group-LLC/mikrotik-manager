@@ -449,7 +449,7 @@ history, uptime figures and reports keep every outage. **Snooze** instead hides 
 | **Routing** | IPv4 and IPv6 routes, routing rules, OSPF, IS-IS, BGP, routing tables and filters |
 | **Firewall** | Filter and NAT rules and address lists, for IPv4 and IPv6 (the **IPv4** / **IPv6** switch at the top), with reordering and counters, [several filter rules at once](#several-firewall-rules-at-once) and [Quick rules](#quick-firewall-rules). IPv6 NAT needs RouterOS 7 |
 | **Security** | Baseline hardening checks and the posture score |
-| **Bandwidth** | Queues (traffic shaping) and FastTrack. See [Bandwidth queues and FastTrack](#bandwidth-queues-and-fasttrack) |
+| **Bandwidth** | Simple queues, Queue Tree and FastTrack. See [Bandwidth queues and FastTrack](#bandwidth-queues-and-fasttrack) |
 | **Connections** | The live connection tracking table: the total, and the first 200, 500 or 2,000 connections, filtered by protocol on the router. A busy router isn't asked for its whole table, and refreshing is on request unless you turn on auto-refresh (#300). Every column sorts, ports included (before 0.71.0, RouterOS 7.24's ports were missing) |
 | **Config** | System settings, certificates, SSH keys, clock |
 | **Firmware** | Check for and install RouterOS and RouterBOOT updates for this device, with a link to the fleet [Firmware](firmware.md) page |
@@ -530,6 +530,46 @@ connected to, usually an access point or switch, where it limited nothing: traff
 forwards, or a switch chip offloads, never reaches its queues. Picking a switch or access point
 still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
 form offers **Make static**, or the limit stays behind when the client gets another address.
+
+#### Queue Tree
+
+Below the simple queues, the **Bandwidth** tab lists the device's Queue Tree (`/queue/tree`,
+#675). Each queue sits under its parent: **global** (everything the router handles), an
+interface (traffic leaving it), or another queue. The table shows each queue's packet marks,
+limit at, max limit, priority and queue type, and the rate, bytes and dropped packets RouterOS
+reports, as of the last **Refresh**. A queue RouterOS marks invalid, because its parent is
+missing or turned off, is labeled so.
+
+**Add Queue** and the pencil open the form:
+
+- **Parent** offers global, the device's interfaces and its other queues. A queue's own
+  children aren't offered, since a queue can't sit under itself.
+- **Packet Marks** lists the marks the device's mangle rules set (IPv4 and IPv6), and takes
+  any other mark you type, including `no-mark` for packets no rule marked. RouterOS 7 takes
+  several marks per queue; RouterOS 6 takes one. A queue with children gets its traffic from
+  them, so a parent usually has no mark.
+- **Limit At**, **Max Limit**, **Burst Limit** and **Burst Threshold** are bits per second:
+  `512k`, `10M`, `1.5G`. Leave one empty for no limit. **Burst Time** is in seconds (`10s`).
+- **Priority** is 1 (served first) to 8, and **Queue Type** comes from the device's
+  `/queue type` list.
+
+The form says what RouterOS would refuse before anything is sent: a name another queue
+already has (or that is `global` or an interface's name, which would make parents
+ambiguous), a rate it can't read (a lower-case `m` isn't megabits), a max limit below the
+limit at, a burst limit below the max limit or without a burst time, a burst threshold above
+the burst limit, and a priority outside 1 to 8.
+
+The power button turns a queue off and on. Removing a queue also removes the queues below it,
+which RouterOS would otherwise leave behind as invalid; the confirmation says how many.
+
+Every change runs under [Change Guard](change-guard.md), and **Review changes** shows the
+commands first. A queue on global, or on an interface the manager's connection uses, can slow
+that connection if its marks catch it, so Change Guard applies it only with auto-revert.
+Mangle rules aren't checked, so this applies to any such queue, marked or not.
+
+FastTrack matters here too: FastTracked packets skip queues on global and the mangle rules
+that set packet marks, so a queue that picks its traffic by mark doesn't see them. Exclude
+that traffic from FastTrack, as for simple queues above.
 
 ## Device graphs
 

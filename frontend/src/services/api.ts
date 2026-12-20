@@ -1442,6 +1442,14 @@ export const devicesApi = {
     api.put<Record<string, string>[]>(`/devices/${id}/queues/${encodeURIComponent(queueId)}`, data),
   removeQueue: (id: number, queueId: string) =>
     api.delete(`/devices/${id}/queues/${encodeURIComponent(queueId)}`),
+  // Queue Tree (#675), under Change Guard
+  getQueueTree: (id: number) => api.get<QueueTreeView>(`/devices/${id}/queue-tree`),
+  addQueueTreeEntry: (id: number, data: Record<string, unknown>) =>
+    api.post<{ message: string }>(`/devices/${id}/queue-tree`, data),
+  updateQueueTreeEntry: (id: number, entryId: string, data: Record<string, unknown>) =>
+    api.put<{ message: string }>(`/devices/${id}/queue-tree/${encodeURIComponent(entryId)}`, data),
+  removeQueueTreeEntry: (id: number, entryId: string) =>
+    api.delete<{ message: string; removed: number }>(`/devices/${id}/queue-tree/${encodeURIComponent(entryId)}`),
   // IP services + security posture
   getServices: (id: number) => api.get<Record<string, string>[]>(`/devices/${id}/services`),
   setServiceDisabled: (id: number, serviceId: string, disabled: boolean, confirmLockout = false) =>
@@ -4028,6 +4036,41 @@ export interface UmUserInput {
 }
 
 /** A client's firewall address lists on one router (#145). */
+/** One /queue/tree entry (#675). Rates are bits per second, burst time in seconds. */
+export interface QueueTreeEntry {
+  id: string;
+  name: string;
+  parent: string;
+  packetMarks: string[];
+  limitAt: number;
+  maxLimit: number;
+  burstLimit: number;
+  burstThreshold: number;
+  burstTime: number;
+  priority: number;
+  queue: string;
+  disabled: boolean;
+  invalid: boolean;
+  dynamic: boolean;
+  comment: string | null;
+  rate: number | null;
+  packetRate: number | null;
+  bytes: number | null;
+  packets: number | null;
+  dropped: number | null;
+  queuedBytes: number | null;
+}
+
+export interface QueueTreeView {
+  entries: QueueTreeEntry[];
+  interfaces: string[];
+  /** Null when the device's queue types couldn't be read. */
+  queue_types: string[] | null;
+  /** Packet marks the device's mangle rules set. */
+  packet_marks: string[];
+  ros_major: number;
+}
+
 export interface ClientAddressListView {
   address: string;
   lists: string[];

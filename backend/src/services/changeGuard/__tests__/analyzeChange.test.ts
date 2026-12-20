@@ -982,3 +982,23 @@ describe('VLAN rows that name an interface list', () => {
     expect(analyzeChange(named, device, change).violations.map((x) => x.id)).toContain('bridge-untagged-member');
   });
 });
+
+describe('Queue Tree entries (#675)', () => {
+  const q = (attachedTo: string) => analyzeChange(baseSnapshot(), device, { kind: 'queue-tree.change', attachedTo, what: 'Queue Tree entry "qt-a" on global' });
+
+  it('an entry on global is a warning, so auto-revert is required', () => {
+    const v = q('global');
+    expect(v.severity).toBe('warning');
+    expect(v.violations.map((x) => x.id)).toEqual(['queue-on-path']);
+    expect(v.violations[0].detail).toContain('every packet the router handles');
+  });
+
+  it('an entry on an interface the management path uses is a warning', () => {
+    expect(q('sfp28-1').violations.map((x) => x.id)).toEqual(['queue-on-path']);
+    expect(q('bridge').severity).toBe('warning');
+  });
+
+  it('an entry on an interface off the path is safe', () => {
+    expect(q('ether9').severity).toBe('safe');
+  });
+});

@@ -6,6 +6,7 @@ import { Plus, Trash2, Pencil, RefreshCw, Check, X, Gauge, AlertCircle } from 'l
 import { devicesApi } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import clsx from 'clsx';
+import QueueTreeCard from './QueueTreeCard';
 
 type Row = Record<string, string> & { '.id': string };
 
@@ -83,7 +84,7 @@ function QueueModal({ deviceId, title, form, setForm, onSave, onReview, onClose,
   );
 }
 
-export default function QueuesTab({ deviceId }: { deviceId: number }) {
+export default function QueuesTab({ deviceId, deviceName }: { deviceId: number; deviceName?: string }) {
   const qc = useQueryClient();
   const canWrite = useCanWrite();
   const [editing, setEditing] = useState<Row | null>(null);
@@ -160,6 +161,10 @@ export default function QueuesTab({ deviceId }: { deviceId: number }) {
             </table>
           </div>
         )}
+
+      <div className="pt-4">
+        <QueueTreeCard deviceId={deviceId} deviceName={deviceName} />
+      </div>
 
       {showAdd && <QueueModal deviceId={deviceId} title="Add Bandwidth Queue" form={form} setForm={setForm} isPending={addMut.isPending} error={err} onClose={() => setShowAdd(false)} onSave={() => addMut.mutate()} onReview={() => devicesApi.addQueue(deviceId, payload(form))} />}
       {editing && <QueueModal deviceId={deviceId} title="Edit Bandwidth Queue" form={form} setForm={setForm} isPending={updMut.isPending} error={err} onClose={() => setEditing(null)} onSave={() => updMut.mutate(editing['.id'])} onReview={() => devicesApi.updateQueue(deviceId, editing['.id'], payload(form, true))} />}
