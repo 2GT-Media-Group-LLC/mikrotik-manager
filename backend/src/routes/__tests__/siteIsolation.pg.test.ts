@@ -17,11 +17,14 @@ jest.mock('../../middleware/auth', () => {
     ...actual,
     // The account the test names, with the role the real middleware would
     // give it on a request that names no site: its highest.
-    requireAuth: (req: { user?: unknown }, _res: unknown, next: () => void) => {
+    // A site-scoped account with no site chosen covers its own sites, as the
+    // real middleware sets it.
+    requireAuth: (req: { user?: unknown; siteId?: unknown }, _res: unknown, next: () => void) => {
       const user = JSON.parse(JSON.stringify(currentUser)) as { role: string; siteRoles?: Record<string, string> };
       if (user.siteRoles) {
         const roles = Object.values(user.siteRoles);
         user.role = roles.includes('admin') ? 'admin' : roles.includes('operator') ? 'operator' : 'viewer';
+        if (req.siteId == null) req.siteId = Object.keys(user.siteRoles).map(Number);
       }
       req.user = user;
       next();
@@ -94,6 +97,8 @@ suite('site-scoped accounts stay in their sites (GHSA-j9x4-qwcj-p8v8)', () => {
     app.use('/api/tags', require('../tags').default);
     app.use('/api/metrics', require('../metrics').default);
     app.use('/api/command-templates', require('../commandTemplates').default);
+    app.use('/api/port-tags', require('../portTags').default);
+    app.use('/api/client-isolation', require('../clientIsolation').default);
 
     id.A = await one(`INSERT INTO sites (name) VALUES ('A') RETURNING id`);
     id.B = await one(`INSERT INTO sites (name) VALUES ('B') RETURNING id`);
@@ -142,11 +147,6 @@ suite('site-scoped accounts stay in their sites (GHSA-j9x4-qwcj-p8v8)', () => {
       const r = await read();
       expect(r).toEqual({ status: 200, output: 'passphrase=hunter2-wifi-key', hidden: false, csvHasKey: true });
     }
-  });
-
-  it('commands: running is for admins (#411)', async () => {
-    const run = await request(app).post('/api/commands/runs').send({ command: '/system identity print', device_ids: [id.devA], start: false });
-    expect(run.status).toBe(403);
   });
 
   it('commands: what was typed, and a name made from it, is hidden where the output is', async () => {
@@ -202,6 +202,11 @@ suite('site-scoped accounts stay in their sites (GHSA-j9x4-qwcj-p8v8)', () => {
     }
     await db.query(`DELETE FROM command_schedules WHERE id = $1`, [sched]);
     await db.query(`DELETE FROM command_runs WHERE id = ANY($1::int[])`, [[run, mixed]]);
+  });
+
+  it('commands: running is for admins (#411)', async () => {
+    const run = await request(app).post('/api/commands/runs').send({ command: '/system identity print', device_ids: [id.devA], start: false });
+    expect(run.status).toBe(403);
   });
 
   it('commands: a device id sent as a string is still checked', async () => {
@@ -338,5 +343,39 @@ suite('site-scoped accounts stay in their sites (GHSA-j9x4-qwcj-p8v8)', () => {
     currentUser = { userId: 1, username: 'sa', role: 'admin', siteRoles: { [id.A]: 'admin', [id.B]: 'operator' } };
     expect((await request(app).post('/api/firmware/rollouts').send(body([id.devA, id.devB]))).status).toBe(403);
     expect(await db.query(`SELECT 1 FROM firmware_rollouts WHERE post_command IS NOT NULL`)).toHaveLength(0);
+  });
+
+  it('port tags and isolation settings are shared, so only fleet accounts change them', async () => {
+    const tag = await one(`INSERT INTO port_tags (name, color) VALUES ('cameras', '#3b82f6') RETURNING id`);
+    await db.query(`INSERT INTO port_tag_assignments (tag_id, device_id, interface) VALUES ($1, $2, 'ether2'), ($1, $3, 'ether3')`,
+      [tag, id.devA, id.devB]);
+    const assignments = async () => (await db.query(`SELECT device_id FROM port_tag_assignments WHERE tag_id = $1 ORDER BY device_id`, [tag])).length;
+
+    // An admin or operator of site A only: refused, and nothing changes on B's ports.
+    for (const scoped of [operatorInA(), { userId: 7, username: 'sa', role: 'admin', siteRoles: { [id.A]: 'admin' } }]) {
+      currentUser = scoped;
+      expect((await request(app).delete(`/api/port-tags/${tag}`)).status).toBe(403);
+      expect((await request(app).put(`/api/port-tags/${tag}`).send({ name: 'renamed' })).status).toBe(403);
+      expect((await request(app).put(`/api/client-isolation/tags/${tag}`).send({ on: true, horizon: '1' })).status).toBe(403);
+      expect((await request(app).put('/api/client-isolation/vlans/30').send({ on: true, horizon: '1' })).status).toBe(403);
+      expect((await request(app).delete('/api/client-isolation/vlans/30')).status).toBe(403);
+      expect(await assignments()).toBe(2);
+      // Its counts cover only its own devices.
+      const list = await request(app).get('/api/port-tags');
+      expect(list.body.tags.find((t: { id: number }) => t.id === tag).ports).toBe(1);
+      // Adding a tag of its own is still fine.
+      expect((await request(app).post('/api/port-tags').send({ name: `own-${scoped.userId}` })).status).toBe(201);
+    }
+    const row = (await db.query<{ name: string; isolation_on: boolean }>(`SELECT name, isolation_on FROM port_tags WHERE id = $1`, [tag]))[0]!;
+    expect(row).toEqual({ name: 'cameras', isolation_on: false });
+
+    // A fleet operator can change the shared settings; a fleet admin can delete.
+    currentUser = { userId: 3, username: 'fop', role: 'operator' };
+    expect((await request(app).get('/api/port-tags')).body.tags.find((t: { id: number }) => t.id === tag).ports).toBe(2);
+    expect((await request(app).put(`/api/client-isolation/tags/${tag}`).send({ on: true, horizon: '1' })).status).toBe(200);
+    expect((await request(app).put(`/api/port-tags/${tag}`).send({ name: 'cams' })).status).toBe(200);
+    currentUser = fleetAdmin();
+    expect((await request(app).delete(`/api/port-tags/${tag}`)).status).toBe(204);
+    expect(await assignments()).toBe(0);
   });
 });

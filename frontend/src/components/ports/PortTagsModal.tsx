@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Tag, Trash2, X } from 'lucide-react';
 import { devicesApi, portTagsApi, type PortTag } from '../../services/api';
+import { useIsSiteScoped } from '../../hooks/useCanWrite';
 
 type Want = 'on' | 'off' | 'mixed';
 
@@ -16,6 +17,8 @@ function errText(e: unknown): string {
  */
 export default function PortTagsModal({ deviceId, ports, onClose }: { deviceId: number; ports: string[]; onClose: () => void }) {
   const qc = useQueryClient();
+  // Recoloring or deleting a tag changes it on every site: fleet accounts only.
+  const shared = !useIsSiteScoped();
   const { data: catalogue } = useQuery({ queryKey: ['port-tags'], queryFn: () => portTagsApi.list().then((r) => r.data) });
   const { data: device } = useQuery({ queryKey: ['port-tags', deviceId], queryFn: () => devicesApi.getPortTags(deviceId).then((r) => r.data) });
   const tags = catalogue?.tags ?? [];
@@ -86,13 +89,15 @@ export default function PortTagsModal({ deviceId, ports, onClose }: { deviceId: 
                 <li key={t.id} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" id={`tag-${t.id}`} checked={s === 'on'}
                     ref={(el) => { if (el) el.indeterminate = s === 'mixed'; }} onChange={() => toggle(t)} />
-                  <input type="color" aria-label={`Color of ${t.name}`} value={t.color} className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer"
-                    onChange={(e) => recolor.mutate({ id: t.id, color: e.target.value })} />
+                  {shared
+                    ? <input type="color" aria-label={`Color of ${t.name}`} value={t.color} className="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer"
+                        onChange={(e) => recolor.mutate({ id: t.id, color: e.target.value })} />
+                    : <span aria-hidden className="w-4 h-4 mx-1 rounded-full" style={{ background: t.color }} />}
                   <label htmlFor={`tag-${t.id}`} className="flex-1 text-gray-800 dark:text-slate-200">{t.name}</label>
-                  <span className="text-xs text-gray-400 dark:text-slate-500" title={`On ${t.ports} port${t.ports === 1 ? '' : 's'} across all devices`}>{t.ports} in use</span>
-                  <button type="button" aria-label={`Delete tag ${t.name}`} title="Delete this tag everywhere" disabled={busy}
+                  <span className="text-xs text-gray-400 dark:text-slate-500" title={`On ${t.ports} port${t.ports === 1 ? '' : 's'} ${shared ? 'across all devices' : 'on the devices you can see'}`}>{t.ports} in use</span>
+                  {shared && <button type="button" aria-label={`Delete tag ${t.name}`} title="Delete this tag everywhere" disabled={busy}
                     onClick={() => { if (confirm(`Delete the tag ${t.name}? It comes off all ${t.ports} port${t.ports === 1 ? '' : 's'} that have it, on every device.`)) drop.mutate(t.id); }}
-                    className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                    className="p-1 text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>}
                 </li>
               );
             })}

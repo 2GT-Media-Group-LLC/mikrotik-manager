@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, ChevronDown, ChevronRight, Loader2, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { clientIsolationApi, type IsolationTag, type IsolationVlan, type IsolationDeviceView, type IsolationSubject } from '../services/api';
-import { useCanWrite } from '../hooks/useCanWrite';
+import { useCanWrite, useIsSiteScoped } from '../hooks/useCanWrite';
 import { apiErrorMessage } from '../utils/apiError';
 import ReviewChangesButton from '../components/common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../components/ChangeGuardDialog';
@@ -247,6 +247,10 @@ function StateBadge({ on, horizon }: { on: boolean; horizon: string | null }) {
 
 export default function ClientIsolationPage() {
   const canWrite = useCanWrite();
+  // A tag's or VLAN's setting is shared by every site: only fleet accounts
+  // change it. Applying it is per device, so site operators still can.
+  const siteScoped = useIsSiteScoped();
+  const canSet = canWrite && !siteScoped;
   const [open, setOpen] = useState<string | null>(null);
   const { data, isLoading, error } = useQuery({
     queryKey: ['client-isolation'],
@@ -297,7 +301,7 @@ export default function ClientIsolationPage() {
               </button>
               {isOpen && (
                 <div className="border-t border-[var(--line)] p-4 space-y-4">
-                  <IsolationSettings key={`${t.isolation_on}-${t.isolation_horizon}`} setting={t} canWrite={canWrite}
+                  <IsolationSettings key={`${t.isolation_on}-${t.isolation_horizon}`} setting={t} canWrite={canSet}
                     label="Isolate clients on ports with this tag" save={(body) => clientIsolationApi.save(t.id, body)} />
                   {(t.isolation_on || t.isolation_horizon) && (
                     <IsolationPlan subject={{ tag: t.id }} setting={t} canWrite={canWrite}
@@ -317,8 +321,8 @@ export default function ClientIsolationPage() {
           Trunks are left alone, and so is each device&rsquo;s way up towards its upstream device. Ports are read from each
           device when you open the VLAN, so ports moved into the VLAN later show up as changes to apply.
         </p>
-        {canWrite && <AddVlan listed={vlans.map((v) => v.vlan_id)} onAdded={(v) => setOpen(`vlan-${v}`)} />}
-        {!isLoading && !vlans.length && !canWrite && <div className="card p-6 text-sm text-ink-3">No VLAN is isolated.</div>}
+        {canSet && <AddVlan listed={vlans.map((v) => v.vlan_id)} onAdded={(v) => setOpen(`vlan-${v}`)} />}
+        {!isLoading && !vlans.length && !canSet && <div className="card p-6 text-sm text-ink-3">No VLAN is isolated.</div>}
         {vlans.map((v) => {
           const key = `vlan-${v.vlan_id}`;
           const isOpen = open === key;
@@ -332,13 +336,13 @@ export default function ClientIsolationPage() {
               </button>
               {isOpen && (
                 <div className="border-t border-[var(--line)] p-4 space-y-4">
-                  <IsolationSettings key={`${v.isolation_on}-${v.isolation_horizon}`} setting={v} canWrite={canWrite}
+                  <IsolationSettings key={`${v.isolation_on}-${v.isolation_horizon}`} setting={v} canWrite={canSet}
                     label="Isolate clients on this VLAN's access ports" save={(body) => clientIsolationApi.saveVlan(v.vlan_id, body)} />
                   {(v.isolation_on || v.isolation_horizon) && (
                     <IsolationPlan subject={{ vlan: v.vlan_id }} setting={v} canWrite={canWrite}
                       empty={`No device here has access ports in VLAN ${v.vlan_id}.`} />
                   )}
-                  {canWrite && <RemoveVlan vlan={v} />}
+                  {canSet && <RemoveVlan vlan={v} />}
                 </div>
               )}
             </div>
