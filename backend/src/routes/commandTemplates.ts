@@ -3,6 +3,7 @@ import { query, queryOne } from '../config/database';
 import { requireAuth, requireAdmin } from '../middleware/auth';
 import { strictId, devicesDenied } from '../utils/siteAccess';
 import { isSiteScoped } from '../middleware/auth';
+import { canSeeDeviceSecrets } from '../utils/redactSecrets';
 import { parseVariableDefs, storedDefs, type VarDef } from '../utils/commandVariables';
 import { rememberedValues } from '../services/templateVariables';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
@@ -150,8 +151,12 @@ router.get('/:id/values', async (req, res) => {
   const id = strictId(req.params.id);
   const deviceId = strictId(req.query.deviceId);
   if (!id || !deviceId) return res.status(400).json({ error: 'A template and a device are required' });
-  // Site-scoped accounts: only devices they can see; others' answer as none.
-  if (isSiteScoped(req.user) && (await devicesDenied(req.user!, [deviceId], 'viewer')).length) return res.json({ values: null, updated_at: null });
+  // What was typed into a command is an operator's to see, as its output is:
+  // a value can be a password. Others, and devices out of reach, answer as none.
+  const hidden = isSiteScoped(req.user)
+    ? (await devicesDenied(req.user!, [deviceId], 'operator')).length > 0
+    : !canSeeDeviceSecrets(req.user);
+  if (hidden) return res.json({ values: null, updated_at: null });
   const r = await rememberedValues(id, deviceId);
   return res.json({ values: r?.values ?? null, updated_at: r?.updated_at ?? null });
 });
