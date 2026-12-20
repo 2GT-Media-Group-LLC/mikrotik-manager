@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Router, Response } from 'express';
 import { revokeSessionToken, forgetSessionAccount } from '../utils/sessionState';
 import bcrypt from 'bcryptjs';
@@ -13,6 +14,18 @@ import { passwordLoginEnabled } from '../utils/passwordLogin';
 import { totpLockedOut, recordTotpFailure, claimTotpStep } from '../utils/totpGuard';
 
 const router = Router();
+
+/**
+ * What a password-accepted, code-pending login is bound to: the
+ * account's session version, which a password change or "end all sessions"
+ * raises, and a fingerprint of its 2FA secret, which a new enrollment changes.
+ */
+async function pendingLoginBinding(userId: number): Promise<{ sv: number; tf: string }> {
+  const r = await queryOne<{ session_version: number | null; totp_secret: string | null }>(
+    `SELECT session_version, totp_secret FROM users WHERE id = $1`, [userId]);
+  const tf = createHash('sha256').update(r?.totp_secret ?? '').digest('base64url').slice(0, 16);
+  return { sv: r?.session_version ?? 0, tf };
+}
 
 /**
  * Steps that check the account's password or a 2FA code inside a session:
@@ -96,7 +109,9 @@ router.post('/login', loginRateLimit(), async (req, res) => {
   }
 
   if (user.totp_enabled) {
-    const totpToken = signRawToken({ userId: user.id, partial: true }, { expiresIn: '5m' });
+    // Bound to the account as it is now: a password reset, ended
+    // sessions or a new 2FA enrollment in the next five minutes voids it.
+    const totpToken = signRawToken({ userId: user.id, partial: true, ...(await pendingLoginBinding(user.id)) }, { expiresIn: '5m' });
     return res.json({ requires_totp: true, totp_token: totpToken });
   }
 
@@ -110,14 +125,19 @@ router.post('/totp/verify', rateLimitRedis({ windowSec: 60, max: 5, keyPrefix: '
   if (!totp_token || !code) {
     return res.status(400).json({ error: 'totp_token and code are required' });
   }
-  let payload: { userId: number; partial: boolean };
+  let payload: { userId: number; partial: boolean; sv?: unknown; tf?: unknown };
   try {
-    payload = verifyRawToken<{ userId: number; partial: boolean }>(totp_token);
+    payload = verifyRawToken<{ userId: number; partial: boolean; sv?: unknown; tf?: unknown }>(totp_token);
   } catch {
     return res.status(401).json({ error: 'Invalid or expired TOTP token' });
   }
   if (!payload.partial) {
     return res.status(401).json({ error: 'Invalid token type' });
+  }
+  // The password step must still stand for the account as it is now.
+  const binding = await pendingLoginBinding(payload.userId);
+  if (typeof payload.sv !== 'number' || payload.sv !== binding.sv || payload.tf !== binding.tf) {
+    return res.status(401).json({ error: 'Your sign-in expired. Sign in again.' });
   }
 
   const user = await queryOne<{ id: number; username: string; role: string; totp_secret: string | null; totp_enabled: boolean; must_change_password: boolean }>(
