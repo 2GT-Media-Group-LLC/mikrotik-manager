@@ -439,7 +439,7 @@ history, uptime figures and reports keep every outage. **Snooze** instead hides 
 | **Overview** | Status, uptime, model, firmware, resource graphs, location |
 | **Ports** | The switch faceplate, per-port configuration, bonds, VLAN membership |
 | **Bridges** | Every bridge, its ports, VLAN filtering and spanning tree; create, rename, edit, delete |
-| **VLANs** | The bridge VLAN table, copying VLANs between switches, and VLAN interfaces (`/interface vlan`) with their parent and addresses, which you can add, edit and remove |
+| **VLANs** | The bridge VLAN table, **Copy Bridge VLANs** from any other device (a router or AP with bridge VLANs too, #662), and VLAN interfaces (`/interface vlan`) with their parent and addresses, which you can add, edit and remove |
 | **802.1X** | Port authentication on switches and routers, with RADIUS from User Manager or your own server. See [802.1X](#8021x) |
 | **Routing** | IPv4 and IPv6 routes, routing rules, OSPF, IS-IS, BGP, routing tables and filters |
 | **Firewall** | Filter and NAT rules and address lists, for IPv4 and IPv6 (the **IPv4** / **IPv6** switch at the top), with reordering and counters, [several filter rules at once](#several-firewall-rules-at-once) and [Quick rules](#quick-firewall-rules). IPv6 NAT needs RouterOS 7 |

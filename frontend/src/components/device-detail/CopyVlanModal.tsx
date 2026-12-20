@@ -184,9 +184,10 @@ export default function CopyVlanModal({
     queryKey: ['devices'],
     queryFn: () => devicesApi.list().then((r) => r.data),
   });
-  const switchDevices = (allDevices as Device[]).filter(
-    (d) => d.device_type === 'switch' && d.id !== deviceId
-  );
+  // Any other device (#662): routers and APs carry bridge VLANs too. Switches first, as the usual source.
+  const sourceDevices = (allDevices as Device[])
+    .filter((d) => d.id !== deviceId)
+    .sort((a, b) => Number(b.device_type === 'switch') - Number(a.device_type === 'switch') || a.name.localeCompare(b.name));
 
   const { data: sourceVlans = [], isLoading: loadingSource } = useQuery({
     queryKey: ['vlans', sourceDeviceId],
@@ -358,15 +359,15 @@ export default function CopyVlanModal({
   const renderStep1 = () => (
     <div className="space-y-4">
       <div>
-        <label className="label">Source switch</label>
+        <label className="label">Copy from</label>
         <DevicePicker
-          devices={switchDevices} placeholder="Select a switch…" aria-label="Source switch"
+          devices={sourceDevices} placeholder="Select a device…" aria-label="Copy from"
           value={sourceDeviceId ?? null}
           onChange={(id) => setSourceDeviceId(id)}
         />
-        {switchDevices.length === 0 && (
+        {sourceDevices.length === 0 && (
           <p className="text-xs text-gray-400 mt-1.5">
-            No other switches found. Add another switch device first.
+            No other devices found. Add another device first.
           </p>
         )}
       </div>
@@ -377,7 +378,7 @@ export default function CopyVlanModal({
             <span className="text-sm font-medium text-gray-700 dark:text-slate-300">
               {loadingSource
                 ? 'Loading VLANs…'
-                : `VLANs on ${switchDevices.find((d) => d.id === sourceDeviceId)?.name ?? 'source'}`}
+                : `VLANs on ${sourceDevices.find((d) => d.id === sourceDeviceId)?.name ?? 'source'}`}
             </span>
             {!loadingSource && (sourceVlans as Vlan[]).length > 0 && (
               <div className="flex gap-2">
@@ -893,7 +894,7 @@ export default function CopyVlanModal({
           <div className="flex items-center gap-2">
             <Copy className="w-4 h-4 text-blue-500" />
             <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-              Copy VLANs from Another Switch
+              Copy Bridge VLANs from Another Device
             </h2>
           </div>
           <button

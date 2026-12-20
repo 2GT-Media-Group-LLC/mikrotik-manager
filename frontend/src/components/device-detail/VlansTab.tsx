@@ -30,10 +30,9 @@ function forbiddenOf(vlan: Vlan): string[] {
   return [...new Set(rows.flatMap((r) => splitPorts(r['mvrp-forbidden'] || '')))];
 }
 
-export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts }: {
+export default function VlansTab({ deviceId, deviceName, onGoToPorts }: {
   deviceId: number;
   deviceName?: string;
-  deviceType?: string;
   onGoToPorts?: (bridgeName: string) => void;
 }) {
   const queryClient = useQueryClient();
@@ -283,15 +282,16 @@ export default function VlansTab({ deviceId, deviceName, deviceType, onGoToPorts
             <RefreshCw className={clsx('w-3.5 h-3.5', (isFetching || refresh.isPending) && 'animate-spin')} />
             Refresh
           </button>
-          {/* On a switch-chip device, bridge VLANs are still allowed: they're switched by the CPU (#593). */}
-          {canWrite && deviceType === 'switch' && (
+          {/* Any device with a bridge (#662): routers and APs use bridge VLANs too. On a switch-chip
+              device they're still allowed: they're switched by the CPU (#593). */}
+          {canWrite && (
             <button
               onClick={() => setShowCopyModal(true)}
               className="btn-secondary flex items-center gap-2 text-sm"
-              title="Copy VLANs from another switch"
+              title="Copy bridge VLANs, with their names, from another device"
             >
               <Copy className="w-4 h-4" />
-              Copy from Switch
+              Copy Bridge VLANs
             </button>
           )}
           {canWrite && (

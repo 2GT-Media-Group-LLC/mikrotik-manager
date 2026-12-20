@@ -584,7 +584,6 @@ export default function DeviceDetailPage() {
         <VlansTab
           deviceId={deviceId}
           deviceName={device?.name}
-          deviceType={device?.device_type}
           onGoToPorts={(bridgeName) => { setAutoOpenBridge(bridgeName); setActiveTab('ports'); }}
         />
       )}
