@@ -242,7 +242,12 @@ router.get('/me', requireAuth, (req, res) => {
 // Ends this session on the server too; before, only the browser's copy was
 // discarded and the token kept working for the rest of its 24 hours (P2-1).
 router.post('/logout', requireAuth, async (req, res) => {
-  await revokeSessionToken(req.user!);
+  try {
+    await revokeSessionToken(req.user!);
+  } catch {
+    // Never "logged out" when the token would still work.
+    return res.status(503).json({ error: 'The server couldn\'t end this session just now. Try again.' });
+  }
   res.json({ message: 'Logged out' });
 });
 

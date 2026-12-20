@@ -94,18 +94,37 @@ describe('validateSession', () => {
 });
 
 describe('revokeSessionToken', () => {
-  it('revokes until the token would have expired', async () => {
+  it('revokes in Postgres until the token would have expired', async () => {
     const exp = Math.floor(Date.now() / 1000) + 600;
     await revokeSessionToken({ userId: 1, username: 'alice', role: 'admin', jti: 'abc', exp });
-    const [key, , , ttl] = mockSet.mock.calls[0];
-    expect(key).toBe('auth:revoked:abc');
+    const insert = mockQuery.mock.calls.find(([sql]) => /INSERT INTO revoked_sessions/.test(String(sql)))!;
+    const [jti, user, ttl] = insert[1] as [string, number, number];
+    expect([jti, user]).toEqual(['abc', 1]);
     expect(ttl).toBeGreaterThan(590);
     expect(ttl).toBeLessThanOrEqual(600);
   });
 
   it('does nothing for a token issued before tokens had an id', async () => {
     await revokeSessionToken({ userId: 1, username: 'alice', role: 'admin' });
-    expect(mockSet).not.toHaveBeenCalled();
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('a logged-out session stays refused while Redis is down', async () => {
+    mockQueryOne.mockResolvedValueOnce(account());
+    // Site roles, then this account's logouts.
+    mockQuery.mockResolvedValueOnce([] as never).mockResolvedValueOnce([{ jti: 'abc' }] as never);
+    mockExists.mockRejectedValue(new Error('ECONNREFUSED'));
+    expect(await validateSession({ userId: 1, username: 'alice', role: 'admin', sv: 2, jti: 'abc' })).toBeNull();
+    expect(await validateSession({ userId: 1, username: 'alice', role: 'admin', sv: 2, jti: 'other' })).not.toBeNull();
+  });
+
+  it('a logout on this server is seen at once, not after the account cache expires', async () => {
+    mockQueryOne.mockResolvedValueOnce(account());
+    expect(await validateSession({ userId: 1, username: 'alice', role: 'admin', sv: 2, jti: 'abc' })).not.toBeNull();
+    await revokeSessionToken({ userId: 1, username: 'alice', role: 'admin', jti: 'abc' });
+    mockQueryOne.mockResolvedValueOnce(account());
+    mockQuery.mockResolvedValueOnce([] as never).mockResolvedValueOnce([{ jti: 'abc' }] as never);
+    expect(await validateSession({ userId: 1, username: 'alice', role: 'admin', sv: 2, jti: 'abc' })).toBeNull();
   });
 });
 
@@ -114,6 +133,12 @@ describe('display sessions', () => {
   it('are viewers everywhere, on every site', async () => {
     mockQueryOne.mockResolvedValueOnce(account({ role: 'admin' }));
     const p = await validateSession({ userId: 1, username: 'alice', role: 'viewer', sv: 2, jti: 'd1', display: true });
+    expect(mockSet).not.toHaveBeenCalled();
+  });
+
+  it('fails loudly when it can\'t be stored, rather than claiming a logout', async () => {
+    mockQuery.mockRejectedValueOnce(new Error('connection terminated'));
+    await expect(revokeSessionToken({ userId: 1, username: 'alice', role: 'admin', jti: 'abc' })).rejects.toThrow('connection terminated');
     expect(p).toMatchObject({ role: 'viewer', display: true });
   });
 

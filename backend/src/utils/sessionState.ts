@@ -14,6 +14,8 @@
  *
  * Accounts are cached for a few seconds, and the cache entry is dropped the
  * moment the account changes, so revocation is immediate on this server.
+ * Logouts are kept in Postgres with the account: Redis had them alone,
+ * and a lookup that failed while it was down let a logged-out token back in.
  */
 import { loadSiteRoles } from './siteRoles';
 import { query, queryOne } from '../config/database';
@@ -29,6 +31,8 @@ interface SessionAccount {
   topologyOnly: boolean;
   /** Per-site roles (P1-7); null for a fleet-wide account. */
   siteRoles: Record<number, string> | null;
+  /** Its sessions ended by logging out, until they'd have expired. */
+  revoked: Set<string>;
 }
 
 const CACHE_MS = 10_000;
@@ -49,9 +53,12 @@ async function loadAccount(userId: number): Promise<SessionAccount | null> {
     `SELECT username, role, session_version, must_change_password, topology_only FROM users WHERE id = $1`, [userId]);
   // Site roles, and those reached through groups (#306).
   const siteRoles = row ? await loadSiteRoles(userId) : null;
+  const revoked = row
+    ? new Set((await query<{ jti: string }>(`SELECT jti FROM revoked_sessions WHERE user_id = $1 AND expires_at > NOW()`, [userId])).map((r) => r.jti))
+    : new Set<string>();
   const account = row
     ? { username: row.username, role: row.role, sessionVersion: row.session_version ?? 0, mustChangePassword: !!row.must_change_password,
-        topologyOnly: !!row.topology_only, siteRoles }
+        topologyOnly: !!row.topology_only, siteRoles, revoked }
     : null;
   cache.set(userId, { at: Date.now(), account });
   return account;
@@ -86,17 +93,27 @@ export async function currentSessionVersion(userId: number): Promise<number> {
 
 const revokedKey = (jti: string): string => `auth:revoked:${jti}`;
 
-/** Revoke one session token (logout) until it would have expired anyway. */
+/**
+ * Revoke one session token (logout) until it would have expired anyway. In
+ * Postgres, so it holds through a Redis outage; a failure here throws, so a
+ * logout is never reported done when it wasn't.
+ */
 export async function revokeSessionToken(payload: AuthPayload): Promise<void> {
   if (!payload.jti) return; // issued before tokens carried an id; it expires by itself
   const ttl = payload.exp ? Math.max(1, payload.exp - Math.floor(Date.now() / 1000)) : 24 * 3600;
-  await withTimeout(redis.set(revokedKey(payload.jti), '1', 'EX', ttl)).catch(() => {});
+  await query(
+    `INSERT INTO revoked_sessions (jti, user_id, expires_at) VALUES ($1, $2, NOW() + make_interval(secs => $3))
+     ON CONFLICT (jti) DO NOTHING`, [payload.jti, payload.userId, ttl]);
+  cache.delete(payload.userId);
+  // Expired ones go now and then; they're refused by the token's own expiry anyway.
+  void query(`DELETE FROM revoked_sessions WHERE expires_at < NOW()`).catch(() => {});
 }
 
-async function isRevoked(jti: string | undefined): Promise<boolean> {
+async function isRevoked(account: SessionAccount, jti: string | undefined): Promise<boolean> {
   if (!jti) return false;
-  // If Redis can't answer, a logged-out token is not refused; the account
-  // checks above still apply. Failing closed would log everyone out.
+  if (account.revoked.has(jti)) return true;
+  // Logouts from before they were kept in Postgres are in Redis until they
+  // expire (a day at most). Those alone depend on Redis answering.
   return (await withTimeout(redis.exists(revokedKey(jti))).catch(() => 0)) === 1;
 }
 
@@ -109,7 +126,7 @@ export async function validateSession(payload: AuthPayload): Promise<AuthPayload
   const account = await loadAccount(payload.userId);
   if (!account) return null;
   if ((payload.sv ?? 0) !== account.sessionVersion) return null;
-  if (await isRevoked(payload.jti)) return null;
+  if (await isRevoked(account, payload.jti)) return null;
   const current: AuthPayload = { ...payload, username: account.username, role: account.role };
   if (account.mustChangePassword) current.mustChangePassword = true;
   else delete current.mustChangePassword;
