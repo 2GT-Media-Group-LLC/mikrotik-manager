@@ -1559,6 +1559,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tunnel-diagrams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tunnel diagrams
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#zerotier" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2226,6 +2237,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#tunnel-diagrams" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tunnel diagrams
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#zerotier" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2572,8 +2594,31 @@ two.</p>
 added, changed (local AS, router ID, comment) and removed there. An instance can't be renamed,
 since its connections name it, and can't be removed while a connection still belongs to it:
 RouterOS would remove it anyway and leave the connection broken. Removing one asks you to type
-its name. OSPF instances are added on the <strong>OSPF</strong> sub-tab; one can't be removed while an area
-belongs to it, and removing one asks for its name too.</p>
+its name.</p>
+<p>The <strong>OSPF</strong> sub-tab sets up OSPF on RouterOS 7 (from
+<a href="https://github.com/ronchan44">@ronchan44</a>'s #659), top to bottom in the order it's usually done:</p>
+<ul>
+<li><strong>Instances.</strong> The router ID, <strong>Originate default</strong> (send a default route into the areas:
+  never, always, or only while this router has one), the <strong>in and out filter chains</strong> (routing
+  filter chains from <strong>Route Filters</strong>), and what else is <strong>redistributed</strong> into OSPF
+  (connected, static, BGP and so on). The pencil changes these; an instance can't be renamed,
+  since its areas name it, and can't be removed while an area belongs to it. Removing one asks
+  for its name. An empty router ID goes back to RouterOS's own choice.</li>
+<li><strong>Areas</strong> and <strong>Area Ranges</strong>, as above. An area can't be removed while an interface template
+  uses it: RouterOS would remove it anyway and leave the template inactive.</li>
+<li><strong>Interface Templates.</strong> Which interfaces or networks run OSPF, and in which area: the
+  <strong>network type</strong> (broadcast, point-to-point, point-to-multipoint, point-to-point unnumbered
+  or NBMA), <strong>cost</strong>, <strong>priority</strong> (which router becomes the designated router; 0 never does),
+  <strong>Passive</strong> (the networks are advertised but no neighbor forms: a loopback or a LAN) and
+  <strong>Use BFD</strong> (set up BFD on the BFD sub-tab too). Choose interfaces, type networks, or both. An
+  empty cost or priority is RouterOS's default (1 and 128).</li>
+<li><strong>Loopback.</strong> The addresses on the router's loopback interface <code>lo</code>, which stays up while
+  any link does, so it makes a stable router ID. Add a /32 there, and <strong>Advertise It</strong> adds a
+  passive template for <code>lo</code>. RouterOS versions without <code>lo</code> say so; an empty bridge does the
+  same job, with its address added on the IP Addresses card.</li>
+</ul>
+<p>Every change runs under <a href="../change-guard/">Change Guard</a>, with <strong>Review changes</strong>. RouterOS 6
+shows its OSPF interfaces read only.</p>
 <p>The <strong>BFD</strong> sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
 neighbour in well under a second: the interfaces it runs on (or all), optionally only for
 neighbours at some addresses, the minimum receive and send intervals and the multiplier (how
@@ -2761,6 +2806,14 @@ through stays locked.</p>
 <p><strong>Edit</strong> changes a tunnel in place (its name and routers stay), and <strong>Remove</strong> takes everything
 it added off each router, one at a time. Each end's state is its last handshake, from the slow
 poll.</p>
+<h3 id="tunnel-diagrams">Tunnel diagrams<a class="headerlink" href="#tunnel-diagrams" title="Permanent link">&para;</a></h3>
+<p><strong>Diagram</strong> on a site-to-site IPsec or WireGuard tunnel's row draws it (from
+<a href="https://github.com/ronchan44">@ronchan44</a>'s #660): each site with its networks, where the other
+end reaches it on the internet (or <em>behind NAT</em>), and its address inside the tunnel; the tunnel
+between them with its state (from the last handshake, or the IPsec peer's state, at the slow
+poll); and what each site reaches through it. An IPsec tunnel with two links shows both, the
+preferred one first. <strong>Key Details</strong> lists the tunnel's settings. The diagram is drawn from what
+MikroMan stored when it set the tunnel up, so nothing is read from the routers to show it.</p>
 <h3 id="zerotier">ZeroTier<a class="headerlink" href="#zerotier" title="Permanent link">&para;</a></h3>
 <p><strong>ZeroTier</strong>, on the same page, puts routers on one ZeroTier network (from
 <a href="https://github.com/ronchan44">@ronchan44</a>'s #465). Operators and admins press <strong>New network</strong> and choose

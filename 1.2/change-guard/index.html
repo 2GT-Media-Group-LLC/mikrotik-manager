@@ -835,6 +835,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-backup-to-go-back-to-later" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A backup to go back to later
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#covered-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2054,6 +2065,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#a-backup-to-go-back-to-later" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A backup to go back to later
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#covered-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2300,6 +2322,26 @@ configuration containing neither the scheduler nor the change. It is self-cleani
 a revert loop is impossible.</p>
 <p>Everything runs over the RouterOS API, so it works on devices with no SSH credentials
 configured.</p>
+<h3 id="a-backup-to-go-back-to-later">A backup to go back to later<a class="headerlink" href="#a-backup-to-go-back-to-later" title="Permanent link">&para;</a></h3>
+<p>The restore point is deleted once a change is confirmed, so it can't undo a change that
+reached the device fine but turned out to be wrong an hour later. For that, MikroMan first
+saves an ordinary backup of the device, of type <code>pre-change</code>, with the note
+<strong>Before change:</strong> and what the change was (#515, from David Coulson's design). Restore it
+from the <a href="../backups/#restoring">Backups</a> page like any other.</p>
+<ul>
+<li>It's best effort. A device MikroMan can't export, or an export that takes more than
+  20 seconds, never holds the change up: the change goes ahead without one, and the backend
+  log says why.</li>
+<li>It's skipped when the device already has a backup from the last 10 minutes, so a run of
+  changes makes one backup, not one each.</li>
+<li>Backup restores and firmware updates don't make one: a firmware rollout takes its own
+  <code>pre-upgrade</code> backup.</li>
+<li>The newest 20 per device are kept; older <code>pre-change</code> backups are deleted as new ones are
+  saved. Other backup types are never touched.</li>
+<li>It runs with Change Guard turned off too, where it's the only way back.</li>
+<li><strong>Review changes</strong> doesn't make one, since nothing is applied.</li>
+</ul>
+<p>Turn it off with <strong>Back up before each change</strong> in the Change Guard settings.</p>
 <h3 id="covered-changes">Covered changes<a class="headerlink" href="#covered-changes" title="Permanent link">&para;</a></h3>
 <p>Every write that can take a device off the network runs under Change Guard. Some are
 also simulated first, so a change predicted to cut management is stopped before it is
@@ -2509,7 +2551,7 @@ the revert gone. A failed read is a failure, not an empty list: before 0.24.36 a
 read could record <code>committed</code> while the revert stayed armed and later undid the change.
 While a revert may still fire, the device stays locked against other protected changes.</p>
 <h3 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h3>
-<p><strong>Settings → Change Control → Change Guard</strong> has all three (admins only; before 0.48.0 they could only
+<p><strong>Settings → Change Control → Change Guard</strong> has all four (admins only; before 0.48.0 they could only
 be set through the API).</p>
 <table>
 <thead>
@@ -2534,6 +2576,11 @@ be set through the API).</p>
 <td><code>change_guard_timeout_sec</code></td>
 <td><code>120</code></td>
 <td>How long the device waits before rescuing itself.</td>
+</tr>
+<tr>
+<td><code>change_guard_pre_backup</code></td>
+<td><code>true</code></td>
+<td>Save a <code>pre-change</code> backup before each change (<a href="#a-backup-to-go-back-to-later">above</a>).</td>
 </tr>
 </tbody>
 </table>

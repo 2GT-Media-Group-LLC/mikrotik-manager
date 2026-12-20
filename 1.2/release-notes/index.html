@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta65" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.65
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta64" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2528,6 +2539,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta65" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.65
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta64" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3254,6 +3276,49 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta65">1.2.0-beta.65<a class="headerlink" href="#120-beta65" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>OSPF interface templates and loopback</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659">#659</a>, thanks ronchan44). Under a
+  router's Routing → <strong>OSPF</strong>: interface templates (which interfaces or networks run OSPF, the
+  network type, cost, priority, passive and BFD), instances you can now change (router ID,
+  originate default, in and out filter chains, redistribute), and the loopback's address, with
+  <strong>Advertise It</strong> to put it in OSPF. See <a href="../network-services/#routing">Routing</a>.</li>
+<li><strong>Tunnel diagrams</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/660">#660</a>, thanks ronchan44). <strong>Diagram</strong> on a site-to-site IPsec or
+  WireGuard tunnel draws the two sites with their networks and addresses, the tunnel and its
+  state, and what each site reaches through it. See
+  <a href="../network-services/#tunnel-diagrams">Tunnel diagrams</a>.</li>
+<li><strong>A backup before each change</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/515">#515</a>, thanks davidcoulson). Before Change Guard
+  applies a change, MikroMan saves a <code>pre-change</code> backup of the device, so a change found wrong
+  later can still be undone. Best effort, at most one per device every 10 minutes, and the newest
+  20 are kept. See <a href="../change-guard/#a-backup-to-go-back-to-later">A backup to go back to later</a>.</li>
+<li><strong>Security fixes</strong> from a code review:<ul>
+<li>Accounts limited to some sites can't change shared settings that reach other sites: geo
+  address lists on other sites' routers, port tags and client isolation settings (fleet
+  accounts only now), or another site's copy of an SNMP gateway or client IP source.</li>
+<li>Accounts that can't see command output no longer see the command either, nor names,
+  errors and remembered template values that could hold a password.</li>
+<li>DHCP servers, pools and leases take only known settings, and no script settings.</li>
+<li>Logouts, used 2FA codes and the 2FA lockout are kept in Postgres, so they hold while
+  Redis is down. A sign-in waiting for its 2FA code ends when the password is changed,
+  sessions are ended or 2FA is set up again.</li>
+<li>A UniFi console's API key has to be typed again when its address changes or the
+  certificate check is turned off.</li>
+<li>An open terminal or Torch closes when the account loses access to that device.</li>
+<li>How much a device's reply can fill memory is capped.</li>
+</ul>
+</li>
+<li><strong>Fixes:</strong><ul>
+<li>A WAN failover, WireGuard, IPsec, ZeroTier, Site Wi-Fi, Guest Wi-Fi or wireless change that
+  stops half-way keeps the automatic revert armed, and what MikroMan records about a change
+  is saved once Change Guard knows whether it stands.</li>
+<li>Platform backups include 1.2's settings (port tags, IPAM, Site Wi-Fi, tunnels, WAN
+  failover, command schedules and more), and every stored secret is re-encrypted on restore.</li>
+<li>A device password change whose last step went unanswered keeps whichever password logs
+  in, and is checked again every few minutes.</li>
+<li>An OSPF area that an interface template uses can't be removed.</li>
+</ul>
+</li>
+</ul>
 <h2 id="120-beta64">1.2.0-beta.64<a class="headerlink" href="#120-beta64" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>MikroTik Manager is now MikroMan</strong>
@@ -4023,7 +4088,7 @@
   SSIDs tagged by earlier betas are claimed when their number is one of the site's networks, and
   their comment is brought up to date on the next apply; others are left alone with a note.
   Apply once in the install that owns the SSIDs to stamp them.
-  <a href="../site-wifi/#more-than-one-mikrotik-manager">Details</a>.</li>
+  <a href="../site-wifi/#more-than-one-mikroman">Details</a>.</li>
 <li><strong>Topology: network gear only.</strong> <strong>Display → Discovered neighbours → Network gear only</strong> leaves
   out the computers, servers, phones, printers and UPSes discovery found over LLDP or CDP, with
   their links, so the map shows switches, routers, access points and modems. One you've linked
