@@ -96,8 +96,12 @@ private key, so:
   [WireGuard page](network-services.md#client-config-and-qr-code), which is saved on the router).
 - **Copy** it, or download it as an `.rsc` file, and keep it as safe as a password. Tick
   **I have copied or downloaded the script** to go on.
+- Browsers only let a page copy to the clipboard over HTTPS or on `localhost`. On a plain `http`
+  install, or when the copy or download fails, the wizard says so and selects the script, so you
+  can copy it with Ctrl+C (⌘C on a Mac).
 - Closing the wizard here asks first. Without the script, the only way to get another is to
-  remove the site and start over.
+  remove the site and start over. Closing while **Add the site** is still running asks too: the
+  peer may still be added, but its script would never be shown.
 
 Paste it into the site router's terminal. It ends by printing
 `MikroTik Manager: done. Interface mtm-hub dials …`. What it changes is under
@@ -175,7 +179,9 @@ ask to change it.
 ## States
 
 **Remote Sites**, below the device table on the Devices page, lists each site with its hub,
-tunnel address, device and state, read from the hub about once a minute.
+tunnel address, device and state. The states come in one request for all sites, once a minute
+while the list is on screen; the manager reads each hub's peers once for all its sites and keeps
+that for 30 seconds.
 
 - **Waiting**: the hub's peer for the site hasn't had a handshake in the last 3 minutes, or the
   peer is disabled on the hub. Before the first one, run the script on the site router. After

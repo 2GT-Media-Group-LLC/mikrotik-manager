@@ -7,8 +7,10 @@ import { useGuardedWrite, GuardedWriteUi, guardOutcomeMessage } from '../ChangeG
 import { useAuthStore } from '../../store/authStore';
 import { useSiteStore } from '../../store/siteStore';
 import { apiErrorMessage } from '../../utils/apiError';
-import { createOutcome, createSiteBody, endpointInUse, siteFormErrors, type HubOption } from '../../utils/remoteSiteWizard';
+import { createOutcome, endpointInUse, siteFormErrors, siteSubnet, type HubOption } from '../../utils/remoteSiteWizard';
+import { createRemoteSite, type SiteKeys } from '../../utils/remoteSiteKeys';
 import { Notice, fieldError, hint } from './parts';
+import { CREATE_MUTATION_KEY } from './queries';
 
 /** The sites this account may add a router to, as Add Device offers them; the one in view first. */
 function useSiteChoices() {
@@ -25,10 +27,11 @@ function useSiteChoices() {
  * key goes to the manager, which adds the hub's peer for it under Change
  * Guard and picks its tunnel address.
  */
-export default function SiteStep({ option, hub, publicKey, onCreated, onNotKept, onBack }: {
+export default function SiteStep({ option, hub, keys, onCreated, onNotKept, onBack }: {
   option: HubOption;
   hub: RemoteSiteHub;
-  publicKey: string;
+  /** The site's key pair: only its public key is sent. */
+  keys: SiteKeys;
   /** The site was kept; `warnings` include Change Guard's note when it needs attention. */
   onCreated: (res: RemoteSiteCreateResponse, warnings: string[]) => void;
   /** Change Guard put the hub back and the site wasn't kept: a new key is made for the next try. */
@@ -49,14 +52,17 @@ export default function SiteStep({ option, hub, publicKey, onCreated, onNotKept,
   const errors = siteFormErrors({ name, endpoint, hubAddress }, option);
   const valid = Object.keys(errors).length === 0;
   const dial = endpointInUse(endpoint, hub.ip_address, option.listenPort);
-  const body = () => createSiteBody({
-    hubId: option.hubId, iface: option.iface, name, publicKey, endpoint, hubAddress,
+  const subnet = siteSubnet(option, hubAddress);
+  const form = {
+    hubId: option.hubId, iface: option.iface, name, endpoint, hubAddress,
     // Sent only when there is a choice; otherwise the server uses the site in view.
     siteId: sites.length > 1 ? chosenSite : null,
-  });
+  };
 
   const create = useMutation({
-    mutationFn: (confirm: boolean) => remoteSitesApi.create(body(), confirm),
+    // Keyed, so the dialog warns before closing while it runs: the peer may still be added.
+    mutationKey: CREATE_MUTATION_KEY,
+    mutationFn: (confirm: boolean) => createRemoteSite(remoteSitesApi, form, keys, confirm),
     onSuccess: (res) => {
       guard.onSuccess(res);
       setError('');
@@ -84,12 +90,13 @@ export default function SiteStep({ option, hub, publicKey, onCreated, onNotKept,
   return (
     <div className="p-5 space-y-4">
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        Adds a peer for the site on <strong>{hub.name}</strong> ({option.iface}, {option.subnet}) and gives it the next free
-        address there. The change runs under Change Guard.
+        Adds a peer for the site on <strong>{hub.name}</strong> ({option.iface}{subnet ? `, ${subnet}` : ''}) and gives it the next free
+        address {subnet ? 'there' : 'in the subnet you choose'}. The change runs under Change Guard.
       </p>
 
       <div>
         <label className="label" htmlFor="remote-site-name">Site name *</label>
+        {/* One over the 100 the server takes, so a pasted longer name shows its error instead of being cut short unseen. */}
         <input id="remote-site-name" className="input" value={name} maxLength={101} autoFocus
           onChange={(e) => setName(e.target.value)} placeholder="e.g. Lyon shop" />
         {show(errors.name, name) && <p className={fieldError}>{errors.name}</p>}
@@ -141,7 +148,7 @@ export default function SiteStep({ option, hub, publicKey, onCreated, onNotKept,
           Made in this browser. Only the public key is sent to MikroTik Manager; the private key goes into the
           script you get next, and nowhere else.
         </p>
-        <p className="mono text-[11px] text-gray-500 dark:text-slate-400 break-all">Public key: {publicKey}</p>
+        <p className="mono text-[11px] text-gray-500 dark:text-slate-400 break-all">Public key: {keys.publicKey}</p>
       </div>
 
       {notKept && <Notice tone={notKept.tone}>{notKept.message}</Notice>}
@@ -152,7 +159,7 @@ export default function SiteStep({ option, hub, publicKey, onCreated, onNotKept,
         <button type="button" className="btn-secondary inline-flex items-center gap-1.5 mr-auto" onClick={onBack} disabled={create.isPending}>
           <ArrowLeft className="w-4 h-4" /> Back
         </button>
-        <ReviewChangesButton request={() => remoteSitesApi.create(body())} deviceName={hub.name}
+        <ReviewChangesButton request={() => createRemoteSite(remoteSitesApi, form, keys, false)} deviceName={hub.name}
           onApply={submit} applyLabel="Add the site" disabled={!valid || create.isPending} />
         <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={create.isPending} onClick={submit}>
           {create.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}

@@ -96,13 +96,17 @@ export function hubOptions(hub: RemoteSiteHub): HubOption[] {
 
 /**
  * Whether the hub already forwards the manager's connections and is a jump
- * host: the manager reaches sites through it, so adding a site's router needs both.
+ * host: the manager reaches sites through it, so adding a site's router needs
+ * both. `label` is the hub's badge; `text` says it in full. Forwarding that
+ * couldn't be read is unknown, not off.
  */
-export function forwardingState(hub: RemoteSiteHub): { ready: boolean; text: string } {
-  if (hub.forwarding_on === null) return { ready: false, text: `Couldn't read ${hub.name}'s SSH forwarding.` };
-  if (!hub.forwarding_on) return { ready: false, text: `SSH forwarding is off on ${hub.name}, so the manager can't reach sites through it.` };
-  if (!hub.jump_host) return { ready: false, text: `SSH forwarding is on, but ${hub.name} is not a jump host yet.` };
-  return { ready: true, text: `SSH forwarding on · jump host ${hub.jump_host.name}` };
+export function forwardingState(hub: RemoteSiteHub): { ready: boolean; label: string; text: string } {
+  if (hub.forwarding_on === null) return { ready: false, label: 'SSH forwarding unknown', text: `Couldn't read ${hub.name}'s SSH forwarding.` };
+  if (!hub.forwarding_on) {
+    return { ready: false, label: 'SSH forwarding off', text: `SSH forwarding is off on ${hub.name}, so the manager can't reach sites through it.` };
+  }
+  if (!hub.jump_host) return { ready: false, label: 'Not a jump host yet', text: `SSH forwarding is on, but ${hub.name} is not a jump host yet.` };
+  return { ready: true, label: `Jump host: ${hub.jump_host.name}`, text: `SSH forwarding on · jump host ${hub.jump_host.name}` };
 }
 
 // ─── Step 2: the site ─────────────────────────────────────────────────────────
@@ -158,6 +162,12 @@ export interface SiteForm {
 }
 
 export type SiteFormErrors = Partial<Record<keyof SiteForm, string>>;
+
+/** The subnet the site gets its address in: the chosen address's when the interface has several (null until one is chosen). */
+export function siteSubnet(option: Pick<HubOption, 'subnet' | 'ipv4Addresses'>, hubAddress: string): string | null {
+  if (option.ipv4Addresses.length <= 1) return option.subnet;
+  return option.ipv4Addresses.includes(hubAddress) ? ipv4Subnet(hubAddress) : null;
+}
 
 /** The site form's errors, field by field: empty when it can be sent. */
 export function siteFormErrors(form: SiteForm, option: Pick<HubOption, 'iface' | 'ipv4Addresses'>): SiteFormErrors {
@@ -294,8 +304,25 @@ export function scriptFileName(siteName: string): string {
   return slug ? `mtm-remote-site-${slug}.rsc` : 'mtm-remote-site.rsc';
 }
 
-/** Said before closing while the script, with its private key, exists only in this window; null when nothing is lost. */
-export function closeWarning(step: WizardStep, hasKey: boolean): string | null {
+/** A write the wizard is waiting for: adding the site's peer on the hub, or its router as a device. */
+export type WizardPending = 'create' | 'add' | null;
+
+/**
+ * Said before closing while something would be lost: the script, with its
+ * private key, exists only in this window, or a write is still running
+ * (closing doesn't stop it, and a peer added after the dialog closed has a
+ * key nobody will see). Null when nothing is lost.
+ */
+export function closeWarning(step: WizardStep, hasKey: boolean, pending: WizardPending): string | null {
+  if (pending === 'create') {
+    return "MikroTik Manager is still adding the site's peer on the hub, and closing doesn't stop that. "
+      + "The peer may still be added, but the script with this router's private key would never be shown: you would have to remove "
+      + 'the site and start over. Close anyway?';
+  }
+  if (pending === 'add') {
+    return "MikroTik Manager is still adding the site router as a device, and closing doesn't stop that. "
+      + 'Check the Devices list in a moment. Close anyway?';
+  }
   if (step !== 'script' || !hasKey) return null;
   return "The script has this router's private key and is shown only now: MikroTik Manager doesn't keep it. "
     + 'Close anyway? You can resume waiting for the site later, but to see a script again you will have to remove the site and start over.';
@@ -323,7 +350,7 @@ export function statusView(s: RemoteSiteStatus): StatusView {
   switch (s.state) {
     case 'connected': {
       const when = s.last_handshake_sec !== null ? `Last handshake ${formatAgo(s.last_handshake_sec)} ago${s.endpoint ? ` from ${s.endpoint}` : ''}.` : '';
-      const next = s.ready_to_add ? 'Ready to add.' : s.device_id !== null ? 'Added as a device.' : '';
+      const next = s.ready_to_add ? 'Ready to add.' : s.has_device ? 'Added as a device.' : '';
       return { tone: 'good', label: 'Connected', detail: [when, next].filter(Boolean).join(' ') };
     }
     case 'changed':
@@ -383,13 +410,13 @@ export const WIZARD_STEPS: { id: Exclude<WizardStep, 'done'>; label: string }[] 
   { id: 'add', label: 'Add' },
 ];
 
-/** A site as the wizard keeps it: as listed, or as POST /api/remote-sites returns it. */
+/** A site as the wizard keeps it: as listed, or as POST /api/remote-sites returns it (no names). */
 export type WizardSite = Omit<RemoteSite, 'hub_name' | 'device_name'> & Partial<Pick<RemoteSite, 'hub_name' | 'device_name'>>;
 
 /** Where the wizard is. No key here: the private key lives only in the modal's own state. */
 export interface WizardState {
   step: WizardStep;
-  hub: { deviceId: number; iface: string; hubAddress?: string } | null;
+  hub: { deviceId: number; iface: string } | null;
   site: WizardSite | null;
   /** The server's script values; null once resumed, as the key that went with them is gone. */
   script: RemoteSiteScriptValues | null;
@@ -399,17 +426,22 @@ export interface WizardState {
 export type WizardAction =
   | { type: 'pickHub'; hub: NonNullable<WizardState['hub']> }
   | { type: 'back' }
-  | { type: 'created'; site: WizardSite | null; script: RemoteSiteScriptValues | null }
+  /** Only a kept site comes here (createOutcome); one that wasn't stays on the site form. */
+  | { type: 'created'; site: WizardSite; script: RemoteSiteScriptValues }
   | { type: 'scriptDone' }
   | { type: 'toAdd'; status: RemoteSiteStatus }
   | { type: 'added'; deviceId: number }
   | { type: 'restart' };
 
-/** A new wizard, or one resuming a site: at the handshake, or done when it is already added. */
+/**
+ * A new wizard, or one resuming a site: at the handshake, or done when it is
+ * already added (`deviceId` null when its router is in a site the account
+ * can't see).
+ */
 export function initialWizard(resume?: WizardSite): WizardState {
   if (!resume) return { step: 'hub', hub: null, site: null, script: null, deviceId: null };
   return {
-    step: resume.device_id !== null ? 'done' : 'wait',
+    step: resume.has_device ? 'done' : 'wait',
     hub: { deviceId: resume.hub_device_id, iface: resume.wg_interface },
     site: resume,
     script: null,
@@ -422,16 +454,13 @@ export function wizardReducer(s: WizardState, a: WizardAction): WizardState {
     case 'pickHub':
       return s.step === 'hub' ? { ...s, step: 'site', hub: a.hub } : s;
     case 'created':
-      if (s.step !== 'site') return s;
-      // Change Guard put the hub back: nothing was kept, so the form stays.
-      if (!a.site) return { ...s, site: null, script: null };
-      return { ...s, step: a.script ? 'script' : 'wait', site: a.site, script: a.script };
+      return s.step === 'site' ? { ...s, step: 'script', site: a.site, script: a.script } : s;
     case 'scriptDone':
       return s.step === 'script' ? { ...s, step: 'wait' } : s;
     case 'toAdd':
       return s.step === 'wait' && a.status.ready_to_add ? { ...s, step: 'add' } : s;
     case 'added':
-      return { ...s, step: 'done', deviceId: a.deviceId };
+      return { ...s, step: 'done', deviceId: a.deviceId, site: s.site && { ...s.site, device_id: a.deviceId, has_device: true } };
     case 'back':
       // Never back to the site form once the site exists: going on from there would add a second one.
       if (s.step === 'site') return { ...s, step: 'hub' };
@@ -440,7 +469,5 @@ export function wizardReducer(s: WizardState, a: WizardAction): WizardState {
       return s;
     case 'restart':
       return { ...initialWizard(), hub: s.hub };
-    default:
-      return s;
   }
 }

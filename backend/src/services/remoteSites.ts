@@ -93,6 +93,11 @@ export async function readHub(c: DeviceCollector): Promise<HubState> {
   };
 }
 
+/** The hub's WireGuard peers, without their keys' secrets: what may be kept in the live cache. */
+export async function readHubPeers(c: DeviceCollector): Promise<Row[]> {
+  return (await c.getWireGuardPeers()).map(strip);
+}
+
 /** A RouterOS yes/no field that is on ("true" from the API, "yes" as printed). */
 const isYes = (v: string | undefined) => v === 'true' || v === 'yes';
 

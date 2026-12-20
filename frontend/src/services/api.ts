@@ -4272,6 +4272,8 @@ export interface RemoteSite {
   /** Null until it is added, and when the account can't see the router's site. */
   device_id: number | null;
   device_name: string | null;
+  /** Whether its router was added as a device, even one the account can't see. */
+  has_device: boolean;
   created_by: string | null;
   created_at: string;
 }
@@ -4373,8 +4375,21 @@ export interface RemoteSiteStatus {
   tx_bytes: number | null;
   /** Where the site called from ("198.51.100.7:51820"). */
   endpoint: string | null;
+  /** Null until it is added, and when the account can't see the router's site. */
   device_id: number | null;
+  has_device: boolean;
   ready_to_add: boolean;
+}
+
+/** One site in GET /api/remote-sites/status: its status as its hub's peers were last read, kept for 30 seconds. */
+export interface RemoteSiteStatusEntry {
+  id: number;
+  hub_device_id: number;
+  /** Null when the hub hasn't been read yet, or couldn't be (`error`). */
+  status: RemoteSiteStatus | null;
+  fetched_at: string | null;
+  refreshing: boolean;
+  error: string | null;
 }
 
 /** The login fields POST /api/devices takes (not its site or force_add). */
@@ -4426,7 +4441,10 @@ export const remoteSitesApi = {
   /** Turn on /ip ssh forwarding on the hub and make sure it is a jump host. */
   forwarding: (deviceId: number) =>
     api.post<RemoteSiteForwardingResponse>(`/remote-sites/hubs/${deviceId}/forwarding`, {}, GUARDED),
+  /** One site's status, read from its hub now (the wizard's wait for the handshake). */
   status: (id: number) => api.get<RemoteSiteStatus>(`/remote-sites/${id}/status`),
+  /** Every listed site's status, each hub read once for all its sites; `hub` narrows to one hub. */
+  statuses: (hub?: number) => api.get<RemoteSiteStatusEntry[]>('/remote-sites/status', hub !== undefined ? { params: { hub } } : undefined),
   /** Add the site router as a device, through the hub's jump host; it is checked before it is saved. */
   add: (id: number, body: RemoteSiteAddBody) =>
     api.post<RemoteSiteAddResponse>(`/remote-sites/${id}/add`, body, { timeout: 120_000 }),

@@ -1,27 +1,39 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Globe, Play, Trash2 } from 'lucide-react';
-import { remoteSitesApi, type RemoteSite } from '../../services/api';
+import type { RemoteSite, RemoteSiteStatusEntry } from '../../services/api';
 import RemoveRemoteSiteModal from './RemoveRemoteSiteModal';
-import { StatusChip, statusKey } from './WaitStep';
+import { StatusChip } from './WaitStep';
+import { useRemoteSites, useRemoteSiteStatuses } from './queries';
 
-/** One site, with its state read from its hub: once a minute is plenty for a list. */
-function SiteRow({ site, first, canWrite, onResume, onRemove }: {
+/** Whether an element is on screen; true where the browser can't tell. */
+function useOnScreen(el: Element | null): boolean {
+  const [on, setOn] = useState(false);
+  const supported = typeof IntersectionObserver !== 'undefined';
+  useEffect(() => {
+    if (!el || !supported) return;
+    const io = new IntersectionObserver((entries) => setOn(entries.some((e) => e.isIntersecting)));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el, supported]);
+  return supported ? on : true;
+}
+
+/** One site, with its state as its hub was last read. */
+function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume, onRemove }: {
   site: RemoteSite;
+  entry: RemoteSiteStatusEntry | undefined;
+  statusError: unknown;
+  loading: boolean;
   first: boolean;
   canWrite: boolean;
   onResume: () => void;
   onRemove: () => void;
 }) {
-  const q = useQuery({
-    queryKey: statusKey(site.id),
-    queryFn: () => remoteSitesApi.status(site.id).then((r) => r.data),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    retry: false,
-  });
-  const added = site.device_id !== null || q.data?.device_id != null;
+  const status = entry?.status ?? undefined;
+  const added = site.has_device || !!status?.has_device;
+  // The request failed, or it worked but this site's hub couldn't be read.
+  const error = statusError ?? (entry?.error ? new Error(entry.error) : undefined);
   return (
     <tr style={{ borderTop: first ? undefined : '1px solid var(--line)' }}>
       <td className="px-4 py-2 font-medium" style={{ color: 'var(--ink)' }}>{site.name}</td>
@@ -34,7 +46,9 @@ function SiteRow({ site, first, canWrite, onResume, onRemove }: {
           ? <Link to={`/devices/${site.device_id}`} className="underline" style={{ color: 'var(--ink-2)' }}>{site.device_name ?? `device ${site.device_id}`}</Link>
           : <span style={{ color: 'var(--ink-4)' }}>{added ? 'Added' : 'Not added yet'}</span>}
       </td>
-      <td className="px-4 py-2"><StatusChip status={q.data} error={q.error} loading={q.isLoading} /></td>
+      <td className="px-4 py-2">
+        <StatusChip status={status} error={status ? undefined : error} loading={loading || (!!entry?.refreshing && !status)} />
+      </td>
       {canWrite && (
         <td className="px-4 py-2">
           <div className="flex items-center justify-end gap-1">
@@ -59,19 +73,20 @@ function SiteRow({ site, first, canWrite, onResume, onRemove }: {
  * The remote sites on the Devices page (#567): each site's tunnel, its
  * router once added, and its state on the hub. A site left part-way can be
  * resumed (at the handshake: its script can't be shown again) or removed,
- * which takes its peer off the hub.
+ * which takes its peer off the hub. The states come in one request for all
+ * sites, once a minute while the card is on screen.
  */
 export default function RemoteSitesCard({ canWrite, onResume }: { canWrite: boolean; onResume: (site: RemoteSite) => void }) {
   const [removing, setRemoving] = useState<RemoteSite | null>(null);
-  const { data: sites = [] } = useQuery({
-    queryKey: ['remote-sites'],
-    queryFn: () => remoteSitesApi.list().then((r) => r.data),
-    staleTime: 30_000,
-  });
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
+  const onScreen = useOnScreen(card);
+  const { data: sites = [] } = useRemoteSites();
+  const statuses = useRemoteSiteStatuses(sites.length > 0 && onScreen);
   if (sites.length === 0) return null;
+  const byId = new Map((statuses.data ?? []).map((e) => [e.id, e]));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" ref={setCard}>
       <div className="flex flex-wrap items-center gap-2">
         <Globe className="w-4 h-4" style={{ color: 'var(--info)' }} />
         <h2 className="text-[13px] font-semibold" style={{ color: 'var(--ink-2)' }}>Remote Sites</h2>
@@ -93,8 +108,8 @@ export default function RemoteSitesCard({ canWrite, onResume }: { canWrite: bool
           </thead>
           <tbody>
             {sites.map((s, i) => (
-              <SiteRow key={s.id} site={s} first={i === 0} canWrite={canWrite}
-                onResume={() => onResume(s)} onRemove={() => setRemoving(s)} />
+              <SiteRow key={s.id} site={s} entry={byId.get(s.id)} statusError={statuses.error} loading={statuses.isLoading}
+                first={i === 0} canWrite={canWrite} onResume={() => onResume(s)} onRemove={() => setRemoving(s)} />
             ))}
           </tbody>
         </table>

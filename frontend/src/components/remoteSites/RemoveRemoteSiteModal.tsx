@@ -7,6 +7,7 @@ import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import { apiErrorMessage } from '../../utils/apiError';
 import { removeOutcome, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
+import { REMOTE_SITES_KEY } from './queries';
 
 /**
  * Remove a remote site: its peer comes off the hub under Change Guard, then
@@ -29,7 +30,7 @@ export default function RemoveRemoteSiteModal({ site, onClose, onRemoved }: {
     onSuccess: (res) => {
       guard.onSuccess(res);
       setError('');
-      void qc.invalidateQueries({ queryKey: ['remote-sites'] });
+      void qc.invalidateQueries({ queryKey: REMOTE_SITES_KEY });
       void qc.invalidateQueries({ queryKey: ['devices'] });
       // Change Guard put the hub back (the peer, the site and its device stay), or the site couldn't be forgotten.
       const out = removeOutcome(res.data);
@@ -53,7 +54,7 @@ export default function RemoveRemoteSiteModal({ site, onClose, onRemoved }: {
         <div className="p-5 space-y-4">
           <p className="text-sm text-gray-700 dark:text-slate-200">
             Takes <strong>{site.name}</strong>&apos;s peer off {hub} ({site.wg_interface}), under Change Guard, then
-            removes {site.device_id !== null ? <>its device{site.device_name ? <> <strong>{site.device_name}</strong></> : null} and </> : null}
+            removes {site.has_device ? <>its device{site.device_name ? <> <strong>{site.device_name}</strong></> : null} and </> : null}
             the site from MikroTik Manager.
           </p>
           <p className="text-xs text-gray-500 dark:text-slate-400">

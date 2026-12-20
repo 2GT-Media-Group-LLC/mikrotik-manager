@@ -40,6 +40,8 @@ type Row = Record<string, string>;
 interface FakeRouter { interfaces: Row[]; peers: Row[]; addresses: Row[]; ssh: Row; down?: boolean; refuseAdd?: boolean; addThenTimeout?: boolean }
 const mockRouters = new Map<number, FakeRouter>();
 const mockWrites: { device: number; command: string; params: Row }[] = [];
+/** How many times each router's peers were read. */
+const mockPeerReads = new Map<number, number>();
 let mockPeerSeq = 100;
 /** A router: reads what it has; a write is applied, or recorded for Review changes as the real client does. */
 function mockCollector(d: { id: number; ip_address: string }) {
@@ -59,7 +61,10 @@ function mockCollector(d: { id: number; ip_address: string }) {
     connect: async () => { r(); },
     disconnect: () => undefined,
     getWireGuardInterfaces: async () => r().interfaces.map((x) => ({ ...x })),
-    getWireGuardPeers: async () => r().peers.map((x) => ({ ...x })),
+    getWireGuardPeers: async () => {
+      mockPeerReads.set(d.id, (mockPeerReads.get(d.id) ?? 0) + 1);
+      return r().peers.map((x) => ({ ...x }));
+    },
     commandRunner: () => ({ execute: async (cmd: string) => (cmd === '/ip/address/print' ? r().addresses.map((x) => ({ ...x })) : []) }),
     getSshSettings: async () => ({ ...r().ssh }),
     setSshForwarding: async (v: string) => write('/ip/ssh/set', { 'forwarding-enabled': v }, () => { r().ssh['forwarding-enabled'] = v; }),
@@ -689,10 +694,10 @@ suite('remote sites against Postgres (#567)', () => {
     it('waits for the first handshake, then is ready to add', async () => {
       currentUser = viewer();
       expect(await status()).toEqual({ id: siteId, state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null,
-        endpoint: null, device_id: null, ready_to_add: false });
+        endpoint: null, device_id: null, has_device: false, ready_to_add: false });
       Object.assign(peer(), { 'last-handshake': '12s', 'current-endpoint-address': '198.51.100.7', 'current-endpoint-port': '41820', rx: '1200', tx: '3400' });
       expect(await status()).toEqual({ id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: 1200, tx_bytes: 3400,
-        endpoint: '198.51.100.7:41820', device_id: null, ready_to_add: true });
+        endpoint: '198.51.100.7:41820', device_id: null, has_device: false, ready_to_add: true });
       peer()['allowed-address'] = '10.255.0.0/24';
       expect(await status()).toMatchObject({ state: 'changed',
         reason: "The peer's allowed addresses are now 10.255.0.0/24, not 10.255.0.3/32. Fix or remove the peer on the hub first (Network Services → WireGuard)." });
@@ -964,7 +969,7 @@ suite('remote sites against Postgres (#567)', () => {
 
     it('lists the site to those who can see its hub', async () => {
       currentUser = viewer();
-      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, name: 'branch', hub_name: 'hub-chr', device_name: null })]);
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, name: 'branch', hub_name: 'hub-chr', device_name: null, has_device: false })]);
       currentUser = { userId: 5, username: 'sb', siteRoles: { [id.B]: 'operator' } };
       expect((await request(app).get('/api/remote-sites')).body).toEqual([]);
       // The same answer for a site it can't see as for one that doesn't exist.
@@ -980,10 +985,95 @@ suite('remote sites against Postgres (#567)', () => {
       await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
       currentUser = { userId: 7, username: 'sa', siteRoles: { [id.A]: 'viewer' } };
       const hidden = await request(app).get('/api/remote-sites');
-      expect(hidden.body).toEqual([expect.objectContaining({ id: siteId, device_id: null, device_name: null })]);
+      expect(hidden.body).toEqual([expect.objectContaining({ id: siteId, device_id: null, device_name: null, has_device: true })]);
       expect(JSON.stringify(hidden.body)).not.toContain('secret-rtr');
       currentUser = viewer();
-      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, device_id: dev, device_name: 'secret-rtr' })]);
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, device_id: dev, device_name: 'secret-rtr', has_device: true })]);
+    });
+
+    it("hides the site router's id in a site's status from an account that can't see its site, as the list does", async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('secret-rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.B]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      peer()['last-handshake'] = '5s';
+      currentUser = { userId: 7, username: 'sa', siteRoles: { [id.A]: 'viewer' } };
+      const hidden = await request(app).get(`/api/remote-sites/${siteId}/status`);
+      expect(hidden.status).toBe(200);
+      expect(hidden.body).toMatchObject({ id: siteId, state: 'connected', device_id: null, has_device: true, ready_to_add: false });
+      currentUser = viewer();
+      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).body)
+        .toMatchObject({ id: siteId, device_id: dev, has_device: true, ready_to_add: false });
+    });
+  });
+
+  describe('GET /status (every listed site at once)', () => {
+    const siteKey = key();
+    const shopKey = key();
+    let siteId = 0;
+    let shopId = 0;
+    const statusOf = (body: { id: number }[], sid: number) => body.find((e) => e.id === sid);
+    beforeEach(async () => {
+      siteId = (await create({ public_key: siteKey })).body.remote_site.id;
+      shopId = (await create({ public_key: shopKey, name: 'shop' })).body.remote_site.id;
+      // The writes drop the hub's cached reads once answered; let that land first.
+      await new Promise((r) => setTimeout(r, 100));
+      mockPeerReads.clear();
+      mockWrites.length = 0;
+    });
+
+    it("reads each hub's peers once for all its sites, and answers again from what it read", async () => {
+      currentUser = viewer();
+      Object.assign(mockRouters.get(id.hub)!.peers.find((p) => p['public-key'] === siteKey)!, { 'last-handshake': '12s' });
+      const res = await request(app).get('/api/remote-sites/status');
+      expect(res.status).toBe(200);
+      expect(mockPeerReads.get(id.hub)).toBe(1);
+      expect(res.body).toHaveLength(2);
+      expect(statusOf(res.body, siteId)).toEqual({
+        id: siteId, hub_device_id: id.hub, fetched_at: expect.any(String), refreshing: false, error: null,
+        status: { id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: null, tx_bytes: null, endpoint: null,
+          device_id: null, has_device: false, ready_to_add: true },
+      });
+      expect(statusOf(res.body, shopId)).toMatchObject({ status: { id: shopId, state: 'waiting', has_device: false, ready_to_add: false } });
+      await request(app).get('/api/remote-sites/status');
+      expect(mockPeerReads.get(id.hub)).toBe(1);
+    });
+
+    it('keeps no preshared or private key in what it keeps', async () => {
+      Object.assign(mockRouters.get(id.hub)!.peers[0], { 'preshared-key': 'PSK-SECRET', 'private-key': 'PEER-PRIVATE' });
+      const res = await request(app).get('/api/remote-sites/status');
+      expect(res.status).toBe(200);
+      const cached = await db.query(`SELECT data FROM device_live_cache WHERE device_id = $1`, [id.hub]);
+      expect(JSON.stringify([res.body, cached])).not.toMatch(/PSK-SECRET|PEER-PRIVATE/);
+    });
+
+    it('narrows to one hub, and refuses a hub that is not an id', async () => {
+      expect((await request(app).get(`/api/remote-sites/status?hub=${id.hub}`)).body.map((e: { id: number }) => e.id).sort())
+        .toEqual([siteId, shopId].sort());
+      expect((await request(app).get('/api/remote-sites/status?hub=999999')).body).toEqual([]);
+      const bad = await request(app).get('/api/remote-sites/status?hub=abc');
+      expect([bad.status, bad.body]).toEqual([400, { error: 'hub must be the id of a hub router.' }]);
+    });
+
+    it("lists only the sites the account can see, hiding a router whose site it can't see", async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('secret-rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.B]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      currentUser = { userId: 7, username: 'sa', siteRoles: { [id.A]: 'viewer' } };
+      const hidden = await request(app).get('/api/remote-sites/status');
+      expect(statusOf(hidden.body, siteId)).toMatchObject({ status: { device_id: null, has_device: true, ready_to_add: false } });
+      expect(JSON.stringify(hidden.body)).not.toContain(`"device_id":${dev}`);
+      currentUser = viewer();
+      expect(statusOf((await request(app).get('/api/remote-sites/status')).body, siteId)).toMatchObject({ status: { device_id: dev, has_device: true } });
+      currentUser = { userId: 5, username: 'sb', siteRoles: { [id.B]: 'operator' } };
+      expect((await request(app).get('/api/remote-sites/status')).body).toEqual([]);
+      expect(mockWrites).toEqual([]);
+    });
+
+    it("says why when the hub can't be read, with no status", async () => {
+      mockRouters.get(id.hub)!.down = true;
+      const res = await request(app).get('/api/remote-sites/status');
+      expect(res.status).toBe(200);
+      expect(statusOf(res.body, siteId)).toEqual({ id: siteId, hub_device_id: id.hub, status: null, fetched_at: null, refreshing: false, error: 'connection timed out' });
     });
   });
 });

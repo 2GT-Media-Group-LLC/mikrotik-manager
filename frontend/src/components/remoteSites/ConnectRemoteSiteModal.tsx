@@ -1,10 +1,10 @@
 import { useReducer, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Globe, X } from 'lucide-react';
 import type { RemoteSite, RemoteSiteAddResponse, RemoteSiteHub } from '../../services/api';
-import { generateWgKeyPair, type WgKeyPair } from '../../utils/wireguardKeys';
 import { closeWarning, initialWizard, wizardReducer, type HubOption } from '../../utils/remoteSiteWizard';
+import { openingSiteKeys, siteKeysAfter, type SiteKeys } from '../../utils/remoteSiteKeys';
 import HubStep from './HubStep';
 import SiteStep from './SiteStep';
 import ScriptStep from './ScriptStep';
@@ -12,22 +12,27 @@ import WaitStep from './WaitStep';
 import AddStep from './AddStep';
 import RemoveRemoteSiteModal from './RemoveRemoteSiteModal';
 import { Notice, StepIndicator, Warnings } from './parts';
+import { ADD_MUTATION_KEY, CREATE_MUTATION_KEY, REMOTE_SITES_KEY } from './queries';
 
 /**
  * "Connect remote site" (#567): a router behind NAT dials a managed hub over
  * WireGuard and is then managed through the hub as its jump host.
  *
  * Hub → site (the hub's peer, under Change Guard) → script → first
- * handshake → add. The site's key pair is made here; its private key stays in
- * this component's state, goes only into the script, and is gone when the
- * dialog closes. Closing part-way keeps the site: it can be resumed from the
- * Remote sites list, at the handshake.
+ * handshake → add. The site's key pair is made here; its private key is
+ * sealed in this component's state (remoteSiteKeys), goes only into the
+ * script, and is gone when the dialog closes. Closing part-way keeps the
+ * site: it can be resumed from the Remote sites list, at the handshake.
+ * Closing is confirmed while the script is shown or a write is running.
+ * Escape and the backdrop don't close it.
  */
 export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: RemoteSite; onClose: () => void }) {
   const qc = useQueryClient();
   const [state, dispatch] = useReducer(wizardReducer, resume, initialWizard);
   // Never sent, never stored: only the public half leaves this component.
-  const [keys, setKeys] = useState<WgKeyPair | null>(() => (resume ? null : generateWgKeyPair()));
+  const [keys, setKeys] = useState<SiteKeys | null>(() => openingSiteKeys(!!resume));
+  const creating = useIsMutating({ mutationKey: CREATE_MUTATION_KEY }) > 0;
+  const adding = useIsMutating({ mutationKey: ADD_MUTATION_KEY }) > 0;
   const [picked, setPicked] = useState<{ option: HubOption; hub: RemoteSiteHub } | null>(null);
   const [created, setCreated] = useState<{ message?: string; warnings?: string[] } | null>(null);
   const [added, setAdded] = useState<RemoteSiteAddResponse | null>(null);
@@ -37,9 +42,9 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
   const site = state.site ? { ...state.site, hub_name: hubName } : null;
 
   const close = () => {
-    const warn = closeWarning(state.step, !!keys && !!state.script);
+    const warn = closeWarning(state.step, !!keys && !!state.script, creating ? 'create' : adding ? 'add' : null);
     if (warn && !window.confirm(warn)) return;
-    void qc.invalidateQueries({ queryKey: ['remote-sites'] });
+    void qc.invalidateQueries({ queryKey: REMOTE_SITES_KEY });
     onClose();
   };
 
@@ -71,13 +76,14 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
           <SiteStep
             option={picked.option}
             hub={picked.hub}
-            publicKey={keys.publicKey}
+            keys={keys}
             onBack={() => dispatch({ type: 'back' })}
-            onNotKept={() => setKeys(generateWgKeyPair())}
+            onNotKept={() => setKeys(siteKeysAfter(keys, { type: 'created', kept: false }))}
             onCreated={(res, warnings) => {
               setCreated({ message: res.message, warnings });
-              dispatch({ type: 'created', site: res.remote_site, script: res.script });
-              void qc.invalidateQueries({ queryKey: ['remote-sites'] });
+              // createOutcome kept it, so both are there.
+              dispatch({ type: 'created', site: res.remote_site!, script: res.script! });
+              void qc.invalidateQueries({ queryKey: REMOTE_SITES_KEY });
             }}
           />
         )}
@@ -86,7 +92,7 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
           <ScriptStep
             siteName={site.name}
             values={state.script}
-            privateKey={keys.privateKey}
+            keys={keys}
             message={created?.message}
             warnings={created?.warnings}
             onDone={() => dispatch({ type: 'scriptDone' })}
@@ -114,7 +120,7 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
               setAdded(res);
               dispatch({ type: 'added', deviceId: res.id });
               void qc.invalidateQueries({ queryKey: ['devices'] });
-              void qc.invalidateQueries({ queryKey: ['remote-sites'] });
+              void qc.invalidateQueries({ queryKey: REMOTE_SITES_KEY });
             }}
           />
         )}
@@ -143,7 +149,7 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
             setRemoving(false);
             setCreated(null);
             setPicked(null);
-            setKeys(generateWgKeyPair());
+            setKeys(siteKeysAfter(keys, { type: 'removed' }));
             dispatch({ type: 'restart' });
           }}
         />

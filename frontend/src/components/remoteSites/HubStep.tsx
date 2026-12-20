@@ -107,7 +107,7 @@ export default function HubStep({ initialKey, onNext, onCancel }: {
                   fw.ready ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
                     : 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300')}
                   title={fw.text}>
-                  {fw.ready ? `Jump host: ${hub.jump_host?.name}` : hub.forwarding_on ? 'Not a jump host yet' : 'SSH forwarding off'}
+                  {fw.label}
                 </span>
               </div>
               <div className="divide-y divide-gray-100 dark:divide-slate-700/60">

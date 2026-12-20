@@ -5,6 +5,7 @@ import { remoteSitesApi, type RemoteSiteAddResponse } from '../../services/api';
 import { useSitePresets } from '../../hooks/useSitePresets';
 import { addBody, addFailure, loginErrors, type LoginForm, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice, fieldError, hint } from './parts';
+import { ADD_MUTATION_KEY } from './queries';
 
 /**
  * Step 5: add the site router as a device, at its tunnel address through the
@@ -26,6 +27,8 @@ export default function AddStep({ site, hubName, onAdded, onBack }: {
   const preset = form.presetId !== null ? presets.find((p) => p.id === form.presetId) ?? null : null;
 
   const add = useMutation({
+    // Keyed, so the dialog warns before closing while it runs.
+    mutationKey: ADD_MUTATION_KEY,
     mutationFn: () => remoteSitesApi.add(site.id, addBody(form)),
     onSuccess: (res) => { setFailure(null); onAdded(res.data); },
     // 404: the site was removed meanwhile; 409 already_adding: another add runs, try again shortly.

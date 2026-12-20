@@ -9,7 +9,7 @@
  */
 import { Router, type Request, type Response } from 'express';
 import { query } from '../config/database';
-import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
+import { requireAuth, requireWrite, isSiteScoped, type AuthPayload } from '../middleware/auth';
 import { activeSite, targetSite } from '../middleware/site';
 import { deviceSiteAccess, devicesDenied, roleInSite, roleOnDevice, strictId, writableSiteIds } from '../utils/siteAccess';
 import { siteList, siteScopeDevices } from '../utils/siteScope';
@@ -30,9 +30,9 @@ import { logSafe } from '../utils/logSafe';
 import {
   claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, findHubJumpHost, forgetRemoteSite, forwardingChange,
   getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
-  listRemoteSites, matchPeer, newJumpHostSite, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
+  listRemoteSites, matchPeer, newJumpHostSite, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub, readHubPeers,
   reserveRemoteSite, sitesAddresses, siteStatus, siteToSiteTunnel, startAdding,
-  type HubClaim, type HubDevice, type HubInterfaceView, type HubJumpHost, type HubState, type RemoteSiteRow,
+  type HubClaim, type HubDevice, type HubInterfaceView, type HubJumpHost, type HubState, type RemoteSiteRow, type SiteStatus,
 } from '../services/remoteSites';
 
 const router = Router();
@@ -64,7 +64,7 @@ router.use(async (req, res, next) => {
       const id = strictId(hubPath[1]);
       if (!id) { res.status(404).json({ error: 'Device not found' }); return; }
       hubOf.set(req, id);
-    } else if (sitePath && sitePath[1] !== 'hubs') {
+    } else if (sitePath && sitePath[1] !== 'hubs' && sitePath[1] !== 'status') {
       const id = strictId(sitePath[1]);
       const row = id ? await getRemoteSite(id) : null;
       // A site whose hub the account can't see is not found, in the same words as one that doesn't exist.
@@ -150,19 +150,64 @@ const publicRow = (r: RemoteSiteRow) => ({
   id: r.id, name: r.name, hub_device_id: r.hub_device_id, wg_interface: r.wg_interface,
   tunnel_address: r.tunnel_address, hub_tunnel_address: r.hub_tunnel_address, hub_endpoint: r.hub_endpoint,
   public_key: r.public_key, site_id: r.site_id, jump_host_id: r.jump_host_id, device_id: r.device_id,
+  has_device: r.device_id !== null,
   created_by: r.created_by, created_at: r.created_at,
+});
+
+type ListedSite = Awaited<ReturnType<typeof listRemoteSites>>[number];
+
+/** The sites whose hub the account can see; with a site chosen, those with their hub, their site or their device in it. */
+async function visibleSites(req: Request): Promise<ListedSite[]> {
+  const sites = siteList(activeSite(req));
+  return (await listRemoteSites()).filter((r) => roleInSite(req.user!, r.hub_site_id) !== null
+    && (!sites || [r.hub_site_id, r.site_id, r.device_site_id].some((s) => s != null && sites.includes(Number(s)))));
+}
+
+/**
+ * Whether the account may see the site's router: only one that can see the
+ * router's site is pointed to it. Whether there is one is said to all.
+ */
+const routerSeen = (user: AuthPayload, r: Pick<ListedSite, 'device_id' | 'device_site_id'>) =>
+  r.device_id !== null && roleInSite(user, r.device_site_id) !== null;
+
+/** A site's status as the routes give it, its router's id only when `seen`. */
+const statusBody = (row: Pick<RemoteSiteRow, 'id' | 'device_id'>, status: SiteStatus, seen: boolean) => ({
+  id: row.id, ...status, device_id: seen ? row.device_id : null, has_device: row.device_id !== null,
+  ready_to_add: status.state === 'connected' && row.device_id === null,
 });
 
 // GET /api/remote-sites — the sites whose hub the account can see; with a
 // site chosen, those with their hub, their site or their device in it.
 router.get('/', async (req, res) => {
-  const sites = siteList(activeSite(req));
-  const rows = (await listRemoteSites()).filter((r) => roleInSite(req.user!, r.hub_site_id) !== null
-    && (!sites || [r.hub_site_id, r.site_id, r.device_site_id].some((s) => s != null && sites.includes(Number(s)))));
-  res.json(rows.map((r) => {
+  res.json((await visibleSites(req)).map((r) => {
     // The site's router is named, and pointed to, only for an account that can see its site.
-    const seen = r.device_id !== null && roleInSite(req.user!, r.device_site_id) !== null;
+    const seen = routerSeen(req.user!, r);
     return { ...publicRow(r), device_id: seen ? r.device_id : null, hub_name: r.hub_name, device_name: seen ? r.device_name : null };
+  }));
+});
+
+// GET /api/remote-sites/status[?hub=<id>] — the status of every site GET /
+// lists (or of those on one hub), for a list that shows them all: each hub's
+// peers are read once for all its sites, a few hubs at a time, and kept for
+// 30 seconds (#302), so a list open in several browsers doesn't read a hub
+// once per site and per browser. A write to the hub drops what was kept.
+router.get('/status', async (req, res) => {
+  let hubId: number | null = null;
+  if (req.query.hub !== undefined) {
+    hubId = strictId(req.query.hub);
+    if (!hubId) return res.status(400).json({ error: 'hub must be the id of a hub router.' });
+  }
+  const rows = (await visibleSites(req)).filter((r) => hubId === null || r.hub_device_id === hubId);
+  const hubIds = [...new Set(rows.map((r) => r.hub_device_id))];
+  const hubs = hubIds.length ? await query<HubDevice>(`SELECT * FROM devices WHERE id = ANY($1::int[])`, [hubIds]) : [];
+  const live = await liveForDevices('remote-site-peers', hubs, (c) => readHubPeers(c), { maxAgeMs: 30_000, waitMs: 3000 });
+  res.json(rows.map((r) => {
+    const e = live.get(r.hub_device_id);
+    return {
+      id: r.id, hub_device_id: r.hub_device_id,
+      status: e?.data ? statusBody(r, siteStatus(r, e.data), routerSeen(req.user!, r)) : null,
+      fetched_at: e?.fetchedAt ?? null, refreshing: e?.refreshing ?? false, error: e?.error ?? null,
+    };
   }));
 });
 
@@ -390,14 +435,16 @@ router.post('/hubs/:deviceId/forwarding', requireWrite, async (req, res) => {
     });
 });
 
-// GET /api/remote-sites/:id/status — the hub's peer for the site, read now.
+// GET /api/remote-sites/:id/status — the hub's peer for the site, read now
+// (the wizard's wait for the first handshake). Its router is pointed to as
+// GET / does: only for an account that can see the router's site.
 router.get('/:id/status', async (req, res) => {
   const row = siteOf.get(req)!;
   const hub = (await getHub(row.hub_device_id))!;
   const peers = await onHub(hub, res, '', (c) => c.getWireGuardPeers());
   if (!peers) return;
-  const status = siteStatus(row, peers);
-  return res.json({ id: row.id, ...status, device_id: row.device_id, ready_to_add: status.state === 'connected' && row.device_id === null });
+  const seen = row.device_id !== null && await roleOnDevice(req.user!, row.device_id) !== null;
+  return res.json(statusBody(row, siteStatus(row, peers), seen));
 });
 
 // POST /api/remote-sites/:id/add — once the site has connected, add its

@@ -3,7 +3,7 @@ import type { RemoteSite, RemoteSiteHub, RemoteSiteStatus } from '../services/ap
 import {
   addBody, addFailure, checkEndpoint, checkSiteName, closeWarning, createOutcome, createSiteBody, endpointInUse,
   forwardingOutcome, forwardingState, formatAgo, removeOutcome,
-  hubOptions, initialWizard, ipv4Subnet, loginErrors, scriptFileName, scriptInput, siteFormErrors, statusView,
+  hubOptions, initialWizard, ipv4Subnet, loginErrors, scriptFileName, scriptInput, siteFormErrors, siteSubnet, statusView,
   wizardReducer, type WizardState,
 } from './remoteSiteWizard';
 import { buildRemoteSiteScript } from './remoteSiteScript';
@@ -23,13 +23,13 @@ const hub = (over: Partial<RemoteSiteHub> = {}): RemoteSiteHub => ({
 const site = (over: Partial<RemoteSite> = {}): RemoteSite => ({
   id: 7, name: 'Shop', hub_device_id: 3, hub_name: 'core', wg_interface: 'wg-sites', tunnel_address: '10.255.0.2/24',
   hub_tunnel_address: '10.255.0.1/24', hub_endpoint: null, public_key: SITE_PUB, site_id: 1, jump_host_id: null,
-  device_id: null, device_name: null, created_by: 'admin', created_at: '2026-12-20T10:00:00Z',
+  device_id: null, device_name: null, has_device: false, created_by: 'admin', created_at: '2026-12-20T10:00:00Z',
   ...over,
 });
 
 const status = (over: Partial<RemoteSiteStatus> = {}): RemoteSiteStatus => ({
   id: 7, state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
-  device_id: null, ready_to_add: false, ...over,
+  device_id: null, has_device: false, ready_to_add: false, ...over,
 });
 
 const SCRIPT = { tunnelAddress: '10.255.0.2/24', hubPublicKey: HUB_KEY, hubEndpoint: '203.0.113.9', hubPort: 13231, hubTunnelAddress: '10.255.0.1' };
@@ -94,17 +94,19 @@ describe('hubOptions', () => {
 
 describe('forwardingState', () => {
   it('is ready with forwarding on and a jump host', () => {
-    expect(forwardingState(hub())).toEqual({ ready: true, text: 'SSH forwarding on · jump host core (hub)' });
+    expect(forwardingState(hub())).toEqual({ ready: true, label: 'Jump host: core (hub)', text: 'SSH forwarding on · jump host core (hub)' });
   });
   it('needs the action when forwarding is off, unknown, or there is no jump host', () => {
     expect(forwardingState(hub({ forwarding_on: false, ssh_forwarding: 'no' }))).toEqual({
-      ready: false, text: "SSH forwarding is off on core, so the manager can't reach sites through it.",
+      ready: false, label: 'SSH forwarding off', text: "SSH forwarding is off on core, so the manager can't reach sites through it.",
     });
+    // Unread is not off: the badge says it couldn't be read.
     expect(forwardingState(hub({ forwarding_on: null, ssh_forwarding: null }))).toEqual({
-      ready: false, text: "Couldn't read core's SSH forwarding.",
+      ready: false, label: 'SSH forwarding unknown', text: "Couldn't read core's SSH forwarding.",
     });
+    expect(forwardingState(hub({ forwarding_on: null, ssh_forwarding: null, jump_host: null })).label).toBe('SSH forwarding unknown');
     expect(forwardingState(hub({ jump_host: null }))).toEqual({
-      ready: false, text: 'SSH forwarding is on, but core is not a jump host yet.',
+      ready: false, label: 'Not a jump host yet', text: 'SSH forwarding is on, but core is not a jump host yet.',
     });
   });
 });
@@ -141,6 +143,14 @@ describe('site form validation', () => {
       hubAddress: 'wg-sites has several IPv4 addresses: choose the subnet sites get theirs in.',
     });
     expect(siteFormErrors({ name: 'Shop', endpoint: '', hubAddress: '10.254.0.1/24' }, two)).toEqual({});
+  });
+
+  it('names the subnet sites get their address in: the chosen one when the interface has several', () => {
+    expect(siteSubnet(hubOptions(hub())[0], '')).toBe('10.255.0.0/24');
+    const two = hubOptions(hub({ interfaces: [{ ...hub().interfaces[0], addresses: ['10.255.0.1/24', '10.254.0.1/24'] }] }))[0];
+    expect(siteSubnet(two, '')).toBeNull();
+    expect(siteSubnet(two, '10.254.0.1/24')).toBe('10.254.0.0/24');
+    expect(siteSubnet(two, '10.9.9.1/24')).toBeNull();
   });
 
   it('shows the endpoint sites will dial: the override, else the hub\'s address, with the listen port', () => {
@@ -188,7 +198,10 @@ describe('statusView', () => {
   it('is ready to add once connected, or says it was added', () => {
     expect(statusView(status({ state: 'connected', last_handshake_sec: 12, endpoint: '198.51.100.7:51820', ready_to_add: true })))
       .toEqual({ tone: 'good', label: 'Connected', detail: 'Last handshake 12s ago from 198.51.100.7:51820. Ready to add.' });
-    expect(statusView(status({ state: 'connected', last_handshake_sec: 12, device_id: 9 })))
+    expect(statusView(status({ state: 'connected', last_handshake_sec: 12, device_id: 9, has_device: true })))
+      .toEqual({ tone: 'good', label: 'Connected', detail: 'Last handshake 12s ago. Added as a device.' });
+    // A router in a site the account can't see: no id, but added all the same.
+    expect(statusView(status({ state: 'connected', last_handshake_sec: 12, device_id: null, has_device: true })))
       .toEqual({ tone: 'good', label: 'Connected', detail: 'Last handshake 12s ago. Added as a device.' });
   });
   it('shows the server\'s reason for a changed or missing peer', () => {
@@ -233,7 +246,9 @@ describe('wizard steps', () => {
   it('starts on the hub, or resumes a site at the wait step (done when already added)', () => {
     expect(initialWizard()).toEqual({ step: 'hub', hub: null, site: null, script: null, deviceId: null });
     expect(initialWizard(site())).toMatchObject({ step: 'wait', hub: { deviceId: 3, iface: 'wg-sites' }, site: site(), script: null });
-    expect(initialWizard(site({ device_id: 9 }))).toMatchObject({ step: 'done', deviceId: 9 });
+    expect(initialWizard(site({ device_id: 9, has_device: true }))).toMatchObject({ step: 'done', deviceId: 9 });
+    // Added, its router in a site the account can't see: done, with nothing to point to.
+    expect(initialWizard(site({ device_id: null, has_device: true }))).toMatchObject({ step: 'done', deviceId: null });
   });
 
   it('goes hub → site → script → wait → add → done', () => {
@@ -247,13 +262,13 @@ describe('wizard steps', () => {
     s = run(s, { type: 'toAdd', status: status({ state: 'connected', ready_to_add: true }) });
     expect(s.step).toBe('add');
     s = run(s, { type: 'added', deviceId: 9 });
-    expect(s).toMatchObject({ step: 'done', deviceId: 9 });
+    expect(s).toMatchObject({ step: 'done', deviceId: 9, site: { device_id: 9, has_device: true } });
   });
 
-  it('stays on the site step when Change Guard put the hub back (no site kept)', () => {
-    const s = run(initialWizard(), { type: 'pickHub', hub: picked }, { type: 'created', site: null, script: null });
-    expect(s.step).toBe('site');
-    expect(s.site).toBeNull();
+  it('takes a created site only on the site step', () => {
+    expect(run(initialWizard(), { type: 'created', site: site(), script: SCRIPT })).toEqual(initialWizard());
+    const resumed = initialWizard(site());
+    expect(run(resumed, { type: 'created', site: site({ id: 8 }), script: SCRIPT })).toEqual(resumed);
   });
 
   it('goes back only where nothing is lost: not to the site form once the site exists', () => {
@@ -356,10 +371,21 @@ describe('addFailure', () => {
 
 describe('closeWarning', () => {
   it('warns before closing while the script, with its private key, is still only here', () => {
-    expect(closeWarning('script', true)).toBe("The script has this router's private key and is shown only now: MikroTik Manager doesn't keep it. "
+    expect(closeWarning('script', true, null)).toBe("The script has this router's private key and is shown only now: MikroTik Manager doesn't keep it. "
       + 'Close anyway? You can resume waiting for the site later, but to see a script again you will have to remove the site and start over.');
-    expect(closeWarning('wait', true)).toBeNull();
-    expect(closeWarning('script', false)).toBeNull();
-    expect(closeWarning('site', true)).toBeNull();
+    expect(closeWarning('wait', true, null)).toBeNull();
+    expect(closeWarning('script', false, null)).toBeNull();
+    expect(closeWarning('site', true, null)).toBeNull();
+  });
+
+  it('warns before closing while the peer is being added: the key would be lost with the peer kept', () => {
+    expect(closeWarning('site', true, 'create')).toBe("MikroTik Manager is still adding the site's peer on the hub, and closing doesn't stop that. "
+      + "The peer may still be added, but the script with this router's private key would never be shown: you would have to remove "
+      + 'the site and start over. Close anyway?');
+  });
+
+  it('warns before closing while the router is being added as a device', () => {
+    expect(closeWarning('add', false, 'add')).toBe("MikroTik Manager is still adding the site router as a device, and closing doesn't stop that. "
+      + 'Check the Devices list in a moment. Close anyway?');
   });
 });

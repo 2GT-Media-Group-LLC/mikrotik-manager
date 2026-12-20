@@ -28,6 +28,7 @@ import TryAllDiscoveredModal from '../components/devices/TryAllDiscoveredModal';
 import CsvImportModal from '../components/devices/CsvImportModal';
 import ConnectRemoteSiteModal from '../components/remoteSites/ConnectRemoteSiteModal';
 import RemoteSitesCard from '../components/remoteSites/RemoteSitesCard';
+import { deviceDeleteError } from '../utils/deviceDelete';
 import BulkTagBar from '../components/devices/BulkTagBar';
 import ColumnPicker from '../components/devices/ColumnPicker';
 import { invalidateDevice } from '../utils/invalidateDevice';
@@ -298,7 +299,7 @@ export default function DevicesPage() {
     // A remote site's router or hub (#567) is refused: the server says to remove the site instead.
     onError: (e: unknown) => {
       setDeleteConfirm(null);
-      setRowNote({ ok: false, text: (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Couldn’t delete the device' });
+      setRowNote({ ok: false, text: deviceDeleteError(e) });
     },
   });
 

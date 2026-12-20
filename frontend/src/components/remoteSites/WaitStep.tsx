@@ -1,27 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CheckCircle, Loader2, Trash2, XCircle } from 'lucide-react';
 import clsx from 'clsx';
-import { remoteSitesApi, type RemoteSiteStatus } from '../../services/api';
+import type { RemoteSiteStatus } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiError';
 import { formatBytes } from '../../utils/formatBytes';
 import { statusView, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
-
-/** How often the hub is asked about the site's peer while this step is open. */
-export const STATUS_POLL_MS = 5000;
-
-export const statusKey = (id: number) => ['remote-site-status', id];
-
-/** A site's status, read from its hub; `poll` asks again every few seconds while the caller is shown. */
-export function useRemoteSiteStatus(id: number, poll: boolean) {
-  return useQuery({
-    queryKey: statusKey(id),
-    queryFn: () => remoteSitesApi.status(id).then((r) => r.data),
-    refetchInterval: poll ? STATUS_POLL_MS : false,
-    retry: false,
-  });
-}
+import { useRemoteSiteStatus } from './queries';
 
 /** The status chip, as the list and this step show it. */
 export function StatusChip({ status, error, loading }: { status?: RemoteSiteStatus; error?: unknown; loading?: boolean }) {
@@ -92,9 +77,10 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
 
       {error ? <Notice tone="warn">{apiErrorMessage(error, 'Couldn’t read the hub')} Trying again in a few seconds.</Notice> : null}
 
-      {status && status.device_id !== null && (
+      {status?.has_device && (
         <Notice tone="good">
-          {site.name} is already added as a device. <Link className="underline" to={`/devices/${status.device_id}`}>Open it</Link>
+          {site.name} is already added as a device.
+          {status.device_id !== null && <> <Link className="underline" to={`/devices/${status.device_id}`}>Open it</Link></>}
         </Notice>
       )}
 

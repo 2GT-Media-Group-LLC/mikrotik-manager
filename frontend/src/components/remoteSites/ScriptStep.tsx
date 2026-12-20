@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Copy, Download, ShieldAlert } from 'lucide-react';
 import type { RemoteSiteScriptValues } from '../../services/api';
-import { buildRemoteSiteScript, remoteSiteScriptObjects } from '../../utils/remoteSiteScript';
-import { scriptFileName, scriptInput } from '../../utils/remoteSiteWizard';
+import type { RemoteSiteObject } from '../../utils/remoteSiteScript';
+import { scriptFileName } from '../../utils/remoteSiteWizard';
+import type { SiteKeys } from '../../utils/remoteSiteKeys';
+import { copyScript, downloadScript, type SaveResult } from '../../utils/remoteSiteScriptSave';
 import { Notice, Warnings } from './parts';
 
 /**
@@ -10,36 +12,42 @@ import { Notice, Warnings } from './parts';
  * the router's private key, made in this browser: shown here, from memory,
  * and never sent or stored, so it can't be shown again later.
  */
-export default function ScriptStep({ siteName, values, privateKey, message, warnings, onDone }: {
+export default function ScriptStep({ siteName, values, keys, message, warnings, onDone }: {
   siteName: string;
   values: RemoteSiteScriptValues;
-  privateKey: string;
+  /** The site's key pair: its private key goes into the script, and nowhere else. */
+  keys: SiteKeys;
   message?: string;
   warnings?: string[];
   onDone: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  // Ticked by the user only: a copy or download that seemed to work may not have.
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const text = useRef<HTMLTextAreaElement>(null);
 
-  const built = useMemo(() => {
+  const built = useMemo((): { script: string; objects: RemoteSiteObject[]; error: string | null } => {
     try {
-      const input = scriptInput(values, privateKey);
-      return { script: buildRemoteSiteScript(input), objects: remoteSiteScriptObjects(input), error: null };
+      return { ...keys.script(values), error: null };
     } catch (e) {
       return { script: '', objects: [], error: (e as Error).message };
     }
-  }, [values, privateKey]);
+  }, [values, keys]);
 
-  const copy = () => {
-    navigator.clipboard.writeText(built.script).then(() => { setCopied(true); setSaved(true); setTimeout(() => setCopied(false), 1500); });
+  /** Say what failed and select the script, so it can be copied by hand. */
+  const after = (r: SaveResult) => {
+    if (r.ok) { setSaveError(''); return; }
+    setSaveError(r.message);
+    text.current?.focus();
+    text.current?.select();
   };
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([built.script], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = scriptFileName(siteName); a.click();
-    URL.revokeObjectURL(url);
-    setSaved(true);
+  const copy = async () => {
+    const r = await copyScript(built.script, navigator.clipboard);
+    after(r);
+    if (r.ok) { setCopied(true); setTimeout(() => setCopied(false), 1500); }
   };
+  const download = () => after(downloadScript(built.script, scriptFileName(siteName)));
 
   return (
     <div className="p-5 space-y-4">
@@ -68,7 +76,7 @@ export default function ScriptStep({ siteName, values, privateKey, message, warn
                 Paste into {siteName}&apos;s terminal (RouterOS 7). Safe to run twice.
               </span>
               <div className="flex gap-2">
-                <button type="button" onClick={copy} className="btn-secondary text-xs py-1 px-2 inline-flex items-center gap-1">
+                <button type="button" onClick={() => { void copy(); }} className="btn-secondary text-xs py-1 px-2 inline-flex items-center gap-1">
                   {copied ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />} {copied ? 'Copied' : 'Copy'}
                 </button>
                 <button type="button" onClick={download} className="btn-secondary text-xs py-1 px-2 inline-flex items-center gap-1">
@@ -76,8 +84,10 @@ export default function ScriptStep({ siteName, values, privateKey, message, warn
                 </button>
               </div>
             </div>
-            <pre className="text-xs font-mono bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg p-3 max-h-72 overflow-auto whitespace-pre select-all"
-              aria-label="Site script" tabIndex={0}>{built.script}</pre>
+            <textarea ref={text} readOnly value={built.script} rows={14} spellCheck={false} wrap="off" aria-label="Site script"
+              onFocus={(e) => e.currentTarget.select()}
+              className="w-full text-xs font-mono bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg p-3 max-h-72 overflow-auto whitespace-pre resize-y text-gray-800 dark:text-slate-200" />
+            {saveError && <Notice tone="warn" className="mt-2">{saveError}</Notice>}
           </div>
 
           <div>

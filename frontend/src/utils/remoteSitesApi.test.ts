@@ -69,6 +69,15 @@ describe('remoteSitesApi', () => {
     expect(bodyOf(sent[2])).toEqual({ api_username: 'admin', api_password: 'pw' });
   });
 
+  it('reads every listed site\'s status in one request, optionally for one hub', async () => {
+    await remoteSitesApi.statuses();
+    await remoteSitesApi.statuses(3);
+    expect(sent.map((c) => [c.method, c.url, c.params])).toEqual([
+      ['get', '/remote-sites/status', undefined],
+      ['get', '/remote-sites/status', { hub: 3 }],
+    ]);
+  });
+
   it('gives the writes to the hub the Change Guard timeout', async () => {
     await remoteSitesApi.create({ hub_device_id: 3, wg_interface: 'wg-sites', name: 'Shop', public_key: KEY });
     await remoteSitesApi.forwarding(3);
