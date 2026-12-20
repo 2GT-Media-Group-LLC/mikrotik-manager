@@ -2513,6 +2513,11 @@ applied; the rest are protected by auto-revert alone.</p>
 <td>No</td>
 </tr>
 <tr>
+<td>Queue Tree</td>
+<td>add, edit, enable/disable, remove</td>
+<td>Flagged when the queue hangs on global or on an interface that carries management (#675)</td>
+</tr>
+<tr>
 <td>WireGuard</td>
 <td>interface enable/disable, delete</td>
 <td>Yes; the tunnel the manager arrives through is read-only, below</td>
@@ -2874,7 +2879,7 @@ Close it to go back to the form.</p>
   gateway reads as an address but isn't one.
 - <strong>Routing:</strong> routing rules, OSPF instances, areas and area ranges, BGP connections, route filters, routing tables.
 - <strong>Firewall:</strong> filter and NAT rules, and address lists.
-- <strong>Bandwidth queues.</strong>
+- <strong>Bandwidth queues:</strong> simple queues and Queue Tree.
 - <strong>DHCP:</strong> servers, pools and static leases.
 - <strong>DNS:</strong> settings and static records.
 - <strong>NTP and WireGuard:</strong> NTP settings, and WireGuard interfaces and peers.
@@ -2988,7 +2993,7 @@ device-mode can only be changed at the device. Their advice is unchanged.</p>
 <td>The switch keeps sending those VLANs out of it and drops what comes back tagged. A trunk set to access before 1.0.4 was left like this</td>
 </tr>
 <tr>
-<td>Several bridges competing for hardware offload</td>
+<td>Several bridges competing for hardware offload on a device with one switch chip (not on a CHR or x86, which have none, #673)</td>
 <td>One silently falls back to CPU forwarding</td>
 </tr>
 <tr>

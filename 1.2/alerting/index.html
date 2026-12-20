@@ -1246,6 +1246,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#planned-downtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned downtime
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2314,6 +2325,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#planned-downtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned downtime
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2461,10 +2483,14 @@ never answered are left out of the count.</p>
 <p>A device that is down on purpose doesn't alert when it goes offline, and isn't counted towards a
 site going quiet:</p>
 <ul>
-<li><strong>A reboot the manager sent:</strong> the Reboot button, a RouterBOOT upgrade, or a
-  <a href="../firmware/">firmware rollout</a>. It has 10 minutes to come back.</li>
+<li><strong>A reboot the manager sent:</strong> the Reboot button, <strong>Install update</strong>, a RouterBOOT upgrade, a
+  <a href="../firmware/">firmware rollout</a>, or a <a href="../commands/">bulk or scheduled command</a> that runs
+  <code>/system reboot</code> or <code>/system package update install</code>. It has 10 minutes to come back (15 for
+  <strong>Install update</strong>, which downloads first).</li>
 <li><strong>A firmware rollout</strong> that is upgrading, rebooting or checking the device.</li>
 <li><strong>A <a href="#maintenance-windows">maintenance window</a></strong> that covers the device.</li>
+<li><strong>The device it is behind being rebooted or upgraded by the manager</strong> (#674): see
+  <a href="#planned-downtime">Planned downtime</a>.</li>
 </ul>
 <p>If it is still offline once that has passed, <strong>Device offline</strong> alerts then, saying it didn't come
 back. A device that comes back in time sends no <strong>Device online</strong> either, since nothing said it
@@ -2830,17 +2856,25 @@ error and warning counts, updates pending, backups taken, and top clients by tra
 Send-now is available for an immediate copy.</p>
 <h2 id="maintenance-windows">Maintenance windows<a class="headerlink" href="#maintenance-windows" title="Permanent link">&para;</a></h2>
 <p>Schedule planned downtime so alerts are held back automatically, rather than being muted
-globally and forgotten. Managed under <strong>Settings → Maintenance</strong>.</p>
+globally and forgotten, and so the downtime doesn't count against
+<a href="#planned-downtime">availability</a>. Managed under <strong>Settings → Maintenance</strong>.</p>
 <ul>
-<li><strong>Devices:</strong> all devices, or the ones you tick. A window with no devices ticked covers
+<li><strong>What it covers:</strong> chosen devices, a site (every device in it, also ones added later), or
   every device.</li>
-<li><strong>Repeat:</strong> just once, every day, or every week on the same day. A repeating window starts
-  on the date you give and lasts as long as the first occurrence (end minus start); the time
-  of day follows the manager's time zone (<strong>Settings → General</strong>).</li>
-<li>Windows can be disabled early and deleted.</li>
+<li><strong>When:</strong> once, from a start to an end, or every week on the days you tick, at a start time
+  in the manager's time zone (<strong>Settings → General</strong>), for as long as you set (at most a week).
+  A weekly window applies from the date you give, or from now.</li>
+<li><strong>Name and note:</strong> the note is for whoever reads the window later, such as what the work
+  is or a ticket number.</li>
+<li>Windows can be edited, disabled early and deleted. Deleting one doesn't change outages it
+  already marked as planned.</li>
 <li>A device that went offline during a window and is still offline when it ends alerts then.</li>
+<li>Operators can add and change windows for the devices and sites they operate; a window for
+  every device needs an account that isn't limited to particular sites.</li>
 </ul>
-<p>Through the API a window can repeat on any cron expression (<code>recurring_cron</code>, five fields).</p>
+<p>The form won't save a window that ends before it starts, lasts no time, or covers no device.
+Through the API a window can repeat on any cron expression (<code>recurring_cron</code>, five fields);
+the form shows such a window as it is and keeps its schedule when you edit it.</p>
 <h3 id="quick-maintenance">Quick maintenance<a class="headerlink" href="#quick-maintenance" title="Permanent link">&para;</a></h3>
 <p>For work that starts now, open <strong>Dashboard → Operations</strong> or the <strong>Topology</strong> page for the site
 you're maintaining. Choose <strong>Pause alerts</strong>, then pick <strong>30 minutes</strong>, <strong>1 hour</strong>, <strong>2 hours</strong>, or
@@ -2858,6 +2892,34 @@ on the Operations dashboard or the Topology page to change the duration.</p>
 </ul>
 <p>Before 0.24.37, windows made in the UI suppressed nothing: the form saved an empty device
 list, which matched no device, and repeating windows only ever worked once.</p>
+<h3 id="planned-downtime">Planned downtime<a class="headerlink" href="#planned-downtime" title="Permanent link">&para;</a></h3>
+<p>An outage is planned when, at the moment the device goes offline (#674):</p>
+<ul>
+<li>a maintenance window, or a quick maintenance, covers it;</li>
+<li>the manager sent it a reboot (see the list <a href="#when-a-device-counts-as-offline">above</a>), or a
+  firmware rollout is upgrading, rebooting or checking it;</li>
+<li>the manager is rebooting or upgrading the device it reaches the manager through (its way up
+  on the <a href="../topology/">topology</a>), so a switch upgrade doesn't count against the switches and
+  access points behind it. When a device's way up isn't known, a reboot or upgrade of any
+  other device in the same site counts instead.</li>
+</ul>
+<p>Planned downtime isn't alerted, and doesn't count against availability: not in the dashboard's
+<em>Availability 30d</em>, the device page's 30-day figure, the outage count on the device page, the
+dashboard's <em>had N outages this week</em>, or the scheduled reports. While a device is offline
+on purpose, the dashboard lists it as information ("… is in a maintenance window") rather
+than as unreachable.</p>
+<p>A planned period has an end: the end of the window, 10 minutes after the reboot was sent, or
+10 minutes after the rollout was last seen working on the device. Only the part of the outage
+before that end is planned. A device that is still down afterwards counts against availability
+from then on, so a device an upgrade broke doesn't hide behind it. A device that answers again
+within 2 minutes of the end counts as planned throughout, since the manager only notices at the
+next poll.</p>
+<p>On the device page, the <strong>Outage history</strong> under <em>30-Day Availability</em> marks each planned
+outage and says why, or how much of it counted, and <em>Planned, not counted</em> shows the planned
+time. While a window covers the device it shows <strong>In Maintenance</strong> next to its status.</p>
+<p>Outages recorded before planned downtime was added aren't marked as planned, and an outage that started before a window
+opened stays counted. Only maintenance windows and reboots or upgrades the manager runs count:
+a reboot scheduled on the device itself (<code>/system scheduler</code>) needs a window to match.</p>
 
 
 
