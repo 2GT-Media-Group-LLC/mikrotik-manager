@@ -1,7 +1,7 @@
 import { DestinationAggregator, OTHER_REMOTE, type DestinationSample } from '../DestinationAggregator';
 
 const s = (o: Partial<DestinationSample>): DestinationSample => ({
-  exporterId: 1, siteId: 3, clientKey: 'aa:bb:cc:dd:ee:01', app: 'HTTPS', remote: '142.250.1.1',
+  siteId: 3, clientKey: 'aa:bb:cc:dd:ee:01', app: 'HTTPS', remote: '142.250.1.1',
   direction: 'download', bytes: 100, packets: 1, ...o,
 });
 
@@ -27,20 +27,19 @@ describe('DestinationAggregator (#366)', () => {
     expect(rows.find((r) => r.remote === OTHER_REMOTE)?.downloadBytes).toBe(100 + 200 + 300);
   });
 
-  it('counts a flow seen by two routers once, from the router that saw more of the client', () => {
+  it('keeps everything it is given: copies of a flow are left out before it (#671)', () => {
     const a = new DestinationAggregator();
-    a.add(s({ exporterId: 1, bytes: 1000 }));
-    a.add(s({ exporterId: 2, bytes: 1000 }));
-    a.add(s({ exporterId: 2, remote: '1.1.1.1', bytes: 10 }));
+    a.add(s({ bytes: 150_000 }));
+    a.add(s({ app: 'LAN', remote: '10.0.0.70', bytes: 20_000 }));
     const rows = a.drain();
-    expect(rows.reduce((n, r) => n + r.downloadBytes, 0)).toBe(1010);
+    expect(rows.reduce((n, r) => n + r.downloadBytes, 0)).toBe(170_000);
   });
 
   it('keeps the same MAC at two sites apart, and puts traffic with no site under 0', () => {
     const a = new DestinationAggregator();
     a.add(s({ siteId: 3 }));
-    a.add(s({ siteId: 4, exporterId: 9 }));
-    a.add(s({ siteId: null, exporterId: 7, clientKey: 'unknown' }));
+    a.add(s({ siteId: 4 }));
+    a.add(s({ siteId: null, clientKey: 'unknown' }));
     expect(a.drain().map((r) => r.siteId).sort()).toEqual([0, 3, 4]);
   });
 });

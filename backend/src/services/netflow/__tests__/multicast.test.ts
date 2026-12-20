@@ -58,11 +58,19 @@ describe('multicast from outside the site (#664)', () => {
     expect(added.map((a) => [a.clientKey, a.direction])).toEqual([['aa:aa:aa:00:00:01', 'upload']]);
   });
 
-  it('counts a stream two routers export once, like a client', () => {
+  it('counts a stream two routers export once: it is one flow (#671)', () => {
+    const { c, added } = collector();
+    const core = { deviceId: 2, deviceName: 'core', siteId: 1 };
+    c.attribute(1, gw, '203.0.113.9', '239.1.1.1', 5000, 1234, 17, 9000, 6);
+    c.attribute(2, core, '203.0.113.9', '239.1.1.1', 5000, 1234, 17, 8000, 5);
+    c.attribute(1, gw, '203.0.113.9', '239.1.1.1', 5000, 1234, 17, 9000, 6); // the owner's next record
+    expect(added.map((a) => [a.clientKey, a.siteId, a.bytes])).toEqual([[CLIENT_MULTICAST, 1, 9000], [CLIENT_MULTICAST, 1, 9000]]);
+  });
+
+  it('never folds the multicast bucket into "other"', () => {
     const agg = new FlowAggregator();
-    agg.add({ exporterId: 1, siteId: 1, clientKey: CLIENT_MULTICAST, direction: 'download', app: 'Multicast', bytes: 9000, packets: 6 });
-    agg.add({ exporterId: 2, siteId: 1, clientKey: CLIENT_MULTICAST, direction: 'download', app: 'Multicast', bytes: 8000, packets: 5 });
-    for (let i = 0; i < 5; i++) agg.add({ exporterId: 1, siteId: 1, clientKey: `aa:aa:aa:00:00:0${i}`, direction: 'download', app: 'HTTPS', bytes: 10000, packets: 1 });
+    agg.add({ siteId: 1, clientKey: CLIENT_MULTICAST, direction: 'download', app: 'Multicast', bytes: 9000, packets: 6 });
+    for (let i = 0; i < 5; i++) agg.add({ siteId: 1, clientKey: `aa:aa:aa:00:00:0${i}`, direction: 'download', app: 'HTTPS', bytes: 10000, packets: 1 });
     // Top 2: the multicast bucket is never folded into "other".
     const rows = agg.drain(2);
     expect(rows.filter((r) => r.clientKey === CLIENT_MULTICAST)).toEqual([expect.objectContaining({ bytes: 9000, siteId: 1 })]);

@@ -235,6 +235,16 @@ export function attributionDestination(flow: { dstAddr: string; natDstAddr?: str
   return flow.dstAddr;
 }
 
+/**
+ * The destination port that goes with attributionDestination: the post-NAT
+ * one wherever the post-NAT address is used, so a gateway that rewrote the
+ * port on the way in still gives the client's own port (#671).
+ */
+export function attributionDestinationPort(flow: { dstAddr: string; dstPort: number; natDstAddr?: string; natDstPort?: number }): number {
+  if (flow.natDstPort !== undefined && attributionDestination(flow) !== flow.dstAddr) return flow.natDstPort;
+  return flow.dstPort;
+}
+
 /** Private, link-local, CGNAT, loopback or ULA: where a NAT gateway would be. */
 export function isLocalAddress(ip: string): boolean {
   if (ip.includes(':')) {

@@ -332,6 +332,12 @@ export default function NetworkServicesNetflowPage() {
                 <div className="text-xs text-gray-400 dark:text-slate-500">Unknown exporters</div>
                 <div className="text-sm font-semibold text-gray-900 dark:text-white">{status.packetsFromUnknownExporter.toLocaleString()}</div>
               </div>
+              {(status.flowsDuplicate ?? 0) > 0 && (
+                <div title="Records of a flow that another device already reported. A flow several devices export is counted once, from the first device to report it.">
+                  <div className="text-xs text-gray-400 dark:text-slate-500">Duplicate flows skipped</div>
+                  <div className="text-sm font-semibold text-gray-900 dark:text-white">{(status.flowsDuplicate ?? 0).toLocaleString()}</div>
+                </div>
+              )}
               {status.sessions && (status.sessions.written > 0 || status.sessions.open > 0) && (
                 <div title={status.sessions.dropped > 0 ? `${status.sessions.dropped.toLocaleString()} not kept: more than the collector stores at once` : undefined}>
                   <div className="text-xs text-gray-400 dark:text-slate-500">Sessions written</div>

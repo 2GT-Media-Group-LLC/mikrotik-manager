@@ -3266,6 +3266,8 @@ export interface TrafficCollectorStats {
   packetsReceived: number;
   flowsDecoded: number;
   flowsAttributed: number;
+  /** Records left out as another device's copy of a flow already counted (#671). */
+  flowsDuplicate?: number;
   packetsFromUnknownExporter: number;
   recordsWithoutTemplate: number;
   exporters: { deviceId: number; deviceName: string; packets: number; flows: number; lastSeen: string | null }[];

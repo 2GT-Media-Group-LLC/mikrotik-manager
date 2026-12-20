@@ -13,12 +13,39 @@ however that address was written when the device was added.
 
 How flows are counted:
 
-- **Deduplication.** A flow crossing two managed routers is exported twice. It is counted once.
+- **Each flow is counted once.** A flow crossing two exporting devices is exported twice. It is
+  counted once, and a flow only one device saw is always counted. See
+  [Flows several devices export](#flows-several-devices-export).
 - **Exporters are identified by source address.** A flow is taken as coming from the managed
   device that owns its source address (its management address or any address on it).
 - **Clients are matched within the exporter's site.** A flow's addresses are matched to
   clients seen in the same site as the exporting device, and the traffic is stored with that
   site. Two customers both using 192.168.88.0/24 never have their traffic mixed.
+
+### Flows several devices export
+
+A flow that crosses more than one exporting device, such as an inside switch and the gateway, is
+exported by each of them. MikroMan counts it once: the first device to report a flow owns it, and
+the same flow from any other device is left out while the owner keeps reporting it. A flow only
+one device sees, such as a file copy between two clients behind the same switch, is always
+counted, so each device's own traffic adds to the total.
+
+A flow is recognized by its protocol, both addresses and ports, and its site. A download through
+NAT is matched by its post-NAT destination, so the gateway's record of it, addressed to the
+gateway's WAN address, and an inside switch's record of it are the same flow. An upload is matched
+by the client's own address, which every device on the way sees.
+
+An owner keeps a flow until it hasn't reported it for 32 minutes. A long flow is reported once
+per active timeout: MikroMan sets one minute on the devices it configures, but a device set up by
+hand keeps RouterOS's default of 30 minutes, and the 32 minutes cover that. If the owner stops
+reporting a flow, because a route changed or the device went away, the next device to report it
+takes over after that. How many records were left out shows as **Duplicate flows skipped** under
+**Connectivity → Network Services → NetFlow**.
+
+Before 1.2.0-beta.69, flows were deduplicated per client: in each minute only the device that saw
+the most of a client's traffic was counted, and that client's traffic from every other device was
+dropped, even traffic only those devices saw
+([#671](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/671)).
 
 ### Flows from unidentified exporters
 
@@ -90,8 +117,8 @@ outside the site, such as IPTV from the ISP
 ([#664](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/664)). A group isn't a
 client, so each site has one Multicast entry, counted as a download under the **Multicast**
 application. Its **Where it goes** tab lists the groups, busiest first. When several routers
-export the same stream, it's counted once, from the router that saw the most of it, the same
-way a client's traffic is. A multicast stream that a host on the LAN sends is that host's
+export the same stream, it's one flow, so it's counted once, from the first router to report it
+(see [Flows several devices export](#flows-several-devices-export)). A multicast stream that a host on the LAN sends is that host's
 upload, as before. Before 1.2.0-beta.68, multicast from outside wasn't counted at all.
 
 Clicking a protocol in **Traffic by Protocol**, on the chart or its list, opens the
