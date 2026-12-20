@@ -8,6 +8,10 @@ connection to it and asks it to open each connection onward to the devices behin
 devices are managed like any other, by their real addresses, with nothing to run on the Docker
 host.
 
+A router behind NAT that nothing can reach can dial a hub over WireGuard instead
+([Remote sites](remote-sites.md)). [Which way to reach a remote router](remote-sites.md#which-way-to-reach-a-remote-router)
+compares that, a jump host and Back To Home.
+
 Everything the manager does with a device goes through its jump host: the RouterOS API and
 API-SSL, backups and config export, bulk commands, packet capture, SSH keys, certificates and the
 terminal.
@@ -72,7 +76,7 @@ the device just clears the field.
 With a site or group chosen in the site selector, the list shows its jump hosts and the
 fleet-wide ones, and a new jump host starts in the chosen site.
 
-Turning on SSH forwarding on a [remote site](api.md#remote-sites) hub makes its jump host from
+Turning on SSH forwarding on a [remote site](remote-sites.md) hub makes its jump host from
 the hub's own login when it has none. Made by a fleet admin, that jump host is **fleet-wide**:
 operators of every site can add devices reached through the hub, and so through its login. Made
 by an admin of the hub's site, it belongs to that site only. A fleet-wide one can be moved to a

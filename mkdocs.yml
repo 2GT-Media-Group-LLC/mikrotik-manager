@@ -81,6 +81,7 @@ nav:
       - Alerting: alerting.md
       - SSH keys: ssh-keys.md
       - Jump hosts: jump-hosts.md
+      - Remote sites: remote-sites.md
       - Bulk commands: commands.md
       - Firmware rollouts: firmware.md
       - Backups: backups.md

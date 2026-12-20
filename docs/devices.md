@@ -20,6 +20,9 @@ configured one is simply registered. See [Adopting devices](adoption.md).
 optionally a [credential preset](#device-credentials) so the same username and password are not
 retyped per device.
 
+**Connect remote site** adds a router behind NAT that the manager can't reach: it dials a managed
+hub over WireGuard and is reached through it. See [Remote sites](remote-sites.md).
+
 **Site** chooses the [site](sites.md) it joins: the one in view to begin with, or with a group in
 view, that group's first site. A fleet-wide account can pick **New site…** to make one on the
 spot, with a group (customer) for it, existing or new (#306). An install with one site shows
