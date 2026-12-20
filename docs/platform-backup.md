@@ -10,10 +10,11 @@ You choose one of two kinds each time, and for the schedule:
 
 | Kind | Holds | Size |
 |---|---|---|
-| **Configuration** | Devices and their stored logins, sites, users and roles, API tokens, settings, alert rules and channels, webhooks, report schedules, maintenance windows, command and config templates, secrets, tags, firmware mirrors, dismissed findings, the [device certificate](certificates.md) CA and enrolments, topology layout, and [floor plans](sites.md#floor-plans) with their pictures | Small, plus the floor plan pictures |
-| **Configuration + database** | Everything in the database, history included: events, clients, change history, outages, audit log and so on | Larger, depending on retention |
+| **Configuration** | Devices and their stored logins, sites, users and roles, API tokens, settings, alert rules and channels, webhooks, report schedules, maintenance windows, command and config templates, command schedules, secrets, tags, port tags, firmware mirrors, dismissed findings, the [device certificate](certificates.md) CA and enrolments, topology layout, [floor plans](sites.md#floor-plans) with their pictures, SNMP devices and UniFi consoles with their logins, IPAM subnets and reservations, country and AS lists, Site Wi-Fi, WAN failover, WireGuard, IPsec and ZeroTier tunnels, firewall zones, DNS sources, client blocks, trusted SSIDs, VLAN isolation and colors, and the binary backup password | Small, plus the floor plan pictures |
+| **Configuration + database** | Everything in the database, history included: events, clients, change history, outages, audit log, command runs, timed changes and what was last read from each device | Larger, depending on retention |
 
-A configuration + database backup can still be restored as configuration only.
+A configuration + database backup can still be restored as configuration only. A backup made
+before a feature existed restores without it, and leaves that feature's setup here as it is.
 
 Neither kind includes:
 
