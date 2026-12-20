@@ -333,6 +333,7 @@ These are edited in the Settings UI and take effect without a restart:
 | Change Guard | `change_guard_enabled`, `change_guard_mode`, `change_guard_timeout_sec` | [Change Guard](change-guard.md) |
 | Config Health | `config_health_enabled`, `config_health_interval_min` | [Change Guard](change-guard.md) |
 | Polling | fast / slow / log intervals, MAC scan, spectral and AP scan cadence | Settings → Polling |
+| Remote sites | `remote_site_enrol_minutes` | [Remote sites](remote-sites.md#expiry) |
 | Config snapshots | `config_snapshot_enabled`, `config_snapshot_on_change`, `config_snapshot_interval_min`, `config_snapshot_retention` | Settings → Change Control |
 | NetFlow | collector address and port, version, retention, top-N clients | Connectivity → Network Services → NetFlow |
 | Alerting | rules, thresholds, cooldowns, channels | [Alerting](alerting.md) |

@@ -131,6 +131,27 @@ jest.mock('../../services/changeGuard/guardedRoute', () => {
     },
   };
 });
+/**
+ * Change Guard outside a request (the expiry sweep, S10): withSafeApply, as
+ * scheduled work calls it, in the same modes. Refusing, it throws before
+ * anything runs (it couldn't arm, or another change holds the hub).
+ */
+const mockSafeApplies: { device: number; kind: string; userId: unknown }[] = [];
+jest.mock('../../services/changeGuard/ChangeGuard', () => {
+  const actual = jest.requireActual('../../services/changeGuard/ChangeGuard');
+  return {
+    ...actual,
+    withSafeApply: async (device: { id: number }, meta: { kind: string; userId?: unknown }, fn: () => Promise<unknown>) => {
+      if (mockGuard === 'refuse') throw new Error('Another protected change is already in progress on this device. Please wait for it to finish.');
+      mockSafeApplies.push({ device: device.id, kind: meta.kind, userId: meta.userId ?? null });
+      if (mockGuardMeanwhile) await mockGuardMeanwhile();
+      const result = await fn();
+      return mockGuard === 'revert'
+        ? { result, confirmed: false, autoReverting: true }
+        : { result, confirmed: true, autoReverting: false };
+    },
+  };
+});
 // Adding the site router: its API answers through the jump host.
 const mockLogins: { host: string; port: number; jumpHostId: number | null }[] = [];
 /** Runs while the site router's login is being checked, before it answers. */
@@ -225,6 +246,7 @@ suite('remote sites against Postgres (#567)', () => {
     mockGuard = 'apply';
     mockGuardMeanwhile = null;
     mockWrites.length = 0;
+    mockSafeApplies.length = 0;
     mockLogins.length = 0;
     mockOnLogin = null;
     wgPath.readManagementTunnel.mockReset();
@@ -251,8 +273,9 @@ suite('remote sites against Postgres (#567)', () => {
     it('keeps no private key, and gives a key or an address on one hub interface once', async () => {
       const cols = (await db.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns WHERE table_name = 'remote_sites'`)).map((c) => c.column_name);
-      expect(cols.sort()).toEqual(['adding_since', 'created_at', 'created_by', 'device_id', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id',
-        'jump_host_id', 'name', 'public_key', 'site_id', 'tunnel_address', 'wg_interface']);
+      expect(cols.sort()).toEqual(['adding_since', 'created_at', 'created_by', 'device_id', 'expired_after_min', 'expired_at', 'expiry_refused',
+        'first_connected_at', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id', 'jump_host_id', 'name', 'public_key', 'site_id',
+        'tunnel_address', 'wg_interface']);
       const k = key();
       const insert = (pub: string, addr: string) => db.query(
         `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
@@ -260,6 +283,10 @@ suite('remote sites against Postgres (#567)', () => {
       await insert(k, '10.255.0.5/24');
       await expect(insert(k, '10.255.0.6/24')).rejects.toMatchObject({ code: '23505' });
       await expect(insert(key(), '10.255.0.5/24')).rejects.toMatchObject({ code: '23505' });
+    });
+
+    it('seeds how long a site may wait for its first handshake (S10)', async () => {
+      expect(await one(`SELECT value FROM app_settings WHERE key = 'remote_site_enrol_minutes'`)).toEqual({ value: 30 });
     });
 
     it("won't lose a hub with sites, and forgets a deleted site router", async () => {
@@ -1082,6 +1109,247 @@ suite('remote sites against Postgres (#567)', () => {
       const res = await request(app).get('/api/remote-sites/status');
       expect(res.status).toBe(200);
       expect(statusOf(res.body, siteId)).toEqual({ id: siteId, hub_device_id: id.hub, status: null, fetched_at: null, refreshing: false, error: 'connection timed out' });
+    });
+  });
+
+  describe('a site that never connects expires (S10); its first connection is an event (S11)', () => {
+    const siteKey = key();
+    let siteId = 0;
+    const peer = () => mockRouters.get(id.hub)!.peers.find((p) => p['public-key'] === siteKey);
+    const sweep = () => (require('../../services/remoteSiteExpiry') as typeof import('../../services/remoteSiteExpiry')).sweepRemoteSites();
+    const setMinutes = (v: unknown) => db.query(
+      `INSERT INTO app_settings (key, value) VALUES ('remote_site_enrol_minutes', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify(v)]);
+    /** Make the site `minutes` old: the sweep goes by created_at. */
+    const age = (minutes: number, sid = siteId) =>
+      db.query(`UPDATE remote_sites SET created_at = now() - make_interval(mins => $2) WHERE id = $1`, [sid, minutes]);
+    const row = (sid = siteId) => one<{ expired_at: Date | null; first_connected_at: Date | null; expiry_refused: string | null; expired_after_min: number | null }>(
+      `SELECT * FROM remote_sites WHERE id = $1`, [sid]);
+    const events = () => db.query<{ device_id: number; severity: string; topic: string; message: string }>(
+      `SELECT device_id, severity, topic, message FROM events WHERE topic = 'manager,remote-site' ORDER BY id`);
+    const removes = () => mockWrites.filter((w) => w.command === '/interface/wireguard/peers/remove');
+    const reason = (n: number) => `The script wasn't run within ${n} minutes, so its peer was removed from the hub. Remove the site and start over.`;
+    const expiredStatus = (n: number) => ({ id: siteId, state: 'expired', reason: reason(n), last_handshake_sec: null, rx_bytes: null, tx_bytes: null,
+      endpoint: null, device_id: null, has_device: false, ready_to_add: false });
+    const connectedEvent = (message: string) => ({ device_id: id.hub, severity: 'info', topic: 'manager,remote-site', message });
+
+    beforeEach(async () => {
+      await setMinutes(30);
+      await db.query(`DELETE FROM events`);
+      siteId = (await create({ public_key: siteKey })).body.remote_site.id;
+      mockWrites.length = 0;
+      mockSafeApplies.length = 0;
+    });
+
+    it("takes the peer of a site that never connected off the hub through Change Guard once its time is up, keeping the site as expired", async () => {
+      await age(29);
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(peer()).toBeDefined();
+      expect((await row())!.expired_at).toBeNull();
+
+      await age(31);
+      await sweep();
+      expect(mockSafeApplies).toEqual([{ device: id.hub, kind: 'remote-site.expire', userId: null }]);
+      expect(removes()).toEqual([{ device: id.hub, command: '/interface/wireguard/peers/remove', params: { '.id': expect.any(String) } }]);
+      expect(mockRouters.get(id.hub)!.peers.map((p) => p['public-key'])).toEqual([LAPTOP_KEY]);
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date), expired_after_min: 30, first_connected_at: null, expiry_refused: null });
+      expect(await events()).toEqual([{ device_id: id.hub, severity: 'warning', topic: 'manager,remote-site',
+        message: "Remote site branch expired: the script wasn't run within 30 minutes, so its peer was removed from hub-chr." }]);
+
+      // Shown as expired everywhere, without reading the hub.
+      mockRouters.get(id.hub)!.down = true;
+      currentUser = viewer();
+      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).body).toEqual(expiredStatus(30));
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({
+        id: siteId, state: 'expired', expired_at: expect.any(String), first_connected_at: null, expiry_refused: null })]);
+      expect((await request(app).get('/api/remote-sites/status')).body).toEqual([
+        { id: siteId, hub_device_id: id.hub, status: expiredStatus(30), fetched_at: null, refreshing: false, error: null }]);
+
+      // Once: a later sweep leaves it alone.
+      mockRouters.get(id.hub)!.down = false;
+      await sweep();
+      expect(mockSafeApplies).toHaveLength(1);
+      expect(await events()).toHaveLength(1);
+    });
+
+    it('waits as long as the setting says, says so in the reason, and never expires a site with 0', async () => {
+      await setMinutes(0);
+      await age(60 * 24 * 30);
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect((await row())!.expired_at).toBeNull();
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, state: null })]);
+
+      await setMinutes(5);
+      await age(4);
+      await sweep();
+      expect(removes()).toEqual([]);
+      await age(6);
+      await sweep();
+      expect(removes()).toHaveLength(1);
+      // The reason keeps the time it expired under, whatever the setting says now.
+      await setMinutes(60);
+      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).body).toEqual(expiredStatus(5));
+    });
+
+    it('never expires a site that has connected, or whose router was added, and records the first connection once', async () => {
+      Object.assign(peer()!, { 'last-handshake': '40s', 'current-endpoint-address': '198.51.100.7', 'current-endpoint-port': '41820' });
+      await age(31);
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, first_connected_at: expect.any(Date) });
+      expect(await events()).toEqual([connectedEvent('Remote site branch connected to hub-chr from 198.51.100.7:41820.')]);
+
+      // Offline since (no handshake now): still never expired, and no second event.
+      delete peer()!['last-handshake'];
+      await age(600);
+      await sweep();
+      await request(app).get(`/api/remote-sites/${siteId}/status`);
+      expect(mockSafeApplies).toEqual([]);
+      expect(peer()).toBeDefined();
+      expect(await events()).toHaveLength(1);
+
+      // A site whose router was added connected, whatever was recorded.
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.A]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2, first_connected_at = NULL WHERE id = $1`, [siteId, dev]);
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null });
+    });
+
+    it('records the first connection when its status is read, once', async () => {
+      await request(app).get(`/api/remote-sites/${siteId}/status`);
+      expect(await events()).toEqual([]);
+      Object.assign(peer()!, { 'last-handshake': '12s', 'current-endpoint-address': '198.51.100.7', 'current-endpoint-port': '41820' });
+      currentUser = viewer();
+      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).body.state).toBe('connected');
+      await request(app).get(`/api/remote-sites/${siteId}/status`);
+      await request(app).get('/api/remote-sites/status');
+      expect(await events()).toEqual([connectedEvent('Remote site branch connected to hub-chr from 198.51.100.7:41820.')]);
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, first_connected_at: expect.any(String) })]);
+    });
+
+    it('records the first connection the list of statuses sees, even an old handshake', async () => {
+      peer()!['last-handshake'] = '3m';
+      currentUser = viewer();
+      const res = await request(app).get('/api/remote-sites/status');
+      expect(res.body[0].status.state).toBe('waiting');
+      expect(await events()).toEqual([connectedEvent('Remote site branch connected to hub-chr.')]);
+    });
+
+    it("tries a hub it can't reach again on the next sweep, without holding up sites on other hubs", async () => {
+      const hub2 = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_port, api_username, api_password_encrypted, device_type, site_id, status)
+         VALUES ('hub-two', '203.0.113.20', 8729, 'mtm', $1, 'router', $2, 'online') RETURNING id`, [crypto.encrypt('x'), id.A]))!.id;
+      mockRouters.set(hub2, hubRouter());
+      const twoId = (await create({ hub_device_id: hub2, public_key: key(), name: 'two' })).body.remote_site.id;
+      await age(31);
+      await age(31, twoId);
+      mockRouters.get(id.hub)!.down = true;
+      mockSafeApplies.length = 0;
+      await sweep();
+      expect(mockSafeApplies).toEqual([{ device: hub2, kind: 'remote-site.expire', userId: null }]);
+      expect(await row(twoId)).toMatchObject({ expired_at: expect.any(Date) });
+      expect((await row())!.expired_at).toBeNull();
+
+      mockRouters.get(id.hub)!.down = false;
+      await sweep();
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date) });
+      expect(peer()).toBeUndefined();
+    });
+
+    it('keeps the site waiting when Change Guard refuses or puts the hub back, and tries again', async () => {
+      await age(31);
+      mockGuard = 'refuse';
+      await sweep();
+      expect(peer()).toBeDefined();
+      expect((await row())!.expired_at).toBeNull();
+
+      mockGuard = 'revert';
+      const before = { ...peer()! };
+      await sweep();
+      expect((await row())!.expired_at).toBeNull();
+      expect(await events()).toEqual([]);
+      // The hub restores itself, peer included.
+      mockRouters.get(id.hub)!.peers.push(before);
+
+      mockGuard = 'apply';
+      mockWrites.length = 0;
+      await sweep();
+      expect(removes()).toHaveLength(1);
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date) });
+    });
+
+    it('leaves a peer someone changed, and marks the site so', async () => {
+      peer()!.comment = 'now the office';
+      await age(31);
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(mockWrites).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'peer_changed' });
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, state: null, expiry_refused: 'peer_changed' })]);
+      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).body.state).toBe('changed');
+
+      // Put right on the hub: it expires as usual.
+      peer()!.comment = `mtm-remote-site:${siteId}`;
+      await sweep();
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date), expiry_refused: null });
+    });
+
+    it('leaves the peer when it changed, or the site connected, while Change Guard was starting', async () => {
+      await age(31);
+      mockGuardMeanwhile = async () => { peer()!.comment = 'now the office'; };
+      await sweep();
+      expect(removes()).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'peer_changed' });
+
+      peer()!.comment = `mtm-remote-site:${siteId}`;
+      mockGuardMeanwhile = async () => { peer()!['last-handshake'] = '2s'; };
+      await sweep();
+      expect(removes()).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, first_connected_at: expect.any(Date) });
+      expect(await events()).toEqual([connectedEvent('Remote site branch connected to hub-chr.')]);
+    });
+
+    it('expires a site whose peer is already gone from the hub, writing nothing', async () => {
+      mockRouters.get(id.hub)!.peers = mockRouters.get(id.hub)!.peers.filter((p) => p['public-key'] !== siteKey);
+      await age(31);
+      await sweep();
+      expect(mockWrites).toEqual([]);
+      expect(mockSafeApplies).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date) });
+    });
+
+    it('leaves a peer on the tunnel the manager reaches the hub through (#205)', async () => {
+      wgPath.readManagementTunnel.mockImplementation(async () => ({
+        interface: 'wg-sites', interfaceId: '*1', via: 'address', peerIds: ['*A'], peerCertain: true,
+        interfacePeerIds: ['*A', peer()!['.id']], managerIp: '10.255.0.2', reason: 'The manager reaches this device through WireGuard.',
+      }));
+      await age(31);
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(mockWrites).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'management_tunnel' });
+    });
+
+    it("won't add an expired site's router, and just forgets the site when it is removed", async () => {
+      await age(31);
+      await sweep();
+      mockWrites.length = 0;
+      // Neither reads the hub: its peer is already gone.
+      mockRouters.get(id.hub)!.down = true;
+      const add = await request(app).post(`/api/remote-sites/${siteId}/add`).send({ api_username: 'admin', api_password: 'site-pass' });
+      expect([add.status, add.body]).toEqual([409, { error: reason(30), code: 'expired', state: 'expired' }]);
+      expect(mockLogins).toEqual([]);
+
+      const preview = await request(app).delete(`/api/remote-sites/${siteId}`).set('X-Preview-Changes', '1');
+      expect(preview.status).toBe(200);
+      expect((await sites()).length).toBe(1);
+      const del = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect([del.status, del.body]).toEqual([200, { message: 'branch is removed. Its peer was already taken off hub-chr when it expired.', peer: 'expired', device_removed: false }]);
+      expect(await sites()).toEqual([]);
+      expect(mockWrites).toEqual([]);
     });
   });
 });

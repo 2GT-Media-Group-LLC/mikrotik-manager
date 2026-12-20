@@ -2732,6 +2732,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_remote_sites_address
 -- login check. Cleared when it ends; one left by a crash lapses after five
 -- minutes.
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS adding_since TIMESTAMPTZ;
+-- Expiry and first connection (#567): when the hub was first seen to have
+-- the site's handshake (null until then; set once, with an event), and when a
+-- site that never connected had its peer taken off the hub because its
+-- script wasn't run within remote_site_enrol_minutes (expired_after_min: the
+-- minutes it waited, for the reason it shows). expiry_refused: why the expiry
+-- left the peer alone (peer_changed, management_tunnel), so it is logged once.
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS first_connected_at TIMESTAMPTZ;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_after_min INTEGER;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_refused VARCHAR(32);
 `;
 
 const DEFAULT_SETTINGS = [
@@ -2740,6 +2750,9 @@ const DEFAULT_SETTINGS = [
   { key: 'polling_slow_interval', value: 300 },
   { key: 'polling_logs_interval', value: 60 },
   { key: 'retention_events_days', value: 30 },
+  // A remote site that hasn't connected this many minutes after it was made
+  // has its hub peer removed (#567); 0 never expires one.
+  { key: 'remote_site_enrol_minutes', value: 30 },
   { key: 'retention_firewall_events_days', value: 7 },
   { key: 'retention_proxy_days', value: 30 },
   { key: 'backup_schedule_enabled', value: false },

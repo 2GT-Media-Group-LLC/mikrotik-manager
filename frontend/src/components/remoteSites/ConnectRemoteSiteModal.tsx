@@ -3,7 +3,7 @@ import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Globe, X } from 'lucide-react';
 import type { RemoteSite, RemoteSiteAddResponse, RemoteSiteHub } from '../../services/api';
-import { closeWarning, initialWizard, wizardReducer, type HubOption } from '../../utils/remoteSiteWizard';
+import { closeWarning, initialWizard, siteExpired, wizardReducer, type HubOption } from '../../utils/remoteSiteWizard';
 import { openingSiteKeys, siteKeysAfter, type SiteKeys } from '../../utils/remoteSiteKeys';
 import HubStep from './HubStep';
 import SiteStep from './SiteStep';
@@ -24,7 +24,8 @@ import { ADD_MUTATION_KEY, CREATE_MUTATION_KEY, REMOTE_SITES_KEY } from './queri
  * script, and is gone when the dialog closes. Closing part-way keeps the
  * site: it can be resumed from the Remote sites list, at the handshake.
  * Closing is confirmed while the script is shown or a write is running.
- * Escape and the backdrop don't close it.
+ * Escape and the backdrop don't close it. Resuming a site that expired (S10)
+ * opens straight at its removal, to start over.
  */
 export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: RemoteSite; onClose: () => void }) {
   const qc = useQueryClient();
@@ -36,7 +37,8 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
   const [picked, setPicked] = useState<{ option: HubOption; hub: RemoteSiteHub } | null>(null);
   const [created, setCreated] = useState<{ message?: string; warnings?: string[] } | null>(null);
   const [added, setAdded] = useState<RemoteSiteAddResponse | null>(null);
-  const [removing, setRemoving] = useState(false);
+  /** The removal dialog, open; `expired`: the site's peer is already gone from the hub. */
+  const [removing, setRemoving] = useState<{ expired: boolean } | null>(() => (resume && siteExpired(resume) ? { expired: true } : null));
 
   const hubName = state.site?.hub_name ?? picked?.hub.name;
   const site = state.site ? { ...state.site, hub_name: hubName } : null;
@@ -107,7 +109,7 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
             canGoBack={!!state.script && !!keys}
             onBack={() => dispatch({ type: 'back' })}
             onAdd={(status) => dispatch({ type: 'toAdd', status })}
-            onRemove={() => setRemoving(true)}
+            onRemove={(expired) => setRemoving({ expired })}
           />
         )}
 
@@ -144,9 +146,10 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
       {removing && site && (
         <RemoveRemoteSiteModal
           site={site}
-          onClose={() => setRemoving(false)}
+          expired={removing.expired}
+          onClose={() => setRemoving(null)}
           onRemoved={() => {
-            setRemoving(false);
+            setRemoving(null);
             setCreated(null);
             setPicked(null);
             setKeys(siteKeysAfter(keys, { type: 'removed' }));

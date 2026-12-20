@@ -357,6 +357,8 @@ export function statusView(s: RemoteSiteStatus): StatusView {
       return { tone: 'bad', label: 'Peer changed on the hub', detail: s.reason ?? '' };
     case 'missing':
       return { tone: 'bad', label: 'Peer missing on the hub', detail: `${s.reason ?? "The hub has no peer with this site's key."} Remove the site and connect it again.` };
+    case 'expired':
+      return { tone: 'bad', label: 'Expired', detail: s.reason ?? "The script wasn't run in time, so its peer was removed from the hub. Remove the site and start over." };
     default:
       if (s.last_handshake_sec !== null) {
         return {
@@ -411,7 +413,25 @@ export const WIZARD_STEPS: { id: Exclude<WizardStep, 'done'>; label: string }[] 
 ];
 
 /** A site as the wizard keeps it: as listed, or as POST /api/remote-sites returns it (no names). */
-export type WizardSite = Omit<RemoteSite, 'hub_name' | 'device_name'> & Partial<Pick<RemoteSite, 'hub_name' | 'device_name'>>;
+export type WizardSite = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state'> & Partial<Pick<RemoteSite, 'hub_name' | 'device_name' | 'state'>>;
+
+/**
+ * Whether a site expired (S10): it didn't connect in time, so its peer was
+ * taken off the hub. As listed, or as its latest status says.
+ */
+export function siteExpired(site: WizardSite, status?: RemoteSiteStatus | null): boolean {
+  return site.expired_at != null || site.state === 'expired' || status?.state === 'expired';
+}
+
+/**
+ * What the Remote sites list offers for a site: `resume` waiting for its
+ * handshake, `start_over` (remove it, then connect it again) once it
+ * expired, nothing once its router is added.
+ */
+export function siteAction(site: WizardSite, status?: RemoteSiteStatus | null): 'resume' | 'start_over' | null {
+  if (site.has_device || status?.has_device) return null;
+  return siteExpired(site, status) ? 'start_over' : 'resume';
+}
 
 /** Where the wizard is. No key here: the private key lives only in the modal's own state. */
 export interface WizardState {

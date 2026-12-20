@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import type { RemoteSiteStatus } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiError';
 import { formatBytes } from '../../utils/formatBytes';
-import { statusView, type WizardSite } from '../../utils/remoteSiteWizard';
+import { siteExpired, statusView, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
 import { useRemoteSiteStatus } from './queries';
 
@@ -25,7 +25,9 @@ export function StatusChip({ status, error, loading }: { status?: RemoteSiteStat
 
 /**
  * Step 4: wait for the site's first handshake on the hub. The hub is read
- * every few seconds while this is open; closing the dialog stops it.
+ * every few seconds while this is open; closing the dialog stops it. A site
+ * that didn't connect in time has expired (its peer was taken off the hub):
+ * all that is left is to remove it and start over.
  */
 export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRemove, resumed }: {
   site: WizardSite;
@@ -33,12 +35,14 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
   canGoBack: boolean;
   onBack: () => void;
   onAdd: (status: RemoteSiteStatus) => void;
-  onRemove: () => void;
+  /** `expired`: its peer is already gone from the hub, so only the record goes. */
+  onRemove: (expired: boolean) => void;
   /** Opened from the list: the script, and its key, are gone. */
   resumed: boolean;
 }) {
   const { data: status, error, isFetching } = useRemoteSiteStatus(site.id, true);
   const view = status ? statusView(status) : null;
+  const expired = siteExpired(site, status);
   const Icon = view?.tone === 'good' ? CheckCircle : view?.tone === 'bad' ? XCircle : Loader2;
 
   return (
@@ -49,7 +53,7 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
         <span className="text-gray-500 dark:text-slate-400">Tunnel address</span><span className="mono text-gray-900 dark:text-white">{site.tunnel_address}</span>
       </div>
 
-      {resumed && !status?.ready_to_add && status?.state !== 'connected' && (
+      {resumed && !expired && !status?.ready_to_add && status?.state !== 'connected' && (
         <Notice tone="info">
           The script can&apos;t be shown again: its private key was only in the browser window that made it. If the
           site router never got it, remove the site and start over.
@@ -90,15 +94,18 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
             <ArrowLeft className="w-4 h-4" /> Script
           </button>
         )}
-        <button type="button" className="btn-secondary inline-flex items-center gap-1.5 mr-auto" onClick={onRemove}
-          title="Take its peer off the hub and start over">
+        <button type="button" className={clsx(expired ? 'btn-primary ml-auto' : 'btn-secondary mr-auto', 'inline-flex items-center gap-1.5')}
+          onClick={() => onRemove(expired)}
+          title={expired ? 'Forget the expired site, then connect it again with a new script' : 'Take its peer off the hub and start over'}>
           <Trash2 className="w-4 h-4" /> Remove and start over
         </button>
-        <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={!status?.ready_to_add}
-          onClick={() => status && onAdd(status)}
-          title={status?.ready_to_add ? undefined : 'Ready once the site has connected to the hub'}>
-          Add the router <ArrowRight className="w-4 h-4" />
-        </button>
+        {!expired && (
+          <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={!status?.ready_to_add}
+            onClick={() => status && onAdd(status)}
+            title={status?.ready_to_add ? undefined : 'Ready once the site has connected to the hub'}>
+            Add the router <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </div>
   );

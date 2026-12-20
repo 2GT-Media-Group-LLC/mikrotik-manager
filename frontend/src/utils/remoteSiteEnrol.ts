@@ -1,0 +1,20 @@
+/**
+ * How long a remote site may wait for its first handshake (#567): the
+ * remote_site_enrol_minutes setting. The server refuses the same values
+ * (backend/src/utils/remoteSiteEnrol.ts).
+ */
+export const ENROL_MINUTES_KEY = 'remote_site_enrol_minutes';
+export const DEFAULT_ENROL_MINUTES = 30;
+
+const valid = (n: number) => n === 0 || (Number.isInteger(n) && n >= 5 && n <= 1440);
+
+/** Why what was typed can't be saved; null when it can. */
+export function enrolMinutesError(text: string): string | null {
+  const t = text.trim();
+  return /^(0|[1-9]\d*)$/.test(t) && valid(Number(t)) ? null : 'Enter 0 (never expire) or a whole number of minutes from 5 to 1440.';
+}
+
+/** The saved setting as the server reads it: the default when it is missing or not one it keeps. */
+export function savedEnrolMinutes(v: unknown): number {
+  return typeof v === 'number' && valid(v) ? v : DEFAULT_ENROL_MINUTES;
+}

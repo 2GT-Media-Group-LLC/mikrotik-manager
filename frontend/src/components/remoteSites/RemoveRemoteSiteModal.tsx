@@ -5,17 +5,20 @@ import { remoteSitesApi, type RemoteSiteRemoveResponse } from '../../services/ap
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import { apiErrorMessage } from '../../utils/apiError';
-import { removeOutcome, type WizardSite } from '../../utils/remoteSiteWizard';
+import { removeOutcome, siteExpired, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
 import { REMOTE_SITES_KEY } from './queries';
 
 /**
  * Remove a remote site: its peer comes off the hub under Change Guard, then
  * its device and record go. A peer someone changed on the hub is left alone,
- * and the server says so (409 peer_changed).
+ * and the server says so (409 peer_changed). An expired site's peer is
+ * already gone, so only its record goes: nothing to review on the hub.
  */
-export default function RemoveRemoteSiteModal({ site, onClose, onRemoved }: {
+export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site), onClose, onRemoved }: {
   site: WizardSite;
+  /** Its peer was already taken off the hub when it expired; default: as the site was listed. */
+  expired?: boolean;
   onClose: () => void;
   onRemoved: (res: RemoteSiteRemoveResponse) => void;
 }) {
@@ -52,11 +55,18 @@ export default function RemoveRemoteSiteModal({ site, onClose, onRemoved }: {
           </button>
         </div>
         <div className="p-5 space-y-4">
-          <p className="text-sm text-gray-700 dark:text-slate-200">
-            Takes <strong>{site.name}</strong>&apos;s peer off {hub} ({site.wg_interface}), under Change Guard, then
-            removes {site.has_device ? <>its device{site.device_name ? <> <strong>{site.device_name}</strong></> : null} and </> : null}
-            the site from MikroTik Manager.
-          </p>
+          {expired ? (
+            <p className="text-sm text-gray-700 dark:text-slate-200">
+              <strong>{site.name}</strong> expired: its peer was already taken off {hub} ({site.wg_interface}). This
+              removes the site from MikroTik Manager, so you can connect it again with a new script.
+            </p>
+          ) : (
+            <p className="text-sm text-gray-700 dark:text-slate-200">
+              Takes <strong>{site.name}</strong>&apos;s peer off {hub} ({site.wg_interface}), under Change Guard, then
+              removes {site.has_device ? <>its device{site.device_name ? <> <strong>{site.device_name}</strong></> : null} and </> : null}
+              the site from MikroTik Manager.
+            </p>
+          )}
           <p className="text-xs text-gray-500 dark:text-slate-400">
             The site router keeps the interface, address and firewall rule its script made (comment
             <span className="mono"> mtm-remote-site</span>); remove them there if it won&apos;t connect again.
@@ -70,8 +80,10 @@ export default function RemoveRemoteSiteModal({ site, onClose, onRemoved }: {
             <button type="button" className="btn-secondary" onClick={onClose}>{kept ? 'Close' : 'Cancel'}</button>
             {!kept && (
               <>
-                <ReviewChangesButton request={() => remoteSitesApi.remove(site.id)} deviceName={site.hub_name}
-                  onApply={() => remove.mutate(false)} applyLabel="Remove site" disabled={remove.isPending} />
+                {!expired && (
+                  <ReviewChangesButton request={() => remoteSitesApi.remove(site.id)} deviceName={site.hub_name}
+                    onApply={() => remove.mutate(false)} applyLabel="Remove site" disabled={remove.isPending} />
+                )}
                 <button type="button" className="btn-danger inline-flex items-center gap-2" disabled={remove.isPending}
                   onClick={() => remove.mutate(false)}>
                   {remove.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}

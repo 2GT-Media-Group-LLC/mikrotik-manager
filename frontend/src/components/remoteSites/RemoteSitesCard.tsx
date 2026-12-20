@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Globe, Play, Trash2 } from 'lucide-react';
+import { Globe, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { RemoteSite, RemoteSiteStatusEntry } from '../../services/api';
 import RemoveRemoteSiteModal from './RemoveRemoteSiteModal';
+import { siteAction, siteExpired } from '../../utils/remoteSiteWizard';
 import { StatusChip } from './WaitStep';
 import { useRemoteSites, useRemoteSiteStatuses } from './queries';
 
@@ -28,10 +29,12 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
   first: boolean;
   canWrite: boolean;
   onResume: () => void;
-  onRemove: () => void;
+  onRemove: (expired: boolean) => void;
 }) {
   const status = entry?.status ?? undefined;
   const added = site.has_device || !!status?.has_device;
+  const action = siteAction(site, status);
+  const expired = siteExpired(site, status);
   // The request failed, or it worked but this site's hub couldn't be read.
   const error = statusError ?? (entry?.error ? new Error(entry.error) : undefined);
   return (
@@ -52,14 +55,21 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
       {canWrite && (
         <td className="px-4 py-2">
           <div className="flex items-center justify-end gap-1">
-            {!added && (
+            {action === 'resume' && (
               <button type="button" className="btn-secondary text-[11px] py-[3px] px-2 inline-flex items-center gap-1"
                 onClick={onResume} title="Wait for its handshake, then add its router">
                 <Play className="w-3 h-3" /> Resume
               </button>
             )}
+            {action === 'start_over' && (
+              <button type="button" className="btn-secondary text-[11px] py-[3px] px-2 inline-flex items-center gap-1"
+                onClick={onResume} title="It didn't connect in time and its peer was removed from the hub: remove it, then connect it again">
+                <RotateCcw className="w-3 h-3" /> Remove and start over
+              </button>
+            )}
             <button type="button" className="p-1.5 rounded transition-colors" style={{ color: 'var(--ink-3)' }}
-              onClick={onRemove} title="Remove the site: its peer comes off the hub" aria-label={`Remove ${site.name}`}>
+              onClick={() => onRemove(expired)} title={expired ? 'Remove the expired site' : 'Remove the site: its peer comes off the hub'}
+              aria-label={`Remove ${site.name}`}>
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -73,11 +83,12 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
  * The remote sites on the Devices page (#567): each site's tunnel, its
  * router once added, and its state on the hub. A site left part-way can be
  * resumed (at the handshake: its script can't be shown again) or removed,
- * which takes its peer off the hub. The states come in one request for all
+ * which takes its peer off the hub. One that expired (S10) is started over:
+ * the wizard opens at its removal. The states come in one request for all
  * sites, once a minute while the card is on screen.
  */
 export default function RemoteSitesCard({ canWrite, onResume }: { canWrite: boolean; onResume: (site: RemoteSite) => void }) {
-  const [removing, setRemoving] = useState<RemoteSite | null>(null);
+  const [removing, setRemoving] = useState<{ site: RemoteSite; expired: boolean } | null>(null);
   const [card, setCard] = useState<HTMLDivElement | null>(null);
   const onScreen = useOnScreen(card);
   const { data: sites = [] } = useRemoteSites();
@@ -109,12 +120,14 @@ export default function RemoteSitesCard({ canWrite, onResume }: { canWrite: bool
           <tbody>
             {sites.map((s, i) => (
               <SiteRow key={s.id} site={s} entry={byId.get(s.id)} statusError={statuses.error} loading={statuses.isLoading}
-                first={i === 0} canWrite={canWrite} onResume={() => onResume(s)} onRemove={() => setRemoving(s)} />
+                first={i === 0} canWrite={canWrite} onResume={() => onResume(s)} onRemove={(expired) => setRemoving({ site: s, expired })} />
             ))}
           </tbody>
         </table>
       </div>
-      {removing && <RemoveRemoteSiteModal site={removing} onClose={() => setRemoving(null)} onRemoved={() => setRemoving(null)} />}
+      {removing && (
+        <RemoveRemoteSiteModal site={removing.site} expired={removing.expired} onClose={() => setRemoving(null)} onRemoved={() => setRemoving(null)} />
+      )}
     </div>
   );
 }

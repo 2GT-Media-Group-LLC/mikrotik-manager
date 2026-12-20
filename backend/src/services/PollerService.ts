@@ -21,6 +21,7 @@ import { logAlertCandidates } from '../utils/logAlerts';
 import { firewallPacketLogSql } from '../utils/firewallEventSql';
 import { runConfigHealth } from './changeGuard/configHealth';
 import { liftExpiredBlocks } from './clientBlock';
+import { sweepRemoteSites } from './remoteSiteExpiry';
 import { runAllSources } from './clientIpSources';
 import { runAllConsoles } from './unifi';
 import { snapshotDue, CONFIG_CHANGE_LINE_SQL, type SnapshotReason } from '../utils/snapshotGate';
@@ -258,6 +259,8 @@ export class PollerService {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   /** A run of liftExpiredBlocks is in progress. */
   private liftingBlocks = false;
+  /** A run of sweepRemoteSites is in progress. */
+  private sweepingRemoteSites = false;
   /** A run of runAllSources is in progress. */
   private readingIpSources = false;
   /** A run of refreshUpstreams is in progress. */
@@ -852,6 +855,17 @@ export class PollerService {
         liftExpiredBlocks()
           .catch((e) => console.error('[Poller] Client block expiry error:', e))
           .finally(() => { this.liftingBlocks = false; });
+      }
+
+      // Remote sites (#567): first connections recorded, and a site that never
+      // connected in time has its hub peer removed through Change Guard.
+      const remoteSitesKey = 'task:remote_site_expiry';
+      if (!this.sweepingRemoteSites && now - await this.getTimestamp(remoteSitesKey) > 55_000) {
+        await this.setTimestamp(remoteSitesKey, now, 120_000);
+        this.sweepingRemoteSites = true;
+        sweepRemoteSites()
+          .catch((e) => console.error('[Poller] Remote site expiry error:', e))
+          .finally(() => { this.sweepingRemoteSites = false; });
       }
 
       // Scheduled backups: once in each minute the cron expression matches. The

@@ -116,6 +116,12 @@ handshake** until the hub's peer for the site has had a handshake in the last 3 
 You can close the wizard while you wait. The site stays under **Remote Sites**, below the device
 table, and **Resume** there opens it again at this step.
 
+Don't leave it too long: a site the hub hasn't had a handshake from 30 minutes after it was made
+[expires](#expiry), and its script stops working.
+
+The first handshake the manager sees is recorded on the **Events** page, on the hub:
+`Remote site Shop connected to core from 198.51.100.7:41820.` It's recorded once per site.
+
 ### 5. Add
 
 **Add the router** asks for the site router's login, as Add Device does: a credential preset, or
@@ -194,6 +200,30 @@ that for 30 seconds.
   removed until you put the peer back or remove it on the hub (**Network Services → WireGuard**).
 - **Missing**: the hub has no peer with the site's key any more. Remove the site and connect it
   again.
+- **Expired**: the site didn't connect in time, so the manager took its peer off the hub
+  ([Expiry](#expiry)). **Remove and start over** removes it and opens the wizard again.
+
+## Expiry
+
+The script has the site's private key in it, and it works as long as the hub has the site's
+peer. So a site that never connects doesn't keep a way in open: if the hub hasn't had a
+handshake from it 30 minutes after it was made, the manager takes its peer off the hub, through
+Change Guard as removing a site does, and the site shows as **Expired**. An old copy of the
+script then can't connect any more.
+
+- The time is **Expire a site that hasn't connected after**, under **Settings → Polling →
+  Remote Sites**: 5 to 1440 minutes, or 0 to never expire a site. Admins change it.
+- A site that has connected once never expires, even if it goes offline later, and nor does one
+  whose router was added.
+- The manager checks about once a minute. A hub it can't reach, or a change Change Guard refuses
+  or puts back, is tried again next time; other hubs' sites aren't held up.
+- A peer that's been changed on the hub, or one on the WireGuard interface the manager reaches
+  the hub through, is left alone, as when you remove a site. The site keeps waiting, and the
+  backend log says why, once.
+- The site is kept, as **Expired**, until you remove it: its router can't be added, and removing
+  it just forgets it, since its peer is already gone.
+- Each expiry is recorded on the **Events** page, on the hub, as a warning:
+  `Remote site Shop expired: the script wasn't run within 30 minutes, so its peer was removed from core.`
 
 ## Removing a site
 
@@ -205,6 +235,8 @@ operator or admin on its device.
 - A peer that's been changed on the hub is left alone, and the site isn't removed: put the peer
   back or remove it on the hub first.
 - A peer that's already gone is just forgotten.
+- An [expired](#expiry) site is just forgotten: its peer came off the hub when it expired, so
+  there's nothing to review.
 - If Change Guard puts the hub back, the peer, the site and its device stay.
 
 The site router keeps the interface, address and firewall rule the script made (comment

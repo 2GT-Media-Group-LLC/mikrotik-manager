@@ -27,6 +27,7 @@ import {
 } from '../utils/backupSchedule';
 import clsx from 'clsx';
 import FirmwareTimeoutCard from '../components/settings/FirmwareTimeoutCard';
+import RemoteSiteExpiryCard from '../components/settings/RemoteSiteExpiryCard';
 import PollModulesCard from '../components/settings/PollModulesCard';
 import TagRow from '../components/settings/TagRow';
 import DarkSiteCard from '../components/settings/DarkSiteCard';
@@ -1188,6 +1189,12 @@ export default function SettingsPage() {
               saving={updateSettingsMutation.isPending}
             />
             <div className="px-5 empty:hidden sm:px-7">{saveFeedback('firmware_')}</div>
+            <RemoteSiteExpiryCard
+              settings={settings}
+              onSave={saveSettings}
+              saving={updateSettingsMutation.isPending}
+            />
+            <div className="px-5 empty:hidden sm:px-7">{saveFeedback('remote_site_')}</div>
           </fieldset>
         </div>
       )}

@@ -14,8 +14,11 @@
   into the site router, safe to run twice. Once the hub sees a handshake, **Add** adds the router.
   Nothing new listens on the internet, the manager never keeps the site's private key, removing
   a site takes its peer off the hub, and a hub that goes down alerts once rather than once per
-  site. For now it manages the site router, not the devices behind it. See
-  [Remote sites](remote-sites.md), which also compares it with a jump host and Back To Home.
+  site. A site whose script isn't run within 30 minutes (**Settings → Polling → Remote Sites**)
+  expires: its peer comes off the hub, through Change Guard, so an old script can't connect any
+  more. A site's first connection, and an expiry, show on the **Events** page. For now it manages
+  the site router, not the devices behind it. See [Remote sites](remote-sites.md), which also
+  compares it with a jump host and Back To Home.
 - **A jump host's managed router.** A jump host can name the router it is, once the manager
   monitors it. Devices reached through it, with nothing managed above them on the map, then have
   that router as their way up for alerts, so when it goes down it alerts once, saying how many devices are behind it. See

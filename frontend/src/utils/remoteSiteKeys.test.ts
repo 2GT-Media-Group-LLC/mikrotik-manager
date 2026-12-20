@@ -28,7 +28,7 @@ const make = () => {
 const site = (publicKey: string) => ({
   id: 7, name: 'Shop', hub_device_id: 3, wg_interface: 'wg-sites', tunnel_address: '10.255.0.2/24', hub_tunnel_address: '10.255.0.1/24',
   hub_endpoint: null, public_key: publicKey, site_id: 1, jump_host_id: null, device_id: null, has_device: false, created_by: 'admin',
-  created_at: '2026-12-20T10:00:00Z',
+  created_at: '2026-12-20T10:00:00Z', first_connected_at: null, expired_at: null, expiry_refused: null,
 });
 
 beforeEach(() => {

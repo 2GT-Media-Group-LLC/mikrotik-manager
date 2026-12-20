@@ -15,6 +15,7 @@ import { LOGIN_BAN_KEY, loginBanProblem, loginBanSettings } from '../utils/login
 import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servicesError } from '../utils/firewallLogSettings';
 import { BACKUP_FORMATS } from '../utils/pollOverrides';
 import { SATELLITE_SETTING_KEY, satelliteProblem, normalizeSatellite } from '../utils/satelliteImagery';
+import { ENROL_MINUTES_KEY, enrolMinutesProblem } from '../utils/remoteSiteEnrol';
 
 const router = Router();
 router.use(requireAuth);
@@ -86,6 +87,11 @@ router.put('/', requireAdmin, async (req, res) => {
   // The backup format (#641): every backup reads it.
   if ('backup_format' in updates && !(BACKUP_FORMATS as readonly unknown[]).includes(updates['backup_format'])) {
     return res.status(400).json({ error: `backup_format must be one of ${BACKUP_FORMATS.join(', ')}.` });
+  }
+  // How long a remote site may wait for its first handshake (#567): the expiry sweep reads it.
+  if (ENROL_MINUTES_KEY in updates) {
+    const err = enrolMinutesProblem(updates[ENROL_MINUTES_KEY]);
+    if (err) return res.status(400).json({ error: err });
   }
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });

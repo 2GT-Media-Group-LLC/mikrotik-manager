@@ -23,6 +23,8 @@ import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
 import type { AuthPayload } from '../middleware/auth';
 import type { DeviceCollector, DeviceRow } from './mikrotik/DeviceCollector';
 import { removeDevice } from './deviceRemoval';
+import { expiredReason } from '../utils/remoteSiteEnrol';
+import { logSafe } from '../utils/logSafe';
 
 type Row = Record<string, string>;
 
@@ -42,6 +44,14 @@ export interface RemoteSiteRow {
   device_id: number | null;
   created_by: string | null;
   created_at: string;
+  /** When the hub was first seen to have the site's handshake; null until then. */
+  first_connected_at: string | null;
+  /** When its peer was taken off the hub because it never connected in time (S10); null while it may still. */
+  expired_at: string | null;
+  /** The minutes it was given before it expired. */
+  expired_after_min: number | null;
+  /** Why the expiry left its peer alone: peer_changed or management_tunnel; null otherwise. */
+  expiry_refused: string | null;
 }
 
 /** A hub as the routes need it: the device row with its login, which never leaves the server. */
@@ -177,9 +187,10 @@ export interface SiteStatus {
   /**
    * `changed`: the hub has a peer with the site's key that is no longer what
    * was added, so the site can't be added or removed until it is fixed or
-   * removed on the hub. `missing`: the hub has no such peer.
+   * removed on the hub. `missing`: the hub has no such peer. `expired`: it
+   * never connected in time, so the manager took its peer off the hub (S10).
    */
-  state: 'waiting' | 'connected' | 'changed' | 'missing';
+  state: 'waiting' | 'connected' | 'changed' | 'missing' | 'expired';
   reason: string | null;
   /** Seconds since the last handshake; null when there has been none. */
   last_handshake_sec: number | null;
@@ -214,6 +225,46 @@ export function siteStatus(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tun
     tx_bytes: num(p.tx),
     endpoint: addr ? (port ? (addr.includes(':') ? `[${addr}]:${port}` : `${addr}:${port}`) : addr) : null,
   };
+}
+
+/** An expired site's status: its peer is gone, so the hub isn't read for it. */
+export function expiredStatus(row: Pick<RemoteSiteRow, 'expired_after_min'>): SiteStatus {
+  return { state: 'expired', reason: expiredReason(row.expired_after_min), last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null };
+}
+
+/** Whether the hub has had a handshake from the site's peer as it was added: once, ever, is enough. */
+export const handshakeSeen = (s: SiteStatus): boolean =>
+  (s.state === 'connected' || s.state === 'waiting') && s.last_handshake_sec !== null;
+
+/**
+ * Record the first time the hub is seen to have the site's handshake (S11):
+ * its first_connected_at, and an event on the hub, once (the update decides
+ * which caller is first). A site that connected never expires. True when this
+ * call recorded it.
+ */
+export async function recordFirstConnection(
+  row: Pick<RemoteSiteRow, 'id' | 'name' | 'first_connected_at'>, status: SiteStatus, hub: Pick<HubDevice, 'id' | 'name'>,
+): Promise<boolean> {
+  if (row.first_connected_at !== null || !handshakeSeen(status)) return false;
+  return transaction(async (client) => {
+    const set = await client.query(
+      `UPDATE remote_sites SET first_connected_at = NOW(), expiry_refused = NULL
+        WHERE id = $1 AND first_connected_at IS NULL AND expired_at IS NULL RETURNING id`, [row.id]);
+    if (!set.rows.length) return false;
+    await client.query(
+      `INSERT INTO events (device_id, event_time, severity, topic, message) VALUES ($1, NOW(), 'info', 'manager,remote-site', $2)`,
+      [hub.id, `Remote site ${row.name} connected to ${hub.name}${status.endpoint ? ` from ${status.endpoint}` : ''}.`]);
+    return true;
+  });
+}
+
+/** recordFirstConnection for a read that must still answer: a failure is logged, not thrown. */
+export async function noteFirstConnection(
+  row: Pick<RemoteSiteRow, 'id' | 'name' | 'first_connected_at'>, status: SiteStatus, hub: Pick<HubDevice, 'id' | 'name'>,
+): Promise<void> {
+  await recordFirstConnection(row, status, hub).catch((e) => {
+    console.warn(`[remote-sites] recording site ${row.id}'s first connection failed: ${logSafe((e as Error).message)}`);
+  });
 }
 
 // ─── Records ──────────────────────────────────────────────────────────────────

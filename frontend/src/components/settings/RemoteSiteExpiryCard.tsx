@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { Globe, Loader2 } from 'lucide-react';
+import { ENROL_MINUTES_KEY, enrolMinutesError, savedEnrolMinutes } from '../../utils/remoteSiteEnrol';
+
+interface Props {
+  settings: Record<string, unknown>;
+  onSave: (data: Record<string, unknown>) => void;
+  saving: boolean;
+}
+
+/**
+ * How long a remote site may wait for its first handshake (#567). A site
+ * whose script isn't run in time has its peer removed from the hub, so an
+ * old script can't connect any more. A value the server would refuse is
+ * refused here, with the reason, before it is sent.
+ */
+export default function RemoteSiteExpiryCard({ settings, onSave, saving }: Props) {
+  // Only an edit is held in state; otherwise the saved value shows.
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = savedEnrolMinutes(settings.remote_site_enrol_minutes);
+  const text = draft ?? String(saved);
+  const error = draft === null ? null : enrolMinutesError(text);
+  const dirty = draft !== null && !error && Number(text) !== saved;
+
+  return (
+    <div className="settings-section">
+      <div className="flex items-center gap-2 mb-1">
+        <Globe className="w-4 h-4 text-blue-500" />
+        <h3 className="font-semibold text-ink">Remote Sites</h3>
+      </div>
+      <p className="text-xs text-ink-3 mb-4">
+        A remote site whose script isn&apos;t run in time expires: its peer is removed from the hub, through Change
+        Guard, so an old script can&apos;t connect any more. A site that has connected once never expires.
+      </p>
+
+      <label className="text-sm block">
+        <span className="text-ink-2">Expire a site that hasn&apos;t connected after</span>
+        <div className="flex items-center gap-2 mt-1">
+          <input
+            type="number" min={0} max={1440} step={1} value={text}
+            onChange={(e) => setDraft(e.target.value)}
+            aria-invalid={!!error}
+            className="input w-24"
+          />
+          <span className="text-xs text-gray-400">minutes</span>
+        </div>
+        {error
+          ? <p className="text-[11px] text-red-600 dark:text-red-400 mt-1" role="alert">{error}</p>
+          : <p className="text-[11px] text-ink-3 mt-1">5 to 1440 minutes, or 0 to never expire a site. Default 30.</p>}
+      </label>
+
+      <div className="flex justify-end mt-4">
+        <button
+          onClick={() => {
+            onSave({ [ENROL_MINUTES_KEY]: Number(text.trim()) });
+            setDraft(null);
+          }}
+          disabled={!dirty || saving}
+          className="btn-primary text-[12px] flex items-center gap-2 disabled:opacity-50"
+        >
+          {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
