@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1130" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.30
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1129" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2921,6 +2932,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1130" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.30
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1129" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4349,6 +4371,29 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1130">1.1.30<a class="headerlink" href="#1130" title="Permanent link">&para;</a></h2>
+<p>Security fixes from a review of 1.2, where they shipped in 1.2.0-beta.65.</p>
+<ul>
+<li><strong>Security fixes:</strong><ul>
+<li>Accounts that can't see command output no longer see the command either, nor a run or
+  schedule name made from it, nor device errors that echo it: a command can hold a password.</li>
+<li>DHCP servers, pools and leases take only known settings, and no script settings.</li>
+<li>Logouts, used 2FA codes and the 2FA lockout are kept in Postgres, so they hold while Redis
+  is down. A sign-in waiting for its 2FA code ends when the password is changed, sessions
+  are ended or 2FA is set up again.</li>
+<li>An open terminal or Torch closes when the account loses access to that device.</li>
+<li>How much a device's reply can fill memory is capped.</li>
+</ul>
+</li>
+<li><strong>Fixes:</strong><ul>
+<li>A CAPsMAN setup that stops half-way keeps the automatic revert armed.</li>
+<li>Configuration backups include command schedules, firewall zones and DNS sources, and a
+  package mirror's login is re-encrypted on restore.</li>
+</ul>
+</li>
+</ul>
+<p>Updating adds one table and three columns, nothing else. Anyone halfway through a 2FA sign-in
+when the server restarts signs in again, and a logout now says so if it couldn't be recorded.</p>
 <h2 id="1129">1.1.29<a class="headerlink" href="#1129" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Clients behind a chain of switches land on the right port</strong>
