@@ -2759,6 +2759,18 @@ CREATE INDEX IF NOT EXISTS idx_revoked_sessions_user ON revoked_sessions(user_id
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_failures INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_failures_until TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+
+-- Site VLANs (#662): a site's VLAN IDs and names, put on its devices' bridges.
+CREATE TABLE IF NOT EXISTS site_vlans (
+  id          SERIAL PRIMARY KEY,
+  site_id     INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  vlan_id     INTEGER NOT NULL CHECK (vlan_id BETWEEN 1 AND 4094),
+  name        VARCHAR(100) NOT NULL,
+  description VARCHAR(255),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (site_id, vlan_id)
+);
 `;
 
 const DEFAULT_SETTINGS = [

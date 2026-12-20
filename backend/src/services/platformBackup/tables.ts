@@ -66,6 +66,7 @@ export const CONFIG_TABLES = [
   'geo_address_list_devices',
   'site_wifi_settings',
   'site_wifi_networks',
+  'site_vlans',
   'firewall_zone_configs',
   'wan_failover',
   'wireguard_tunnels',

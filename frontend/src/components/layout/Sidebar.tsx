@@ -50,6 +50,7 @@ const wirelessSubItems = [
 const networkServicesSubItems = [
   { to: '/network-services',            icon: Network,   label: 'Overview' },
   { to: '/network-services/dhcp',       icon: Server,    label: 'DHCP' },
+  { to: '/network-services/vlans',      icon: Layers,    label: 'Site VLANs' },
   { to: '/network-services/dns',        icon: Globe,     label: 'DNS' },
   { to: '/network-services/ntp',        icon: Clock,     label: 'NTP' },
   { to: '/network-services/wireguard',  icon: Shield,    label: 'WireGuard' },

@@ -1,6 +1,6 @@
 # Network services
 
-Expand **Connectivity → Network Services** in the sidebar for DHCP, DNS, NTP,
+Expand **Connectivity → Network Services** in the sidebar for DHCP, [Site VLANs](site-vlans.md), DNS, NTP,
 WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow, and discovery.
 **Overview** shows which devices run each service across the fleet. Search or sort
 the table, then select a row to open the device.

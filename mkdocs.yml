@@ -95,6 +95,7 @@ nav:
       - Site Wi-Fi: site-wifi.md
       - Antenna aligner: antenna-aligner.md
       - Network services: network-services.md
+      - Site VLANs: site-vlans.md
       - WAN failover: wan-failover.md
       - User Manager (RADIUS): user-manager.md
       - Cellular (LTE): cellular.md

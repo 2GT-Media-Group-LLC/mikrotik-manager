@@ -168,6 +168,7 @@ import { WG_WRITE_PATHS, wgComment, type WgLive } from '../../utils/wireguardSet
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
 import { WF_WRITE_COMMANDS, WF_COMMENT, type WfLive } from '../../utils/wanFailover';
 import { SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive } from '../../utils/siteWifi';
+import { SITE_VLAN_WRITE_COMMANDS, type SiteVlanLive } from '../../utils/siteVlans';
 import { PORTAL_WRITE_COMMANDS } from '../../utils/hotspotPortal';
 
 /** The device tables the bridge-port checks read (#258). */
@@ -5658,6 +5659,22 @@ export class DeviceCollector {
       instances: maybe(3), interfaces: maybe(4), controllers: maybe(5), members: maybe(6),
       filter: rows(7),
     };
+  }
+
+  /** What Site VLANs (#662) plans a deploy from: the bridges, their VLAN entries and ports. */
+  async readSiteVlans(): Promise<SiteVlanLive> {
+    const [bridges, bridgeVlans, bridgePorts] = await Promise.all([
+      this.client.execute('/interface/bridge/print', { '.proplist': '.id,name,vlan-filtering' }),
+      this.client.execute('/interface/bridge/vlan/print', { '.proplist': '.id,bridge,vlan-ids,tagged,untagged,comment,dynamic,disabled' }),
+      this.client.execute('/interface/bridge/port/print', { '.proplist': '.id,bridge,interface,pvid,dynamic' }),
+    ]);
+    return { bridges, bridgeVlans, bridgePorts };
+  }
+
+  /** One write from utils/siteVlans' plan. */
+  async writeSiteVlans(command: string, params: Record<string, string>): Promise<void> {
+    if (!SITE_VLAN_WRITE_COMMANDS.has(command)) throw new Error(`Not a Site VLANs write: ${command}`);
+    await this.client.execute(command, params);
   }
 
   /**

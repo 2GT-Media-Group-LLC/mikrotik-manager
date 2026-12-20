@@ -246,6 +246,7 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/devices\/password$/],
   // Site Wi-Fi, one access point at a time (device in ?deviceId=)
   ['POST', /^\/api\/site-wifi\/apply$/],
+  ['POST', /^\/api\/site-vlans\/apply$/],
   // CAPsMAN quick set (#438)
   ['POST', /^\/api\/wireless\/\d+\/capsman\/setup$/],
   // UniFi devices: restart one, power-cycle a PoE port (the UniFi API, previewed by the route)

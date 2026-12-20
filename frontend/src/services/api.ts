@@ -4449,6 +4449,39 @@ export const siteWifiApi = {
       confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
 };
 
+/** Site VLANs (#662): a site's VLAN IDs and names, put on its devices' bridges. */
+export interface SiteVlanView { id: number; vlan_id: number; name: string; description: string | null }
+export interface SiteVlanCoverage {
+  device_id: number;
+  vlans: { vlan_id: number; state: 'ok' | 'renamed' | 'unnamed' | 'missing'; device_name: string | null }[];
+  extra: { vlan_id: number; name: string | null }[];
+}
+export interface SiteVlansState {
+  site_id: number; can_write: boolean; vlans: SiteVlanView[];
+  devices: { id: number; name: string; device_type: string; status: string }[];
+  coverage: SiteVlanCoverage[];
+  suggestions: { vlan_id: number; name: string | null; from: string[] }[];
+}
+export interface SiteVlanDeploy { vlan_ids: number[]; bridge: string | null; ports?: Record<number, { tagged: string[]; untagged: string[] }> }
+export interface SiteVlanPlanView {
+  bridge: string | null; bridges: string[]; filtering: boolean; ports: string[]; trunks: string[]; blocked: string | null;
+  cells: { vlanId: number; name: string; state: 'ok' | 'add' | 'update' | 'blocked'; notes: string[] }[];
+  cautions: string[]; steps: string[];
+}
+export const siteVlansApi = {
+  list: (siteId: number) => api.get<SiteVlansState>('/site-vlans', { params: { site_id: siteId } }),
+  create: (siteId: number, body: { vlan_id: number; name: string; description: string }) => api.post<{ id: number }>('/site-vlans', { site_id: siteId, ...body }),
+  update: (id: number, body: { vlan_id: number; name: string; description: string }) => api.put(`/site-vlans/${id}`, body),
+  remove: (id: number) => api.delete(`/site-vlans/${id}`),
+  import: (siteId: number, vlans: { vlan_id: number; name: string; description?: string | null }[], overwrite: boolean) =>
+    api.post<{ added: number; renamed: number; kept: number }>('/site-vlans/import', { site_id: siteId, vlans, overwrite }),
+  plan: (deviceId: number, spec: SiteVlanDeploy) =>
+    api.get<SiteVlanPlanView>('/site-vlans/plan', { params: { deviceId, spec: JSON.stringify(spec) }, timeout: 60_000 }),
+  apply: (deviceId: number, spec: SiteVlanDeploy, confirmLockout = false) =>
+    api.post<{ message: string; steps?: string[]; warnings?: string[] }>('/site-vlans/apply',
+      { ...spec, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+};
+
 /** VRFs on a router (#484). */
 export interface VrfView { id: string; name: string; interfaces: string[]; disabled: boolean; builtin: boolean; shadowed: boolean }
 export interface VrfState {
