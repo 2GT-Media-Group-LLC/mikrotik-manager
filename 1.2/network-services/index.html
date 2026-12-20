@@ -14,7 +14,7 @@
         <link rel="prev" href="../antenna-aligner/">
       
       
-        <link rel="next" href="../wan-failover/">
+        <link rel="next" href="../site-vlans/">
       
       
         
@@ -1751,6 +1751,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../site-vlans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Site VLANs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../wan-failover/" class="md-nav__link">
         
   
@@ -2434,7 +2462,7 @@
 
 
 <h1 id="network-services">Network services<a class="headerlink" href="#network-services" title="Permanent link">&para;</a></h1>
-<p>Expand <strong>Connectivity → Network Services</strong> in the sidebar for DHCP, DNS, NTP,
+<p>Expand <strong>Connectivity → Network Services</strong> in the sidebar for DHCP, <a href="../site-vlans/">Site VLANs</a>, DNS, NTP,
 WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow, and discovery.
 <strong>Overview</strong> shows which devices run each service across the fleet. Search or sort
 the table, then select a row to open the device.</p>
@@ -2956,6 +2984,42 @@ been up and is now down on both peers stays red, with a warning.</p>
 </tr>
 </tbody>
 </table>
+<p>It also compares the two peers' settings, as MikroTik's
+<a href="https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/">MLAG guide</a>
+asks for the same on both (Discussion #85). They appear once both peers have been read by a slow poll
+after the update:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Severity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The two MLAG bridges have different bridge priorities</td>
+<td>warning</td>
+</tr>
+<tr>
+<td>An <code>mlag-id</code>'s bond has a different PVID on the two peers: untagged traffic lands in a different VLAN depending on the link</td>
+<td>critical</td>
+</tr>
+<tr>
+<td>An <code>mlag-id</code>'s bond carries different VLANs on the two peers</td>
+<td>warning</td>
+</tr>
+<tr>
+<td>An <code>mlag-id</code>'s bond has different STP settings (priority, path cost, edge) on the two peers</td>
+<td>warning</td>
+</tr>
+<tr>
+<td>An <code>mlag-id</code>'s bond has a different LACP rate on the two peers</td>
+<td>warning</td>
+</tr>
+</tbody>
+</table>
+<p>Checks that need only one switch (L3 hardware offloading, VLAN filtering, the peer port's VLANs,
+LACP mode) are in <a href="../change-guard/#mlag-checks">Config Health</a>.</p>
 <p>The <strong>MLAG degraded</strong> alert (<a href="../alerting/">Alerting</a>) reports critical findings. It's on by
 default, and does nothing on a fleet without MLAG.</p>
 <h2 id="netinstall">Netinstall<a class="headerlink" href="#netinstall" title="Permanent link">&para;</a></h2>

@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta67" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.67
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta66" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2181,6 +2192,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../site-vlans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Site VLANs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../wan-failover/" class="md-nav__link">
         
   
@@ -2548,6 +2587,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#120-beta67" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.67
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#120-beta66" class="md-nav__link">
@@ -3298,6 +3348,36 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta67">1.2.0-beta.67<a class="headerlink" href="#120-beta67" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Site VLANs</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662">#662</a>, thanks ebs-10). <strong>Network Services → Site VLANs</strong> keeps
+  one list of VLAN IDs and names per site and shows which devices have each one, under the
+  site's name, another name, no name, or not at all. <strong>Deploy…</strong> puts them on any device's
+  bridge, router, switch or AP alike, with their tagged and access ports, under Change Guard. It
+  only adds: it never takes a VLAN off a port, except to move an access port. Suggestions come
+  from IPAM, Site Wi-Fi and the devices, and a site can copy another's list. See
+  <a href="../site-vlans/">Site VLANs</a>.</li>
+<li><strong>Copy Bridge VLANs on every device type</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662">#662</a>). The button on the
+  VLANs tab was on switches only, and copied only from switches. It's now on routers and APs
+  too, from any other device.</li>
+<li><strong>MLAG configuration checks</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>, thanks eableson). Config Health
+  checks each MLAG switch against MikroTik's MLAG guide: L3 hardware offloading off, VLAN
+  filtering on, the peer port in the bridge and tagged in every VLAN its bonds carry, LACP and
+  its rate. The peer port's missing VLANs have a Fix it button. The MLAG page also compares the
+  two peers' bridge priority and each bond's PVID, VLANs, spanning-tree settings and LACP rate;
+  a PVID that differs is critical. See <a href="../change-guard/#mlag-checks">MLAG checks</a>.</li>
+<li><strong>Fixes:</strong><ul>
+<li>A hand-drawn link on the map can only be deleted in Connect Mode
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/663">#663</a>, thanks ebs-10).</li>
+<li>A peer link that's down no longer makes every VLAN look missing on MLAG, and a bond
+  without its LACP partner no longer hides its VLANs.</li>
+<li>The "route between VLANs in hardware" advice is no longer given on MLAG switches, which
+  need L3 hardware offloading off.</li>
+</ul>
+</li>
+</ul>
+<p>Updating adds one table and two columns. The MLAG pair checks show once both peers have been
+read by a slow poll after the update.</p>
 <h2 id="120-beta66">1.2.0-beta.66<a class="headerlink" href="#120-beta66" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Wi-Fi checks in Config Health.</strong> A device's Config Health now flags three Wi-Fi settings

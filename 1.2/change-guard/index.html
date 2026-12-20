@@ -1034,6 +1034,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#mlag-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MLAG checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#settings_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1695,6 +1706,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../site-vlans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Site VLANs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../wan-failover/" class="md-nav__link">
         
   
@@ -2268,6 +2307,17 @@
     <span class="md-ellipsis">
       
         Wi-Fi checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mlag-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MLAG checks
       
     </span>
   </a>
@@ -2879,6 +2929,10 @@ finding clears:</p>
 <td>5 GHz on a 5.9 GHz channel the radio chose</td>
 <td><code>/interface/wifi set &lt;radio&gt; channel.frequency=5180-5825</code></td>
 </tr>
+<tr>
+<td>MLAG peer port not tagged in a VLAN its MLAG bonds carry</td>
+<td>Adds the peer port to each missing VLAN's tagged ports, creating the entry if there is none. A VLAN that's part of a multi-VLAN entry is left for you to change on the device. Do the same on the other peer</td>
+</tr>
 </tbody>
 </table>
 <p>The others have no button, and say why: most have more than one reasonable fix (move the
@@ -3033,6 +3087,74 @@ change.</p>
 </table>
 <p>SSIDs that CAPsMAN provisions are skipped: a change on the AP would be undone at the next
 provisioning, so change them in the controller's configuration.</p>
+<h3 id="mlag-checks">MLAG checks<a class="headerlink" href="#mlag-checks" title="Permanent link">&para;</a></h3>
+<p>These cover switches with an MLAG bridge (a bridge with <code>mlag-peer-port</code> set), on RouterOS 7.
+Each one follows a requirement in MikroTik's
+<a href="https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/">MLAG guide</a>,
+and is judged from one switch, so it shows up on that switch's Config tab. Checks that compare
+the two peers are on the <a href="../network-services/#mlag">MLAG page</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>Severity</th>
+<th>What it does</th>
+<th>Fix button</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L3 hardware offloading on with MLAG</td>
+<td>critical</td>
+<td>MikroTik says it must be off on the whole switch chip with MLAG; off on single ports isn't enough</td>
+<td>No: turning it off moves routing to the CPU, so pick the moment</td>
+</tr>
+<tr>
+<td>VLAN filtering off on the MLAG bridge</td>
+<td>warning</td>
+<td>The guide sets MLAG up on a bridge with <code>vlan-filtering=yes</code>, and the peer port's VLAN check below needs it on</td>
+<td>No: turning it on drops every port not set up for VLANs yet</td>
+</tr>
+<tr>
+<td>MLAG peer port isn't a port of the bridge</td>
+<td>critical</td>
+<td>Nothing crosses the peer link, so the peers can't sync</td>
+<td>No: it needs the port's VLAN settings too</td>
+</tr>
+<tr>
+<td>MLAG peer port shares its untagged VLAN with other ports (info)</td>
+<td>info</td>
+<td>The guide keeps the peer port's untagged VLAN apart: a dedicated PVID, or <code>frame-types=admit-only-vlan-tagged</code></td>
+<td>No: more than one right answer</td>
+</tr>
+<tr>
+<td>MLAG peer port not tagged in a VLAN its MLAG bonds carry</td>
+<td>warning</td>
+<td>Hosts in that VLAN can't sync between the peers ("peer failed to sync")</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>MLAG bond not in 802.3ad mode</td>
+<td>critical</td>
+<td>MLAG needs LACP (<code>mode=802.3ad</code>) on every MLAG bond</td>
+<td>No: the device at the other end has to match</td>
+</tr>
+<tr>
+<td>MLAG bond (with an <code>mlag-id</code>) that isn't in a bridge</td>
+<td>warning</td>
+<td>The <code>mlag-id</code> does nothing until the bond is a port of the MLAG bridge</td>
+<td>No: it needs the bond's VLAN settings too</td>
+</tr>
+<tr>
+<td>MLAG bond sending LACP every 30 seconds (info)</td>
+<td>info</td>
+<td>The guide sets <code>lacp-rate=1sec</code>, so a dead link leaves the bond in about 3 seconds rather than 90</td>
+<td>No: the device at the other end should match</td>
+</tr>
+</tbody>
+</table>
+<p>When a switch has an MLAG bridge, the "routing between VLANs on the CPU" check stays quiet, since
+MLAG needs hardware routing off.</p>
 <h3 id="settings_1">Settings<a class="headerlink" href="#settings_1" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
