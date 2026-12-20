@@ -12,6 +12,7 @@
  * left alone.
  */
 import net from 'net';
+import type { PoolClient } from 'pg';
 import { query, queryOne, transaction } from '../config/database';
 import { encrypt, decrypt } from '../utils/crypto';
 import { allowedAddresses, nextFreeTunnelAddress, type TunnelPick } from '../utils/tunnelAddress';
@@ -89,12 +90,13 @@ export async function readHub(c: DeviceCollector): Promise<HubState> {
   };
 }
 
-const off = (v: string | undefined) => v === 'true' || v === 'yes';
+/** A RouterOS yes/no field that is on ("true" from the API, "yes" as printed). */
+const isYes = (v: string | undefined) => v === 'true' || v === 'yes';
 
 /** The addresses on an interface ("10.255.0.1/24"), IPv4 first. */
 export function interfaceAddresses(state: Pick<HubState, 'addresses'>, iface: string): string[] {
   const on = state.addresses
-    .filter((a) => !off(a.disabled) && (a.interface === iface || a['actual-interface'] === iface) && a.address)
+    .filter((a) => !isYes(a.disabled) && (a.interface === iface || a['actual-interface'] === iface) && a.address)
     .map((a) => a.address);
   return [...on.filter((a) => !a.includes(':')), ...on.filter((a) => a.includes(':'))];
 }
@@ -116,8 +118,8 @@ export function hubInterfaces(state: HubState): HubInterfaceView[] {
     name: i.name,
     listen_port: i['listen-port'] ? Number(i['listen-port']) : null,
     public_key: i['public-key'] || null,
-    running: i.running === 'true',
-    disabled: off(i.disabled),
+    running: isYes(i.running),
+    disabled: isYes(i.disabled),
     addresses: interfaceAddresses(state, i.name),
     peers: state.peers.filter((p) => p.interface === i.name).length,
   }));
@@ -130,7 +132,7 @@ export function hubInterfaces(state: HubState): HubInterfaceView[] {
  */
 export function hubTaken(state: HubState, iface: string): string[] {
   return [
-    ...state.addresses.filter((a) => a.address && !off(a.disabled)).map((a) => ip(a.address)),
+    ...state.addresses.filter((a) => a.address && !isYes(a.disabled)).map((a) => ip(a.address)),
     ...state.peers.filter((p) => p.interface === iface).flatMap((p) => allowedAddresses(p['allowed-address'])),
   ];
 }
@@ -160,8 +162,16 @@ export function matchPeer(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tunn
   return { state: 'ok', peer };
 }
 
+/** What to do about a peer someone changed: the manager won't touch it, so the hub's admin has to. */
+export const FIX_PEER_FIRST = 'Fix or remove the peer on the hub first (Network Services → WireGuard).';
+
 export interface SiteStatus {
-  state: 'waiting' | 'connected' | 'missing';
+  /**
+   * `changed`: the hub has a peer with the site's key that is no longer what
+   * was added, so the site can't be added or removed until it is fixed or
+   * removed on the hub. `missing`: the hub has no such peer.
+   */
+  state: 'waiting' | 'connected' | 'changed' | 'missing';
   reason: string | null;
   /** Seconds since the last handshake; null when there has been none. */
   last_handshake_sec: number | null;
@@ -178,8 +188,8 @@ export function siteStatus(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tun
   const m = matchPeer(row, peers);
   if (m.state !== 'ok') {
     return {
-      state: 'missing',
-      reason: m.state === 'missing' ? "The hub has no peer with this site's key any more." : m.reason,
+      state: m.state,
+      reason: m.state === 'missing' ? "The hub has no peer with this site's key any more." : `${m.reason} ${FIX_PEER_FIRST}`,
       last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
     };
   }
@@ -187,10 +197,10 @@ export function siteStatus(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tun
   const handshake = rosDurationSeconds(p['last-handshake']);
   const addr = p['current-endpoint-address'] || '';
   const port = p['current-endpoint-port'] || '';
-  const connected = handshake !== null && handshake < CONNECTED_WITHIN_SEC && !off(p.disabled);
+  const connected = handshake !== null && handshake < CONNECTED_WITHIN_SEC && !isYes(p.disabled);
   return {
     state: connected ? 'connected' : 'waiting',
-    reason: off(p.disabled) ? "The hub's peer for this site is disabled." : null,
+    reason: isYes(p.disabled) ? "The hub's peer for this site is disabled." : null,
     last_handshake_sec: handshake,
     rx_bytes: num(p.rx),
     tx_bytes: num(p.tx),
@@ -235,23 +245,42 @@ export interface NewRemoteSite {
   createdBy: string | null;
 }
 
+/** Where a query runs: a transaction's client, or (anyQuery) any pooled connection. */
+type Runner = Pick<PoolClient, 'query'>;
+const anyQuery: Runner = { query: async (text: string, params?: unknown[]) => ({ rows: await query(text, params) }) } as unknown as Runner;
+
+/** Why a key can't be a new site's: another site already has it. Null when it is free. */
+export async function keyRefusal(publicKey: string, run: Runner = anyQuery): Promise<string | null> {
+  const known = (await run.query<{ name: string }>(`SELECT name FROM remote_sites WHERE public_key = $1`, [publicKey])).rows[0];
+  return known ? `This key is already used by the remote site ${known.name}. Make a new key for each site.` : null;
+}
+
+/**
+ * The addresses the hub's other sites on an interface hold, without their
+ * prefix: taken even when their peer is gone from the hub, until the site is
+ * removed.
+ */
+export async function sitesAddresses(hubId: number, iface: string, run: Runner = anyQuery): Promise<string[]> {
+  const rows = (await run.query<{ tunnel_address: string }>(
+    `SELECT tunnel_address FROM remote_sites WHERE hub_device_id = $1 AND wg_interface = $2`, [hubId, iface])).rows;
+  return rows.map((r) => ip(r.tunnel_address));
+}
+
 /**
  * Pick the site's address and keep it, in one step: under a lock on the hub,
  * the addresses of the hub's other sites are read and the next free one is
  * stored, so two sites added at once never get the same one. In a preview
- * (Review changes) the transaction is undone.
+ * (Review changes) the transaction is undone. The route checks the same
+ * before Change Guard starts; this is the backstop for a request that got in
+ * between.
  */
 export async function reserveRemoteSite(s: NewRemoteSite): Promise<{ ok: true; row: RemoteSiteRow; pick: Extract<TunnelPick, { ok: true }> } | { ok: false; status: number; error: string }> {
   try {
     return await transaction(async (client) => {
       await client.query(`SELECT pg_advisory_xact_lock(hashtext('remote-sites:hub:' || $1::text))`, [s.hubDeviceId]);
-      const known = await client.query<{ id: number; name: string }>(`SELECT id, name FROM remote_sites WHERE public_key = $1`, [s.publicKey]);
-      if (known.rows[0]) {
-        return { ok: false as const, status: 409, error: `This key is already used by the remote site ${known.rows[0].name}. Make a new key for each site.` };
-      }
-      const others = await client.query<{ tunnel_address: string }>(
-        `SELECT tunnel_address FROM remote_sites WHERE hub_device_id = $1 AND wg_interface = $2`, [s.hubDeviceId, s.wgInterface]);
-      const pick = nextFreeTunnelAddress(s.hubCidr, [...s.taken, ...others.rows.map((r) => ip(r.tunnel_address))]);
+      const held = await keyRefusal(s.publicKey, client);
+      if (held) return { ok: false as const, status: 409, error: held };
+      const pick = nextFreeTunnelAddress(s.hubCidr, [...s.taken, ...await sitesAddresses(s.hubDeviceId, s.wgInterface, client)]);
       if (!pick.ok) return pick;
       const row = (await client.query<RemoteSiteRow>(
         `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, hub_endpoint, public_key, site_id, created_by)
@@ -282,45 +311,81 @@ export async function forgetRemoteSite(row: Pick<RemoteSiteRow, 'id' | 'device_i
 }
 
 /**
- * Record the device a site router was added as, and the jump host it is
- * reached through. False when that device is already another site's.
+ * Run `fn` holding the site's record (SELECT … FOR UPDATE), so two requests
+ * adding its router run one after the other: the second sees the device the
+ * first linked. `row` is null when the site is gone. The record is linked
+ * through `client`, which holds it.
  */
-export async function linkDevice(id: number, deviceId: number, jumpHostId: number): Promise<boolean> {
-  const rows = await query<{ id: number }>(
+export async function withSiteHeld<T>(id: number, fn: (row: RemoteSiteRow | null, client: Runner) => Promise<T>): Promise<T> {
+  return transaction(async (client) => {
+    const row = (await client.query<RemoteSiteRow>(`SELECT * FROM remote_sites WHERE id = $1 FOR UPDATE`, [id])).rows[0] ?? null;
+    return fn(row, client);
+  });
+}
+
+/**
+ * Record the device a site router was added as, and the jump host it is
+ * reached through. False when the site already has a device, or that device
+ * is already another site's.
+ */
+export async function linkDevice(id: number, deviceId: number, jumpHostId: number, run: Runner = anyQuery): Promise<boolean> {
+  const rows = (await run.query<{ id: number }>(
     `UPDATE remote_sites SET device_id = $2, jump_host_id = $3
-      WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = $2 AND o.id <> $1)
-      RETURNING id`, [id, deviceId, jumpHostId]);
+      WHERE id = $1 AND device_id IS NULL AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = $2 AND o.id <> $1)
+      RETURNING id`, [id, deviceId, jumpHostId])).rows;
   return rows.length > 0;
 }
 
 // ─── The hub as a jump host ───────────────────────────────────────────────────
 
-export interface HubJumpHost { id: number; name: string; site_id: number | null }
-
-/**
- * The jump host that is the hub: one that names it as its router, else one
- * at its address. Null when there is none yet.
- */
-export async function findHubJumpHost(hub: Pick<HubDevice, 'id' | 'ip_address'>): Promise<HubJumpHost | null> {
-  return queryOne<HubJumpHost>(
-    `SELECT id, name, site_id FROM jump_hosts
-      WHERE device_id = $1 OR lower(host) = lower($2)
-      ORDER BY (device_id = $1) DESC NULLS LAST, id LIMIT 1`, [hub.id, hub.ip_address]);
+export interface HubJumpHost {
+  id: number;
+  name: string;
+  site_id: number | null;
+  /** The router it names as the one it is; null when none. */
+  device_id: number | null;
 }
 
-/** Jump hosts per hub, for the hub list. */
-export async function hubJumpHosts(hubs: Pick<HubDevice, 'id' | 'ip_address'>[]): Promise<Map<number, HubJumpHost>> {
-  const out = new Map<number, HubJumpHost>();
-  if (!hubs.length) return out;
-  const rows = await query<HubJumpHost & { device_id: number | null; host: string }>(
-    `SELECT id, name, site_id, device_id, host FROM jump_hosts
-      WHERE device_id = ANY($1::int[]) OR lower(host) = ANY($2::text[]) ORDER BY id`,
-    [hubs.map((h) => h.id), hubs.map((h) => h.ip_address.toLowerCase())]);
-  for (const h of hubs) {
-    const j = rows.find((r) => r.device_id === h.id) ?? rows.find((r) => r.host.toLowerCase() === h.ip_address.toLowerCase());
-    if (j) out.set(h.id, { id: j.id, name: j.name, site_id: j.site_id });
-  }
-  return out;
+/**
+ * The hub's jump host for devices in a site: one that names the hub as its
+ * router, else one at its address; and, as chooseJumpHost lets a device use
+ * one, fleet-wide or that site's (no site meaning the default one). Null when
+ * there is none. The one rule for every place that looks: the hub list,
+ * turning on forwarding, adding a site's router, and making one.
+ */
+async function hubJumpHostFor(run: Runner, hub: Pick<HubDevice, 'id' | 'ip_address'>, siteId: number | null): Promise<HubJumpHost | null> {
+  const rows = (await run.query<HubJumpHost>(
+    `SELECT id, name, site_id, device_id FROM jump_hosts
+      WHERE (device_id = $1 OR lower(host) = lower($2))
+        AND (site_id IS NULL OR site_id = COALESCE($3::int, (SELECT id FROM sites ORDER BY is_default DESC, id LIMIT 1)))
+      ORDER BY (device_id = $1) DESC NULLS LAST, id LIMIT 1`, [hub.id, hub.ip_address, siteId])).rows;
+  return rows[0] ?? null;
+}
+
+/** The hub's jump host that devices in `siteId` may use, or null (hubJumpHostFor). */
+export function findHubJumpHost(hub: Pick<HubDevice, 'id' | 'ip_address'>, siteId: number | null): Promise<HubJumpHost | null> {
+  return hubJumpHostFor(anyQuery, hub, siteId);
+}
+
+/** Jump hosts per hub, for the hub list: each one its own site's devices may use. */
+export async function hubJumpHosts(hubs: Pick<HubDevice, 'id' | 'ip_address' | 'site_id'>[]): Promise<Map<number, HubJumpHost>> {
+  const found = await Promise.all(hubs.map(async (h) => [h.id, await findHubJumpHost(h, h.site_id)] as const));
+  return new Map(found.filter((e): e is readonly [number, HubJumpHost] => e[1] !== null));
+}
+
+/**
+ * Make a jump host found at the hub's address name the hub as its router, so
+ * devices reached through it go up to the hub for alerts (T1). One that names
+ * another router is left alone: false then.
+ */
+export async function claimHubJumpHost(jump: HubJumpHost, hubId: number): Promise<boolean> {
+  if (jump.device_id === hubId) return true;
+  if (jump.device_id !== null) return false;
+  const rows = await query<{ device_id: number }>(
+    `UPDATE jump_hosts SET device_id = $2, updated_at = NOW() WHERE id = $1 AND device_id IS NULL RETURNING device_id`, [jump.id, hubId]);
+  if (rows.length) return true;
+  // Named meanwhile: by this request's twin, or someone else.
+  return (await queryOne<{ device_id: number | null }>(`SELECT device_id FROM jump_hosts WHERE id = $1`, [jump.id]))?.device_id === hubId;
 }
 
 /**
@@ -343,13 +408,20 @@ export function newJumpHostSite(caller: PresetCaller, hub: Pick<HubDevice, 'site
 
 /**
  * Make the hub's jump host from the hub's own login, so it logs in where that
- * login was saved for. Its SSH host key is pinned to the one already pinned
- * for the device, when there is one. Returns its id and name, never the login.
+ * login was saved for, unless one devices in `siteId` may use was made
+ * meanwhile. Returns its id and name, never the login; `created` only when
+ * this call made it, and `pinned` whether its SSH host key was pinned.
  */
-export async function createHubJumpHost(hub: HubDevice, siteId: number | null): Promise<HubJumpHost> {
-  const pin = await queryOne<{ fingerprint: string | null; seen_fingerprint: string | null }>(
-    `SELECT fingerprint, seen_fingerprint FROM device_identity_pins WHERE device_id = $1 AND kind = 'ssh-host'`, [hub.id]);
-  const fingerprint = pin?.fingerprint && !pin.seen_fingerprint && /^[0-9a-f]{64}$/.test(pin.fingerprint) ? pin.fingerprint : null;
+export async function createHubJumpHost(hub: HubDevice, siteId: number | null): Promise<HubJumpHost & { created: boolean; pinned: boolean }> {
+  // The jump host's SSH host key is the one pinned for the hub, whenever there
+  // is one, even while the hub shows a different key (seen_fingerprint): that
+  // key is the suspect one, and the hub's login must never be sent to it. With
+  // no pin at all it trusts the first key it is shown, as any new jump host
+  // does, and the route says so.
+  const pin = await queryOne<{ fingerprint: string | null }>(
+    `SELECT fingerprint FROM device_identity_pins WHERE device_id = $1 AND kind = 'ssh-host'`, [hub.id]);
+  const pinned = pin?.fingerprint?.toLowerCase() ?? '';
+  const fingerprint = /^[0-9a-f]{64}$/.test(pinned) ? pinned : null;
   const username = hub.ssh_username || hub.api_username;
   const reencrypt = (v: string | null | undefined) => (v ? encrypt(decrypt(v)) : null);
   const key = reencrypt(hub.ssh_private_key_encrypted);
@@ -357,21 +429,19 @@ export async function createHubJumpHost(hub: HubDevice, siteId: number | null): 
   const base = `${hub.name}`.slice(0, 80);
   return transaction(async (client) => {
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('remote-sites:jump:' || $1::text))`, [hub.id]);
-    const again = await client.query<HubJumpHost>(
-      `SELECT id, name, site_id FROM jump_hosts WHERE device_id = $1 OR lower(host) = lower($2)
-        ORDER BY (device_id = $1) DESC NULLS LAST, id LIMIT 1`, [hub.id, hub.ip_address]);
-    if (again.rows[0]) return again.rows[0];
+    const again = await hubJumpHostFor(client, hub, siteId);
+    if (again) return { ...again, created: false, pinned: fingerprint !== null };
     let name = `${base} (hub)`;
     const clash = await client.query(`SELECT 1 FROM jump_hosts WHERE name = $1 AND COALESCE(site_id, 0) = COALESCE($2::integer, 0)`, [name, siteId]);
     if (clash.rows.length) name = `${base} (hub ${hub.id})`;
     const row = (await client.query<HubJumpHost>(
       `INSERT INTO jump_hosts (name, site_id, host, port, username, password_encrypted, private_key_encrypted,
                                passphrase_encrypted, host_key_fingerprint, notes, device_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, name, site_id`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, name, site_id, device_id`,
       [name, siteId, hub.ip_address, hub.ssh_port || 22, username, password, key,
         key ? reencrypt(hub.ssh_key_passphrase_encrypted) : null,
         fingerprint, 'Made for remote sites (#567): logs in with the router\'s own login.', hub.id])).rows[0];
-    return row;
+    return { ...row, created: true, pinned: fingerprint !== null };
   });
 }
 

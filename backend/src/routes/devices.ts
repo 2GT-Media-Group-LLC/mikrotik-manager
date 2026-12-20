@@ -994,8 +994,10 @@ router.delete('/:id', requireWrite, async (req, res) => {
   try {
     result = await query(`DELETE FROM devices WHERE id = $1 RETURNING id`, [req.params.id]);
   } catch (err) {
-    // A remote site was connected through it since the check.
-    if ((err as { code?: string }).code === '23503') {
+    // A remote site was connected through it since the check. Any other
+    // table's refusal is its own error, not this one.
+    const e = err as { code?: string; constraint?: string };
+    if (e.code === '23503' && e.constraint === 'remote_sites_hub_device_id_fkey') {
       return res.status(409).json({ error: 'A remote site connects through this device. Remove it first.', code: 'remote_site_hub' });
     }
     throw err;

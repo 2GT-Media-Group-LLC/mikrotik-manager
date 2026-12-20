@@ -37,7 +37,7 @@ jest.mock('../../config/redis', () => {
 jest.mock('../../config/influxdb', () => ({ getQueryApi: jest.fn(), getWriteApi: jest.fn(), bucket: 'test' }));
 
 type Row = Record<string, string>;
-interface FakeRouter { interfaces: Row[]; peers: Row[]; addresses: Row[]; ssh: Row; down?: boolean; refuseAdd?: boolean }
+interface FakeRouter { interfaces: Row[]; peers: Row[]; addresses: Row[]; ssh: Row; down?: boolean; refuseAdd?: boolean; addThenTimeout?: boolean }
 const mockRouters = new Map<number, FakeRouter>();
 const mockWrites: { device: number; command: string; params: Row }[] = [];
 let mockPeerSeq = 100;
@@ -66,6 +66,8 @@ function mockCollector(d: { id: number; ip_address: string }) {
     addWireGuardPeer: async (p: Row) => {
       if (r().refuseAdd) throw new Error('failure: invalid value for argument public-key');
       write('/interface/wireguard/peers/add', p, () => { r().peers.push({ '.id': `*${mockPeerSeq++}`, ...p }); });
+      // The hub took the peer, but its answer never came.
+      if (r().addThenTimeout) throw new Error('Read timeout waiting for API response');
     },
     removeWireGuardPeer: async (id: string) => write('/interface/wireguard/peers/remove', { '.id': id }, () => {
       const x = r();
@@ -80,21 +82,50 @@ jest.mock('../../services/changeGuard/wireguardPath', () => ({
   ...jest.requireActual('../../services/changeGuard/wireguardPath'),
   readManagementTunnel: jest.fn(async () => null),
 }));
-/** Change Guard applies the change (or, set to refuse, predicts a lockout and changes nothing). */
-let mockGuard: 'apply' | 'refuse' = 'apply';
-jest.mock('../../services/changeGuard/guardedRoute', () => ({
-  withGuardedChange: async (id: number, _req: unknown, res: { status: (n: number) => { json: (b: unknown) => void }; json: (b: unknown) => void },
-    _meta: unknown, fn: (c: unknown) => Promise<Record<string, unknown>>) => {
-    if (mockGuard === 'refuse') { res.status(409).json({ lockout: true, reason: 'Predicted lockout' }); return; }
-    const { queryOne } = require('../../config/database');
-    const d = await queryOne('SELECT * FROM devices WHERE id = $1', [id]);
-    try {
-      res.json({ ...(await fn(mockCollector(d))), guard: { protected: true, confirmed: true } });
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
-    }
-  },
-}));
+/**
+ * Change Guard applies the change and confirms it; set to refuse, it predicts a
+ * lockout and changes nothing; set to revert, the change is applied and then
+ * put back (the hub didn't answer afterwards), as withGuardedChange reports it:
+ * afterApplied runs only once a change stands, afterReverting when it is put
+ * back, neither in a preview; a GuardedRefusal is answered with its status.
+ */
+let mockGuard: 'apply' | 'refuse' | 'revert' = 'apply';
+/** What another request does once Change Guard has started, before the route's own step runs. */
+let mockGuardMeanwhile: (() => Promise<void>) | null = null;
+jest.mock('../../services/changeGuard/guardedRoute', () => {
+  const actual = jest.requireActual('../../services/changeGuard/guardedRoute');
+  type Extra = Record<string, unknown>;
+  return {
+    ...actual,
+    withGuardedChange: async (id: number, _req: unknown, res: { status: (n: number) => { json: (b: unknown) => void }; json: (b: unknown) => void },
+      _meta: unknown, fn: (c: unknown) => Promise<Extra>, _afterConfirmed?: unknown,
+      opts: { afterApplied?: (c: unknown) => Promise<Extra>; afterReverting?: (i: { mayHaveFired: boolean }) => Promise<Extra> } = {}) => {
+      if (mockGuard === 'refuse') { res.status(409).json({ lockout: true, reason: 'Predicted lockout' }); return; }
+      const { queryOne } = require('../../config/database');
+      const preview = require('../../utils/previewContext').previewContext();
+      const d = await queryOne('SELECT * FROM devices WHERE id = $1', [id]);
+      try {
+        if (mockGuardMeanwhile) await mockGuardMeanwhile();
+        const result = await fn(mockCollector(d));
+        if (preview) { res.json(result); return; }
+        if (mockGuard === 'revert') {
+          const extra = opts.afterReverting ? await opts.afterReverting({ mayHaveFired: false }) : {};
+          res.json({ ...result, ...extra, guard: { protected: true, confirmed: false, auto_reverting: true } });
+          return;
+        }
+        const extra = opts.afterApplied ? await opts.afterApplied(mockCollector(d)) : {};
+        res.json({ ...result, ...extra, guard: { protected: true, confirmed: true } });
+      } catch (err) {
+        if (actual.GuardedRefusal && err instanceof actual.GuardedRefusal) {
+          const refusal = err as unknown as { status: number; body: Extra };
+          res.status(refusal.status).json(refusal.body);
+          return;
+        }
+        res.status(500).json({ error: (err as Error).message });
+      }
+    },
+  };
+});
 // Adding the site router: its API answers through the jump host.
 const mockLogins: { host: string; port: number; jumpHostId: number | null }[] = [];
 jest.mock('../../services/mikrotik/RouterOSClient', () => ({
@@ -185,11 +216,13 @@ suite('remote sites against Postgres (#567)', () => {
   beforeEach(async () => {
     currentUser = admin();
     mockGuard = 'apply';
+    mockGuardMeanwhile = null;
     mockWrites.length = 0;
     mockLogins.length = 0;
     wgPath.readManagementTunnel.mockReset();
     wgPath.readManagementTunnel.mockImplementation(async () => null);
     await db.query(`DELETE FROM remote_sites`);
+    await db.query(`DELETE FROM device_identity_pins`);
     await db.query(`DELETE FROM devices`);
     await db.query(`DELETE FROM jump_hosts`);
     id.hub = (await one<{ id: number }>(
@@ -222,7 +255,8 @@ suite('remote sites against Postgres (#567)', () => {
       await db.query(
         `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, device_id)
          VALUES ('s', $1, 'wg-sites', '10.255.0.5/24', '10.255.0.1/24', $2, $3)`, [id.hub, key(), dev]);
-      await expect(db.query(`DELETE FROM devices WHERE id = $1`, [id.hub])).rejects.toMatchObject({ code: '23503' });
+      // devices.ts tells this refusal from any other by its constraint's name.
+      await expect(db.query(`DELETE FROM devices WHERE id = $1`, [id.hub])).rejects.toMatchObject({ code: '23503', constraint: 'remote_sites_hub_device_id_fkey' });
       await db.query(`DELETE FROM devices WHERE id = $1`, [dev]);
       expect((await sites())[0].device_id).toBeNull();
     });
@@ -322,6 +356,76 @@ suite('remote sites against Postgres (#567)', () => {
       expect(await sites()).toEqual([]);
     });
 
+    it('refuses an interface name longer than the record keeps, before reading the hub', async () => {
+      mockRouters.get(id.hub)!.down = true;
+      const res = await create({ public_key: key(), wg_interface: 'w'.repeat(65) });
+      expect([res.status, res.body.error]).toEqual([400, "wg_interface must name one of the hub's WireGuard interfaces."]);
+      expect(await sites()).toEqual([]);
+    });
+
+    it('refuses a key still held by a site whose peer was removed by hand with 409', async () => {
+      const siteKey = key();
+      expect((await create({ public_key: siteKey })).status).toBe(200);
+      const hub = mockRouters.get(id.hub)!;
+      hub.peers = hub.peers.filter((p) => p['public-key'] !== siteKey);
+      mockWrites.length = 0;
+      let guarded = false;
+      mockGuardMeanwhile = async () => { guarded = true; };
+      const res = await create({ public_key: siteKey, name: 'again' });
+      expect([res.status, res.body.error]).toEqual([409, 'This key is already used by the remote site branch. Make a new key for each site.']);
+      expect(guarded).toBe(false);
+      expect(peerAdds()).toEqual([]);
+      expect((await sites()).map((s) => s.name)).toEqual(['branch']);
+    });
+
+    it("counts other sites' addresses as taken before Change Guard starts, even when their peers are gone", async () => {
+      mockRouters.get(id.hub)!.addresses[0].address = '10.255.0.1/29';
+      for (const n of [3, 4, 5, 6]) {
+        await db.query(
+          `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
+           VALUES ($1, $2, 'wg-sites', $3, '10.255.0.1/29', $4)`, [`s${n}`, id.hub, `10.255.0.${n}/29`, key()]);
+      }
+      let guarded = false;
+      mockGuardMeanwhile = async () => { guarded = true; };
+      const res = await create({ public_key: key() });
+      expect([res.status, res.body.error]).toEqual([409, 'Every address in 10.255.0.0/29 is taken (by the hub, its peers or other remote sites). Give the hub a larger tunnel subnet, or remove a site you no longer need.']);
+      expect(guarded).toBe(false);
+      expect(peerAdds()).toEqual([]);
+    });
+
+    it('answers a key taken while Change Guard was starting with 409, adding no peer', async () => {
+      const siteKey = key();
+      mockGuardMeanwhile = async () => {
+        await db.query(
+          `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
+           VALUES ('racer', $1, 'wg-sites', '10.255.0.9/24', '10.255.0.1/24', $2)`, [id.hub, siteKey]);
+      };
+      const res = await create({ public_key: siteKey });
+      expect([res.status, res.body.error]).toEqual([409, 'This key is already used by the remote site racer. Make a new key for each site.']);
+      expect(peerAdds()).toEqual([]);
+      expect((await sites()).map((s) => s.name)).toEqual(['racer']);
+    });
+
+    it('keeps the site when the hub took its peer but the answer was lost', async () => {
+      mockRouters.get(id.hub)!.addThenTimeout = true;
+      const siteKey = key();
+      const res = await create({ public_key: siteKey });
+      expect(res.status).toBe(200);
+      expect(res.body.remote_site).toMatchObject({ public_key: siteKey, tunnel_address: '10.255.0.3/24' });
+      expect((await sites()).map((s) => s.tunnel_address)).toEqual(['10.255.0.3/24']);
+    });
+
+    it('gives the address back when Change Guard puts the hub back', async () => {
+      mockGuard = 'revert';
+      const res = await create({ public_key: key() });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        remote_site: null, script: null, guard: { auto_reverting: true },
+        message: "Change Guard is putting hub-chr back as it was, so branch wasn't added. Try again once hub-chr answers.",
+      });
+      expect(await sites()).toEqual([]);
+    });
+
     it("refuses the interface the manager reaches the hub through (#205)", async () => {
       wgPath.readManagementTunnel.mockImplementation(async () => ({
         interface: 'wg-sites', interfaceId: '*1', via: 'address', peerIds: ['*A'], peerCertain: true, interfacePeerIds: ['*A'], managerIp: '10.255.0.2',
@@ -407,6 +511,66 @@ suite('remote sites against Postgres (#567)', () => {
       const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
       expect(mockWrites).toEqual([{ device: id.hub, command: '/ip/ssh/set', params: { 'forwarding-enabled': 'both' } }]);
       expect(res.body.jump_host).toEqual({ id: existing, name: 'edge', created: false });
+      expect(res.body.warnings).toEqual([]);
+      // It now names the hub as its router, so sites behind it go up to the hub for alerts.
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [existing])).toEqual({ device_id: id.hub });
+    });
+
+    it("leaves a jump host at the hub's address that names another router, and says so", async () => {
+      const elsewhere = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('old-edge', '192.0.2.50', 'a', 'x') RETURNING id`))!.id;
+      const existing = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, host, username, password_encrypted, device_id) VALUES ('edge', '203.0.113.10', 'j', 'x', $1) RETURNING id`, [elsewhere]))!.id;
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.body.jump_host).toEqual({ id: existing, name: 'edge', created: false });
+      expect(res.body.warnings).toEqual(["The jump host edge, at hub-chr's address, names another router as the one it is, so it was left as it is. "
+        + 'Change its managed router under Security & Access → Credentials → Jump Hosts if hub-chr is that router.']);
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [existing])).toEqual({ device_id: elsewhere });
+    });
+
+    it("doesn't take another site's jump host at the hub's address", async () => {
+      const other = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, site_id, host, username, password_encrypted) VALUES ('b-edge', $1, '203.0.113.10', 'j', 'x') RETURNING id`, [id.B]))!.id;
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.body.jump_host).toMatchObject({ name: 'hub-chr (hub)', created: true });
+      expect(res.body.jump_host.id).not.toBe(other);
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [other])).toEqual({ device_id: null });
+      currentUser = viewer();
+      const hubs = await request(app).get('/api/remote-sites/hubs');
+      expect(hubs.body[0].jump_host).toEqual({ id: res.body.jump_host.id, name: 'hub-chr (hub)' });
+    });
+
+    it('pins the hub device pin even while a mismatch is pending (S3)', async () => { await db.query(`INSERT INTO device_identity_pins (device_id, kind, fingerprint, seen_fingerprint) VALUES ($1, 'ssh-host', $2, $3)`, [id.hub, 'a'.repeat(64), 'b'.repeat(64)]); await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({}); expect((await one<{ host_key_fingerprint: string | null }>(`SELECT host_key_fingerprint FROM jump_hosts`))?.host_key_fingerprint).toBe('a'.repeat(64)); });
+
+    it("says the hub's jump host will trust the first key it's shown when the hub's key isn't pinned", async () => {
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.body.warnings).toEqual(["hub-chr's SSH host key isn't pinned yet, so its jump host hub-chr (hub) will trust the first key it is shown. "
+        + 'Check that key under Security & Access → Credentials → Jump Hosts.']);
+      expect((await one<{ host_key_fingerprint: string | null }>(`SELECT host_key_fingerprint FROM jump_hosts`))?.host_key_fingerprint).toBeNull();
+
+      await db.query(`DELETE FROM jump_hosts`);
+      await db.query(`INSERT INTO device_identity_pins (device_id, kind, fingerprint) VALUES ($1, 'ssh-host', $2)`, [id.hub, 'c'.repeat(64)]);
+      const pinned = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(pinned.body).toMatchObject({ changed: false, jump_host: { created: true }, warnings: [] });
+      expect((await one<{ host_key_fingerprint: string | null }>(`SELECT host_key_fingerprint FROM jump_hosts`))?.host_key_fingerprint).toBe('c'.repeat(64));
+    });
+
+    it('says it made the jump host only when this request made it', async () => {
+      const svc: typeof import('../../services/remoteSites') = require('../../services/remoteSites');
+      const hub = (await svc.getHub(id.hub))!;
+      const made = await Promise.all([1, 2, 3].map(() => svc.createHubJumpHost(hub, null)));
+      expect(made.filter((m) => m.created)).toHaveLength(1);
+      expect(new Set(made.map((m) => m.id)).size).toBe(1);
+    });
+
+    it('makes no jump host when Change Guard puts the hub back', async () => {
+      mockGuard = 'revert';
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.body).toMatchObject({
+        jump_host: null, guard: { auto_reverting: true },
+        message: "Change Guard is putting hub-chr's SSH settings back as they were, so no jump host was made for it.",
+      });
+      expect(await db.query(`SELECT id FROM jump_hosts`)).toEqual([]);
     });
 
     it('leaves making a jump host to an admin, before changing anything', async () => {
@@ -446,7 +610,8 @@ suite('remote sites against Postgres (#567)', () => {
       expect(await status()).toEqual({ id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: 1200, tx_bytes: 3400,
         endpoint: '198.51.100.7:41820', device_id: null, ready_to_add: true });
       peer()['allowed-address'] = '10.255.0.0/24';
-      expect(await status()).toMatchObject({ state: 'missing', reason: "The peer's allowed addresses are now 10.255.0.0/24, not 10.255.0.3/32." });
+      expect(await status()).toMatchObject({ state: 'changed',
+        reason: "The peer's allowed addresses are now 10.255.0.0/24, not 10.255.0.3/32. Fix or remove the peer on the hub first (Network Services → WireGuard)." });
       mockRouters.get(id.hub)!.peers = [];
       expect(await status()).toMatchObject({ state: 'missing', reason: "The hub has no peer with this site's key any more." });
     });
@@ -471,6 +636,71 @@ suite('remote sites against Postgres (#567)', () => {
       expect(res.body.remote_site).toMatchObject({ id: siteId, device_id: dev!.id, jump_host_id: jumpId });
       expect((await sites())[0].device_id).toBe(dev!.id);
       expect([(await add()).status]).toEqual([409]);
+    });
+
+    const addBody = { api_username: 'admin', api_password: 'site-pass', api_port: 8728 };
+    const addSite = () => request(app).post(`/api/remote-sites/${siteId}/add`).send(addBody);
+    const tunnelDevices = () => db.query(`SELECT id FROM devices WHERE ip_address = '10.255.0.3'`);
+
+    it("won't add a site whose peer someone changed, and says what to do", async () => {
+      Object.assign(peer(), { 'last-handshake': '5s', comment: 'now the office' });
+      const res = await addSite();
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ code: 'peer_changed', state: 'changed', error: `hub-chr's peer for branch has changed since it was added. `
+        + `The peer's comment is now "now the office", not "mtm-remote-site:${siteId}". Fix or remove the peer on the hub first (Network Services → WireGuard).` });
+      expect(await tunnelDevices()).toEqual([]);
+    });
+
+    it('adds the site router once when two adds race', async () => {
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const results = await Promise.all([addSite(), addSite()]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.find((r) => r.status === 409)!.body.code).toBe('already_added');
+      expect(await tunnelDevices()).toHaveLength(1);
+      expect((await sites())[0].device_id).toBe(results.find((r) => r.status === 201)!.body.id);
+    });
+
+    it('links a site to one device only, and drops a device it made but could not link', async () => {
+      const svc: typeof import('../../services/remoteSites') = require('../../services/remoteSites');
+      const jump = (await one<{ id: number }>(`INSERT INTO jump_hosts (name, host, username, password_encrypted) VALUES ('j', '192.0.2.1', 'j', 'x') RETURNING id`))!.id;
+      const dev = async (n: string) => (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ($1, '192.0.2.77', 'a', 'x') RETURNING id`, [n]))!.id;
+      const [a, b] = [await dev('a'), await dev('b')];
+      expect(await svc.linkDevice(siteId, a, jump)).toBe(true);
+      expect(await svc.linkDevice(siteId, b, jump)).toBe(false);
+      expect((await sites())[0].device_id).toBe(a);
+
+      await db.query(`DELETE FROM devices WHERE id = ANY($1::int[])`, [[a, b]]);
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const link = jest.spyOn(svc, 'linkDevice').mockResolvedValueOnce(false);
+      try {
+        const res = await addSite();
+        expect([res.status, res.body.code]).toEqual([409, 'already_added']);
+      } finally {
+        link.mockRestore();
+      }
+      expect(await tunnelDevices()).toEqual([]);
+    });
+
+    it("won't reach the site router through another site's jump host at the hub's address", async () => {
+      peer()['last-handshake'] = '5s';
+      await db.query(`INSERT INTO jump_hosts (name, site_id, host, username, password_encrypted, device_id) VALUES ('b-hub', $1, '203.0.113.10', 'j', 'x', $2)`, [id.B, id.hub]);
+      const res = await addSite();
+      expect([res.status, res.body.code]).toEqual([409, 'hub_not_jump_host']);
+      expect(res.body.error).toBe("hub-chr isn't a jump host for devices in this site yet. Turn on its SSH forwarding first, which also sets it up as one.");
+      expect(await tunnelDevices()).toEqual([]);
+    });
+
+    it("makes a jump host at the hub's address name the hub when the site router is added through it", async () => {
+      peer()['last-handshake'] = '5s';
+      const jump = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, host, username, password_encrypted) VALUES ('edge', '203.0.113.10', 'j', 'x') RETURNING id`))!.id;
+      const res = await addSite();
+      expect(res.status).toBe(201);
+      expect(res.body.warnings).toEqual([]);
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [jump])).toEqual({ device_id: id.hub });
     });
 
     it("keeps the site's router and the hub from being deleted as plain devices", async () => {
@@ -511,6 +741,54 @@ suite('remote sites against Postgres (#567)', () => {
       expect(mockRouters.get(id.hub)!.peers.map((p) => p['public-key'])).toEqual([LAPTOP_KEY]);
     });
 
+    it('keeps the site and its device when Change Guard puts the peer back', async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.A]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      mockGuard = 'revert';
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ peer: 'kept', device_removed: false, guard: { auto_reverting: true },
+        message: "Change Guard is putting hub-chr back as it was, so branch's peer stays and the site is kept." });
+      expect((await sites()).map((s) => s.device_id)).toEqual([dev]);
+      expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toHaveLength(1);
+    });
+
+    it('refuses when the peer changed while Change Guard was starting', async () => {
+      mockGuardMeanwhile = async () => { peer().comment = 'now the office'; };
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ code: 'peer_changed', error: `hub-chr's peer for branch has changed since it was added, so it is left alone. `
+        + `The peer's comment is now "now the office", not "mtm-remote-site:${siteId}". Remove or fix it on the hub (Network Services → WireGuard), then remove the site again.` });
+      expect(mockWrites).toEqual([]);
+      expect((await sites()).length).toBe(1);
+    });
+
+    it('previews removing a site whose peer is gone, keeping it and its device', async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.A]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      mockRouters.get(id.hub)!.peers = mockRouters.get(id.hub)!.peers.filter((p) => p['public-key'] !== siteKey);
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`).set('X-Preview-Changes', '1');
+      expect(res.status).toBe(200);
+      expect(mockWrites).toEqual([]);
+      expect((await sites()).map((s) => s.device_id)).toEqual([dev]);
+      expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toHaveLength(1);
+    });
+
+    it('reports a refusal from another table as itself, not as a remote site', async () => {
+      const other = (await one<{ id: number }>(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('x', '192.0.2.9', 'a', 'x') RETURNING id`))!.id;
+      await db.query(`CREATE TABLE fk_probe (device_id INTEGER REFERENCES devices(id))`);
+      try {
+        await db.query(`INSERT INTO fk_probe VALUES ($1)`, [other]);
+        const res = await request(app).delete(`/api/devices/${other}`);
+        expect(res.status).toBe(500);
+        expect(res.body.code).toBeUndefined();
+      } finally {
+        await db.query(`DROP TABLE fk_probe`);
+      }
+    });
+
     it("leaves a peer someone changed, and the site with it", async () => {
       peer().comment = 'now the office';
       const res = await request(app).delete(`/api/remote-sites/${siteId}`);
@@ -542,8 +820,23 @@ suite('remote sites against Postgres (#567)', () => {
       expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, name: 'branch', hub_name: 'hub-chr', device_name: null })]);
       currentUser = { userId: 5, username: 'sb', siteRoles: { [id.B]: 'operator' } };
       expect((await request(app).get('/api/remote-sites')).body).toEqual([]);
-      expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).status).toBe(404);
-      expect((await request(app).get('/api/remote-sites/999999/status')).status).toBe(404);
+      // The same answer for a site it can't see as for one that doesn't exist.
+      for (const missing of [siteId, 999999]) {
+        const res = await request(app).get(`/api/remote-sites/${missing}/status`);
+        expect([res.status, res.body]).toEqual([404, { error: 'Remote site not found' }]);
+      }
+    });
+
+    it("hides a device name from a site the caller can't see", async () => {
+      const dev = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('secret-rtr', '10.255.0.3', 'a', 'x', $1) RETURNING id`, [id.B]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      currentUser = { userId: 7, username: 'sa', siteRoles: { [id.A]: 'viewer' } };
+      const hidden = await request(app).get('/api/remote-sites');
+      expect(hidden.body).toEqual([expect.objectContaining({ id: siteId, device_id: null, device_name: null })]);
+      expect(JSON.stringify(hidden.body)).not.toContain('secret-rtr');
+      currentUser = viewer();
+      expect((await request(app).get('/api/remote-sites')).body).toEqual([expect.objectContaining({ id: siteId, device_id: dev, device_name: 'secret-rtr' })]);
     });
   });
 });

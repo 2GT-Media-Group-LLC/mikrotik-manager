@@ -11,14 +11,14 @@ import { Router, type Request, type Response } from 'express';
 import { query } from '../config/database';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { activeSite, targetSite } from '../middleware/site';
-import { deviceSiteAccess, devicesDenied, roleInSite, strictId, writableSiteIds } from '../utils/siteAccess';
+import { deviceSiteAccess, devicesDenied, roleInSite, roleOnDevice, strictId, writableSiteIds } from '../utils/siteAccess';
 import { siteList, siteScopeDevices } from '../utils/siteScope';
 import { decodedPath } from '../utils/requestPath';
 import { presetCaller } from '../utils/presetAccess';
 import { previewContext } from '../utils/previewContext';
 import { nextFreeTunnelAddress } from '../utils/tunnelAddress';
 import { deviceWriteLock } from '../services/changeGuard/deviceLock';
-import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { GuardedRefusal, withGuardedChange } from '../services/changeGuard/guardedRoute';
 import { readManagementTunnel, tunnelWriteRule, type ManagementTunnel, type TunnelVerdict } from '../services/changeGuard/wireguardPath';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { liveForDevices } from '../services/liveCache';
@@ -26,10 +26,11 @@ import { resolveSiteChoice } from '../services/deviceSite';
 import { createDeviceFromBody } from '../services/deviceCreation';
 import { pollerService } from '../services/pollerRef';
 import {
-  createHubJumpHost, dropReservation, findHubJumpHost, forgetRemoteSite, forwardingChange, getHub, getRemoteSite,
-  hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, linkDevice, listRemoteSites, matchPeer,
-  newJumpHostSite, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub, reserveRemoteSite, siteStatus,
-  siteToSiteTunnel, type HubDevice, type HubInterfaceView, type HubState, type RemoteSiteRow,
+  claimHubJumpHost, createHubJumpHost, dropReservation, findHubJumpHost, forgetRemoteSite, forwardingChange,
+  getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
+  listRemoteSites, matchPeer, newJumpHostSite, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
+  reserveRemoteSite, sitesAddresses, siteStatus, siteToSiteTunnel, withSiteHeld,
+  type HubDevice, type HubInterfaceView, type HubJumpHost, type HubState, type RemoteSiteRow,
 } from '../services/remoteSites';
 
 const router = Router();
@@ -38,6 +39,8 @@ router.use(requireAuth);
 const NOT_FOUND = 'Remote site not found';
 const errText = (err: unknown) => (err as Error)?.message ?? String(err);
 const ipOf = (cidr: string) => cidr.split('/')[0];
+/** The longest interface name the record keeps (remote_sites.wg_interface). */
+const MAX_IFACE = 64;
 
 /**
  * The hub a request acts on: named in the body (a new site), in the path
@@ -62,7 +65,11 @@ router.use(async (req, res, next) => {
     } else if (sitePath && sitePath[1] !== 'hubs') {
       const id = strictId(sitePath[1]);
       const row = id ? await getRemoteSite(id) : null;
-      if (!row) { res.status(404).json({ error: NOT_FOUND }); return; }
+      // A site whose hub the account can't see is not found, in the same words as one that doesn't exist.
+      if (!row || (req.user && await roleOnDevice(req.user, row.hub_device_id) === null)) {
+        res.status(404).json({ error: NOT_FOUND });
+        return;
+      }
       siteOf.set(req, row);
       hubOf.set(req, row.hub_device_id);
     }
@@ -119,6 +126,11 @@ const chained = (hub: HubDevice): string | null => (hub.jump_host_id !== null
   ? `MikroTik Manager reaches ${hub.name} through a jump host, so it can't be a hub for remote sites yet: it can't go through two jump hosts in a row.`
   : null);
 
+/** Said when a jump host at the hub's address is another router's (jump_hosts.device_id): it is left so. */
+const namesAnotherRouter = (j: HubJumpHost, hub: HubDevice): string =>
+  `The jump host ${j.name}, at ${hub.name}'s address, names another router as the one it is, so it was left as it is. `
+  + `Change its managed router under Security & Access → Credentials → Jump Hosts if ${hub.name} is that router.`;
+
 const publicRow = (r: RemoteSiteRow) => ({
   id: r.id, name: r.name, hub_device_id: r.hub_device_id, wg_interface: r.wg_interface,
   tunnel_address: r.tunnel_address, hub_tunnel_address: r.hub_tunnel_address, hub_endpoint: r.hub_endpoint,
@@ -132,7 +144,11 @@ router.get('/', async (req, res) => {
   const sites = siteList(activeSite(req));
   const rows = (await listRemoteSites()).filter((r) => roleInSite(req.user!, r.hub_site_id) !== null
     && (!sites || [r.hub_site_id, r.site_id, r.device_site_id].some((s) => s != null && sites.includes(Number(s)))));
-  res.json(rows.map((r) => ({ ...publicRow(r), hub_name: r.hub_name, device_name: r.device_name })));
+  res.json(rows.map((r) => {
+    // The site's router is named, and pointed to, only for an account that can see its site.
+    const seen = r.device_id !== null && roleInSite(req.user!, r.device_site_id) !== null;
+    return { ...publicRow(r), device_id: seen ? r.device_id : null, hub_name: r.hub_name, device_name: seen ? r.device_name : null };
+  }));
 });
 
 interface HubLive { interfaces: HubInterfaceView[]; forwarding: string | null }
@@ -180,7 +196,7 @@ router.post('/', requireWrite, async (req, res) => {
   }
   const key = b.public_key;
   const iface = typeof b.wg_interface === 'string' ? b.wg_interface.trim() : '';
-  if (!iface) return res.status(400).json({ error: "wg_interface must name one of the hub's WireGuard interfaces." });
+  if (!iface || iface.length > MAX_IFACE) return res.status(400).json({ error: "wg_interface must name one of the hub's WireGuard interfaces." });
   const given = (v: unknown) => v !== undefined && v !== null && v !== '';
   const endpoint = given(b.endpoint) ? parseEndpoint(b.endpoint) : null;
   if (given(b.endpoint) && !endpoint) {
@@ -221,8 +237,13 @@ router.post('/', requireWrite, async (req, res) => {
   if (wg['public-key'] === key) return res.status(409).json({ error: `That is ${hub.name}'s own key. Make a new key for the site.` });
   const twin = state.peers.find((p) => p['public-key'] === key);
   if (twin) return res.status(409).json({ error: `${hub.name} already has a peer with this key (on ${twin.interface}). Make a new key for each site.` });
-  // Checked before anything is written, so a full subnet or an IPv6 one is a clear refusal.
-  const pre = nextFreeTunnelAddress(hubCidr, hubTaken(state, iface));
+  // Checked before Change Guard starts, as the reservation inside checks them
+  // again: a key another site holds (its peer maybe removed by hand), and an
+  // address the hub, its peers or another site holds, so a full subnet or an
+  // IPv6 one is a clear refusal and no revert is armed for nothing.
+  const held = await keyRefusal(key);
+  if (held) return res.status(409).json({ error: held });
+  const pre = nextFreeTunnelAddress(hubCidr, [...hubTaken(state, iface), ...await sitesAddresses(hub.id, iface)]);
   if (!pre.ok) return res.status(pre.status).json({ error: pre.error });
   if (!await tunnelGate(hub, res, (t) => tunnelWriteRule(t, { targetIface: iface }))) return;
 
@@ -233,25 +254,41 @@ router.post('/', requireWrite, async (req, res) => {
   }
   if (wg.disabled === 'true') warnings.push(`${iface} is disabled on ${hub.name}: sites can't connect until it is enabled.`);
 
+  // The record is kept from the moment Change Guard lets the change run (its
+  // id is in the peer's comment), and given back if the hub refuses the peer
+  // or Change Guard puts the hub back.
+  let reservedId: number | null = null;
   await withGuardedChange(hub.id, req, res,
     { kind: 'remote-site.add', summary: `Add remote site ${name} to ${hub.name}`,
       change: { kind: 'path-object.change', name: iface, what: 'Adding a WireGuard peer' } },
     async (c) => {
-      // The address is kept only once Change Guard lets the change run, and
-      // given back if the hub refuses the peer. Another site added meanwhile
-      // gets the next one (the hub lock); losing a race on the key refuses.
+      // Another site added meanwhile gets the next address (the hub lock);
+      // one that took this key, or the last address, meanwhile refuses.
       const reserved = await reserveRemoteSite({
         name, hubDeviceId: hub.id, wgInterface: iface, hubCidr, taken: hubTaken(state, iface),
         publicKey: key, siteId: target.siteId, hubEndpoint: endpoint, createdBy: req.user?.username ?? null,
       });
-      if (!reserved.ok) throw new Error(reserved.error);
+      if (!reserved.ok) throw new GuardedRefusal(reserved.status, { error: reserved.error });
       const { row, pick } = reserved;
+      reservedId = row.id;
+      const peer = { interface: iface, 'public-key': key, 'allowed-address': `${pick.address}/32`, comment: peerComment(row.id) };
       try {
         // The site dials in: no endpoint, so the hub answers wherever it calls from.
-        await c.addWireGuardPeer({ interface: iface, 'public-key': key, 'allowed-address': `${pick.address}/32`, comment: peerComment(row.id) });
+        await c.addWireGuardPeer(peer);
       } catch (err) {
-        await dropReservation(row.id).catch(() => undefined);
-        throw err;
+        // A lost answer doesn't mean the hub refused it: the peer is looked
+        // for, and the record kept if it is there, or if the hub can't be read
+        // to tell (a record with no peer shows as missing and can be removed;
+        // a peer with no record could not).
+        const peers = await c.getWireGuardPeers().catch(() => null);
+        const added = peers ? matchPeer(row, peers).state === 'ok' : null;
+        if (added !== true) {
+          if (added === false) {
+            reservedId = null;
+            await dropReservation(row.id).catch(() => undefined);
+          }
+          throw err;
+        }
       }
       return {
         message: `${hub.name} is ready for ${name}. Run the script on the site's router.`,
@@ -265,13 +302,29 @@ router.post('/', requireWrite, async (req, res) => {
         },
         warnings,
       };
+    },
+    undefined,
+    {
+      afterReverting: async ({ mayHaveFired }) => {
+        if (reservedId === null) return {};
+        if (mayHaveFired) {
+          // The peer may or may not still be there: the record stays, and its status says which.
+          return { message: `Change Guard may have put ${hub.name} back as it was. Check ${name}'s status: if its peer is missing, remove the site and connect it again.` };
+        }
+        await dropReservation(reservedId);
+        return {
+          message: `Change Guard is putting ${hub.name} back as it was, so ${name} wasn't added. Try again once ${hub.name} answers.`,
+          remote_site: null, script: null,
+        };
+      },
     });
 });
 
 // POST /api/remote-sites/hubs/:deviceId/forwarding — let the hub forward the
 // manager's connections (/ip ssh forwarding-enabled), under Change Guard, and
-// make sure there is a jump host for it: the one that names it as its router,
-// else one at its address, else one made from its own login.
+// make sure there is a jump host for it that its own site's devices may use:
+// the one that names it as its router, else one at its address, else one made
+// from its own login. Made, or named the hub's, only once forwarding stands.
 router.post('/hubs/:deviceId/forwarding', requireWrite, async (req, res) => {
   const hub = await getHub(hubOf.get(req)!);
   if (!hub) return res.status(404).json({ error: 'Device not found' });
@@ -280,28 +333,45 @@ router.post('/hubs/:deviceId/forwarding', requireWrite, async (req, res) => {
   const ssh = await onHub(hub, res, "'s SSH settings", (c) => c.getSshSettings());
   if (!ssh) return;
   const current = ssh['forwarding-enabled'];
-  const existing = await findHubJumpHost(hub);
+  const existing = await findHubJumpHost(hub, hub.site_id);
   let jumpSite: number | null = null;
   if (!existing) {
     const where = newJumpHostSite(presetCaller(req.user), hub);
     if (!where.ok) return res.status(403).json({ error: where.error });
     jumpSite = where.siteId;
   }
+  const shown = (j: HubJumpHost, created: boolean) => ({ id: j.id, name: j.name, created });
+  /** The hub's jump host, found or made, and what to say about it. Not for a preview: it writes. */
   const jumpHost = async () => {
-    if (existing) return { id: existing.id, name: existing.name, created: false };
-    if (previewContext()) return null;
-    const made = await createHubJumpHost(hub, jumpSite);
-    return { id: made.id, name: made.name, created: true };
+    const warnings: string[] = [];
+    const made = existing ? { ...existing, created: false, pinned: true } : await createHubJumpHost(hub, jumpSite);
+    if (made.created && !made.pinned) {
+      warnings.push(`${hub.name}'s SSH host key isn't pinned yet, so its jump host ${made.name} will trust the first key it is shown. `
+        + 'Check that key under Security & Access → Credentials → Jump Hosts.');
+    }
+    if (!made.created && !await claimHubJumpHost(made, hub.id)) warnings.push(namesAnotherRouter(made, hub));
+    return { jump_host: shown(made, made.created), warnings };
   };
+  const before = { jump_host: existing ? shown(existing, false) : null, warnings: [] as string[] };
   const value = forwardingChange(current);
   if (value === null) {
-    return res.json({ message: `${hub.name} already forwards connections.`, forwarding: current, changed: false, jump_host: await jumpHost() });
+    return res.json({ message: `${hub.name} already forwards connections.`, forwarding: current, changed: false,
+      ...(previewContext() ? before : await jumpHost()) });
   }
   await withGuardedChange(hub.id, req, res,
     { kind: 'remote-site.forwarding', summary: `Turn on SSH forwarding on ${hub.name} for remote sites` },
     async (c) => {
       await c.setSshForwarding(value);
-      return { message: `${hub.name} now forwards connections, so the manager can reach sites through it.`, forwarding: value, changed: true, jump_host: await jumpHost() };
+      return { message: `${hub.name} now forwards connections, so the manager can reach sites through it.`, forwarding: value, changed: true, ...before };
+    },
+    undefined,
+    {
+      afterApplied: jumpHost,
+      afterReverting: async () => ({
+        message: existing
+          ? `Change Guard is putting ${hub.name}'s SSH settings back as they were.`
+          : `Change Guard is putting ${hub.name}'s SSH settings back as they were, so no jump host was made for it.`,
+      }),
     });
 });
 
@@ -317,14 +387,20 @@ router.get('/:id/status', async (req, res) => {
 
 // POST /api/remote-sites/:id/add — once the site has connected, add its
 // router as a device reached through the hub's jump host. Body: the login,
-// as Add Device takes it; the address and route are the tunnel's.
+// as Add Device takes it; the address and route are the tunnel's. Two adds
+// of one site run one after the other, holding its record: the second is
+// told it is already added.
 router.post('/:id/add', requireWrite, async (req, res) => {
   const row = siteOf.get(req)!;
-  if (row.device_id !== null) return res.status(409).json({ error: `${row.name} is already added as a device.`, code: 'already_added' });
+  const alreadyAdded = { error: `${row.name} is already added as a device.`, code: 'already_added' };
+  if (row.device_id !== null) return res.status(409).json(alreadyAdded);
   const hub = (await getHub(row.hub_device_id))!;
   const peers = await onHub(hub, res, '', (c) => c.getWireGuardPeers());
   if (!peers) return;
   const status = siteStatus(row, peers);
+  if (status.state === 'changed') {
+    return res.status(409).json({ error: `${hub.name}'s peer for ${row.name} has changed since it was added. ${status.reason}`, code: 'peer_changed', state: status.state });
+  }
   if (status.state !== 'connected') {
     return res.status(409).json({
       error: status.state === 'missing'
@@ -333,43 +409,63 @@ router.post('/:id/add', requireWrite, async (req, res) => {
       code: 'not_connected', state: status.state,
     });
   }
-  const jump = await findHubJumpHost(hub);
-  if (!jump) {
-    return res.status(409).json({
-      error: `${hub.name} isn't a jump host yet. Turn on its SSH forwarding first, which also sets it up as one.`, code: 'hub_not_jump_host',
-    });
-  }
   const chosen = row.site_id !== null
     ? await resolveSiteChoice(req.user ?? {}, { site_id: row.site_id })
     : { ok: true as const, named: false, siteId: null };
   if (!chosen.ok) return res.status(chosen.status).json({ error: chosen.error });
   const target = chosen.named ? { ok: true as const, siteId: chosen.siteId } : targetSite(req);
   if (!target.ok) return res.status(target.status).json({ error: target.error });
+  // Only a jump host the device's site may use, as Add Device allows.
+  const jump = await findHubJumpHost(hub, target.siteId);
+  if (!jump) {
+    return res.status(409).json({
+      error: `${hub.name} isn't a jump host for devices in this site yet. Turn on its SSH forwarding first, which also sets it up as one.`,
+      code: 'hub_not_jump_host',
+    });
+  }
 
+  // The device's site comes from the site's record (checked above) or the
+  // site chosen, never the body, and its address and route are the tunnel's;
+  // force_add is dropped so the router is checked through the hub before it
+  // is saved. Everything else is Add Device's own input, checked as there
+  // (merging into a device by its serial included, in sites this account may
+  // write to). A site-scoped account adds it as an operator, as
+  // POST /api/devices does: never as a fleet admin, whose role would keep a
+  // saved SSH login at a new address and use any preset.
   const body = { ...(req.body ?? {}) } as Record<string, unknown>;
   for (const k of ['site_id', 'site_name', 'group_name', 'force_add']) delete body[k];
   body.ip_address = ipOf(row.tunnel_address);
   body.jump_host_id = jump.id;
   if (typeof body.name !== 'string' || !body.name.trim()) body.name = row.name;
-  const result = await createDeviceFromBody(body, pollerService, {
-    requestingUserRole: isSiteScoped(req.user) ? 'operator' : req.user?.role,
-    presetCaller: presetCaller(req.user),
-    siteId: target.siteId,
-    allowedSites: writableSiteIds(req.user?.siteRoles),
+  const outcome = await withSiteHeld(row.id, async (held, client) => {
+    if (!held) return { status: 404, body: { error: NOT_FOUND } as Record<string, unknown> };
+    if (held.device_id !== null) return { status: 409, body: alreadyAdded };
+    const result = await createDeviceFromBody(body, pollerService, {
+      requestingUserRole: isSiteScoped(req.user) ? 'operator' : req.user?.role,
+      presetCaller: presetCaller(req.user),
+      siteId: target.siteId,
+      allowedSites: writableSiteIds(req.user?.siteRoles),
+    });
+    if (!result.ok) return { status: result.status, body: result.body };
+    const deviceId = Number(result.body.id);
+    if (!await linkDevice(row.id, deviceId, jump.id, client)) {
+      // A device made here is taken back; one it was merged into stays as it was found.
+      return result.status === 201
+        ? { status: 409, body: alreadyAdded, drop: deviceId }
+        : { status: 409, body: { error: `${result.body.name ?? 'That router'} is already another remote site's router, so it isn't ${row.name}'s.`, code: 'other_site_device' } };
+    }
+    return { status: result.status, linked: true, body: { ...result.body, remote_site: publicRow({ ...held, device_id: deviceId, jump_host_id: jump.id }) } };
   });
-  if (!result.ok) return res.status(result.status).json(result.body);
-  const deviceId = Number(result.body.id);
-  const linked = await linkDevice(row.id, deviceId, jump.id);
-  return res.status(result.status).json({
-    ...result.body,
-    remote_site: publicRow({ ...row, ...(linked ? { device_id: deviceId, jump_host_id: jump.id } : {}) }),
-    ...(linked ? {} : { warning: `That router is already another remote site's device, so ${row.name} isn't linked to it.` }),
-  });
+  if (outcome.drop) await query(`DELETE FROM devices WHERE id = $1`, [outcome.drop]);
+  if (!outcome.linked) return res.status(outcome.status).json(outcome.body);
+  const warnings = await claimHubJumpHost(jump, hub.id) ? [] : [namesAnotherRouter(jump, hub)];
+  return res.status(outcome.status).json({ ...outcome.body, warnings });
 });
 
 // DELETE /api/remote-sites/:id — take the site's peer off the hub, under
-// Change Guard, then remove its device and record. A peer that is no longer
-// what was added is left alone, and the site stays, until someone looks.
+// Change Guard, then, once that stands, remove its device and record. A peer
+// that is no longer what was added is left alone, and the site stays, until
+// someone looks.
 router.delete('/:id', requireWrite, async (req, res) => {
   const row = siteOf.get(req)!;
   if (row.device_id !== null && (await devicesDenied(req.user!, [row.device_id], 'operator')).length) {
@@ -379,26 +475,48 @@ router.delete('/:id', requireWrite, async (req, res) => {
   const peers = await onHub(hub, res, ` to remove the site's peer`, (c) => c.getWireGuardPeers());
   if (!peers) return;
   const m = matchPeer(row, peers);
-  const removed = row.device_id !== null;
-  if (m.state === 'changed') {
-    return res.status(409).json({
-      error: `${hub.name}'s peer for ${row.name} has changed since it was added, so it is left alone. ${m.reason} `
-        + 'Remove or fix it on the hub (Network Services → WireGuard), then remove the site again.',
-      code: 'peer_changed',
-    });
-  }
+  const hadDevice = row.device_id !== null;
+  const changed = (reason: string) => ({
+    error: `${hub.name}'s peer for ${row.name} has changed since it was added, so it is left alone. ${reason} `
+      + 'Remove or fix it on the hub (Network Services → WireGuard), then remove the site again.',
+    code: 'peer_changed',
+  });
+  if (m.state === 'changed') return res.status(409).json(changed(m.reason));
   if (m.state === 'missing') {
     await forgetRemoteSite(row);
-    return res.json({ message: `${row.name} is removed. ${hub.name} had no peer for it any more.`, peer: 'missing', device_removed: removed });
+    return res.json({ message: `${row.name} is removed. ${hub.name} had no peer for it any more.`, peer: 'missing', device_removed: hadDevice });
   }
   if (!await tunnelGate(hub, res, (t) => tunnelWriteRule(t, { peerId: m.peer['.id'] }))) return;
   await withGuardedChange(hub.id, req, res,
     { kind: 'remote-site.remove', summary: `Remove remote site ${row.name} from ${hub.name}`,
       change: { kind: 'path-object.change', name: row.wg_interface, what: 'Removing a WireGuard peer' } },
     async (c) => {
-      await c.removeWireGuardPeer(m.peer['.id']);
-      await forgetRemoteSite(row);
-      return { message: `${row.name} is removed, and its peer is gone from ${hub.name}.`, peer: 'removed', device_removed: removed };
+      // Matched again just before it goes: the peer read above may have changed since.
+      const now = matchPeer(row, await c.getWireGuardPeers());
+      if (now.state === 'changed') throw new GuardedRefusal(409, changed(now.reason));
+      if (now.state === 'missing' || now.peer['.id'] !== m.peer['.id']) {
+        throw new GuardedRefusal(409, {
+          error: `${hub.name}'s peer for ${row.name} changed while it was being removed, so it is left alone. Check the site's status, then remove it again.`,
+          code: 'peer_changed',
+        });
+      }
+      await c.removeWireGuardPeer(now.peer['.id']);
+      return { message: `${row.name} is removed, and its peer is gone from ${hub.name}.`, peer: 'removed', device_removed: hadDevice };
+    },
+    undefined,
+    {
+      afterApplied: async () => {
+        try {
+          await forgetRemoteSite(row);
+          return {};
+        } catch (err) {
+          return { message: `${row.name}'s peer is gone from ${hub.name}, but the site couldn't be removed here (${errText(err)}). Remove it again.`, device_removed: false };
+        }
+      },
+      // The peer comes back with the hub's configuration, so the site and its device stay.
+      afterReverting: async ({ mayHaveFired }) => (mayHaveFired
+        ? { message: `Change Guard may have put ${hub.name} back as it was, so ${row.name} is kept. Check its status, then remove it again.`, peer: 'unknown', device_removed: false }
+        : { message: `Change Guard is putting ${hub.name} back as it was, so ${row.name}'s peer stays and the site is kept.`, peer: 'kept', device_removed: false }),
     });
 });
 

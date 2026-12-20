@@ -72,6 +72,13 @@ the device just clears the field.
 With a site or group chosen in the site selector, the list shows its jump hosts and the
 fleet-wide ones, and a new jump host starts in the chosen site.
 
+Turning on SSH forwarding on a [remote site](api.md#remote-sites) hub makes its jump host from
+the hub's own login when it has none. Made by a fleet admin, that jump host is **fleet-wide**:
+operators of every site can add devices reached through the hub, and so through its login. Made
+by an admin of the hub's site, it belongs to that site only. A fleet-wide one can be moved to a
+site ([Changing one](#changing-one)) while no other site's devices use it. Its host key is the one pinned for the hub; with none pinned,
+it trusts the first key it is shown, so check that key afterwards.
+
 ## Using one
 
 In **Add Device** and **Edit Device**, **Connect via** chooses how a device is reached: directly,

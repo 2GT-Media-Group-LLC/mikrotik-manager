@@ -32,7 +32,7 @@ describe('matchPeer', () => {
 });
 
 describe('siteStatus', () => {
-  it('is waiting until a recent handshake, connected after, missing when the peer changed', () => {
+  it('is waiting until a recent handshake, connected after, changed or missing when the peer is', () => {
     expect(siteStatus(row, [ours])).toEqual({ state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null });
     expect(siteStatus(row, [{ ...ours, 'last-handshake': '1m5s', 'current-endpoint-address': '2001:db8::7', 'current-endpoint-port': '41820', rx: '10', tx: '20' }]))
       .toEqual({ state: 'connected', reason: null, last_handshake_sec: 65, rx_bytes: 10, tx_bytes: 20, endpoint: '[2001:db8::7]:41820' });
@@ -41,6 +41,11 @@ describe('siteStatus', () => {
       state: 'waiting', reason: "The hub's peer for this site is disabled.",
     });
     expect(siteStatus(row, [])).toMatchObject({ state: 'missing', reason: "The hub has no peer with this site's key any more." });
+    // Changed is told apart from gone: removing the site would refuse it, so the hub's peer is fixed first.
+    expect(siteStatus(row, [{ ...ours, 'last-handshake': '5s', interface: 'wg-other' }])).toEqual({
+      state: 'changed', reason: "The peer with this site's key is now on wg-other, not wg-sites. Fix or remove the peer on the hub first (Network Services → WireGuard).",
+      last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
+    });
   });
 });
 

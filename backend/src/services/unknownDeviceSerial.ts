@@ -28,11 +28,30 @@ interface Pin {
  * its record, and forgets the duplicate (ON DELETE SET NULL).
  */
 async function keepRemoteSites(client: PoolClient, from: number, to: number): Promise<void> {
+  // Checked first (remoteSitesClash): a clash would fail the move, and the poll with it.
   await client.query('UPDATE remote_sites SET hub_device_id = $2 WHERE hub_device_id = $1', [from, to]);
   await client.query(
     `UPDATE remote_sites SET device_id = $2
       WHERE device_id = $1 AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = $2)`, [from, to]);
 }
+
+/**
+ * Whether the two records are each a hub for a site on the same interface and
+ * tunnel address (a peer removed by hand on one, its address given again on
+ * the other): their sites can't all be the one router's, so the duplicate is
+ * flagged for an admin rather than failing every poll on the unique index.
+ */
+async function remoteSitesClash(client: PoolClient, from: number, to: number): Promise<boolean> {
+  const rows = await client.query(
+    `SELECT 1 FROM remote_sites a JOIN remote_sites b
+        ON b.hub_device_id = $2 AND b.wg_interface = a.wg_interface
+       AND split_part(b.tunnel_address, '/', 1) = split_part(a.tunnel_address, '/', 1)
+      WHERE a.hub_device_id = $1 LIMIT 1`, [from, to]);
+  return rows.rows.length > 0;
+}
+
+const REMOTE_SITES_CLASH = 'A duplicate serial was found, but both records are hubs for remote sites given the same tunnel address. '
+  + 'Automatic reconciliation was stopped; contact an administrator.';
 
 /** Reconcile a force-added device before its first collection writes device data. */
 export async function resolveUnknownDeviceSerial(device: DeviceRow, reported: string | null): Promise<Resolution> {
@@ -91,6 +110,7 @@ export async function resolveUnknownDeviceSerial(device: DeviceRow, reported: st
     if (existing.serial_number && normalizeSerial(existing.serial_number) !== normalizeSerial(serial)) {
       return flag('A duplicate serial was found, but the existing device has a conflicting recorded serial. Automatic reconciliation was stopped; contact an administrator.');
     }
+    if (await remoteSitesClash(client, candidate.id, existing.id)) return flag(REMOTE_SITES_CLASH);
     if (existing.status === 'online') {
       await client.query(
         `INSERT INTO events (device_id, event_time, severity, topic, message)

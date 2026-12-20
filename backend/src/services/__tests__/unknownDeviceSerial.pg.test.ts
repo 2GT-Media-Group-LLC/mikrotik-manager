@@ -180,6 +180,25 @@ suite('force-added serial reconciliation (PostgreSQL)', () => {
       ]);
     });
 
+  it.each([['offline', 'merged'], ['online', 'removed']])(
+    'flags, rather than fails every poll, a duplicate of an %s device whose remote sites share an address with its own (#567)', async (status) => {
+      const existing = await addDevice({ name: 'existing', serial: 'AB12', status });
+      const candidate = await addDevice({ name: 'candidate', candidate: true });
+      // Both records are the same hub, each with a site on 10.255.0.5: their sites can't move to one record.
+      for (const [n, hub] of [['one', existing.id], ['two', candidate.id]] as const) {
+        await db.query(
+          `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
+           VALUES ($1, $2, 'wg-sites', '10.255.0.5/24', '10.255.0.1/24', $3)`, [n, hub, `${n.padEnd(43, 'A')}=`]);
+      }
+      await expect(resolve(candidate, 'AB12')).resolves.toEqual({ action: 'flagged' });
+      expect(await db.query('SELECT name, hub_device_id FROM remote_sites ORDER BY name')).toEqual([
+        { name: 'one', hub_device_id: existing.id }, { name: 'two', hub_device_id: candidate.id },
+      ]);
+      const [row] = await db.query<{ status: string }>('SELECT status FROM devices WHERE id = $1', [candidate.id]);
+      expect(row.status).toBe('disabled');
+      expect(await db.query("SELECT message FROM events WHERE device_id = $1 AND severity = 'info'", [existing.id])).toEqual([]);
+    });
+
   it('flags a cross-site match without changing or identifying the other record', async () => {
     const existing = await addDevice({ name: 'existing', serial: 'AB12', status: 'offline', site: otherSiteId });
     const candidate = await addDevice({ name: 'candidate', candidate: true });
