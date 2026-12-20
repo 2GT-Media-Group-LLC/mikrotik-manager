@@ -21,6 +21,21 @@ export const REPEATED_ATTRIBUTES_KEY = '.repeated';
  */
 const MAX_WORD_BYTES = 8 * 1024 * 1024;
 const MAX_BUFFER_BYTES = 32 * 1024 * 1024;
+/**
+ * Whole sentences have ceilings too: the two above only bound bytes not
+ * yet parsed, so many small complete sentences grew memory without limit.
+ * Replies waiting with nobody reading them, and the rows one call collects.
+ * The largest real reads (a full BGP table, a big address list) stay well
+ * under the second.
+ */
+export const MAX_QUEUED_BYTES = 32 * 1024 * 1024;
+export const MAX_RESULT_BYTES = 256 * 1024 * 1024;
+/** What a sentence is counted as: its text, and a little for the row itself, so empty rows aren't free. */
+const sentenceBytes = (words: Record<string, string>): number => {
+  let n = 64;
+  for (const k in words) n += k.length + (words[k]?.length ?? 0);
+  return n;
+};
 
 /**
  * How long past its deadline a client waits for a jump host that was given
@@ -117,6 +132,10 @@ export class RouterOSClient extends EventEmitter {
     timeout: ReturnType<typeof setTimeout>;
   } | null = null;
   private sentenceQueue: RouterOSSentence[] = [];
+  private queuedBytes = 0;
+  /** The ceilings above, per client so a test can lower them. */
+  private maxQueuedBytes = MAX_QUEUED_BYTES;
+  private maxResultBytes = MAX_RESULT_BYTES;
   /** Set when a reply stream can no longer be trusted; distinct from `connected`. */
   private poisoned = false;
 
@@ -200,6 +219,7 @@ export class RouterOSClient extends EventEmitter {
     // can be reconnected and used again.
     this.poisoned = false;
     this.sentenceQueue = [];
+    this.queuedBytes = 0;
     const deadline = Date.now() + this.connectTimeoutMs;
     const channel = this.jumpHostId != null ? await this.openChannel(this.jumpHostId, deadline) : null;
 
@@ -529,6 +549,7 @@ export class RouterOSClient extends EventEmitter {
     const index = new Map(tags.map((t, i) => [t, i]));
     const out = reads.map(() => ({ rows: [] as Record<string, string>[], error: undefined as Error | undefined, done: false }));
     let remaining = reads.length;
+    const budget = this.resultBudget();
     while (remaining > 0) {
       const sentence = await this.readNextSentence(timeoutMs);
       if (sentence.type === '!fatal') {
@@ -541,7 +562,7 @@ export class RouterOSClient extends EventEmitter {
         throw new RouterOSError('Unexpected reply from the device');
       }
       const o = out[i];
-      if (sentence.type === '!re') o.rows.push(sentence.words);
+      if (sentence.type === '!re') { budget(sentence.words); o.rows.push(sentence.words); }
       else if (sentence.type === '!trap') {
         // The first trap's message, as execute() reports it; !done follows.
         o.error ??= new RouterOSTrapError(
@@ -608,10 +629,13 @@ export class RouterOSClient extends EventEmitter {
     await this.sendSentence(words);
 
     const results: Record<string, string>[] = [];
+    const budget = this.resultBudget();
     while (true) {
       const sentence = await this.readNextSentence(timeoutMs);
       if (sentence.type === '!done') { onDone?.(sentence.words); break; }
       if (sentence.type === '!re') {
+        // Counted even when a progress hook takes each row: the caller may keep them.
+        budget(sentence.words);
         results.push(sentence.words);
       } else if (sentence.type === '!trap') {
         // A !trap's reply always ends with a trailing !done — drain up to it to
@@ -639,6 +663,7 @@ export class RouterOSClient extends EventEmitter {
     this.channel = null;
     this.buffer = Buffer.alloc(0);
     this.sentenceQueue = [];
+    this.queuedBytes = 0;
   }
 
   isConnected(): boolean {
@@ -812,6 +837,11 @@ export class RouterOSClient extends EventEmitter {
         this.pendingRead = null;
         resolve(sentence);
       } else {
+        this.queuedBytes += sentenceBytes(sentence.words);
+        if (this.queuedBytes > this.maxQueuedBytes) {
+          this.poison(`replies waiting to be read exceeded ${this.maxQueuedBytes} bytes`);
+          return;
+        }
         this.sentenceQueue.push(sentence);
       }
     }
@@ -895,7 +925,9 @@ export class RouterOSClient extends EventEmitter {
   private readNextSentence(timeoutMs = this.readTimeoutMs, poisonOnTimeout = true): Promise<RouterOSSentence> {
     // Check queue first
     if (this.sentenceQueue.length > 0) {
-      return Promise.resolve(this.sentenceQueue.shift()!);
+      const next = this.sentenceQueue.shift()!;
+      this.queuedBytes = Math.max(0, this.queuedBytes - sentenceBytes(next.words));
+      return Promise.resolve(next);
     }
 
     return new Promise((resolve, reject) => {
@@ -963,10 +995,27 @@ export class RouterOSClient extends EventEmitter {
    * Anything already queued belongs to a command that gave up, so it is
    * discarded rather than handed to the next caller.
    */
+  /**
+   * One call's running total of rows kept. Past MAX_RESULT_BYTES the reply is
+   * abandoned: the connection is dropped (what's still in flight would reach
+   * the next command) and the call fails, letting go of what it held.
+   */
+  private resultBudget(): (words: Record<string, string>) => void {
+    let total = 0;
+    return (words) => {
+      total += sentenceBytes(words);
+      if (total > this.maxResultBytes) {
+        this.poison(`a reply exceeded ${this.maxResultBytes} bytes`);
+        throw new RouterOSError(`The device's reply was larger than ${Math.max(1, Math.round(this.maxResultBytes / 1024 / 1024))} MB, so it was stopped.`);
+      }
+    };
+  }
+
   private poison(reason: string): void {
     this.poisoned = true;
     this.connected = false;
     this.sentenceQueue = [];
+    this.queuedBytes = 0;
     this.buffer = Buffer.alloc(0);
     this.destroySockets();
     this.socket = null;
@@ -1030,6 +1079,7 @@ export class RouterOSClient extends EventEmitter {
     await this.sendSentence(words);
 
     const results: Record<string, string>[] = [];
+    const budget = this.resultBudget();
     const maxRows = opts.maxRows ?? Infinity;
     const deadline = Date.now() + maxDurationMs;
 
@@ -1058,6 +1108,7 @@ export class RouterOSClient extends EventEmitter {
 
       if (sentence.type === '!re') {
         if (opts.onRow) { opts.onRow(sentence.words); continue; }
+        budget(sentence.words);
         results.push(sentence.words);
         if (results.length >= maxRows) break;
       } else if (sentence.type === '!done') {
