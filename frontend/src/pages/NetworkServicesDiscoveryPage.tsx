@@ -7,6 +7,7 @@ import {
 import { networkServicesApi } from '../services/api';
 import { useCanWrite } from '../hooks/useCanWrite';
 import clsx from 'clsx';
+import { switchToSend } from '../utils/snmpSwitch';
 
 type Scope = 'all' | 'routers' | 'switches' | 'aps' | 'wisp';
 type Kind = 'router' | 'switch' | 'wireless_ap' | 'wisp' | 'other';
@@ -224,10 +225,19 @@ export default function NetworkServicesDiscoveryPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
 
 
-  /** Exactly what Apply will send: only the fields that were edited. */
-  const snmpPayload = () => {
+  /**
+   * Exactly what Apply will send: the fields that were edited, and the on/off
+   * switch as shown when some of the devices it goes to don't match it (#667).
+   * The switch shows the chosen devices' state, so "Apply to all" with one
+   * device chosen looked like it would turn SNMP on everywhere, and didn't.
+   */
+  const snmpPayload = (targets: SnmpRow[] = []) => {
     const p: Partial<SnmpForm> = {};
     if (edited.has('enabled')) p.enabled = snmpForm.enabled;
+    else {
+      const sw = shownSwitchFor(targets);
+      if (sw !== undefined) p.enabled = sw;
+    }
     if (edited.has('community')) p.community_name = snmpForm.community_name.trim();
     if (edited.has('contact')) p.contact = snmpForm.contact;
     if (edited.has('location')) p.location = snmpForm.location;
@@ -243,9 +253,16 @@ export default function NetworkServicesDiscoveryPage() {
   };
 
   /** One line per change, for the confirmation. Blank text fields change nothing. */
-  const snmpChangeLines = (): string[] => {
+  const snmpChangeLines = (targets: SnmpRow[] = []): string[] => {
     const lines: string[] = [];
     if (edited.has('enabled')) lines.push(`SNMP: ${snmpForm.enabled ? 'on' : 'OFF'}`);
+    else {
+      const sw = shownSwitchFor(targets);
+      if (sw !== undefined) {
+        const off = targets.filter((t) => t.enabled !== sw).length;
+        lines.push(`SNMP: ${sw ? 'on' : 'OFF'}, as shown (${off} of ${targets.length} are ${sw ? 'off' : 'on'} now)`);
+      }
+    }
     if (edited.has('version')) lines.push(`Version: ${snmpForm.version}`);
     if (edited.has('community') && snmpForm.community_name.trim()) {
       lines.push(`${snmpForm.version === 'v3' ? 'User' : 'Community'}: ${snmpForm.community_name.trim()} (added if a device doesn't have it; existing ones are kept)`);
@@ -258,19 +275,19 @@ export default function NetworkServicesDiscoveryPage() {
 
   /** Confirm the exact change and the devices it goes to, then send it. */
   const applySnmpTo = (targets: SnmpRow[]) => {
-    const lines = snmpChangeLines();
+    const lines = snmpChangeLines(targets);
     const who = targets.length <= 6
       ? targets.map(t => `  • ${t.name}`).join('\n')
       : `  ${targets.length} ${scopeNoun(scope)}`;
     if (!confirm(`Change SNMP on:\n${who}\n\n${lines.join('\n')}\n\nAnything not listed is left as it is on each device.`)) return;
     setPickerOpen(false);
     setSnmpApplyResult(null); setSnmpApplyError('');
-    setSnmpMutation.mutate(targets.map(t => t.id));
+    setSnmpMutation.mutate(targets);
   };
 
   const setSnmpMutation = useMutation({
-    mutationFn: async (deviceIds: number[]) => {
-      const r = await networkServicesApi.setSnmp(deviceIds, snmpPayload());
+    mutationFn: async (targets: SnmpRow[]) => {
+      const r = await networkServicesApi.setSnmp(targets.map((t) => t.id), snmpPayload(targets));
       return { applied: r.data.applied, total: r.data.total };
     },
     onSuccess: (res) => { setSnmpApplyResult(res); setSnmpApplyError(''); resetSnmpForm(); refetchSnmp(); },
@@ -331,6 +348,10 @@ export default function NetworkServicesDiscoveryPage() {
       : f === 'location' ? basis.location === undefined
       : basis.trap_target === undefined);
   const onCount = basisRows.filter(r => r.enabled === true).length;
+  /** The on/off switch as shown, when it would change some of `targets` without being touched (#667). */
+  function shownSwitchFor(targets: SnmpRow[]): boolean | undefined {
+    return switchToSend(shown.enabled, targets);
+  }
   const isV3 = shown.version === 'v3';
 
   return (
@@ -772,7 +793,7 @@ export default function NetworkServicesDiscoveryPage() {
             </div>
 
             <button
-              disabled={setSnmpMutation.isPending || pickedInScope.length === 0 || snmpChangeLines().length === 0}
+              disabled={setSnmpMutation.isPending || pickedInScope.length === 0 || snmpChangeLines(pickedInScope).length === 0}
               className="btn-primary flex items-center gap-1.5 text-sm"
               onClick={() => applySnmpTo(pickedInScope)}
             >
@@ -781,7 +802,7 @@ export default function NetworkServicesDiscoveryPage() {
                 : <><Check className="w-3.5 h-3.5" /> Apply to selected{pickedInScope.length ? ` (${pickedInScope.length})` : ''}</>}
             </button>
             <button
-              disabled={setSnmpMutation.isPending || snmpTargets.length === 0 || snmpChangeLines().length === 0}
+              disabled={setSnmpMutation.isPending || snmpTargets.length === 0 || snmpChangeLines(snmpTargets).length === 0}
               className="btn-secondary flex items-center gap-1.5 text-sm"
               onClick={() => applySnmpTo(snmpTargets)}
             >

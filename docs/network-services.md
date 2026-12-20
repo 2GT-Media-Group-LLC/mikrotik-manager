@@ -351,6 +351,12 @@ ones; nothing is renamed or removed. Before 0.24.37 the form was filled in from 
 Apply copied that device's community, version and on/off state to the whole fleet, renaming
 each device's first community.
 
+One exception: the **Enable SNMP** switch. It shows the chosen devices' state, so with one
+device chosen it can read *on* while the others are off. **Apply to all** then sends the switch
+as shown too, and the confirmation says how many devices it turns on or off. Before 1.1.32 and
+1.2.0-beta.69 it was left out, so SNMP stayed off on the others
+([#667](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/667)).
+
 For SNMPv3, leaving the privacy password blank keeps the current one and keeps the user
 encrypted. It used to drop the user to authentication only.
 
