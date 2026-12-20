@@ -1419,6 +1419,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#advanced" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Advanced
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#access-points" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1942,6 +1953,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#advanced" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Advanced
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#access-points" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2114,6 +2136,42 @@ to the end. A network taken off the list, or the setting turned off, removes its
 <p>A good start is <strong>Below -75 dBm</strong> and the 2.4 GHz spread. If clients still cling to a far AP,
 try -70 dBm. Going higher than that can disconnect clients that are only in reach of one AP
 more often than it helps.</p>
+<h2 id="advanced">Advanced<a class="headerlink" href="#advanced" title="Permanent link">&para;</a></h2>
+<p>Both settings are off unless you choose them, because each one keeps some devices off the network
+with nothing in the log. <a href="../change-guard/#wi-fi-checks">Config Health</a> flags them on access points
+Site Wi-Fi doesn't manage too.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Off (the default)</th>
+<th>On</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Offer fast roaming (802.11r)</strong></td>
+<td><code>security.ft=no</code> on the site's SSIDs, also where it was set by hand or left from a CAPsMAN trial. Applying shows "fast roaming on → off" for those</td>
+<td><code>security.ft=yes</code> on the site's SSIDs. Without CAPsMAN it only speeds up a move between one AP's own radios, never from one AP to the next, and some older devices (smart plugs, cameras) see it offered and never try to join</td>
+</tr>
+<tr>
+<td><strong>Allow channels 169 to 177</strong> (5.9 GHz)</td>
+<td>5 GHz radios that have these channels (in the US and Canada) get <code>channel.frequency=5180-5825</code>, or <code>5180-5240,5745-5825</code> with radar channels avoided, so RouterOS picks below 5.9 GHz</td>
+<td>The list MTM set is removed, so the radio picks from every channel again</td>
+</tr>
+</tbody>
+</table>
+<p>Most phones and laptops can't use the 5.9 GHz channels. A radio choosing its own channel often
+picks one because it looks empty, and then has no 5 GHz clients: everyone near it stays on
+2.4 GHz. A channel list you set on a radio by hand is left alone; if it includes 5.9 GHz channels,
+the AP's row says so. Both settings are on the wifi package only.</p>
+<p>On <strong>Security</strong>, WPA and WPA/WPA2 are for old devices that can only do WPA, which means TKIP. They
+set <code>security.encryption=ccmp,tkip</code> and <code>security.group-encryption=tkip</code> on the SSIDs (<code>tkip,aes-ccm</code>
+and <code>tkip</code> on a legacy security profile); the other choices take TKIP off again. TKIP has been
+broken for years and isn't part of Wi-Fi 4, 5 or 6: RouterOS warns that some devices may not work
+on such an SSID, and offering WPA makes some older devices skip the network. So put WPA-only devices
+on a network of their own and keep WPA2 for everything else. Applying shows "TKIP off → on" or
+"TKIP on → off" for each SSID that changes.</p>
 <h2 id="access-points">Access points<a class="headerlink" href="#access-points" title="Permanent link">&para;</a></h2>
 <p>Below the list, every access point in the site is read live and shown with what applying would
 do, per network and radio:</p>

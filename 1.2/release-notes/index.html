@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta66" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.66
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta65" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2539,6 +2550,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta66" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.66
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta65" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3276,6 +3298,27 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta66">1.2.0-beta.66<a class="headerlink" href="#120-beta66" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Wi-Fi checks in Config Health.</strong> A device's Config Health now flags three Wi-Fi settings
+  that keep devices off a network with nothing in the log: fast roaming (802.11r) on without
+  CAPsMAN, which some older devices see and never try to join; WPA offered without TKIP, which
+  lets in no extra devices but makes some skip the network; and a 5 GHz radio on a 5.9 GHz
+  channel (169 to 177), which most phones and laptops can't use. Each has a one-click fix
+  under Change Guard, except a channel list set by hand. See <a href="../change-guard/#wi-fi-checks">Wi-Fi checks</a>.</li>
+<li><strong>Site Wi-Fi: Advanced settings.</strong> <strong>Offer fast roaming (802.11r)</strong> is now a site setting,
+  off by default, and Site Wi-Fi turns it off where it was left on by hand. <strong>Allow channels 169
+  to 177</strong> is off by default, so 5 GHz radios that have the 5.9 GHz channels pick below them. See
+  <a href="../site-wifi/#advanced">Advanced</a>.</li>
+<li><strong>Site Wi-Fi: WPA works for WPA-only devices.</strong> The WPA and WPA/WPA2 choices set AES only, so
+  a device that can only do WPA (TKIP) still couldn't join. They now add TKIP, and the other
+  choices take it off. Networks already on WPA or WPA/WPA2 change at the next apply.</li>
+<li><strong>OSPF follow-ups</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659">#659</a>, thanks ronchan44). The in and out filter chains are
+  picked from Route Filters. The interface template form filters by name, hides PPPoE and other
+  dynamic sessions unless asked, and offers interface lists. <strong>Passive on All PPPoE Sessions</strong>
+  runs OSPF passive on every PPPoE session through one interface list. See
+  <a href="../network-services/#routing">Routing</a>.</li>
+</ul>
 <h2 id="120-beta65">1.2.0-beta.65<a class="headerlink" href="#120-beta65" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>OSPF interface templates and loopback</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659">#659</a>, thanks ronchan44). Under a

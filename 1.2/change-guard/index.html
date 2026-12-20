@@ -1023,6 +1023,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#wi-fi-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wi-Fi checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#settings_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2253,6 +2264,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#wi-fi-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wi-Fi checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#settings_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2845,6 +2867,18 @@ finding clears:</p>
 <td>Access port still in other VLANs</td>
 <td>Saves the port as access again, as the port editor does: it stays untagged in its PVID's VLAN and leaves every other one. A VLAN in a range row that also covers the PVID is left, and the result says which</td>
 </tr>
+<tr>
+<td>Fast roaming (802.11r) on without a controller</td>
+<td><code>/interface/wifi set &lt;interface&gt; security.ft=no security.ft-over-ds=no</code></td>
+</tr>
+<tr>
+<td>WPA (v1) offered without TKIP</td>
+<td><code>/interface/wifi set &lt;interface&gt; security.authentication-types=&lt;the rest&gt;</code>, WPA2 when WPA was all there was</td>
+</tr>
+<tr>
+<td>5 GHz on a 5.9 GHz channel the radio chose</td>
+<td><code>/interface/wifi set &lt;radio&gt; channel.frequency=5180-5825</code></td>
+</tr>
 </tbody>
 </table>
 <p>The others have no button, and say why: most have more than one reasonable fix (move the
@@ -2959,6 +2993,46 @@ device-mode can only be changed at the device. Their advice is unchanged.</p>
 </table>
 <p>Changing <a href="https://help.mikrotik.com/docs/spaces/ROS/pages/93749258/Device-mode">device-mode</a>
 needs someone at the device: RouterOS asks for a button press or power-cycle to confirm.</p>
+<h3 id="wi-fi-checks">Wi-Fi checks<a class="headerlink" href="#wi-fi-checks" title="Permanent link">&para;</a></h3>
+<p>These cover access points on the wifi package, whether you set them up by hand, with
+<a href="../site-wifi/">Site Wi-Fi</a> or from an old CAPsMAN trial. Each one keeps some devices off the
+network, and RouterOS logs nothing about it, because it only logs joins that get going. All three
+were found on one network in December 2026, where older smart plugs and a power strip sat offline
+for days next to the AP, and two APs had no 5 GHz clients. Each fixed itself within seconds of the
+change.</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>What you see</th>
+<th>Fix button</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fast roaming (802.11r) on, and the device is neither a CAPsMAN controller nor a CAP</td>
+<td>Some older devices (smart plugs, cameras, printers) never try to join. Without a controller, RouterOS uses 802.11r only between one AP's own radios, never from one AP to the next, so turning it off costs nothing</td>
+<td>Yes: clients on that SSID reconnect for a moment</td>
+</tr>
+<tr>
+<td>WPA (v1) offered without TKIP</td>
+<td>WPA devices need TKIP, so it lets in nothing WPA2 doesn't, while some older devices skip a network that offers WPA</td>
+<td>Yes: keeps the other types, or WPA2</td>
+</tr>
+<tr>
+<td>WPA (v1) with TKIP (info)</td>
+<td>The SSID still lets in TKIP devices, which has been broken for years</td>
+<td>No: only you know whether something still needs it</td>
+</tr>
+<tr>
+<td>5 GHz radio on a 5.9 GHz channel (169 to 177)</td>
+<td>Most phones and laptops can't use these channels, so they stay on 2.4 GHz. A radio picking its own channel often lands here because it looks empty</td>
+<td>Yes, when the radio chose it: keeps it below 5.9 GHz, with radar channels as they were. A channel list set by hand gets advice instead</td>
+</tr>
+</tbody>
+</table>
+<p>SSIDs that CAPsMAN provisions are skipped: a change on the AP would be undone at the next
+provisioning, so change them in the controller's configuration.</p>
 <h3 id="settings_1">Settings<a class="headerlink" href="#settings_1" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
