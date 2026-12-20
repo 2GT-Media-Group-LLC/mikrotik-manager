@@ -415,8 +415,9 @@ discovery found but the platform doesn't manage. Handles work from any side.
 
 Hand-drawn links are purple and dashed so they can't be mistaken for discovered ones. Click one
 to type the port at each end and a label, shown on the link as `ether5 ↔ sfp1 · trunk` (#260). To remove
-one, use the × on its label or click it and choose **Remove**. All of them are also listed under
-**Links Drawn by Hand** below the map, each with a **Remove** button.
+one, click it and choose **Remove**, or use the × on its label in Connect Mode (#663): outside
+Connect Mode the × is hidden, so moving around the map can't remove a link by accident. All of
+them are also listed under **Links Drawn by Hand** below the map, each with a **Remove** button.
 
 A neighbour you linked stays on the map, marked *no longer seen by discovery*, if discovery stops
 seeing it, so the link can still be removed. Links drawn before this release were carried over.

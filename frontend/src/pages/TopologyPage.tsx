@@ -72,7 +72,7 @@ const LARGE_MAP = 40;
 type Anchors = Record<string, { sourceHandle: Side | null; targetHandle: Side | null }>;
 
 /** React Flow edge for a graph edge: the color says what kind of link it is. */
-function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, string>, onDelete: (e: GraphEdge) => void, canWrite: boolean, curved: boolean, ports: PortLabels): Edge {
+function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, string>, onDelete: (e: GraphEdge) => void, canWrite: boolean, curved: boolean, ports: PortLabels, connectMode = false): Edge {
   const sides = anchors[e.id];
   // A color chosen for this link (#260) wins over the one its kind gives it,
   // but not over down or blocked: those stay red until the link is healthy (#403).
@@ -81,7 +81,9 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
   if (e.kind === 'hand') {
     return {
       id: e.id, source: e.source, target: e.target, type: 'topo',
-      data: { ...data, hand: true, onDelete: canWrite && e.deleteId != null ? () => onDelete(e) : undefined },
+      // The × only in Connect Mode (#663), so moving around the map can't remove one by accident;
+      // a click's Remove and the table below still work, each asking first.
+      data: { ...data, hand: true, onDelete: canWrite && connectMode && e.deleteId != null ? () => onDelete(e) : undefined },
       style: { stroke: '#8b5cf6', strokeWidth: 2, strokeDasharray: '6,3', ...custom },
     };
   }
@@ -425,8 +427,8 @@ export default function TopologyPage() {
 
   useEffect(() => {
     if (!view) return;
-    setEdges(view.edges.map((e) => toFlowEdge(e, anchors, colors, onDeleteEdge, canWrite, curved, ports)));
-  }, [view, anchors, colors, onDeleteEdge, canWrite, curved, ports, setEdges]);
+    setEdges(view.edges.map((e) => toFlowEdge(e, anchors, colors, onDeleteEdge, canWrite, curved, ports, connectMode)));
+  }, [view, anchors, colors, onDeleteEdge, canWrite, curved, ports, connectMode, setEdges]);
 
   // Curved links leaving one side of a card are spread along it, in the order
   // of where they go, so their lines and labels separate (#367). Worked out
