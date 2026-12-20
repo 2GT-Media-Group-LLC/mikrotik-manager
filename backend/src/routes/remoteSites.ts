@@ -64,7 +64,9 @@ router.use(async (req, res, next) => {
       const id = strictId(hubPath[1]);
       if (!id) { res.status(404).json({ error: 'Device not found' }); return; }
       hubOf.set(req, id);
-    } else if (sitePath && sitePath[1] !== 'hubs' && sitePath[1] !== 'status') {
+    } else if (sitePath && sitePath[1] !== 'hubs' && !(req.method === 'GET' && path === '/status')) {
+      // Only GET /status is the batched read; any other method or deeper path
+      // under 'status' is looked up as a site id, and so not found.
       const id = strictId(sitePath[1]);
       const row = id ? await getRemoteSite(id) : null;
       // A site whose hub the account can't see is not found, in the same words as one that doesn't exist.

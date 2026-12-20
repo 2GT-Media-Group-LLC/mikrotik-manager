@@ -1015,10 +1015,18 @@ suite('remote sites against Postgres (#567)', () => {
     beforeEach(async () => {
       siteId = (await create({ public_key: siteKey })).body.remote_site.id;
       shopId = (await create({ public_key: shopKey, name: 'shop' })).body.remote_site.id;
-      // The writes drop the hub's cached reads once answered; let that land first.
-      await new Promise((r) => setTimeout(r, 100));
+      // The writes drop the hub's cached reads once answered; wait until that has landed.
+      for (let i = 0; i < 100; i++) {
+        if (!(await one(`SELECT 1 FROM device_live_cache WHERE device_id = $1`, [id.hub]))) break;
+        await new Promise((r) => setTimeout(r, 20));
+      }
       mockPeerReads.clear();
       mockWrites.length = 0;
+    });
+
+    it('only GET answers on the status path; other methods find no site there', async () => {
+      expect((await request(app).delete('/api/remote-sites/status')).status).toBe(404);
+      expect((await request(app).post('/api/remote-sites/status/add').send({})).status).toBe(404);
     });
 
     it("reads each hub's peers once for all its sites, and answers again from what it read", async () => {
