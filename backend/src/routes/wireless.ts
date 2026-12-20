@@ -4,6 +4,7 @@ import { channelUsage } from '../services/channelUsage';
 import { deviceSiteAccess, deviceIdParam, deviceIdQuery, devicesDenied, strictIdList, fluxDeviceFilter } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromPath } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { query } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { maskSecretsForReadOnly } from '../utils/redactSecrets';
@@ -453,7 +454,7 @@ router.post('/:id/capsman/setup', requireWrite, async (req, res) => {
   await withGuardedChange(id, req, res,
     { kind: 'wireless.capsman', summary: `CAPsMAN ${role}: ${parsed.input.ssid}${parsed.input.ssid5 ? ` / ${parsed.input.ssid5}` : ''} on ${parsed.input.bridge}` },
     async (c) => {
-      for (const s of steps) await c.writeCapsman(s.command, s.params);
+      await applySteps(steps, (s) => c.writeCapsman(s.command, s.params));
       const ssids = parsed.input.ssid5 ? `${parsed.input.ssid} (2.4 GHz) and ${parsed.input.ssid5} (5 GHz)` : parsed.input.ssid;
       return { message: `${device.name} is a CAPsMAN ${role} for ${ssids}.`, warnings, steps: steps.map((s) => s.description) };
     },
