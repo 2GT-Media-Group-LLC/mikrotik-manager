@@ -773,6 +773,21 @@ suite('remote sites against Postgres (#567)', () => {
       }
       expect(await tunnelDevices()).toEqual([]);
       expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
+
+      // The site removed while its router's login was checked: the device made
+      // is taken back and the answer says the site is gone, not already added.
+      const gone = jest.spyOn(svc, 'linkDevice').mockImplementationOnce(async (sid) => {
+        await db.query(`DELETE FROM remote_sites WHERE id = $1`, [sid]);
+        return false;
+      });
+      try {
+        const res = await addSite();
+        expect(res.status).toBe(404);
+        expect(res.body.code).toBeUndefined();
+      } finally {
+        gone.mockRestore();
+      }
+      expect(await tunnelDevices()).toEqual([]);
     });
 
     it("holds no lock or connection while the site router's login is checked", async () => {

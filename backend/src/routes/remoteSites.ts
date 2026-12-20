@@ -26,6 +26,7 @@ import { resolveSiteChoice } from '../services/deviceSite';
 import { createDeviceFromBody } from '../services/deviceCreation';
 import { pollerService } from '../services/pollerRef';
 import { removeDevice } from '../services/deviceRemoval';
+import { logSafe } from '../utils/logSafe';
 import {
   claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, findHubJumpHost, forgetRemoteSite, forwardingChange,
   getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
@@ -473,14 +474,19 @@ router.post('/:id/add', requireWrite, async (req, res) => {
       outcome = { status: result.status, linked: true, body: { ...result.body, remote_site: publicRow({ ...row, device_id: deviceId, jump_host_id: jump.id }) } };
     } else if (result.status === 201) {
       // A device made here is taken back, as Delete on its page removes one.
+      // The site may have been removed meanwhile: then say so, not "added".
       await removeDevice(deviceId);
-      outcome = { status: 409, body: alreadyAdded };
+      const still = await query<{ id: number }>(`SELECT id FROM remote_sites WHERE id = $1`, [row.id]);
+      outcome = still.length ? { status: 409, body: alreadyAdded } : { status: 404, body: { error: NOT_FOUND } };
     } else {
       // One it was merged into stays as it was found.
       outcome = { status: 409, body: { error: `${result.body.name ?? 'That router'} is already another remote site's router, so it isn't ${row.name}'s.`, code: 'other_site_device' } };
     }
   } finally {
-    await doneAdding(row.id, started.mark).catch(() => undefined);
+    // A mark left behind refuses retries (already_adding) until it lapses, so say why in the log.
+    await doneAdding(row.id, started.mark).catch((e) => {
+      console.warn(`[remote-sites] clearing the add mark of site ${row.id} failed: ${logSafe((e as Error).message)}`);
+    });
   }
   if (!outcome.linked) return res.status(outcome.status).json(outcome.body);
   const warnings = unclaimed(await claimHubJumpHost(jump, hub.id, req.user), jump, hub);
