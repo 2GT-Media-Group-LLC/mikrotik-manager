@@ -18,8 +18,11 @@ import { encrypt, decrypt } from '../utils/crypto';
 import { allowedAddresses, nextFreeTunnelAddress, type TunnelPick } from '../utils/tunnelAddress';
 import { rosDurationSeconds } from '../utils/rosDuration';
 import { wgInterface } from '../utils/wireguardSetup';
-import { canManagePresetSite, type PresetCaller } from '../utils/presetAccess';
+import { canManagePresetSite, presetCaller, type PresetCaller } from '../utils/presetAccess';
+import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
+import type { AuthPayload } from '../middleware/auth';
 import type { DeviceCollector, DeviceRow } from './mikrotik/DeviceCollector';
+import { removeDevice } from './deviceRemoval';
 
 type Row = Record<string, string>;
 
@@ -302,25 +305,37 @@ export async function dropReservation(id: number): Promise<void> {
   await query(`DELETE FROM remote_sites WHERE id = $1 AND device_id IS NULL`, [id]);
 }
 
-/** Remove a site's record and its device, together. */
+/** Remove a site's record and its device, together; the device as Delete on its page removes one. */
 export async function forgetRemoteSite(row: Pick<RemoteSiteRow, 'id' | 'device_id'>): Promise<void> {
   await transaction(async (client) => {
     await client.query(`DELETE FROM remote_sites WHERE id = $1`, [row.id]);
-    if (row.device_id !== null) await client.query(`DELETE FROM devices WHERE id = $1`, [row.device_id]);
+    if (row.device_id !== null) await removeDevice(row.device_id, client);
   });
 }
 
+/** How long a request may take to add a site's router before another may start: well past any login check. */
+const ADDING_LAPSES = `interval '5 minutes'`;
+
 /**
- * Run `fn` holding the site's record (SELECT … FOR UPDATE), so two requests
- * adding its router run one after the other: the second sees the device the
- * first linked. `row` is null when the site is gone. The record is linked
- * through `client`, which holds it.
+ * Start adding a site's router as a device: marks the site (adding_since) in
+ * one statement, holding no lock while the router's login is checked, so a
+ * second request is refused meanwhile. The mark to pass to doneAdding, or why
+ * it can't start: gone, already added, or another request adding it (a mark
+ * older than five minutes, left by a crash, is taken over).
  */
-export async function withSiteHeld<T>(id: number, fn: (row: RemoteSiteRow | null, client: Runner) => Promise<T>): Promise<T> {
-  return transaction(async (client) => {
-    const row = (await client.query<RemoteSiteRow>(`SELECT * FROM remote_sites WHERE id = $1 FOR UPDATE`, [id])).rows[0] ?? null;
-    return fn(row, client);
-  });
+export async function startAdding(id: number): Promise<{ ok: true; mark: string } | { ok: false; reason: 'gone' | 'added' | 'adding' }> {
+  const started = await queryOne<{ mark: string }>(
+    `UPDATE remote_sites SET adding_since = clock_timestamp()
+      WHERE id = $1 AND device_id IS NULL AND (adding_since IS NULL OR adding_since < now() - ${ADDING_LAPSES})
+      RETURNING adding_since::text AS mark`, [id]);
+  if (started) return { ok: true, mark: started.mark };
+  const row = await queryOne<{ device_id: number | null }>(`SELECT device_id FROM remote_sites WHERE id = $1`, [id]);
+  return { ok: false, reason: !row ? 'gone' : row.device_id !== null ? 'added' : 'adding' };
+}
+
+/** Clear the mark startAdding made, unless another request has since taken it over. */
+export async function doneAdding(id: number, mark: string): Promise<void> {
+  await query(`UPDATE remote_sites SET adding_since = NULL WHERE id = $1 AND adding_since = $2::timestamptz`, [id, mark]);
 }
 
 /**
@@ -347,45 +362,76 @@ export interface HubJumpHost {
 }
 
 /**
- * The hub's jump host for devices in a site: one that names the hub as its
- * router, else one at its address; and, as chooseJumpHost lets a device use
- * one, fleet-wide or that site's (no site meaning the default one). Null when
- * there is none. The one rule for every place that looks: the hub list,
- * turning on forwarding, adding a site's router, and making one.
+ * The hub's jump host for devices in a site, for each hub and its site: one
+ * that names the hub as its router, else one at its address; and, as
+ * chooseJumpHost lets a device use one, fleet-wide or that site's (no site
+ * meaning the default one). A hub with none is left out. The one rule for
+ * every place that looks: the hub list, turning on forwarding, adding a
+ * site's router, and making one. One query, however many hubs.
  */
-async function hubJumpHostFor(run: Runner, hub: Pick<HubDevice, 'id' | 'ip_address'>, siteId: number | null): Promise<HubJumpHost | null> {
-  const rows = (await run.query<HubJumpHost>(
-    `SELECT id, name, site_id, device_id FROM jump_hosts
-      WHERE (device_id = $1 OR lower(host) = lower($2))
-        AND (site_id IS NULL OR site_id = COALESCE($3::int, (SELECT id FROM sites ORDER BY is_default DESC, id LIMIT 1)))
-      ORDER BY (device_id = $1) DESC NULLS LAST, id LIMIT 1`, [hub.id, hub.ip_address, siteId])).rows;
-  return rows[0] ?? null;
+async function hubJumpHostsFor(run: Runner, hubs: { hub: Pick<HubDevice, 'id' | 'ip_address'>; siteId: number | null }[]): Promise<Map<number, HubJumpHost>> {
+  if (!hubs.length) return new Map();
+  const rows = (await run.query<HubJumpHost & { hub_id: number }>(
+    `SELECT DISTINCT ON (h.id) h.id AS hub_id, j.id, j.name, j.site_id, j.device_id
+       FROM unnest($1::int[], $2::text[], $3::int[]) AS h(id, ip, site_id)
+       JOIN jump_hosts j ON (j.device_id = h.id OR lower(j.host) = lower(h.ip))
+        AND (j.site_id IS NULL OR j.site_id = COALESCE(h.site_id, (SELECT id FROM sites ORDER BY is_default DESC, id LIMIT 1)))
+      ORDER BY h.id, (j.device_id = h.id) DESC NULLS LAST, j.id`,
+    [hubs.map((h) => h.hub.id), hubs.map((h) => h.hub.ip_address), hubs.map((h) => h.siteId)])).rows;
+  return new Map(rows.map(({ hub_id, ...j }) => [hub_id, j]));
 }
 
-/** The hub's jump host that devices in `siteId` may use, or null (hubJumpHostFor). */
+/** The hub's jump host that devices in `siteId` may use, or null (hubJumpHostsFor). */
+async function hubJumpHostFor(run: Runner, hub: Pick<HubDevice, 'id' | 'ip_address'>, siteId: number | null): Promise<HubJumpHost | null> {
+  return (await hubJumpHostsFor(run, [{ hub, siteId }])).get(hub.id) ?? null;
+}
+
+/** The hub's jump host that devices in `siteId` may use, or null (hubJumpHostsFor). */
 export function findHubJumpHost(hub: Pick<HubDevice, 'id' | 'ip_address'>, siteId: number | null): Promise<HubJumpHost | null> {
   return hubJumpHostFor(anyQuery, hub, siteId);
 }
 
 /** Jump hosts per hub, for the hub list: each one its own site's devices may use. */
-export async function hubJumpHosts(hubs: Pick<HubDevice, 'id' | 'ip_address' | 'site_id'>[]): Promise<Map<number, HubJumpHost>> {
-  const found = await Promise.all(hubs.map(async (h) => [h.id, await findHubJumpHost(h, h.site_id)] as const));
-  return new Map(found.filter((e): e is readonly [number, HubJumpHost] => e[1] !== null));
+export function hubJumpHosts(hubs: Pick<HubDevice, 'id' | 'ip_address' | 'site_id'>[]): Promise<Map<number, HubJumpHost>> {
+  return hubJumpHostsFor(anyQuery, hubs.map((h) => ({ hub: h, siteId: h.site_id })));
 }
 
 /**
- * Make a jump host found at the hub's address name the hub as its router, so
- * devices reached through it go up to the hub for alerts (T1). One that names
- * another router is left alone: false then.
+ * Whether this account may make a jump host name a router as the one it is,
+ * by the jump host API's rule (routes/jumpHosts.ts): it manages the jump
+ * host's site (canManagePresetSite) and is an operator or more on the router.
  */
-export async function claimHubJumpHost(jump: HubJumpHost, hubId: number): Promise<boolean> {
-  if (jump.device_id === hubId) return true;
-  if (jump.device_id !== null) return false;
+async function mayNameRouter(user: AuthPayload | undefined, jump: Pick<HubJumpHost, 'site_id'>, routerId: number): Promise<boolean> {
+  if (!user || !canManagePresetSite(presetCaller(user), jump.site_id)) return false;
+  return roleAtLeast(await roleOnDevice(user, routerId), 'operator');
+}
+
+/**
+ * Making a jump host name the hub: `claimed` (it does), `other_router` (it
+ * names another router, left so), or `not_allowed` (it names none, and this
+ * account may not set it: `ask` says who may).
+ */
+export type HubClaim = { state: 'claimed' } | { state: 'other_router' } | { state: 'not_allowed'; ask: string };
+
+/**
+ * Make a jump host found at the hub's address name the hub as its router, so
+ * devices reached through it go up to the hub for alerts (T1), when `user`
+ * may, by the jump host API's rule. One that names another router is left
+ * alone.
+ */
+export async function claimHubJumpHost(jump: HubJumpHost, hubId: number, user: AuthPayload | undefined): Promise<HubClaim> {
+  if (jump.device_id === hubId) return { state: 'claimed' };
+  if (jump.device_id !== null) return { state: 'other_router' };
+  if (!await mayNameRouter(user, jump, hubId)) {
+    const site = jump.site_id === null ? null : await queryOne<{ name: string }>(`SELECT name FROM sites WHERE id = $1`, [jump.site_id]);
+    return { state: 'not_allowed', ask: jump.site_id === null ? 'a fleet admin' : `an admin of site ${site?.name ?? jump.site_id}` };
+  }
   const rows = await query<{ device_id: number }>(
     `UPDATE jump_hosts SET device_id = $2, updated_at = NOW() WHERE id = $1 AND device_id IS NULL RETURNING device_id`, [jump.id, hubId]);
-  if (rows.length) return true;
+  if (rows.length) return { state: 'claimed' };
   // Named meanwhile: by this request's twin, or someone else.
-  return (await queryOne<{ device_id: number | null }>(`SELECT device_id FROM jump_hosts WHERE id = $1`, [jump.id]))?.device_id === hubId;
+  const now = await queryOne<{ device_id: number | null }>(`SELECT device_id FROM jump_hosts WHERE id = $1`, [jump.id]);
+  return now?.device_id === hubId ? { state: 'claimed' } : { state: 'other_router' };
 }
 
 /**
@@ -407,10 +453,12 @@ export function newJumpHostSite(caller: PresetCaller, hub: Pick<HubDevice, 'site
 }
 
 /**
- * Make the hub's jump host from the hub's own login, so it logs in where that
- * login was saved for, unless one devices in `siteId` may use was made
- * meanwhile. Returns its id and name, never the login; `created` only when
- * this call made it, and `pinned` whether its SSH host key was pinned.
+ * Make the hub's jump host, in `siteId` (null: fleet-wide), from the hub's own
+ * login, so it logs in where that login was saved for, unless one the hub's
+ * own site's devices may use was made meanwhile (the rule the route looked
+ * with: a fleet admin's lookup never lands on another site's). Returns its
+ * id and name, never the login; `created` only when this call made it, and
+ * `pinned` whether its SSH host key was pinned.
  */
 export async function createHubJumpHost(hub: HubDevice, siteId: number | null): Promise<HubJumpHost & { created: boolean; pinned: boolean }> {
   // The jump host's SSH host key is the one pinned for the hub, whenever there
@@ -429,7 +477,7 @@ export async function createHubJumpHost(hub: HubDevice, siteId: number | null): 
   const base = `${hub.name}`.slice(0, 80);
   return transaction(async (client) => {
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('remote-sites:jump:' || $1::text))`, [hub.id]);
-    const again = await hubJumpHostFor(client, hub, siteId);
+    const again = await hubJumpHostFor(client, hub, hub.site_id);
     if (again) return { ...again, created: false, pinned: fingerprint !== null };
     let name = `${base} (hub)`;
     const clash = await client.query(`SELECT 1 FROM jump_hosts WHERE name = $1 AND COALESCE(site_id, 0) = COALESCE($2::integer, 0)`, [name, siteId]);

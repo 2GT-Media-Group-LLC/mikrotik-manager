@@ -74,6 +74,7 @@ import { buildSegments, summarise, summariseBands } from '../utils/lteDwell';
 import { siteScopeDevices, siteScopeByDevice, siteList, andSite } from '../utils/siteScope';
 import { activeSite, targetSite } from '../middleware/site';
 import { resolveSiteChoice } from '../services/deviceSite';
+import { removeDevice, RemoteSiteHubError } from '../services/deviceRemoval';
 import { romonSettingFor, romonChecks, romonSetParams } from '../services/romon';
 import { updateChecks, cveChecks, markAndScore, type PostureCheck } from '../utils/postureScore';
 import { cveMatchesByDevice } from '../services/cveFeed';
@@ -990,19 +991,16 @@ router.delete('/:id', requireWrite, async (req, res) => {
       code: 'remote_site_hub',
     });
   }
-  let result: unknown[];
+  let removed: boolean;
   try {
-    result = await query(`DELETE FROM devices WHERE id = $1 RETURNING id`, [req.params.id]);
+    removed = await removeDevice(req.params.id);
   } catch (err) {
     // A remote site was connected through it since the check. Any other
     // table's refusal is its own error, not this one.
-    const e = err as { code?: string; constraint?: string };
-    if (e.code === '23503' && e.constraint === 'remote_sites_hub_device_id_fkey') {
-      return res.status(409).json({ error: 'A remote site connects through this device. Remove it first.', code: 'remote_site_hub' });
-    }
+    if (err instanceof RemoteSiteHubError) return res.status(409).json({ error: err.message, code: 'remote_site_hub' });
     throw err;
   }
-  if (!result.length) return res.status(404).json({ error: 'Device not found' });
+  if (!removed) return res.status(404).json({ error: 'Device not found' });
   return res.json({ message: 'Device deleted' });
 });
 

@@ -64,6 +64,10 @@ export async function withGuardedChange<T>(
      * applied), not in a preview: undo what the route recorded for it in the
      * manager. `mayHaveFired`: the revert may or may not have run, so the
      * change may still stand. Its fields join the response.
+     *
+     * Either hook failing is logged, and the response still says how the
+     * change stands, with `follow_up_failed: true` (afterApplied) or
+     * `undo_failed: true` (afterReverting) added.
      */
     afterReverting?: (info: { mayHaveFired: boolean }) => Promise<Record<string, unknown>>;
   } = {},
@@ -163,9 +167,12 @@ export async function withGuardedChange<T>(
     if (outcome.confirmed && afterConfirmed) {
       await afterConfirmed(collector).catch(() => { /* best effort */ });
     }
+    // A hook that fails doesn't take the guard block with it: the device's
+    // change stands or is being put back either way, and the UI must hear which.
+    const { afterApplied, afterReverting } = opts;
     const extra = outcome.autoReverting
-      ? (opts.afterReverting ? await opts.afterReverting({ mayHaveFired: !!outcome.revertMayHaveFired }) : {})
-      : (opts.afterApplied && outcome.result !== undefined ? await opts.afterApplied(collector) : {});
+      ? (afterReverting ? await hook(meta.kind, UNDO, () => afterReverting({ mayHaveFired: !!outcome.revertMayHaveFired })) : {})
+      : (afterApplied && outcome.result !== undefined ? await hook(meta.kind, FOLLOW_UP, () => afterApplied(collector)) : {});
     // Where the time went, so a slow device can be diagnosed from the log (#258).
     const sec = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
     const parts = [
@@ -203,11 +210,11 @@ export async function withGuardedChange<T>(
       return;
     }
     if (err instanceof PartialApplyRevertError) {
-      await opts.afterReverting?.({ mayHaveFired: false }).catch((e) => {
-        console.warn(`[guard] ${logSafe(meta.kind)}: undoing after a revert failed: ${logSafe((e as Error).message)}`);
-      });
+      const { afterReverting } = opts;
+      const undone = afterReverting ? await hook(meta.kind, UNDO, () => afterReverting({ mayHaveFired: false })) : {};
       res.status(500).json({
         error: err.message,
+        ...(undone.undo_failed ? { undo_failed: true } : {}),
         guard: { protected: true, confirmed: false, auto_reverting: true, revert_may_fire_at: err.revertAt.toISOString() },
       });
       return;
@@ -219,6 +226,19 @@ export async function withGuardedChange<T>(
     res.status(500).json({ error: (err as Error).message });
   } finally {
     try { collector.disconnect(); } catch { /* device may be gone */ }
+  }
+}
+
+const UNDO = { what: 'undoing after a revert', flag: 'undo_failed' } as const;
+const FOLLOW_UP = { what: 'the follow-up after the change', flag: 'follow_up_failed' } as const;
+
+/** What a route's hook gave, or its failure flag (logged) when it failed. */
+async function hook(kind: string, step: typeof UNDO | typeof FOLLOW_UP, run: () => Promise<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  try {
+    return await run();
+  } catch (e) {
+    console.warn(`[guard] ${logSafe(kind)}: ${step.what} failed: ${logSafe((e as Error)?.message ?? e)}`);
+    return { [step.flag]: true };
   }
 }
 

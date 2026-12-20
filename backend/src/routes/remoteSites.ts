@@ -25,12 +25,13 @@ import { liveForDevices } from '../services/liveCache';
 import { resolveSiteChoice } from '../services/deviceSite';
 import { createDeviceFromBody } from '../services/deviceCreation';
 import { pollerService } from '../services/pollerRef';
+import { removeDevice } from '../services/deviceRemoval';
 import {
-  claimHubJumpHost, createHubJumpHost, dropReservation, findHubJumpHost, forgetRemoteSite, forwardingChange,
+  claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, findHubJumpHost, forgetRemoteSite, forwardingChange,
   getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
   listRemoteSites, matchPeer, newJumpHostSite, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
-  reserveRemoteSite, sitesAddresses, siteStatus, siteToSiteTunnel, withSiteHeld,
-  type HubDevice, type HubInterfaceView, type HubJumpHost, type HubState, type RemoteSiteRow,
+  reserveRemoteSite, sitesAddresses, siteStatus, siteToSiteTunnel, startAdding,
+  type HubClaim, type HubDevice, type HubInterfaceView, type HubJumpHost, type HubState, type RemoteSiteRow,
 } from '../services/remoteSites';
 
 const router = Router();
@@ -126,10 +127,23 @@ const chained = (hub: HubDevice): string | null => (hub.jump_host_id !== null
   ? `MikroTik Manager reaches ${hub.name} through a jump host, so it can't be a hub for remote sites yet: it can't go through two jump hosts in a row.`
   : null);
 
-/** Said when a jump host at the hub's address is another router's (jump_hosts.device_id): it is left so. */
-const namesAnotherRouter = (j: HubJumpHost, hub: HubDevice): string =>
-  `The jump host ${j.name}, at ${hub.name}'s address, names another router as the one it is, so it was left as it is. `
-  + `Change its managed router under Security & Access → Credentials → Jump Hosts if ${hub.name} is that router.`;
+/**
+ * What to say when the hub's jump host doesn't end up naming the hub
+ * (jump_hosts.device_id): it names another router, and is left so; or it
+ * names none and this account may not set it, so who may is named. Nothing
+ * when it names the hub.
+ */
+const unclaimed = (c: HubClaim, j: HubJumpHost, hub: HubDevice): string[] => {
+  if (c.state === 'other_router') {
+    return [`The jump host ${j.name}, at ${hub.name}'s address, names another router as the one it is, so it was left as it is. `
+      + `Change its managed router under Security & Access → Credentials → Jump Hosts if ${hub.name} is that router.`];
+  }
+  if (c.state === 'not_allowed') {
+    return [`The jump host ${j.name}, at ${hub.name}'s address, doesn't name ${hub.name} as its managed router yet, and only ${c.ask} can set that. `
+      + `Ask one to set its Managed router to ${hub.name} under Security & Access → Credentials → Jump Hosts, so devices reached through it go up to ${hub.name} for alerts.`];
+  }
+  return [];
+};
 
 const publicRow = (r: RemoteSiteRow) => ({
   id: r.id, name: r.name, hub_device_id: r.hub_device_id, wg_interface: r.wg_interface,
@@ -349,7 +363,7 @@ router.post('/hubs/:deviceId/forwarding', requireWrite, async (req, res) => {
       warnings.push(`${hub.name}'s SSH host key isn't pinned yet, so its jump host ${made.name} will trust the first key it is shown. `
         + 'Check that key under Security & Access → Credentials → Jump Hosts.');
     }
-    if (!made.created && !await claimHubJumpHost(made, hub.id)) warnings.push(namesAnotherRouter(made, hub));
+    if (!made.created) warnings.push(...unclaimed(await claimHubJumpHost(made, hub.id, req.user), made, hub));
     return { jump_host: shown(made, made.created), warnings };
   };
   const before = { jump_host: existing ? shown(existing, false) : null, warnings: [] as string[] };
@@ -387,9 +401,9 @@ router.get('/:id/status', async (req, res) => {
 
 // POST /api/remote-sites/:id/add — once the site has connected, add its
 // router as a device reached through the hub's jump host. Body: the login,
-// as Add Device takes it; the address and route are the tunnel's. Two adds
-// of one site run one after the other, holding its record: the second is
-// told it is already added.
+// as Add Device takes it; the address and route are the tunnel's. While one
+// add of a site runs, a second is told so (already_adding); no lock is held
+// through the router's login check.
 router.post('/:id/add', requireWrite, async (req, res) => {
   const row = siteOf.get(req)!;
   const alreadyAdded = { error: `${row.name} is already added as a device.`, code: 'already_added' };
@@ -437,28 +451,39 @@ router.post('/:id/add', requireWrite, async (req, res) => {
   body.ip_address = ipOf(row.tunnel_address);
   body.jump_host_id = jump.id;
   if (typeof body.name !== 'string' || !body.name.trim()) body.name = row.name;
-  const outcome = await withSiteHeld(row.id, async (held, client) => {
-    if (!held) return { status: 404, body: { error: NOT_FOUND } as Record<string, unknown> };
-    if (held.device_id !== null) return { status: 409, body: alreadyAdded };
+  const started = await startAdding(row.id);
+  if (!started.ok) {
+    if (started.reason === 'gone') return res.status(404).json({ error: NOT_FOUND });
+    return res.status(409).json(started.reason === 'added' ? alreadyAdded
+      : { error: `${row.name} is already being added as a device. Wait for that to finish.`, code: 'already_adding' });
+  }
+  // The mark is cleared before answering, so a retry straight after the answer isn't refused.
+  let outcome: { status: number; body: Record<string, unknown>; linked?: true };
+  try {
     const result = await createDeviceFromBody(body, pollerService, {
       requestingUserRole: isSiteScoped(req.user) ? 'operator' : req.user?.role,
       presetCaller: presetCaller(req.user),
       siteId: target.siteId,
       allowedSites: writableSiteIds(req.user?.siteRoles),
     });
-    if (!result.ok) return { status: result.status, body: result.body };
-    const deviceId = Number(result.body.id);
-    if (!await linkDevice(row.id, deviceId, jump.id, client)) {
-      // A device made here is taken back; one it was merged into stays as it was found.
-      return result.status === 201
-        ? { status: 409, body: alreadyAdded, drop: deviceId }
-        : { status: 409, body: { error: `${result.body.name ?? 'That router'} is already another remote site's router, so it isn't ${row.name}'s.`, code: 'other_site_device' } };
+    const deviceId = result.ok ? Number(result.body.id) : null;
+    if (deviceId === null) {
+      outcome = { status: result.status, body: result.body };
+    } else if (await linkDevice(row.id, deviceId, jump.id)) {
+      outcome = { status: result.status, linked: true, body: { ...result.body, remote_site: publicRow({ ...row, device_id: deviceId, jump_host_id: jump.id }) } };
+    } else if (result.status === 201) {
+      // A device made here is taken back, as Delete on its page removes one.
+      await removeDevice(deviceId);
+      outcome = { status: 409, body: alreadyAdded };
+    } else {
+      // One it was merged into stays as it was found.
+      outcome = { status: 409, body: { error: `${result.body.name ?? 'That router'} is already another remote site's router, so it isn't ${row.name}'s.`, code: 'other_site_device' } };
     }
-    return { status: result.status, linked: true, body: { ...result.body, remote_site: publicRow({ ...held, device_id: deviceId, jump_host_id: jump.id }) } };
-  });
-  if (outcome.drop) await query(`DELETE FROM devices WHERE id = $1`, [outcome.drop]);
+  } finally {
+    await doneAdding(row.id, started.mark).catch(() => undefined);
+  }
   if (!outcome.linked) return res.status(outcome.status).json(outcome.body);
-  const warnings = await claimHubJumpHost(jump, hub.id) ? [] : [namesAnotherRouter(jump, hub)];
+  const warnings = unclaimed(await claimHubJumpHost(jump, hub.id, req.user), jump, hub);
   return res.status(outcome.status).json({ ...outcome.body, warnings });
 });
 

@@ -128,10 +128,12 @@ jest.mock('../../services/changeGuard/guardedRoute', () => {
 });
 // Adding the site router: its API answers through the jump host.
 const mockLogins: { host: string; port: number; jumpHostId: number | null }[] = [];
+/** Runs while the site router's login is being checked, before it answers. */
+let mockOnLogin: (() => Promise<void>) | null = null;
 jest.mock('../../services/mikrotik/RouterOSClient', () => ({
   RouterOSClient: jest.fn().mockImplementation((host: string, port: number, _u: string, _p: string,
     _c?: number, _r?: number, _tls?: boolean, jumpHostId: number | null = null) => ({
-    connect: jest.fn(async () => { mockLogins.push({ host, port, jumpHostId }); }),
+    connect: jest.fn(async () => { mockLogins.push({ host, port, jumpHostId }); if (mockOnLogin) await mockOnLogin(); }),
     execute: jest.fn(async (cmd: string) => (cmd === '/system/routerboard/print' ? [{ 'serial-number': 'SITE0001' }]
       : cmd === '/system/identity/print' ? [{ name: 'branch-rtr' }] : [])),
     disconnect: jest.fn(),
@@ -219,6 +221,7 @@ suite('remote sites against Postgres (#567)', () => {
     mockGuardMeanwhile = null;
     mockWrites.length = 0;
     mockLogins.length = 0;
+    mockOnLogin = null;
     wgPath.readManagementTunnel.mockReset();
     wgPath.readManagementTunnel.mockImplementation(async () => null);
     await db.query(`DELETE FROM remote_sites`);
@@ -234,12 +237,16 @@ suite('remote sites against Postgres (#567)', () => {
   });
 
   const peerAdds = () => mockWrites.filter((w) => w.command === '/interface/wireguard/peers/add');
+  /** Said when the caller may not make a jump host at the hub's address name the hub (the jump host API's rule). */
+  const askAdmin = (jump: string, who: string) => `The jump host ${jump}, at hub-chr's address, doesn't name hub-chr as its managed router yet, `
+    + `and only ${who} can set that. Ask one to set its Managed router to hub-chr under Security & Access → Credentials → Jump Hosts, `
+    + 'so devices reached through it go up to hub-chr for alerts.';
 
   describe('the table', () => {
     it('keeps no private key, and gives a key or an address on one hub interface once', async () => {
       const cols = (await db.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns WHERE table_name = 'remote_sites'`)).map((c) => c.column_name);
-      expect(cols.sort()).toEqual(['created_at', 'created_by', 'device_id', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id',
+      expect(cols.sort()).toEqual(['adding_since', 'created_at', 'created_by', 'device_id', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id',
         'jump_host_id', 'name', 'public_key', 'site_id', 'tunnel_address', 'wg_interface']);
       const k = key();
       const insert = (pub: string, addr: string) => db.query(
@@ -511,9 +518,86 @@ suite('remote sites against Postgres (#567)', () => {
       const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
       expect(mockWrites).toEqual([{ device: id.hub, command: '/ip/ssh/set', params: { 'forwarding-enabled': 'both' } }]);
       expect(res.body.jump_host).toEqual({ id: existing, name: 'edge', created: false });
-      expect(res.body.warnings).toEqual([]);
+      // An operator can't set a fleet-wide jump host's router through the jump host API, so not here either.
+      expect(res.body.warnings).toEqual([askAdmin('edge', 'a fleet admin')]);
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [existing])).toEqual({ device_id: null });
+
+      currentUser = admin();
+      const again = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(again.body).toMatchObject({ changed: false, jump_host: { id: existing, created: false }, warnings: [] });
       // It now names the hub as its router, so sites behind it go up to the hub for alerts.
       expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [existing])).toEqual({ device_id: id.hub });
+    });
+
+    it("names the hub on its site's jump host only for an admin of that site (the jump host API's rule)", async () => {
+      const existing = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, site_id, host, username, password_encrypted) VALUES ('a-edge', $1, '203.0.113.10', 'j', 'x') RETURNING id`, [id.A]))!.id;
+      currentUser = { userId: 8, username: 'a-op', siteRoles: { [id.A]: 'operator', [id.B]: 'admin' } };
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ jump_host: { id: existing, created: false }, warnings: [askAdmin('a-edge', 'an admin of site A')] });
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [existing])).toEqual({ device_id: null });
+
+      currentUser = { userId: 9, username: 'a-admin', siteRoles: { [id.A]: 'admin' } };
+      const again = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(again.body).toMatchObject({ jump_host: { id: existing, created: false }, warnings: [] });
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [existing])).toEqual({ device_id: id.hub });
+    });
+
+    it("makes a fleet-wide jump host for a hub outside the default site, not taking the default site's", async () => {
+      const def = (await one<{ id: number }>(`SELECT id FROM sites WHERE is_default`))!.id;
+      expect(def).not.toBe(id.A);
+      const other = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, site_id, host, username, password_encrypted) VALUES ('default-edge', $1, '203.0.113.10', 'j', 'x') RETURNING id`, [def]))!.id;
+      const res = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(res.status).toBe(200);
+      expect(res.body.jump_host).toMatchObject({ name: 'hub-chr (hub)', created: true });
+      const made = res.body.jump_host.id as number;
+      expect(made).not.toBe(other);
+      expect(await one(`SELECT site_id, device_id FROM jump_hosts WHERE id = $1`, [made])).toEqual({ site_id: null, device_id: id.hub });
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [other])).toEqual({ device_id: null });
+      // Asked again, the hub's site keeps the one it can use.
+      const again = await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      expect(again.body.jump_host).toEqual({ id: made, name: 'hub-chr (hub)', created: false });
+      const svc: typeof import('../../services/remoteSites') = require('../../services/remoteSites');
+      const hub = (await svc.getHub(id.hub))!;
+      expect(await svc.createHubJumpHost(hub, null)).toMatchObject({ id: made, created: false });
+    });
+
+    it('finds every hub its jump host in one query, as it finds one hub its own', async () => {
+      const def = (await one<{ id: number }>(`SELECT id FROM sites WHERE is_default`))!.id;
+      const hub = async (name: string, ip: string, site: number | null) => (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ($1, $2, 'a', 'x', $3) RETURNING id`, [name, ip, site]))!.id;
+      const jump = async (name: string, host: string, site: number | null, device: number | null = null) => (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, site_id, host, username, password_encrypted, device_id) VALUES ($1, $2, $3, 'j', 'x', $4) RETURNING id`,
+        [name, site, host, device]))!.id;
+      const [h2, h3, h4, h5] = [await hub('h2', '198.51.100.2', id.B), await hub('h3', '198.51.100.3', null), await hub('h4', '198.51.100.4', id.A), await hub('h5', '198.51.100.5', id.B)];
+      await jump('by-address', '203.0.113.10', null);
+      const named = await jump('names-h2', '192.0.2.200', id.B, h2);
+      await jump('h2-address', '198.51.100.2', null);
+      const def3 = await jump('h3-default', '198.51.100.3', def);
+      await jump('h4-in-b', '198.51.100.4', id.B);
+      const h5Fleet = await jump('h5-fleet', '198.51.100.5', null);
+      const svc: typeof import('../../services/remoteSites') = require('../../services/remoteSites');
+      const hubs = await db.query<{ id: number; ip_address: string; site_id: number | null }>(`SELECT id, ip_address, site_id FROM devices ORDER BY id`);
+      const each = new Map<number, unknown>();
+      for (const h of hubs) {
+        const j = await svc.findHubJumpHost(h, h.site_id);
+        if (j) each.set(h.id, j);
+      }
+      const spy = jest.spyOn(db, 'query');
+      try {
+        const all = await svc.hubJumpHosts(hubs);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(all).toEqual(each);
+      } finally {
+        spy.mockRestore();
+      }
+      expect([...each.entries()].map(([k, v]) => [k, (v as { id: number }).id])).toEqual([
+        [id.hub, expect.any(Number)], [h2, named], [h3, def3], [h5, h5Fleet],
+      ]);
+      expect(each.has(h4)).toBe(false);
+      expect(await svc.hubJumpHosts([])).toEqual(new Map());
     });
 
     it("leaves a jump host at the hub's address that names another router, and says so", async () => {
@@ -656,7 +740,7 @@ suite('remote sites against Postgres (#567)', () => {
       await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
       const results = await Promise.all([addSite(), addSite()]);
       expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
-      expect(results.find((r) => r.status === 409)!.body.code).toBe('already_added');
+      expect(['already_adding', 'already_added']).toContain(results.find((r) => r.status === 409)!.body.code);
       expect(await tunnelDevices()).toHaveLength(1);
       expect((await sites())[0].device_id).toBe(results.find((r) => r.status === 201)!.body.id);
     });
@@ -675,13 +759,61 @@ suite('remote sites against Postgres (#567)', () => {
       peer()['last-handshake'] = '5s';
       await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
       const link = jest.spyOn(svc, 'linkDevice').mockResolvedValueOnce(false);
+      const removal: typeof import('../../services/deviceRemoval') = require('../../services/deviceRemoval');
+      const remove = jest.spyOn(removal, 'removeDevice');
       try {
         const res = await addSite();
         expect([res.status, res.body.code]).toEqual([409, 'already_added']);
+        // Taken back the way Delete on the device's page removes one.
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(link.mock.calls[0][1]).toBe(remove.mock.calls[0][0]);
       } finally {
         link.mockRestore();
+        remove.mockRestore();
       }
       expect(await tunnelDevices()).toEqual([]);
+      expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
+    });
+
+    it("holds no lock or connection while the site router's login is checked", async () => {
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const seen: { checkedOut: number; locked: unknown }[] = [];
+      mockOnLogin = async () => {
+        const checkedOut = db.pool.totalCount - db.pool.idleCount;
+        const locked = await db.query(`SELECT id FROM remote_sites WHERE id = $1 FOR UPDATE NOWAIT`, [siteId])
+          .then(() => false, (err: { code?: string }) => err.code ?? err);
+        seen.push({ checkedOut, locked });
+      };
+      const res = await addSite();
+      expect(res.status).toBe(201);
+      expect(seen).toEqual([{ checkedOut: 0, locked: false }]);
+      expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
+    });
+
+    it('refuses a second add while one is running, and takes over one left for five minutes', async () => {
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      await db.query(`UPDATE remote_sites SET adding_since = now() WHERE id = $1`, [siteId]);
+      const busy = await addSite();
+      expect([busy.status, busy.body]).toEqual([409, { error: 'branch is already being added as a device. Wait for that to finish.', code: 'already_adding' }]);
+      expect(mockLogins).toEqual([]);
+      await db.query(`UPDATE remote_sites SET adding_since = now() - interval '6 minutes' WHERE id = $1`, [siteId]);
+      expect((await addSite()).status).toBe(201);
+      expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
+    });
+
+    it("adds the router but leaves a fleet-wide jump host's router alone for a site operator, and says whom to ask", async () => {
+      peer()['last-handshake'] = '5s';
+      await db.query(`UPDATE remote_sites SET site_id = $2 WHERE id = $1`, [siteId, id.A]);
+      const jump = (await one<{ id: number }>(
+        `INSERT INTO jump_hosts (name, host, username, password_encrypted) VALUES ('edge', '203.0.113.10', 'j', 'x') RETURNING id`))!.id;
+      currentUser = { userId: 8, username: 'a-op', siteRoles: { [id.A]: 'operator' } };
+      const res = await addSite();
+      expect(res.status).toBe(201);
+      expect(res.body.remote_site).toMatchObject({ jump_host_id: jump });
+      expect(res.body.warnings).toEqual([askAdmin('edge', 'a fleet admin')]);
+      expect(await one(`SELECT device_id FROM jump_hosts WHERE id = $1`, [jump])).toEqual({ device_id: null });
     });
 
     it("won't reach the site router through another site's jump host at the hub's address", async () => {

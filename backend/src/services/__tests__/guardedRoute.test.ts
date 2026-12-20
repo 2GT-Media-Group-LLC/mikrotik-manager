@@ -92,6 +92,71 @@ describe('withGuardedChange', () => {
     expect(res.statusCode).toBe(500);
   });
 
+  it("still answers with the guard block when afterApplied fails, saying so, and logs why", async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const res = fakeRes();
+      await withGuardedChange(1, req, res, meta, async () => ({ message: 'done' }), undefined, {
+        afterApplied: async () => { throw new Error('database\nwent away'); },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toMatchObject({ message: 'done', follow_up_failed: true, guard: { confirmed: true, auto_reverting: false } });
+      expect(res.body).not.toHaveProperty('undo_failed');
+      expect(warn).toHaveBeenCalledWith('[guard] test.change: the follow-up after the change failed: database\u2423went away');
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('still says the change is being put back when afterReverting fails, and that the undo failed', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      mockOutcome = (result) => ({ result, confirmed: false, autoReverting: true });
+      const res = fakeRes();
+      await withGuardedChange(1, req, res, meta, async () => ({ message: 'done' }), undefined, {
+        afterReverting: async () => { throw new Error('database went away'); },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toMatchObject({ message: 'done', undo_failed: true, guard: { confirmed: false, auto_reverting: true } });
+      expect(res.body).not.toHaveProperty('follow_up_failed');
+      expect(warn).toHaveBeenCalledWith('[guard] test.change: undoing after a revert failed: database went away');
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('says the undo failed when a part-applied change is left to restore itself and afterReverting fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mockOutcome = () => { throw new PartialApplyRevertError('Half done.', null, new Date(0)); };
+      const res = fakeRes();
+      await withGuardedChange(1, req, res, meta, async () => ({}), undefined, { afterReverting: async () => { throw new Error('gone'); } });
+      expect(res.statusCode).toBe(500);
+      expect(res.body).toMatchObject({ error: 'Half done.', undo_failed: true, guard: { auto_reverting: true } });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('answers a route without hooks exactly as before', async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const res = fakeRes();
+      await withGuardedChange(1, req, res, meta, async () => ({ message: 'done' }));
+      expect(res.body).toEqual({ message: 'done', guard: {
+        protected: true, confirmed: true, auto_reverting: false, unprotected_reason: null, revert_may_fire_at: null, mode: null, mode_note: null,
+      } });
+      mockOutcome = () => { throw new PartialApplyRevertError('Half done.', null, new Date(0)); };
+      const partial = fakeRes();
+      await withGuardedChange(1, req, partial, meta, async () => ({}));
+      expect(partial.body).toEqual({ error: 'Half done.', guard: { protected: true, confirmed: false, auto_reverting: true, revert_may_fire_at: new Date(0).toISOString() } });
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   it('runs neither in a preview', async () => {
     const res = fakeRes();
     const afterApplied = jest.fn(async () => ({}));

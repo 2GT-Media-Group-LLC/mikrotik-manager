@@ -2727,6 +2727,11 @@ CREATE TABLE IF NOT EXISTS remote_sites (
 -- admins add them at once.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_remote_sites_address
   ON remote_sites (hub_device_id, wg_interface, (split_part(tunnel_address, '/', 1)));
+-- When a request started adding the site's router as a device (#567), so a
+-- second one is refused meanwhile without holding a lock through the router's
+-- login check. Cleared when it ends; one left by a crash lapses after five
+-- minutes.
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS adding_since TIMESTAMPTZ;
 `;
 
 const DEFAULT_SETTINGS = [
