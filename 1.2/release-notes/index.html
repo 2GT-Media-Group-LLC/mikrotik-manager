@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta70" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.70
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta69" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2611,6 +2622,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta70" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.70
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta69" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3392,6 +3414,24 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta70">1.2.0-beta.70<a class="headerlink" href="#120-beta70" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Simple queues run under Change Guard.</strong> Adding, editing or removing a simple queue on the
+  Bandwidth tab, or with <strong>Limit this client</strong>, now goes through Change Guard like Queue Tree.
+  A queue whose target matches MikroMan's own connection, or that has no target, applies only
+  with auto-revert. See <a href="../devices/#bandwidth-queues-and-fasttrack">Bandwidth queues and FastTrack</a>.</li>
+<li><strong>Fixes:</strong><ul>
+<li>Topology links heard over a VLAN are drawn on the physical port the VLAN runs over, not
+  on the VLAN interface (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/676">#676</a>, thanks ebs-10). See
+  <a href="../topology/#how-links-are-found">How links are found</a>.</li>
+<li>When a router's clock is more than 2 minutes off, its flows and sessions are placed by
+  MikroMan's clock, so they no longer land outside the time window you're looking at, and
+  a router behind NAT is still recognized. The NetFlow page shows how far off the clock
+  is (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/671">#671</a>, thanks ebs-10). See <a href="../sessions/#limits">Limits</a>.</li>
+</ul>
+</li>
+</ul>
+<p>Updating adds one column to topology links.</p>
 <h2 id="120-beta69">1.2.0-beta.69<a class="headerlink" href="#120-beta69" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Planned downtime doesn't count</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/674">#674</a>, thanks ddavehauser). An outage that

@@ -2971,6 +2971,11 @@ connected to, usually an access point or switch, where it limited nothing: traff
 forwards, or a switch chip offloads, never reaches its queues. Picking a switch or access point
 still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
 form offers <strong>Make static</strong>, or the limit stays behind when the client gets another address.</p>
+<p>Simple queues run under <a href="../change-guard/">Change Guard</a>. A queue whose target covers
+MikroMan's address or the device's management address, an interface the manager's connection
+uses, or everything (no target, or <code>0.0.0.0/0</code>) can slow that connection, so it's applied only
+with auto-revert. A destination that leaves both out narrows this. When the device can't tell
+which address MikroMan connects from, any address target is treated this way.</p>
 <h4 id="queue-tree">Queue Tree<a class="headerlink" href="#queue-tree" title="Permanent link">&para;</a></h4>
 <p>Below the simple queues, the <strong>Bandwidth</strong> tab lists the device's Queue Tree (<code>/queue/tree</code>,</p>
 <h1 id="675-each-queue-sits-under-its-parent-global-everything-the-router-handles-an">675). Each queue sits under its parent: <strong>global</strong> (everything the router handles), an<a class="headerlink" href="#675-each-queue-sits-under-its-parent-global-everything-the-router-handles-an" title="Permanent link">&para;</a></h1>
