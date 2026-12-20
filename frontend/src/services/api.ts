@@ -4282,6 +4282,9 @@ export interface RemoteSite {
   expired_at: string | null;
   /** Why the expiry left its peer on the hub: someone changed it, or it is on the manager's own tunnel. */
   expiry_refused: 'peer_changed' | 'management_tunnel' | null;
+  /** Its time is up, but its peer couldn't be taken off the hub in 3 tries or more (it keeps trying); `expiry_failing_reason` says so. */
+  expiry_failing: boolean;
+  expiry_failing_reason: string | null;
   /** `expired`, the one state known without reading the hub; null: ask /status. Only GET /api/remote-sites gives it. */
   state: 'expired' | null;
 }
@@ -4391,6 +4394,9 @@ export interface RemoteSiteStatus {
   device_id: number | null;
   has_device: boolean;
   ready_to_add: boolean;
+  /** As in RemoteSite: its expiry keeps failing, and why. */
+  expiry_failing: boolean;
+  expiry_failing_reason: string | null;
 }
 
 /** One site in GET /api/remote-sites/status: its status as its hub's peers were last read, kept for 30 seconds. */

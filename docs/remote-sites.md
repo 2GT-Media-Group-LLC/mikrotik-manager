@@ -215,11 +215,23 @@ script then can't connect any more.
   Remote Sites**: 5 to 1440 minutes, or 0 to never expire a site. Admins change it.
 - A site that has connected once never expires, even if it goes offline later, and nor does one
   whose router was added.
-- The manager checks about once a minute. A hub it can't reach, or a change Change Guard refuses
-  or puts back, is tried again next time; other hubs' sites aren't held up.
+- The manager checks about once a minute, and only reaches a hub when one of its sites is due:
+  past its time, not connected, not tried too recently. With nothing due, or the setting at 0,
+  no hub is contacted. A few hubs are reached at a time, and one hub never holds up another's
+  sites.
+- A site is marked **Expired** only once Change Guard confirms the peer is gone and its
+  auto-revert can't bring it back, or once the peer is gone anyway. A hub it can't reach, or a
+  removal Change Guard refuses, puts back or can't confirm (Change Guard turned off, for
+  example), is a failed try. The site keeps waiting and is tried again 2, 4, 8… minutes later,
+  an hour at most. After three failed tries the site shows **Couldn't remove its hub peer yet —
+  retrying** under **Remote Sites**, and a warning is recorded on the hub's **Events**, once:
+  until its peer comes off, an old script can still connect.
 - A peer that's been changed on the hub, or one on the WireGuard interface the manager reaches
   the hub through, is left alone, as when you remove a site. The site keeps waiting, and the
-  backend log says why, once.
+  backend log says why, once. It isn't tried again, except a site whose peer had changed, once
+  its status shows the peer back as it was added.
+- Upgrading never expires a site that was there before: sites made before the manager recorded
+  first connections count as connected.
 - The site is kept, as **Expired**, until you remove it: its router can't be added, and removing
   it just forgets it, since its peer is already gone.
 - Each expiry is recorded on the **Events** page, on the hub, as a warning:

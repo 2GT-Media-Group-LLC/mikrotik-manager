@@ -4,7 +4,7 @@ import {
   addBody, addFailure, checkEndpoint, checkSiteName, closeWarning, createOutcome, createSiteBody, endpointInUse,
   forwardingOutcome, forwardingState, formatAgo, removeOutcome,
   hubOptions, initialWizard, ipv4Subnet, loginErrors, scriptFileName, scriptInput, siteAction, siteExpired, siteFormErrors, siteSubnet,
-  statusView, wizardReducer, type WizardState,
+  statusView, wizardReducer, expiryFailingReason, removeOffersReview, EXPIRY_FAILING_CHIP, type WizardState,
 } from './remoteSiteWizard';
 import { buildRemoteSiteScript } from './remoteSiteScript';
 
@@ -24,13 +24,13 @@ const site = (over: Partial<RemoteSite> = {}): RemoteSite => ({
   id: 7, name: 'Shop', hub_device_id: 3, hub_name: 'core', wg_interface: 'wg-sites', tunnel_address: '10.255.0.2/24',
   hub_tunnel_address: '10.255.0.1/24', hub_endpoint: null, public_key: SITE_PUB, site_id: 1, jump_host_id: null,
   device_id: null, device_name: null, has_device: false, created_by: 'admin', created_at: '2026-12-20T10:00:00Z',
-  first_connected_at: null, expired_at: null, expiry_refused: null, state: null,
+  first_connected_at: null, expired_at: null, expiry_refused: null, expiry_failing: false, expiry_failing_reason: null, state: null,
   ...over,
 });
 
 const status = (over: Partial<RemoteSiteStatus> = {}): RemoteSiteStatus => ({
   id: 7, state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
-  device_id: null, has_device: false, ready_to_add: false, ...over,
+  device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null, ...over,
 });
 
 const SCRIPT = { tunnelAddress: '10.255.0.2/24', hubPublicKey: HUB_KEY, hubEndpoint: '203.0.113.9', hubPort: 13231, hubTunnelAddress: '10.255.0.1' };
@@ -223,6 +223,31 @@ describe('statusView', () => {
     expect(formatAgo(185)).toBe('3m 5s');
     expect(formatAgo(600)).toBe('10m');
     expect(formatAgo(7500)).toBe('2h 5m');
+  });
+});
+
+describe('a site whose expiry keeps failing (S10)', () => {
+  const why = "It didn't connect in time, but its peer couldn't be removed from the hub yet (3 tries), so an old script could still connect. Trying again.";
+  const failing = { expiry_failing: true, expiry_failing_reason: why };
+  it('says so, from its latest status or as listed', () => {
+    expect(EXPIRY_FAILING_CHIP).toBe("Couldn't remove its hub peer yet — retrying");
+    expect(expiryFailingReason(site(failing))).toBe(why);
+    expect(expiryFailingReason(site(), status(failing))).toBe(why);
+    // The status is read later than the list.
+    expect(expiryFailingReason(site(failing), status())).toBeNull();
+    expect(expiryFailingReason(site())).toBeNull();
+  });
+  it("doesn't once it expired or its router was added", () => {
+    expect(expiryFailingReason(site({ ...failing, expired_at: '2026-12-20T11:00:00Z', state: 'expired' }))).toBeNull();
+    expect(expiryFailingReason(site(failing), status({ ...failing, state: 'expired' }))).toBeNull();
+    expect(expiryFailingReason(site({ ...failing, has_device: true }))).toBeNull();
+  });
+});
+
+describe('removing an expired site (S10)', () => {
+  it('offers no Review changes: its peer is already off the hub, so only the record goes', () => {
+    expect(removeOffersReview(true)).toBe(false);
+    expect(removeOffersReview(false)).toBe(true);
   });
 });
 

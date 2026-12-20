@@ -3,6 +3,8 @@
  * remote_site_enrol_minutes setting. The server refuses the same values
  * (backend/src/utils/remoteSiteEnrol.ts).
  */
+import { apiErrorMessage } from './apiError';
+
 export const ENROL_MINUTES_KEY = 'remote_site_enrol_minutes';
 export const DEFAULT_ENROL_MINUTES = 30;
 
@@ -12,6 +14,16 @@ const valid = (n: number) => n === 0 || (Number.isInteger(n) && n >= 5 && n <= 1
 export function enrolMinutesError(text: string): string | null {
   const t = text.trim();
   return /^(0|[1-9]\d*)$/.test(t) && valid(Number(t)) ? null : 'Enter 0 (never expire) or a whole number of minutes from 5 to 1440.';
+}
+
+/**
+ * What the settings card shows once a save of `sent` settled, `draft` being
+ * what is typed now: on success the saved value (unless it was edited
+ * meanwhile), on failure what was typed, with the server's reason.
+ */
+export function afterEnrolSave(draft: string | null, sent: string, outcome: { ok: true } | { ok: false; error: unknown }): { draft: string | null; error: string | null } {
+  if (!outcome.ok) return { draft: draft ?? sent, error: apiErrorMessage(outcome.error, "The setting wasn't saved.") };
+  return { draft: draft === sent ? null : draft, error: null };
 }
 
 /** The saved setting as the server reads it: the default when it is missing or not one it keeps. */

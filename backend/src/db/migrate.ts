@@ -2738,10 +2738,26 @@ ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS adding_since TIMESTAMPTZ;
 -- script wasn't run within remote_site_enrol_minutes (expired_after_min: the
 -- minutes it waited, for the reason it shows). expiry_refused: why the expiry
 -- left the peer alone (peer_changed, management_tunnel), so it is logged once.
-ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS first_connected_at TIMESTAMPTZ;
+-- A site from before first_connected_at was there is taken as connected (its
+-- time of creation), so an upgrade never expires a site that was in use: only
+-- when the column is made, so a site made since still waits for its handshake.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = current_schema() AND table_name = 'remote_sites' AND column_name = 'first_connected_at') THEN
+    ALTER TABLE remote_sites ADD COLUMN first_connected_at TIMESTAMPTZ;
+    UPDATE remote_sites SET first_connected_at = created_at;
+  END IF;
+END $$;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_after_min INTEGER;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_refused VARCHAR(32);
+-- Tries at taking an expired site's peer off the hub that failed (the hub
+-- couldn't be read, Change Guard refused, put it back or didn't confirm), and
+-- when the next may run: 2, 4, 8... minutes after the last, an hour at most.
+-- Both start over once it expires or connects.
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_next_at TIMESTAMPTZ;
 `;
 
 const DEFAULT_SETTINGS = [

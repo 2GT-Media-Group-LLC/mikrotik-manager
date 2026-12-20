@@ -1191,7 +1191,7 @@ export default function SettingsPage() {
             <div className="px-5 empty:hidden sm:px-7">{saveFeedback('firmware_')}</div>
             <RemoteSiteExpiryCard
               settings={settings}
-              onSave={saveSettings}
+              onSave={(data) => updateSettingsMutation.mutateAsync({ data, tab: activeTab })}
               saving={updateSettingsMutation.isPending}
             />
             <div className="px-5 empty:hidden sm:px-7">{saveFeedback('remote_site_')}</div>

@@ -52,6 +52,23 @@ export interface RemoteSiteRow {
   expired_after_min: number | null;
   /** Why the expiry left its peer alone: peer_changed or management_tunnel; null otherwise. */
   expiry_refused: string | null;
+  /** Failed tries at taking its peer off the hub once its time was up; 0 once it expires or connects. */
+  expiry_attempts: number;
+  /** When the expiry may try again after a failed try; null: as soon as it is due. */
+  expiry_next_at: string | null;
+}
+
+/** Failed tries after which a site's expiry is said to be failing. */
+export const EXPIRY_FAILING_AFTER = 3;
+
+/**
+ * Why a site's expiry is failing, for the list and its status: its time is up,
+ * but its peer couldn't be taken off the hub in EXPIRY_FAILING_AFTER tries or
+ * more. Null otherwise.
+ */
+export function expiryFailing(row: Pick<RemoteSiteRow, 'expiry_attempts' | 'expired_at' | 'first_connected_at' | 'device_id'>): string | null {
+  if (row.expiry_attempts < EXPIRY_FAILING_AFTER || row.expired_at !== null || row.first_connected_at !== null || row.device_id !== null) return null;
+  return `It didn't connect in time, but its peer couldn't be removed from the hub yet (${row.expiry_attempts} tries), so an old script could still connect. Trying again.`;
 }
 
 /** A hub as the routes need it: the device row with its login, which never leaves the server. */
@@ -248,7 +265,7 @@ export async function recordFirstConnection(
   if (row.first_connected_at !== null || !handshakeSeen(status)) return false;
   return transaction(async (client) => {
     const set = await client.query(
-      `UPDATE remote_sites SET first_connected_at = NOW(), expiry_refused = NULL
+      `UPDATE remote_sites SET first_connected_at = NOW(), expiry_refused = NULL, expiry_attempts = 0, expiry_next_at = NULL
         WHERE id = $1 AND first_connected_at IS NULL AND expired_at IS NULL RETURNING id`, [row.id]);
     if (!set.rows.length) return false;
     await client.query(
@@ -258,13 +275,23 @@ export async function recordFirstConnection(
   });
 }
 
-/** recordFirstConnection for a read that must still answer: a failure is logged, not thrown. */
+/**
+ * What a read of the site's status tells the expiry, for a read that must
+ * still answer (a failure is logged, not thrown): its first connection
+ * (recordFirstConnection), and that a peer the expiry left alone because it
+ * had changed is as it was added again, so the expiry may take it off once due.
+ */
 export async function noteFirstConnection(
-  row: Pick<RemoteSiteRow, 'id' | 'name' | 'first_connected_at'>, status: SiteStatus, hub: Pick<HubDevice, 'id' | 'name'>,
+  row: Pick<RemoteSiteRow, 'id' | 'name' | 'first_connected_at' | 'expiry_refused'>, status: SiteStatus, hub: Pick<HubDevice, 'id' | 'name'>,
 ): Promise<void> {
-  await recordFirstConnection(row, status, hub).catch((e) => {
-    console.warn(`[remote-sites] recording site ${row.id}'s first connection failed: ${logSafe((e as Error).message)}`);
-  });
+  try {
+    await recordFirstConnection(row, status, hub);
+    if (row.expiry_refused === 'peer_changed' && status.state === 'waiting') {
+      await query(`UPDATE remote_sites SET expiry_refused = NULL WHERE id = $1 AND expiry_refused = 'peer_changed'`, [row.id]);
+    }
+  } catch (e) {
+    console.warn(`[remote-sites] recording site ${row.id}'s status failed: ${logSafe((e as Error).message)}`);
+  }
 }
 
 // ─── Records ──────────────────────────────────────────────────────────────────

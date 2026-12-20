@@ -5,7 +5,7 @@ import { remoteSitesApi, type RemoteSiteRemoveResponse } from '../../services/ap
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import { apiErrorMessage } from '../../utils/apiError';
-import { removeOutcome, siteExpired, type WizardSite } from '../../utils/remoteSiteWizard';
+import { removeOffersReview, removeOutcome, siteExpired, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
 import { REMOTE_SITES_KEY } from './queries';
 
@@ -80,7 +80,7 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
             <button type="button" className="btn-secondary" onClick={onClose}>{kept ? 'Close' : 'Cancel'}</button>
             {!kept && (
               <>
-                {!expired && (
+                {removeOffersReview(expired) && (
                   <ReviewChangesButton request={() => remoteSitesApi.remove(site.id)} deviceName={site.hub_name}
                     onApply={() => remove.mutate(false)} applyLabel="Remove site" disabled={remove.isPending} />
                 )}

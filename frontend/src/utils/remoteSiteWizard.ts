@@ -433,6 +433,24 @@ export function siteAction(site: WizardSite, status?: RemoteSiteStatus | null): 
   return siteExpired(site, status) ? 'start_over' : 'resume';
 }
 
+/** The Remote sites list's chip for a site whose expiry keeps failing; its reason is the chip's title. */
+export const EXPIRY_FAILING_CHIP = "Couldn't remove its hub peer yet — retrying";
+
+/**
+ * Why a site's expiry keeps failing (S10): its time is up, but its peer
+ * couldn't be taken off the hub in three tries or more, so an old script
+ * could still connect. From its latest status, else as listed; null when it
+ * isn't failing, or once it expired or its router was added.
+ */
+export function expiryFailingReason(site: WizardSite, status?: RemoteSiteStatus | null): string | null {
+  if (siteExpired(site, status) || site.has_device || status?.has_device) return null;
+  const latest = status ?? site;
+  return latest.expiry_failing ? latest.expiry_failing_reason : null;
+}
+
+/** Whether removing a site offers Review changes: not for an expired one, whose peer is already off the hub. */
+export const removeOffersReview = (expired: boolean): boolean => !expired;
+
 /** Where the wizard is. No key here: the private key lives only in the modal's own state. */
 export interface WizardState {
   step: WizardStep;

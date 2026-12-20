@@ -28,7 +28,7 @@ import { pollerService } from '../services/pollerRef';
 import { removeDevice } from '../services/deviceRemoval';
 import { logSafe } from '../utils/logSafe';
 import {
-  claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, expiredStatus, findHubJumpHost, forgetRemoteSite, forwardingChange,
+  claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, expiredStatus, expiryFailing, findHubJumpHost, forgetRemoteSite, forwardingChange,
   getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
   listRemoteSites, matchPeer, newJumpHostSite, noteFirstConnection, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
   readHubPeers, reserveRemoteSite, sitesAddresses, siteStatus, siteToSiteTunnel, startAdding,
@@ -148,6 +148,12 @@ const unclaimed = (c: HubClaim, j: HubJumpHost, hub: HubDevice): string[] => {
   return [];
 };
 
+/** Whether its expiry keeps failing (3 tries or more), and why: GET / and the status routes say so. */
+const failingFields = (r: Parameters<typeof expiryFailing>[0]) => {
+  const reason = expiryFailing(r);
+  return { expiry_failing: reason !== null, expiry_failing_reason: reason };
+};
+
 const publicRow = (r: RemoteSiteRow) => ({
   id: r.id, name: r.name, hub_device_id: r.hub_device_id, wg_interface: r.wg_interface,
   tunnel_address: r.tunnel_address, hub_tunnel_address: r.hub_tunnel_address, hub_endpoint: r.hub_endpoint,
@@ -155,6 +161,7 @@ const publicRow = (r: RemoteSiteRow) => ({
   has_device: r.device_id !== null,
   created_by: r.created_by, created_at: r.created_at,
   first_connected_at: r.first_connected_at, expired_at: r.expired_at, expiry_refused: r.expiry_refused,
+  ...failingFields(r),
 });
 
 type ListedSite = Awaited<ReturnType<typeof listRemoteSites>>[number];
@@ -174,9 +181,10 @@ const routerSeen = (user: AuthPayload, r: Pick<ListedSite, 'device_id' | 'device
   r.device_id !== null && roleInSite(user, r.device_site_id) !== null;
 
 /** A site's status as the routes give it, its router's id only when `seen`. */
-const statusBody = (row: Pick<RemoteSiteRow, 'id' | 'device_id'>, status: SiteStatus, seen: boolean) => ({
+const statusBody = (row: RemoteSiteRow, status: SiteStatus, seen: boolean) => ({
   id: row.id, ...status, device_id: seen ? row.device_id : null, has_device: row.device_id !== null,
   ready_to_add: status.state === 'connected' && row.device_id === null,
+  ...failingFields(row),
 });
 
 // GET /api/remote-sites — the sites whose hub the account can see; with a

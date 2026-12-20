@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Globe, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { RemoteSite, RemoteSiteStatusEntry } from '../../services/api';
 import RemoveRemoteSiteModal from './RemoveRemoteSiteModal';
-import { siteAction, siteExpired } from '../../utils/remoteSiteWizard';
+import { EXPIRY_FAILING_CHIP, expiryFailingReason, siteAction, siteExpired } from '../../utils/remoteSiteWizard';
 import { StatusChip } from './WaitStep';
 import { useRemoteSites, useRemoteSiteStatuses } from './queries';
 
@@ -35,6 +35,7 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
   const added = site.has_device || !!status?.has_device;
   const action = siteAction(site, status);
   const expired = siteExpired(site, status);
+  const failing = expiryFailingReason(site, status);
   // The request failed, or it worked but this site's hub couldn't be read.
   const error = statusError ?? (entry?.error ? new Error(entry.error) : undefined);
   return (
@@ -51,6 +52,12 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
       </td>
       <td className="px-4 py-2">
         <StatusChip status={status} error={status ? undefined : error} loading={loading || (!!entry?.refreshing && !status)} />
+        {failing && (
+          <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+            title={failing}>
+            {EXPIRY_FAILING_CHIP}
+          </span>
+        )}
       </td>
       {canWrite && (
         <td className="px-4 py-2">
