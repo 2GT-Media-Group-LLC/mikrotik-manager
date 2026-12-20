@@ -51,3 +51,34 @@ export function stepFailure(err: unknown, wrote: boolean, message = (err as Erro
   if (wrote || isAmbiguousWriteError(err)) return new PartialApplyError(message, { cause: err });
   return err instanceof Error && err.message === message ? err : new Error(message, { cause: err });
 }
+
+/** Whether a plan has written anything yet, shared by the runs of one change. */
+export interface WriteState { wrote: boolean }
+
+/**
+ * A plan's writes, in order. A step that fails after an earlier one landed, or
+ * that may itself have landed (a timeout, a dropped connection), throws a
+ * PartialApplyError, so Change Guard keeps the restore point armed instead of
+ * disarming because the device still answers. A refusal before anything was
+ * written stays a plain error. Pass one `state` to several calls that make up
+ * one change.
+ */
+export async function applySteps<S>(steps: Iterable<S>, write: (step: S) => Promise<unknown>, state: WriteState = { wrote: false }): Promise<void> {
+  for (const step of steps) {
+    try {
+      await write(step);
+    } catch (err) {
+      throw stepFailure(err, state.wrote);
+    }
+    state.wrote = true;
+  }
+}
+
+/**
+ * An error from between a change's writes (a wait, a read-back) as the guard
+ * should see it: partial once anything was written.
+ */
+export function afterWrites(err: unknown, state: WriteState): unknown {
+  if (!state.wrote || isPartialApply(err)) return err;
+  return new PartialApplyError((err as Error)?.message ?? String(err), { cause: err });
+}

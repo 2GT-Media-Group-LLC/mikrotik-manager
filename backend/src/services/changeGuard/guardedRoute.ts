@@ -45,6 +45,16 @@ export async function withGuardedChange<T>(
      * Guard puts back never leaves one behind.
      */
     afterApplied?: (c: DeviceCollector) => Promise<Record<string, unknown>>;
+    /**
+     * MikroMan's own record of the change, written once the guard's outcome is
+     * known rather than inside `fn`, where the device may still put itself
+     * back: `stands` when the change is confirmed (or applied unprotected) and
+     * no revert can fire, `reverting` when the device is restoring itself.
+     * Neither means it's uncertain (the revert couldn't be confirmed removed).
+     * Not in a preview. A failure here is reported, not swallowed: the device
+     * has the change and MikroMan didn't record it. Its fields join the response.
+     */
+    commit?: (o: { stands: boolean; reverting: boolean }, result: T | undefined) => Promise<Record<string, unknown> | void>;
   } = {},
 ): Promise<void> {
   const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
@@ -144,6 +154,22 @@ export async function withGuardedChange<T>(
     const extra = opts.afterApplied && !outcome.autoReverting && outcome.result !== undefined
       ? await opts.afterApplied(collector)
       : {};
+    if (opts.commit) {
+      const stands = !outcome.autoReverting && !outcome.revertMayFireAt;
+      try {
+        Object.assign(extra, (await opts.commit({ stands, reverting: !!outcome.autoReverting && !outcome.revertMayFireAt }, outcome.result)) ?? {});
+      } catch (err) {
+        console.error(`[guard] ${logSafe(deviceRow.name)} ${logSafe(meta.kind)}: recording the change failed: ${logSafe((err as Error).message)}`);
+        res.status(500).json({
+          error: `The change ${outcome.autoReverting ? 'is being undone on' : 'was made on'} ${deviceRow.name}, but MikroMan couldn't record it: ${(err as Error).message}. Run it again to bring MikroMan's record up to date.`,
+          guard: {
+            protected: !outcome.unprotectedReason, confirmed: outcome.confirmed, auto_reverting: outcome.autoReverting,
+            revert_may_fire_at: outcome.revertMayFireAt ?? null,
+          },
+        });
+        return;
+      }
+    }
     // Where the time went, so a slow device can be diagnosed from the log (#258).
     const sec = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
     const parts = [

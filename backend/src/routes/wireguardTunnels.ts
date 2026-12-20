@@ -17,6 +17,7 @@ import { siteList } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { readManagementTunnel } from '../services/changeGuard/wireguardPath';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { previewContext } from '../utils/previewContext';
@@ -279,12 +280,17 @@ router.post('/apply', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireguard.tunnel', summary: `WireGuard tunnel ${input.name}: ${input.a.name} to ${input.b.name}` },
     async (c) => {
-      for (const s of plan.steps) await c.writeWireguardSetup(s.command, s.params);
-      const id = await saveEnd(input, existing, end, keys, via, req.user?.username);
+      await applySteps(plan.steps, (s) => c.writeWireguardSetup(s.command, s.params));
       refreshSoon([input.a.deviceId, input.b.deviceId]);
-      return { id, message: `${d.name} is set up for ${input.name}.`, warnings: [...plan.warnings, ...warnings], steps: plan.steps.map((s) => s.description) };
+      return { id: existing?.id ?? null, message: `${d.name} is set up for ${input.name}.`, warnings: [...plan.warnings, ...warnings], steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Recorded once the outcome is known: not while the device is
+      // putting its old setup back, but when it's uncertain, as the keys it
+      // was given must be known if it stands.
+      commit: async ({ reverting }) => (reverting ? undefined : { id: await saveEnd(input, existing, end, keys, via, req.user?.username) }),
+    });
 });
 
 // PUT /api/wireguard-tunnels/:id/lock { locked } — lock or unlock by hand. One
@@ -336,12 +342,18 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireguard.tunnel', summary: `Remove WireGuard tunnel ${t.name} from ${d.name}` },
     async (c) => {
-      for (const s of plan.steps) await c.writeWireguardSetup(s.command, s.params);
-      const gone = await finish();
+      await applySteps(plan.steps, (s) => c.writeWireguardSetup(s.command, s.params));
       refreshSoon([t.a_device_id, t.b_device_id]);
-      return { message: `${t.name} is removed from ${d.name}.`, removed: gone, steps: plan.steps.map((s) => s.description) };
+      return { message: `${t.name} is removed from ${d.name}.`, removed: false, steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Marked removed only once the removal stands; its keys and settings
+      // stay while the device may still put the tunnel back.
+      commit: async ({ stands }) => (stands
+        ? { removed: await finish() }
+        : { warnings: [`MikroMan keeps ${t.name} as set up on ${d.name} until the removal is confirmed: remove it again once ${d.name} has settled.`] }),
+    });
 });
 
 // DELETE /api/wireguard-tunnels/:id — forget a tunnel whose ends are gone

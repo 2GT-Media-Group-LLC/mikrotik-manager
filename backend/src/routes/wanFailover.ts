@@ -10,6 +10,7 @@ import { requireAuth, requireWrite } from '../middleware/auth';
 import { deviceSiteAccess, deviceIdQuery, strictId } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { previewContext } from '../utils/previewContext';
 import { invalidateWanFailoverCache } from '../services/wanFailover';
@@ -150,9 +151,15 @@ router.post('/apply', requireWrite, async (req, res) => {
       requireProtection: true,
     },
     async (c) => {
-      for (const s of plan.steps) await c.writeWanFailover(s.command, s.params);
-      await save();
+      await applySteps(plan.steps, (s) => c.writeWanFailover(s.command, s.params));
       return { message: existing ? `Failover on ${d.name} is updated.` : `Failover is set up on ${d.name}.`, steps: plan.steps.map((s) => s.description), warnings: plan.warnings };
+    },
+    undefined,
+    {
+      // Recorded once the outcome is known. An uncertain one is recorded
+      // too: if it stands, the routes it switched off must be known to put
+      // them back later. One being undone keeps the record as it was.
+      commit: async ({ reverting }) => { if (!reverting) await save(); },
     });
 });
 
@@ -177,9 +184,17 @@ router.post('/remove', requireWrite, async (req, res) => {
   await withGuardedChange(d.id, req, res,
     { kind: 'wan-failover.remove', summary: `Remove WAN failover from ${d.name}`, requireProtection: true },
     async (c) => {
-      for (const s of plan.steps) await c.writeWanFailover(s.command, s.params);
-      await forget();
+      await applySteps(plan.steps, (s) => c.writeWanFailover(s.command, s.params));
       return { message: `Failover is removed from ${d.name}.`, steps: plan.steps.map((s) => s.description), warnings: plan.warnings };
+    },
+    undefined,
+    {
+      // The record holds the routes setup switched off: forgotten only once the
+      // removal stands, never while the device may still put the failover back.
+      commit: async ({ stands }) => {
+        if (stands) { await forget(); return; }
+        return { warnings: [...plan.warnings, `MikroMan keeps its record of the failover until the removal is confirmed: remove it again once ${d.name} has settled.`] };
+      },
     });
 });
 

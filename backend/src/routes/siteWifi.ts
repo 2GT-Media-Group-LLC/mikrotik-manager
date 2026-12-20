@@ -12,6 +12,7 @@ import { requireAuth, requireWrite } from '../middleware/auth';
 import { deviceSiteAccess, deviceIdQuery, roleAtLeast, roleInSite, strictId } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { radioDeviceSql } from '../services/mikrotik/capsman';
 import { encrypt, decrypt } from '../utils/crypto';
@@ -229,7 +230,7 @@ router.post('/apply', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireless.site-wifi', summary: `Site Wi-Fi on ${ap.name}: ${plan.steps.length} change${plan.steps.length === 1 ? '' : 's'}`, change: plan.change, timeoutSec: 120 },
     async (c) => {
-      for (const s of plan.steps) await c.writeSiteWifi(s.command, s.params);
+      await applySteps(plan.steps, (s) => c.writeSiteWifi(s.command, s.params));
       const blocked = plan.cells.filter((x) => x.state === 'blocked');
       const warnings = [...blocked.map((x) => `${x.radio}: ${x.notes.join(' ')}`),
         ...plan.radioChanges.filter((w) => w.state === 'blocked').map((w) => w.note!)];

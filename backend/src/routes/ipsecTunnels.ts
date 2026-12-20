@@ -13,6 +13,7 @@ import { siteList } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { cidrText, parseCidr } from '../utils/ipv4Renumber';
 import { previewContext } from '../utils/previewContext';
@@ -280,12 +281,16 @@ router.post('/apply', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'ipsec.tunnel', summary: `IPsec tunnel ${input.name}: ${input.a.name} to ${input.b.name} (${input.mode === 'route' ? 'route-based' : 'policy-based'})` },
     async (c) => {
-      for (const s of plan.steps) await c.writeIpsec(s.command, s.params);
-      const id = await saveEnd(input, existing, end, true, req.user?.username);
+      await applySteps(plan.steps, (s) => c.writeIpsec(s.command, s.params));
       refreshSoon([input.a.deviceId, input.b.deviceId]);
-      return { id, message: `${d.name} is set up for ${input.name}.`, warnings: plan.warnings, steps: plan.steps.map((s) => s.description) };
+      return { id: existing?.id ?? null, message: `${d.name} is set up for ${input.name}.`, warnings: plan.warnings, steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Recorded once the outcome is known: not while the device is
+      // putting its old setup back; an uncertain one is, in case it stands.
+      commit: async ({ reverting }) => (reverting ? undefined : { id: await saveEnd(input, existing, end, true, req.user?.username) }),
+    });
 });
 
 /**
@@ -331,12 +336,17 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'ipsec.tunnel', summary: `Remove IPsec tunnel ${t.name} from ${d.name}` },
     async (c) => {
-      for (const s of plan.steps) await c.writeIpsec(s.command, s.params);
-      const gone = await finish();
+      await applySteps(plan.steps, (s) => c.writeIpsec(s.command, s.params));
       refreshSoon([t.a_device_id, t.b_device_id]);
-      return { message: `${t.name} is removed from ${d.name}.`, removed: gone, steps: plan.steps.map((s) => s.description) };
+      return { message: `${t.name} is removed from ${d.name}.`, removed: false, steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Marked removed only once the removal stands.
+      commit: async ({ stands }) => (stands
+        ? { removed: await finish() }
+        : { warnings: [`MikroMan keeps ${t.name} as set up on ${d.name} until the removal is confirmed: remove it again once ${d.name} has settled.`] }),
+    });
 });
 
 // POST /api/ipsec-tunnels/:id/forget-end?deviceId= — stop tracking the

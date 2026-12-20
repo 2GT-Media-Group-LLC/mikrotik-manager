@@ -24,8 +24,14 @@ jest.mock('../../config/influxdb', () => ({ getQueryApi: jest.fn(), getWriteApi:
 jest.mock('../../utils/crypto', () => ({ encrypt: (s: string) => `enc:${s}`, decrypt: (s: string) => s.replace(/^enc:/, '') }));
 jest.mock('../../services/changeGuard/wireguardPath', () => ({ readManagementTunnel: jest.fn(async () => null) }));
 jest.mock('../../services/changeGuard/guardedRoute', () => ({
-  withGuardedChange: async (id: number, _req: unknown, res: { json: (b: unknown) => void }, _meta: unknown, fn: (c: unknown) => Promise<unknown>) => {
-    res.json(await fn(collectorFor(id)));
+  // A change that stands: what it records is written once that's known.
+  withGuardedChange: async (
+    id: number, _req: unknown, res: { json: (b: unknown) => void }, _meta: unknown, fn: (c: unknown) => Promise<unknown>, _after?: unknown,
+    opts?: { commit?: (o: { stands: boolean; reverting: boolean }, r: unknown) => Promise<Record<string, unknown> | void> },
+  ) => {
+    const result = await fn(collectorFor(id));
+    const extra = opts?.commit ? await opts.commit({ stands: true, reverting: false }, result) : {};
+    res.json({ ...(result as object), ...(extra ?? {}) });
   },
 }));
 
