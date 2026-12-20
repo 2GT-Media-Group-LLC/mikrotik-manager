@@ -7,6 +7,29 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.32
+
+- **A CHR no longer gets the hardware offload warning**
+  ([#673](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/673), thanks
+  ddavehauser). RouterOS turns hardware offload on for every bridge port by default, even on a
+  device with no switch chip, so Config Health asked a CHR with two bridges to move one to
+  software. The check now runs only on a device with one switch chip.
+- **Devices that go offline on purpose stay out of the dashboard**
+  ([#672](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/672), thanks
+  ddavehauser). A device marked as expected to go offline at times no longer shows in Things to
+  Handle or recent outages while it's off, unless it's been off longer than its alert time.
+  Availability over 30 days leaves those devices out, and its tooltip says how many.
+- **Apply to all sends the Enable SNMP switch as shown**
+  ([#667](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/667), thanks
+  ronchan44). The form shows the picked device's settings, and only fields you changed were
+  sent, so devices with SNMP off got the contact and location but stayed off. When the devices
+  differ, the switch is now sent too, and the confirmation says how many it changes.
+- **The DHCP server warning only counts servers in the same site**
+  ([#669](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/669), thanks ebs-10).
+  With several sites, every site's DHCP servers counted as a second server on your network.
+
+Updating changes nothing in the database.
+
 ## 1.1.31
 
 - **A hand-drawn link on the map can only be deleted in Connect Mode**
