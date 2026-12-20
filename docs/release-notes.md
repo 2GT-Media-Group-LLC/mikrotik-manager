@@ -3,6 +3,43 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.69
+
+- **Planned downtime doesn't count** ([#674](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/674), thanks ddavehauser). An outage that
+  begins in a maintenance window, or while MikroMan reboots or upgrades the device, is planned
+  and left out of availability, outage counts and reports. So is one behind a device MikroMan is
+  upgrading. Only the planned part is left out: a device still down after it counts from then
+  on. Maintenance windows can now cover a site, repeat on chosen weekdays at a set time and
+  length, carry a note, and be edited; operators can manage them for what they operate. The
+  device page shows **In Maintenance** and an outage history that marks planned outages. See
+  [Planned downtime](alerting.md#planned-downtime).
+- **Queue Tree** ([#675](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/675), thanks adelomer12). The Bandwidth tab manages Queue Tree
+  entries as a tree: parent, packet marks from the device's mangle rules, limits, burst,
+  priority and queue type, with live rates. Removing a queue removes the queues below it. It
+  runs under Change Guard, and a queue on global or the management path applies with
+  auto-revert. See [Queue Tree](devices.md#queue-tree).
+- **802.1X on many ports at once** ([#670](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/670), thanks ddavehauser). **Add many ports** on
+  the 802.1X tab turns it on for every port you pick, with each port falling back to its own
+  PVID, in one change. See [802.1X](devices.md#8021x).
+- **Sessions by subnet and custom time range** ([#666](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/666), thanks ebs-10). The address
+  boxes take a subnet such as `192.168.10.0/24`, and **Custom range…** sets a start and an end.
+  See [Sessions](sessions.md#filters).
+- **Each NetFlow flow is counted once** ([#671](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/671), thanks ebs-10). Deduplication kept,
+  for each client, only the device that saw the most of its traffic, so traffic only another
+  device saw, such as copies between clients behind one switch, was lost. Now the first device
+  to report a flow owns it and other devices' copies of it are skipped; the NetFlow page shows
+  how many. See [Flows several devices export](traffic.md#flows-several-devices-export).
+- **Fixes** (also in 1.1.32):
+    - A CHR no longer gets the hardware offload warning ([#673](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/673), thanks ddavehauser).
+    - Devices that go offline on purpose stay out of Things to Handle, recent outages and
+      Availability 30d ([#672](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/672), thanks ddavehauser).
+    - Apply to all sends the Enable SNMP switch as shown ([#667](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/667), thanks ronchan44).
+    - The DHCP server warning only counts servers in the same site ([#669](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/669), thanks
+      ebs-10).
+
+Updating adds four columns to the outage history and one to maintenance windows. Outages
+recorded before the update stay counted.
+
 ## 1.2.0-beta.68
 
 - **Multicast in Traffic** ([#664](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/664), thanks ebs-10). A stream sent to a
