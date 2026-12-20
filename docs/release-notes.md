@@ -3,6 +3,27 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.66
+
+- **Wi-Fi checks in Config Health.** A device's Config Health now flags three Wi-Fi settings
+  that keep devices off a network with nothing in the log: fast roaming (802.11r) on without
+  CAPsMAN, which some older devices see and never try to join; WPA offered without TKIP, which
+  lets in no extra devices but makes some skip the network; and a 5 GHz radio on a 5.9 GHz
+  channel (169 to 177), which most phones and laptops can't use. Each has a one-click fix
+  under Change Guard, except a channel list set by hand. See [Wi-Fi checks](change-guard.md#wi-fi-checks).
+- **Site Wi-Fi: Advanced settings.** **Offer fast roaming (802.11r)** is now a site setting,
+  off by default, and Site Wi-Fi turns it off where it was left on by hand. **Allow channels 169
+  to 177** is off by default, so 5 GHz radios that have the 5.9 GHz channels pick below them. See
+  [Advanced](site-wifi.md#advanced).
+- **Site Wi-Fi: WPA works for WPA-only devices.** The WPA and WPA/WPA2 choices set AES only, so
+  a device that can only do WPA (TKIP) still couldn't join. They now add TKIP, and the other
+  choices take it off. Networks already on WPA or WPA/WPA2 change at the next apply.
+- **OSPF follow-ups** ([#659](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659), thanks ronchan44). The in and out filter chains are
+  picked from Route Filters. The interface template form filters by name, hides PPPoE and other
+  dynamic sessions unless asked, and offers interface lists. **Passive on All PPPoE Sessions**
+  runs OSPF passive on every PPPoE session through one interface list. See
+  [Routing](network-services.md#routing).
+
 ## 1.2.0-beta.65
 
 - **OSPF interface templates and loopback** ([#659](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659), thanks ronchan44). Under a
