@@ -618,13 +618,16 @@ export default function NetworkServicesDHCPPage() {
     staleTime: 60_000,
     refetchInterval: (q) => liveRefetch(q.state.data as LiveRow[] | undefined),
   });
+  // Another DHCP server only conflicts in the same site: other sites are other
+  // networks (#669).
+  const sameSite = (d: Record<string, unknown>) => (d.site_id ?? null) === (selectedDevice?.site_id ?? null);
   const conflictDevicesV4 = overview.filter(d => {
-    if ((d.id as number) === deviceId) return false;
+    if ((d.id as number) === deviceId || !sameSite(d)) return false;
     const v4 = d.dhcp_v4 as { total: number; enabled: number } | null;
     return (v4?.enabled ?? 0) > 0;
   });
   const conflictDevicesV6 = overview.filter(d => {
-    if ((d.id as number) === deviceId) return false;
+    if ((d.id as number) === deviceId || !sameSite(d)) return false;
     const v6 = d.dhcp_v6 as { total: number; enabled: number } | null;
     return (v6?.enabled ?? 0) > 0;
   });
@@ -691,13 +694,13 @@ export default function NetworkServicesDHCPPage() {
       {conflictDevicesV4.length > 0 && deviceId > 0 && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 text-sm text-amber-700 dark:text-amber-300">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-          <span>Active IPv4 DHCP server(s) already running on: <strong>{shortList(conflictDevicesV4.map(d => String(d.name)))}</strong>. Adding another DHCP server on the same network may cause IP address conflicts.</span>
+          <span>Active IPv4 DHCP server(s) already running in this site, on: <strong>{shortList(conflictDevicesV4.map(d => String(d.name)))}</strong>. Adding another DHCP server on the same network may cause IP address conflicts.</span>
         </div>
       )}
       {conflictDevicesV6.length > 0 && deviceId > 0 && (
         <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 text-sm text-amber-700 dark:text-amber-300">
           <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-          <span>Active IPv6 DHCP server(s) already running on: <strong>{shortList(conflictDevicesV6.map(d => String(d.name)))}</strong>. Adding another DHCP server on the same network may cause IP address conflicts.</span>
+          <span>Active IPv6 DHCP server(s) already running in this site, on: <strong>{shortList(conflictDevicesV6.map(d => String(d.name)))}</strong>. Adding another DHCP server on the same network may cause IP address conflicts.</span>
         </div>
       )}
 

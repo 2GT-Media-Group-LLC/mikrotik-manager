@@ -175,6 +175,8 @@ router.get('/overview', async (req, res) => {
     const empty = { dhcp_v4: null, dhcp_v6: null, dns: null, ntp: null, wireguard: null, syslog: null };
     return {
       id: device.id, name: device.name, ip_address: device.ip_address,
+      // The DHCP page warns about other DHCP servers in the same site only (#669).
+      site_id: (device as DeviceRow & { site_id?: number | null }).site_id ?? null,
       ...(e.data ?? empty),
       ...(e.error && !e.data ? { error: e.error } : {}),
       fetched_at: e.fetchedAt, refreshing: e.refreshing,
