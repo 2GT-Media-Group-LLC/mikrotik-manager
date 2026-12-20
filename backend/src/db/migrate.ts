@@ -2148,6 +2148,19 @@ DO $$ BEGIN
       ON CONFLICT DO NOTHING;
   END IF;
 END $$;
+
+-- Security state that must hold while Redis is down: a logged-out
+-- session stays refused, and a second-factor account's lockout and used codes
+-- stay known. Redis had them alone, and a failed lookup let them through.
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  jti        TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_revoked_sessions_user ON revoked_sessions(user_id, expires_at);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_failures_until TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
 `;
 
 const DEFAULT_SETTINGS = [
