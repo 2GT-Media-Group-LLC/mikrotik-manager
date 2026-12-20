@@ -5,6 +5,7 @@ import {
   BarChart3, RefreshCw, AlertTriangle, Save, CheckCircle, XCircle, Radio,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { clockOffsetText } from '../utils/clockOffset';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import { networkServicesApi, sessionsApi, settingsApi, trafficApi } from '../services/api';
 import { liveRefetch, freshnessLabel, type LiveRow } from '../utils/liveFreshness';
@@ -404,6 +405,12 @@ export default function NetworkServicesNetflowPage() {
                     <td className="px-4 py-3 text-gray-700 dark:text-slate-300">{d.flows_received.toLocaleString()}</td>
                     <td className="px-4 py-3 text-gray-500 dark:text-slate-400 text-xs">
                       {d.last_flow_at ? formatDistanceToNow(parseISO(d.last_flow_at), { addSuffix: true }) : '—'}
+                      {d.clock_offset_sec != null && (
+                        <div className="text-amber-600 dark:text-amber-400"
+                          title="The device's clock is off, so its flows say the wrong time. MikroMan uses its own clock for them instead. Set the device's clock, for instance with NTP.">
+                          Clock {clockOffsetText(d.clock_offset_sec)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end">

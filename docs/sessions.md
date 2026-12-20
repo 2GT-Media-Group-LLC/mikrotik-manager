@@ -77,7 +77,7 @@ pick another range, to widen the list again.
 When NAT sits between the routers and MikroMan, every router's flows arrive from the
 same address (see [Flows from unidentified exporters](traffic.md#flows-from-unidentified-exporters)).
 MikroMan still tells them apart by when each one booted: every NetFlow packet carries
-that time, and polling records it for each device. So each router's own **Sessions** switch
+that time, and polling records it for each device. A router whose clock is off is matched by MikroMan's clock instead (#671). So each router's own **Sessions** switch
 applies, and its traffic is also counted under its name on the NetFlow page.
 
 Two routers that booted within 10 seconds of each other, after a power cut for instance, can't
@@ -90,5 +90,9 @@ selected.
 - No rule. RouterOS doesn't tell NetFlow which firewall rule passed a connection, so sessions
   have no rule tag. Use [Firewall logs](firewall-events.md#which-rule-logged-it) for that.
 - Sampling. With NetFlow sampling on, byte counts are a sample.
+- Clocks. A router puts its own time on the flows it sends. When its clock is more than 2 minutes
+  off from MikroMan's, as it can be on a router with no NTP and no battery clock,
+  MikroMan uses its own clock for that router's sessions, and the NetFlow page shows the device's
+  clock as behind or ahead. Set the router's clock (NTP) to get its own times back.
 - Load. The collector writes at most 5,000 sessions every 5 seconds. Past that, sessions are
   counted as dropped on the NetFlow page rather than kept.

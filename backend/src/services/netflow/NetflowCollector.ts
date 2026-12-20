@@ -61,12 +61,40 @@ export interface RejectedSource {
   lastSeen: string;
 }
 
+/** How far an exporter's clock may be off before MikroMan's clock is used for its flows. */
+export const CLOCK_SKEW_MS = 2 * 60_000;
+
+/**
+ * The exporter's clock less MikroMan's, ms, from a packet's export time and
+ * when it arrived; 0 within CLOCK_SKEW_MS (a little drift, or the packet's
+ * time on the wire) or without an export time.
+ */
+export function clockOffsetMs(exportMs: number | undefined, receivedMs: number): number {
+  if (!exportMs) return 0;
+  const offset = exportMs - receivedMs;
+  return Math.abs(offset) > CLOCK_SKEW_MS ? offset : 0;
+}
+
+/** Move flows' start and end by `byMs`. */
+export function shiftFlowTimes(flows: { startMs?: number; endMs?: number }[], byMs: number): void {
+  for (const f of flows) {
+    if (f.startMs !== undefined) f.startMs += byMs;
+    if (f.endMs !== undefined) f.endMs += byMs;
+  }
+}
+
 export interface ExporterStats {
   deviceId: number;
   deviceName: string;
   packets: number;
   flows: number;
   lastSeen: string | null;
+  /**
+   * How far the exporter's clock is from MikroMan's, seconds (+ ahead), when
+   * it's off by more than CLOCK_SKEW_MS; session times then follow MikroMan's
+   * clock (#671).
+   */
+  clockOffsetSec?: number | null;
 }
 
 export interface CollectorStats {
@@ -331,6 +359,17 @@ export class NetflowCollector {
     this.flowsDecoded += result.flows.length;
     this.recordsWithoutTemplate += result.recordsWithoutTemplate;
 
+    // An exporter's clock that's off (no NTP, no battery clock) puts its
+    // flows, and so its sessions, at the wrong time, out of the Sessions
+    // page's range, and its boot time too, so behind NAT it couldn't be told
+    // apart by boot time (#671). Both then follow MikroMan's clock, which is
+    // what polling measured the boot time by.
+    const offset = clockOffsetMs(result.exportMs, Date.now());
+    if (offset !== 0) {
+      shiftFlowTimes(result.flows, -offset);
+      if (result.bootMs !== undefined) result.bootMs -= offset;
+    }
+
     // Behind NAT every router has the same source address; the boot time its
     // packets carry (v9 export time less uptime, or IPFIX's) tells them apart, matched against
     // when polling saw each device boot. Only for packets already let in as
@@ -356,6 +395,7 @@ export class NetflowCollector {
     }
     stats.packets++;
     stats.flows += result.flows.length;
+    stats.clockOffsetSec = offset === 0 ? null : Math.round(offset / 1000);
     stats.deviceName = statsName;
     if (result.flows.length > 0) stats.lastSeen = new Date().toISOString();
 

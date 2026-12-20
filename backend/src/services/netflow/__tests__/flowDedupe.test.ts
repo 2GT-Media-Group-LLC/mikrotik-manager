@@ -2,7 +2,7 @@ jest.mock('../../../config/database', () => ({ query: jest.fn(async () => []) })
 jest.mock('../../../config/influxdb', () => ({ getWriteApi: () => ({ writePoint: jest.fn(), flush: jest.fn(async () => {}) }) }));
 
 import type { RemoteInfo } from 'dgram';
-import { NetflowCollector } from '../NetflowCollector';
+import { NetflowCollector, clockOffsetMs, shiftFlowTimes, CLOCK_SKEW_MS } from '../NetflowCollector';
 import { FlowAggregator, type AggregatedRow } from '../FlowAggregator';
 import { FlowOwners, flowKey, flowOwnerTtl, FLOW_OWNER_SLACK_MS } from '../flowOwners';
 import { attributionDestinationPort, buildAttributionMaps, type DeviceRow, type ClientRow } from '../attribution';
@@ -229,5 +229,20 @@ describe('FlowOwners', () => {
     expect(flowOwnerTtl(60_000)).toBe(30 * 60_000 + FLOW_OWNER_SLACK_MS);
     expect(flowOwnerTtl(45 * 60_000)).toBe(45 * 60_000 + FLOW_OWNER_SLACK_MS);
     expect(flowOwnerTtl(NaN)).toBe(30 * 60_000 + FLOW_OWNER_SLACK_MS);
+  });
+});
+
+describe('an exporter whose clock is off (#671)', () => {
+  it('leaves a little drift alone, and measures a real offset', () => {
+    const now = Date.parse('2026-12-20T22:00:00Z');
+    expect(clockOffsetMs(now - 30_000, now)).toBe(0);
+    expect(clockOffsetMs(undefined, now)).toBe(0);
+    expect(clockOffsetMs(Date.parse('1970-01-02T00:00:00Z'), now)).toBeLessThan(-CLOCK_SKEW_MS);
+    expect(clockOffsetMs(now + 3_600_000, now)).toBe(3_600_000);
+  });
+  it('moves flow times onto MikroMan\'s clock', () => {
+    const flows = [{ startMs: 1000, endMs: 5000 }, {}];
+    shiftFlowTimes(flows, 60_000);
+    expect(flows).toEqual([{ startMs: 61_000, endMs: 65_000 }, {}]);
   });
 });

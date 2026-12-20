@@ -3245,6 +3245,8 @@ export interface NetflowDeviceState {
   target_matches_collector: boolean;
   flows_received: number;
   last_flow_at: string | null;
+  /** How far the device's clock is from MikroMan's, seconds, when it's off by more than 2 minutes (#671). */
+  clock_offset_sec?: number | null;
   /** Session log on for this device (#415). */
   sessions?: boolean;
   error?: string;
@@ -3281,7 +3283,7 @@ export interface TrafficCollectorStats {
   flowsDuplicate?: number;
   packetsFromUnknownExporter: number;
   recordsWithoutTemplate: number;
-  exporters: { deviceId: number; deviceName: string; packets: number; flows: number; lastSeen: string | null }[];
+  exporters: { deviceId: number; deviceName: string; packets: number; flows: number; lastSeen: string | null; clockOffsetSec?: number | null }[];
   /** Whether flows from sources that aren't managed devices are taken (outside review P2-23). */
   acceptUnknown?: boolean;
   /** Sources whose flows are being refused, and why. Empty when viewing one site. */
