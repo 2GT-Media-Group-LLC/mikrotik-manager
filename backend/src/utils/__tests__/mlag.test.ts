@@ -1,4 +1,4 @@
-import { buildPairs, pairMlag, mlagFindings, bondRows, buildPeerLink, peerLinkFindings, type MlagBridge, type MlagBond, type MlagEvents, type PortFacts } from '../mlag';
+import { buildPairs, pairMlag, mlagFindings, bondRows, buildPeerLink, peerLinkFindings, peerPortMissingVlans, type MlagBridge, type MlagBond, type MlagEvents, type PortFacts } from '../mlag';
 
 const bridge = (id: number, over: Partial<MlagBridge> = {}): MlagBridge => ({
   device_id: id, device_name: `CSW0${id}`, ros_version: '7.25', bridge_name: 'bridge', mlag_peer_port: 'Po15',
@@ -146,5 +146,26 @@ describe('the peer link in detail (#376)', () => {
       text: 'CSW01: the LACP partner on the peer link Po15 is AA:BB:CC:00:00:01, not CSW02. The peer link is cabled to another device.' })]);
     // Members without discovery are paired by name.
     expect(view.members.map((m) => [m.a?.name, m.b?.name])).toEqual([['sfp-sfpplus15', 'sfp-sfpplus15'], ['sfp-sfpplus16', 'sfp-sfpplus16']]);
+  });
+});
+
+describe('the peer port\'s VLANs (#376)', () => {
+  // As RouterOS 7.25 prints them with the peer link down: the configured ports
+  // are in tagged, but the down ports are gone from current-tagged.
+  const rows: Record<string, string>[] = [
+    { bridge: 'bridge1', 'vlan-ids': '10', tagged: 'bridge1,peer-bond,bond1', 'current-tagged': 'bridge1,bond1', untagged: '', 'current-untagged': '' },
+    { bridge: 'bridge1', 'vlan-ids': '20,30', tagged: 'peer-bond', 'current-tagged': '', untagged: 'bond2', 'current-untagged': '' },
+    { bridge: 'bridge1', 'vlan-ids': '40', tagged: 'bond1', 'current-tagged': 'bond1', untagged: '', 'current-untagged': '' },
+    { bridge: 'other', 'vlan-ids': '50', tagged: 'bond1', untagged: '' },
+    { bridge: 'bridge1', 'vlan-ids': '60', tagged: 'bond1', untagged: '', disabled: 'true' },
+  ];
+
+  it('reads the configured ports, so a peer link that is down isn\'t missing every VLAN', () => {
+    expect(peerPortMissingVlans(rows, 'bridge1', 'peer-bond', ['bond1', 'bond2'])).toEqual([40]);
+  });
+
+  it('counts a bond that is down (no LACP partner) by its configured VLANs', () => {
+    expect(peerPortMissingVlans(rows, 'bridge1', 'peer-bond', ['bond2'])).toEqual([]);
+    expect(peerPortMissingVlans([{ bridge: 'b', 'vlan-ids': '70', tagged: 'bond9', 'current-tagged': '' }], 'b', 'peer', ['bond9'])).toEqual([70]);
   });
 });

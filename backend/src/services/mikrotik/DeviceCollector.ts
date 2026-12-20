@@ -36,6 +36,7 @@ import { lookupVendor, ouiLoaded } from '../../utils/oui';
 import { buildServerArpMap } from '../../utils/serverArp';
 import { aggregateBridgeVlans, portVlanMembership, expandVlanIds, rosList } from '../../utils/vlan';
 import { planDot1xPvidFollow, dot1xPortVlans, dot1xPortPvids, type Dot1xFollow, type Dot1xPortPvid } from '../../utils/dot1xEdit';
+import { peerPortMissingVlans } from '../../utils/mlag';
 import {
   classifyWifiRole, isCapsmanManaged, parseCapsmanStatus, parseCapStatus,
   normalizeRadios, macIndexKeys, parseRadioMonitor, resolveDatapath,
@@ -2644,18 +2645,8 @@ export class DeviceCollector {
             [this.device.id, peerPort, br['name'], running, running ? peerPort : null, running ? null : peerPort]);
         }
         if (vlans !== null) {
-          const mlagBonds = new Set(mine.filter((b) => b['name'] !== peerPort).map((b) => b['name']));
-          const onBonds = new Set<number>();
-          const onPeer = new Set<number>();
-          for (const row of vlans) {
-            if (row['bridge'] !== br['name']) continue;
-            const ids = expandVlanIds(row['vlan-ids']);
-            const tagged = list(row['current-tagged'] ?? row['tagged']);
-            const members = [...tagged, ...list(row['current-untagged'] ?? row['untagged'])];
-            if (members.some((p) => mlagBonds.has(p))) ids.forEach((v) => onBonds.add(v));
-            if (tagged.includes(peerPort)) ids.forEach((v) => onPeer.add(v));
-          }
-          const missing = [...onBonds].filter((v) => !onPeer.has(v)).sort((a, b) => a - b);
+          const missing = peerPortMissingVlans(vlans, br['name'], peerPort,
+            mine.filter((b) => b['name'] !== peerPort).map((b) => b['name']));
           await query(`UPDATE device_bridges SET mlag_missing_vlans = $3 WHERE device_id = $1 AND bridge_name = $2`,
             [this.device.id, br['name'], missing]);
         }

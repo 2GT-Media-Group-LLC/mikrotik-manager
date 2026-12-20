@@ -4,6 +4,7 @@
  * writes. Pure, so every check is tested without a device. The checks are the
  * ones Aziz found by reading logs by hand on a pair of CRS317s.
  */
+import { expandVlanIds } from './vlan';
 
 export interface MlagBridge {
   device_id: number;
@@ -378,4 +379,26 @@ export function peerLinkFindings(pair: MlagPair, view: PeerLinkView): MlagFindin
     }
   }
   return out;
+}
+
+/**
+ * The VLANs an MLAG bridge's bonds are in that its peer port isn't tagged in
+ * (#376). Read from the configured tagged/untagged ports, not current-tagged:
+ * RouterOS leaves a port that's down out of the current-* lists, so a peer link
+ * that's down read as missing every VLAN, and a bond without its LACP partner
+ * hid its VLANs.
+ */
+export function peerPortMissingVlans(rows: Record<string, string>[], bridge: string, peerPort: string, bonds: string[]): number[] {
+  const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const onBonds = new Set<number>();
+  const onPeer = new Set<number>();
+  for (const row of rows) {
+    if (row['bridge'] !== bridge || row['disabled'] === 'true') continue;
+    const ids = expandVlanIds(row['vlan-ids']);
+    const tagged = list(row['tagged'] ?? row['current-tagged']);
+    const members = [...tagged, ...list(row['untagged'] ?? row['current-untagged'])];
+    if (members.some((p) => bonds.includes(p))) ids.forEach((v) => onBonds.add(v));
+    if (tagged.includes(peerPort)) ids.forEach((v) => onPeer.add(v));
+  }
+  return [...onBonds].filter((v) => !onPeer.has(v)).sort((a, b) => a - b);
 }
