@@ -15,7 +15,7 @@
   "dependencies": {
     "@influxdata/influxdb-client": "^1.33.2",
     "@influxdata/influxdb-client-apis": "^1.35.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@peculiar/x509": "2.2.0",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.9.0",
