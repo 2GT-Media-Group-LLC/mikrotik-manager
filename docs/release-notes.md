@@ -9,6 +9,10 @@
   ebs-10). **Remove** on a finished one, or **Clear Finished** for all of them, takes it off the
   list. Nothing is changed on the switch. See [Timed changes](devices.md#timed-changes).
 - **Fixes:**
+    - The topology legend draws each link as the map does: the root port's moving dashes, down
+      links, client links and the rest, in their default colors
+      ([#682](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/682), thanks ebs-10).
+      See [Topology](topology.md#spanning-tree).
     - A timed change that isn't back as it was no longer says "It ran" without knowing. The check
       reads the switch's log to say whether the script ran and which step failed, and says when
       the port was changed again after the timed change was set

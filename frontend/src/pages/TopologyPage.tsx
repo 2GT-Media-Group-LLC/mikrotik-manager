@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 /** The map's height on paper, in CSS pixels: most of an A4 or Letter page. */
 const PRINT_MAP_HEIGHT = 860;
 import { useCanWrite } from '../hooks/useCanWrite';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -71,6 +71,36 @@ const LARGE_MAP = 40;
 
 type Anchors = Record<string, { sourceHandle: Side | null; targetHandle: Side | null }>;
 
+/** How each kind of link is drawn, in its default color: the map and its legend (#682) both use these. */
+interface LinkLook { stroke: string; strokeWidth: number; strokeDasharray?: string; strokeLinecap?: 'round'; animated?: boolean }
+const LINK_LOOK = {
+  discovered: { stroke: '#94a3b8', strokeWidth: 2 },
+  hand: { stroke: '#8b5cf6', strokeWidth: 2, strokeDasharray: '6,3' },
+  // React Flow's animated edge: dashes of 5 moving along the line.
+  root: { stroke: '#3b82f6', strokeWidth: 2, animated: true },
+  designated: { stroke: '#22c55e', strokeWidth: 2 },
+  // Blocked by spanning tree, and down links too.
+  blocked: { stroke: '#ef4444', strokeWidth: 2, strokeDasharray: '6,3' },
+  internet: { stroke: '#0ea5e9', strokeWidth: 2 },
+  tunnel: { stroke: '#94a3b8', strokeWidth: 2, strokeDasharray: '2,4', strokeLinecap: 'round' },
+  client: { stroke: '#7dd3fc', strokeWidth: 1 },
+} satisfies Record<string, LinkLook>;
+const line = ({ animated: _animated, ...style }: LinkLook) => style;
+
+/** A legend entry: a short line drawn the way the map draws that kind of link. */
+function LegendLine({ look, title, children }: { look: LinkLook; title?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-1.5" title={title}>
+      <svg width={24} height={8} aria-hidden className="shrink-0">
+        <line x1={1} y1={4} x2={23} y2={4} stroke={look.stroke} strokeWidth={look.strokeWidth}
+          strokeDasharray={look.animated ? '5' : look.strokeDasharray} strokeLinecap={look.strokeLinecap}
+          style={look.animated ? { animation: 'dashdraw 0.5s linear infinite' } : undefined} />
+      </svg>
+      <span>{children}</span>
+    </div>
+  );
+}
+
 /** React Flow edge for a graph edge: the color says what kind of link it is. */
 function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, string>, onDelete: (e: GraphEdge) => void, canWrite: boolean, curved: boolean, ports: PortLabels, connectMode = false): Edge {
   const sides = anchors[e.id];
@@ -84,7 +114,7 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
       // The × only in Connect Mode (#663), so moving around the map can't remove one by accident;
       // a click's Remove and the table below still work, each asking first.
       data: { ...data, hand: true, onDelete: canWrite && connectMode && e.deleteId != null ? () => onDelete(e) : undefined },
-      style: { stroke: '#8b5cf6', strokeWidth: 2, strokeDasharray: '6,3', ...custom },
+      style: { ...line(LINK_LOOK.hand), ...custom },
     };
   }
   // A gateway's WAN, up to the internet: sky blue, red and dashed while every WAN is down.
@@ -92,20 +122,21 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
     return {
       id: e.id, source: e.source, target: e.target, type: 'topo',
       data: { ...data, label: e.down ? `${e.label ? `${e.label} ` : ''}[down]` : e.label, fullLabel: e.label ? `WAN: ${e.label}` : 'WAN' },
-      style: e.down ? { stroke: '#ef4444', strokeWidth: 2, strokeDasharray: '6,3' } : { stroke: '#0ea5e9', strokeWidth: 2, ...custom },
+      style: e.down ? line(LINK_LOOK.blocked) : { ...line(LINK_LOOK.internet), ...custom },
     };
   }
   if (e.kind === 'client') {
-    return { id: e.id, source: e.source, target: e.target, type: 'topo', data: { ...data, label: undefined }, style: { stroke: '#7dd3fc', strokeWidth: 1 } };
+    return { id: e.id, source: e.source, target: e.target, type: 'topo', data: { ...data, label: undefined }, style: line(LINK_LOOK.client) };
   }
   // A lost OSPF or IS-IS adjacency (#373, #564) is drawn like a blocked cable.
-  const look = e.down ? { stroke: '#ef4444', strokeDasharray: '6,3' }
-    : e.role === 'root' ? { stroke: '#3b82f6' }
-    : e.role === 'designated' ? { stroke: '#22c55e' }
-      : e.role === 'blocked' ? { stroke: '#ef4444', strokeDasharray: '6,3' }
-        : { stroke: '#94a3b8' };
+  const blockedLook = { stroke: LINK_LOOK.blocked.stroke, strokeDasharray: LINK_LOOK.blocked.strokeDasharray };
+  const look = e.down ? blockedLook
+    : e.role === 'root' ? { stroke: LINK_LOOK.root.stroke }
+    : e.role === 'designated' ? { stroke: LINK_LOOK.designated.stroke }
+      : e.role === 'blocked' ? blockedLook
+        : { stroke: LINK_LOOK.discovered.stroke };
   // A tunnel isn't a cable: dotted (#367).
-  const tunnel = e.logical === 'tunnel' ? { strokeDasharray: '2,4', strokeLinecap: 'round' as const } : {};
+  const tunnel = e.logical === 'tunnel' ? { strokeDasharray: LINK_LOOK.tunnel.strokeDasharray, strokeLinecap: LINK_LOOK.tunnel.strokeLinecap } : {};
   // Port names as chosen under Display (#367), the full ones on hover.
   const blocked = e.role === 'blocked' ? ' [blocked]' : e.down ? ' [down]' : '';
   const shown = e.label ? portLabel(e.label, ports, e.bonds) : undefined;
@@ -945,23 +976,27 @@ export default function TopologyPage() {
 
           {/* Legend */}
           <div className="card px-4 py-3 flex flex-wrap gap-4 text-xs text-gray-500 dark:text-slate-400">
-            <div className="flex items-center gap-1.5"><div className="w-4 h-0.5 bg-gray-400" /><span>Discovered (LLDP/CDP/MNDP)</span></div>
-            <div className="flex items-center gap-1.5"><div style={{ width: 16, borderTop: '2px dashed #8b5cf6' }} /><span>Drawn by hand</span></div>
+            {/* Each line drawn as the map draws it, in the default colors (#682). */}
+            <LegendLine look={LINK_LOOK.discovered}>Discovered (LLDP/CDP/MNDP)</LegendLine>
+            <LegendLine look={LINK_LOOK.hand}>Drawn by hand</LegendLine>
             {hasStp && (
               <>
-                <div className="flex items-center gap-1.5"><div className="w-4 h-0.5 bg-blue-500" /><span>Root port (uplink)</span></div>
-                <div className="flex items-center gap-1.5"><div className="w-4 h-0.5 bg-green-500" /><span>Designated port</span></div>
-                <div className="flex items-center gap-1.5"><div style={{ width: 16, borderTop: '2px dashed #ef4444' }} /><span>Blocked by spanning tree</span></div>
+                <LegendLine look={LINK_LOOK.root} title="The dashes move towards the root bridge">Root port (uplink, flowing to the root)</LegendLine>
+                <LegendLine look={LINK_LOOK.designated}>Designated port</LegendLine>
+                <LegendLine look={LINK_LOOK.blocked}>Blocked by spanning tree</LegendLine>
                 <div className="flex items-center gap-1.5"><span className="text-amber-500 font-bold">★</span><span>Root bridge</span></div>
               </>
+            )}
+            {graph?.edges.some((e) => e.down) && (
+              <LegendLine look={LINK_LOOK.blocked}>Down (OSPF or IS-IS adjacency lost, or every WAN down)</LegendLine>
             )}
             <div className="flex items-center gap-1.5"><div className="w-4 h-4 rounded border-dashed border border-gray-400" /><span>Seen by discovery, not managed</span></div>
             <div className="flex items-center gap-1.5"><div className="w-4 h-4 rounded border-dashed border border-violet-500" /><span>Your own node</span></div>
             {graph?.edges.some((e) => e.kind === 'internet') && (
-              <div className="flex items-center gap-1.5"><div className="w-4 h-0.5 bg-sky-500" /><span>Gateway WAN to the internet</span></div>
+              <LegendLine look={LINK_LOOK.internet}>Gateway WAN to the internet</LegendLine>
             )}
             {graph?.edges.some((e) => e.logical === 'tunnel') && (
-              <div className="flex items-center gap-1.5"><div style={{ width: 16, borderTop: '2px dotted #94a3b8' }} /><span>Tunnel (IPsec, WireGuard, EoIP, GRE...)</span></div>
+              <LegendLine look={LINK_LOOK.tunnel}>Tunnel (IPsec, WireGuard, EoIP, GRE...)</LegendLine>
             )}
             {graph?.edges.some((e) => e.folded?.length) && (
               <div className="flex items-center gap-1.5"><span className="text-[9px] font-semibold px-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">+3</span><span>Also heard on VLANs or VRRP (hover for the list)</span></div>
@@ -970,6 +1005,8 @@ export default function TopologyPage() {
               <div className="flex items-center gap-1.5"><Monitor className="w-3.5 h-3.5 text-slate-500" /><span>Computers that send LLDP (click to show each)</span></div>
             )}
             {showClients && <div className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-sky-500" /><span>Clients (click to show each)</span></div>}
+            {showClients && <LegendLine look={LINK_LOOK.client}>Client link</LegendLine>}
+            {Object.keys(colors).length > 0 && <span className="text-gray-400">A link given its own color keeps its line style</span>}
             {!viewOnly && <span className="ml-auto text-gray-400">{locked
               ? 'Map locked: unlock it with the lock at the bottom left to move or zoom · click a link to choose where it attaches · hover a device to light up its links'
               : 'Drag cards to arrange the map (saved for everyone) · click a link to choose where it attaches · hover a device to light up its links'}</span>}

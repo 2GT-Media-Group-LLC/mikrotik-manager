@@ -167,6 +167,10 @@ switch's uplink) is blue, and its moving dashes flow from the switch towards the
 and a second cable between the same two switches gets its own edge. A redundant path you would otherwise never see
 is exactly what you want to know about before unplugging something.
 
+The legend under the map draws each kind of link the way the map does, in its default color:
+discovered, hand-drawn, root port (with its moving dashes), designated, blocked or down, the
+gateway's WAN, tunnels and client links. A link you give a color of its own keeps its line style.
+
 [Config Health](change-guard.md) separately flags:
 
 - bridges with spanning tree switched off: a warning, or **critical** when discovery sees
