@@ -3,8 +3,14 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.72
 
+- **Search Sessions when you're ready, with auto-refresh optional**
+  ([#684](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/684), thanks ebs-10).
+  Changing a filter no longer runs a search: press **Search** or Enter. **Auto-refresh** can be
+  turned off to look back through history, and the choice is remembered. A search that fails
+  or takes longer than 25 seconds says so, instead of showing "No sessions found". See
+  [Filters](sessions.md#filters).
 - **Remove finished timed changes** ([#700](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700), thanks
   ebs-10). **Remove** on a finished one, or **Clear Finished** for all of them, takes it off the
   list. Nothing is changed on the switch. See [Timed changes](devices.md#timed-changes).
@@ -16,6 +22,20 @@
   rule has that it doesn't show, which saving keeps. See
   [Editing settings](devices.md#editing-settings).
 - **Fixes:**
+    - The Clients page loads fast on a large site
+      ([#697](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697), thanks
+      ronchan44). Today's traffic was added to the list in a way that took seconds per thousand
+      clients, past the 30-second limit on a small host, and each refresh started another copy
+      until every core was busy. On a test site with 6,000 online clients the list went from
+      3.5 to 0.5 seconds, and a list that takes longer than 25 seconds is stopped with a message.
+      Also in 1.1.35.
+    - An IPAM reservation's static lease goes on the DHCP server whose pool covers the address,
+      not on every server ([#683](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/683),
+      thanks ebs-10). You can choose the server, and an address that already has a dynamic lease
+      has that lease made static, keeping its server. See [IPAM](ipam.md).
+    - The dashboard shows the right update command for published images and for a git checkout
+      ([#699](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/699), thanks
+      ronchan44). Also in 1.1.34.
     - The topology legend draws each link as the map does: the root port's moving dashes, down
       links, client links and the rest, in their default colors
       ([#682](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/682), thanks ebs-10).
@@ -24,6 +44,9 @@
       reads the switch's log to say whether the script ran and which step failed, and says when
       the port was changed again after the timed change was set
       ([#700](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700), thanks ebs-10).
+    - Dependency updates from Dependabot.
+
+Updating changes nothing in the database.
 
 ## 1.2.0-beta.71
 
