@@ -208,20 +208,89 @@ export function parseBgpInstance(body: Record<string, unknown>): BgpInstanceInpu
   return { name, as, routerId: rid || null, comment: comment || null };
 }
 
-/** An OSPF instance to add (#629): name, version and router ID. */
+/** When an OSPF instance sends a default route into the area (#659). */
+export const OSPF_ORIGINATE_DEFAULT = ['never', 'always', 'if-installed'] as const;
+
+/** An OSPF instance's settings beyond its name and version (#659); a field left out stays as it is. */
+interface OspfInstanceOptions {
+  routerId?: string;
+  originateDefault?: string;
+  inFilterChain?: string;
+  outFilterChain?: string;
+  redistribute?: string[];
+}
+
+function ospfInstanceOptions(body: Record<string, unknown>): OspfInstanceOptions | { error: string } {
+  const o: OspfInstanceOptions = {};
+  const str = (v: unknown) => String(v ?? '').trim();
+  const rid = body['router-id'] ?? body.router_id;
+  if (rid !== undefined) {
+    const r = str(rid);
+    if (r && !IPV4.test(r)) return { error: 'Router ID must be an IPv4 address, such as the loopback\'s' };
+    o.routerId = r;
+  }
+  const od = body['originate-default'] ?? body.originate_default;
+  if (od !== undefined) {
+    const v = str(od) || 'never';
+    if (!(OSPF_ORIGINATE_DEFAULT as readonly string[]).includes(v)) return { error: `Originate default is one of ${OSPF_ORIGINATE_DEFAULT.join(', ')}` };
+    o.originateDefault = v;
+  }
+  for (const [key, label, field] of [['in_filter_chain', 'In filter', 'inFilterChain'], ['out_filter_chain', 'Out filter', 'outFilterChain']] as const) {
+    const raw = body[key] ?? body[key.replace(/_/g, '-')];
+    if (raw === undefined) continue;
+    const v = str(raw);
+    if (v && !NAME.test(v)) return { error: `${label} must be a routing filter chain name: letters, digits, dot, dash or underscore` };
+    o[field] = v;
+  }
+  if (body.redistribute !== undefined) {
+    const raw = Array.isArray(body.redistribute) ? body.redistribute : str(body.redistribute).split(',');
+    const v = [...new Set(raw.map((x) => String(x).trim()).filter(Boolean))];
+    const bad = v.find((x) => !(BGP_REDISTRIBUTE as readonly string[]).includes(x));
+    if (bad) return { error: `Redistribute takes ${BGP_REDISTRIBUTE.join(', ')}; not ${bad}` };
+    o.redistribute = v;
+  }
+  return o;
+}
+
+/**
+ * An OSPF instance to add (#629): name, version and router ID, and its
+ * filters, default route and redistribution (#659).
+ */
 export function parseOspfInstance(body: Record<string, unknown>): Record<string, string> | { error: string } {
   const name = String(body.name ?? '').trim();
   if (!NAME.test(name)) return { error: 'Name is required: letters, digits, dot, dash or underscore' };
   const out: Record<string, string> = { name };
-  const rid = String(body['router-id'] ?? body.router_id ?? '').trim();
-  if (rid) {
-    if (!IPV4.test(rid)) return { error: 'Router ID must be an IPv4 address' };
-    out['router-id'] = rid;
-  }
   if (body.version !== undefined && String(body.version).trim() !== '') {
     const v = String(body.version).trim();
     if (v !== '2' && v !== '3') return { error: 'Version is 2 (IPv4) or 3 (IPv6)' };
     out.version = v;
   }
+  const o = ospfInstanceOptions(body);
+  if ('error' in o) return o;
+  if (o.routerId) out['router-id'] = o.routerId;
+  if (o.originateDefault && o.originateDefault !== 'never') out['originate-default'] = o.originateDefault;
+  if (o.inFilterChain) out['in-filter-chain'] = o.inFilterChain;
+  if (o.outFilterChain) out['out-filter-chain'] = o.outFilterChain;
+  if (o.redistribute?.length) out.redistribute = o.redistribute.join(',');
   return out;
+}
+
+/**
+ * A change to an OSPF instance (#659): what to set and what to unset. Its
+ * name stays (areas name it) and so does its version. An empty router ID goes
+ * back to RouterOS's own ("main"), as it can't be unset; an empty filter is
+ * unset. Checked against RouterOS 7.25.
+ */
+export function ospfInstanceChange(body: Record<string, unknown>): { set: Record<string, string>; unset: string[] } | { error: string } {
+  const o = ospfInstanceOptions(body);
+  if ('error' in o) return o;
+  const set: Record<string, string> = {};
+  const unset: string[] = [];
+  if (o.routerId !== undefined) set['router-id'] = o.routerId || 'main';
+  if (o.originateDefault !== undefined) set['originate-default'] = o.originateDefault;
+  if (o.inFilterChain !== undefined) { if (o.inFilterChain) set['in-filter-chain'] = o.inFilterChain; else unset.push('in-filter-chain'); }
+  if (o.outFilterChain !== undefined) { if (o.outFilterChain) set['out-filter-chain'] = o.outFilterChain; else unset.push('out-filter-chain'); }
+  if (o.redistribute !== undefined) set.redistribute = o.redistribute.join(',');
+  if (!Object.keys(set).length && !unset.length) return { error: 'Nothing to change' };
+  return { set, unset };
 }

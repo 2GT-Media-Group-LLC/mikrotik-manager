@@ -22,7 +22,7 @@ export function openApiSpec(publicUrl: string): Record<string, unknown> {
     type: 'object', properties: { error: { type: 'string' } }, required: ['error'] } } } };
   return {
     openapi: '3.1.0',
-    info: { title: 'MikroTik Manager review', version: '1.0.0', description: REVIEW_INSTRUCTIONS },
+    info: { title: 'MikroMan review', version: '1.0.0', description: REVIEW_INSTRUCTIONS },
     // Open WebUI calls <its connection URL><path> and ignores this; other tools read it.
     servers: [{ url: publicUrl ? `${publicUrl}/api/review` : '/api/review' }],
     security: [{ bearer: [] }],

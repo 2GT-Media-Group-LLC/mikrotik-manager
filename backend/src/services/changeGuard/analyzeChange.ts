@@ -8,6 +8,8 @@
  * itself, so the warning names the actual mechanism instead of being generic.
  */
 import { planVlanWrite, planAccessRemovals, planTaggedRemovals } from '../../utils/bridgeVlanPlan';
+import net from 'net';
+import { addressAllowed } from '../../utils/ipServices';
 import { evaluate, INVARIANTS, type InvariantStatus } from './invariants';
 import { resolveManagementPath, expandVlanIds, type DeviceSnapshot, type ManagementPath, type RosRow } from './pathModel';
 import type { GuardDevice } from './ChangeGuard';
@@ -68,6 +70,22 @@ export type PlannedChange =
   | { kind: 'vlan-iface.add'; name: string; vlanId: number; parent: string; disabled?: boolean }
   | { kind: 'vlan-iface.set'; id: string; fields: Record<string, string> }
   | { kind: 'vlan-iface.remove'; id: string }
+  /**
+   * A Queue Tree entry added, edited or turned on (#675). `attachedTo` is
+   * where its traffic comes from once its parents are followed up: `global`
+   * or an interface. A queue isn't simulated (it shapes, rather than drops,
+   * and its packet marks depend on mangle rules), so one that the manager's
+   * traffic can pass through is a warning: a tiny max limit there can starve
+   * the connection, and the change runs only with auto-revert.
+   */
+  | { kind: 'queue-tree.change'; attachedTo: string; what: string }
+  /**
+   * A simple queue added, edited or turned on. `target` and `dst` are as
+   * RouterOS has them: comma-separated addresses, subnets or interfaces, empty
+   * for any. Not simulated either; one that matches the manager's connection
+   * is a warning, for the same reason as a Queue Tree entry.
+   */
+  | { kind: 'simple-queue.change'; target: string; dst: string; what: string }
   /** Several changes applied in order, e.g. a VLAN copy. */
   | { kind: 'batch'; changes: PlannedChange[] };
 
@@ -469,6 +487,8 @@ export function simulate(snap: DeviceSnapshot, change: PlannedChange): DeviceSna
     }
 
     case 'path-object.change':
+    case 'queue-tree.change':
+    case 'simple-queue.change':
       break; // not simulated; see analyzeChange
 
     case 'batch': {
@@ -535,6 +555,37 @@ function pathObjectChanges(change: PlannedChange): { name: string; what: string 
   if (change.kind === 'path-object.change') return [{ name: change.name, what: change.what }];
   if (change.kind === 'batch') return change.changes.flatMap(pathObjectChanges);
   return [];
+}
+
+function queueTreeChanges(change: PlannedChange): { attachedTo: string; what: string }[] {
+  if (change.kind === 'queue-tree.change') return [{ attachedTo: change.attachedTo, what: change.what }];
+  if (change.kind === 'batch') return change.changes.flatMap(queueTreeChanges);
+  return [];
+}
+
+function simpleQueueChanges(change: PlannedChange): { target: string; dst: string; what: string }[] {
+  if (change.kind === 'simple-queue.change') return [{ target: change.target, dst: change.dst, what: change.what }];
+  if (change.kind === 'batch') return change.changes.flatMap(simpleQueueChanges);
+  return [];
+}
+
+/**
+ * Does a simple queue's target or dst list match the manager's connection?
+ * The connection's two ends are the manager (as the device sees it) and the
+ * device's management address; an interface matches when it is on the path.
+ * Empty means any. An address can't be ruled out when the manager's address
+ * isn't known.
+ */
+export function queueListMatches(list: string, path: ManagementPath, onPath: Set<string>): boolean {
+  const entries = list.split(',').map((e) => e.trim()).filter(Boolean);
+  if (entries.length === 0) return true;
+  const ends = [path.managerIp, path.mgmtIp].filter((ip): ip is string => !!ip);
+  return entries.some((e) => {
+    const base = e.split('/')[0];
+    if (net.isIP(base) === 0) return onPath.has(e);
+    if (!path.managerIp) return true;
+    return ends.some((ip) => addressAllowed(ip, [e]));
+  });
 }
 
 const touchesFirewall = (change: PlannedChange): boolean =>
@@ -615,6 +666,36 @@ export function analyzeChange(
       after: true,
       detail: `${p.what} on ${p.name}, which the manager's connection runs through. ` +
         `This can't be simulated, so it runs only with auto-revert.`,
+      severity: 'warning',
+    });
+  }
+
+  // A queue on global sees every packet the router handles, the manager's
+  // included; one on an interface sees what leaves through it.
+  for (const q of queueTreeChanges(change)) {
+    if (q.attachedTo !== 'global' && !onPath.has(q.attachedTo)) continue;
+    violations.push({
+      id: 'queue-on-path',
+      title: 'A queue the management traffic can pass through is being changed',
+      before: true,
+      after: true,
+      detail: `${q.what}: ${q.attachedTo === 'global' ? 'on global, it can shape every packet the router handles' : `${q.attachedTo} carries the manager's connection`}. ` +
+        `A low limit there can starve that connection, and queues can't be simulated, so it runs only with auto-revert.`,
+      severity: 'warning',
+    });
+  }
+
+  // A simple queue sees what it matches by address or interface, the
+  // router's own traffic included.
+  for (const q of simpleQueueChanges(change)) {
+    if (!queueListMatches(q.target, path, onPath) || !queueListMatches(q.dst, path, onPath)) continue;
+    violations.push({
+      id: 'queue-on-path',
+      title: 'A queue the management traffic can pass through is being changed',
+      before: true,
+      after: true,
+      detail: `${q.what}: ${q.target ? `its target (${q.target})` : 'with no target, it'} matches the manager's connection. ` +
+        `A low limit there can starve that connection, and queues can't be simulated, so it runs only with auto-revert.`,
       severity: 'warning',
     });
   }

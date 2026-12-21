@@ -52,6 +52,7 @@ export const WEBHOOK_EVENTS = [
   'interface_errors', 'interface_flapping', 'interface_overflow', 'optic_degraded', 'link_speed_drop',
   'routing_peer_down',
   'tunnel_down',
+  'wan_failover', 'wan_recovered',
   'mlag_degraded',
   'platform_backup_failed',
   'scheduled_command_failed',
@@ -126,7 +127,7 @@ export class WebhookService {
     const body = JSON.stringify({
       event: 'test',
       timestamp: new Date().toISOString(),
-      data: { message: 'MikroTik Manager webhook test — configuration looks good.' },
+      data: { message: 'MikroMan webhook test — configuration looks good.' },
     });
     const status = await this.deliver(rows[0], body);
     return { status };

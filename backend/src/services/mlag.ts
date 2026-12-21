@@ -13,7 +13,7 @@ export async function loadMlagPairs(scope: SiteScope | null): Promise<MlagPair[]
   const bridges = await query<MlagBridge>(
     `SELECT b.device_id, d.name AS device_name, d.ros_version, b.bridge_name, b.mlag_peer_port, b.mlag_priority,
             b.mlag_heartbeat, b.mlag_init_delay, b.mlag_lacp_fallback, b.mlag_state, b.mlag_role,
-            b.mlag_state_changed_at, b.mlag_missing_vlans
+            b.mlag_state_changed_at, b.mlag_missing_vlans, b.mlag_bridge_priority
        FROM device_bridges b JOIN devices d ON d.id = b.device_id
       WHERE b.mlag_peer_port IS NOT NULL ${filter ? `AND ${filter}` : ''}
       ORDER BY d.name`);

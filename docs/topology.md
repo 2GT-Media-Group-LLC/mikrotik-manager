@@ -48,7 +48,7 @@ OSPF. A tunnel joins two managed devices when its far end is one of them:
 - a WireGuard peer's endpoint is, or one of its allowed addresses is a single address (a /32) of
   the other device, such as its end of the tunnel. An allowed network says nothing about which
   device is behind it, so it isn't used;
-- an IPsec tunnel MikroTik Manager [set up itself](network-services.md#site-to-site-ipsec) joins
+- an IPsec tunnel MikroMan [set up itself](network-services.md#site-to-site-ipsec) joins
   its two ends whatever NAT is between them.
 
 A tunnel is drawn dotted and named by its interface, or by the IPsec peer or tunnel; hover it for
@@ -77,6 +77,11 @@ A port in a bond keeps the bond, so a LAG still reads as one: `bridge/Po1/sfp-sf
 `Po1·sfp1`. LLDP names only the far end's bond; the near end's comes from the device's own
 bonds, so an uplink between two bonds reads `Po9·sfp9 ↔ Po1·sfp2`. Cisco ports take Cisco's short forms (`GigabitEthernet1/0/17` is `Gi1/0/17`).
 Hover a label, or the link, for the full names.
+
+A neighbour heard over a VLAN is shown on the port the VLAN runs over, not on the VLAN interface
+(#676). A VLAN on a port or bond gives that port or bond; a VLAN on a bridge gives the bridge port
+the neighbour's MAC address was learned on, and the bridge itself until it's learned. Each end is
+named by its own device where both are managed.
 
 **Display → Port labels** chooses how much to show, remembered in this browser:
 
@@ -415,8 +420,9 @@ discovery found but the platform doesn't manage. Handles work from any side.
 
 Hand-drawn links are purple and dashed so they can't be mistaken for discovered ones. Click one
 to type the port at each end and a label, shown on the link as `ether5 ↔ sfp1 · trunk` (#260). To remove
-one, use the × on its label or click it and choose **Remove**. All of them are also listed under
-**Links Drawn by Hand** below the map, each with a **Remove** button.
+one, click it and choose **Remove**, or use the × on its label in Connect Mode (#663): outside
+Connect Mode the × is hidden, so moving around the map can't remove a link by accident. All of
+them are also listed under **Links Drawn by Hand** below the map, each with a **Remove** button.
 
 A neighbour you linked stays on the map, marked *no longer seen by discovery*, if discovery stops
 seeing it, so the link can still be removed. Links drawn before this release were carried over.

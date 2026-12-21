@@ -10,7 +10,7 @@ jest.mock('../../utils/addressNames', () => ({ namesForAddresses: async () => ne
 
 import request from 'supertest';
 import express from 'express';
-import trafficRoutes from '../trafficAnalytics';
+import trafficRoutes, { parseReach } from '../trafficAnalytics';
 import { query } from '../../config/database';
 
 const app = express();
@@ -106,5 +106,97 @@ describe('Traffic windows picked on the chart (#463)', () => {
       const res = await request(app).get(`/api/traffic/destinations?${q}`);
       expect(res.status).toBe(400);
     }
+  });
+});
+
+describe('LAN and internet destinations (#649)', () => {
+  const calls = () => jest.mocked(query).mock.calls as unknown as [string, unknown[]][];
+  const MAC = 'aa:bb:cc:00:00:01';
+  beforeEach(() => {
+    jest.mocked(query).mockReset();
+    jest.mocked(query).mockImplementation((async (sql: string) => {
+      if (sql.includes('MIN(hour)')) return [{ first: new Date(Date.now() - 3 * DAY) }];
+      if (sql.includes('retention_destinations_days')) return [{ value: 7 }];
+      if (sql.includes('GROUP BY remote')) {
+        return [
+          { remote: '10.0.20.7', upload: '600', download: '400', clients: 1, apps: ['LAN'], lan: true, sites: [1] },
+          { remote: '198.51.100.20', upload: '100', download: '900', clients: 1, apps: ['HTTPS'], lan: false, sites: [1] },
+        ];
+      }
+      if (sql.includes('GROUP BY c.ip_address')) return [{ ip_address: '10.0.10.5' }];
+      if (sql.includes('FROM devices WHERE')) return [];
+      if (sql.includes('WITH holder')) {
+        return [{ site_id: 1, ip_address: '10.0.20.7', mac: 'aa:bb:cc:00:00:02', custom_name: null, hostname: 'nas', vendor: 'Synology' }];
+      }
+      return [{ total: '2000', other: null }];
+    }) as never);
+  });
+
+  it('shows all destinations by default, LAN ones marked and named', async () => {
+    const res = await request(app).get(`/api/traffic/destinations?range=24h&mac=${MAC}`);
+    expect(res.status).toBe(200);
+    const [sql] = calls().find(([s]) => s.includes('GROUP BY remote'))!;
+    expect(sql).not.toContain('app = $');
+    expect(sql).not.toContain('app <> $');
+    expect(res.body.destinations).toEqual([
+      expect.objectContaining({ remote: '10.0.20.7', lan: true, kind: 'private', org: null, local: { name: 'nas', kind: 'client', mac: 'aa:bb:cc:00:00:02' } }),
+      expect.objectContaining({ remote: '198.51.100.20', lan: false, local: null }),
+    ]);
+    expect(res.body.client_addresses).toEqual(['10.0.10.5']);
+  });
+
+  it('says which hours the rows cover, for the link to Sessions', async () => {
+    const from = new Date(Date.now() - 5 * HOUR - 15 * 60_000).toISOString();
+    const to = new Date(Date.now() - 4 * HOUR).toISOString();
+    const res = await request(app).get(`/api/traffic/destinations?from=${from}&to=${to}`);
+    const start = new Date(from); start.setUTCMinutes(0, 0, 0);
+    expect(res.body.since).toBe(start.toISOString());
+    expect(res.body.until).toBe(to);
+    expect(res.body.client_addresses).toBeNull();
+    const preset = await request(app).get('/api/traffic/destinations?range=2h');
+    expect(preset.body.until).toBeNull();
+    expect(new Date(preset.body.since).getUTCMinutes()).toBe(0);
+  });
+
+  it.each([
+    ['lan', 'app = $', 'LAN'],
+    ['internet', 'app <> $', 'LAN'],
+  ])('filters to %s', async (reach, clause, value) => {
+    expect((await request(app).get(`/api/traffic/destinations?range=24h&reach=${reach}`)).status).toBe(200);
+    for (const marker of ['GROUP BY remote', 'FILTER (WHERE remote']) {
+      const [sql, params] = calls().find(([s]) => s.includes(marker))!;
+      expect(sql).toContain(clause);
+      expect(params).toContain(value);
+    }
+  });
+
+  it('takes "all" as no filter, and refuses anything else', async () => {
+    expect((await request(app).get('/api/traffic/destinations?range=24h&reach=all')).status).toBe(200);
+    const [sql] = calls().find(([s]) => s.includes('GROUP BY remote'))!;
+    expect(sql).not.toContain('app = $');
+    for (const bad of ['LAN', 'wan', 'lan,internet']) {
+      expect((await request(app).get(`/api/traffic/destinations?range=24h&reach=${bad}`)).status).toBe(400);
+    }
+  });
+
+  it('keeps Applications to internet services: LAN traffic is App Traffic\'s own row', async () => {
+    jest.mocked(query).mockImplementation((async () => []) as never);
+    expect((await request(app).get('/api/traffic/applications?range=24h')).status).toBe(200);
+    for (const [sql, params] of calls().filter(([s]) => s.includes('FROM client_destinations'))) {
+      expect(sql).toContain('app <> $');
+      expect(params).toContain('LAN');
+    }
+  });
+});
+
+describe('parseReach (#649)', () => {
+  it('reads the filter', () => {
+    expect(parseReach(undefined)).toBeUndefined();
+    expect(parseReach('')).toBeUndefined();
+    expect(parseReach('all')).toBeUndefined();
+    expect(parseReach('lan')).toBe('lan');
+    expect(parseReach('internet')).toBe('internet');
+    expect(parseReach('Internet')).toBeNull();
+    expect(parseReach(['lan'])).toBeNull();
   });
 });

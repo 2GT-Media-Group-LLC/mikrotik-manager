@@ -10,16 +10,17 @@ import { Point } from '@influxdata/influxdb-client';
 import { query } from '../../config/database';
 import { getWriteApi } from '../../config/influxdb';
 import { decodePacket, pruneTemplateCache, TemplateCache } from './decoder';
-import { classifyApp, APP_LAN, setSavedPortNames } from './appCategories';
-import { FlowAggregator, CLIENT_UNKNOWN, Direction } from './FlowAggregator';
+import { classifyApp, APP_LAN, APP_MULTICAST, setSavedPortNames } from './appCategories';
+import { FlowAggregator, CLIENT_UNKNOWN, CLIENT_MULTICAST, Direction } from './FlowAggregator';
 import { DestinationAggregator } from './DestinationAggregator';
+import { FlowOwners, flowKey, flowOwnerTtl } from './flowOwners';
 import { writeDestinations } from './destinationStore';
 import { PacketRateLimiter } from './rateLimiter';
 import { SessionTracker } from './sessions';
 import { writeSessions } from './sessionStore';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import {
-  AMBIGUOUS, attributionDestination, buildAttributionMaps, exporterByBoot, isDeviceAddress, isExporterAddress, isLocalAddress, matchClient,
+  AMBIGUOUS, attributionDestination, attributionDestinationPort, buildAttributionMaps, exporterByBoot, isDeviceAddress, isExporterAddress, isLocalAddress, isMulticastAddress, matchClient,
   type AttributionMaps, type ClientRow, type DeviceRow, type ExporterInfo,
   canonicalIp,
 } from './attribution';
@@ -60,12 +61,40 @@ export interface RejectedSource {
   lastSeen: string;
 }
 
+/** How far an exporter's clock may be off before MikroMan's clock is used for its flows. */
+export const CLOCK_SKEW_MS = 2 * 60_000;
+
+/**
+ * The exporter's clock less MikroMan's, ms, from a packet's export time and
+ * when it arrived; 0 within CLOCK_SKEW_MS (a little drift, or the packet's
+ * time on the wire) or without an export time.
+ */
+export function clockOffsetMs(exportMs: number | undefined, receivedMs: number): number {
+  if (!exportMs) return 0;
+  const offset = exportMs - receivedMs;
+  return Math.abs(offset) > CLOCK_SKEW_MS ? offset : 0;
+}
+
+/** Move flows' start and end by `byMs`. */
+export function shiftFlowTimes(flows: { startMs?: number; endMs?: number }[], byMs: number): void {
+  for (const f of flows) {
+    if (f.startMs !== undefined) f.startMs += byMs;
+    if (f.endMs !== undefined) f.endMs += byMs;
+  }
+}
+
 export interface ExporterStats {
   deviceId: number;
   deviceName: string;
   packets: number;
   flows: number;
   lastSeen: string | null;
+  /**
+   * How far the exporter's clock is from MikroMan's, seconds (+ ahead), when
+   * it's off by more than CLOCK_SKEW_MS; session times then follow MikroMan's
+   * clock (#671).
+   */
+  clockOffsetSec?: number | null;
 }
 
 export interface CollectorStats {
@@ -74,6 +103,8 @@ export interface CollectorStats {
   packetsReceived: number;
   flowsDecoded: number;
   flowsAttributed: number;
+  /** Records left out as another device's copy of a flow already counted (#671). */
+  flowsDuplicate: number;
   packetsFromUnknownExporter: number;
   recordsWithoutTemplate: number;
   packetsDropped: number;
@@ -107,6 +138,8 @@ export class NetflowCollector {
   };
   /** Where clients' traffic goes (#366 step 2), written with each flush. */
   private destinations = new DestinationAggregator();
+  /** The exporter each flow is counted from, so a flow two devices export counts once (#671). */
+  private flowOwners = new FlowOwners();
   private sessions = new SessionTracker();
   private sessionTimer: ReturnType<typeof setInterval> | null = null;
   private sessionWriting = false;
@@ -136,6 +169,7 @@ export class NetflowCollector {
   private packetsReceived = 0;
   private flowsDecoded = 0;
   private flowsAttributed = 0;
+  private flowsDuplicate = 0;
   private packetsFromUnknownExporter = 0;
   private recordsWithoutTemplate = 0;
   private exporterStats = new Map<number, ExporterStats>();
@@ -148,8 +182,10 @@ export class NetflowCollector {
     }, FLUSH_INTERVAL_MS);
     this.mapTimer = setInterval(() => {
       this.refreshMaps().catch(() => {});
-      // Expire idle templates and cap the cache on the same cadence.
+      // Expire idle templates and cap the cache on the same cadence, and
+      // forget flows their owner has stopped reporting.
       pruneTemplateCache(this.templates, TEMPLATE_TTL_MS, MAX_TEMPLATES);
+      this.flowOwners.sweep(Date.now());
     }, MAP_REFRESH_MS);
     this.reconcileTimer = setInterval(() => {
       this.reconcile().catch(() => {});
@@ -172,6 +208,7 @@ export class NetflowCollector {
   async reconcile(): Promise<void> {
     const next = await this.readSettings();
     this.sessions.setActiveTimeout(next.activeTimeoutMs);
+    this.flowOwners.setTtl(flowOwnerTtl(next.activeTimeoutMs));
     // Also when it should be listening and isn't: a port busy at start, or a
     // socket error, used to stop the collector until a restart (J5).
     const needsRebind =
@@ -194,6 +231,7 @@ export class NetflowCollector {
       packetsReceived: this.packetsReceived,
       flowsDecoded: this.flowsDecoded,
       flowsAttributed: this.flowsAttributed,
+      flowsDuplicate: this.flowsDuplicate,
       packetsFromUnknownExporter: this.packetsFromUnknownExporter,
       recordsWithoutTemplate: this.recordsWithoutTemplate,
       // packetsDropped already counts both undersized and rate-limited drops.
@@ -321,6 +359,17 @@ export class NetflowCollector {
     this.flowsDecoded += result.flows.length;
     this.recordsWithoutTemplate += result.recordsWithoutTemplate;
 
+    // An exporter's clock that's off (no NTP, no battery clock) puts its
+    // flows, and so its sessions, at the wrong time, out of the Sessions
+    // page's range, and its boot time too, so behind NAT it couldn't be told
+    // apart by boot time (#671). Both then follow MikroMan's clock, which is
+    // what polling measured the boot time by.
+    const offset = clockOffsetMs(result.exportMs, Date.now());
+    if (offset !== 0) {
+      shiftFlowTimes(result.flows, -offset);
+      if (result.bootMs !== undefined) result.bootMs -= offset;
+    }
+
     // Behind NAT every router has the same source address; the boot time its
     // packets carry (v9 export time less uptime, or IPFIX's) tells them apart, matched against
     // when polling saw each device boot. Only for packets already let in as
@@ -346,6 +395,7 @@ export class NetflowCollector {
     }
     stats.packets++;
     stats.flows += result.flows.length;
+    stats.clockOffsetSec = offset === 0 ? null : Math.round(offset / 1000);
     stats.deviceName = statsName;
     if (result.flows.length > 0) stats.lastSeen = new Date().toISOString();
 
@@ -356,7 +406,7 @@ export class NetflowCollector {
     for (const flow of result.flows) {
       const dstAddr = attributionDestination(flow);
       if (manager && (manager.has(flow.srcAddr) || manager.has(dstAddr))) continue;
-      this.attribute(statsId, identified, flow.srcAddr, dstAddr, flow.srcPort, flow.dstPort, flow.protocol, flow.bytes, flow.packets);
+      this.attribute(statsId, identified, flow.srcAddr, dstAddr, flow.srcPort, attributionDestinationPort(flow), flow.protocol, flow.bytes, flow.packets);
     }
   }
 
@@ -441,6 +491,8 @@ export class NetflowCollector {
   //    (client = source → upload, client = destination → download)
   //  - both endpoints known clients → LAN traffic, attributed to both
   //  - a local/private endpoint we can't map to a client → "unknown" bucket
+  //  - a remote source sending to a multicast group (IPTV, #664) → the
+  //    site's multicast bucket
   //  - neither endpoint local (e.g. post-NAT duplicate record where the
   //    source is the router's WAN address) → dropped
   //  - a managed device's own address and a remote one → dropped too: the
@@ -448,6 +500,10 @@ export class NetflowCollector {
   //    public WAN address that was already the rule above; behind an ISP modem
   //    the WAN address is private, looked local, and the router's VPN and
   //    tunnel packets were counted again in "unknown" (Discussion #486)
+  //  - a flow another device already reported, and still reports → left
+  //    out, so a flow two devices export counts once (#671)
+  // `dstAddr` and `dstPort` are the post-NAT destination where attribution
+  // uses it (attributionDestination, attributionDestinationPort).
   private attribute(
     exporterId: number,
     exporter: ExporterInfo | null,
@@ -472,29 +528,44 @@ export class NetflowCollector {
     const srcDevice = (srcMac === undefined && isDeviceAddress(this.maps, exporter, srcAddr)) || isExporterAddress(this.maps, exporter, srcAddr);
     const dstDevice = (dstMac === undefined && isDeviceAddress(this.maps, exporter, dstAddr)) || isExporterAddress(this.maps, exporter, dstAddr);
     if ((srcDevice && !dstLocal) || (dstDevice && !srcLocal)) return;
+    // Neither endpoint local, and not a stream to a multicast group: transit,
+    // or a post-NAT duplicate record; dropped.
+    if (!srcLocal && !dstLocal && !isMulticastAddress(dstAddr)) return;
+
+    // Counted once however many devices export it (#671): the first exporter
+    // to report a flow owns it, and the others' records of it are left out.
+    // Only a record that would be counted claims a flow, so one a device
+    // drops above can't keep another device's copy out.
+    const keySite = exporter ? exporter.siteId : (srcMac !== undefined ? src.siteId : dst.siteId);
+    if (!this.flowOwners.claim(flowKey(protocol, keySite, srcAddr, srcPort, dstAddr, dstPort), exporterId, Date.now())) {
+      this.flowsDuplicate++;
+      return;
+    }
 
     const add = (side: { mac?: string; siteId: number | null }, direction: Direction, app: string) => {
-      this.aggregator.add({ exporterId, siteId: side.siteId, clientKey: side.mac || CLIENT_UNKNOWN, direction, app, bytes, packets });
+      this.aggregator.add({ siteId: side.siteId, clientKey: side.mac || CLIENT_UNKNOWN, direction, app, bytes, packets });
       this.flowsAttributed++;
+    };
+
+    // Counted for the client, and kept as where its traffic goes (#366): the
+    // other end, on the internet or, as "LAN", on the local network (#649).
+    const toward = (side: { mac?: string; siteId: number | null }, direction: Direction, app: string, remote: string) => {
+      add(side, direction, app);
+      this.destinations.add({ siteId: side.siteId, clientKey: side.mac || CLIENT_UNKNOWN, app, remote, direction, bytes, packets });
     };
 
     if (srcMac && dstMac) {
       // Client-to-client on the local network
-      add(src, 'upload', APP_LAN);
-      add(dst, 'download', APP_LAN);
+      toward(src, 'upload', APP_LAN, dstAddr);
+      toward(dst, 'download', APP_LAN, srcAddr);
       return;
     }
     if (srcLocal && dstLocal) {
       // Local flow we can't fully attribute (e.g. printer ↔ unknown host)
-      if (srcMac) add(src, 'upload', APP_LAN);
-      else add(dst, 'download', APP_LAN);
+      if (srcMac) toward(src, 'upload', APP_LAN, dstAddr);
+      else toward(dst, 'download', APP_LAN, srcAddr);
       return;
     }
-    // A client and a remote address: also where the client's traffic goes (#366).
-    const toward = (side: { mac?: string; siteId: number | null }, direction: Direction, app: string, remote: string) => {
-      add(side, direction, app);
-      this.destinations.add({ exporterId, siteId: side.siteId, clientKey: side.mac || CLIENT_UNKNOWN, app, remote, direction, bytes, packets });
-    };
     if (srcLocal && !dstLocal) {
       toward(src, 'upload', classifyApp(protocol, srcPort, dstPort), dstAddr);
       return;
@@ -503,7 +574,11 @@ export class NetflowCollector {
       toward(dst, 'download', classifyApp(protocol, dstPort, srcPort), srcAddr);
       return;
     }
-    // Neither endpoint local — transit or post-NAT duplicate; drop.
+    // A stream to a multicast group from outside, e.g. IPTV from the ISP
+    // (#664): no local end, but it's the site's traffic. Counted in the site's
+    // multicast bucket, with the group as where it went.
+    const site = { siteId: exporter ? exporter.siteId : this.maps.soleSite, mac: CLIENT_MULTICAST };
+    toward(site, 'download', APP_MULTICAST, dstAddr);
   }
 
   /** Re-read devices now, after a setting that changes what the collector does with them. */

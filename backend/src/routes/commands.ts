@@ -14,6 +14,8 @@ import { activeSite } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { commandRunner } from '../services/CommandRunner';
 import { canSeeDeviceSecrets } from '../utils/redactSecrets';
+import { resolveCommand, rememberValues } from '../services/templateVariables';
+import { hasVariables } from '../utils/commandVariables';
 
 const router = Router();
 router.use(requireAuth);
@@ -68,9 +70,29 @@ async function canSeeRunOutput(req: Request, runId: string | number): Promise<bo
   return (await devicesDenied(req.user!, rows.map((r) => r.device_id), 'operator')).length === 0;
 }
 
+/**
+ * A run as someone who can't see its output gets it: what was typed can hold
+ * a password or key as much as what came back, so no command text, and no
+ * name made from it (a run or schedule left unnamed is named after its
+ * command). Status and progress stay.
+ */
+function runForViewer<T extends { id: number; name: string | null; command: string | null }>(r: T): T & { command_hidden: true } {
+  const name = (r.name ?? '').trim();
+  const derived = !name || (r.command ?? '').trim().startsWith(name);
+  return { ...r, command: '', name: derived ? `Command run #${r.id}` : name, command_hidden: true };
+}
+
+/** Errors the manager wrote itself; anything else in a device's error is what the device printed. */
+const OWN_ERRORS = [
+  /^Change Guard needs the RouterOS API/, /^Device stopped responding after the command/, /^Applied, but the auto-revert/,
+  /^Ran unprotected:/, /^Device no longer exists$/, /^The command has variables/, /^Not reached — the run was interrupted/,
+  /^Interrupted when the manager restarted/,
+];
+const errorForViewer = (e: string | null) => (e == null || OWN_ERRORS.some((re) => re.test(e)) ? e : 'The device reported an error (shown to operators and admins).');
+
 router.post('/preview', async (req, res) => {
-  const { command, device_ids, wave_size } = req.body as
-    { command?: string; device_ids?: number[]; wave_size?: number };
+  const { command, device_ids, wave_size, template_id, variables } = req.body as
+    { command?: string; device_ids?: number[]; wave_size?: number; template_id?: number | null; variables?: unknown };
 
   if (!command?.trim()) return res.status(400).json({ error: 'command is required' });
   if (!Array.isArray(device_ids) || device_ids.length === 0) {
@@ -79,6 +101,11 @@ router.post('/preview', async (req, res) => {
   if (await refuseForeignDevices(req, res, device_ids, 'viewer')) return;
   // The ids checked are the ids used (GHSA-j9x4-qwcj-p8v8).
   if (!strictIdList(device_ids)) return res.status(400).json({ error: 'device_ids must be device ids' });
+
+  // {{var:name}} filled in first (#655), so the preview and its risk check are
+  // of the commands that will run.
+  const resolved = await resolveCommand(command, template_id, variables, device_ids);
+  if (!resolved.ok) return res.status(400).json({ error: resolved.error, errors: resolved.errors });
 
   const size = Math.max(1, Math.min(50, Number(wave_size) || 1));
   const devices = await query<{ id: number; name: string; ip_address: string; status: string }>(
@@ -96,8 +123,11 @@ router.post('/preview', async (req, res) => {
   );
 
   res.json({
-    command,
-    ...assessCommand(command),
+    // What will run, variables filled in; `source` is the command as sent.
+    command: resolved.command,
+    source: command,
+    variables: resolved.values,
+    ...assessCommand(resolved.command),
     wave_size: size,
     devices: devices.map((d, i) => ({ ...d, wave: Math.floor(i / size) + 1 })),
     waves: Math.ceil(devices.length / size),
@@ -108,11 +138,16 @@ router.post('/preview', async (req, res) => {
 // POST /api/commands/runs — create a run, optionally starting it immediately
 router.post('/runs', requireSiteAdmin, async (req, res) => {
   const {
-    name, command, device_ids, wave_size, halt_on_failure, use_change_guard, start, acknowledge_risk,
+    name, command: source, device_ids, wave_size, halt_on_failure, use_change_guard, start, acknowledge_risk,
+    template_id, variables,
   } = req.body as {
     name?: string; command?: string; device_ids?: number[]; wave_size?: number;
     halt_on_failure?: boolean; use_change_guard?: boolean; start?: boolean; acknowledge_risk?: boolean;
+    /** The template the command came from, for its variables' types and defaults (#655). */
+    template_id?: number | null;
+    variables?: unknown;
   };
+  let command = source;
 
   if (!command?.trim()) return res.status(400).json({ error: 'command is required' });
   if (!Array.isArray(device_ids) || device_ids.length === 0) {
@@ -120,6 +155,11 @@ router.post('/runs', requireSiteAdmin, async (req, res) => {
   }
   if (await refuseForeignDevices(req, res, device_ids, 'admin')) return;
   if (!strictIdList(device_ids)) return res.status(400).json({ error: 'device_ids must be device ids' });
+  // {{var:name}} (#655): filled in and checked here, so what's stored and run
+  // is the command with its values, and nothing unfilled reaches a device.
+  const resolved = await resolveCommand(command, template_id, variables, device_ids);
+  if (!resolved.ok) return res.status(400).json({ error: resolved.error, errors: resolved.errors });
+  command = resolved.command;
   // {{secret:name}} (#259): fleet admins only, and every name must exist.
   const secretRefusal = await refuseSecrets(req, command);
   if (secretRefusal) return res.status(secretRefusal.status).json({ error: secretRefusal.error });
@@ -162,6 +202,11 @@ router.post('/runs', requireSiteAdmin, async (req, res) => {
       [run!.id, d.id, Math.floor(i / size) + 1]
     );
   }
+  // Run on one device: its values fill the form next time (#655).
+  if (ordered.length === 1 && Object.keys(resolved.values).length) {
+    await rememberValues(template_id, ordered[0].id, source ?? '', resolved.values, req.user?.username ?? null)
+      .catch((e: unknown) => console.error('[Command] remembering template values:', e));
+  }
 
   if (start) {
     try {
@@ -196,25 +241,30 @@ router.get('/runs', async (req, res) => {
        LEFT JOIN command_run_devices d ON d.run_id = r.id
       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
       GROUP BY r.id ORDER BY r.id DESC LIMIT 25`
-  );
-  res.json(runs);
+  ) as { id: number; name: string; command: string }[];
+  const shown = await Promise.all(runs.map(async (r) => ((await canSeeRunOutput(req, r.id)) ? r : runForViewer(r))));
+  res.json(shown);
 });
 
 // GET /api/commands/runs/:id — one run with per-device output
 router.get('/runs/:id', async (req, res) => {
   if (await refuseForeignRun(req, res, req.params.id, 'viewer')) return;
-  const run = await queryOne(`SELECT * FROM command_runs WHERE id = $1`, [req.params.id]);
+  const run = await queryOne<{ id: number; name: string; command: string }>(`SELECT * FROM command_runs WHERE id = $1`, [req.params.id]);
   if (!run) return res.status(404).json({ error: 'Run not found' });
-  const devices = await query<{ output: string | null }>(
+  const devices = await query<{ output: string | null; error: string | null }>(
     `SELECT rd.*, d.name AS device_name, d.ip_address
        FROM command_run_devices rd
        JOIN devices d ON d.id = rd.device_id
       WHERE rd.run_id = $1 ORDER BY rd.wave, d.name`,
     [req.params.id]
   );
-  // Viewers see each device's status and errors, not what it printed.
+  // Viewers see each device's status and the manager's own errors, not what
+  // was typed or what the device printed.
   if (!(await canSeeRunOutput(req, req.params.id))) {
-    return res.json({ ...run, output_hidden: true, devices: devices.map((d) => ({ ...d, output: null })) });
+    return res.json({
+      ...runForViewer(run), output_hidden: true,
+      devices: devices.map((d) => ({ ...d, output: null, error: errorForViewer(d.error) })),
+    });
   }
   res.json({ ...run, devices });
 });
@@ -259,12 +309,14 @@ router.get('/runs/:id/export', async (req, res) => {
     return `"${t.replace(/"/g, '""')}"`;
   };
 
+  const shownRun = showOutput ? run : runForViewer(run);
   const lines = [
     ['run_id', 'run_name', 'command', 'run_status', 'device', 'ip_address', 'wave',
      'status', 'guarded', 'started_at', 'finished_at', 'output', 'error'].join(','),
     ...rows.map((r) => [
-      run.id, run.name, run.command, run.status, r.device_name.trim(), r.ip_address, r.wave,
-      r.status, r.guarded, r.started_at ?? '', r.finished_at ?? '', showOutput ? r.output ?? '' : '(hidden)', r.error ?? '',
+      run.id, shownRun.name, showOutput ? run.command : '(hidden)', run.status, r.device_name.trim(), r.ip_address, r.wave,
+      r.status, r.guarded, r.started_at ?? '', r.finished_at ?? '', showOutput ? r.output ?? '' : '(hidden)',
+      (showOutput ? r.error : errorForViewer(r.error)) ?? '',
     ].map(esc).join(',')),
   ];
 
@@ -316,6 +368,13 @@ async function refuseSchedule(req: Request, res: Response, s: ScheduleInput): Pr
     const outside = s.site_ids.filter((id) => !roleAtLeast(roleInSite(req.user!, id), 'admin'));
     if (outside.length) { res.status(404).json({ error: `${outside.length} of the selected sites were not found.` }); return true; }
   }
+  // A schedule has nobody to fill in variables (#655): they're filled in on the
+  // Bulk Commands page before it's saved.
+  if (hasVariables(s.command)) {
+    const why = 'Fill in the variables ({{var:…}}) before scheduling: a scheduled run has no form to fill them in.';
+    res.status(400).json({ error: why, errors: { command: why } });
+    return true;
+  }
   const secretRefusal = await refuseSecrets(req, s.command);
   if (secretRefusal) { res.status(secretRefusal.status).json({ error: secretRefusal.error }); return true; }
   // Nobody watches a scheduled run: a command that could cut management runs
@@ -344,7 +403,13 @@ router.get('/schedules', async (req, res) => {
        FROM command_schedules s LEFT JOIN command_runs r ON r.id = s.last_run_id
       ${own ? 'WHERE s.created_by_user_id = $1' : ''}
       ORDER BY s.enabled DESC, s.next_run_at NULLS LAST, s.id`, own ? [req.user!.userId] : []);
-  res.json({ time_zone: await appTimeZone(), schedules: await withSummary(rows) });
+  // A site-scoped account sees only its own schedules, made as an admin; a
+  // fleet viewer sees when they run, not what they type into the routers.
+  const summed = await withSummary(rows);
+  res.json({
+    time_zone: await appTimeZone(),
+    schedules: own || canSeeDeviceSecrets(req.user) ? summed : summed.map((x) => runForViewer(x)),
+  });
 });
 
 async function saveSchedule(req: Request, res: Response, existing: ScheduleRow | null) {

@@ -14,6 +14,7 @@ import { chartTooltip } from '../common/chartTooltip';
 import { appIcon } from './ApplicationsCard';
 import DestinationsList from './DestinationsList';
 import DnsNamesList from './DnsNamesList';
+import { isRealClient, trafficClientLabel } from '../../utils/trafficClients';
 
 type Tab = 'protocols' | 'applications' | 'destinations' | 'names';
 const TAB_LABEL: Record<Tab, string> = {
@@ -21,9 +22,7 @@ const TAB_LABEL: Record<Tab, string> = {
 };
 
 export function talkerLabel(c: Pick<TrafficTopClient, 'mac' | 'custom_name' | 'hostname' | 'vendor'>): string {
-  if (c.mac === 'unknown') return 'Unattributed (local)';
-  if (c.mac === 'other') return 'Other clients';
-  return c.custom_name || c.hostname || c.vendor || c.mac;
+  return trafficClientLabel(c);
 }
 
 const compact = (n: number) => (n < 1000 ? `${n}` : n < 1e6 ? `${(n / 1e3).toFixed(1)}K` : `${(n / 1e6).toFixed(1)}M`);
@@ -42,9 +41,11 @@ export default function ClientTrafficCard({ client, range, days, onClose }: {
   onClose: () => void;
 }) {
   const { mac } = client;
-  const real = mac !== 'unknown' && mac !== 'other';
+  const real = isRealClient(mac);
   // 'other' is many clients counted together: no destinations or names are kept for it.
-  const tabs: Tab[] = mac === 'other' ? ['protocols', 'applications'] : ['protocols', 'applications', 'destinations', 'names'];
+  // Multicast streams look nothing up: their destinations are the groups (#664).
+  const tabs: Tab[] = mac === 'other' ? ['protocols', 'applications']
+    : mac === 'multicast' ? ['protocols', 'applications', 'destinations'] : ['protocols', 'applications', 'destinations', 'names'];
   const [tab, setTab] = useState<Tab>('protocols');
   const [openProto, setOpenProto] = useState<string | null>(null);
   const { formatDateTime, formatTime } = useDateTimeFormat();

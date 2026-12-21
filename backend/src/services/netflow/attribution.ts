@@ -79,7 +79,7 @@ export function canonicalIp(raw: string): string {
   }
 }
 
-function deviceAddresses(d: DeviceRow): string[] {
+export function deviceAddresses(d: Pick<DeviceRow, 'ip_address' | 'ip_addresses_jsonb'>): string[] {
   const out = [canonicalIp(d.ip_address)];
   for (const entry of d.ip_addresses_jsonb || []) {
     const ip = (entry.address || '').split('/')[0];
@@ -235,6 +235,16 @@ export function attributionDestination(flow: { dstAddr: string; natDstAddr?: str
   return flow.dstAddr;
 }
 
+/**
+ * The destination port that goes with attributionDestination: the post-NAT
+ * one wherever the post-NAT address is used, so a gateway that rewrote the
+ * port on the way in still gives the client's own port (#671).
+ */
+export function attributionDestinationPort(flow: { dstAddr: string; dstPort: number; natDstAddr?: string; natDstPort?: number }): number {
+  if (flow.natDstPort !== undefined && attributionDestination(flow) !== flow.dstAddr) return flow.natDstPort;
+  return flow.dstPort;
+}
+
 /** Private, link-local, CGNAT, loopback or ULA: where a NAT gateway would be. */
 export function isLocalAddress(ip: string): boolean {
   if (ip.includes(':')) {
@@ -253,4 +263,17 @@ export function isLocalAddress(ip: string): boolean {
   if (a === 169 && b === 254) return true; // link-local
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
   return false;
+}
+
+/** A multicast group: 224.0.0.0/4 or ff00::/8 (#664). */
+export function isMulticastAddress(ip: string): boolean {
+  if (ip.includes(':')) {
+    const lower = ip.toLowerCase();
+    if (lower.startsWith('::ffff:')) return isMulticastAddress(lower.slice(7));
+    return lower.startsWith('ff');
+  }
+  const parts = ip.split('.');
+  if (parts.length !== 4) return false;
+  const a = Number(parts[0]);
+  return a >= 224 && a <= 239;
 }

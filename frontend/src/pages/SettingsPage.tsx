@@ -87,7 +87,7 @@ interface SettingsSection {
 
 const accountSections: SettingsSection[] = [
   { key: 'general', label: 'Preferences', icon: Settings, description: 'Personal display settings for this account and browser.' },
-  { key: 'security', label: 'Sign-in', icon: Key, description: 'Manage how you sign in to MikroTik Manager.' },
+  { key: 'security', label: 'Sign-in', icon: Key, description: 'Manage how you sign in to MikroMan.' },
 ];
 
 const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
@@ -97,7 +97,7 @@ const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
       { key: 'users', label: 'Users', icon: Users, description: 'Manage accounts, roles, and which sites each account can access.' },
       { key: 'sso', label: 'SSO / OIDC', icon: LogIn, description: 'Connect an OpenID Connect provider for this installation.' },
       { key: 'loginlimits', label: 'Login Limits', icon: Lock, description: 'Control password login attempts to this installation.', requiresSettings: true },
-      { key: 'certificate', label: 'Certificate', icon: Lock, description: 'Manage the HTTPS certificate served by MikroTik Manager.' },
+      { key: 'certificate', label: 'Certificate', icon: Lock, description: 'Manage the HTTPS certificate served by MikroMan.' },
       { key: 'sshkeys', label: 'SSH Keys', icon: Key, description: 'Manage SSH keys used to connect to managed devices.', adminOnly: true },
       { key: 'audit', label: 'Audit Log', icon: ClipboardList, description: 'Review recorded activity across this installation.' },
     ],
@@ -121,7 +121,7 @@ const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
     sections: [
       { key: 'defaults', label: 'General', icon: Settings, description: 'Manage installation-wide time settings, encryption, and usage reporting.', requiresSettings: true },
       { key: 'retention', label: 'Data Retention', icon: Database, description: 'Set how long this installation keeps collected data.', requiresSettings: true },
-      { key: 'platformbackup', label: 'Server Backup', icon: HardDrive, description: 'Back up or restore MikroTik Manager itself. Device configuration exports and metrics stay separate.' },
+      { key: 'platformbackup', label: 'Server Backup', icon: HardDrive, description: 'Back up or restore MikroMan itself. Device configuration exports and metrics stay separate.' },
       { key: 'darksite', label: 'Local-Only Mode', icon: Moon, description: 'Control which features can make external requests.' },
       { key: 'ai', label: 'AI Connections', icon: Bot, description: 'Manage the AI providers available to this installation.' },
     ],
@@ -586,8 +586,10 @@ export default function SettingsPage() {
     link_speed_drop: 'Link speed drop: a port linked below its usual speed (a 1G uplink at 100M) or at half duplex, usually a bad cable, connector or PoE injector',
     routing_peer_down: 'Routing peer down: a BGP session, OSPF neighbour or IS-IS adjacency that was up has been down this long (threshold, minutes)',
     tunnel_down: 'Tunnel down: an IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that was up has been down this long (threshold, minutes)',
+    wan_failover: 'WAN failover: a router with failover set up switched to its backup uplink',
+    wan_recovered: 'WAN recovered: a router with failover set up is back on its main uplink',
     mlag_degraded: 'MLAG degraded: a critical MLAG problem — not connected, both peers primary, peer link down, a bond cabled to two devices, or a heartbeat storm',
-    platform_backup_failed: 'Platform backup failed: a backup of MikroTik Manager itself failed or didn’t reach a destination',
+    platform_backup_failed: 'Platform backup failed: a backup of MikroMan itself failed or didn’t reach a destination',
     scheduled_command_failed: 'Scheduled command failed: a scheduled bulk command failed on a device, halted, or didn’t run (each schedule can turn this off)',
     timed_change_failed: 'Timed change failed: a port change set to change back at a time didn’t: missed while the switch was off, not back as it was, or its scheduler entry removed early',
     device_cert_renewal_failed: 'Device certificate renewal failed: the manager couldn’t renew a certificate its CA issued to a device',
@@ -776,6 +778,21 @@ export default function SettingsPage() {
                   max="900"
                   step="10"
                   disabled={!isAdmin || settings['change_guard_enabled'] === false}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium text-ink-2">Back up before each change</div>
+                  <div className="text-xs text-ink-3 mt-0.5 max-w-md">
+                    Saves a backup to the Backups list first, so a change you confirmed can still be undone later.
+                    Skipped when the device was backed up in the last 10 minutes; the newest 20 are kept per device.
+                  </div>
+                </div>
+                <SettingsToggle
+                  label="Back up before each change"
+                  checked={settings['change_guard_pre_backup'] !== false}
+                  onChange={() => saveSettings({ change_guard_pre_backup: settings['change_guard_pre_backup'] === false })}
+                  disabled={!isAdmin}
                 />
               </div>
             </div>
@@ -2560,7 +2577,7 @@ export default function SettingsPage() {
 
       {/* ── Maintenance Windows ── */}
       {activeTab === 'maintenance' && (
-        <MaintenanceWindowsCard isAdmin={isAdmin} timeZone={appTimezone} />
+        <MaintenanceWindowsCard timeZone={appTimezone} />
       )}
 
       {/* ── Audit Log ── */}

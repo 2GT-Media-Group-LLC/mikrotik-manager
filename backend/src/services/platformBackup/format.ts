@@ -1,5 +1,5 @@
 /**
- * The .mtmbackup file (platform backup of MikroTik Manager itself).
+ * The .mtmbackup file (platform backup of MikroMan itself).
  *
  *   "MTMBACKUP1\n" | uint32 header length | header JSON | ciphertext | 16-byte GCM tag
  *
@@ -48,7 +48,7 @@ export class DamagedBackupError extends Error {
 }
 
 export class WrongPassphraseError extends Error {
-  constructor() { super('The passphrase is wrong, or this isn’t a MikroTik Manager backup.'); }
+  constructor() { super('The passphrase is wrong, or this isn’t a MikroMan backup.'); }
 }
 
 function deriveKey(passphrase: string, salt: Buffer, kdf = SCRYPT): Buffer {
@@ -101,13 +101,13 @@ export async function readHeader(path: string): Promise<{ header: BackupHeader; 
     const size = (await fh.stat()).size;
     const head = Buffer.alloc(MAGIC.length + 4);
     await fh.read(head, 0, head.length, 0);
-    if (!head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This isn’t a MikroTik Manager backup file.');
+    if (!head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This isn’t a MikroMan backup file.');
     const hlen = head.readUInt32BE(MAGIC.length);
     if (hlen <= 0 || hlen > 64 * 1024 || MAGIC.length + 4 + hlen + TAG_LEN > size) throw new Error('The backup file is damaged.');
     const hbuf = Buffer.alloc(hlen);
     await fh.read(hbuf, 0, hlen, MAGIC.length + 4);
     const header = JSON.parse(hbuf.toString('utf8')) as BackupHeader;
-    if (header.format !== 1 || header.kdf?.name !== 'scrypt') throw new Error('This backup was made by a newer MikroTik Manager.');
+    if (header.format !== 1 || header.kdf?.name !== 'scrypt') throw new Error('This backup was made by a newer MikroMan.');
     return { header, payloadStart: MAGIC.length + 4 + hlen, size };
   } finally {
     await fh.close();

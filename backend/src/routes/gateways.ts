@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { requireAuth, requireWrite } from '../middleware/auth';
-import { activeSite } from '../middleware/site';
+import { activeSite, writableScope } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { siteList } from '../utils/siteScope';
 import { getQueryApi, bucket } from '../config/influxdb';
@@ -23,8 +23,9 @@ router.use(requireAuth);
 /**
  * GET /api/gateways — every SNMP device in view, whatever its role, and its
  * latest status. One device serving several sites is a source on each: shown
- * once, by address, with its sites and source ids, and the status whichever
- * of its sources read it.
+ * once, by address, with its sites and source ids. Each source's status is its
+ * own, read with its own credentials: an address alone never shows another
+ * site's (an address is only what someone typed, and private ones repeat).
  */
 router.get('/', async (req, res) => {
   const sites = siteList(activeSite(req));
@@ -35,10 +36,7 @@ router.get('/', async (req, res) => {
     `SELECT s.id, s.name, s.address, s.site_id, st.name AS site_name, s.enabled, s.role, s.last_run_at, s.last_error,
             g.status, g.read_at, g.source_id AS status_id
        FROM client_ip_sources s LEFT JOIN sites st ON st.id = s.site_id
-       LEFT JOIN LATERAL (
-         SELECT gs.* FROM gateway_status gs JOIN client_ip_sources o ON o.id = gs.source_id
-          WHERE lower(o.address) = lower(s.address) ORDER BY gs.read_at DESC LIMIT 1
-       ) g ON TRUE
+       LEFT JOIN gateway_status g ON g.source_id = s.id
       ${sites ? 'WHERE s.site_id = ANY($1::int[])' : ''}
       ORDER BY s.id`, sites ? [sites] : []);
   const byAddress = new Map<string, Record<string, unknown> & { sites: { id: number; name: string | null }[]; source_ids: number[] }>();
@@ -56,6 +54,8 @@ router.get('/', async (req, res) => {
       // Any source still working counts; an error shows only if they all fail.
       if (!r.last_error) g.last_error = null;
       g.enabled = g.enabled || r.enabled;
+      // Shown with a source that has read something, if the first hasn't.
+      if (g.status == null && r.status != null) Object.assign(g, { id: r.status_id ?? r.id, status: r.status, read_at: r.read_at });
     }
   }
   res.json([...byAddress.values()].sort((a, b) => String(a.name ?? a.address).localeCompare(String(b.name ?? b.address))));
@@ -65,12 +65,9 @@ router.get('/', async (req, res) => {
 router.get('/:id/history', async (req, res) => {
   const id = Number(req.params.id);
   const sites = siteList(activeSite(req));
-  // Visible when any source at the same address is in view: the status may
-  // be read by another site's source for the same gateway.
+  // The source itself must be in view: its history is its own reads.
   const src = await queryOne<{ id: number }>(
-    `SELECT s.id FROM client_ip_sources s
-      WHERE s.id = $1 AND EXISTS (SELECT 1 FROM client_ip_sources v WHERE lower(v.address) = lower(s.address)
-        ${sites ? 'AND v.site_id = ANY($2::int[])' : ''})`, sites ? [id, sites] : [id]);
+    `SELECT s.id FROM client_ip_sources s WHERE s.id = $1 ${sites ? 'AND s.site_id = ANY($2::int[])' : ''}`, sites ? [id, sites] : [id]);
   if (!src) return res.status(404).json({ error: 'Gateway not found' });
   const range = ({ '2h': '2h', '24h': '24h', '7d': '7d' } as Record<string, string>)[String(req.query.range)] ?? '24h';
   const every = range === '7d' ? '30m' : range === '24h' ? '5m' : '5m';
@@ -105,14 +102,16 @@ router.get('/:id/history', async (req, res) => {
 /** Gateways being walked now, by address: one walk at a time each. */
 const walking = new Set<string>();
 
-/** The SNMP device `id`, if it's in the caller's view. */
+/**
+ * The SNMP device `id`, if it's in a site the caller may write to: a walk
+ * reads the whole agent with the source's own saved credentials.
+ */
 async function walkSource(req: Request): Promise<SourceRow | null> {
   const id = Number(req.params.id);
-  const sites = siteList(activeSite(req));
+  const sites = siteList(writableScope(req));
+  if (sites && !sites.length) return null;
   return queryOne<SourceRow>(
-    `SELECT s.* FROM client_ip_sources s
-      WHERE s.id = $1 AND EXISTS (SELECT 1 FROM client_ip_sources v WHERE lower(v.address) = lower(s.address)
-        ${sites ? 'AND v.site_id = ANY($2::int[])' : ''})`, sites ? [id, sites] : [id]);
+    `SELECT s.* FROM client_ip_sources s WHERE s.id = $1 ${sites ? 'AND s.site_id = ANY($2::int[])' : ''}`, sites ? [id, sites] : [id]);
 }
 
 /** The walk of one SNMP device as a masked text file, and the file's name. */

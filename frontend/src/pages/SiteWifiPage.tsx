@@ -15,8 +15,8 @@ const errMsg = (e: unknown) => (e as { response?: { data?: { error?: string } } 
 const BAND_LABEL: Record<string, string> = { both: '2.4 + 5 GHz', '2ghz': '2.4 GHz', '5ghz': '5 GHz' };
 const SECURITY_LABEL: Record<string, string> = { wpa: 'WPA', 'wpa-wpa2': 'WPA/WPA2', wpa2: 'WPA2', 'wpa2-wpa3': 'WPA2/WPA3', wpa3: 'WPA3' };
 const SECURITY_HINT: Record<string, string> = {
-  wpa: 'Only for devices too old for WPA2. Anyone nearby with the right tools can break it.',
-  'wpa-wpa2': 'Lets old WPA-only devices on next to newer ones. The WPA side is weak.',
+  wpa: 'For old devices that can only do WPA: adds TKIP, which has been broken for years and isn\u2019t part of Wi-Fi 4, 5 or 6, so some newer devices may not work well on this network. Choose WPA2 unless a device needs this.',
+  'wpa-wpa2': 'Lets in WPA-only devices too, by adding TKIP next to AES. TKIP has been broken for years and isn\u2019t part of Wi-Fi 4, 5 or 6, so some newer devices may not work well, and some older ones skip a network that offers WPA. Put WPA-only devices on a network of their own, and keep WPA2 for the rest.',
   'wpa3': 'Only devices that do WPA3 can join. Legacy-wireless APs have no WPA3, so they don’t get this network.',
 };
 const WIDTHS_2: SiteWifiWidth[] = ['20', '20/40'];
@@ -129,7 +129,7 @@ function NetworkModal({ siteId, network, onClose }: { siteId: number; network?: 
 const WIDTH_STATE: Record<'ok' | 'update' | 'blocked', { label: string; cls: string }> = {
   ok: CELL.ok, update: CELL.update, blocked: CELL.blocked,
 };
-const SETTING_LABEL: Record<'width' | 'channel' | 'dfs', string> = { width: 'width', channel: 'channel', dfs: 'radar channels' };
+const SETTING_LABEL: Record<'width' | 'channel' | 'dfs' | 'frequency', string> = { width: 'width', channel: 'channel', dfs: 'radar channels', frequency: '5.9 GHz channels' };
 /** Signals for the weak-client cut-off, strongest first. */
 const ROAM_SIGNALS = [-65, -70, -75, -80];
 
@@ -254,6 +254,42 @@ function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: Sit
               onChange={(e) => setForm((f) => ({ ...f, band_steering: e.target.checked }))} />
             <span>Move dual-band clients to 5 GHz
               <span className={clsx('block', hint)}>For networks on both bands: 2.4 GHz waits before answering a dual-band client, so it finds 5 GHz first. On the wifi package.</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div className="px-4 pb-1 pt-2 border-t border-gray-200 dark:border-slate-700">
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Advanced</h3>
+        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
+          Both are off unless you choose them, because each one keeps some devices off the network without anything in the log.
+          Config Health on each AP&rsquo;s page flags them too, on APs Site Wi-Fi doesn&rsquo;t manage.
+        </p>
+      </div>
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+        <div>
+          <span className="label">Fast roaming</span>
+          <label className="flex items-start gap-2 text-sm mt-1">
+            <input type="checkbox" className="mt-0.5" checked={form.fast_roaming} disabled={!canWrite}
+              onChange={(e) => setForm((f) => ({ ...f, fast_roaming: e.target.checked }))} />
+            <span>Offer fast roaming (802.11r)
+              <span className={clsx('block', hint)}>
+                Without CAPsMAN it only works between one AP&rsquo;s own radios, never from one AP to the next. Some older devices (smart plugs,
+                cameras) see it offered and never try to join. Off turns it off on the site&rsquo;s SSIDs, also where it was set by hand. On the wifi package.
+              </span>
+            </span>
+          </label>
+        </div>
+        <div>
+          <span className="label">5.9 GHz channels</span>
+          <label className="flex items-start gap-2 text-sm mt-1">
+            <input type="checkbox" className="mt-0.5" checked={form.allow_unii4} disabled={!canWrite}
+              onChange={(e) => setForm((f) => ({ ...f, allow_unii4: e.target.checked }))} />
+            <span>Allow channels 169 to 177
+              <span className={clsx('block', hint)}>
+                Most phones and laptops can&rsquo;t use them, so an AP that picks one because it looks empty ends up with no 5 GHz clients.
+                Off keeps 5 GHz radios that have them below 5.9 GHz; a channel list set by hand is left alone. On the wifi package.
+              </span>
             </span>
           </label>
         </div>

@@ -1,6 +1,6 @@
 # Network services
 
-Expand **Connectivity → Network Services** in the sidebar for DHCP, DNS, NTP,
+Expand **Connectivity → Network Services** in the sidebar for DHCP, [Site VLANs](site-vlans.md), DNS, NTP,
 WireGuard, routing, tunnels and PPP, MLAG, logging, NetFlow, and discovery.
 **Overview** shows which devices run each service across the fleet. Search or sort
 the table, then select a row to open the device.
@@ -27,10 +27,21 @@ lists the rest.
   choice; the IPv6 bindings follow it too. Add a reservation with **Static**, remove one with
   its delete button (it asks first). Each dynamic lease has **Make static**, which turns it
   into a reservation for the address it has now, as WinBox's Make Static does (#555).
-  Dynamic leases are also on the [Clients](clients.md) page, which knows far more about each
+  A static lease's edit button changes its address, MAC address (DUID for IPv6), server and
+  comment in place, so the lease keeps its other settings
+  ([#665](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/665)). The form, and
+  the device, refuse an address that another lease on the same server has, unless that lease
+  is the same client's own dynamic one, and a MAC address that already has a static lease. A
+  client holding the lease moves to the new address when it renews. That makes the usual flow
+  quick: a new device gets a dynamic lease, **Make static** keeps it, and editing it sets the
+  address you want. Dynamic leases are also on the [Clients](clients.md) page, which knows far more about each
   client. (Before 1.2.0-beta.9 the list showed static leases unless you clicked **Show dynamic
   leases** under it.)
-- **Pools** and **servers** can be created, edited and removed.
+- **Pools** and **servers** can be created, edited and removed. When another managed device in
+  the same site already runs a DHCP server, the page warns before you add one, since two on one
+  network hand out clashing addresses. Devices in other sites aren't counted. Before 1.1.32 and
+  1.2.0-beta.69 they were, so a multi-site setup always showed the warning
+  ([#669](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/669)).
 - A static **IPv6 binding** is matched by the client's DUID, not its MAC address, and assigns
   a prefix. Before 0.24.51 the form asked for a MAC address, which RouterOS refused.
 
@@ -96,6 +107,12 @@ details** instead. `back-to-home-vpn`, MikroTik's own WireGuard tunnel for Back 
 doesn't show up here — it has its own page.
 
 A peer's persistent keepalive is in seconds; leave it empty to turn keepalive off.
+
+**Responder** makes the router wait for a peer to connect and never dial it (#651). Use it for a
+peer behind NAT, or on an address that changes: the peer keeps the tunnel up with its own
+keepalive, and the router answers from wherever it comes. The peer list marks these peers. It
+needs a RouterOS 7 build with the WireGuard responder setting; on others, leave it off. A peer
+made with **Generate a client key pair now** is always a responder.
 
 ### Client config and QR code
 
@@ -183,8 +200,43 @@ two.
 added, changed (local AS, router ID, comment) and removed there. An instance can't be renamed,
 since its connections name it, and can't be removed while a connection still belongs to it:
 RouterOS would remove it anyway and leave the connection broken. Removing one asks you to type
-its name. OSPF instances are added on the **OSPF** sub-tab; one can't be removed while an area
-belongs to it, and removing one asks for its name too.
+its name.
+
+The **OSPF** sub-tab sets up OSPF on RouterOS 7 (from
+[@ronchan44](https://github.com/ronchan44)'s #659), top to bottom in the order it's usually done:
+
+- **Instances.** The router ID, **Originate default** (send a default route into the areas:
+  never, always, or only while this router has one), the **in and out filter chains** (picked
+  from the chains on **Route Filters**; add a rule there to start a new one), and what else is **redistributed** into OSPF
+  (connected, static, BGP and so on). The pencil changes these; an instance can't be renamed,
+  since its areas name it, and can't be removed while an area belongs to it. Removing one asks
+  for its name. An empty router ID goes back to RouterOS's own choice.
+- **Areas** and **Area Ranges**, as above. An area can't be removed while an interface template
+  uses it: RouterOS would remove it anyway and leave the template inactive.
+- **Interface Templates.** Which interfaces or networks run OSPF, and in which area: the
+  **network type** (broadcast, point-to-point, point-to-multipoint, point-to-point unnumbered
+  or NBMA), **cost**, **priority** (which router becomes the designated router; 0 never does),
+  **Passive** (the networks are advertised but no neighbor forms: a loopback or a LAN) and
+  **Use BFD** (set up BFD on the BFD sub-tab too). Choose interfaces, type networks, or both. An
+  empty cost or priority is RouterOS's default (1 and 128). **Filter** narrows the interface
+  list by name. PPPoE, L2TP, SSTP and other sessions are dynamic interfaces that come and go, so
+  they're hidden unless you tick **Show dynamic interfaces**; choose an **interface list** for
+  them instead, which also covers interfaces that join the list later.
+- **Passive on All PPPoE Sessions** shows on a router that runs a PPPoE server. Every session
+  then runs OSPF passive: its address is advertised, but no neighbor forms with a subscriber. It
+  adds the interface list `pppoe-sessions`, sets `interface-list=pppoe-sessions` on the PPP
+  profiles the sessions use (each PPPoE server's default profile, and the profiles of secrets
+  for PPPoE or any service), and adds one passive point-to-point template for the list. Sessions
+  already connected join the list the next time they connect. A profile that already puts its
+  sessions in another list is left alone, and applying says so: that list may be in firewall
+  rules, so add it to a passive template yourself instead.
+- **Loopback.** The addresses on the router's loopback interface `lo`, which stays up while
+  any link does, so it makes a stable router ID. Add a /32 there, and **Advertise It** adds a
+  passive template for `lo`. RouterOS versions without `lo` say so; an empty bridge does the
+  same job, with its address added on the IP Addresses card.
+
+Every change runs under [Change Guard](change-guard.md), with **Review changes**. RouterOS 6
+shows its OSPF interfaces read only.
 
 The **BFD** sub-tab sets up BFD (RouterOS 7), which notices a dead link to a BGP or OSPF
 neighbour in well under a second: the interfaces it runs on (or all), optionally only for
@@ -245,7 +297,7 @@ that match the filters.
 
 **Site-to-site IPsec**, at the top of the page, sets up an IKEv2 tunnel that joins two sites'
 networks (from [@ronchan44](https://github.com/ronchan44)'s #469). The two ends are two devices in
-MikroTik Manager, or one device and another one elsewhere (another vendor's firewall, say), for
+MikroMan, or one device and another one elsewhere (another vendor's firewall, say), for
 which you get the settings to enter by hand. Operators and admins press **New tunnel** and choose:
 
 - **Type.** *Route-based* makes each link a GRE interface inside IPsec: routes to the other
@@ -270,7 +322,7 @@ which you get the settings to enter by hand. Operators and admins press **New tu
   over. Each link needs its own address at the far end; a router with two WANs must also route to
   that address out of the right WAN (see MikroTik's
   [Firewall and routing for IPsec](https://manual.mikrotik.com/docs/virtual-private-networks/ipsec/firewall-and-routing/)).
-- **Security.** A pre-shared key (one is generated; MikroTik Manager sends it to the devices and
+- **Security.** A pre-shared key (one is generated; MikroMan sends it to the devices and
   doesn't keep it), the Diffie-Hellman group (19, ECP 256, by default; groups 14 to 16 are offered
   with a warning) and the encryption (AES-256-GCM by default). Phase 1 is AES-256 with SHA-256, and
   the group is used for PFS in phase 2 as well.
@@ -281,7 +333,7 @@ else, through a route over another interface (a WireGuard tunnel to the same sit
 because they overlap one of its own: their traffic can go that way instead of through the tunnel
 (#605). It only looks at routes in the main table: static routes, and routes to exactly those
 networks. Then **Set up** applies one device at a time under [Change Guard](change-guard.md),
-in the order shown: when MikroTik Manager reaches a device at an address in the networks the tunnel
+in the order shown: when MikroMan reaches a device at an address in the networks the tunnel
 carries, that device goes first. **Review changes** shows exactly what both would be sent.
 
 On each device it adds a profile, a proposal, a peer and an identity named `mtm-<name>` (the
@@ -301,6 +353,12 @@ The firewall gets only what it needs:
 it), and **Remove** takes everything it added off each device, one at a time. Each end's state
 comes from the list below, and a tunnel that goes down raises the **Tunnel down** alert like any
 IPsec peer.
+
+When a device can't be read to remove the tunnel (it's offline, or it was only reachable through
+the tunnel), **Forget it on … without removing** appears after the failed attempt (#652). It stops
+tracking the tunnel on that device without changing it: the IPsec items, routes and firewall
+rules the tunnel added stay there until you remove them on the device. Once no managed end has
+the tunnel, it leaves the list.
 
 ### Site-to-site WireGuard
 
@@ -323,14 +381,14 @@ IPsec peer.
   area): both routers must already run OSPF, and the networks come from it, so the peer allows
   any address.
 
-MikroTik Manager makes the keys: each router gets its private key with its interface, and
-MikroTik Manager keeps only the public keys. The second router's private key is kept, encrypted,
+MikroMan makes the keys: each router gets its private key with its interface, and
+MikroMan keeps only the public keys. The second router's private key is kept, encrypted,
 until that router is set up, then dropped.
 
 **Show the plan** reads both routers and lists what each one gets, any problem that stops it (the
 link subnet or port already in use, no OSPF to join), and what to know first: an end reached at a
 private address, the far networks already routed elsewhere. **Set up** applies one router at a
-time under [Change Guard](change-guard.md), the router MikroTik Manager reaches through its own
+time under [Change Guard](change-guard.md), the router MikroMan reaches through its own
 tunnel networks first. **Review changes** shows exactly what both would be sent, without the
 private keys.
 
@@ -340,15 +398,25 @@ UDP port accepted before the input chain's first drop rule where the router is r
 an end behind NAT), OSPF on the interface where OSPF runs, and a source NAT bypass before a NAT
 rule that would rewrite the tunnel's traffic.
 
-**Locked tunnels.** A tunnel MikroTik Manager reaches one of its routers through is locked by
+**Locked tunnels.** A tunnel MikroMan reaches one of its routers through is locked by
 itself, and **Lock** locks any other. A locked tunnel can change only its networks, which is what
 its peers allow; it can't be removed or have anything else changed, here or under WireGuard on
-the router's page. **Unlock** frees one locked by hand. One MikroTik Manager reaches a router
+the router's page. **Unlock** frees one locked by hand. One MikroMan reaches a router
 through stays locked.
 
 **Edit** changes a tunnel in place (its name and routers stay), and **Remove** takes everything
 it added off each router, one at a time. Each end's state is its last handshake, from the slow
 poll.
+
+### Tunnel diagrams
+
+**Diagram** on a site-to-site IPsec or WireGuard tunnel's row draws it (from
+[@ronchan44](https://github.com/ronchan44)'s #660): each site with its networks, where the other
+end reaches it on the internet (or *behind NAT*), and its address inside the tunnel; the tunnel
+between them with its state (from the last handshake, or the IPsec peer's state, at the slow
+poll); and what each site reaches through it. An IPsec tunnel with two links shows both, the
+preferred one first. **Key Details** lists the tunnel's settings. The diagram is drawn from what
+MikroMan stored when it set the tunnel up, so nothing is read from the routers to show it.
 
 ### ZeroTier
 
@@ -449,6 +517,22 @@ It checks, worst first:
 | State or role changed in the last 24 hours (the first value the manager reads doesn't count) | warning |
 | Heartbeat timeouts in the last hour (critical over 30), host sync failures in the last hour, peer link down in the last 24 hours, from the devices' logs | warning |
 
+It also compares the two peers' settings, as MikroTik's
+[MLAG guide](https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/)
+asks for the same on both (Discussion #85). They appear once both peers have been read by a slow poll
+after the update:
+
+| Check | Severity |
+|---|---|
+| The two MLAG bridges have different bridge priorities | warning |
+| An `mlag-id`'s bond has a different PVID on the two peers: untagged traffic lands in a different VLAN depending on the link | critical |
+| An `mlag-id`'s bond carries different VLANs on the two peers | warning |
+| An `mlag-id`'s bond has different STP settings (priority, path cost, edge) on the two peers | warning |
+| An `mlag-id`'s bond has a different LACP rate on the two peers | warning |
+
+Checks that need only one switch (L3 hardware offloading, VLAN filtering, the peer port's VLANs,
+LACP mode) are in [Config Health](change-guard.md#mlag-checks).
+
 The **MLAG degraded** alert ([Alerting](alerting.md)) reports critical findings. It's on by
 default, and does nothing on a fleet without MLAG.
 
@@ -535,13 +619,24 @@ an action failed on every device.
 This is separate from the events the platform collects itself. The platform reads
 `/log/print` on its own cadence regardless of whether you forward logs anywhere.
 
+### Keeping logs for longer
+
+MikroMan keeps the device events it reads, but it isn't a log archive. To keep and
+search every log line for months, add a remote action pointing at a syslog server and send the
+topics you want to it. Any syslog server works. [syslog-flow](https://github.com/inventor7777/syslog-flow)
+is a small one with a web page for searching, and runs in Docker next to MikroMan; a user
+running both suggested it (#650). It isn't part of MikroMan.
+
+Logging firewall rules or every DHCP event can produce a lot of lines, so pick the topics with
+care.
+
 ## NetFlow
 
 Configuration of the exporters on each device, and the collector built into the platform. See
 [Traffic analytics](traffic.md) for what is done with the data.
 
 The **Sessions** switch on each device keeps one row per connection from its flows, on
-**Security & Access → Security → [Sessions](sessions.md)**. It is MikroTik Manager's own setting; nothing is written
+**Security & Access → Security → [Sessions](sessions.md)**. It is MikroMan's own setting; nothing is written
 to the device.
 
 ## Discovery and SNMP
@@ -580,6 +675,12 @@ discards your edits. A community name a device doesn't have is **added** next to
 ones; nothing is renamed or removed. Before 0.24.37 the form was filled in from one device and every field was sent, so
 Apply copied that device's community, version and on/off state to the whole fleet, renaming
 each device's first community.
+
+One exception: the **Enable SNMP** switch. It shows the chosen devices' state, so with one
+device chosen it can read *on* while the others are off. **Apply to all** then sends the switch
+as shown too, and the confirmation says how many devices it turns on or off. Before 1.1.32 and
+1.2.0-beta.69 it was left out, so SNMP stayed off on the others
+([#667](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/667)).
 
 For SNMPv3, leaving the privacy password blank keeps the current one and keeps the user
 encrypted. It used to drop the user to authentication only.

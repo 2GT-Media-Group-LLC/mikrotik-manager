@@ -60,7 +60,7 @@ function ReservationModal({ form, setForm, siteId, leaseRouter, onClose, onSaved
           {!form.id && leaseRouter && (
             <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-slate-300">
               <input type="checkbox" className="mt-0.5" checked={form.lease} onChange={(e) => set('lease', e.target.checked)} />
-              <span>Also make it a static DHCP lease on {leaseRouter.device_name}<span className="block text-xs text-gray-500 dark:text-slate-400">Needs a MAC address. Without it, the reservation is kept in MikroTik Manager only.</span></span>
+              <span>Also make it a static DHCP lease on {leaseRouter.device_name}<span className="block text-xs text-gray-500 dark:text-slate-400">Needs a MAC address. Without it, the reservation is kept in MikroMan only.</span></span>
             </label>
           )}
           {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}
@@ -241,7 +241,7 @@ export default function IpamSubnetPage() {
                       <td className="px-4 py-2 text-xs">
                         {r ? (
                           <div>
-                            <span>{r.source === 'dhcp' ? `Static lease on ${r.device_name ?? 'a router'}${r.dhcp_server ? ` (${r.dhcp_server})` : ''}` : 'In MikroTik Manager'}</span>
+                            <span>{r.source === 'dhcp' ? `Static lease on ${r.device_name ?? 'a router'}${r.dhcp_server ? ` (${r.dhcp_server})` : ''}` : 'In MikroMan'}</span>
                             {r.note && <div className="text-gray-500 dark:text-slate-400">{r.note}</div>}
                             {diff && <div className="text-amber-600 dark:text-amber-400 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {diff}</div>}
                           </div>
@@ -250,10 +250,10 @@ export default function IpamSubnetPage() {
                       {canWrite && (
                         <td className="px-4 py-2">
                           <div className="flex items-center gap-1 justify-end">
-                            {r && diff && r.on_router !== false && <button className="btn-secondary text-xs py-0.5" onClick={() => accept.mutate(r.id)} title="Take the router's MAC and name into MikroTik Manager's copy">Accept</button>}
+                            {r && diff && r.on_router !== false && <button className="btn-secondary text-xs py-0.5" onClick={() => accept.mutate(r.id)} title="Take the router's MAC and name into MikroMan's copy">Accept</button>}
                             {r && <button className="p-1 text-gray-400 hover:text-blue-500" aria-label={`Edit reservation for ${a.ip}`} onClick={() => editRes(r)}><Pencil className="w-3.5 h-3.5" /></button>}
                             {r && <button className="p-1 text-gray-400 hover:text-red-500" aria-label={`Delete reservation for ${a.ip}`}
-                              onClick={() => { if (confirm(r.source === 'dhcp' && r.on_router ? `Remove MikroTik Manager's copy of ${a.ip}? The static lease stays on ${r.device_name ?? 'the router'} and comes back at the next poll.` : `Remove the reservation for ${a.ip}?`)) drop.mutate(r.id); }}><Trash2 className="w-3.5 h-3.5" /></button>}
+                              onClick={() => { if (confirm(r.source === 'dhcp' && r.on_router ? `Remove MikroMan's copy of ${a.ip}? The static lease stays on ${r.device_name ?? 'the router'} and comes back at the next poll.` : `Remove the reservation for ${a.ip}?`)) drop.mutate(r.id); }}><Trash2 className="w-3.5 h-3.5" /></button>}
                             {!r && !a.kind.includes('gateway') && <button className="btn-secondary text-xs py-0.5" onClick={() => reserve(a)}>Reserve</button>}
                           </div>
                         </td>

@@ -5,7 +5,7 @@
  * devices a tunnel joins, the form's settings and the public keys; a private
  * key only until its end is set up, encrypted.
  *
- * Locked (Ron): a tunnel MikroTik Manager reaches one of its routers through
+ * Locked (Ron): a tunnel MikroMan reaches one of its routers through
  * is locked by itself, and any tunnel can be locked by hand. A locked tunnel
  * can change only its networks (what its peers allow), and can't be removed.
  */
@@ -17,6 +17,7 @@ import { siteList } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { readManagementTunnel } from '../services/changeGuard/wireguardPath';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { previewContext } from '../utils/previewContext';
@@ -56,14 +57,14 @@ const KEY_LATER = '(made when it is set up)';
 const device = (id: number) => queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
 const tunnel = (id: number) => queryOne<TunnelRow>(`SELECT * FROM wireguard_tunnels WHERE id = $1`, [id]);
 const managedIds = (t: { a_device_id: number | null; b_device_id: number | null }) => [t.a_device_id, t.b_device_id].filter((x): x is number => x !== null);
-/** Why a tunnel is locked by itself: MikroTik Manager reaches a router through it. Null when it isn't. */
+/** Why a tunnel is locked by itself: MikroMan reaches a router through it. Null when it isn't. */
 function autoReason(t: TunnelRow): string | null {
   const via = WG_ENDS.filter((e) => t.managed_via?.[e]);
-  return via.length ? `MikroTik Manager reaches ${via.map((e) => t.config[e].name).join(' and ')} through it.` : null;
+  return via.length ? `MikroMan reaches ${via.map((e) => t.config[e].name).join(' and ')} through it.` : null;
 }
 /** Why a tunnel is locked, or null. */
 const lockReason = (t: TunnelRow): string | null => autoReason(t) ?? (t.locked ? 'Locked by hand.' : null);
-/** What to do about a lock: unlock one locked by hand; one MikroTik Manager goes through stays. */
+/** What to do about a lock: unlock one locked by hand; one MikroMan goes through stays. */
 const lockAdvice = (t: TunnelRow): string => autoReason(t) ? `${autoReason(t)!.replace(/\.$/, '')}, so it stays locked.` : 'Unlock it first.'
 
 /** The input from the request, the stored tunnel's name kept when editing. */
@@ -71,7 +72,7 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: WgTun
   const id = req.body?.id === undefined || req.body?.id === null ? null : strictId(req.body.id);
   if (req.body?.id !== undefined && req.body?.id !== null && id === null) { res.status(400).json({ error: 'Malformed tunnel id' }); return null; }
   const existing = id === null ? null : await tunnel(id);
-  if (id !== null && !existing) { res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' }); return null; }
+  if (id !== null && !existing) { res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' }); return null; }
   const parsed = parseWgTunnel(req.body, existing);
   if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return null; }
   const { input } = parsed;
@@ -106,7 +107,7 @@ async function readEnd(d: DeviceRow, name: string, farSubnets: string[]): Promis
   }
 }
 
-/** Whether MikroTik Manager reaches the device through this tunnel's interface; null when it can't tell. */
+/** Whether MikroMan reaches the device through this tunnel's interface; null when it can't tell. */
 async function carriesManager(d: DeviceRow, name: string): Promise<boolean | null> {
   const t = await readManagementTunnel(d).catch(() => null);
   return t ? t.interface === wgInterface(name) : null;
@@ -116,11 +117,14 @@ async function carriesManager(d: DeviceRow, name: string): Promise<boolean | nul
 // see, with each end's state from the slow poll's WireGuard peers. With a site
 // chosen, only the tunnels with an end in it.
 router.get('/', async (req, res) => {
-  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null }>(
-    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site
+  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null; a_site_name: string | null; b_site_name: string | null }>(
+    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site,
+            sa.name AS a_site_name, sb.name AS b_site_name
        FROM wireguard_tunnels t
        LEFT JOIN devices da ON da.id = t.a_device_id
        LEFT JOIN devices db ON db.id = t.b_device_id
+       LEFT JOIN sites sa ON sa.id = da.site_id
+       LEFT JOIN sites sb ON sb.id = db.site_id
       ORDER BY t.name`);
   const sites = siteList(activeSite(req));
   const visible: typeof rows = [];
@@ -142,6 +146,8 @@ router.get('/', async (req, res) => {
       const handshake = p && p.last_handshake_sec !== null ? Number(p.last_handshake_sec) + Number(p.age) : null;
       return {
         end: e, device_id: deviceId, name: r[`${e}_name`] ?? `${r.config[e].name} (deleted)`, deleted: deviceId === null,
+        // Its site's name, for the tunnel diagram (#660).
+        site: r[`${e}_site_name`] ?? null,
         state: !p ? null : handshake !== null && handshake < 180 ? 'up' : 'down', last_handshake_sec: handshake,
       };
     }),
@@ -169,7 +175,7 @@ router.post('/plan', requireWrite, async (req, res) => {
     const own = livePublicKey(input.name, lives[e]!) ? null : KEY_LATER;
     ends[e] = { device_id: id, name: input[e].name, ...planWgEnd(input.name, input, e, lives[e]!, { own, farPublic }) };
   }
-  // A router MikroTik Manager reaches at an address in its own tunnel networks
+  // A router MikroMan reaches at an address in its own tunnel networks
   // goes first: once the other end routes them into the tunnel, MTM at that
   // site reaches it only through the tunnel, which needs this end's half.
   const warnings = wgTunnelWarnings(input);
@@ -179,7 +185,7 @@ router.post('/plan', requireWrite, async (req, res) => {
     const n = ipToInt(ip);
     const net = n === null ? undefined : input[e].subnets.find((s) => contains(parseCidr(s)!, n));
     if (!net) continue;
-    warnings.push(`MikroTik Manager reaches ${input[e].name} at ${ip}, in ${net}, which the tunnel carries. If MikroTik Manager is at the other site, it reaches ${input[e].name} through the tunnel once it is up, so ${input[e].name} is set up first.`);
+    warnings.push(`MikroMan reaches ${input[e].name} at ${ip}, in ${net}, which the tunnel carries. If MikroMan is at the other site, it reaches ${input[e].name} through the tunnel once it is up, so ${input[e].name} is set up first.`);
     first = first ?? e;
   }
   const order: WgEndKey[] = first ? [first, other(first)] : ['a', 'b'];
@@ -279,19 +285,24 @@ router.post('/apply', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireguard.tunnel', summary: `WireGuard tunnel ${input.name}: ${input.a.name} to ${input.b.name}` },
     async (c) => {
-      for (const s of plan.steps) await c.writeWireguardSetup(s.command, s.params);
-      const id = await saveEnd(input, existing, end, keys, via, req.user?.username);
+      await applySteps(plan.steps, (s) => c.writeWireguardSetup(s.command, s.params));
       refreshSoon([input.a.deviceId, input.b.deviceId]);
-      return { id, message: `${d.name} is set up for ${input.name}.`, warnings: [...plan.warnings, ...warnings], steps: plan.steps.map((s) => s.description) };
+      return { id: existing?.id ?? null, message: `${d.name} is set up for ${input.name}.`, warnings: [...plan.warnings, ...warnings], steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Recorded once the outcome is known: not while the device is
+      // putting its old setup back, but when it's uncertain, as the keys it
+      // was given must be known if it stands.
+      commit: async ({ reverting }) => (reverting ? undefined : { id: await saveEnd(input, existing, end, keys, via, req.user?.username) }),
+    });
 });
 
 // PUT /api/wireguard-tunnels/:id/lock { locked } — lock or unlock by hand. One
-// MikroTik Manager reaches a router through stays locked.
+// MikroMan reaches a router through stays locked.
 router.put('/:id/lock', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   if ((await devicesDenied(req.user!, managedIds(t), 'operator')).length) return res.status(404).json({ error: 'Device not found' });
   if (typeof req.body?.locked !== 'boolean') return res.status(400).json({ error: 'locked (true or false) is required' });
   if (!req.body.locked && WG_ENDS.some((e) => t.managed_via?.[e])) {
@@ -305,15 +316,15 @@ router.put('/:id/lock', requireWrite, async (req, res) => {
 // device: everything it made there. The row goes once neither end has it.
 router.post('/:id/remove', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const deviceId = strictId(req.query.deviceId);
   const end = WG_ENDS.find((e) => deviceId !== null && t[`${e}_device_id`] === deviceId);
   if (!deviceId || !end) return res.status(400).json({ error: 'That device isn\'t an end of this tunnel.' });
   const d = (await device(deviceId))!;
-  // Checked again now: the way MikroTik Manager reaches a router can change.
+  // Checked again now: the way MikroMan reaches a router can change.
   const via = await carriesManager(d, t.name);
   if (via && !previewContext()) await query(`UPDATE wireguard_tunnels SET managed_via = managed_via || jsonb_build_object($2::text, true) WHERE id = $1`, [t.id, end]);
-  if (via) return res.status(409).json({ error: `${t.name} can't be removed: MikroTik Manager reaches ${d.name} through it.` });
+  if (via) return res.status(409).json({ error: `${t.name} can't be removed: MikroMan reaches ${d.name} through it.` });
   if (lockReason(t)) return res.status(409).json({ error: `${t.name} is locked and can't be removed. ${lockAdvice(t)}` });
   let plan: WgEndPlan;
   try { plan = planWgEnd(t.name, null, end, await readEnd(d, t.name, [])); } catch (err) {
@@ -336,19 +347,25 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireguard.tunnel', summary: `Remove WireGuard tunnel ${t.name} from ${d.name}` },
     async (c) => {
-      for (const s of plan.steps) await c.writeWireguardSetup(s.command, s.params);
-      const gone = await finish();
+      await applySteps(plan.steps, (s) => c.writeWireguardSetup(s.command, s.params));
       refreshSoon([t.a_device_id, t.b_device_id]);
-      return { message: `${t.name} is removed from ${d.name}.`, removed: gone, steps: plan.steps.map((s) => s.description) };
+      return { message: `${t.name} is removed from ${d.name}.`, removed: false, steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Marked removed only once the removal stands; its keys and settings
+      // stay while the device may still put the tunnel back.
+      commit: async ({ stands }) => (stands
+        ? { removed: await finish() }
+        : { warnings: [`MikroMan keeps ${t.name} as set up on ${d.name} until the removal is confirmed: remove it again once ${d.name} has settled.`] }),
+    });
 });
 
 // DELETE /api/wireguard-tunnels/:id — forget a tunnel whose ends are gone
 // from MTM or already cleared; the devices aren't touched.
 router.delete('/:id', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const ids = managedIds(t);
   if (ids.length && (await devicesDenied(req.user!, ids, 'operator')).length) return res.status(404).json({ error: 'Device not found' });
   const still = WG_ENDS.filter((e) => t[`${e}_device_id`] !== null && t.configured[e]);

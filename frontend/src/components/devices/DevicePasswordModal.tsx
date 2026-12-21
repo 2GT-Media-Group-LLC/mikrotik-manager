@@ -66,7 +66,7 @@ export default function DevicePasswordModal({ devices, onClose }: { devices: Dev
         </div>
         <div className="p-5 space-y-4">
           <p className="text-xs text-gray-500 dark:text-slate-400">
-            Changes the password of the user MikroTik Manager logs in as
+            Changes the password of the user MikroMan logs in as
             ({users.length === 1 ? <strong>{users[0]}</strong> : `${users.length} different users`}) on
             {one ? ' the device' : ' each device'}, and saves it here. Each device is checked with a new login
             before the password is saved; if that login fails, the device gets its old password back.
@@ -105,7 +105,7 @@ export default function DevicePasswordModal({ devices, onClose }: { devices: Dev
               </div>
               {issue && <p className="text-xs text-red-600 dark:text-red-400">{issue}</p>}
               <p className="text-xs text-gray-400 dark:text-slate-500">
-                Keep a copy somewhere safe: MikroTik Manager stores it encrypted and never shows it again.
+                Keep a copy somewhere safe: MikroMan stores it encrypted and never shows it again.
               </p>
             </div>
           )}

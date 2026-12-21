@@ -10,6 +10,8 @@ import DevicePicker from '../components/common/DevicePicker';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatBytes } from '../utils/firewallSummary';
+import { sessionsUrlFilters } from '../utils/destinationLinks';
+import { customWindow } from '../utils/sessionRange';
 
 const PAGE_SIZE = 100;
 
@@ -52,15 +54,27 @@ export function duration(ms: number): string {
 export default function SessionsPage() {
   const { formatDateTime } = useDateTimeFormat();
   const [urlParams] = useSearchParams();
-  const [address, setAddress] = useState(() => urlParams.get('address') ?? '');
-  const [port, setPort] = useState(() => urlParams.get('port') ?? '');
-  const [deviceId, setDeviceId] = useState(() => (/^\d+$/.test(urlParams.get('device') ?? '') ? urlParams.get('device')! : ''));
+  // Filters a link can set: an address, the other end (a client's
+  // destination, #649), a port, a device and a time window.
+  const [fromUrl] = useState(() => sessionsUrlFilters(urlParams));
+  const [address, setAddress] = useState(fromUrl.address);
+  const [peer, setPeer] = useState(fromUrl.peer);
+  const [port, setPort] = useState(fromUrl.port);
+  const [deviceId, setDeviceId] = useState(fromUrl.device);
   const [protocol, setProtocol] = useState('');
   const [reason, setReason] = useState('');
-  const [range, setRange] = useState('24h');
+  // 'window': the window from the link, until another range is picked.
+  const [range, setRange] = useState(fromUrl.window ? 'window' : '24h');
   const [page, setPage] = useState(0);
   const debouncedAddress = useDebouncedValue(address.trim());
+  const debouncedPeer = useDebouncedValue(peer.trim());
   const debouncedPort = useDebouncedValue(port.trim());
+  const linkWindow = range === 'window' ? fromUrl.window : null;
+  // A range of your own (#666): start and end as local date/times.
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const custom = range === 'custom' ? customWindow(customFrom, customTo) : null;
+  const customError = range === 'custom' && customFrom && !custom ? 'The end has to be after the start.' : '';
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
@@ -68,10 +82,13 @@ export default function SessionsPage() {
   });
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
-    queryKey: ['sessions', { debouncedAddress, debouncedPort, deviceId, protocol, reason, range, page }],
+    queryKey: ['sessions', { debouncedAddress, debouncedPeer, debouncedPort, deviceId, protocol, reason, range, custom, page }],
+    enabled: range !== 'custom' || custom !== null,
     queryFn: () => sessionsApi.list({
-      since: new Date(Date.now() - RANGES[range].ms).toISOString(),
+      since: linkWindow ? linkWindow.since : custom ? custom.since : new Date(Date.now() - (RANGES[range] ?? RANGES['24h']).ms).toISOString(),
+      until: (linkWindow ? linkWindow.until : custom?.until) ?? undefined,
       address: debouncedAddress || undefined,
+      peer: debouncedPeer || undefined,
       port: debouncedPort || undefined,
       deviceId: deviceId ? Number(deviceId) : undefined,
       protocol: protocol || undefined,
@@ -83,9 +100,11 @@ export default function SessionsPage() {
     refetchInterval: 30_000,
   });
 
-  const sessions = data?.sessions ?? [];
-  const total = data?.total ?? 0;
-  const totalLabel = `${total.toLocaleString()}${data?.totalCapped ? '+' : ''}`;
+  // A custom range without a start lists nothing, not the last range's rows.
+  const waiting = range === 'custom' && custom === null;
+  const sessions = waiting ? [] : data?.sessions ?? [];
+  const total = waiting ? 0 : data?.total ?? 0;
+  const totalLabel = `${total.toLocaleString()}${!waiting && data?.totalCapped ? '+' : ''}`;
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); };
   const errorText = (error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
 
@@ -110,9 +129,13 @@ export default function SessionsPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative w-full sm:flex-1 sm:min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input type="text" className="input pl-9" placeholder="Address (client, server, or NAT)"
+          <input type="text" className="input pl-9" placeholder="Address or subnet (client, server, or NAT)"
+            title="An address, or a subnet such as 192.168.10.0/24"
             value={address} onChange={(e) => reset(setAddress)(e.target.value)} aria-label="Address" />
         </div>
+        <input type="text" className="input w-full sm:w-48" placeholder="Talking to (address or subnet)"
+          title="With an address: only the sessions between the two, whichever started them. Takes a subnet too, such as 10.0.0.0/8"
+          value={peer} onChange={(e) => reset(setPeer)(e.target.value)} aria-label="Talking to" />
         <input type="text" inputMode="numeric" className="input w-full sm:w-28" placeholder="Port"
           value={port} onChange={(e) => reset(setPort)(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-label="Port" />
         <select className="input w-full sm:w-36" value={protocol} onChange={(e) => reset(setProtocol)(e.target.value)} aria-label="Protocol">
@@ -128,14 +151,36 @@ export default function SessionsPage() {
           <option value="">Any ending</option>
           {(Object.keys(REASONS) as SessionEndReason[]).map((r) => <option key={r} value={r}>{REASONS[r].label}</option>)}
         </select>
-        <select className="input w-full sm:w-40" value={range} onChange={(e) => reset(setRange)(e.target.value)} aria-label="Time range">
+        <select className={clsx('input w-full', fromUrl.window ? 'sm:w-80' : 'sm:w-40')} value={range}
+          onChange={(e) => reset(setRange)(e.target.value)} aria-label="Time range">
+          {fromUrl.window && (
+            <option value="window">
+              {fromUrl.window.until
+                ? `${formatDateTime(fromUrl.window.since, { year: undefined })} – ${formatDateTime(fromUrl.window.until, { year: undefined })}`
+                : `Since ${formatDateTime(fromUrl.window.since, { year: undefined })}`}
+            </option>
+          )}
           {Object.entries(RANGES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          <option value="custom">Custom range…</option>
         </select>
+        {range === 'custom' && (
+          <>
+            <input type="datetime-local" className="input w-full sm:w-52" value={customFrom} aria-label="From"
+              title="Start of the range" onChange={(e) => reset(setCustomFrom)(e.target.value)} />
+            <input type="datetime-local" className="input w-full sm:w-52" value={customTo} aria-label="To"
+              title="End of the range; leave empty for now" min={customFrom || undefined}
+              onChange={(e) => reset(setCustomTo)(e.target.value)} />
+          </>
+        )}
         <DevicePicker className="w-full sm:w-56" emptyLabel="All devices" devices={devices} aria-label="Device"
           value={deviceId ? Number(deviceId) : null}
           onChange={(id) => reset(setDeviceId)(id == null ? '' : String(id))} />
       </div>
 
+      {range === 'custom' && !customFrom && (
+        <div className="text-sm text-gray-500 dark:text-slate-400">Pick a start time to list sessions.</div>
+      )}
+      {customError && <div className="text-sm text-red-600 dark:text-red-400">{customError}</div>}
       {errorText && <div className="text-sm text-red-600 dark:text-red-400">{errorText}</div>}
 
       {isLoading ? (

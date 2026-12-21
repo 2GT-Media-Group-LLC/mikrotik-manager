@@ -16,6 +16,8 @@ import { queryLimit } from '../utils/queryLimit';
 import { roleOnDevice } from '../utils/siteAccess';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER } from '../utils/clientPorts';
 import { identifyRemote, validAppId, type AppIdentity } from '../utils/appSignatures';
+import { APP_LAN } from '../services/netflow/appCategories';
+import { localNames } from '../utils/localNames';
 
 const router = Router();
 router.use(requireAuth);
@@ -48,10 +50,11 @@ async function siteFilter(req: Request): Promise<string> {
 }
 
 // MACs are used inside Flux queries — restrict to safe charsets (real MACs
-// plus the 'unknown'/'other' pseudo-clients).
+// plus the 'unknown'/'other'/'multicast' pseudo-clients).
+const PSEUDO_CLIENTS = new Set(['unknown', 'other', 'multicast']);
 function sanitizeMac(raw: string): string | null {
   const mac = raw.toLowerCase();
-  if (mac === 'unknown' || mac === 'other') return mac;
+  if (PSEUDO_CLIENTS.has(mac)) return mac;
   return /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/.test(mac) ? mac : null;
 }
 
@@ -123,7 +126,7 @@ type ClientNames = { hostname: string | null; custom_name: string | null; vendor
 
 /** Client identity from Postgres for real MACs, from the clients in view only. */
 async function withClientNames<T extends { mac: string }>(req: Request, rows: T[]): Promise<(T & ClientNames)[]> {
-  const realMacs = rows.map((r) => r.mac).filter((m) => m !== 'unknown' && m !== 'other');
+  const realMacs = rows.map((r) => r.mac).filter((m) => !PSEUDO_CLIENTS.has(m));
   const names = new Map<string, ClientNames>();
   if (realMacs.length > 0) {
     // Names come from the clients in view, never another site's record of a MAC.
@@ -234,7 +237,7 @@ router.get('/device/:id', async (req, res) => {
           ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
        )
        SELECT mac FROM best WHERE device_id = $1 LIMIT ${DEVICE_CLIENTS_MAX}`, [id]);
-    const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && m !== 'unknown' && m !== 'other');
+    const macs = rows.map((r) => sanitizeMac(r.mac)).filter((m): m is string => !!m && !PSEUDO_CLIENTS.has(m));
     clientCount = macs.length;
     if (macs.length === 0) return res.json({ scope, clientCount, totalBytes: 0, clients: [], apps: [], applications: [] });
     deviceMacs = macs;
@@ -460,6 +463,8 @@ router.get('/client/:mac', async (req, res) => {
  */
 function destinationScope(req: Request, w: TimeWindow, extra: {
   app?: string; mac?: string; remote?: string; macs?: string[]; remotes?: string[]; sites?: number[] | null;
+  /** Only traffic on the local network (app "LAN"), or only the rest (#649). */
+  reach?: DestinationReach;
 }): { where: string; params: unknown[] } {
   const params: unknown[] = [];
   const where: string[] = [];
@@ -477,7 +482,22 @@ function destinationScope(req: Request, w: TimeWindow, extra: {
   if (extra.app) add((n) => `app = $${n}`, extra.app);
   if (extra.mac) add((n) => `mac = $${n}`, extra.mac);
   if (extra.remote !== undefined) add((n) => `remote = $${n}`, extra.remote);
+  if (extra.reach === 'lan') add((n) => `app = $${n}`, APP_LAN);
+  if (extra.reach === 'internet') add((n) => `app <> $${n}`, APP_LAN);
   return { where: where.join(' AND '), params };
+}
+
+/**
+ * Which destinations to show (#649): those on the local network, which the
+ * collector keeps under the application "LAN" (both ends local, other VLANs
+ * included), those beyond it, or all. The same split App Traffic makes.
+ */
+export type DestinationReach = 'lan' | 'internet';
+
+/** The `reach` query parameter: undefined for all, null when it isn't one. */
+export function parseReach(raw: unknown): DestinationReach | undefined | null {
+  if (raw === undefined || raw === '' || raw === 'all') return undefined;
+  return raw === 'lan' || raw === 'internet' ? raw : null;
 }
 
 const validApp = (app: unknown): app is string => typeof app === 'string' && /^[\x20-\x7e]{1,32}$/.test(app);
@@ -500,13 +520,17 @@ function hourStart(w: TimeWindow): Date {
   return d;
 }
 
-/** A client's addresses in the site(s) in view, as AdGuard Home sees it. */
+/**
+ * A client's addresses in the site(s) in view, as AdGuard Home sees it. The
+ * most recently seen first, which is the one a link to its sessions uses (#649).
+ */
 async function clientIps(req: Request, mac: string): Promise<string[]> {
   const sites = siteList(activeSite(req));
   const rows = await query<{ ip_address: string }>(
-    `SELECT DISTINCT c.ip_address FROM clients c JOIN devices d ON d.id = c.device_id
+    `SELECT c.ip_address FROM clients c JOIN devices d ON d.id = c.device_id
       WHERE LOWER(c.mac_address) = $1 AND c.ip_address IS NOT NULL AND c.ip_address <> ''
-        ${sites ? 'AND d.site_id = ANY($2::int[])' : ''}`,
+        ${sites ? 'AND d.site_id = ANY($2::int[])' : ''}
+      GROUP BY c.ip_address ORDER BY MAX(c.last_seen) DESC NULLS LAST, c.ip_address`,
     sites ? [mac, sites] : [mac]);
   return rows.map((r) => r.ip_address);
 }
@@ -622,15 +646,20 @@ router.get('/destinations', async (req, res) => {
     if (!m) return res.status(400).json({ error: 'Invalid mac' });
     mac = m;
   }
+  const reach = parseReach(req.query.reach);
+  if (reach === null) return res.status(400).json({ error: 'Invalid reach; expected lan, internet or all' });
   const limit = queryLimit(req.query.limit, 50, 200);
   const w = timeWindow(req.query);
   if (!w) return res.status(400).json({ error: BAD_WINDOW });
-  const { where, params } = destinationScope(req, w, { app, mac });
+  const { where, params } = destinationScope(req, w, { app, mac, reach });
   try {
     const [rows, totals, first] = await Promise.all([
-      query<{ remote: string; upload: string; download: string; clients: number; apps: string[] }>(
+      // `lan`: traffic with this address stayed on the local network (#649).
+      // `sites`: where it was seen, to name a local address from that site only.
+      query<{ remote: string; upload: string; download: string; clients: number; apps: string[]; lan: boolean; sites: number[] }>(
         `SELECT remote, SUM(upload_bytes)::text AS upload, SUM(download_bytes)::text AS download,
-                COUNT(DISTINCT mac)::int AS clients, (ARRAY_AGG(DISTINCT app))[1:5] AS apps
+                COUNT(DISTINCT mac)::int AS clients, (ARRAY_AGG(DISTINCT app))[1:5] AS apps,
+                BOOL_OR(app = '${APP_LAN}') AS lan, ARRAY_AGG(DISTINCT site_id) AS sites
            FROM client_destinations WHERE ${where} AND remote <> ''
           GROUP BY remote ORDER BY SUM(upload_bytes + download_bytes) DESC LIMIT ${limit}`, params),
       query<{ total: string | null; other: string | null }>(
@@ -653,9 +682,11 @@ router.get('/destinations', async (req, res) => {
     const firstHour = first[0]?.first ? new Date(first[0].first) : null;
     const recordedSince = firstHour && firstHour.getTime() > expectedFrom + 3_600_000 ? firstHour.toISOString() : null;
     const remotes = rows.map((r) => r.remote);
-    const [names, domains] = await Promise.all([
+    const ips = mac ? await clientIps(req, mac) : undefined;
+    const [names, domains, local] = await Promise.all([
       reverseNames(remotes),
-      domainsFor(req, w, remotes, mac ? await clientIps(req, mac) : undefined),
+      domainsFor(req, w, remotes, ips),
+      localNames(rows.filter((r) => r.lan).map((r) => ({ remote: r.remote, sites: r.sites ?? [] }))),
     ]);
     res.json({
       total_bytes: total,
@@ -664,11 +695,21 @@ router.get('/destinations', async (req, res) => {
       // Set only when the range starts before anything was recorded.
       recorded_since: recordedSince,
       names_available: asnStatus().loaded,
+      // What the rows cover, so a row can open the same time on Sessions (#649):
+      // whole hours, from the first one in view.
+      since: hourStart(w).toISOString(),
+      until: w.stop ? w.stop.toISOString() : null,
+      // One client's addresses, for its side of those sessions.
+      client_addresses: ips ?? null,
       destinations: rows.map((r) => {
         const up = Number(r.upload), down = Number(r.download);
+        // A local address has no owner to name; a public one used on the LAN
+        // (a routed subnet) would name the ISP, which isn't who's there.
+        const owner = r.lan ? { ...describeRemote(r.remote), org: null, asn: null, country: null } : describeRemote(r.remote);
         return {
-          remote: r.remote, ...describeRemote(r.remote), name: names.get(r.remote) ?? null,
+          remote: r.remote, ...owner, name: names.get(r.remote) ?? null,
           domains: domains.get(r.remote) ?? [],
+          lan: !!r.lan, local: local.get(r.remote) ?? null,
           upload_bytes: up, download_bytes: down, total_bytes: up + down,
           share: total > 0 ? (up + down) / total : 0, client_count: r.clients, apps: r.apps,
         };
@@ -723,7 +764,8 @@ interface NamedRemote { remote: string; up: number; down: number; macs: string[]
  */
 async function namedRemotes(req: Request, w: TimeWindow, scope: { mac?: string; macs?: string[]; sites?: number[] | null }):
   Promise<{ remotes: NamedRemote[]; total: number }> {
-  const { where, params } = destinationScope(req, w, scope);
+  // Services on the internet: LAN traffic (#649) has its own row in App Traffic.
+  const { where, params } = destinationScope(req, w, { ...scope, reach: 'internet' });
   const [rows, totals] = await Promise.all([
     query<{ remote: string; upload: string; download: string; macs: string[] }>(
       `SELECT remote, SUM(upload_bytes)::text AS upload, SUM(download_bytes)::text AS download, ARRAY_AGG(DISTINCT mac) AS macs
@@ -805,7 +847,7 @@ router.get('/applications/:id', async (req, res) => {
     const { remotes } = await namedRemotes(req, w, {});
     const mine = remotes.filter((r) => r.app.id === id);
     if (mine.length === 0) return res.json({ id, name: null, clients: [], destinations: [], total_bytes: 0, client_count: 0 });
-    const { where, params } = destinationScope(req, w, { remotes: mine.map((r) => r.remote) });
+    const { where, params } = destinationScope(req, w, { remotes: mine.map((r) => r.remote), reach: 'internet' });
     const rows = await query<{ mac: string; upload: string; download: string }>(
       `SELECT mac, SUM(upload_bytes)::text AS upload, SUM(download_bytes)::text AS download
          FROM client_destinations WHERE ${where}

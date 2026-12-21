@@ -1011,7 +1011,7 @@ ALTER TABLE command_runs ADD COLUMN IF NOT EXISTS schedule_id INTEGER REFERENCES
 ALTER TABLE command_runs ADD COLUMN IF NOT EXISTS note TEXT;
 
 -- Timed changes (#580): a port change the switch puts back by itself at
--- revert_at, from a one-time scheduler entry MikroTik Manager adds. The row
+-- revert_at, from a one-time scheduler entry MikroMan adds. The row
 -- tracks it: scheduled, then done, failed or missed once checked; cancelled
 -- or removed (gone from the switch early) otherwise.
 CREATE TABLE IF NOT EXISTS timed_changes (
@@ -1639,7 +1639,7 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS poll_overrides JSONB;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS poll_overrides JSONB;
 -- Outages before this don't count toward "had N outages this week" (#85).
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS outages_reset_at TIMESTAMPTZ;
--- Platform backup of MikroTik Manager itself: the schedule (one row), the
+-- Platform backup of MikroMan itself: the schedule (one row), the
 -- off-box destinations, and the backups made. Never part of a platform
 -- backup's restore: each server keeps its own.
 CREATE TABLE IF NOT EXISTS platform_backup_settings (
@@ -1987,6 +1987,12 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS disabled_packages TEXT[];
 
 -- MLAG (#376): when a bond was last up, so one never cabled reads "unused".
 ALTER TABLE mlag_bonds ADD COLUMN IF NOT EXISTS last_running_at TIMESTAMPTZ;
+
+-- MLAG configuration checks (Discussion #85): each MLAG bond's settings both
+-- peers should share (mode, LACP rate, VLANs, spanning-tree port settings),
+-- and the bridge's own STP priority, which MikroTik says both peers set alike.
+ALTER TABLE mlag_bonds ADD COLUMN IF NOT EXISTS config JSONB;
+ALTER TABLE device_bridges ADD COLUMN IF NOT EXISTS mlag_bridge_priority VARCHAR(16);
 
 -- Let's Encrypt (ACME) certificates RouterOS requests and renews itself (#358).
 ALTER TABLE device_certificates ADD COLUMN IF NOT EXISTS acme_managed BOOLEAN NOT NULL DEFAULT FALSE;
@@ -2396,6 +2402,12 @@ ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS band_steering BOOLEAN NO
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS roam_signal SMALLINT CHECK (roam_signal BETWEEN -90 AND -60);
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS channels_2ghz VARCHAR(16) CHECK (channels_2ghz IN ('spread'));
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS avoid_dfs BOOLEAN NOT NULL DEFAULT FALSE;
+-- Fast roaming (802.11r) on the site's SSIDs, off unless chosen: without a
+-- controller it works only between one AP's own radios, and some older devices
+-- won't join a network that offers it. And the 5.9 GHz channels (169-177),
+-- left out unless chosen: most clients can't use them.
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS fast_roaming BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS allow_unii4 BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- VPN users as clients (Discussion #486): client_type 'vpn', keyed
 -- vpn-<hash> instead of a MAC; what the VPN server says about the session.
@@ -2693,6 +2705,95 @@ CREATE TABLE IF NOT EXISTS backup_binary_settings (
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Variables in command templates (#655): {{var:name}}, filled in from a form
+-- when the template runs. Each variable's label, type and default, in the
+-- order the command first uses them.
+ALTER TABLE command_templates ADD COLUMN IF NOT EXISTS variables JSONB NOT NULL DEFAULT '[]'::jsonb;
+-- The values a template last ran with on one device, to fill its form when it
+-- runs there again.
+CREATE TABLE IF NOT EXISTS command_template_values (
+  template_id INTEGER NOT NULL REFERENCES command_templates(id) ON DELETE CASCADE,
+  device_id   INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  var_values  JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_by  VARCHAR(100),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (template_id, device_id)
+);
+
+-- The VLAN 802.1X put a bridge port in (#656), from the authenticator's
+-- active session at each poll: RADIUS's VLAN, or the guest, reject or
+-- server-fail one (source). NULL when nothing is authenticated there.
+ALTER TABLE bridge_vlan_entries ADD COLUMN IF NOT EXISTS dot1x_vlan_id INTEGER;
+ALTER TABLE bridge_vlan_entries ADD COLUMN IF NOT EXISTS dot1x_vlan_source TEXT;
+
+-- WAN failover (#654): the main and backup uplink MTM set up on a router,
+-- the default routes it switched off (put back on removal), and which uplink
+-- the poll last found in use. uplink is the last of main or backup seen, so
+-- a moment with no default route isn't taken for a switch.
+CREATE TABLE IF NOT EXISTS wan_failover (
+  device_id       INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  config          JSONB NOT NULL,
+  disabled_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  state           TEXT CHECK (state IN ('main', 'backup', 'none', 'other')),
+  uplink          TEXT CHECK (uplink IN ('main', 'backup')),
+  state_since     TIMESTAMPTZ,
+  checked_at      TIMESTAMPTZ,
+  created_by      TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Each change of uplink the poll saw, newest first on the device page.
+CREATE TABLE IF NOT EXISTS wan_failover_events (
+  id         BIGSERIAL PRIMARY KEY,
+  device_id  INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  state      TEXT NOT NULL,
+  previous   TEXT,
+  gateway    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_wan_failover_events_device ON wan_failover_events(device_id, at DESC);
+
+-- Security state that must hold while Redis is down: a logged-out
+-- session stays refused, and a second-factor account's lockout and used codes
+-- stay known. Redis had them alone, and a failed lookup let them through.
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  jti        TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_revoked_sessions_user ON revoked_sessions(user_id, expires_at);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_failures INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_failures_until TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
+
+-- Site VLANs (#662): a site's VLAN IDs and names, put on its devices' bridges.
+CREATE TABLE IF NOT EXISTS site_vlans (
+  id          SERIAL PRIMARY KEY,
+  site_id     INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  vlan_id     INTEGER NOT NULL CHECK (vlan_id BETWEEN 1 AND 4094),
+  name        VARCHAR(100) NOT NULL,
+  description VARCHAR(255),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (site_id, vlan_id)
+);
+
+-- Planned downtime (#674): an outage that began in a maintenance window, or
+-- while MikroMan was rebooting or upgrading the device (or the one it is
+-- behind), is planned up to planned_until and doesn't count against
+-- availability. maintenance_window_id has no foreign key: outage history
+-- outlives the window, and a configuration restore replaces windows without
+-- touching history. planned_reason keeps the window's name as it was.
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_until TIMESTAMPTZ;
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_kind VARCHAR(20);
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS planned_reason TEXT;
+ALTER TABLE device_availability ADD COLUMN IF NOT EXISTS maintenance_window_id INTEGER;
+ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS note TEXT;
+
+-- The interface RouterOS reported a neighbour on, when the link's port was
+-- worked out from it: a VLAN interface, or a bridge (#676).
+ALTER TABLE topology_links ADD COLUMN IF NOT EXISTS from_interface_via VARCHAR(64);
+
 -- The managed router a jump host is (#567): a device reached through it, its
 -- own or its site's default, with no way up of its own on the map, has that
 -- router as its way up for alerts, so a hub that's down is one alert rather
@@ -2769,9 +2870,6 @@ const DEFAULT_SETTINGS = [
   { key: 'polling_slow_interval', value: 300 },
   { key: 'polling_logs_interval', value: 60 },
   { key: 'retention_events_days', value: 30 },
-  // A remote site that hasn't connected this many minutes after it was made
-  // has its hub peer removed (#567); 0 never expires one.
-  { key: 'remote_site_enrol_minutes', value: 30 },
   { key: 'retention_firewall_events_days', value: 7 },
   { key: 'retention_proxy_days', value: 30 },
   { key: 'backup_schedule_enabled', value: false },
@@ -2826,6 +2924,8 @@ const DEFAULT_SETTINGS = [
   { key: 'change_guard_enabled', value: true },
   { key: 'change_guard_mode', value: 'binary' },
   { key: 'change_guard_timeout_sec', value: 120 },
+  // A listed backup before each guarded change (#515).
+  { key: 'change_guard_pre_backup', value: true },
   // Firmware timeouts. Hardcoded until a user pointed out that CRS switches can
   // take a full 12 minutes to come back, which is exactly the old ceiling, and
   // that MikroTik's download servers intermittently stall (#141).
@@ -2852,6 +2952,9 @@ const DEFAULT_SETTINGS = [
   { key: 'oui_download_enabled', value: true },
   { key: 'asn_download_enabled', value: true },
   { key: 'docs_link_enabled', value: true },
+  // A remote site that hasn't connected this many minutes after it was made
+  // has its hub peer removed (#567); 0 never expires one.
+  { key: 'remote_site_enrol_minutes', value: 30 },
 ];
 
 async function getInitialAdminPassword(): Promise<string | undefined> {

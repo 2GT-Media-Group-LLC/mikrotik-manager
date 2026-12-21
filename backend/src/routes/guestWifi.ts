@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { deviceSiteAccess, deviceIdQuery } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps, afterWrites, type WriteState } from '../services/changeGuard/partialApply';
 import { randomBytes } from 'crypto';
 import { queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
@@ -113,13 +114,21 @@ async function setupThroughCapsman(req: Request, res: Response, deviceId: number
   await withGuardedChange(deviceId, req, res,
     { kind: 'hotspot.setup', summary: `Set up guest network '${o.name}' through CAPsMAN (${o.ssid})`, timeoutSec: 300 },
     async (c) => {
-      const target = await c.prepareCapsmanGuestTarget(o.name, { flavor, bridge: apBridge, vlanId: o.vlanId });
-      for (const s of plan.steps) await c.writeCapsman(s.command, s.params);
-      const result = await c.setupGuestNetwork({
-        name: o.name, gatewayCidr: o.gatewayCidr, poolRange: o.poolRange, dnsName: o.dnsName, rateLimit: o.rateLimit,
-        interfaceName: target.target, masquerade: o.masquerade,
-      });
-      return { ...result, capsman: { flavor, configuration: guestConfigName(o.name), steps: plan.steps.map((s) => s.description) }, warnings: [...target.warnings, ...plan.warnings, ...result.warnings] };
+      // Partial once anything may have been written, so the restore point
+      // stays armed for a setup that stopped half-way.
+      const state: WriteState = { wrote: false };
+      try {
+        const target = await c.prepareCapsmanGuestTarget(o.name, { flavor, bridge: apBridge, vlanId: o.vlanId });
+        state.wrote = true; // it may have made the guest bridge or VLAN
+        await applySteps(plan.steps, (s) => c.writeCapsman(s.command, s.params), state);
+        const result = await c.setupGuestNetwork({
+          name: o.name, gatewayCidr: o.gatewayCidr, poolRange: o.poolRange, dnsName: o.dnsName, rateLimit: o.rateLimit,
+          interfaceName: target.target, masquerade: o.masquerade,
+        });
+        return { ...result, capsman: { flavor, configuration: guestConfigName(o.name), steps: plan.steps.map((s) => s.description) }, warnings: [...target.warnings, ...plan.warnings, ...result.warnings] };
+      } catch (err) {
+        throw afterWrites(err, state);
+      }
     });
 }
 
@@ -300,7 +309,7 @@ router.put('/servers/:id', requireWrite, async (req, res) => {
 });
 
 // PUT /api/guest-wifi/portal?deviceId= { profile, theme: 'routeros' | 'mtm' } —
-// the hotspot profile's login pages: RouterOS's own, or MikroTik Manager's (#517).
+// the hotspot profile's login pages: RouterOS's own, or MikroMan's (#517).
 router.put('/portal', requireWrite, async (req, res) => {
   const deviceId = requestDeviceId(req);
   if (!deviceId) { res.status(400).json({ error: 'deviceId is required' }); return; }
@@ -310,21 +319,26 @@ router.put('/portal', requireWrite, async (req, res) => {
   const device = await getDevice(deviceId);
   if (!device) { res.status(404).json({ error: 'Device not found' }); return; }
   await withGuardedChange(deviceId, req, res,
-    { kind: 'hotspot.portal', summary: `${profile}: ${theme === 'mtm' ? "MikroTik Manager's" : "RouterOS's"} login pages` },
+    { kind: 'hotspot.portal', summary: `${profile}: ${theme === 'mtm' ? "MikroMan's" : "RouterOS's"} login pages` },
     async (c) => {
       const p = (await c.getHotspotProfiles()).find((x) => x['name'] === profile);
       if (!p) throw Object.assign(new Error(`There is no hotspot profile ${profile}.`), { status: 404 });
       let steps = planPortal(p, theme, theme === 'mtm' ? await c.listFiles() : []);
       const done: typeof steps = [];
-      // The copy brings the router's own pages along: plan again to write over them.
-      if (steps[0]?.command === '/file/copy') {
-        await c.writePortal(steps[0].command, steps[0].params);
-        done.push(steps[0]);
-        steps = planPortal(p, theme, await c.listFiles()).filter((s) => s.command !== '/file/copy');
+      const state: WriteState = { wrote: false };
+      try {
+        // The copy brings the router's own pages along: plan again to write over them.
+        if (steps[0]?.command === '/file/copy') {
+          await applySteps([steps[0]], (s) => c.writePortal(s.command, s.params), state);
+          done.push(steps[0]);
+          steps = planPortal(p, theme, await c.listFiles()).filter((s) => s.command !== '/file/copy');
+        }
+        await applySteps(steps, async (s) => { await c.writePortal(s.command, s.params); done.push(s); }, state);
+      } catch (err) {
+        throw afterWrites(err, state);
       }
-      for (const s of steps) { await c.writePortal(s.command, s.params); done.push(s); }
       steps = done;
-      return { message: theme === 'mtm' ? `${profile} shows MikroTik Manager's login pages.` : `${profile} shows RouterOS's login pages.`, steps: steps.map((s) => s.description) };
+      return { message: theme === 'mtm' ? `${profile} shows MikroMan's login pages.` : `${profile} shows RouterOS's login pages.`, steps: steps.map((s) => s.description) };
     });
 });
 
@@ -336,19 +350,22 @@ router.delete('/servers/:id', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res, { kind: 'hotspot.server.remove', summary: 'Remove hotspot server and its guest SSID' },
     async (c) => {
       const server = (await c.getHotspotServers()).find((x) => x['.id'] === req.params.id);
-      await c.removeHotspotServer(req.params.id);
+      const state: WriteState = { wrote: false };
       const removed: string[] = [];
-      const name = server?.['name'];
-      if (name) {
-        const cm = await readCapsman(c).catch(() => null);
-        for (const live of Object.values(cm?.live ?? {})) {
-          if (!live) continue;
-          for (const s of planCapsmanGuestRemoval(name, live)) { await c.writeCapsman(s.command, s.params); removed.push(s.description); }
+      try {
+        await applySteps([req.params.id], (id) => c.removeHotspotServer(id), state);
+        const name = server?.['name'];
+        if (name) {
+          const cm = await readCapsman(c).catch(() => null);
+          for (const live of Object.values(cm?.live ?? {})) {
+            if (!live) continue;
+            await applySteps(planCapsmanGuestRemoval(name, live), async (s) => { await c.writeCapsman(s.command, s.params); removed.push(s.description); }, state);
+          }
+          const aps = await c.guestVirtualAps(name).catch(() => [] as string[]);
+          await applySteps(aps, async (ap) => { await c.removeWirelessInterface(ap); removed.push(`Remove the guest SSID's virtual AP ${ap}`); }, state);
         }
-        for (const ap of await c.guestVirtualAps(name).catch(() => [] as string[])) {
-          await c.removeWirelessInterface(ap);
-          removed.push(`Remove the guest SSID's virtual AP ${ap}`);
-        }
+      } catch (err) {
+        throw afterWrites(err, state);
       }
       return { ok: true, removed };
     });

@@ -117,7 +117,7 @@ test('the summary needs a valid Access token', async () => {
   const env = { DB: memoryD1(), ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
   const ok = await getSummary(env, await token(claims()));
   assert.equal(ok.status, 200);
-  assert.match(await ok.text(), /MikroTik Manager telemetry/);
+  assert.match(await ok.text(), /MikroMan telemetry/);
   const js = await getSummary(env, await token(claims()), '/summary.json');
   assert.equal(js.status, 200);
   assert.equal((await js.json()).installs.total, 0);

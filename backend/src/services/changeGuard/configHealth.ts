@@ -29,6 +29,8 @@ import {
 import type { GuardDevice } from './ChangeGuard';
 import type { RouterOSClient } from '../mikrotik/RouterOSClient';
 import { stpDomains, type StpBridge, type StpLink } from '../../utils/stpUpstream';
+import { wifiFindings } from '../../utils/wifiHealth';
+import { mlagBridges, mlagConfigFindings } from '../../utils/mlagConfig';
 
 export type FindingSeverity = 'critical' | 'warning' | 'info';
 
@@ -394,6 +396,11 @@ function ruleAccessPortInOtherVlans(snap: DeviceSnapshot): ConfigFinding[] {
  * throughput collapses under load without any error.
  */
 function ruleMultipleHwBridges(snap: DeviceSnapshot): ConfigFinding[] {
+  // Only with exactly one switch chip. RouterOS sets hw=yes on bridge ports by
+  // default, so a CHR or x86 router, with no switch chip, asked for offload it
+  // can never have (#673). With two chips (an RB4011), each can offload its own
+  // bridge, and which ports sit on which chip isn't read here.
+  if (snap.switches?.length !== 1) return [];
   const hwBridges = new Set<string>();
   for (const p of snap.bridgePorts) {
     if (isTrue(p['disabled'])) continue;
@@ -906,6 +913,8 @@ function ruleDeviceMode(snap: DeviceSnapshot): ConfigFinding[] {
 export function ruleL3HwOffloadOff(snap: DeviceSnapshot): ConfigFinding[] {
   const chip = (snap.switches ?? []).find((s) => isL3HwChip(s['type']));
   if (!chip || isTrue(chip['l3-hw-offloading'])) return [];
+  // MLAG needs it off on the whole switch (Discussion #85): never advise turning it on there.
+  if (mlagBridges(snap).length) return [];
   const vlanNames = new Set(snap.vlanInterfaces.filter((v) => !isTrue(v['disabled'])).map((v) => v['name']));
   const routed = [...new Set(snap.addresses
     .filter((a) => !isTrue(a['disabled']) && vlanNames.has(a['interface']))
@@ -952,6 +961,8 @@ export function auditConfig(snap: DeviceSnapshot, device: GuardDevice): ConfigFi
     ...ruleStpLegacyMode(snap),
     ...ruleDeviceMode(snap),
     ...ruleL3HwOffloadOff(snap),
+    ...wifiFindings(snap.wifi),
+    ...mlagConfigFindings(snap),
   ];
   return findings.sort(
     (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.rule.localeCompare(b.rule)
@@ -988,7 +999,7 @@ export interface ConfigHealthResult {
  * removed — the table always describes the device as it is now.
  */
 export async function runConfigHealth(device: GuardDevice, session?: RouterOSClient): Promise<ConfigHealthResult> {
-  const snap = await captureSnapshot(device, session);
+  const snap = await captureSnapshot(device, session, { wifi: true });
   let findings = auditConfig(snap, device);
   // Zones (#369): the filter table should still be what the last apply wrote.
   try {

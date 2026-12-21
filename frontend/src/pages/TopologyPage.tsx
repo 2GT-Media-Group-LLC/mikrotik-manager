@@ -72,7 +72,7 @@ const LARGE_MAP = 40;
 type Anchors = Record<string, { sourceHandle: Side | null; targetHandle: Side | null }>;
 
 /** React Flow edge for a graph edge: the color says what kind of link it is. */
-function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, string>, onDelete: (e: GraphEdge) => void, canWrite: boolean, curved: boolean, ports: PortLabels): Edge {
+function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, string>, onDelete: (e: GraphEdge) => void, canWrite: boolean, curved: boolean, ports: PortLabels, connectMode = false): Edge {
   const sides = anchors[e.id];
   // A color chosen for this link (#260) wins over the one its kind gives it,
   // but not over down or blocked: those stay red until the link is healthy (#403).
@@ -81,7 +81,9 @@ function toFlowEdge(e: GraphEdge, anchors: Anchors, colors: Record<string, strin
   if (e.kind === 'hand') {
     return {
       id: e.id, source: e.source, target: e.target, type: 'topo',
-      data: { ...data, hand: true, onDelete: canWrite && e.deleteId != null ? () => onDelete(e) : undefined },
+      // The × only in Connect Mode (#663), so moving around the map can't remove one by accident;
+      // a click's Remove and the table below still work, each asking first.
+      data: { ...data, hand: true, onDelete: canWrite && connectMode && e.deleteId != null ? () => onDelete(e) : undefined },
       style: { stroke: '#8b5cf6', strokeWidth: 2, strokeDasharray: '6,3', ...custom },
     };
   }
@@ -209,7 +211,7 @@ export default function TopologyPage() {
       if (!inst) return;
       screenViewport.current = inst.getViewport();
       const bounds = inst.getNodesBounds(inst.getNodes());
-      flushSync(() => inst.setViewport(getViewportForBounds(bounds, PRINT_PAGE_PX, PRINT_MAP_HEIGHT, 0.05, 1.5, 0.04)));
+      flushSync(() => inst.setViewport(getViewportForBounds(bounds, PRINT_PAGE_PX, PRINT_MAP_HEIGHT, 0.05, 1.5, '1.9%')));
     };
     const after = () => {
       if (screenViewport.current) rf.current?.setViewport(screenViewport.current);
@@ -344,7 +346,7 @@ export default function TopologyPage() {
   const focusInMap = !focus || !!graph?.nodes.some((n) => n.id === focus);
   // Refit when the view changes what it shows.
   useEffect(() => {
-    if (focus) setTimeout(() => rf.current?.fitView({ padding: 0.2, duration: 300 }), 120);
+    if (focus) setTimeout(() => rf.current?.fitView({ padding: '8.3%', duration: 300 }), 120);
   }, [focus, hops, view?.nodes.length]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -419,14 +421,14 @@ export default function TopologyPage() {
     });
     if (fresh) {
       resetting.current = false;
-      setTimeout(() => rf.current?.fitView({ padding: 0.12, duration: 300 }), 80);
+      setTimeout(() => rf.current?.fitView({ padding: '5.4%', duration: 300 }), 80);
     }
   }, [view, connectMode, compact, setNodes]);
 
   useEffect(() => {
     if (!view) return;
-    setEdges(view.edges.map((e) => toFlowEdge(e, anchors, colors, onDeleteEdge, canWrite, curved, ports)));
-  }, [view, anchors, colors, onDeleteEdge, canWrite, curved, ports, setEdges]);
+    setEdges(view.edges.map((e) => toFlowEdge(e, anchors, colors, onDeleteEdge, canWrite, curved, ports, connectMode)));
+  }, [view, anchors, colors, onDeleteEdge, canWrite, curved, ports, connectMode, setEdges]);
 
   // Curved links leaving one side of a card are spread along it, in the order
   // of where they go, so their lines and labels separate (#367). Worked out
@@ -900,13 +902,16 @@ export default function TopologyPage() {
                 nodeTypes={nodeTypes}
                 edgeTypes={edgeTypes}
                 fitView
-                fitViewOptions={{ padding: 0.12, includeHiddenNodes: false }}
+                // React Flow 13 reads a bare number as pixels; these keep 12 and 20 %
+                // of the old units (padding p is p / (2p + 2) of the view).
+                fitViewOptions={{ padding: '5.4%', includeHiddenNodes: false }}
                 minZoom={0.08}
                 maxZoom={2.5}
                 deleteKeyCode={null}
+                // The map follows the app's theme, not the system's (React Flow 13 defaults to the system).
+                forceColorMode={theme === 'dark' ? 'dark' : 'light'}
                 className={clsx(
                   'topology-reactflow h-full min-h-[400px] bg-slate-50 dark:bg-slate-800',
-                  theme === 'dark' && 'dark',
                   connectMode && 'cursor-crosshair',
                   locked && 'select-none'
                 )}

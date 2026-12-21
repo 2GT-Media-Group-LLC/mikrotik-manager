@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { query } from '../config/database';
-import { requireAuth, requireWrite, requireAdmin } from '../middleware/auth';
-import { windowCovers } from '../utils/maintenance';
+import { requireAuth, requireWrite } from '../middleware/auth';
+import { coveringOccurrence, parseWindowInput, windowCovers, windowScope } from '../utils/maintenance';
 import { activeSite } from '../middleware/site';
+import { roleAtLeast, strictId } from '../utils/siteAccess';
 
 const router = Router();
 router.use(requireAuth);
@@ -19,6 +20,8 @@ export interface MaintenanceWindow {
   site_id: number | null;
   quick: boolean;
   created_by: string | null;
+  /** Why the window is there, for whoever reads it later (#674). */
+  note: string | null;
 }
 
 /**
@@ -124,65 +127,143 @@ router.delete('/quick/:id', requireWrite, async (req, res) => {
   res.json({ ok: true });
 });
 
-// GET /api/maintenance-windows
-router.get('/', async (_req, res) => {
-  const rows = await query<MaintenanceWindow>(
-    `SELECT w.*, s.name AS site_name FROM maintenance_windows w LEFT JOIN sites s ON s.id = w.site_id ORDER BY w.start_at DESC`
-  );
-  res.json(rows);
-});
+/**
+ * Who may see and change a window (#674). A fleet-wide account sees every
+ * window, and an operator or admin changes any. A site-scoped account sees
+ * the windows of its sites, of devices in them, and those for every device;
+ * it changes a site's window, or one for chosen devices, where it is an
+ * operator or admin on each; one for every device needs a fleet-wide account.
+ */
+interface Access { fleet: boolean; role: string; siteRoles: Record<number, string> | null; siteOf: Map<number, number | null> }
 
-function validateWindow(startAt: string, endAt: string, cron?: string | null): string | null {
-  const start = new Date(startAt).getTime();
-  const end = new Date(endAt).getTime();
-  if (Number.isNaN(start) || Number.isNaN(end)) return 'start_at and end_at must be valid dates';
-  if (end <= start) return 'The window must end after it starts';
-  if (cron && cron.trim().split(/\s+/).length !== 5) {
-    return 'recurring_cron must have five fields (minute hour day month weekday)';
-  }
-  return null;
+async function accessFor(req: Request, deviceIds: number[]): Promise<Access> {
+  const user = req.user!;
+  const siteRoles = user.siteRoles ?? null;
+  const rows = siteRoles && deviceIds.length
+    ? await query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [deviceIds])
+    : [];
+  return { fleet: !siteRoles, role: user.role, siteRoles, siteOf: new Map(rows.map((r) => [Number(r.id), r.site_id])) };
 }
 
-// POST /api/maintenance-windows (admin)
-router.post('/', requireAdmin, async (req, res) => {
-  const { name, device_ids, start_at, end_at, recurring_cron } = req.body as {
-    name: string; device_ids: number[]; start_at: string; end_at: string; recurring_cron?: string;
-  };
-  if (!name?.trim() || !start_at || !end_at) {
-    res.status(400).json({ error: 'name, start_at, and end_at are required' });
+function roleFor(a: Access, siteId: number | null): string | null {
+  if (a.fleet) return a.role;
+  return siteId === null ? null : new Map(Object.entries(a.siteRoles ?? {})).get(String(siteId)) ?? null;
+}
+
+function canSee(a: Access, w: Pick<MaintenanceWindow, 'site_id' | 'device_ids'>): boolean {
+  if (a.fleet) return true;
+  const scope = windowScope(w);
+  if (scope === 'site') return roleFor(a, w.site_id) !== null;
+  if (scope === 'devices') return w.device_ids.every((id) => a.siteOf.has(id) && roleFor(a, a.siteOf.get(id) ?? null) !== null);
+  return true;
+}
+
+function canEdit(a: Access, w: Pick<MaintenanceWindow, 'site_id' | 'device_ids'>): boolean {
+  // A fleet-wide account's role covers every site and device; device sites
+  // are only read for site-scoped accounts.
+  if (a.fleet) return roleAtLeast(a.role, 'operator');
+  const scope = windowScope(w);
+  if (scope === 'site') return roleAtLeast(roleFor(a, w.site_id), 'operator');
+  if (scope === 'devices') return w.device_ids.every((id) => a.siteOf.has(id) && roleAtLeast(roleFor(a, a.siteOf.get(id) ?? null), 'operator'));
+  return false;
+}
+
+const CANT_EDIT = 'You need operator access to every device the window covers.';
+
+async function appTimeZone(): Promise<string> {
+  const [tz] = await query<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = 'app_timezone'`).catch(() => []);
+  return typeof tz?.value === 'string' ? tz.value : 'UTC';
+}
+
+/** The window's occurrence that is on now, whichever device: when it ends, or null. */
+function openUntil(w: MaintenanceWindow, now: Date, timeZone: string): string | null {
+  const occ = coveringOccurrence({ ...w, site_id: null, device_ids: [] }, 0, now, timeZone);
+  return occ ? occ.end.toISOString() : null;
+}
+
+// GET /api/maintenance-windows — the windows this account can see, each with
+// its scope, whether it is on now, and whether this account may change it.
+router.get('/', async (req, res) => {
+  const rows = await query<MaintenanceWindow & { site_name: string | null }>(
+    `SELECT w.*, s.name AS site_name FROM maintenance_windows w LEFT JOIN sites s ON s.id = w.site_id ORDER BY w.start_at DESC`
+  );
+  const access = await accessFor(req, [...new Set(rows.flatMap((w) => w.device_ids ?? []))]);
+  const now = new Date();
+  const timeZone = await appTimeZone();
+  res.json(rows.filter((w) => canSee(access, w)).map((w) => ({
+    ...w,
+    scope: windowScope(w),
+    open_until: openUntil(w, now, timeZone),
+    can_edit: canEdit(access, w),
+  })));
+});
+
+/** Refuse a window whose site doesn't exist; null when it's fine. */
+async function missingSite(siteId: number | null): Promise<string | null> {
+  if (siteId === null) return null;
+  return (await query(`SELECT 1 FROM sites WHERE id = $1`, [siteId])).length ? null : 'That site doesn\'t exist.';
+}
+
+// POST /api/maintenance-windows { name, note?, scope, site_id | device_ids,
+//   start_at, end_at | weekly: { days, time, duration_min, starts_on? } | recurring_cron }
+router.post('/', requireWrite, async (req, res) => {
+  const input = parseWindowInput((req.body ?? {}) as Record<string, unknown>);
+  if ('error' in input) { res.status(400).json({ error: input.error }); return; }
+  const access = await accessFor(req, input.device_ids);
+  if (!canEdit(access, input)) { res.status(403).json({ error: CANT_EDIT }); return; }
+  const noSite = await missingSite(input.site_id);
+  if (noSite) { res.status(400).json({ error: noSite }); return; }
+  const [row] = await query<MaintenanceWindow>(
+    `INSERT INTO maintenance_windows (name, note, site_id, device_ids, start_at, end_at, recurring_cron, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+    [input.name, input.note, input.site_id, input.device_ids, input.start_at, input.end_at, input.recurring_cron,
+      req.user?.username?.slice(0, 150) ?? null]
+  );
+  res.status(201).json(row);
+});
+
+// PUT /api/maintenance-windows/:id — the fields given change; `{ active }`
+// alone turns a window on or off.
+router.put('/:id', requireWrite, async (req, res) => {
+  const id = strictId(req.params.id);
+  const [w] = id ? await query<MaintenanceWindow>(`SELECT * FROM maintenance_windows WHERE id = $1`, [id]) : [];
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const before = w ? await accessFor(req, w.device_ids ?? []) : null;
+  if (!w || !before || !canSee(before, w)) { res.status(404).json({ error: 'Not found' }); return; }
+  if (!canEdit(before, w)) { res.status(403).json({ error: CANT_EDIT }); return; }
+  if ('active' in body && typeof body.active !== 'boolean') { res.status(400).json({ error: 'active must be true or false.' }); return; }
+
+  const onlyActive = Object.keys(body).every((k) => k === 'active');
+  if (onlyActive) {
+    const [row] = await query<MaintenanceWindow>(
+      `UPDATE maintenance_windows SET active = COALESCE($2, active) WHERE id = $1 RETURNING *`, [w.id, body.active ?? null]);
+    res.json(row);
     return;
   }
-  const invalid = validateWindow(start_at, end_at, recurring_cron);
-  if (invalid) { res.status(400).json({ error: invalid }); return; }
-  const rows = await query<MaintenanceWindow>(
-    `INSERT INTO maintenance_windows (name, device_ids, start_at, end_at, recurring_cron)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [name.trim(), device_ids ?? [], start_at, end_at, recurring_cron || null]
+  const input = parseWindowInput(body, { ...w, start_at: new Date(w.start_at), end_at: new Date(w.end_at) });
+  if ('error' in input) { res.status(400).json({ error: input.error }); return; }
+  const after = await accessFor(req, input.device_ids);
+  if (!canEdit(after, input)) { res.status(403).json({ error: CANT_EDIT }); return; }
+  const noSite = await missingSite(input.site_id);
+  if (noSite) { res.status(400).json({ error: noSite }); return; }
+  const [row] = await query<MaintenanceWindow>(
+    `UPDATE maintenance_windows SET name = $2, note = $3, site_id = $4, device_ids = $5, start_at = $6, end_at = $7,
+            recurring_cron = $8, active = COALESCE($9, active)
+      WHERE id = $1 RETURNING *`,
+    [w.id, input.name, input.note, input.site_id, input.device_ids, input.start_at, input.end_at, input.recurring_cron,
+      typeof body.active === 'boolean' ? body.active : null]
   );
-  res.status(201).json(rows[0]);
+  res.json(row);
 });
 
-// PUT /api/maintenance-windows/:id (admin)
-router.put('/:id', requireAdmin, async (req, res) => {
-  const { name, device_ids, start_at, end_at, recurring_cron, active } = req.body as Partial<MaintenanceWindow>;
-  const rows = await query<MaintenanceWindow>(
-    `UPDATE maintenance_windows SET
-       name           = COALESCE($1, name),
-       device_ids     = COALESCE($2, device_ids),
-       start_at       = COALESCE($3, start_at),
-       end_at         = COALESCE($4, end_at),
-       recurring_cron = COALESCE($5, recurring_cron),
-       active         = COALESCE($6, active)
-     WHERE id = $7 RETURNING *`,
-    [name, device_ids, start_at, end_at, recurring_cron, active, req.params.id]
-  );
-  if (!rows[0]) { res.status(404).json({ error: 'Not found' }); return; }
-  res.json(rows[0]);
-});
-
-// DELETE /api/maintenance-windows/:id (admin)
-router.delete('/:id', requireAdmin, async (req, res) => {
-  await query(`DELETE FROM maintenance_windows WHERE id = $1`, [req.params.id]);
+// DELETE /api/maintenance-windows/:id — outages it made planned stay planned.
+router.delete('/:id', requireWrite, async (req, res) => {
+  const id = strictId(req.params.id);
+  const [w] = id ? await query<MaintenanceWindow>(`SELECT * FROM maintenance_windows WHERE id = $1`, [id]) : [];
+  const access = w ? await accessFor(req, w.device_ids ?? []) : null;
+  if (!w || !access || !canSee(access, w)) { res.status(404).json({ error: 'Not found' }); return; }
+  if (!canEdit(access, w)) { res.status(403).json({ error: CANT_EDIT }); return; }
+  await query(`DELETE FROM maintenance_windows WHERE id = $1`, [w.id]);
   res.json({ ok: true });
 });
 

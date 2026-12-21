@@ -68,7 +68,7 @@ describe('host names and certificates', () => {
 describe('rules', () => {
   const certs = certsFrom([
     { name: 'nas', 'common-name': 'nas.example.com', 'subject-alt-name': 'DNS:nas.example.com', 'private-key': 'true', expired: 'false' },
-    { name: 'mtm-ca', 'common-name': 'MikroTik Manager CA', 'private-key': 'false' },
+    { name: 'mtm-ca', 'common-name': 'MikroMan CA', 'private-key': 'false' },
     { name: 'old', 'common-name': 'nas.example.com', 'private-key': 'true', expired: 'true' },
   ]);
   const ctx = { certs, vrfs: ['main'] };

@@ -12,7 +12,7 @@ body:
     id: want
     attributes:
       label: What would you like?
-      description: What you'd like MikroTik Manager to do, and the problem it solves for you.
+      description: What you'd like MikroMan to do, and the problem it solves for you.
     validations:
       required: true
   - type: textarea

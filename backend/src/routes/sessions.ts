@@ -3,6 +3,7 @@ import { decodedPath } from '../utils/requestPath';
 // to server, both directions paired. Written by the NetFlow collector; see
 // services/netflow/sessions.ts.
 
+import { isIP } from 'net';
 import { Router, type Request } from 'express';
 import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
@@ -35,6 +36,23 @@ function int(v: string, min: number, max?: number): number | null {
   return n;
 }
 
+type Addr = { value: string; subnet: boolean };
+
+/**
+ * An address, or a subnet in CIDR form (#666), as typed in the Sessions
+ * search. Null when it is neither. A subnet keeps its host bits; the query
+ * takes the network part.
+ */
+export function parseAddressOrSubnet(v: string): Addr | null {
+  const a = v.trim().toLowerCase();
+  const slash = a.indexOf('/');
+  if (slash < 0) return /^[0-9a-f.:]{2,45}$/.test(a) ? { value: a, subnet: false } : null;
+  const ip = a.slice(0, slash), len = a.slice(slash + 1);
+  const family = isIP(ip);
+  if (!family || !/^\d{1,3}$/.test(len) || Number(len) > (family === 4 ? 32 : 128)) return null;
+  return { value: `${ip}/${Number(len)}`, subnet: true };
+}
+
 type Parsed = { where: string[]; params: unknown[] } | { error: string };
 
 /** Filters from the query string, as SQL over `s` (netflow_sessions) and `d` (devices). */
@@ -42,7 +60,7 @@ export function sessionFilters(req: Request): Parsed {
   const q = req.query;
   const raw = {
     deviceId: one(q.deviceId), since: one(q.since), until: one(q.until), address: one(q.address),
-    port: one(q.port), protocol: one(q.protocol), reason: one(q.reason), app: one(q.app),
+    peer: one(q.peer), port: one(q.port), protocol: one(q.protocol), reason: one(q.reason), app: one(q.app),
   };
   for (const [k, v] of Object.entries(raw)) if (v === null) return { error: `Invalid ${k}` };
 
@@ -63,13 +81,33 @@ export function sessionFilters(req: Request): Parsed {
     if (id === null) return { error: 'Invalid deviceId' };
     where.push(`s.device_id = ${p(id)}`);
   }
-  if (raw.address?.trim()) {
-    const a = raw.address.trim().toLowerCase();
-    if (!/^[0-9a-f.:]{2,45}$/.test(a)) return { error: 'Invalid address; expected an IPv4 or IPv6 address' };
-    const ph = p(a);
-    // The real ends and the translated ones, so a public address finds the
-    // client behind masquerade.
-    where.push(`(s.client_addr = ${ph} OR s.server_addr = ${ph} OR s.client_nat_addr = ${ph} OR s.server_nat_addr = ${ph})`);
+  const addr = (v: string | undefined, name: string): Addr | undefined | { error: string } => {
+    if (!v?.trim()) return undefined;
+    return parseAddressOrSubnet(v) ?? { error: `Invalid ${name}; expected an IPv4 or IPv6 address or subnet` };
+  };
+  const address = addr(raw.address ?? undefined, 'address');
+  const peer = addr(raw.peer ?? undefined, 'peer');
+  if (address && 'error' in address) return address;
+  if (peer && 'error' in peer) return peer;
+  // An end matches by its real address or its translated one, so a public
+  // address finds the client behind masquerade, and a port forward's outside
+  // address finds the server behind it. A subnet (#666) matches any address
+  // inside it; the CASE keeps a stray value that isn't an address from
+  // failing the cast.
+  const match = (col: string, a: Addr, ph: string) => a.subnet
+    ? `(CASE WHEN ${col} ~ '^[0-9a-fA-F.:]{2,45}$' THEN ${col}::inet <<= network(${ph}::inet) ELSE false END)`
+    : `${col} = ${ph}`;
+  const clientEnd = (a: Addr, ph: string) => `(${match('s.client_addr', a, ph)} OR ${match('s.client_nat_addr', a, ph)})`;
+  const serverEnd = (a: Addr, ph: string) => `(${match('s.server_addr', a, ph)} OR ${match('s.server_nat_addr', a, ph)})`;
+  if (address && peer) {
+    // Sessions between two addresses (#649): one at each end, whichever of
+    // them opened the connection.
+    const a = p(address.value), b = p(peer.value);
+    where.push(`((${clientEnd(address, a)} AND ${serverEnd(peer, b)}) OR (${clientEnd(peer, b)} AND ${serverEnd(address, a)}))`);
+  } else if (address || peer) {
+    const single = (address || peer) as Addr;
+    const ph = p(single.value);
+    where.push(`(${clientEnd(single, ph)} OR ${serverEnd(single, ph)})`);
   }
   if (raw.port?.trim()) {
     const port = int(raw.port.trim(), 0, 65535);

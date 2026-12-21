@@ -315,7 +315,7 @@ function LinkedAccounts() {
       <div className="settings-section space-y-4 text-sm">
         <p className="text-gray-600 dark:text-slate-400">
           SSO accounts are linked to the issuer their provider names in each sign-in. The provider now names
-          {' '}<code className="font-mono text-xs break-all">{data.current ?? 'an issuer MikroTik Manager could not read'}</code>,
+          {' '}<code className="font-mono text-xs break-all">{data.current ?? 'an issuer MikroMan could not read'}</code>,
           so the accounts below can&apos;t sign in. If it&apos;s the same provider at a new address, move them: each account keeps its role and sites.
           Only do this when the provider kept its users&apos; IDs (subjects); a different provider&apos;s IDs could belong to other people.
         </p>

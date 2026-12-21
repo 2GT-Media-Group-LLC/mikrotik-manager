@@ -6,6 +6,8 @@ import { ipsecTunnelsApi, type IpsecLinkState, type IpsecTunnelView } from '../.
 import { useCanWrite } from '../../hooks/useCanWrite';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import IpsecTunnelModal from './IpsecTunnelModal';
+import TunnelDiagram from './TunnelDiagram';
+import { ipsecDiagram } from '../../utils/tunnelDiagram';
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { error?: string } } })?.response?.data?.error || (e as Error)?.message || 'That didn’t work';
 
@@ -23,7 +25,7 @@ function LinkBadge({ s, label }: { s: IpsecLinkState | null; label?: string }) {
 }
 
 /**
- * Site-to-site IPsec tunnels set up by MikroTik Manager (#469), with each
+ * Site-to-site IPsec tunnels set up by MikroMan (#469), with each
  * end's state from the slow poll, and the wizard to add, change or remove one.
  */
 export default function IpsecTunnelsCard() {
@@ -32,6 +34,8 @@ export default function IpsecTunnelsCard() {
   const guard = useGuardedWrite();
   const [modal, setModal] = useState<{ tunnel?: IpsecTunnelView } | null>(null);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  // The tunnel whose diagram is open (#660).
+  const [diagramId, setDiagramId] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const { data: tunnels = [], isLoading } = useQuery({
@@ -41,6 +45,7 @@ export default function IpsecTunnelsCard() {
   });
   // The row as it is now: each end removed updates it, and the last one deletes it.
   const removing = tunnels.find((t) => t.id === removingId) ?? null;
+  const diagram = tunnels.find((t) => t.id === diagramId) ?? null;
 
   const done = (msg: string) => {
     setMessage(msg); setFailure('');
@@ -56,8 +61,17 @@ export default function IpsecTunnelsCard() {
     onSuccess: (res) => { done(res.data.message); setRemovingId(null); },
     onError: (e) => setFailure(errMsg(e)),
   });
+  // An end whose removal failed (#652): it may be unreachable, so offer to
+  // stop tracking it without touching the device.
+  const [failedEnd, setFailedEnd] = useState<number | null>(null);
+  const forgetEndMut = useMutation({
+    mutationFn: ({ t, deviceId }: { t: IpsecTunnelView; deviceId: number }) => ipsecTunnelsApi.forgetEnd(t.id, deviceId),
+    onSuccess: (res) => { done(res.data.message); setFailedEnd(null); if (res.data.removed) setRemovingId(null); },
+    onError: (e) => setFailure(errMsg(e)),
+  });
   const remove = (t: IpsecTunnelView, deviceId: number) => {
-    const fail = (e: unknown) => { setMessage(''); setFailure(errMsg(e)); };
+    setFailedEnd(null);
+    const fail = (e: unknown) => { setMessage(''); setFailure(errMsg(e)); setFailedEnd(deviceId); };
     removeMut.mutate({ t, deviceId, confirm: false }, { onError: guard.onError(() => removeMut.mutate({ t, deviceId, confirm: true }, { onError: fail }), fail) });
   };
 
@@ -79,7 +93,7 @@ export default function IpsecTunnelsCard() {
         <div className="p-6 flex justify-center text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
       ) : tunnels.length === 0 ? (
         <p className="p-4 text-sm text-gray-500 dark:text-slate-400">
-          None yet. A tunnel joins two sites&rsquo; networks: two devices in MikroTik Manager, or one and a device elsewhere.
+          None yet. A tunnel joins two sites&rsquo; networks: two devices in MikroMan, or one and a device elsewhere.
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -120,15 +134,31 @@ export default function IpsecTunnelsCard() {
                     </div>
                   </td>
                   <td className="px-4 py-2.5 align-top text-right whitespace-nowrap">
+                    <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline mr-3" aria-expanded={diagramId === t.id}
+                      onClick={() => {
+                        const open = diagramId !== t.id;
+                        setDiagramId(open ? t.id : null);
+                        if (open) setTimeout(() => document.getElementById(`tunnel-diagram-${t.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
+                      }}>{diagramId === t.id ? 'Hide diagram' : 'Diagram'}</button>
                     {canWrite && <>
                       <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline" onClick={() => setModal({ tunnel: t })}>Edit</button>
-                      <button className="text-xs text-red-600 dark:text-red-400 hover:underline ml-3" onClick={() => { setRemovingId(t.id); setMessage(''); setFailure(''); }}>Remove</button>
+                      <button className="text-xs text-red-600 dark:text-red-400 hover:underline ml-3" onClick={() => { setRemovingId(t.id); setMessage(''); setFailure(''); setFailedEnd(null); }}>Remove</button>
                     </>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {diagram && (
+        // Below the table, not in it: a phone shows the whole picture, not the table's scrolled width.
+        <div id={`tunnel-diagram-${diagram.id}`} className="border-t border-gray-200 dark:border-slate-700 p-4 space-y-3 bg-gray-50/60 dark:bg-slate-900/30">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">{diagram.name}</h3>
+            <button className="text-xs text-blue-600 dark:text-blue-400 hover:underline" onClick={() => setDiagramId(null)}>Close</button>
+          </div>
+          <TunnelDiagram model={ipsecDiagram(diagram)} />
         </div>
       )}
 
@@ -151,6 +181,22 @@ export default function IpsecTunnelsCard() {
             )}
             <button className="btn-secondary text-sm ml-auto" onClick={() => setRemovingId(null)}>Cancel</button>
           </div>
+          {(() => {
+            const e = removing.ends.find((x) => x.device_id === failedEnd && !x.external && !x.deleted && removing.configured[x.end] !== false);
+            if (!e || removeMut.isPending) return null;
+            return (
+              <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/20 p-3 space-y-2">
+                <p className="text-xs text-amber-800 dark:text-amber-300">
+                  Couldn&apos;t remove it from {e.name}. If {e.name} can&apos;t be reached, you can stop tracking the tunnel there instead.
+                  Nothing is changed on {e.name}: its IPsec items, routes and firewall rules stay until you remove them there.
+                </p>
+                <button className="btn-secondary text-sm" disabled={forgetEndMut.isPending}
+                  onClick={() => forgetEndMut.mutate({ t: removing, deviceId: e.device_id! })}>
+                  Forget it on {e.name} without removing
+                </button>
+              </div>
+            );
+          })()}
           {removing.ends.some((e) => e.external) && <p className="text-xs text-gray-500 dark:text-slate-400">The device set up by hand keeps its side until you remove it there.</p>}
           <GuardedWriteUi state={guard} deviceId={removeMut.variables?.deviceId ?? removing.ends.find((e) => e.device_id)?.device_id ?? 0} pending={removeMut.isPending} />
         </div>

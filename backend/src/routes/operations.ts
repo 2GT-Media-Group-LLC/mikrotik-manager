@@ -15,6 +15,7 @@ import { portErrorSummaries } from '../services/interfaceErrors';
 import type { PortErrorSummary } from '../utils/interfaceErrors';
 import { opticStatuses } from '../services/opticLevels';
 import { poolState } from '../utils/dhcpPools';
+import { intermittentOverdue } from '../utils/intermittent';
 import type { OpticStatus } from '../utils/opticLevels';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { BackupService, BackupDevice } from '../services/BackupService';
@@ -26,6 +27,9 @@ import { phaseTimer } from '../utils/phaseTimer';
 import { trendPeak } from '../utils/cpuTrend';
 import { channelUsage } from '../services/channelUsage';
 import { routeOf } from '../services/jumpHosts';
+import { plannedReasons } from '../services/plannedDowntime';
+import { plannedOfflineItem } from '../utils/plannedDowntime';
+import { outageCountsSql } from '../utils/outageWindow';
 
 const router = Router();
 
@@ -147,7 +151,8 @@ router.get('/insights', async (req, res) => {
       firmware_update_available: boolean; latest_ros_version: string | null;
       routerboard_upgrade_available: boolean; firmware_version: string | null;
       upgrade_firmware_version: string | null; model: string | null;
-    }>(`SELECT id, name, status, last_seen, device_type, ros_version, model,
+      intermittent: boolean; intermittent_alert_after_min: number | null;
+    }>(`SELECT id, name, status, last_seen, device_type, ros_version, model, intermittent, intermittent_alert_after_min,
                firmware_update_available, latest_ros_version,
                routerboard_upgrade_available, firmware_version, upgrade_firmware_version
         FROM devices ${devFilter ? `WHERE ${devFilter}` : ''}`),
@@ -166,6 +171,8 @@ router.get('/insights', async (req, res) => {
       WHERE a.went_offline_at > NOW() - INTERVAL '7 days'
         -- Outages before a reset don't count (#85).
         AND (d.outages_reset_at IS NULL OR a.went_offline_at > d.outages_reset_at)
+        -- Planned downtime isn't an outage (#674).
+        AND ${outageCountsSql('a')}
         ${availFilter ? `AND ${availFilter}` : ''}
       GROUP BY a.device_id, d.name`),
     query<{ count: string }>(`
@@ -191,15 +198,30 @@ router.get('/insights', async (req, res) => {
 
   const attention: AttentionItem[] = [];
 
+  // Offline on purpose (#674): in a maintenance window, or a reboot or upgrade MikroMan runs.
+  const plannedNow = await plannedReasons(devices.filter((d) => d.status === 'offline').map((d) => d.id)).catch(() => null);
   for (const d of devices) {
-    if (d.status === 'offline') {
+    if (d.status !== 'offline') continue;
+    const planned = plannedNow?.get(d.id);
+    if (planned) { attention.push(plannedOfflineItem(d, planned)); continue; }
+    // A device expected to go offline at times is only worth a line once it's
+    // been gone longer than its own alert limit, and never with 0 (#672).
+    if (d.intermittent) {
+      if (!intermittentOverdue(d.intermittent_alert_after_min, d.last_seen)) continue;
       attention.push({
-        sev: 'error', category: 'availability',
-        title: `${d.name} is unreachable`,
-        body: `Last seen ${d.last_seen ? timeAgo(d.last_seen) : 'never'}.`,
+        sev: 'warn', category: 'availability',
+        title: `${d.name} has been offline longer than expected`,
+        body: `Last seen ${d.last_seen ? timeAgo(d.last_seen) : 'never'}. It's expected to go offline at times, but not for this long.`,
         action: 'View device', path: `/devices/${d.id}`,
       });
+      continue;
     }
+    attention.push({
+      sev: 'error', category: 'availability',
+      title: `${d.name} is unreachable`,
+      body: `Last seen ${d.last_seen ? timeAgo(d.last_seen) : 'never'}.`,
+      action: 'View device', path: `/devices/${d.id}`,
+    });
   }
   // The poller's own health belongs here. A fleet outrunning its workers looks
   // exactly like a fleet of broken devices — stale data everywhere and no
@@ -301,6 +323,7 @@ router.get('/insights', async (req, res) => {
   for (const o of recentOutages) {
     const dev = devices.find(d => d.id === o.device_id);
     if (dev && dev.status === 'offline') continue; // already covered by the offline item
+    if (dev?.intermittent) continue; // its outages are expected (#672)
     attention.push({
       sev: 'info', category: 'reliability',
       title: `${o.name} had ${o.outages} outage${Number(o.outages) !== 1 ? 's' : ''} this week`,

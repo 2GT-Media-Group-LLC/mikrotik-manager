@@ -169,7 +169,7 @@ export default function IpsecTunnelModal({ tunnel, onClose }: { tunnel?: IpsecTu
           {end === 'b' && !editing && (
             <label className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-slate-300">
               <input type="checkbox" checked={bExternal} onChange={(e) => edit(setBExternal)(e.target.checked)} />
-              Not in MikroTik Manager
+              Not in MikroMan
             </label>
           )}
         </div>
@@ -323,7 +323,7 @@ export default function IpsecTunnelModal({ tunnel, onClose }: { tunnel?: IpsecTu
                 </button>
               </div>
               {field(errors.psk)}
-              <p className={hint}>Sent to the devices only; MikroTik Manager doesn&rsquo;t keep it.{bExternal ? ' Copy it for the other device.' : ''}</p>
+              <p className={hint}>Sent to the devices only; MikroMan doesn&rsquo;t keep it.{bExternal ? ' Copy it for the other device.' : ''}</p>
             </div>
             <div>
               <label className="label">Diffie-Hellman group</label>

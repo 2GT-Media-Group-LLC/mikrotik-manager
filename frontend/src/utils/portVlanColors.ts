@@ -45,11 +45,19 @@ export function vlanColorMap(colors: Record<string, string> | undefined): VlanCo
   return new Map(Object.entries(colors ?? {}).map(([k, v]) => [Number(k), v] as [number, string]).filter(([k]) => Number.isInteger(k)));
 }
 
+export type Dot1xVlanSource = 'radius' | 'guest' | 'reject' | 'server-fail';
+
 export interface PortVlans {
   /** The VLAN untagged frames go into; null on a tagged-only trunk. */
   native: number | null;
   /** VLANs the port carries tagged, sorted. */
   tagged: number[];
+  /**
+   * The VLAN 802.1X put the port in (#656): from RADIUS, or the guest, reject
+   * or server-fail VLAN. It can differ from the native VLAN, which is what's
+   * configured.
+   */
+  dot1x?: { vlan: number; source: Dot1xVlanSource } | null;
 }
 
 const ids = (list: string[] | undefined): number[] =>
@@ -64,7 +72,9 @@ export function portVlans(info: BridgeVlanEntry | null | undefined, vlanFilterin
   if (!info?.bridge || vlanFiltering === false) return null;
   const taggedOnly = info.config_json?.['frame-types'] === 'admit-only-vlan-tagged';
   const native = taggedOnly ? null : (info.pvid ?? 1);
-  return { native, tagged: ids(info.tagged_vlan_ids).filter((n) => n !== native) };
+  const d = info.dot1x_vlan_id;
+  const dot1x = d != null && Number.isInteger(d) && d >= 1 && d <= 4094 ? { vlan: d, source: info.dot1x_vlan_source ?? 'radius' } : null;
+  return { native, tagged: ids(info.tagged_vlan_ids).filter((n) => n !== native), ...(dot1x ? { dot1x } : {}) };
 }
 
 /**

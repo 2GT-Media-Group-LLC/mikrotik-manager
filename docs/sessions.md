@@ -5,7 +5,7 @@ per connection. It reads like the traffic log on a Palo Alto or Check Point fire
 Each row shows:
 
 - when the connection started and ended, and which router saw it
-- the client and the server, with ports, the client's name when MikroTik Manager knows it, and
+- the client and the server, with ports, the client's name when MikroMan knows it, and
   the addresses NAT changed
 - protocol and application
 - bytes and packets each way
@@ -18,8 +18,8 @@ first packet to the last, whether or not any rule logs it.
 ## Turning it on
 
 Sessions build on [Traffic analytics](traffic.md), so the router has to export NetFlow to
-MikroTik Manager first. Then open **Connectivity → Network Services → NetFlow** and
-turn on **Sessions** for each router you want recorded. MikroTik Manager keeps more of
+MikroMan first. Then open **Connectivity → Network Services → NetFlow** and
+turn on **Sessions** for each router you want recorded. MikroMan keeps more of
 what the router already sends. Operators and admins can turn it on in their sites.
 
 A busy router can make many sessions a second, so it starts off. Sessions are kept for **3
@@ -28,7 +28,7 @@ days** (`retention_sessions_days`, under **Settings → Data Retention**).
 ## How a session is put together
 
 RouterOS sends each direction of a connection as its own flow record. A long connection also
-gets a new pair every active timeout, which MikroTik Manager sets to one minute. Sessions pairs
+gets a new pair every active timeout, which MikroMan sets to one minute. Sessions pairs
 the two directions, adds each minute to the same row, and orients the row from client to
 server:
 
@@ -59,12 +59,25 @@ Address (matches the client, the server, or either NAT address, so a public addr
 client behind masquerade), port, protocol, ending, device and time range. Click any address in
 the table to filter by it.
 
+The address boxes take a subnet too, such as `192.168.10.0/24` or `2001:db8::/32`: every
+session with an address inside it at that end is listed, NAT addresses included.
+
+**Custom range…** at the bottom of the time range list opens a start and an end. Leave the end
+empty to list everything since the start. Sessions are kept for 3 days by default, so a range
+further back than your retention finds nothing.
+
+**Talking to** takes a second address: with both filled in, only the sessions between the two
+are listed, whichever of them started the connection. A destination clicked under **Where it
+goes** on a client's page opens Sessions this way, with the list's hours as the time range
+(see [Traffic analytics](traffic.md#from-a-destination-to-its-sessions)). Clear either box, or
+pick another range, to widen the list again.
+
 ## Routers behind NAT
 
-When NAT sits between the routers and MikroTik Manager, every router's flows arrive from the
+When NAT sits between the routers and MikroMan, every router's flows arrive from the
 same address (see [Flows from unidentified exporters](traffic.md#flows-from-unidentified-exporters)).
-MikroTik Manager still tells them apart by when each one booted: every NetFlow packet carries
-that time, and polling records it for each device. So each router's own **Sessions** switch
+MikroMan still tells them apart by when each one booted: every NetFlow packet carries
+that time, and polling records it for each device. A router whose clock is off is matched by MikroMan's clock instead (#671). So each router's own **Sessions** switch
 applies, and its traffic is also counted under its name on the NetFlow page.
 
 Two routers that booted within 10 seconds of each other, after a power cut for instance, can't
@@ -77,5 +90,9 @@ selected.
 - No rule. RouterOS doesn't tell NetFlow which firewall rule passed a connection, so sessions
   have no rule tag. Use [Firewall logs](firewall-events.md#which-rule-logged-it) for that.
 - Sampling. With NetFlow sampling on, byte counts are a sample.
+- Clocks. A router puts its own time on the flows it sends. When its clock is more than 2 minutes
+  off from MikroMan's, as it can be on a router with no NTP and no battery clock,
+  MikroMan uses its own clock for that router's sessions, and the NetFlow page shows the device's
+  clock as behind or ahead. Set the router's clock (NTP) to get its own times back.
 - Load. The collector writes at most 5,000 sessions every 5 seconds. Past that, sessions are
   counted as dropped on the NetFlow page rather than kept.

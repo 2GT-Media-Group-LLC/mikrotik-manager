@@ -29,6 +29,18 @@ async function writableDevices(req: Request, ids: number[]): Promise<number[] | 
 }
 
 /**
+ * Whether the account may write to every one of these routers, whatever site
+ * is picked at the top: a fleet operator or admin may, a site-scoped account
+ * only where it's an operator or admin.
+ */
+async function writesEverywhere(req: Request, ids: number[]): Promise<boolean> {
+  const roles = req.user?.siteRoles;
+  if (!roles || !ids.length) return true;
+  const rows = await query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [ids]);
+  return rows.length === ids.length && rows.every((r) => r.site_id != null && (roles[r.site_id] === 'admin' || roles[r.site_id] === 'operator'));
+}
+
+/**
  * A list's routers split by the caller's view (one site picked at the top, or
  * a site-scoped account): those in it, and how many are outside it (#639).
  */
@@ -104,6 +116,15 @@ function parseBody(b: Record<string, unknown>): { name: string; kind: ListKind; 
   return { name, kind, codes: codes.codes, family, notes, deviceIds: [...new Set(deviceIds)] };
 }
 
+/** Whether an edit changes what the list puts on its routers (its notes are the entries' comment). */
+function definitionChanged(
+  cur: { kind: string; codes: string[]; family: string; notes: string | null },
+  p: { kind: string; codes: string[]; family: string; notes: string | null },
+): boolean {
+  const set = (c: string[]) => JSON.stringify([...new Set(c.map((x) => String(x).toUpperCase()))].sort());
+  return cur.kind !== p.kind || cur.family !== p.family || (cur.notes ?? null) !== (p.notes ?? null) || set(cur.codes ?? []) !== set(p.codes);
+}
+
 /** POST /api/geo-lists { name, kind, codes, family, device_ids, notes? } — make a list and write it to its routers. */
 router.post('/', requireWrite, async (req, res) => {
   const p = parseBody(req.body ?? {});
@@ -127,7 +148,8 @@ router.post('/', requireWrite, async (req, res) => {
 /** PUT /api/geo-lists/:id — change it; routers taken off have its entries removed, the rest are synced again. */
 router.put('/:id', requireWrite, async (req, res) => {
   const id = Number(req.params.id);
-  const cur = await queryOne<{ id: number; name: string; deleting: boolean }>(`SELECT id, name, deleting FROM geo_address_lists WHERE id = $1`, [id]);
+  const cur = await queryOne<{ id: number; name: string; deleting: boolean; kind: string; codes: string[]; family: string; notes: string | null }>(
+    `SELECT id, name, deleting, kind, codes, family, notes FROM geo_address_lists WHERE id = $1`, [id]);
   if (!cur || cur.deleting) return res.status(404).json({ error: 'List not found' });
   const p = parseBody(req.body ?? {});
   if (typeof p === 'string') return res.status(400).json({ error: p });
@@ -143,8 +165,17 @@ router.put('/:id', requireWrite, async (req, res) => {
   const before = current.filter(inView).map((r) => r.device_id);
   const kept = current.filter((r) => !inView(r)).map((r) => r.device_id);
   const changed = [...p.deviceIds.filter((x) => !before.includes(x) && !kept.includes(x)), ...before.filter((x) => !p.deviceIds.includes(x))];
+  // What's in the list goes to every router it's on, so changing it needs
+  // write access to all of them, not just to the routers added or taken off.
+  const defChanged = definitionChanged(cur, p);
+  const affected = defChanged ? [...new Set([...current.map((r) => r.device_id), ...changed])] : changed;
   const devs = await writableDevices(req, changed);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
+  if (defChanged && !(await writesEverywhere(req, affected))) {
+    return res.status(403).json({
+      error: 'This list is also on routers you can\'t change, so what\'s in it can only be changed by someone who manages all of them. You can still add your routers to it or take them off.',
+    });
+  }
   await query(`UPDATE geo_address_lists SET kind = $2, codes = $3, family = $4, notes = $5, updated_at = NOW() WHERE id = $1`,
     [id, p.kind, p.codes, p.family, p.notes]);
   for (const d of p.deviceIds) {
@@ -152,7 +183,9 @@ router.put('/:id', requireWrite, async (req, res) => {
                  ON CONFLICT (list_id, device_id) DO UPDATE SET state = CASE WHEN geo_address_list_devices.state = 'removing' THEN 'pending' ELSE geo_address_list_devices.state END`, [id, d]);
   }
   await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND NOT (device_id = ANY($2::int[]))`, [id, [...p.deviceIds, ...kept]]);
-  startListSync(id);
+  // Only the routers this edit touched: with the list as it was, the others have nothing new.
+  if (defChanged) startListSync(id);
+  else if (changed.length) startListSync(id, changed);
   res.json({ id });
 });
 

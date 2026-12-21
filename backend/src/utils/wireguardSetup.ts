@@ -17,7 +17,7 @@
  * already runs it. With OSPF a peer allows any address: the routes it learns
  * decide what goes through, and with one peer per interface that's safe.
  *
- * Keys: MikroTik Manager makes each end's key pair, sends the private key
+ * Keys: MikroMan makes each end's key pair, sends the private key
  * with the interface it adds, and keeps only the public keys. Until the
  * second end has been set up, its private key is kept encrypted, then dropped.
  *

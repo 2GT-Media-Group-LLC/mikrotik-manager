@@ -184,7 +184,8 @@ const ORDER = Object.keys(MENUS) as MenuKey[];
 /** What each kind of guarded change can touch. A kind not listed falls back to binary mode. */
 const SCOPES: Record<string, MenuKey[]> = {
   'bridge.vlan-filtering': ['bridge'],
-  'port.vlan': ['bridgePort', 'bridgeVlan'],
+  // A PVID change moves the port's 802.1X fallback VLANs that followed it (#656).
+  'port.vlan': ['bridgePort', 'bridgeVlan', 'dot1xServer'],
   'vlan.add': ['bridgePort', 'bridgeVlan'],
   'vlan.update': ['bridgePort', 'bridgeVlan'],
   'vlan.delete': ['bridgePort', 'bridgeVlan'],
@@ -208,6 +209,9 @@ const SCOPES: Record<string, MenuKey[]> = {
   'ip.set': ['ipAddress'],
   'route.add': ['ipRoute'],
   'route.remove': ['ipRoute'],
+  // WAN failover (#654): its routes, the masquerade and WAN list membership.
+  'wan-failover.apply': ['interfaceListMember', 'ipRoute', 'firewallNat'],
+  'wan-failover.remove': ['interfaceListMember', 'ipRoute', 'firewallNat'],
   'service.toggle': ['ipService'],
   'service.allowed-from': ['ipService'],
   'firewall.add': ['firewallFilter'],

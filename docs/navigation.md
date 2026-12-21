@@ -1,4 +1,4 @@
-# Finding pages in MikroTik Manager
+# Finding pages in MikroMan
 
 This guide covers the v1.2 sidebar. The site switcher is at the top. The sections
 below it share one scrollable menu. **Settings** and the online device count sit
@@ -19,7 +19,7 @@ expand **Security** with its chevron and choose [Firewall Logs](firewall-events.
 [Sessions](sessions.md), [Client Isolation](client-isolation.md) or
 [Country & AS Lists](geo-lists.md). The **Security** label opens the security overview.
 **Certificates** is available to fleet admins. **User Manager** appears where
-MikroTik Manager has found a device running it in the current scope.
+MikroMan has found a device running it in the current scope.
 
 ## Device shortcuts
 
@@ -38,7 +38,7 @@ includes managed devices with Wi-Fi radios or a CAPsMAN controller.
 
 Expand **Connectivity → Network Services** to open its **Overview** or a service
 page. See [Network Services](network-services.md) for what each page does.
-**MLAG** appears when MikroTik Manager finds an MLAG peer port in the current scope.
+**MLAG** appears when MikroMan finds an MLAG peer port in the current scope.
 
 ## Switch scope or manage sites
 
@@ -65,7 +65,7 @@ the main workspace.
 
 [Your role](configuration.md#who-sees-settings) determines which sections and controls are available.
 Device exports are listed under **Operations → Backups**. Use **Settings → Server Backup**
-to back up or restore MikroTik Manager itself.
+to back up or restore MikroMan itself.
 
 ## Desktop and mobile
 

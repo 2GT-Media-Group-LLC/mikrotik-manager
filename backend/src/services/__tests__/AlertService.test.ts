@@ -238,11 +238,13 @@ describe('ntfyPriority', () => {
     expect(p('device_offline')).toBe(4);
     expect(p('log_error')).toBe(4);
     expect(p('high_cpu')).toBe(4);
+    expect(p('wan_failover')).toBe(4);
   });
 
   it('keeps recovery and discovery quiet', () => {
     expect(p('device_online')).toBe(2);
     expect(p('device_discovered')).toBe(2);
+    expect(p('wan_recovered')).toBe(2);
   });
 
   it('leaves everything else at the default', () => {

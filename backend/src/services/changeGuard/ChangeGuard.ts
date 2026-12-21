@@ -32,6 +32,7 @@ import { heldLockToken, restoreHeldLock } from './deviceLock';
 import { isPartialApply, PartialApplyRevertError } from './partialApply';
 import { restoreScopeFor, captureScope, buildRestorePlan, type RestorePlan } from './scriptRestore';
 import { routeOf } from '../jumpHosts';
+import { backupBeforeChange } from './preChangeBackup';
 
 export type GuardMode = 'binary' | 'script';
 
@@ -492,6 +493,8 @@ export async function withSafeApply<T>(
     }
     const unprotectedReason = 'Change Guard is disabled in settings';
     if (!meta.requireProtectionOnlyWhenEnabled) {
+      // With no auto-revert, a backup to go back to matters all the more (#515).
+      await backupBeforeChange(device.id, meta);
       return { result: await applyFn(), confirmed: false, autoReverting: false, unprotectedReason };
     }
     // A restore that runs without a revert still must not overlap another
@@ -501,6 +504,7 @@ export async function withSafeApply<T>(
     }
     let hold = false;
     try {
+      await backupBeforeChange(device.id, meta);
       return { result: await applyFn(), confirmed: false, autoReverting: false, unprotectedReason };
     } catch (err) {
       // An import that failed after dispatch may still be running on the
@@ -527,6 +531,10 @@ export async function withSafeApply<T>(
   let holdFor = 0;
 
   try {
+    // A listed backup first (#515), under the lock so no other change lands
+    // between it and this one, and before the revert timer starts.
+    if (await backupBeforeChange(device.id, meta) !== 'skipped') phase('backup');
+
     // ── Arm ────────────────────────────────────────────────────────────────
     try {
       await client.connect();

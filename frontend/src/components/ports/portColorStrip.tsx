@@ -49,7 +49,7 @@ export interface PortColorContextValue {
   bridgesByPort?: Record<string, string | null>;
   /** Colors picked for bridge names, shared by every device. */
   bridgeColors?: BridgeColors;
-  /** The ports an 802.1X server runs on; undefined while it's read. */
+  /** The ports an 802.1X server runs on; undefined while it's read. vlansByPort says which VLAN it put each in (#656). */
   dot1xPorts?: Set<string>;
 }
 
@@ -76,11 +76,31 @@ const glow = (c: string) => `0 0 6px color-mix(in srgb, ${c} 75%, transparent)`;
 /** "10 Cameras", or "10" when the VLAN has no name. */
 const named = (id: number, names: Map<number, string>) => (names.get(id) ? `${id} ${names.get(id)}` : String(id));
 
+const DOT1X_HOW: Record<string, string> = {
+  radius: 'from RADIUS',
+  guest: 'its guest VLAN, the device didn’t answer 802.1X',
+  reject: 'its reject VLAN, RADIUS refused the device',
+  'server-fail': 'its server-down VLAN, RADIUS didn’t answer',
+};
+
+/** Where 802.1X put the port's device (#656), or null when it didn't. */
+export function dot1xVlanTitle(v: PortVlans | null, names: Map<number, string> = new Map()): string | null {
+  const d = v?.dot1x;
+  if (!d) return null;
+  const pvid = d.vlan === v?.native ? ' (the port’s PVID)' : '';
+  return `802.1X put the device in VLAN ${named(d.vlan, names)}${pvid}: ${DOT1X_HOW[d.source] ?? DOT1X_HOW.radius}`;
+}
+
+/** True when 802.1X put the port's device in a VLAN other than its native one. */
+export const dot1xMoved = (v: PortVlans | null): boolean => !!v?.dot1x && v.dot1x.vlan !== v.native;
+
 /** What a port's VLAN strip says, for its hover text. */
 export function vlanStripTitle(v: PortVlans | null, names: Map<number, string> = new Map()): string {
   if (!v) return 'Not in a VLAN-filtering bridge';
   const parts = [v.native == null ? 'Tagged only' : `Native VLAN ${named(v.native, names)}`];
   if (v.tagged.length) parts.push(`tagged ${v.tagged.map((t) => named(t, names)).join(', ')}`);
+  const d = dot1xVlanTitle(v, names);
+  if (d) parts.unshift(d);
   return parts.join(' · ');
 }
 
@@ -94,8 +114,9 @@ export function PortColorStrip({ port, width }: { port: string; width: number })
     const bridge = bridgesByPort?.[port] ?? null;
     const on = mode === 'bridges' ? !!bridge : !!dot1xPorts?.has(port);
     const color = !on ? UNTAGGED : mode === 'bridges' ? bridgeColor(bridge!, bridgeColors) : DOT1X_COLOR;
+    const d1x = mode === 'dot1x' && on ? dot1xVlanTitle(vlansByPort[port] ?? null, vlanNames) : null;
     const title = mode === 'bridges' ? (bridge ? `Bridge ${bridge}` : 'Not in a bridge')
-      : !dot1xPorts ? 'Reading 802.1X…' : on ? '802.1X authenticates this port' : 'No 802.1X on this port';
+      : !dot1xPorts ? 'Reading 802.1X…' : on ? `802.1X authenticates this port${d1x ? ` · ${d1x}` : ''}` : 'No 802.1X on this port';
     return (
       <div title={title} aria-label={title} style={{ display: 'flex', width, height: 4, flexShrink: 0 }}>
         <span style={{ flex: 1, borderRadius: 2, background: color, boxShadow: on ? glow(color) : undefined }} />
@@ -109,9 +130,20 @@ export function PortColorStrip({ port, width }: { port: string; width: number })
     const lit = !!v && v.native != null;
     const ticks = v?.tagged ?? [];
     const title = vlanStripTitle(v, vlanNames);
+    // 802.1X put the device in another VLAN (#656): the strip lights in that
+    // VLAN's color, with a short unlit piece in the native VLAN's color first,
+    // so what's configured and what's in use both show.
+    const moved = dot1xMoved(v) ? vlanColor(v!.dot1x!.vlan, vlanColors) : null;
     return (
       <div title={title} aria-label={title} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, width, flexShrink: 0 }}>
-        <span style={{ display: 'block', width: '100%', height: 4, borderRadius: 2, background: base, boxShadow: lit ? glow(base) : undefined }} />
+        {moved ? (
+          <span data-dot1x-vlan={v!.dot1x!.vlan} style={{ display: 'flex', gap: 2, width: '100%', height: 4 }}>
+            <span style={{ flex: 1, borderRadius: 2, background: base }} />
+            <span style={{ flex: 3, borderRadius: 2, background: moved, boxShadow: glow(moved) }} />
+          </span>
+        ) : (
+          <span style={{ display: 'block', width: '100%', height: 4, borderRadius: 2, background: base, boxShadow: lit ? glow(base) : undefined }} />
+        )}
         <span style={{ display: 'flex', gap: 2, height: 3, alignItems: 'center' }}>
           {ticks.slice(0, MAX_TICKS).map((t) => (
             <span key={t} style={{ display: 'block', width: 6, height: 3, borderRadius: 2, background: vlanColor(t, vlanColors) }} />

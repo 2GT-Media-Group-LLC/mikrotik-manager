@@ -41,7 +41,7 @@ import { netflowCollector } from './services/netflow/NetflowCollector';
 import { verifyToken, highestRole, type AuthPayload } from './middleware/auth';
 import { roleOnDevice } from './utils/siteAccess';
 import { attachTorch, TORCH_ROLES } from './services/torch';
-import { validateSession } from './utils/sessionState';
+import { validateSession, onAccessChange } from './utils/sessionState';
 import { verifyDeviceIdentity } from './services/identityPins';
 import { RouterOSClient } from './services/mikrotik/RouterOSClient';
 import { rateLimitRedis } from './middleware/rateLimitRedis';
@@ -118,12 +118,14 @@ import ipsecTunnelsRoutes from './routes/ipsecTunnels';
 import wireguardTunnelsRoutes from './routes/wireguardTunnels';
 import remoteSitesRoutes from './routes/remoteSites';
 import zerotierRoutes from './routes/zerotier';
+import wanFailoverRoutes from './routes/wanFailover';
 import clientIsolationRoutes from './routes/clientIsolation';
 import geoListRoutes from './routes/geoLists';
 import gatewayRoutes from './routes/gateways';
 import floorPlanRoutes from './routes/floorPlans';
 import { resyncStaleLists } from './services/geoLists';
 import siteWifiRoutes from './routes/siteWifi';
+import siteVlanRoutes from './routes/siteVlans';
 import vrfRoutes from './routes/vrf';
 import reverseProxyRoutes from './routes/reverseProxy';
 import firewallBansRoutes from './routes/firewallBans';
@@ -327,23 +329,41 @@ terminalNs.use((socket, next) => {
 // Re-check every open socket's session once a minute. Sockets used to keep the
 // payload they connected with, so a terminal stayed open after its session had
 // expired, been logged out or lost its role.
+//
+// An open shell or Torch is also checked against the device it's on: a
+// role taken away in that site, or the device moved to a site the account
+// can't use, closes it even while the account keeps access elsewhere.
 const SOCKET_RECHECK_MS = 60_000;
-setInterval(() => {
-  const check = async (socket: import('socket.io').Socket, allowed?: Set<string>) => {
-    const user = await socketSession(socket.data.token as string | undefined);
-    // Site access changed: reconnecting puts the socket in the right rooms.
-    const roomsChanged = !allowed && !!user && socketRooms(user).join(',') !== socket.data.rooms;
-    if (!user || user.mustChangePassword || roomsChanged || (allowed && !allowed.has(user.role))) {
-      socket.emit('error', 'Your session has ended. Please sign in again.');
+async function checkSocket(socket: import('socket.io').Socket, allowed?: Set<string>): Promise<void> {
+  const user = await socketSession(socket.data.token as string | undefined);
+  // Site access changed: reconnecting puts the socket in the right rooms.
+  const roomsChanged = !allowed && !!user && socketRooms(user).join(',') !== socket.data.rooms;
+  if (!user || user.mustChangePassword || roomsChanged || (allowed && !allowed.has(user.role))) {
+    socket.emit('error', 'Your session has ended. Please sign in again.');
+    socket.disconnect(true);
+    return;
+  }
+  const deviceId = socket.data.activeDeviceId as number | undefined;
+  if (allowed && deviceId != null) {
+    const role = await roleOnDevice(user, deviceId);
+    if (!role || !allowed.has(role)) {
+      socket.emit('error', 'You no longer have access to this device, so the session was closed.');
       socket.disconnect(true);
       return;
     }
-    socket.data.user = user;
-  };
-  for (const s of io.sockets.sockets.values()) void check(s);
-  for (const s of terminalNs.sockets.values()) void check(s, TERMINAL_ROLES);
-  for (const s of torchNs.sockets.values()) void check(s, TORCH_ROLES);
-}, SOCKET_RECHECK_MS).unref();
+  }
+  socket.data.user = user;
+}
+function recheckSockets(userId: number | null): void {
+  const mine = (s: import('socket.io').Socket) => userId === null || (s.data.user as AuthPayload | undefined)?.userId === userId;
+  for (const s of io.sockets.sockets.values()) if (mine(s)) checkSocket(s).catch(() => {});
+  for (const s of terminalNs.sockets.values()) if (mine(s)) checkSocket(s, TERMINAL_ROLES).catch(() => {});
+  for (const s of torchNs.sockets.values()) if (mine(s)) checkSocket(s, TORCH_ROLES).catch(() => {});
+}
+setInterval(() => recheckSockets(null), SOCKET_RECHECK_MS).unref();
+// When an account's roles change, its open sockets are checked straight away
+// (after the change has been written).
+onAccessChange((userId) => { setTimeout(() => recheckSockets(userId), 250).unref(); });
 
 terminalNs.on('connection', (socket) => {
   let sshClient: SshClient | null = null;
@@ -412,6 +432,7 @@ terminalNs.on('connection', (socket) => {
           (err, stream) => {
             if (err) { socket.emit('error', err.message); return; }
             shellStream = stream;
+            socket.data.activeDeviceId = deviceId;
             auditTerminal(user, clientIp, `opened SSH shell on device ${deviceId} (${device.ip_address}) using ${auth.kind} auth`, deviceId);
             socket.emit('ready');
 
@@ -422,6 +443,7 @@ terminalNs.on('connection', (socket) => {
               socket.emit('data', data.toString('binary'));
             });
             stream.on('close', () => {
+              socket.data.activeDeviceId = undefined;
               socket.emit('close');
               sshClient?.end();
             });
@@ -485,10 +507,10 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors(corsMiddlewareOptions()));
 app.use(compression());
 // While a platform backup is being restored the data is being replaced:
-// nothing else may read or write it until MikroTik Manager restarts.
+// nothing else may read or write it until MikroMan restarts.
 app.use('/api', (req, res, next) => {
   if (!isRestoring() || req.path === '/health' || req.path === '/platform-backup/restore/progress') return next();
-  res.status(503).json({ error: 'MikroTik Manager is restoring a platform backup and will restart in a moment.', restoring: true });
+  res.status(503).json({ error: 'MikroMan is restoring a platform backup and will restart in a moment.', restoring: true });
 });
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -526,11 +548,13 @@ app.use('/api/ipsec-tunnels', ipsecTunnelsRoutes);
 app.use('/api/wireguard-tunnels', wireguardTunnelsRoutes);
 app.use('/api/remote-sites', remoteSitesRoutes);
 app.use('/api/zerotier', zerotierRoutes);
+app.use('/api/wan-failover', wanFailoverRoutes);
 app.use('/api/client-isolation', clientIsolationRoutes);
 app.use('/api/geo-lists', geoListRoutes);
 app.use('/api/gateways', gatewayRoutes);
 app.use('/api/floor-plans', floorPlanRoutes);
 app.use('/api/site-wifi', siteWifiRoutes);
+app.use('/api/site-vlans', siteVlanRoutes);
 app.use('/api/vrf', vrfRoutes);
 app.use('/api/reverse-proxy', reverseProxyRoutes);
 app.use('/api/firewall-bans', firewallBansRoutes);
@@ -686,8 +710,11 @@ async function start(): Promise<void> {
   // has since restored itself, so settle those rows.
   reconcileStaleGuards().catch(() => {});
 
-  // A device password change that stopped half-way: keep whichever password logs in.
+  // A device password change that stopped half-way, or whose outcome wasn't
+  // known: keep whichever password logs in. Again every few minutes, so one
+  // left pending while running doesn't wait for a restart.
   recoverPendingPasswords().catch(() => {});
+  setInterval(() => { void recoverPendingPasswords().catch(() => {}); }, 5 * 60_000).unref();
 
   // Anonymous usage statistics: a daily report, only when a fleet admin turned it on.
   startTelemetry();
@@ -770,7 +797,7 @@ async function start(): Promise<void> {
   // IPv4 peers then appear as ::ffff:a.b.c.d; clientIpBehindProxy and the audit
   // log strip that prefix.
   httpServer.listen(PORT, () => {
-    console.log(`✓ Mikrotik Manager backend running on port ${PORT}`);
+    console.log(`✓ MikroMan backend running on port ${PORT}`);
 
     // The Events partial indexes are built concurrently once the server is up:
     // on a large log table the first build can take minutes, and the compose

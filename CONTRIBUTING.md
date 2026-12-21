@@ -1,7 +1,7 @@
-# Contributing to MikroTik Manager
+# Contributing to MikroMan
 
 Thanks for helping out. Bug reports, ideas, docs fixes and code are all welcome, and a lot of
-MikroTik Manager has been shaped by people running it on their own networks.
+MikroMan has been shaped by people running it on their own networks.
 
 Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -98,5 +98,5 @@ release notes.
 
 ## License
 
-MikroTik Manager is licensed under the [GNU AGPL v3](LICENSE). By contributing, you agree that
+MikroMan is licensed under the [GNU AGPL v3](LICENSE). By contributing, you agree that
 your contribution is licensed under the same terms.

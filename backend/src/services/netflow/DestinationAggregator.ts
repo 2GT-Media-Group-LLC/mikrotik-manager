@@ -1,12 +1,15 @@
 // Where clients' traffic goes (#366 step 2), gathered between flushes.
 //
-// Fed only flows with one local end and one remote end, keyed by exporter,
-// client, application and remote address. A flow that crosses two managed
-// routers is exported twice, so at drain time each client keeps only the
-// exporter that saw the most of its bytes, as FlowAggregator does for totals.
-// Then each client and application keeps its busiest remote addresses; the
-// rest are summed under OTHER_REMOTE so a scan or a torrent can't flood the
-// table with one row per address.
+// Fed the flows a client is counted for, keyed by client, application and the
+// other end's address: a remote one, or a local one under the application
+// "LAN" (#649). Before #649 only flows with one local end and one remote end
+// were fed, so older hours hold no LAN rows. A flow that crosses two managed
+// routers is exported twice, but the collector feeds it once, from the first
+// router to report it (FlowOwners, #671); before 1.2.0-beta.69 each client
+// kept only the exporter that saw the most of its bytes, as FlowAggregator
+// did for totals. At drain time each client and application keeps its
+// busiest remote addresses; the rest are summed under OTHER_REMOTE so a scan
+// or a torrent can't flood the table with one row per address.
 
 import type { Direction } from './FlowAggregator';
 
@@ -18,7 +21,6 @@ export const DEFAULT_TOP_REMOTES = 20;
 export const MAX_KEYS = 200_000;
 
 export interface DestinationSample {
-  exporterId: number;
   siteId: number | null;
   clientKey: string;
   app: string;
@@ -39,7 +41,6 @@ export interface DestinationRow {
 }
 
 interface Bucket {
-  exporterId: number;
   siteId: number;
   clientKey: string;
   app: string;
@@ -58,16 +59,16 @@ export class DestinationAggregator {
   add(s: DestinationSample): void {
     if (s.bytes <= 0 && s.packets <= 0) return;
     const siteId = s.siteId ?? 0;
-    const key = `${s.exporterId}|${siteId}|${s.clientKey}|${s.app}|${s.remote}`;
+    const key = `${siteId}|${s.clientKey}|${s.app}|${s.remote}`;
     let b = this.buckets.get(key);
     if (!b) {
       if (this.buckets.size >= MAX_KEYS) {
         // Past the bound, a new address joins its client's "other" for this window.
-        const otherKey = `${s.exporterId}|${siteId}|${s.clientKey}|${s.app}|${OTHER_REMOTE}`;
+        const otherKey = `${siteId}|${s.clientKey}|${s.app}|${OTHER_REMOTE}`;
         b = this.buckets.get(otherKey);
         if (!b) { this.dropped++; return; }
       } else {
-        b = { exporterId: s.exporterId, siteId, clientKey: s.clientKey, app: s.app, remote: s.remote, up: 0, down: 0, packets: 0 };
+        b = { siteId, clientKey: s.clientKey, app: s.app, remote: s.remote, up: 0, down: 0, packets: 0 };
         this.buckets.set(key, b);
       }
     }
@@ -85,31 +86,16 @@ export class DestinationAggregator {
     this.dropped = 0;
     if (all.length === 0) return [];
 
-    // 1. Each client's busiest exporter wins (tie: lowest id), as for totals.
-    const perExporter = new Map<string, Map<number, number>>();
-    for (const b of all) {
-      const m = perExporter.get(clientId(b)) ?? new Map<number, number>();
-      m.set(b.exporterId, (m.get(b.exporterId) ?? 0) + b.up + b.down);
-      perExporter.set(clientId(b), m);
-    }
-    const winner = new Map<string, number>();
-    for (const [c, m] of perExporter) {
-      let best = -Infinity, bestId = 0;
-      for (const [id, bytes] of m) if (bytes > best || (bytes === best && id < bestId)) { best = bytes; bestId = id; }
-      winner.set(c, bestId);
-    }
-
-    // 2. Group the winner's rows by client and application.
+    // Group by client and application.
     const groups = new Map<string, Bucket[]>();
     for (const b of all) {
-      if (winner.get(clientId(b)) !== b.exporterId) continue;
       const g = `${clientId(b)}|${b.app}`;
       const list = groups.get(g) ?? [];
       list.push(b);
       groups.set(g, list);
     }
 
-    // 3. Keep the busiest remotes; sum the rest under OTHER_REMOTE.
+    // Keep the busiest remotes; sum the rest under OTHER_REMOTE.
     const out: DestinationRow[] = [];
     for (const list of groups.values()) {
       const named = list.filter((b) => b.remote !== OTHER_REMOTE).sort((a, b) => (b.up + b.down) - (a.up + a.down));

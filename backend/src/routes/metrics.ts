@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { decodedPath } from '../utils/requestPath';
-import { outageLengthSeconds, outageOverlapsSql, outageSecondsInWindow, outageSecondsSql } from '../utils/outageWindow';
+import {
+  countedLengthSeconds, isFullyPlanned, outageOverlapsSql, outageSecondsInWindow, outageSecondsSql, plannedSecondsInWindow,
+} from '../utils/outageWindow';
+import { plannedReasons } from '../services/plannedDowntime';
 import { deviceSiteAccess, guardIdParams } from '../utils/siteAccess';
 import { getQueryApi, bucket } from '../config/influxdb';
 import { query } from '../config/database';
@@ -556,10 +559,15 @@ router.get('/device/:deviceId/availability', async (req, res) => {
     went_offline_at: string;
     came_back_online_at: string | null;
     duration_seconds: number | null;
+    planned_until: string | null;
+    planned_kind: string | null;
+    planned_reason: string | null;
+    maintenance_window_id: number | null;
   }>(
     // Every outage overlapping the window, including one that began before
-    // it or is still going (P2-25).
-    `SELECT id, went_offline_at, came_back_online_at, duration_seconds
+    // it or is still going (P2-25), with its planned part (#674).
+    `SELECT id, went_offline_at, came_back_online_at, duration_seconds,
+            planned_until, planned_kind, planned_reason, maintenance_window_id
      FROM device_availability
      WHERE device_id = $1
        AND ${outageOverlapsSql(`($2::text)::interval`)}
@@ -570,17 +578,25 @@ router.get('/device/:deviceId/availability', async (req, res) => {
   const rangeSeconds = parseInt(intervalStr, 10) * 86400;
   const now = new Date();
   const windowStart = new Date(now.getTime() - rangeSeconds * 1000);
+  // Planned downtime doesn't count (#674): the score, the count and the
+  // longest outage are of what's left; the planned part is reported beside them.
   const totalOutageSec = outages.reduce((sum, o) => sum + outageSecondsInWindow(o, windowStart, now), 0);
+  const plannedOutageSec = outages.reduce((sum, o) => sum + plannedSecondsInWindow(o, windowStart, now), 0);
+  const counted = outages.filter((o) => !isFullyPlanned(o, now));
   const uptimePct = Math.max(0, Math.min(100, parseFloat(((1 - totalOutageSec / rangeSeconds) * 100).toFixed(2))));
-  const longestOutage = outages.reduce((max, o) => Math.max(max, outageLengthSeconds(o, now)), 0);
+  const longestOutage = counted.reduce((max, o) => Math.max(max, countedLengthSeconds(o, now)), 0);
+  const plannedNow = (await plannedReasons([deviceId]).catch(() => null))?.get(deviceId) ?? null;
 
   res.json({
     uptimePct,
-    totalOutages: outages.length,
+    totalOutages: counted.length,
+    plannedOutages: outages.length - counted.length,
+    plannedOutageSec,
     longestOutageSec: longestOutage,
     totalOutageSec,
     outages,
     range: rangeRaw,
+    plannedNow,
   });
 });
 
@@ -664,7 +680,7 @@ router.get('/summary', async (req, res) => {
   const cliFilter = siteScopeByDevice(siteId, 'device_id');
   const evtFilter = siteScopeByNullableDevice(siteId, 'device_id');
   const [deviceStats, clientStats, alertStats, availStats, rebootStats] = await Promise.all([
-    query<{ total: string; online: string; offline: string; degraded: string; intermittent_offline: string }>(
+    query<{ total: string; online: string; offline: string; degraded: string; intermittent_offline: string; intermittent: string }>(
       // Offline excludes devices marked intermittent: they are expected to drop
       // out and are counted on their own (#168).
       `SELECT
@@ -672,7 +688,8 @@ router.get('/summary', async (req, res) => {
         COUNT(*) FILTER (WHERE status='online') as online,
         COUNT(*) FILTER (WHERE status='offline' AND NOT intermittent) as offline,
         COUNT(*) FILTER (WHERE status='online' AND health_status='degraded') as degraded,
-        COUNT(*) FILTER (WHERE status='offline' AND intermittent) as intermittent_offline
+        COUNT(*) FILTER (WHERE status='offline' AND intermittent) as intermittent_offline,
+        COUNT(*) FILTER (WHERE intermittent) as intermittent
        FROM devices ${devFilter ? `WHERE ${devFilter}` : ''}`
     ),
     query<{ total: string; active: string }>(
@@ -691,10 +708,12 @@ router.get('/summary', async (req, res) => {
          ${evtFilter ? `AND ${evtFilter}` : ''}`
     ),
     query<{ total_outage_sec: string }>(
-      // Clipped to the 30 days, ongoing outages included (P2-25).
+      // Clipped to the 30 days, ongoing outages included (P2-25). Devices
+      // expected to go offline at times are left out of the score (#672).
       `SELECT COALESCE(SUM(${outageSecondsSql(`INTERVAL '30 days'`)}), 0)::bigint::text AS total_outage_sec
        FROM device_availability
        WHERE ${outageOverlapsSql(`INTERVAL '30 days'`)}
+         AND device_id NOT IN (SELECT id FROM devices WHERE intermittent)
          ${cliFilter ? `AND ${cliFilter}` : ''}`
     ),
     // Reboots the polls didn't see as outages (#326).
@@ -705,8 +724,9 @@ router.get('/summary', async (req, res) => {
   ]);
 
   const deviceTotal = parseInt(deviceStats[0]?.total || '0', 10);
+  const intermittentTotal = parseInt(deviceStats[0]?.intermittent || '0', 10);
   const totalOutageSec = parseInt(availStats[0]?.total_outage_sec || '0', 10);
-  const possibleDeviceSeconds = deviceTotal * 30 * 86400;
+  const possibleDeviceSeconds = (deviceTotal - intermittentTotal) * 30 * 86400;
   const fleetUptimePct = possibleDeviceSeconds > 0
     ? parseFloat(Math.max(0, Math.min(100, (1 - totalOutageSec / possibleDeviceSeconds) * 100)).toFixed(2))
     : 100;
@@ -730,6 +750,8 @@ router.get('/summary', async (req, res) => {
     availability: {
       fleetUptimePct30d: fleetUptimePct,
       reboots30d: parseInt(rebootStats[0]?.n || '0', 10),
+      /** Devices marked "expected to go offline at times": not in the score (#672). */
+      intermittentExcluded: intermittentTotal,
     },
   });
 });

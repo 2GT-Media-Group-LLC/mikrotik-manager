@@ -201,8 +201,8 @@ function managementAccess(o: QuickOptions, ctx: QuickContext): Draft[] {
   const addrs = [...new Set([...(ctx.managerIp ? [ctx.managerIp] : []), ...(o.addresses ?? [])])];
   const out: Draft[] = addrs.map((a) => ({
     table: 'address-list' as const, placement: null,
-    description: a === ctx.managerIp ? `Add ${a} (MikroTik Manager) to ${list}` : `Add ${a} to ${list}`,
-    params: { list, address: a, comment: COMMENT(a === ctx.managerIp ? 'MikroTik Manager' : 'management') },
+    description: a === ctx.managerIp ? `Add ${a} (MikroMan) to ${list}` : `Add ${a} to ${list}`,
+    params: { list, address: a, comment: COMMENT(a === ctx.managerIp ? 'MikroMan' : 'management') },
   }));
   const portList = ports.join(',');
   out.push(
@@ -263,8 +263,8 @@ function bruteForce(o: QuickOptions, ctx: QuickContext): Draft[] {
   const exempt = [...new Set([...(ctx.managerIp ? [ctx.managerIp] : []), ...(o.addresses ?? [])])];
   const out: Draft[] = exempt.map((a) => ({
     table: 'address-list' as const, placement: null,
-    description: a === ctx.managerIp ? `Never ban ${a} (MikroTik Manager)` : `Never ban ${a}`,
-    params: { list: BF_EXEMPT, address: a, comment: COMMENT(a === ctx.managerIp ? 'MikroTik Manager' : 'never ban') },
+    description: a === ctx.managerIp ? `Never ban ${a} (MikroMan)` : `Never ban ${a}`,
+    params: { list: BF_EXEMPT, address: a, comment: COMMENT(a === ctx.managerIp ? 'MikroMan' : 'never ban') },
   }));
   out.push({ table: 'filter', placement: 'top', description: `Drop everything from ${BANNED_LIST}`,
     params: { chain: 'input', action: 'drop', 'src-address-list': BANNED_LIST, comment: COMMENT('drop banned') } });
@@ -328,7 +328,7 @@ export function planPreset(preset: QuickPreset, o: QuickOptions, given: QuickCon
       errors.addresses = 'The manager couldn\'t see its own address on this device. Add the addresses that manage it, including the manager\'s.';
     }
     if (needManager && !ctx.managerIp) notes.push('The manager couldn\'t see its own address as this device sees it, so it isn\'t added for you. Make sure it\'s in the list.');
-    if (!needManager) notes.push(`MikroTik Manager reaches this device over ${v6 ? 'IPv4' : 'IPv6'}, so these ${fam} rules can't cut it off.`);
+    if (!needManager) notes.push(`MikroMan reaches this device over ${v6 ? 'IPv4' : 'IPv6'}, so these ${fam} rules can't cut it off.`);
   }
   if (preset === 'brute-force') {
     const bad = (o.addresses ?? []).filter((a) => !ADDRESS(a, v6));
@@ -346,7 +346,7 @@ export function planPreset(preset: QuickPreset, o: QuickOptions, given: QuickCon
       errors.addresses = 'The manager couldn\'t see its own address on this device. Add it under Never ban, so the manager is never banned.';
     }
     if (needManager && !ctx.managerIp) notes.push('The manager couldn\'t see its own address as this device sees it, so it isn\'t exempted for you. Make sure it\'s under Never ban.');
-    if (!needManager) notes.push(`MikroTik Manager reaches this device over ${v6 ? 'IPv4' : 'IPv6'}, so these ${fam} rules can't ban it.`);
+    if (!needManager) notes.push(`MikroMan reaches this device over ${v6 ? 'IPv4' : 'IPv6'}, so these ${fam} rules can't ban it.`);
     if (v6) notes.push('Failed logins from IPv6 addresses are banned on this IPv6 list too, when Security → Ban after failed logins is on.');
     if (targets.includes('sstp')) notes.push('SSTP shares TCP 443 with WebFig HTTPS and the reverse proxy, so busy web clients could be counted too.');
     notes.push('RouterOS can\'t see failed logins, so this counts new connections: four from one address within a few minutes bans it. Banned addresses show on the Firewall tab, where you can unban them.');

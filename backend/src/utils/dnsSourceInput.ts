@@ -24,7 +24,7 @@ export interface DnsSourceInput {
 
 export interface SavedSource { url: string; tls_verify: boolean; password: string }
 
-/** A base address MikroTik Manager may call: http(s), no credentials, no query or fragment. */
+/** A base address MikroMan may call: http(s), no credentials, no query or fragment. */
 export function urlError(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.trim() || raw.length > 500) return 'Enter the server\'s web address, like http://192.168.88.2.';
   let u: URL;

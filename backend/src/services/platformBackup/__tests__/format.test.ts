@@ -70,6 +70,6 @@ describe('platform backup file', () => {
   it('rejects something that isn’t a backup', async () => {
     const junk = path.join(dir, 'junk.mtmbackup');
     fs.writeFileSync(junk, 'not a backup at all');
-    await expect(readHeader(junk)).rejects.toThrow(/isn’t a MikroTik Manager backup/);
+    await expect(readHeader(junk)).rejects.toThrow(/isn’t a MikroMan backup/);
   });
 });

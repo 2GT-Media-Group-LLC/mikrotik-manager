@@ -38,6 +38,7 @@ import WirelessPage from './pages/WirelessPage';
 import WirelessSettingsPage from './pages/WirelessSettingsPage';
 import GuestWifiPage from './pages/GuestWifiPage';
 import SiteWifiPage from './pages/SiteWifiPage';
+import SiteVlansPage from './pages/SiteVlansPage';
 import ClientDetailPage from './pages/ClientDetailPage';
 import NetworkServicesOverviewPage from './pages/NetworkServicesOverviewPage';
 import NetworkServicesDHCPPage from './pages/NetworkServicesDHCPPage';
@@ -144,6 +145,7 @@ export default function App() {
           <Route path="network-services" element={<NetworkServicesOverviewPage />} />
           <Route path="user-manager" element={<UserManagerPage />} />
           <Route path="network-services/dhcp" element={<NetworkServicesDHCPPage />} />
+          <Route path="network-services/vlans" element={<SiteVlansPage />} />
           <Route path="network-services/dns" element={<NetworkServicesDNSPage />} />
           <Route path="network-services/ntp" element={<NetworkServicesNTPPage />} />
           <Route path="network-services/wireguard" element={<NetworkServicesWireGuardPage />} />

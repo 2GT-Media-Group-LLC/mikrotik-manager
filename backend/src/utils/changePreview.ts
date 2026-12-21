@@ -192,11 +192,12 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['PUT', /^\/api\/devices\/\d+\/interfaces\/[^/]+$/],
   ['PUT', /^\/api\/devices\/\d+\/ports\/[^/]+\/vlan$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(firewall|nat)(\/[^/]+)?$/],
-  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(address-lists|queues)(\/[^/]+)?$/],
+  // Simple queues, and Queue Tree (#675)
+  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(address-lists|queues|queue-tree)(\/[^/]+)?$/],
   ['PUT', /^\/api\/devices\/\d+\/services\/[^/]+$/],
   ['PUT', /^\/api\/devices\/\d+\/(system-config|clock|l3hw)$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/ip-addresses(\/[^/]+)?$/],
-  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/routing(\/(ospf\/instance|ospf\/area-range|ospf\/area|bgp\/connection|bgp\/instance|bfd|tables|rules|filters\/rule|ipv6))?(\/[^/]+)?$/],
+  ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/routing(\/(ospf\/instance|ospf\/area-range|ospf\/area|ospf\/template|ospf\/pppoe-passive|bgp\/connection|bgp\/instance|bfd|tables|rules|filters\/rule|ipv6))?(\/[^/]+)?$/],
   ['POST', /^\/api\/devices\/\d+\/routing\/filters\/rule\/[^/]+\/move$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/(vlans|bonds)(\/[^/]+)?$/],
   ['PUT', /^\/api\/devices\/\d+\/bridge\/[^/]+\/vlan-filtering$/],
@@ -204,6 +205,7 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['PUT', /^\/api\/devices\/\d+\/bridge-ports\/[^/]+$/],
   // 802.1X authenticators, supplicants and RADIUS servers (#360).
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/dot1x\/(servers|clients|radius)(\/\*[0-9A-Fa-f]+)?$/],
+  ['POST', /^\/api\/devices\/\d+\/dot1x\/servers\/bulk$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/switch-vlans(\/[^/]+)?$/],
   ['POST|PUT|DELETE', /^\/api\/devices\/\d+\/vlan-interfaces(\/[^/]+)?$/],
   ['PUT', /^\/api\/devices\/\d+\/switch-ports\/[^/]+\/vlan$/],
@@ -219,6 +221,8 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/remote-sites$/],
   ['POST', /^\/api\/remote-sites\/hubs\/\d+\/forwarding$/],
   ['DELETE', /^\/api\/remote-sites\/\d+$/],
+  // WAN failover (#654), set up, edited or removed on one router (device in ?deviceId=)
+  ['POST', /^\/api\/wan-failover\/(apply|remove)$/],
   // ZeroTier (#465), one router at a time (device in ?deviceId=)
   ['POST', /^\/api\/zerotier\/(apply|\d+\/remove)$/],
   // Client isolation by port tag (#590), one device at a time (device in ?deviceId=)
@@ -248,6 +252,7 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/devices\/password$/],
   // Site Wi-Fi, one access point at a time (device in ?deviceId=)
   ['POST', /^\/api\/site-wifi\/apply$/],
+  ['POST', /^\/api\/site-vlans\/apply$/],
   // CAPsMAN quick set (#438)
   ['POST', /^\/api\/wireless\/\d+\/capsman\/setup$/],
   // UniFi devices: restart one, power-cycle a PoE port (the UniFi API, previewed by the route)

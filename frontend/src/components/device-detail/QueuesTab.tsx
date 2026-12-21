@@ -6,6 +6,8 @@ import { Plus, Trash2, Pencil, RefreshCw, Check, X, Gauge, AlertCircle } from 'l
 import { devicesApi } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import clsx from 'clsx';
+import QueueTreeCard from './QueueTreeCard';
+import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 
 type Row = Record<string, string> & { '.id': string };
 
@@ -83,13 +85,15 @@ function QueueModal({ deviceId, title, form, setForm, onSave, onReview, onClose,
   );
 }
 
-export default function QueuesTab({ deviceId }: { deviceId: number }) {
+export default function QueuesTab({ deviceId, deviceName }: { deviceId: number; deviceName?: string }) {
   const qc = useQueryClient();
   const canWrite = useCanWrite();
   const [editing, setEditing] = useState<Row | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState<QForm>(EMPTY);
   const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
+  const guard = useGuardedWrite();
 
   const { data: queues = [], isLoading, refetch, isFetching } = useQuery({
     queryKey: ['queues', deviceId], queryFn: () => devicesApi.getQueues(deviceId).then(r => r.data as Row[]),
@@ -99,11 +103,18 @@ export default function QueuesTab({ deviceId }: { deviceId: number }) {
   // When editing, an emptied comment is sent as '' so it is cleared on the device.
   const payload = (f: QForm, forEdit = false) => ({ name: f.name, target: f.target, max_limit: joinLimit(f.up, f.down), comment: f.comment || (forEdit ? '' : undefined), disabled: f.disabled });
 
-  const addMut = useMutation({ mutationFn: () => devicesApi.addQueue(deviceId, payload(form)),
-    onSuccess: () => { invalidate(); setShowAdd(false); setErr(''); }, onError: e => setErr(errMsg(e)) });
-  const updMut = useMutation({ mutationFn: (id: string) => devicesApi.updateQueue(deviceId, id, payload(form, true)),
-    onSuccess: () => { invalidate(); setEditing(null); setErr(''); }, onError: e => setErr(errMsg(e)) });
-  const delMut = useMutation({ mutationFn: (id: string) => devicesApi.removeQueue(deviceId, id), onSuccess: invalidate });
+  // Under Change Guard: a queue that matches MikroMan's own connection runs
+  // only with auto-revert, and a predicted lockout asks before it goes ahead.
+  const confirmBody = (body: Record<string, unknown>, confirm: boolean) => (confirm ? { ...body, confirm_lockout: true } : body);
+  const addMut = useMutation({ mutationFn: (confirm: boolean) => devicesApi.addQueue(deviceId, confirmBody(payload(form), confirm)),
+    onSuccess: (r) => { guard.onSuccess(r); invalidate(); setShowAdd(false); setErr(''); },
+    onError: guard.onError(() => addMut.mutate(true), (e) => setErr(errMsg(e))) });
+  const updMut = useMutation({ mutationFn: ({ id, confirm }: { id: string; confirm: boolean }) => devicesApi.updateQueue(deviceId, id, confirmBody(payload(form, true), confirm)),
+    onSuccess: (r) => { guard.onSuccess(r); invalidate(); setEditing(null); setErr(''); },
+    onError: (e, v) => guard.onError(() => updMut.mutate({ ...v, confirm: true }), (x) => setErr(errMsg(x)))(e) });
+  const delMut = useMutation({ mutationFn: (id: string) => devicesApi.removeQueue(deviceId, id),
+    onSuccess: (r) => { guard.onSuccess(r); invalidate(); setNote(''); }, onError: (e) => setNote(errMsg(e)) });
+  const busy = addMut.isPending || updMut.isPending || delMut.isPending;
 
   const openEdit = (q: Row) => { const lim = splitLimit(q['max-limit']); setForm({ name: q.name ?? '', target: q.target ?? '', up: lim.up, down: lim.down, comment: q.comment ?? '', disabled: q.disabled === 'true' }); setErr(''); setEditing(q); };
 
@@ -119,6 +130,8 @@ export default function QueuesTab({ deviceId }: { deviceId: number }) {
           {canWrite && <button onClick={() => { setForm(EMPTY); setErr(''); setShowAdd(true); }} className="btn-primary flex items-center gap-1.5 text-xs py-1.5"><Plus className="w-3.5 h-3.5" /> Add Queue</button>}
         </div>
       </div>
+      <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={busy} />
+      {note && <p className="text-sm text-red-600 dark:text-red-400">{note}</p>}
       <p className="text-xs text-gray-400">Simple queues cap upload/download for a client IP, subnet, or interface. Limit a single client quickly from its detail page.</p>
 
       {isLoading ? <div className="text-center py-8 text-gray-400"><RefreshCw className="w-4 h-4 animate-spin inline mr-2" />Loading…</div>
@@ -161,8 +174,12 @@ export default function QueuesTab({ deviceId }: { deviceId: number }) {
           </div>
         )}
 
-      {showAdd && <QueueModal deviceId={deviceId} title="Add Bandwidth Queue" form={form} setForm={setForm} isPending={addMut.isPending} error={err} onClose={() => setShowAdd(false)} onSave={() => addMut.mutate()} onReview={() => devicesApi.addQueue(deviceId, payload(form))} />}
-      {editing && <QueueModal deviceId={deviceId} title="Edit Bandwidth Queue" form={form} setForm={setForm} isPending={updMut.isPending} error={err} onClose={() => setEditing(null)} onSave={() => updMut.mutate(editing['.id'])} onReview={() => devicesApi.updateQueue(deviceId, editing['.id'], payload(form, true))} />}
+      <div className="pt-4">
+        <QueueTreeCard deviceId={deviceId} deviceName={deviceName} />
+      </div>
+
+      {showAdd && <QueueModal deviceId={deviceId} title="Add Bandwidth Queue" form={form} setForm={setForm} isPending={addMut.isPending} error={err} onClose={() => setShowAdd(false)} onSave={() => addMut.mutate(false)} onReview={() => devicesApi.addQueue(deviceId, payload(form))} />}
+      {editing && <QueueModal deviceId={deviceId} title="Edit Bandwidth Queue" form={form} setForm={setForm} isPending={updMut.isPending} error={err} onClose={() => setEditing(null)} onSave={() => updMut.mutate({ id: editing['.id'], confirm: false })} onReview={() => devicesApi.updateQueue(deviceId, editing['.id'], payload(form, true))} />}
     </div>
   );
 }

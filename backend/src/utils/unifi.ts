@@ -22,7 +22,7 @@ export const UNIFI_PAGE = 200;
 /** No more than this many rows of one list, however many pages the console offers. */
 export const UNIFI_MAX_ROWS = 10_000;
 
-/** What a UniFi device is in MikroTik Manager, as SNMP devices are (#607). */
+/** What a UniFi device is in MikroMan, as SNMP devices are (#607). */
 export type UnifiRole = 'gateway' | 'switch' | 'ap' | 'other';
 
 export interface UnifiPort {

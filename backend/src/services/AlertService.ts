@@ -35,6 +35,8 @@ export type AlertEventType =
   | 'link_speed_drop'
   | 'routing_peer_down'
   | 'tunnel_down'
+  | 'wan_failover'
+  | 'wan_recovered'
   | 'mlag_degraded'
   | 'platform_backup_failed'
   | 'scheduled_command_failed'
@@ -102,6 +104,8 @@ const EVENT_LABELS: Record<string, string> = {
   link_speed_drop:          'Link Speed Drop',
   routing_peer_down:        'Routing Peer Down (BGP/OSPF)',
   tunnel_down:              'Tunnel Down (IPsec/EoIP/GRE/IPIP/PPPoE)',
+  wan_failover:             'Switched to Backup Uplink',
+  wan_recovered:            'Back on Main Uplink',
   mlag_degraded:            'MLAG Degraded',
   platform_backup_failed:   'Platform Backup Failed',
   scheduled_command_failed: 'Scheduled Command Failed',
@@ -132,6 +136,8 @@ const EVENT_EMOJI: Record<string, string> = {
   link_speed_drop:          '🐢',
   routing_peer_down:        '🛣️',
   tunnel_down:              '🚇',
+  wan_failover:             '📶',
+  wan_recovered:            '🟢',
   mlag_degraded:            '🔗',
   platform_backup_failed:   '💾',
   scheduled_command_failed: '⏰',
@@ -269,7 +275,7 @@ export class AlertService {
     await this.sendToChannel(
       ch,
       'device_online',
-      'This is a test alert from Mikrotik Manager.',
+      'This is a test alert from MikroMan.',
       { deviceName: 'Test Device' }
     );
   }
@@ -312,7 +318,7 @@ export class AlertService {
     const transport = nodemailer.createTransport(smtpTransportOptions(cfg));
 
     const label   = EVENT_LABELS[eventType] ?? eventType;
-    const subject = `[Mikrotik Manager] ${label}`;
+    const subject = `[MikroMan] ${label}`;
     // Device names, messages and log details are untrusted text (GHSA-28hr-v457-cc6g).
     const device  = ctx.deviceName ? `<b>Device:</b> ${escapeHtml(ctx.deviceName)}<br>` : '';
     const details = ctx.details    ? `<br><pre>${escapeHtml(ctx.details)}</pre>` : '';
@@ -320,14 +326,14 @@ export class AlertService {
     const html = `
 <div style="font-family:sans-serif;max-width:600px">
   <div style="background:#1e40af;color:#fff;padding:12px 20px;border-radius:8px 8px 0 0">
-    <strong>Mikrotik Manager Alert</strong>
+    <strong>MikroMan Alert</strong>
   </div>
   <div style="border:1px solid #e5e7eb;border-top:none;padding:20px;border-radius:0 0 8px 8px">
     <h2 style="margin:0 0 12px;color:#1f2937">${EVENT_EMOJI[eventType] ?? '🔔'} ${escapeHtml(label)}</h2>
     <p style="color:#374151">${escapeHtml(message)}</p>
     <div style="color:#6b7280;font-size:13px">${device}${details}</div>
     <hr style="margin:16px 0;border:none;border-top:1px solid #e5e7eb">
-    <p style="font-size:12px;color:#9ca3af">Sent by Mikrotik Manager · ${new Date().toUTCString()}</p>
+    <p style="font-size:12px;color:#9ca3af">Sent by MikroMan · ${new Date().toUTCString()}</p>
   </div>
 </div>`;
 
@@ -353,7 +359,7 @@ export class AlertService {
       attachments: [{
         color: this.slackColor(eventType),
         text: `${message}${device}${detail}`,
-        footer: 'Mikrotik Manager',
+        footer: 'MikroMan',
         ts: Math.floor(Date.now() / 1000),
       }],
     });
@@ -379,7 +385,7 @@ export class AlertService {
         title:       `${EVENT_EMOJI[eventType] ?? '🔔'} ${label}`,
         description: `${message}${device}${detail}`,
         color:       this.discordColor(eventType),
-        footer:      { text: 'Mikrotik Manager' },
+        footer:      { text: 'MikroMan' },
         timestamp:   new Date().toISOString(),
       }],
     });
@@ -510,8 +516,8 @@ export class AlertService {
    * channel stays worth being woken by.
    */
   private ntfyPriority(eventType: string): number {
-    if (['device_offline', 'device_degraded', 'device_identity_changed', 'log_error', 'high_cpu', 'high_memory'].includes(eventType)) return 4;
-    if (['device_online', 'device_health_restored', 'device_discovered'].includes(eventType)) return 2;
+    if (['device_offline', 'device_degraded', 'device_identity_changed', 'log_error', 'high_cpu', 'high_memory', 'wan_failover'].includes(eventType)) return 4;
+    if (['device_online', 'device_health_restored', 'device_discovered', 'wan_recovered'].includes(eventType)) return 2;
     return 3;
   }
 
@@ -562,13 +568,13 @@ export class AlertService {
   }
 
   private slackColor(eventType: string): string {
-    if (eventType === 'device_online') return 'good';
+    if (eventType === 'device_online' || eventType === 'wan_recovered') return 'good';
     if (['device_offline', 'log_error', 'high_cpu', 'high_memory'].includes(eventType)) return 'danger';
     return 'warning';
   }
 
   private discordColor(eventType: string): number {
-    if (eventType === 'device_online')   return 0x22c55e; // green
+    if (eventType === 'device_online' || eventType === 'wan_recovered') return 0x22c55e; // green
     if (eventType === 'log_warning' || eventType === 'cert_expiry') return 0xf59e0b; // amber
     return 0xef4444; // red
   }

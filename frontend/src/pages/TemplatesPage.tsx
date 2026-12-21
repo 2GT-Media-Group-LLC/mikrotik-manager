@@ -6,6 +6,8 @@ import { FileText, Plus, Play, Pencil, Copy, Trash2, Search, X, Download } from 
 import { commandTemplatesApi, devicesApi, type CommandTemplate } from '../services/api';
 import { apiErrorMessage } from '../utils/apiError';
 import SecretsCard from '../components/templates/SecretsCard';
+import TemplateVariablesEditor, { variableEditorErrors } from '../components/templates/TemplateVariablesEditor';
+import { defsFor, type VarDef } from '../utils/commandVariables';
 import { useAuthStore } from '../store/authStore';
 
 /**
@@ -17,8 +19,8 @@ import { useAuthStore } from '../store/authStore';
  * goes through waves, halt-on-failure and Change Guard like any command.
  */
 
-type Draft = { id: number | null; name: string; description: string; command: string };
-const EMPTY: Draft = { id: null, name: '', description: '', command: '' };
+type Draft = { id: number | null; name: string; description: string; command: string; variables: VarDef[] };
+const EMPTY: Draft = { id: null, name: '', description: '', command: '', variables: [] };
 
 export default function TemplatesPage() {
   // Secrets are fleet-admin only (#259), so is the card that manages them.
@@ -49,7 +51,7 @@ export default function TemplatesPage() {
       setError('');
       setCapturing(false);
       setCaptureNote(r.data.skipped.length ? `Not included: ${r.data.skipped.join('; ')}.` : '');
-      setDraft({ id: null, name: r.data.name, description: r.data.description, command: r.data.command });
+      setDraft({ id: null, name: r.data.name, description: r.data.description, command: r.data.command, variables: [] });
     },
     onError: (e) => setError(apiErrorMessage(e, 'Could not read the device')),
   });
@@ -71,7 +73,9 @@ export default function TemplatesPage() {
 
   const save = useMutation({
     mutationFn: (d: Draft) => {
-      const body = { name: d.name, description: d.description, command: d.command };
+      // Trimmed, and only for the variables the commands use (#655).
+      const variables = defsFor(d.command, d.variables).map((v) => ({ ...v, label: v.label.trim(), default: v.default.trim() }));
+      const body = { name: d.name, description: d.description, command: d.command, variables };
       return d.id ? commandTemplatesApi.update(d.id, body) : commandTemplatesApi.create(body);
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['command-templates'] }); setDraft(null); setError(''); },
@@ -83,8 +87,9 @@ export default function TemplatesPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['command-templates'] }),
   });
 
-  const edit = (t: CommandTemplate) => { setError(''); setDraft({ id: t.id, name: t.name, description: t.description ?? '', command: t.command }); };
-  const duplicate = (t: CommandTemplate) => { setError(''); setDraft({ id: null, name: `${t.name} (copy)`, description: t.description ?? '', command: t.command }); };
+  const edit = (t: CommandTemplate) => { setError(''); setDraft({ id: t.id, name: t.name, description: t.description ?? '', command: t.command, variables: t.variables ?? [] }); };
+  const duplicate = (t: CommandTemplate) => { setError(''); setDraft({ id: null, name: `${t.name} (copy)`, description: t.description ?? '', command: t.command, variables: t.variables ?? [] }); };
+  const draftVarErrors = draft ? variableEditorErrors(draft.command, draft.variables) : {};
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -155,10 +160,12 @@ export default function TemplatesPage() {
                     placeholder={'/interface lte set [ find default-name=lte1 ] allow-roaming=yes\n/interface list member add interface=lte1 list=WAN'}
                     value={draft.command} onChange={(e) => setDraft({ ...draft, command: e.target.value })} />
           <p className="text-xs text-gray-500 dark:text-slate-400">One command per line; they run in order over SSH.</p>
+          <TemplateVariablesEditor command={draft.command} defs={draft.variables}
+                                   onChange={(variables) => setDraft({ ...draft, variables })} />
           {captureNote && !draft.id && <p className="text-xs text-amber-600 dark:text-amber-400">{captureNote}</p>}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex items-center gap-2">
-            <button className="btn-primary text-sm" disabled={!draft.name.trim() || !draft.command.trim() || save.isPending}
+            <button className="btn-primary text-sm" disabled={!draft.name.trim() || !draft.command.trim() || Object.keys(draftVarErrors).length > 0 || save.isPending}
                     onClick={() => save.mutate(draft)}>
               {draft.id ? 'Save changes' : 'Save template'}
             </button>
@@ -203,6 +210,11 @@ export default function TemplatesPage() {
                     )}
                   </div>
                   {t.description && <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">{t.description}</p>}
+                  {t.variables?.length > 0 && (
+                    <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                      Asks for: {t.variables.map((v) => v.label || v.name).join(', ')}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Link to={`/commands?template=${t.id}`} className="btn-primary text-xs py-1 flex items-center gap-1">

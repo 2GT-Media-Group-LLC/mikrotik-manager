@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth, requireWrite } from '../middleware/auth';
+import { requireAuth, requireWrite, fleetOnly } from '../middleware/auth';
 import { activeSite } from '../middleware/site';
 import { query, queryOne } from '../config/database';
 import { siteScopeDevices } from '../utils/siteScope';
@@ -19,6 +19,9 @@ import { deviceWaysUp } from '../services/topology/wayUp';
  * those ports reach the uplink but not each other. The setting lives on the
  * tag or the VLAN; it's written one device at a time, under Change Guard
  * (utils/clientIsolation.ts).
+ *
+ * A tag's or VLAN's setting is shared by every site, so only fleet accounts
+ * change it; writing it to a device is checked per device.
  */
 const router = Router();
 router.use(requireAuth);
@@ -108,7 +111,7 @@ function settingOf(body: Record<string, unknown> | undefined, current: string | 
 }
 
 /** PUT /api/client-isolation/tags/:id { on, horizon } — the tag's setting; nothing is written to devices yet. */
-router.put('/tags/:id', requireWrite, async (req, res) => {
+router.put('/tags/:id', requireWrite, fleetOnly, async (req, res) => {
   const tag = await tagOf(req.params.id);
   if (!tag) return res.status(404).json({ error: 'Tag not found' });
   const set = settingOf(req.body, tag.isolation_horizon, 'tagged ports');
@@ -120,7 +123,7 @@ router.put('/tags/:id', requireWrite, async (req, res) => {
 });
 
 /** PUT /api/client-isolation/vlans/:vlan { on, horizon } — adds the VLAN or changes its setting; nothing is written to devices yet. */
-router.put('/vlans/:vlan', requireWrite, async (req, res) => {
+router.put('/vlans/:vlan', requireWrite, fleetOnly, async (req, res) => {
   const id = vlanId(req.params.vlan);
   if (typeof id !== 'number') return res.status(400).json(id);
   const current = await vlanOf(id);
@@ -134,7 +137,7 @@ router.put('/vlans/:vlan', requireWrite, async (req, res) => {
 });
 
 /** DELETE /api/client-isolation/vlans/:vlan — takes a VLAN off the list once its isolation is off. */
-router.delete('/vlans/:vlan', requireWrite, async (req, res) => {
+router.delete('/vlans/:vlan', requireWrite, fleetOnly, async (req, res) => {
   const v = await vlanOf(req.params.vlan);
   if (!v) return res.status(404).json({ error: 'That VLAN is not on the list.' });
   if (v.isolation_on) return res.status(409).json({ error: `Turn isolation off for VLAN ${v.vlan_id} and apply it before removing it.` });

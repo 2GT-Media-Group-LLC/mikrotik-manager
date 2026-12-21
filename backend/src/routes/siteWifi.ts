@@ -12,6 +12,7 @@ import { requireAuth, requireWrite } from '../middleware/auth';
 import { deviceSiteAccess, deviceIdQuery, roleAtLeast, roleInSite, strictId } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { radioDeviceSql } from '../services/mikrotik/capsman';
 import { encrypt, decrypt } from '../utils/crypto';
@@ -47,11 +48,13 @@ async function radioSettings(siteId: number): Promise<SiteWifiRadioSettings> {
   const r = await queryOne<{
     width_2ghz: SiteWifiWidth | null; width_5ghz: SiteWifiWidth | null;
     band_steering: boolean; roam_signal: number | null; channels_2ghz: 'spread' | null; avoid_dfs: boolean;
-  }>(`SELECT width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs FROM site_wifi_settings WHERE site_id = $1`, [siteId]);
+    fast_roaming: boolean; allow_unii4: boolean;
+  }>(`SELECT width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs, fast_roaming, allow_unii4 FROM site_wifi_settings WHERE site_id = $1`, [siteId]);
   return r
     ? {
       width2ghz: r.width_2ghz, width5ghz: r.width_5ghz, bandSteering: r.band_steering,
       roamSignal: r.roam_signal, channels2ghz: r.channels_2ghz, avoidDfs: r.avoid_dfs,
+      fastRoaming: r.fast_roaming, allowUnii4: r.allow_unii4,
     }
     : NO_RADIO_SETTINGS;
 }
@@ -59,6 +62,7 @@ async function radioSettings(siteId: number): Promise<SiteWifiRadioSettings> {
 const radioView = (r: SiteWifiRadioSettings) => ({
   width_2ghz: r.width2ghz, width_5ghz: r.width5ghz, band_steering: r.bandSteering,
   roam_signal: r.roamSignal, channels_2ghz: r.channels2ghz, avoid_dfs: r.avoidDfs,
+  fast_roaming: r.fastRoaming, allow_unii4: r.allowUnii4,
 });
 
 /** The site's access points, by name: their order spreads 2.4 GHz channels. */
@@ -113,7 +117,7 @@ router.post('/', requireWrite, async (req, res) => {
 });
 
 // PUT /api/site-wifi/radio { site_id, width_2ghz, width_5ghz, band_steering,
-// roam_signal, channels_2ghz, avoid_dfs } — the site's radio and roaming
+// roam_signal, channels_2ghz, avoid_dfs, fast_roaming, allow_unii4 } — the site's radio and roaming
 // settings; an empty width or channel leaves the radios as they are.
 router.put('/radio', requireWrite, async (req, res) => {
   const siteId = await siteOf(req);
@@ -123,12 +127,13 @@ router.put('/radio', requireWrite, async (req, res) => {
   if ('error' in p) return res.status(400).json({ error: p.error });
   const v = p.settings;
   await query(
-    `INSERT INTO site_wifi_settings (site_id, width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs, updated_by, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+    `INSERT INTO site_wifi_settings (site_id, width_2ghz, width_5ghz, band_steering, roam_signal, channels_2ghz, avoid_dfs, fast_roaming, allow_unii4, updated_by, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
      ON CONFLICT (site_id) DO UPDATE SET width_2ghz = EXCLUDED.width_2ghz, width_5ghz = EXCLUDED.width_5ghz,
        band_steering = EXCLUDED.band_steering, roam_signal = EXCLUDED.roam_signal, channels_2ghz = EXCLUDED.channels_2ghz,
-       avoid_dfs = EXCLUDED.avoid_dfs, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-    [siteId, v.width2ghz, v.width5ghz, v.bandSteering, v.roamSignal, v.channels2ghz, v.avoidDfs, req.user?.username ?? null]);
+       avoid_dfs = EXCLUDED.avoid_dfs, fast_roaming = EXCLUDED.fast_roaming, allow_unii4 = EXCLUDED.allow_unii4,
+       updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+    [siteId, v.width2ghz, v.width5ghz, v.bandSteering, v.roamSignal, v.channels2ghz, v.avoidDfs, v.fastRoaming, v.allowUnii4, req.user?.username ?? null]);
   res.json({ ok: true });
 });
 
@@ -229,7 +234,7 @@ router.post('/apply', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'wireless.site-wifi', summary: `Site Wi-Fi on ${ap.name}: ${plan.steps.length} change${plan.steps.length === 1 ? '' : 's'}`, change: plan.change, timeoutSec: 120 },
     async (c) => {
-      for (const s of plan.steps) await c.writeSiteWifi(s.command, s.params);
+      await applySteps(plan.steps, (s) => c.writeSiteWifi(s.command, s.params));
       const blocked = plan.cells.filter((x) => x.state === 'blocked');
       const warnings = [...blocked.map((x) => `${x.radio}: ${x.notes.join(' ')}`),
         ...plan.radioChanges.filter((w) => w.state === 'blocked').map((w) => w.note!)];

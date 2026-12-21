@@ -1,6 +1,6 @@
 # AI connections
 
-AI tools can review what MikroTik Manager has already stored: sites, devices,
+AI tools can review what MikroMan has already stored: sites, devices,
 security findings, config health, CVE matches, interfaces and event metadata. They
 can't change anything. There are no write or command tools, and nothing connects to
 a device, runs a scan or refreshes a feed. Passwords, keys, notes, raw configuration
@@ -58,7 +58,7 @@ token with the provider on every request and applies that person's current site 
 group roles.
 
 Use the same issuer and subject identities as [single sign-on](sso-oidc.md). People
-must already have a MikroTik Manager account they've signed in to with SSO. The
+must already have a MikroMan account they've signed in to with SSO. The
 connector never makes accounts or matches them by email. Configure your provider to:
 
 1. Publish OIDC discovery and an HTTPS RFC 7662 token introspection endpoint.

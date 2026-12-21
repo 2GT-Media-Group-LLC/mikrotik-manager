@@ -3,7 +3,7 @@ import { topologyForViewer } from '../utils/topologyViewer';
 import { siblingLinkIds } from '../utils/topologySiblings';
 import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
-import { CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE } from '../utils/clientPorts';
+import { CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE, currentIpOrder } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, siteList, type SiteScope } from '../utils/siteScope';
 import { siteSnmpDevices, isGatewayNeighbour, onePerDevice } from '../services/topology/siteGateway';
@@ -441,7 +441,9 @@ async function topologyClients(siteId: ReturnType<typeof activeSite>) {
       `WITH ${INFRA_PORTS_CTE}
        SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
               c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id,
-              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address) ORDER BY ${CLIENT_SIGHTING_ORDER}) AS pick
+              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address) ORDER BY ${CLIENT_SIGHTING_ORDER}) AS pick,
+              ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address), COALESCE(d.site_id, 0)
+                                 ORDER BY (COALESCE(c.ip_address, '') = ''), ${currentIpOrder('c', 'd')}) AS ip_pick
          FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
         WHERE c.active AND c.client_type <> 'vpn' AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
     ),

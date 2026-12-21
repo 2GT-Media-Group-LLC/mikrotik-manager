@@ -1,4 +1,5 @@
 import { neighbourProtocol } from '../../utils/neighbourProtocol';
+import { neighbourPort, needsHostTable, learnedKey, type PortContext } from '../../utils/neighbourPort';
 import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
 import { bgpOptionParams, type BgpConnectionInput, type BgpInstanceInput } from '../../utils/bgpConnection';
@@ -18,7 +19,7 @@ import { lease, dropSessions, type Lease, type SessionLane } from './sessionPool
 import { RouterOSClient, RouterOSTrapError, isNoSuchCommand, type ReadSpec } from './RouterOSClient';
 import { usesApiTls } from '../../utils/apiTls';
 import { query, queryOne } from '../../config/database';
-import { expectReboot } from '../offlineAlerts';
+import { expectReboot, PLANNED_REBOOT_MIN } from '../offlineAlerts';
 import { bootChange } from '../../utils/bootTime';
 import { logSafe } from '../../utils/logSafe';
 import { legacyScanScript, parseLegacyScanOutput } from '../../utils/apScan';
@@ -30,10 +31,14 @@ import { verifyDeviceSerial, IdentityMismatchError } from '../identityPins';
 import { fit, normalizeMac } from '../../utils/fit';
 import { rosDurationSeconds } from '../../utils/rosDuration';
 import { guestSsidTag, legacyAuthTypes, legacyProfileName, legacyProfileParams } from './legacySecurity';
+import { planPppoePassive, PPPOE_WRITE_COMMANDS } from '../../utils/ospfPppoe';
+import { mlagBondConfigs } from '../../utils/mlagConfig';
 import { decrypt } from '../../utils/crypto';
 import { lookupVendor, ouiLoaded } from '../../utils/oui';
 import { buildServerArpMap } from '../../utils/serverArp';
 import { aggregateBridgeVlans, portVlanMembership, expandVlanIds, rosList } from '../../utils/vlan';
+import { planDot1xPvidFollow, dot1xPortVlans, dot1xPortPvids, type Dot1xFollow, type Dot1xPortPvid } from '../../utils/dot1xEdit';
+import { peerPortMissingVlans } from '../../utils/mlag';
 import {
   classifyWifiRole, isCapsmanManaged, parseCapsmanStatus, parseCapStatus,
   normalizeRadios, macIndexKeys, parseRadioMonitor, resolveDatapath,
@@ -135,7 +140,7 @@ import { managerAddressFromActive, stripOwnSessionNoise } from '../../utils/logN
 import { ALL_MODULES, type PollModules } from '../../utils/pollModules';
 import { planVlanWrite, frameTypesFor, planTaggedRemovals, planAccessRemovals } from '../../utils/bridgeVlanPlan';
 import { arpSighting, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
-import { pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
+import { pickArp, pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
 import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortMove';
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
 import { resolveChannel } from '../../utils/updateChannel';
@@ -164,7 +169,9 @@ import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { WG_WRITE_PATHS, wgComment, type WgLive } from '../../utils/wireguardSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
+import { WF_WRITE_COMMANDS, WF_COMMENT, type WfLive } from '../../utils/wanFailover';
 import { SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive } from '../../utils/siteWifi';
+import { SITE_VLAN_WRITE_COMMANDS, type SiteVlanLive } from '../../utils/siteVlans';
 import { PORTAL_WRITE_COMMANDS } from '../../utils/hotspotPortal';
 
 /** The device tables the bridge-port checks read (#258). */
@@ -1771,6 +1778,13 @@ export class DeviceCollector {
 
       const membership = portVlanMembership(bridgeVlans);
 
+      // The VLAN 802.1X put each authenticated port in (#656): from RADIUS, or
+      // a guest, reject or server-fail VLAN. Only the session says so; the
+      // bridge port keeps printing its own PVID. No menu (SMIPS) reads as none.
+      const dot1xActive = await this.client.execute('/interface/dot1x/server/active/print', { detail: '' })
+        .catch(() => [] as Record<string, string>[]);
+      const dot1xVlans = dot1xPortVlans(dot1xActive);
+
       const seenPorts: string[] = [];
       for (const port of bridgePorts) {
         const pvid = parseInt(port['pvid'] || '1', 10);
@@ -1783,14 +1797,16 @@ export class DeviceCollector {
         const taggedIds = m.tagged.map(String);
         const untaggedIds = m.untagged.map(String);
         const allIds = [...new Set([...m.tagged, ...m.untagged])].sort((a, b) => a - b).map(String);
+        const d1x = dot1xVlans.get(portName);
 
         await query(
           `INSERT INTO bridge_vlan_entries
-             (device_id, bridge, port, pvid, tagged, vlan_ids, tagged_vlan_ids, untagged_vlan_ids, config_json, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+             (device_id, bridge, port, pvid, tagged, vlan_ids, tagged_vlan_ids, untagged_vlan_ids, config_json,
+              dot1x_vlan_id, dot1x_vlan_source, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
            ON CONFLICT (device_id, bridge, port) DO UPDATE SET
              pvid=$4, tagged=$5, vlan_ids=$6, tagged_vlan_ids=$7, untagged_vlan_ids=$8,
-             config_json=$9, updated_at=NOW()`,
+             config_json=$9, dot1x_vlan_id=$10, dot1x_vlan_source=$11, updated_at=NOW()`,
           [
             this.device.id,
             bridge,
@@ -1801,6 +1817,8 @@ export class DeviceCollector {
             taggedIds,
             untaggedIds,
             JSON.stringify(port),
+            d1x?.vlan ?? null,
+            d1x?.source ?? null,
           ]
         );
       }
@@ -1945,6 +1963,7 @@ export class DeviceCollector {
       const arpLive = new Set<string>();
       const arpStale = new Set<string>();
       const arpFailed = new Set<string>(); // MACs confirmed offline by this device's ARP
+      const arpSightings: Record<string, string>[] = [];
       for (const arp of arpEntries) {
         const mac = (arp['mac-address'] || '').toLowerCase();
         if (!mac) continue;
@@ -1954,14 +1973,20 @@ export class DeviceCollector {
           if (arp['status'] === 'failed') arpFailed.add(mac);
           continue;
         }
-        // A live entry's address wins over a stale one for the same MAC
-        // (vrrp20 stale, vlan20 reachable).
-        if (seen === 'live' || !arpLive.has(mac)) {
-          arpIPs[mac] = arp['address'] || '';
-          arpInterfaces[mac] = arp['interface'] || '';
-        }
+        arpSightings.push(arp);
         if (seen === 'live') { arpLive.add(mac); arpStale.delete(mac); }
         else if (!arpLive.has(mac)) arpStale.add(mac);
+      }
+      // A MAC listed more than once keeps its current address (#646): a live
+      // entry over a stale one (vrrp20 stale, vlan20 reachable), a reachable
+      // one over a permanent one left from an old lease, one in the
+      // interface's own subnet over a container bridge's address, and the
+      // address whose lease was seen last.
+      const ownSubnets = (this.device as unknown as { ip_addresses_jsonb?: { address: string; interface: string }[] | null })
+        .ip_addresses_jsonb ?? [];
+      for (const [mac, pick] of pickArp(arpSightings, Array.isArray(ownSubnets) ? ownSubnets : [], dhcpLeases)) {
+        arpIPs[mac] = pick.address;
+        arpInterfaces[mac] = pick.interface;
       }
 
 
@@ -2443,6 +2468,29 @@ export class DeviceCollector {
       if (neighborRead === null) return;
       const neighbors = neighborRead;
 
+      // A neighbour heard over a VLAN is reported on the VLAN interface; the
+      // link is drawn on the port under it (#676). The bridge host table is
+      // read only when a bridge is in the way.
+      const [vlanIfaces, bridgeRows] = await Promise.all([
+        this.client.execute('/interface/vlan/print', { '.proplist': 'name,interface' }).catch(() => [] as Record<string, string>[]),
+        this.client.execute('/interface/bridge/print', { '.proplist': 'name' }).catch(() => [] as Record<string, string>[]),
+      ]);
+      const portCtx: PortContext = {
+        vlanParent: new Map(vlanIfaces.filter((v) => v['name'] && v['interface']).map((v) => [v['name'], v['interface']])),
+        bridges: new Set(bridgeRows.map((b) => b['name']).filter(Boolean)),
+        learnedOn: new Map(),
+      };
+      const reportedOn = neighbors.map((nb) => (nb['interface'] || '').split(',')[0].trim()).filter(Boolean);
+      if (needsHostTable(reportedOn, portCtx)) {
+        const hosts = await this.client.execute('/interface/bridge/host/print', { '.proplist': 'mac-address,on-interface,bridge' })
+          .catch(() => [] as Record<string, string>[]);
+        for (const h of hosts) {
+          if (h['bridge'] && h['mac-address'] && h['on-interface'] && h['on-interface'] !== h['bridge']) {
+            portCtx.learnedOn.set(learnedKey(h['bridge'], h['mac-address']), h['on-interface']);
+          }
+        }
+      }
+
       // Build MAC → IPv4 lookup from ARP and DHCP as fallback for neighbors
       // whose MNDP advertisement only contains an IPv6 address.
       const macToIpv4: Record<string, string> = {};
@@ -2478,7 +2526,8 @@ export class DeviceCollector {
         // first entry is always the physical port; the rest are the bridge/bond parents.
         // Store only the physical port so topology edges show the actual cable endpoint.
         const rawInterface = nb['interface'] || '';
-        const fromInterface = (rawInterface.split(',')[0].trim() || rawInterface);
+        const reported = (rawInterface.split(',')[0].trim() || rawInterface);
+        const { port: fromInterface, via: fromInterfaceVia } = neighbourPort(reported, nb['mac-address'] || null, portCtx);
 
         // interface-name is the neighbor's own outgoing interface (format: bridge/port or just port)
         const toInterfaceRaw = (nb['interface-name'] || '').trim() || null;
@@ -2538,8 +2587,8 @@ export class DeviceCollector {
           `INSERT INTO topology_links
              (from_device_id, from_interface, to_interface, neighbor_address, neighbor_identity,
               neighbor_platform, neighbor_mac, neighbor_caps, link_type, discovered_by, neighbor_description, discovered_at,
-              stp_role, stp_state, bridge_name)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),$12,$13,$14)`,
+              stp_role, stp_state, bridge_name, from_interface_via)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),$12,$13,$14,$15)`,
           [
             this.device.id,
             fromInterface,
@@ -2555,6 +2604,7 @@ export class DeviceCollector {
             stpByPort.get(fromInterface)?.stp_role ?? null,
             stpByPort.get(fromInterface)?.stp_state ?? null,
             stpByPort.get(fromInterface)?.bridge_name ?? null,
+            fromInterfaceVia ? fromInterfaceVia.slice(0, 64) : null,
           ]
         );
       }
@@ -2576,10 +2626,12 @@ export class DeviceCollector {
       await query(`DELETE FROM mlag_bonds WHERE device_id = $1`, [this.device.id]).catch(() => {});
       return;
     }
-    const [bonds, vlans, ifaces] = await Promise.all([
+    const [bonds, vlans, ifaces, bridgePorts] = await Promise.all([
       this.client.execute('/interface/bonding/print', { detail: '' }).catch(() => null),
       this.client.execute('/interface/bridge/vlan/print').catch(() => null),
       this.client.execute('/interface/print').catch(() => [] as Record<string, string>[]),
+      // The bonds' PVIDs and spanning-tree port settings, compared between the peers (Discussion #85).
+      this.client.execute('/interface/bridge/port/print', { detail: '' }).catch(() => null),
     ]);
     if (bonds === null) return;
     const list = (v: string | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -2588,6 +2640,9 @@ export class DeviceCollector {
       for (const br of mlag) {
         const peerPort = br['mlag-peer-port'];
         const mine = bonds.filter((b) => b['name'] === peerPort || (b['mlag-id'] && b['mlag-id'] !== 'none'));
+        const configs = vlans !== null && bridgePorts !== null
+          ? mlagBondConfigs({ bridges: mlag, bridgePorts, bridgeVlans: vlans, bonds }, br['name'])
+          : new Map();
         for (const b of mine) {
           const mon = (await this.client.execute('/interface/bonding/monitor', { numbers: b['name'], once: '' })
             .catch(() => [] as Record<string, string>[]))[0] ?? {};
@@ -2595,17 +2650,18 @@ export class DeviceCollector {
           seen.push(b['name']);
           await query(
             `INSERT INTO mlag_bonds (device_id, bond, bridge, mlag_id, is_peer_link, slaves, running, active_ports, inactive_ports, partner_sys_id,
-                                     last_running_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $7::boolean THEN NOW() END,NOW())
+                                     last_running_at, updated_at, config)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $7::boolean THEN NOW() END,NOW(),$11)
              ON CONFLICT (device_id, bond) DO UPDATE SET bridge = EXCLUDED.bridge, mlag_id = EXCLUDED.mlag_id,
                is_peer_link = EXCLUDED.is_peer_link, slaves = EXCLUDED.slaves, running = EXCLUDED.running,
                active_ports = EXCLUDED.active_ports, inactive_ports = EXCLUDED.inactive_ports,
-               partner_sys_id = EXCLUDED.partner_sys_id,
+               partner_sys_id = EXCLUDED.partner_sys_id, config = EXCLUDED.config,
                last_running_at = CASE WHEN EXCLUDED.running THEN NOW() ELSE mlag_bonds.last_running_at END, updated_at = NOW()`,
             [this.device.id, b['name'], br['name'], Number.isInteger(mlagId) ? mlagId : null, b['name'] === peerPort,
              b['slaves'] || null, b['running'] === 'true',
              mon['active-ports'] || null, mon['inactive-ports'] || null,
-             (mon['lacp-partner-system-id'] || '').toUpperCase() || null]);
+             (mon['lacp-partner-system-id'] || '').toUpperCase() || null,
+             configs.has(b['name']) ? JSON.stringify(configs.get(b['name'])) : null]);
         }
         // A peer port that is a plain port, not a bond: one member, up or not.
         if (!mine.some((b) => b['name'] === peerPort)) {
@@ -2622,18 +2678,8 @@ export class DeviceCollector {
             [this.device.id, peerPort, br['name'], running, running ? peerPort : null, running ? null : peerPort]);
         }
         if (vlans !== null) {
-          const mlagBonds = new Set(mine.filter((b) => b['name'] !== peerPort).map((b) => b['name']));
-          const onBonds = new Set<number>();
-          const onPeer = new Set<number>();
-          for (const row of vlans) {
-            if (row['bridge'] !== br['name']) continue;
-            const ids = expandVlanIds(row['vlan-ids']);
-            const tagged = list(row['current-tagged'] ?? row['tagged']);
-            const members = [...tagged, ...list(row['current-untagged'] ?? row['untagged'])];
-            if (members.some((p) => mlagBonds.has(p))) ids.forEach((v) => onBonds.add(v));
-            if (tagged.includes(peerPort)) ids.forEach((v) => onPeer.add(v));
-          }
-          const missing = [...onBonds].filter((v) => !onPeer.has(v)).sort((a, b) => a - b);
+          const missing = peerPortMissingVlans(vlans, br['name'], peerPort,
+            mine.filter((b) => b['name'] !== peerPort).map((b) => b['name']));
           await query(`UPDATE device_bridges SET mlag_missing_vlans = $3 WHERE device_id = $1 AND bridge_name = $2`,
             [this.device.id, br['name'], missing]);
         }
@@ -2725,13 +2771,14 @@ export class DeviceCollector {
                WHEN mlag_state IS NULL AND mlag_role IS NULL THEN mlag_state_changed_at
                WHEN mlag_state IS DISTINCT FROM $8 OR mlag_role IS DISTINCT FROM $9 THEN NOW()
                ELSE mlag_state_changed_at END,
-             mlag_state = $8, mlag_role = $9
+             mlag_state = $8, mlag_role = $9, mlag_bridge_priority = $10
            WHERE device_id = $1 AND bridge_name = $2`,
           [this.device.id, name, peerPort,
            peerPort && Number.isFinite(Number(bridge['mlag-priority'])) ? Number(bridge['mlag-priority']) : null,
            peerPort ? bridge['mlag-heartbeat'] || null : null, peerPort ? bridge['mlag-init-delay'] || null : null,
            peerPort ? yesNo(bridge['mlag-lacp-fallback']) : null,
-           peerPort ? m['mlag-state'] || null : null, peerPort ? m['mlag-active-role'] || null : null]
+           peerPort ? m['mlag-state'] || null : null, peerPort ? m['mlag-active-role'] || null : null,
+           peerPort ? bridge['priority'] || null : null]
         ).catch(() => {});
       }
       await this.collectMlag(bridges);
@@ -4996,6 +5043,52 @@ export class DeviceCollector {
     await this.client.execute('/queue/simple/remove', { '.id': id });
   }
 
+  // ─── Queue Tree (#675) ──────────────────────────────────────────────────────
+
+  /**
+   * The queue tree with its live counters, and what the form offers: the
+   * interfaces a queue can hang on, the queue types, and the packet marks the
+   * device's mangle rules set (IPv4 and IPv6). RouterOS 7 prints the counters
+   * with a plain print; `stats` asks RouterOS 6 for them too.
+   */
+  async getQueueTreeData(): Promise<{
+    rows: Record<string, string>[]; interfaces: string[]; queueTypes: string[] | null; packetMarks: string[]; rosMajor: number;
+  }> {
+    const none = () => [] as Record<string, string>[];
+    const marksOf = (rows: Record<string, string>[]) => rows
+      .filter((r) => r['action'] === 'mark-packet' && r['new-packet-mark'])
+      .map((r) => r['new-packet-mark']);
+    const [rows, ifaces, types, mangle4, mangle6, resource] = await Promise.all([
+      this.client.execute('/queue/tree/print', { detail: '', stats: '' })
+        .catch(() => this.client.execute('/queue/tree/print', { detail: '' })),
+      this.client.execute('/interface/print', { '.proplist': 'name' }).catch(none),
+      this.client.execute('/queue/type/print', { '.proplist': 'name' }).catch(() => null),
+      this.client.execute('/ip/firewall/mangle/print', { '.proplist': 'action,new-packet-mark' }).catch(none),
+      this.client.execute('/ipv6/firewall/mangle/print', { '.proplist': 'action,new-packet-mark' }).catch(none),
+      this.client.execute('/system/resource/print', { '.proplist': 'version' }).catch(none),
+    ]);
+    return {
+      rows,
+      interfaces: ifaces.map((r) => r['name']).filter(Boolean),
+      queueTypes: types ? types.map((r) => r['name']).filter(Boolean) : null,
+      packetMarks: [...new Set([...marksOf(mangle4), ...marksOf(mangle6)])].sort(),
+      rosMajor: Number(String(resource[0]?.version ?? '7').split('.')[0]) || 7,
+    };
+  }
+
+  async addQueueTreeEntry(params: Record<string, string>): Promise<void> {
+    // Empty values add nothing; leaving them out keeps the review short.
+    await this.client.execute('/queue/tree/add', Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '')));
+  }
+
+  async updateQueueTreeEntry(id: string, params: Record<string, string>): Promise<void> {
+    await this.setItem('/queue/tree', id, params);
+  }
+
+  async removeQueueTreeEntry(id: string): Promise<void> {
+    await this.client.execute('/queue/tree/remove', { '.id': id });
+  }
+
   // ─── Hotspot (Guest WiFi captive portal + vouchers) ─────────────────────────
 
   async getHotspotServers(): Promise<Record<string, string>[]> {
@@ -5639,6 +5732,22 @@ export class DeviceCollector {
     };
   }
 
+  /** What Site VLANs (#662) plans a deploy from: the bridges, their VLAN entries and ports. */
+  async readSiteVlans(): Promise<SiteVlanLive> {
+    const [bridges, bridgeVlans, bridgePorts] = await Promise.all([
+      this.client.execute('/interface/bridge/print', { '.proplist': '.id,name,vlan-filtering' }),
+      this.client.execute('/interface/bridge/vlan/print', { '.proplist': '.id,bridge,vlan-ids,tagged,untagged,comment,dynamic,disabled' }),
+      this.client.execute('/interface/bridge/port/print', { '.proplist': '.id,bridge,interface,pvid,dynamic' }),
+    ]);
+    return { bridges, bridgeVlans, bridgePorts };
+  }
+
+  /** One write from utils/siteVlans' plan. */
+  async writeSiteVlans(command: string, params: Record<string, string>): Promise<void> {
+    if (!SITE_VLAN_WRITE_COMMANDS.has(command)) throw new Error(`Not a Site VLANs write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
   /**
    * What Site Wi-Fi plans from (utils/siteWifi): the radios and their SSIDs,
    * the bridges, and, on legacy wireless, the security profiles. Null when the
@@ -5682,6 +5791,61 @@ export class DeviceCollector {
   async writeZerotier(command: string, params: Record<string, string>): Promise<void> {
     if (!ZT_WRITE_COMMANDS.has(command)) throw new Error(`Not a ZeroTier setup write: ${command}`);
     await this.client.execute(command, params);
+  }
+
+  /**
+   * What WAN failover (#654) plans against, in one round trip: interfaces,
+   * addresses, the default routes, MTM's own failover routes and any route
+   * to a probe, the DHCP and PPPoE clients, srcnat, interface lists and their
+   * members, bridge ports, DNS servers and the RouterOS version.
+   */
+  async readWanFailover(probes: string[] = []): Promise<WfLive> {
+    const props = `${ROUTE_PROPS},scope,target-scope,check-gateway`;
+    const reads = [
+      { command: '/system/resource/print', params: { '.proplist': 'version' } },
+      { command: '/interface/print', params: { '.proplist': 'name,type,running,disabled' } },
+      { command: '/ip/address/print', params: { '.proplist': 'address,interface,actual-interface,disabled,invalid,dynamic' } },
+      { command: '/ip/dhcp-client/print', params: { '.proplist': '.id,interface,disabled,add-default-route,default-route-distance,gateway,status' } },
+      { command: '/interface/pppoe-client/print', params: { '.proplist': '.id,name,interface,disabled,add-default-route,default-route-distance' } },
+      { command: '/ip/firewall/nat/print', queries: ['?chain=srcnat'] },
+      { command: '/interface/list/print', params: { '.proplist': '.id,name,comment,builtin' } },
+      { command: '/interface/list/member/print', params: { '.proplist': '.id,list,interface,comment,disabled,dynamic' } },
+      { command: '/interface/bridge/port/print', params: { '.proplist': 'interface,bridge,disabled' } },
+      { command: '/ip/dns/print', params: { '.proplist': 'servers' } },
+      { command: '/ip/route/print', params: { '.proplist': props }, queries: ['?dst-address=0.0.0.0/0'] },
+      ...[WF_COMMENT.probe, WF_COMMENT.main, WF_COMMENT.backup].map((c) => ({ command: '/ip/route/print', params: { '.proplist': props }, queries: [`?comment=${c}`] })),
+      ...probes.map((p) => ({ command: '/ip/route/print', params: { '.proplist': props }, queries: [`?dst-address=${p}/32`] })),
+    ];
+    const replies = await this.client.executeMany(reads);
+    const rows = (i: number) => { const r = replies[i]; if (r.error) throw r.error; return r.rows ?? []; };
+    // A device without the PPPoE or DHCP client menus reads as having none.
+    const optional = (i: number) => (replies[i].error ? [] : replies[i].rows ?? []);
+    const seen = new Set<string>();
+    const routes = replies.slice(10).flatMap((_, i) => rows(10 + i)).filter((r) => !r['.id'] || (!seen.has(r['.id']) && !!seen.add(r['.id'])));
+    const dns = optional(9)[0]?.servers ?? '';
+    return {
+      rosMajor: Number(String(rows(0)[0]?.version ?? '7').split('.')[0]) || 7,
+      interfaces: rows(1), addresses: rows(2), dhcpClients: optional(3), pppoeClients: optional(4),
+      nat: rows(5), lists: rows(6), members: rows(7), bridgePorts: optional(8),
+      dnsServers: dns.split(',').map((s) => s.trim()).filter(Boolean),
+      routes,
+    };
+  }
+
+  /** One write from utils/wanFailover's plan. */
+  async writeWanFailover(command: string, params: Record<string, string>): Promise<void> {
+    if (!WF_WRITE_COMMANDS.has(command)) throw new Error(`Not a WAN failover write: ${command}`);
+    await this.client.execute(command, params);
+  }
+
+  /** The default routes, for telling which uplink is in use on each poll (#654). */
+  async readDefaultRoutes(): Promise<{ routes: Record<string, string>[]; addresses: Record<string, string>[] }> {
+    const replies = await this.client.executeMany([
+      { command: '/ip/route/print', params: { '.proplist': '.id,dst-address,gateway,immediate-gw,routing-table,distance,active,disabled,dynamic,comment' }, queries: ['?dst-address=0.0.0.0/0'] },
+      { command: '/ip/address/print', params: { '.proplist': 'address,interface,actual-interface,disabled,invalid' } },
+    ]);
+    if (replies[0].error) throw replies[0].error;
+    return { routes: replies[0].rows ?? [], addresses: replies[1].error ? [] : replies[1].rows ?? [] };
   }
 
   /**
@@ -6334,13 +6498,20 @@ export class DeviceCollector {
     role?: 'access' | 'trunk',
     replaceTagged = false,
     /** A trunk that drops untagged frames instead of putting them in the PVID's VLAN. */
-    taggedOnly = false
-  ): Promise<{ notRemoved: number[]; mvrp?: boolean }> {
+    taggedOnly = false,
+    /**
+     * followDot1x: move the port's 802.1X fallback VLANs that were the old
+     * PVID to the new one (#656). Off for a timed change, whose change back
+     * on the switch only puts the PVID back.
+     */
+    opts: { followDot1x?: boolean } = {}
+  ): Promise<{ notRemoved: number[]; mvrp?: boolean; dot1x?: Dot1xFollow[] }> {
     const bridgePorts = await this.client
       .execute('/interface/bridge/port/print', {}, [`?interface=${portName}`])
       .catch(() => []);
 
     const bridgePortEntry = bridgePorts[0];
+    let dot1x: Dot1xFollow[] = [];
     if (bridgePortEntry?.['.id']) {
       // PVID *and* frame admission. Setting only the PVID left a trunk still
       // accepting untagged frames and an access port still accepting tagged
@@ -6350,7 +6521,9 @@ export class DeviceCollector {
         pvid: String(pvid),
         ...(role ? frameTypesFor(role, taggedOnly) : {}),
       });
+      if (opts.followDot1x !== false) dot1x = await this.followPvidOnDot1x(portName, bridgePortEntry['pvid'], pvid);
     }
+    const followed = dot1x.length ? { dot1x } : {};
 
     const bridge = bridgePortEntry?.['bridge'] || '';
     if (!bridge) return { notRemoved: [] };
@@ -6397,7 +6570,7 @@ export class DeviceCollector {
     // VLANs than both the old and new configuration agree on (#165). An access
     // port leaves every VLAN but its PVID's: left tagged on them, it kept
     // sending them out tagged and still read as a trunk.
-    if (!replaceTagged && role !== 'access') return { notRemoved: [], ...(mvrp ? { mvrp } : {}) };
+    if (!replaceTagged && role !== 'access') return { notRemoved: [], ...(mvrp ? { mvrp } : {}), ...followed };
     const rows = await this.client
       .execute('/interface/bridge/vlan/print', {}, [`?bridge=${bridge}`])
       .catch(() => []);
@@ -6411,7 +6584,23 @@ export class DeviceCollector {
         '.id': w.id, tagged: w.tagged, untagged: w.untagged,
       });
     }
-    return { notRemoved: plan.mixed, ...(mvrp ? { mvrp } : {}) };
+    return { notRemoved: plan.mixed, ...(mvrp ? { mvrp } : {}), ...followed };
+  }
+
+  /**
+   * The port's 802.1X fallback VLANs that were its old PVID, moved to the new
+   * one (#656), written right after the PVID so Review changes shows both. A
+   * device without 802.1X (SMIPS) or a read that fails moves nothing.
+   */
+  private async followPvidOnDot1x(port: string, oldPvid: string | undefined, pvid: number): Promise<Dot1xFollow[]> {
+    const from = oldPvid && /^\d+$/.test(oldPvid) ? Number(oldPvid) : null;
+    if (from === null || from === pvid) return [];
+    const servers = await this.client
+      .execute('/interface/dot1x/server/print', {}, [`?interface=${port}`])
+      .catch(() => [] as Record<string, string>[]);
+    const follows = planDot1xPvidFollow(servers, port, from, pvid);
+    for (const f of follows) await this.client.execute('/interface/dot1x/server/set', { '.id': f.id, ...f.fields });
+    return follows;
   }
 
   /**
@@ -7492,6 +7681,9 @@ export class DeviceCollector {
   }
 
   async installUpdate(): Promise<void> {
+    // It downloads, then reboots: planned downtime, with time for the
+    // download (#674).
+    await expectReboot(this.device.id, PLANNED_REBOOT_MIN + 5);
     await this.client.execute('/system/package/update/install');
   }
 
@@ -7579,8 +7771,10 @@ export class DeviceCollector {
     ranges: Record<string, string>[];
     interfaceTemplates: Record<string, string>[];
     neighbors: Record<string, string>[];
+    interfaceLists: string[];
+    pppoeServers: number;
   }> {
-    const [instances, areas, ranges, interfaceTemplates, neighbors] = await Promise.all([
+    const [instances, areas, ranges, interfaceTemplates, neighbors, lists, pppoe] = await Promise.all([
       this.client.execute('/routing/ospf/instance/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       this.client.execute('/routing/ospf/area/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
       // Area ranges (#606): the summaries an area border router advertises.
@@ -7589,8 +7783,15 @@ export class DeviceCollector {
       this.client.execute('/routing/ospf/interface-template/print', { detail: '' })
         .catch(() => this.client.execute('/routing/ospf/interface/print', { detail: '' }).catch(() => [] as Record<string, string>[])),
       this.client.execute('/routing/ospf/neighbor/print', { detail: '' }).catch(() => [] as Record<string, string>[]),
+      // A template can name an interface list too, and PPPoE sessions only ever come as one (#659).
+      this.client.execute('/interface/list/print', { '.proplist': 'name' }).catch(() => [] as Record<string, string>[]),
+      this.client.execute('/interface/pppoe-server/server/print', { '.proplist': 'disabled' }).catch(() => [] as Record<string, string>[]),
     ]);
-    return { instances, areas, ranges, interfaceTemplates, neighbors };
+    return {
+      instances, areas, ranges, interfaceTemplates, neighbors,
+      interfaceLists: lists.map((l) => l['name']).filter((n) => n && n !== 'none'),
+      pppoeServers: pppoe.filter((p) => p['disabled'] !== 'true').length,
+    };
   }
 
   /** IS-IS on one device (#564): instances, interfaces, adjacencies and the link-state database. */
@@ -7634,8 +7835,77 @@ export class DeviceCollector {
     await this.client.execute('/routing/ospf/area/add', rest);
   }
 
+  /**
+   * Remove an area, but not while an interface template still uses it: RouterOS
+   * would remove it anyway and leave the templates inactive (#659, 7.25).
+   */
   async removeOspfArea(id: string): Promise<void> {
+    const area = (await this.client.execute('/routing/ospf/area/print')).find((a) => a['.id'] === id);
+    if (!area) throw new Error('That OSPF area is no longer on the device.');
+    const used = (await this.client.execute('/routing/ospf/interface-template/print').catch(() => [] as Record<string, string>[]))
+      .filter((t) => t['area'] === area['name']);
+    if (used.length) {
+      throw new Error(`OSPF area ${area['name']} still has ${used.length} interface template${used.length === 1 ? '' : 's'}: remove ${used.length === 1 ? 'it' : 'them'} first.`);
+    }
     await this.client.execute('/routing/ospf/area/remove', { '.id': id });
+  }
+
+  /** Change an OSPF instance's router ID, filters, default route and redistribution (#659). */
+  async setOspfInstance(id: string, set: Record<string, string>, unset: string[]): Promise<void> {
+    if (Object.keys(set).length) await this.client.execute('/routing/ospf/instance/set', { '.id': id, ...set });
+    for (const k of unset) await this.client.execute('/routing/ospf/instance/unset', { numbers: id, 'value-name': k });
+  }
+
+  // OSPF interface templates (#659): RouterOS 7 only; 6 has /routing ospf interface and network instead.
+  private async ospfTemplateCall(command: string, params: Record<string, string>): Promise<void> {
+    try {
+      await this.client.execute(`/routing/ospf/interface-template/${command}`, params);
+    } catch (err) {
+      // The message, not the trap category: 0 also means "no such item".
+      if (err instanceof RouterOSTrapError && /^no such command/i.test(err.message)) {
+        throw new Error('OSPF interface templates need RouterOS 7.', { cause: err });
+      }
+      throw err;
+    }
+  }
+
+  async addOspfTemplate(params: Record<string, string>): Promise<void> {
+    await this.ospfTemplateCall('add', params);
+  }
+
+  /** Change a template: unset first what the form turned off (passive is a flag), then set the rest. */
+  async setOspfTemplate(id: string, params: Record<string, string>, unset: string[]): Promise<void> {
+    for (const k of unset) await this.ospfTemplateCall('unset', { numbers: id, 'value-name': k }).catch(() => undefined);
+    await this.ospfTemplateCall('set', { '.id': id, ...params });
+  }
+
+  async removeOspfTemplate(id: string): Promise<void> {
+    await this.ospfTemplateCall('remove', { '.id': id });
+  }
+
+  /**
+   * Run OSPF passive on every PPPoE session (#659): an interface list the
+   * PPPoE profiles fill as sessions connect, and one passive template on it.
+   */
+  async setupOspfPppoePassive(area: string): Promise<{ steps: string[]; profiles: string[] }> {
+    const read = (path: string, params: Record<string, string> = {}) =>
+      this.client.execute(path, params).catch(() => [] as Record<string, string>[]);
+    const [servers, secrets, profiles, lists, templates, areas] = await Promise.all([
+      read('/interface/pppoe-server/server/print'),
+      // Never the passwords.
+      read('/ppp/secret/print', { '.proplist': 'name,service,profile,disabled' }),
+      read('/ppp/profile/print'),
+      read('/interface/list/print', { '.proplist': '.id,name' }),
+      read('/routing/ospf/interface-template/print'),
+      read('/routing/ospf/area/print', { '.proplist': '.id,name' }),
+    ]);
+    const plan = planPppoePassive({ servers, secrets, profiles, lists, templates, areas }, area);
+    if ('error' in plan) throw new Error(plan.error);
+    for (const step of plan.steps) {
+      if (!PPPOE_WRITE_COMMANDS.has(step.command)) throw new Error(`Refusing ${step.command}`);
+      await this.client.execute(step.command, step.params);
+    }
+    return { steps: plan.steps.map((st) => st.description), profiles: plan.profiles };
   }
 
   /**
@@ -7726,7 +7996,7 @@ export class DeviceCollector {
     } else {
       if (!c.localAs) throw new Error('Enter the local AS: this device has no BGP instance yet, and one is created with it.');
       instance = 'default';
-      await this.client.execute('/routing/bgp/instance/add', { name: instance, as: c.localAs, comment: 'created by MikroTik Manager' });
+      await this.client.execute('/routing/bgp/instance/add', { name: instance, as: c.localAs, comment: 'created by MikroMan' });
       instanceCreated = instance;
     }
     await this.client.execute('/routing/bgp/connection/add', { ...base, instance: instance! });
@@ -8010,6 +8280,12 @@ export class DeviceCollector {
     await this.client.execute(`${base}/add`, params);
   }
 
+  /** A static lease's address, MAC/DUID, server or comment changed in place (#665). */
+  async setStaticDhcpLease(params: Record<string, string>, protocol: 'ipv4' | 'ipv6'): Promise<void> {
+    const base = protocol === 'ipv4' ? '/ip/dhcp-server/lease' : '/ipv6/dhcp-server/binding';
+    await this.client.execute(`${base}/set`, params);
+  }
+
   async removeStaticDhcpLease(id: string, protocol: 'ipv4' | 'ipv6'): Promise<void> {
     const base = protocol === 'ipv4' ? '/ip/dhcp-server/lease' : '/ipv6/dhcp-server/binding';
     await this.client.execute(`${base}/remove`, { '.id': id });
@@ -8268,6 +8544,7 @@ export class DeviceCollector {
     supported: boolean;
     servers: Record<string, string>[]; state: Record<string, string>[]; active: Record<string, string>[];
     clients: Record<string, string>[]; radius: Record<string, string>[];
+    ports: Record<string, Dot1xPortPvid>;
   }> {
     const run = (cmd: string) => this.client.execute(cmd, { detail: '' });
     let supported = true;
@@ -8275,13 +8552,16 @@ export class DeviceCollector {
       if (e instanceof RouterOSTrapError) supported = false;
       return [] as Record<string, string>[];
     });
-    const [state, active, clients, radius] = await Promise.all([
+    const [state, active, clients, radius, bridgePorts, bridges] = await Promise.all([
       supported ? run('/interface/dot1x/server/state/print').catch(() => []) : [],
       supported ? run('/interface/dot1x/server/active/print').catch(() => []) : [],
       supported ? run('/interface/dot1x/client/print').catch(() => []) : [],
       run('/radius/print').catch(() => []),
+      // Each port's PVID, which the form offers as the fallback VLAN (#656).
+      supported ? this.client.execute('/interface/bridge/port/print', { '.proplist': 'interface,bridge,pvid,dynamic' }).catch(() => []) : [],
+      supported ? this.client.execute('/interface/bridge/print', { '.proplist': 'name,vlan-filtering' }).catch(() => []) : [],
     ]);
-    return { supported, servers, state, active, clients, radius };
+    return { supported, servers, state, active, clients, radius, ports: dot1xPortPvids(bridgePorts, bridges) };
   }
 
   async addMenuItem(menu: '/interface/dot1x/server' | '/interface/dot1x/client' | '/radius', fields: Record<string, string>): Promise<void> {

@@ -5,6 +5,7 @@ import { CalendarClock, X } from 'lucide-react';
 import { commandsApi, sitesApi, type CommandSchedule, type CommandScheduleInput } from '../../services/api';
 import type { Device, Tag } from '../../types';
 import DevicePicker from '../devices/DevicePicker';
+import { hasVariables } from '../../utils/commandVariables';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CRON_FIELD = /^(\*|\d+(-\d+)?)(\/\d+)?(,(\*|\d+(-\d+)?)(\/\d+)?)*$|^[A-Za-z]{3}(-[A-Za-z]{3})?(,[A-Za-z]{3}(-[A-Za-z]{3})?)*$/;
@@ -13,6 +14,8 @@ const CRON_FIELD = /^(\*|\d+(-\d+)?)(\/\d+)?(,(\*|\d+(-\d+)?)(\/\d+)?)*$|^[A-Za-
 export function scheduleErrors(f: CommandScheduleInput, now = new Date()): Record<string, string> {
   const e: Record<string, string> = {};
   if (!f.command.trim()) e.command = 'Enter the command to run.';
+  // A scheduled run has no form for {{var:name}} (#655).
+  else if (hasVariables(f.command)) e.command = 'Fill in the variables ({{var:…}}) first: a scheduled run has no form to fill them in.';
   if (f.device_ids.length + f.tag_ids.length + f.site_ids.length === 0) e.targets = 'Choose devices, a tag or a site.';
   if (f.kind === 'once') {
     const at = f.run_at ? new Date(f.run_at) : null;

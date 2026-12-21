@@ -36,8 +36,7 @@ export default function TopologyOnlyLayout() {
     <div className="flex flex-col h-screen overflow-hidden" style={{ background: 'var(--bg)' }}>
       <AutoReloadOnUpdate />
       <header className="flex flex-wrap items-center gap-3 px-4 py-2 border-b" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
-        <img src="/logo-light.svg" alt="" className="w-8 h-8 block dark:hidden" />
-        <img src="/logo-dark.svg" alt="" className="w-8 h-8 hidden dark:block" />
+        <img src="/logo.svg" alt="" className="w-8 h-8 block" />
         <span className="font-semibold text-gray-900 dark:text-white">Network Map</span>
         <div className="w-56 max-w-full px-[14px] pt-3">
           <SiteSelector isCollapsed={false} />

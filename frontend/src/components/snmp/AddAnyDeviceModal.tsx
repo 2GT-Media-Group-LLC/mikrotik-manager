@@ -41,7 +41,7 @@ export default function AddAnyDeviceModal({ onClose, onSuccess, initialKind = 'm
           </div>
           <p className="mt-2 text-xs text-ink-3">
             {kind === 'mikrotik'
-              ? 'Managed over its API: everything MikroTik Manager does.'
+              ? 'Managed over its API: everything MikroMan does.'
               : kind === 'snmp'
                 ? 'Another make, read over SNMP (read-only): monitored, on the map and floor plans, and listed with your devices.'
                 : 'A UniFi console and every device it has adopted, read over its own API: monitored, on the map, listed with your devices, with their clients.'}

@@ -13,6 +13,7 @@ import { requireAuth, requireWrite } from '../middleware/auth';
 import { deviceSiteAccess, deviceIdQuery, devicesDenied, strictId } from '../utils/siteAccess';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps, afterWrites, type WriteState } from '../services/changeGuard/partialApply';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { previewContext } from '../utils/previewContext';
 import { cidrText, parseCidr } from '../utils/ipv4Renumber';
@@ -58,7 +59,7 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: ZtNet
   const id = req.body?.id === undefined || req.body?.id === null ? null : strictId(req.body.id);
   if (req.body?.id !== undefined && req.body?.id !== null && id === null) { res.status(400).json({ error: 'Malformed network id' }); return null; }
   const existing = id === null ? null : await network(id);
-  if (id !== null && !existing) { res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' }); return null; }
+  if (id !== null && !existing) { res.status(404).json({ error: 'That network is no longer in MikroMan.' }); return null; }
   const parsed = parseZtNetwork(req.body, existing ? { name: existing.name, mode: existing.mode, network_id: existing.network_id, members: existing.config.members } : null);
   if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return null; }
   const { input } = parsed;
@@ -295,76 +296,87 @@ router.post('/apply', requireWrite, async (req, res) => {
   const r = ztReadiness(live);
   if (r.state !== 'ready') return res.status(409).json({ error: r.state === 'install' ? `Install the zerotier package on ${d.name} first.` : r.problems.join(' ') });
 
+  let record: Parameters<typeof saveNetwork>[2] | null = null;
   await withGuardedChange(deviceId, req, res,
     { kind: 'zerotier.network', summary: `ZeroTier ${input.name}: ${isController ? 'host the network' : 'join'} on ${d.name}`, timeoutSec: 180 },
     async (c) => {
-      const done: string[] = [];
-      const run = async (steps: ZtStep[]) => { for (const s of steps) { await c.writeZerotier(s.command, s.params); done.push(s.description); } };
-      let networkId = input.networkId;
-      const ztAddrs: Record<number, string | null> = {};
-      const notes: string[] = [];
-      if (isController) {
-        // The instance on, and online, before the network can get its ID.
-        await run(planZtMember(input.name, { ...input, networkId: null }, live).steps.filter((s) => s.command === '/zerotier/set'));
-        const now = previewContext() ? live : await waitOnline(c, 60);
-        for (const m of input.members) ztAddrs[m.deviceId] = m.deviceId === deviceId ? ztAddress(now.instances?.find((i) => i.name === ZT_INSTANCE)) : await ztAddressOf(m.deviceId);
-        const removed = removedMembers(existing, input).map((m) => m.zt).filter((x): x is string => !!x);
-        await run(planZtController(input.name, input, now, ztAddrs, removed).steps);
-        if (!previewContext()) {
-          const after = await retryRead(() => c.readZerotier());
-          networkId = after.controllers?.find((n) => n.name === input.name)?.network ?? null;
-          if (!networkId) {
-            // Made, but no ID yet: record it, and the next run carries on from here.
-            const id = await saveNetwork(input, existing, { configuredId: deviceId, configured: true, ztAddrs }, req.user?.username);
-            return { id, network_id: null, message: `${d.name} made the network ${input.name}, but RouterOS shows no network ID yet. Set it up again in a moment to finish.`, warnings: notes, steps: done };
+      // Partial once anything was written; recorded once the guard's
+      // outcome is known, from what this run found.
+      const state: WriteState = { wrote: false };
+      try {
+        const done: string[] = [];
+        const run = (steps: ZtStep[]) => applySteps(steps, async (s) => { await c.writeZerotier(s.command, s.params); done.push(s.description); }, state);
+        let networkId = input.networkId;
+        const ztAddrs: Record<number, string | null> = {};
+        const notes: string[] = [];
+        if (isController) {
+          // The instance on, and online, before the network can get its ID.
+          await run(planZtMember(input.name, { ...input, networkId: null }, live).steps.filter((s) => s.command === '/zerotier/set'));
+          const now = previewContext() ? live : await waitOnline(c, 60);
+          for (const m of input.members) ztAddrs[m.deviceId] = m.deviceId === deviceId ? ztAddress(now.instances?.find((i) => i.name === ZT_INSTANCE)) : await ztAddressOf(m.deviceId);
+          const removed = removedMembers(existing, input).map((m) => m.zt).filter((x): x is string => !!x);
+          await run(planZtController(input.name, input, now, ztAddrs, removed).steps);
+          if (!previewContext()) {
+            const after = await retryRead(() => c.readZerotier());
+            networkId = after.controllers?.find((n) => n.name === input.name)?.network ?? null;
+            if (!networkId) {
+              // Made, but no ID yet: record it, and the next run carries on from here.
+              record = { configuredId: deviceId, configured: true, ztAddrs };
+              return { id: existing?.id ?? null, network_id: null, message: `${d.name} made the network ${input.name}, but RouterOS shows no network ID yet. Set it up again in a moment to finish.`, warnings: notes, steps: done };
+            }
+            live = after;
+          } else {
+            networkId = networkId ?? '(new network ID)';
           }
-          live = after;
-        } else {
-          networkId = networkId ?? '(new network ID)';
+          for (const m of input.members) if (!ztAddrs[m.deviceId]) notes.push(`${m.name} isn't admitted yet (no ZeroTier address: install the package there); it is when it's set up.`);
         }
-        for (const m of input.members) if (!ztAddrs[m.deviceId]) notes.push(`${m.name} isn't admitted yet (no ZeroTier address: install the package there); it is when it's set up.`);
-      }
-      await run(planZtMember(input.name, { ...input, networkId }, live).steps);
-      if (input.mode === 'hosted' && !isController && !previewContext()) {
-        // Admit this router on the controller now that it has an address.
-        const mine = await waitOnline(c, 60).then((l) => ztAddress(l.instances?.find((i) => i.name === ZT_INSTANCE))).catch(() => ztAddress(live.instances?.find((i) => i.name === ZT_INSTANCE)));
-        ztAddrs[deviceId] = mine;
-        const ctrl = await device(input.controllerId!);
-        if (ctrl && mine) {
-          try {
-            await withDevice(ctrl, async (cc) => {
-              const cl = await cc.readZerotier();
-              const known = Object.fromEntries(input.members.map((m) => [m.deviceId, m.deviceId === deviceId ? mine : existing?.config.members.find((x) => x.deviceId === m.deviceId)?.zt ?? null]));
-              // Only this router's entry: the rest is the controller's own setup.
-              const admit = planZtController(input.name, input, cl, known).steps
-                .filter((s) => (s.command === '/zerotier/controller/member/add' || s.command === '/zerotier/controller/member/set') && s.description.includes(`(${mine})`));
-              for (const s of admit) { await cc.writeZerotier(s.command, s.params); done.push(`${ctrl.name}: ${s.description}`); }
-            });
-          } catch (err) {
-            notes.push(`${d.name} joined, but ${ctrl.name} couldn't admit it: ${errText(err)}. Set it up again to retry.`);
+        await run(planZtMember(input.name, { ...input, networkId }, live).steps);
+        if (input.mode === 'hosted' && !isController && !previewContext()) {
+          // Admit this router on the controller now that it has an address.
+          const mine = await waitOnline(c, 60).then((l) => ztAddress(l.instances?.find((i) => i.name === ZT_INSTANCE))).catch(() => ztAddress(live.instances?.find((i) => i.name === ZT_INSTANCE)));
+          ztAddrs[deviceId] = mine;
+          const ctrl = await device(input.controllerId!);
+          if (ctrl && mine) {
+            try {
+              await withDevice(ctrl, async (cc) => {
+                const cl = await cc.readZerotier();
+                const known = Object.fromEntries(input.members.map((m) => [m.deviceId, m.deviceId === deviceId ? mine : existing?.config.members.find((x) => x.deviceId === m.deviceId)?.zt ?? null]));
+                // Only this router's entry: the rest is the controller's own setup.
+                const admit = planZtController(input.name, input, cl, known).steps
+                  .filter((s) => (s.command === '/zerotier/controller/member/add' || s.command === '/zerotier/controller/member/set') && s.description.includes(`(${mine})`));
+                for (const s of admit) { await cc.writeZerotier(s.command, s.params); done.push(`${ctrl.name}: ${s.description}`); }
+              });
+            } catch (err) {
+              notes.push(`${d.name} joined, but ${ctrl.name} couldn't admit it: ${errText(err)}. Set it up again to retry.`);
+            }
           }
         }
+        if (input.mode === 'central') {
+          const addr = ztAddress((await retryRead(() => c.readZerotier()).catch(() => live)).instances?.find((i) => i.name === ZT_INSTANCE));
+          ztAddrs[deviceId] = addr;
+          if (addr) notes.push(`Authorize ${d.name} in ZeroTier Central: its ZeroTier address is ${addr}.`);
+        }
+        record = { networkId, configuredId: deviceId, configured: true, ztAddrs };
+        return {
+          id: existing?.id ?? null, network_id: networkId,
+          message: done.length ? `${d.name} is set up for ${input.name}.` : `${d.name} is already set up for ${input.name}.`,
+          warnings: notes, steps: done,
+        };
+      } catch (err) {
+        throw afterWrites(err, state);
       }
-      if (input.mode === 'central') {
-        const addr = ztAddress((await retryRead(() => c.readZerotier()).catch(() => live)).instances?.find((i) => i.name === ZT_INSTANCE));
-        ztAddrs[deviceId] = addr;
-        if (addr) notes.push(`Authorize ${d.name} in ZeroTier Central: its ZeroTier address is ${addr}.`);
-      }
-      const id = await saveNetwork(input, existing, { networkId, configuredId: deviceId, configured: true, ztAddrs }, req.user?.username);
-      return {
-        id, network_id: networkId,
-        message: done.length ? `${d.name} is set up for ${input.name}.` : `${d.name} is already set up for ${input.name}.`,
-        warnings: notes, steps: done,
-      };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      commit: async ({ reverting }) => (reverting || !record ? undefined : { id: await saveNetwork(input, existing, record, req.user?.username) }),
+    });
 });
 
 // POST /api/zerotier/:id/remove?deviceId= — take one router out. On the router
 // that hosts the network, the network itself goes, for every router in it.
 router.post('/:id/remove', requireWrite, async (req, res) => {
   const net = await network(strictId(req.params.id) ?? 0);
-  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' });
+  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroMan.' });
   const deviceId = strictId(req.query.deviceId);
   const member = net.config.members.find((m) => m.deviceId === deviceId);
   if (!deviceId || !member) return res.status(400).json({ error: 'That router isn\'t in this network.' });
@@ -418,18 +430,25 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'zerotier.network', summary: `Remove ZeroTier ${net.name} from ${d.name}` },
     async (c) => {
-      for (const s of steps) await c.writeZerotier(s.command, s.params);
-      const note = await deauthorize();
-      const gone = await finish();
-      return { message: `${net.name} is removed from ${d.name}.`, removed: gone, warnings: note ? [note] : [], steps: steps.map((s) => s.description) };
+      await applySteps(steps, (s) => c.writeZerotier(s.command, s.params));
+      return { message: `${net.name} is removed from ${d.name}.`, removed: false, warnings: [] as string[], steps: steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Taken off the controller and out of MikroMan's record only once the
+      // removal stands: the router may still put itself back in the network.
+      commit: async ({ stands }) => {
+        if (!stands) return { warnings: [`MikroMan keeps ${d.name} in ${net.name} until the removal is confirmed: remove it again once ${d.name} has settled.`] };
+        const note = await deauthorize();
+        return { removed: await finish(), warnings: note ? [note] : [] };
+      },
+    });
 });
 
 // DELETE /api/zerotier/:id — forget a network no router has any more; the routers aren't touched.
 router.delete('/:id', requireWrite, async (req, res) => {
   const net = await network(strictId(req.params.id) ?? 0);
-  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' });
+  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroMan.' });
   const ids = net.config.members.map((m) => m.deviceId);
   if (ids.length && (await devicesDenied(req.user!, ids, 'operator')).length) return res.status(404).json({ error: 'Device not found' });
   const still = net.config.members.filter((m) => net.configured[String(m.deviceId)]);
@@ -442,7 +461,7 @@ router.delete('/:id', requireWrite, async (req, res) => {
 // GET /api/zerotier/:id/members — the hosting router's member list, live: who is authorized and last seen.
 router.get('/:id/members', async (req, res) => {
   const net = await network(strictId(req.params.id) ?? 0);
-  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroTik Manager.' });
+  if (!net) return res.status(404).json({ error: 'That network is no longer in MikroMan.' });
   if (net.mode !== 'hosted' || !net.controller_device_id) return res.json({ members: [] });
   if ((await devicesDenied(req.user!, [net.controller_device_id], 'viewer')).length) return res.status(404).json({ error: 'Device not found' });
   const ctrl = await device(net.controller_device_id);

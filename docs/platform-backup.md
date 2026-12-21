@@ -1,6 +1,6 @@
-# Backing up MikroTik Manager
+# Backing up MikroMan
 
-**Settings → Server Backup** (fleet admins; fleet operators see it read-only) backs up MikroTik Manager itself, so you can
+**Settings → Server Backup** (fleet admins; fleet operators see it read-only) backs up MikroMan itself, so you can
 restore it after a mistake or move it to a new server. This is separate from
 [device backups](backups.md), which back up your routers and switches.
 
@@ -10,10 +10,11 @@ You choose one of two kinds each time, and for the schedule:
 
 | Kind | Holds | Size |
 |---|---|---|
-| **Configuration** | Devices and their stored logins, sites, users and roles, API tokens, settings, alert rules and channels, webhooks, report schedules, maintenance windows, command and config templates, secrets, tags, firmware mirrors, dismissed findings, the [device certificate](certificates.md) CA and enrolments, topology layout, and [floor plans](sites.md#floor-plans) with their pictures | Small, plus the floor plan pictures |
-| **Configuration + database** | Everything in the database, history included: events, clients, change history, outages, audit log and so on | Larger, depending on retention |
+| **Configuration** | Devices and their stored logins, sites, users and roles, API tokens, settings, alert rules and channels, webhooks, report schedules, maintenance windows, command and config templates, command schedules, secrets, tags, port tags, firmware mirrors, dismissed findings, the [device certificate](certificates.md) CA and enrolments, topology layout, [floor plans](sites.md#floor-plans) with their pictures, SNMP devices and UniFi consoles with their logins, IPAM subnets and reservations, country and AS lists, Site Wi-Fi, WAN failover, WireGuard, IPsec and ZeroTier tunnels, firewall zones, DNS sources, client blocks, trusted SSIDs, VLAN isolation and colors, and the binary backup password | Small, plus the floor plan pictures |
+| **Configuration + database** | Everything in the database, history included: events, clients, change history, outages, audit log, command runs, timed changes and what was last read from each device | Larger, depending on retention |
 
-A configuration + database backup can still be restored as configuration only.
+A configuration + database backup can still be restored as configuration only. A backup made
+before a feature existed restores without it, and leaves that feature's setup here as it is.
 
 Neither kind includes:
 
@@ -87,7 +88,7 @@ restore, and type `RESTORE` to confirm.
 | Mode | What happens |
 |---|---|
 | **Configuration only** | Devices, users, settings and the rest of the setup are replaced with the backup's. History is kept for devices that are in the backup. Devices that aren't in the backup are removed, with their history |
-| **Everything** | The whole database is replaced with the backup, history included. Only for configuration + database backups. Use this to move MikroTik Manager to a new server |
+| **Everything** | The whole database is replaced with the backup, history included. Only for configuration + database backups. Use this to move MikroMan to a new server |
 
 ### Seeing what a restore would change
 
@@ -112,22 +113,22 @@ Then:
 
 1. The current state is backed up first, with the passphrase you entered, so you can go
    back. These show as **Pre restore** in the list; the last three are kept.
-2. MikroTik Manager pauses: the API answers "restoring" and polling stops.
+2. MikroMan pauses: the API answers "restoring" and polling stops.
 3. The backup is restored in one database transaction. If anything goes wrong, nothing is
    changed.
 4. Stored secrets are re-encrypted with this server's key.
-5. MikroTik Manager restarts and everyone signs in again.
+5. MikroMan restarts and everyone signs in again.
 
 A restore leaves these as they are on this server: the platform backup schedule,
 destinations and backup list, the device config backup files and metrics.
 
-A backup made by a newer version of MikroTik Manager can't be restored. Update first. A
+A backup made by a newer version of MikroMan can't be restored. Update first. A
 backup from an older version restores fine.
 
 ### Moving to a new server
 
 1. On the old server, make a **Configuration + database** backup and download it.
-2. Install MikroTik Manager on the new server, sign in with the first-run admin account,
+2. Install MikroMan on the new server, sign in with the first-run admin account,
    and change its password when asked. The restore replaces that account anyway.
 3. Go to **Settings → Server Backup**, click **Restore from a file…**, and restore with
    **Everything**.

@@ -38,7 +38,7 @@ We ask that you give us reasonable time to address the issue before any public d
 
 ## Acknowledgements
 
-Thank you to the people and organizations who have taken the time to review MikroTik Manager
+Thank you to the people and organizations who have taken the time to review MikroMan
 and report what they found.
 
 - **[Novus Insight](https://novusinsight.com)** carried out an independent code and security
@@ -80,7 +80,7 @@ and report what they found.
 
 ## Security Considerations for Self-Hosted Deployments
 
-MikroTik Manager is designed to be run on your local network. A few things to keep in mind:
+MikroMan is designed to be run on your local network. A few things to keep in mind:
 
 - **Do not expose this application directly to the public internet.** It is intended for LAN or VPN-only access.
 - The `.env` file holds the internal database passwords, and the JWT secret and encryption key if you set them yourself. Left unset, those two are generated on first start and kept in the `app_data` volume, which then needs the same protection. Never commit `.env` to version control.

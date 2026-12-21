@@ -49,9 +49,11 @@ import {
   recoveryKind, siteRecoveryMessage, inStartupGrace, type OfflineAlert,
 } from '../utils/pollFailures';
 import { plannedOutages, siteGoingQuiet } from './offlineAlerts';
+import { CLOSE_PLANNED_SQL, extendPlannedOutage, openOutage } from './plannedDowntime';
 import { considerLoginFailures } from './loginBans';
 import { upstreamChain, dependencyVerdict, devicesBehind, behindMessage, refreshUpstreams } from './alertDependencies';
 import { runHealthCheck } from './healthCheck';
+import { checkWanFailover } from './wanFailover';
 import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedulerGate';
 import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
 import { refreshCveFeed } from './cveFeed';
@@ -813,7 +815,7 @@ export class PollerService {
         );
       }
 
-      // Platform backups of MikroTik Manager itself — checked every minute; the
+      // Platform backups of MikroMan itself — checked every minute; the
       // schedule's own last-run time stops a double run.
       platformBackupTick(appTimezone).catch((e) => console.error('[Poller] Platform backup schedule error:', e));
       deviceCertRenewalTick().catch((e) => console.error('[Poller] Device certificate renewal error:', e));
@@ -1581,6 +1583,9 @@ export class PollerService {
         await collector.collectFast();
       }
       ok = true;
+      // Which uplink a router with WAN failover is on (#654); nothing for the rest.
+      // A router on its backup is still reached, and stays online like any other.
+      await checkWanFailover(collector, device);
       this.notePhases(device.id, data.type === 'full' ? 'full' : 'fast', collector.timings, Date.now() - collectStarted, collector.deviceTime());
 
       this.recordPollSuccess(device, prevStatus);
@@ -1612,7 +1617,8 @@ export class PollerService {
     query(
       `UPDATE device_availability
        SET came_back_online_at = NOW(),
-           duration_seconds = EXTRACT(EPOCH FROM (NOW() - went_offline_at))::INTEGER
+           duration_seconds = EXTRACT(EPOCH FROM (NOW() - went_offline_at))::INTEGER,
+           ${CLOSE_PLANNED_SQL}
        WHERE device_id = $1 AND came_back_online_at IS NULL`,
       [device.id]
     ).catch(() => {});
@@ -2119,11 +2125,9 @@ export class PollerService {
     // recounting every active client) on each failed poll after that was
     // database load for as long as a device stayed down (#442).
     if (prevStatus !== 'offline') {
-      // Open a new availability outage row
-      query(
-        `INSERT INTO device_availability (device_id, went_offline_at) VALUES ($1, NOW())`,
-        [deviceId]
-      ).catch(() => {});
+      // Open a new availability outage row, planned when it began in a
+      // maintenance window or a reboot or upgrade MikroMan ran (#674).
+      await openOutage(deviceId).catch(() => {});
       // Mark all clients for this device inactive — updateClients() never ran because connect() failed.
       await query(`UPDATE clients SET active = FALSE WHERE device_id = $1`, [deviceId]);
       // Clear stale neighbor links — the device can't re-sync to clean them up itself.
@@ -2144,6 +2148,9 @@ export class PollerService {
         // The fleet and site totals, now without this device's clients.
         await writeClientCounts();
       }
+    } else {
+      // Still down: a planned outage stays planned while its reason lasts.
+      extendPlannedOutage(deviceId).catch(() => {});
     }
     void this.emitForDevice('device:status', { deviceId, status: 'offline', message }, deviceId);
     void this.emitForDevice('clients:updated', { deviceId }, deviceId);
@@ -2218,6 +2225,14 @@ export class PollerService {
       }
       // Still down once the reboot, rollout or maintenance window is over.
       if (d?.offline_alert === 'deferred' && !(await plannedNow())) {
+        // Behind a device that's still down (D507), such as a switch whose
+        // upgrade failed (#674): that one's alert covers it.
+        const verdict = dependencyVerdict(await upstreamChain(deviceId));
+        if (verdict.kind === 'behind') {
+          await setAlert('behind');
+          console.log(`[Poller] ${behindMessage(name, verdict.via)}`);
+          return;
+        }
         await setAlert('device');
         alertService.dispatch('device_offline',
           `${name} is still offline after a reboot, firmware upgrade or maintenance window: ${message}`,

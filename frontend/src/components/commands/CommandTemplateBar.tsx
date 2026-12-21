@@ -10,9 +10,11 @@ import { useIsFleetAdmin } from '../../hooks/useCanWrite';
  * Loading only fills the command box. Nothing runs until the operator picks
  * devices and presses Run, with the same waves and guards as a typed command.
  */
-export default function CommandTemplateBar({ command, onLoad, initialTemplateId }: {
+export default function CommandTemplateBar({ command, onLoad, onTemplate, initialTemplateId }: {
   command: string;
   onLoad: (command: string) => void;
+  /** The template loaded or saved, or null: its variables fill the form (#655). */
+  onTemplate?: (template: CommandTemplate | null) => void;
   /** From the Templates page's Run button (/commands?template=ID). */
   initialTemplateId?: number | null;
 }) {
@@ -22,6 +24,7 @@ export default function CommandTemplateBar({ command, onLoad, initialTemplateId 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => { onTemplate?.(loaded); }, [loaded, onTemplate]);
 
   const { data: templates = [] } = useQuery({
     queryKey: ['command-templates'],

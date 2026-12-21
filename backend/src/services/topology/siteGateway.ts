@@ -66,11 +66,9 @@ export async function siteGateways(siteIds: number[] | null): Promise<SiteGatewa
 export async function siteSnmpDevices(siteIds: number[] | null): Promise<SiteGateway[]> {
   const rows = await query<Row>(
     `SELECT s.id, s.site_id, s.name, s.address, s.last_error, s.enabled, s.role,
-            (SELECT gs.status FROM gateway_status gs JOIN client_ip_sources o ON o.id = gs.source_id
-              WHERE lower(o.address) = lower(s.address) ORDER BY gs.read_at DESC LIMIT 1) AS status,
+            (SELECT gs.status FROM gateway_status gs WHERE gs.source_id = s.id) AS status,
             (SELECT json_agg(json_build_object('cidr', n.cidr::text, 'gateway', host(n.gateway), 'iface', n.iface))
-               FROM gateway_networks n JOIN client_ip_sources o ON o.id = n.source_id
-              WHERE lower(o.address) = lower(s.address)) AS nets
+               FROM gateway_networks n WHERE n.source_id = s.id) AS nets
        FROM client_ip_sources s
       WHERE s.enabled ${siteIds ? 'AND s.site_id = ANY($1::int[])' : ''}
       ORDER BY s.id`, siteIds ? [siteIds] : []).catch(() => [] as Row[]);

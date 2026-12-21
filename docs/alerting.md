@@ -27,6 +27,7 @@ cooldown that prevents a flapping device from flooding your channels.
 | `wireguard_stale` | A WireGuard peer's last handshake is older than the threshold, in minutes (default 15; off by default). WireGuard re-handshakes about every two minutes while traffic flows, so a much older handshake means the tunnel is down. Peers that have never connected, disabled peers and peers on a disabled interface are left out. Handshakes are read with the slow poll and checked every 5 minutes, so a tunnel that goes down is noticed at the next slow poll at the latest; the cooldown applies to each peer separately. Before 1.1.6 and 1.2.0-beta.6 the time since that poll counted too, so with a threshold shorter than the slow poll a working tunnel was reported stale (Discussion #507) |
 | `routing_peer_down` | A BGP session, OSPF neighbour or IS-IS adjacency that has been up is down for longer than the threshold, in minutes (default 2; off by default) (#279). BGP connections that are disabled, and peers that have never come up, are left out. Peers are read with the slow poll and checked every minute; the cooldown applies to each peer separately |
 | `tunnel_down` | An IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that has been up is down for longer than the threshold, in minutes (default 5; off by default) (#310). Ones that have never come up, disabled ones, passive IPsec peers and PPPoE servers waiting for someone, and PPP sessions (which end rather than go down) are left out. Tunnels are read with the slow poll and checked every minute; the cooldown applies to each tunnel separately. See [Tunnels and PPP](network-services.md#tunnels-and-ppp) |
+| `wan_failover` / `wan_recovered` | A router with [WAN failover](wan-failover.md) moved to its backup uplink, or back to its main one (#654). On by default, with no cooldown, so every switch is reported; it says nothing on routers without failover. Read with the fast poll |
 | `mlag_degraded` | A critical MLAG problem (#376): a peer not connected, both peers primary, the peer link down, an `mlag-id` cabled to two devices, or more than 30 heartbeat timeouts in an hour (on by default; nothing happens without MLAG). Checked every minute; the cooldown applies to each pair and problem separately. See [MLAG](network-services.md#mlag) |
 | `interface_errors` | Bad frames on a port: FCS, alignment, overflow and other receive errors, per minute, averaged over 5 minutes (default 10; off by default). Usually a failing optic or cable while the link stays up. See [Interface errors and flapping](#interface-errors-and-flapping); the cooldown applies to each port separately |
 | `interface_flapping` | A port's link went down at least the threshold number of times in the last hour (default 3; off by default). The cooldown applies to each port separately |
@@ -54,10 +55,14 @@ never answered are left out of the count.
 A device that is down on purpose doesn't alert when it goes offline, and isn't counted towards a
 site going quiet:
 
-- **A reboot the manager sent:** the Reboot button, a RouterBOOT upgrade, or a
-  [firmware rollout](firmware.md). It has 10 minutes to come back.
+- **A reboot the manager sent:** the Reboot button, **Install update**, a RouterBOOT upgrade, a
+  [firmware rollout](firmware.md), or a [bulk or scheduled command](commands.md) that runs
+  `/system reboot` or `/system package update install`. It has 10 minutes to come back (15 for
+  **Install update**, which downloads first).
 - **A firmware rollout** that is upgrading, rebooting or checking the device.
 - **A [maintenance window](#maintenance-windows)** that covers the device.
+- **The device it is behind being rebooted or upgraded by the manager** (#674): see
+  [Planned downtime](#planned-downtime).
 
 If it is still offline once that has passed, **Device offline** alerts then, saying it didn't come
 back. A device that comes back in time sends no **Device online** either, since nothing said it
@@ -72,7 +77,7 @@ When a site's core router, a switch, or the far end of a tunnel goes down, every
 behind it stops answering too. Those don't alert one by one: **Device offline** alerts for the
 device that went down and says how many devices are behind it.
 
-MikroTik Manager knows what's behind what from the [topology](topology.md): each device's
+MikroMan knows what's behind what from the [topology](topology.md): each device's
 way up, the managed device it reaches the manager through. A device the topology shows nothing
 managed above, reached through a [jump host](jump-hosts.md#adding-one) with a **Managed router**
 (its own jump host, or its site's default), goes up to that router. It remembers the last way up
@@ -91,7 +96,7 @@ manager doesn't manage, say) are peers, not parents: neither keeps the other qui
 
 ### Right after the manager starts
 
-For the first 3 minutes after MikroTik Manager starts, missed polls aren't counted. Tunnels and
+For the first 3 minutes after MikroMan starts, missed polls aren't counted. Tunnels and
 routes on the manager's host often come up a little after it does, and every device behind them
 used to go offline and come back, with an alert for each. A device that is still down after
 that goes offline as usual. Each device keeps its last status across a restart until a poll
@@ -335,9 +340,9 @@ being woken by:
 
 | Events | Priority |
 |---|---|
-| Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure | **4** — breaks through do-not-disturb |
+| Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure, switched to a backup uplink | **4** — breaks through do-not-disturb |
 | Certificate expiry, config drift, firmware available | 3 — default |
-| Device recovery, new device discovered | 2 — low |
+| Device recovery, back on the main uplink, new device discovered | 2 — low |
 
 Each notification carries its event type as a **tag**, so a client can be filtered to
 wake only for the events you care about rather than needing a channel per event.
@@ -358,16 +363,17 @@ The token is sent in the `X-Gotify-Key` header, not the URL, so it doesn't end u
 
 | Events | Priority |
 |---|---|
-| Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure | **8** |
+| Device offline or degraded, certificate or host key changed, log errors, CPU/memory pressure, switched to a backup uplink | **8** |
 | Certificate expiry, config drift, firmware available | 5 |
-| Recovery, new device discovered | 2 |
+| Recovery, back on the main uplink, new device discovered | 2 |
 
 ## Outbound webhooks
 
-Subscribe any URL to seventeen events: device up/down, log errors and warnings, high CPU,
+Subscribe any URL to any of these events: device up/down, log errors and warnings, high CPU,
 high memory, certificate expiry, device discovered, firmware update available, config drift,
 firmware rollout completed/failed, hardware degraded/healthy again, a changed device
-certificate or host key, a serious CVE affecting the fleet, and a stale WireGuard peer.
+certificate or host key, a serious CVE affecting the fleet, a stale WireGuard peer, and a
+router switching to its backup uplink or back (`wan_failover`, `wan_recovered`).
 
 Deliveries are JSON `POST`s, **HMAC-SHA256 signed** in `X-MTM-Signature` when a secret is
 set. The secret is stored encrypted. Last-delivery status is tracked per webhook and there is a Send-test button.
@@ -385,17 +391,25 @@ Send-now is available for an immediate copy.
 ## Maintenance windows
 
 Schedule planned downtime so alerts are held back automatically, rather than being muted
-globally and forgotten. Managed under **Settings → Maintenance**.
+globally and forgotten, and so the downtime doesn't count against
+[availability](#planned-downtime). Managed under **Settings → Maintenance**.
 
-- **Devices:** all devices, or the ones you tick. A window with no devices ticked covers
+- **What it covers:** chosen devices, a site (every device in it, also ones added later), or
   every device.
-- **Repeat:** just once, every day, or every week on the same day. A repeating window starts
-  on the date you give and lasts as long as the first occurrence (end minus start); the time
-  of day follows the manager's time zone (**Settings → General**).
-- Windows can be disabled early and deleted.
+- **When:** once, from a start to an end, or every week on the days you tick, at a start time
+  in the manager's time zone (**Settings → General**), for as long as you set (at most a week).
+  A weekly window applies from the date you give, or from now.
+- **Name and note:** the note is for whoever reads the window later, such as what the work
+  is or a ticket number.
+- Windows can be edited, disabled early and deleted. Deleting one doesn't change outages it
+  already marked as planned.
 - A device that went offline during a window and is still offline when it ends alerts then.
+- Operators can add and change windows for the devices and sites they operate; a window for
+  every device needs an account that isn't limited to particular sites.
 
-Through the API a window can repeat on any cron expression (`recurring_cron`, five fields).
+The form won't save a window that ends before it starts, lasts no time, or covers no device.
+Through the API a window can repeat on any cron expression (`recurring_cron`, five fields);
+the form shows such a window as it is and keeps its schedule when you edit it.
 
 ### Quick maintenance
 
@@ -416,3 +430,36 @@ on the Operations dashboard or the Topology page to change the duration.
 
 Before 0.24.37, windows made in the UI suppressed nothing: the form saved an empty device
 list, which matched no device, and repeating windows only ever worked once.
+
+### Planned downtime
+
+An outage is planned when, at the moment the device goes offline (#674):
+
+- a maintenance window, or a quick maintenance, covers it;
+- the manager sent it a reboot (see the list [above](#when-a-device-counts-as-offline)), or a
+  firmware rollout is upgrading, rebooting or checking it;
+- the manager is rebooting or upgrading the device it reaches the manager through (its way up
+  on the [topology](topology.md)), so a switch upgrade doesn't count against the switches and
+  access points behind it. When a device's way up isn't known, a reboot or upgrade of any
+  other device in the same site counts instead.
+
+Planned downtime isn't alerted, and doesn't count against availability: not in the dashboard's
+*Availability 30d*, the device page's 30-day figure, the outage count on the device page, the
+dashboard's *had N outages this week*, or the scheduled reports. While a device is offline
+on purpose, the dashboard lists it as information ("… is in a maintenance window") rather
+than as unreachable.
+
+A planned period has an end: the end of the window, 10 minutes after the reboot was sent, or
+10 minutes after the rollout was last seen working on the device. Only the part of the outage
+before that end is planned. A device that is still down afterwards counts against availability
+from then on, so a device an upgrade broke doesn't hide behind it. A device that answers again
+within 2 minutes of the end counts as planned throughout, since the manager only notices at the
+next poll.
+
+On the device page, the **Outage history** under *30-Day Availability* marks each planned
+outage and says why, or how much of it counted, and *Planned, not counted* shows the planned
+time. While a window covers the device it shows **In Maintenance** next to its status.
+
+Outages recorded before planned downtime was added aren't marked as planned, and an outage that started before a window
+opened stays counted. Only maintenance windows and reboots or upgrades the manager runs count:
+a reboot scheduled on the device itself (`/system scheduler`) needs a window to match.

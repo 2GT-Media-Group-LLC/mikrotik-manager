@@ -1,5 +1,5 @@
 /**
- * MikroTik Manager's own version numbers, in every form they appear:
+ * MikroMan's own version numbers, in every form they appear:
  * "0.77.1-beta" and "1.0.0-rc.1" (package.json), "v0.77.1 Beta" and
  * "v1.0.0 RC 1" (the app's label), "1.0.0" (stable).
  *

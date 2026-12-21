@@ -124,7 +124,7 @@ export default function SwitchVlanCard({ view, deviceId }: { view: SwitchVlanVie
       {crs1xx && (
         <p className="text-xs text-gray-500 dark:text-slate-400">
           On this chip (CRS1xx/2xx) this table sets which ports are in each VLAN. Tagging is set in the switch&apos;s
-          egress VLAN tags and ingress VLAN translation, which MikroTik Manager doesn&apos;t edit yet: use WinBox
+          egress VLAN tags and ingress VLAN translation, which MikroMan doesn&apos;t edit yet: use WinBox
           (Switch) for those.
         </p>
       )}

@@ -39,6 +39,10 @@ describe('portVlans (#590)', () => {
   it('shows nothing outside a bridge or where the bridge does not filter VLANs', () => {
     expect(portVlans(null, true)).toBeNull();
     expect(portVlans(entry({ pvid: 10 }), false)).toBeNull();
+    // 802.1X's VLAN rides along (#656); without one there's no dot1x key.
+    expect(portVlans(entry({ pvid: 10, dot1x_vlan_id: 30, dot1x_vlan_source: 'radius' }), true))
+      .toEqual({ native: 10, tagged: [], dot1x: { vlan: 30, source: 'radius' } });
+    expect(portVlans(entry({ pvid: 10, dot1x_vlan_id: null }), true)).toEqual({ native: 10, tagged: [] });
   });
 });
 

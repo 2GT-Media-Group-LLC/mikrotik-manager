@@ -3,7 +3,7 @@
 **Connectivity → Wireless → Site Wi-Fi** keeps one list of SSIDs per site and writes
 it onto every access point in that site. Each AP gets ordinary local SSIDs on its
 own radios, as if you had added them under **Radios & SSIDs**. The Wi-Fi keeps
-working when MikroTik Manager is down, and there's no controller to set up or lose.
+working when MikroMan is down, and there's no controller to set up or lose.
 
 It does the job CAPsMAN is usually picked for (the same SSIDs everywhere, changed in one place)
 without CAPsMAN's limits. CAPsMAN can't hand out a VLAN to an AP whose bridge filters VLANs, and
@@ -16,7 +16,8 @@ Add the site's networks at the top of the page:
 
 - **SSID** and **password** (8 to 63 characters).
 - **Band:** both, 2.4 GHz only, or 5 GHz only. 6 GHz radios are left alone.
-- **Security:** one of these. The cipher is AES (CCMP) for all of them.
+- **Security:** one of these. The cipher is AES (CCMP); WPA and WPA/WPA2 add TKIP for old
+  devices (see [Advanced](#advanced)).
 
   | Choice | Who can join |
   |---|---|
@@ -85,6 +86,30 @@ A good start is **Below -75 dBm** and the 2.4 GHz spread. If clients still cling
 try -70 dBm. Going higher than that can disconnect clients that are only in reach of one AP
 more often than it helps.
 
+## Advanced
+
+Both settings are off unless you choose them, because each one keeps some devices off the network
+with nothing in the log. [Config Health](change-guard.md#wi-fi-checks) flags them on access points
+Site Wi-Fi doesn't manage too.
+
+| Setting | Off (the default) | On |
+|---|---|---|
+| **Offer fast roaming (802.11r)** | `security.ft=no` on the site's SSIDs, also where it was set by hand or left from a CAPsMAN trial. Applying shows "fast roaming on → off" for those | `security.ft=yes` on the site's SSIDs. Without CAPsMAN it only speeds up a move between one AP's own radios, never from one AP to the next, and some older devices (smart plugs, cameras) see it offered and never try to join |
+| **Allow channels 169 to 177** (5.9 GHz) | 5 GHz radios that have these channels (in the US and Canada) get `channel.frequency=5180-5825`, or `5180-5240,5745-5825` with radar channels avoided, so RouterOS picks below 5.9 GHz | The list MTM set is removed, so the radio picks from every channel again |
+
+Most phones and laptops can't use the 5.9 GHz channels. A radio choosing its own channel often
+picks one because it looks empty, and then has no 5 GHz clients: everyone near it stays on
+2.4 GHz. A channel list you set on a radio by hand is left alone; if it includes 5.9 GHz channels,
+the AP's row says so. Both settings are on the wifi package only.
+
+On **Security**, WPA and WPA/WPA2 are for old devices that can only do WPA, which means TKIP. They
+set `security.encryption=ccmp,tkip` and `security.group-encryption=tkip` on the SSIDs (`tkip,aes-ccm`
+and `tkip` on a legacy security profile); the other choices take TKIP off again. TKIP has been
+broken for years and isn't part of Wi-Fi 4, 5 or 6: RouterOS warns that some devices may not work
+on such an SSID, and offering WPA makes some older devices skip the network. So put WPA-only devices
+on a network of their own and keep WPA2 for everything else. Applying shows "TKIP off → on" or
+"TKIP on → off" for each SSID that changes.
+
 ## Access points
 
 Below the list, every access point in the site is read live and shown with what applying would
@@ -106,25 +131,25 @@ Open an AP to see the exact list of changes, and anything to read first. **Apply
 rest wait. **Review changes** shows the writes for one AP without making them.
 
 MTM marks the SSIDs it makes with the comment `mtm-site-wifi:<install>:<id>`: a mark of its own,
-made once per MikroTik Manager, and the network's number. Removing a network from the list and
+made once per MikroMan, and the network's number. Removing a network from the list and
 applying removes those SSIDs from the APs. A radio's own SSID (the radio interface itself, not a
 virtual AP) is never removed, and SSIDs MTM didn't make are left alone unless one has the same
 name as a network on the list.
 
-### More than one MikroTik Manager
+### More than one MikroMan
 
-Two MikroTik Managers can reach the same access points: a test install next to the real one, say.
+Two MikroMans can reach the same access points: a test install next to the real one, say.
 Each looks after only the SSIDs with its own mark. Another one's SSIDs are never changed, taken
-over or removed; the AP says **belongs to another MikroTik Manager: left alone**. If both have a
+over or removed; the AP says **belongs to another MikroMan: left alone**. If both have a
 network with the same name, the second one's shows **can't** on that radio rather than taking the
-SSID over or adding a second copy. To move an SSID from one MikroTik Manager to the other, remove
+SSID over or adding a second copy. To move an SSID from one MikroMan to the other, remove
 the network in the first and apply, or clear the SSID's comment in WinBox, then apply in the
 second.
 
 Before 1.2.0-beta.21 the comment was `mtm-site-wifi:<id>`, without the install. An SSID with one of
 those is taken as this install's when the number is one of the site's networks, and its comment is
 brought up to date on the next apply. One whose number isn't on the list is left alone with a
-note, as it may be another MikroTik Manager's: remove it by hand if it's a leftover. Until then
+note, as it may be another MikroMan's: remove it by hand if it's a leftover. Until then
 two installs with networks of the same number could still claim each other's SSIDs, so apply in
 the install that should own them first. Legacy security profiles are renamed the same way
 (`mtm-site-wifi-<install>-<id>`).

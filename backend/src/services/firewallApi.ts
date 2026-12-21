@@ -77,7 +77,7 @@ async function readPfsense(c: FirewallApiConfig): Promise<{ arp: FirewallHost[];
   });
   const token = (login.body as { token?: string } | null)?.token;
   if (login.status === 404) throw new Error('No pfSense API there. pfSense 26.07 or later has it on port 8443 (https://firewall:8443); older ones need the REST API package.');
-  if (!token) throw new Error(login.status === 200 ? 'pfSense asked for a second factor. Use an account without one for MikroTik Manager.' : `pfSense refused the username or password (HTTP ${login.status})`);
+  if (!token) throw new Error(login.status === 200 ? 'pfSense asked for a second factor. Use an account without one for MikroMan.' : `pfSense refused the username or password (HTTP ${login.status})`);
   const auth = { Authorization: `Bearer ${token}` };
   const arp = await getJson(c, '/api/diag/arp', auth);
   if (arp.status !== 200) throw refused(c, arp.status);

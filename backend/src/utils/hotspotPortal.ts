@@ -1,6 +1,6 @@
 /**
  * The hotspot's portal pages (#517, from Ron): RouterOS's default pages, or
- * MikroTik Manager's. MTM's are a copy of the router's own page directory
+ * MikroMan's. MTM's are a copy of the router's own page directory
  * with the login, status and logout pages replaced, so everything else
  * (redirects, md5.js for CHAP, errors.txt, the xml pages for WISPr) is the
  * router's. The profile's `html-directory-override` points at the copy;
@@ -107,11 +107,11 @@ export function planPortal(profile: Row, theme: PortalTheme, files: Row[]): Port
     const path = `${dir}/${page}`;
     const f = has(path);
     steps.push(f
-      ? { command: '/file/set', params: { '.id': f['.id'], contents: html }, description: `Write MikroTik Manager's ${page}` }
-      : { command: '/file/add', params: { name: path, type: 'file', contents: html }, description: `Write MikroTik Manager's ${page}` });
+      ? { command: '/file/set', params: { '.id': f['.id'], contents: html }, description: `Write MikroMan's ${page}` }
+      : { command: '/file/add', params: { name: path, type: 'file', contents: html }, description: `Write MikroMan's ${page}` });
   }
   if (profile['html-directory-override'] !== dir) {
-    steps.push({ command: '/ip/hotspot/profile/set', params: { '.id': profile['.id'], 'html-directory-override': dir }, description: `Show MikroTik Manager's pages on ${profile.name}` });
+    steps.push({ command: '/ip/hotspot/profile/set', params: { '.id': profile['.id'], 'html-directory-override': dir }, description: `Show MikroMan's pages on ${profile.name}` });
   }
   return steps;
 }

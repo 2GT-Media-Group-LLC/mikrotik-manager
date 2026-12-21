@@ -1,4 +1,4 @@
-# MikroTik Manager telemetry endpoint. Setup: see README.md in this folder.
+# MikroMan telemetry endpoint. Setup: see README.md in this folder.
 name = "mtm-telemetry"
 main = "src/index.js"
 compatibility_date = "2026-11-01"

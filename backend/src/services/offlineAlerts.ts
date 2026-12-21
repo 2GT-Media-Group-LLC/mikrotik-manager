@@ -3,55 +3,39 @@
  *
  * Devices that are down on purpose right now: rebooted by the manager
  * (the Reboot button, a RouterBOOT upgrade, a firmware rollout), in a running
- * rollout, or in a maintenance window. Their going offline isn't alerted, and
+ * rollout, in a maintenance window, or behind a device the manager is
+ * rebooting or upgrading (#674). Their going offline isn't alerted, and
  * isn't counted as part of a site going quiet; if one is still down once the
  * reason has passed, it alerts then.
  */
 import { query } from '../config/database';
-import { windowCovers, type MaintenanceWindowRow } from '../utils/maintenance';
 import { isSiteOutage, SITE_OUTAGE_WINDOW_SEC } from '../utils/pollFailures';
+import { PLANNED_REBOOT_MIN } from '../utils/plannedDowntime';
+import { plannedReasons } from './plannedDowntime';
 
-/** How long after the manager sends a reboot the device may be gone. */
-export const PLANNED_REBOOT_MIN = 10;
+export { PLANNED_REBOOT_MIN };
 
-/** Rollout steps during which the device is expected to drop. */
-const ROLLOUT_DOWN_STEPS = ['upgrading', 'rebooting', 'verifying'];
-
-/** Note that the manager is about to reboot a device. */
-export async function expectReboot(deviceId: number): Promise<void> {
+/**
+ * Note that the manager is about to reboot a device. `minutes` is how long it
+ * may be gone: longer for an update that downloads first.
+ */
+export async function expectReboot(deviceId: number, minutes: number = PLANNED_REBOOT_MIN): Promise<void> {
   if (!deviceId) return;
   try {
     await query(
       `UPDATE devices SET reboot_expected_until = NOW() + make_interval(mins => $2) WHERE id = $1`,
-      [deviceId, PLANNED_REBOOT_MIN]);
+      [deviceId, minutes]);
   } catch { /* the reboot then alerts, as before */ }
 }
 
-/** The reason each of these devices is down on purpose; absent when it isn't. */
+/**
+ * The reason each of these devices is down on purpose; absent when it isn't.
+ * Also when MikroMan is rebooting or upgrading the device it is behind, or,
+ * with no way up known, another device in its site (#674).
+ */
 export async function plannedOutages(deviceIds: number[]): Promise<Map<number, string>> {
-  const reasons = new Map<number, string>();
-  if (!deviceIds.length) return reasons;
-  const [rebooting, rollouts, windows, tz, sites] = await Promise.all([
-    query<{ id: number }>(
-      `SELECT id FROM devices WHERE id = ANY($1::int[]) AND reboot_expected_until > NOW()`, [deviceIds]).catch(() => []),
-    // Started recently, so a rollout the manager died in the middle of doesn't hold it forever.
-    query<{ device_id: number }>(
-      `SELECT DISTINCT device_id FROM firmware_rollout_devices
-        WHERE device_id = ANY($1::int[]) AND status = ANY($2::text[]) AND started_at > NOW() - INTERVAL '2 hours'`,
-      [deviceIds, ROLLOUT_DOWN_STEPS]).catch(() => []),
-    query<MaintenanceWindowRow>(`SELECT * FROM maintenance_windows WHERE active = true`).catch(() => []),
-    query<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = 'app_timezone'`).catch(() => []),
-    query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [deviceIds]).catch(() => []),
-  ]);
-  const timeZone = typeof tz[0]?.value === 'string' ? tz[0].value : 'UTC';
-  const now = new Date();
-  const siteOf = new Map(sites.map((d) => [d.id, d.site_id]));
-  for (const id of deviceIds) {
-    if (windows.some((w) => windowCovers(w, id, now, timeZone, siteOf.get(id) ?? null))) reasons.set(id, 'a maintenance window');
-  }
-  for (const r of rollouts) reasons.set(r.device_id, 'a firmware upgrade');
-  for (const r of rebooting) reasons.set(r.id, 'a reboot sent by the manager');
-  return reasons;
+  const reasons = await plannedReasons(deviceIds).catch(() => new Map());
+  return new Map([...reasons].map(([id, p]) => [id, p.reason]));
 }
 
 /**

@@ -16,6 +16,7 @@ import { mirrorVersions } from '../services/firmwareMirror';
 import { findUpstreamWithinSelection } from '../utils/rolloutTopology';
 import type { StpBridge } from '../utils/stpUpstream';
 import { refuseSecrets } from '../utils/secretAccess';
+import { hasVariables } from '../utils/commandVariables';
 import { rolloutRefusal } from '../utils/rolloutAccess';
 
 /** What Cancel does to a running rollout (#586), shown until it has stopped. */
@@ -187,6 +188,11 @@ router.post('/rollouts', requireWrite, async (req, res) => {
     const t = await queryOne<{ command: string; name: string }>(`SELECT command, name FROM command_templates WHERE id = $1`, [Number(post_template_id)]);
     if (!t) return res.status(400).json({ error: 'That command template no longer exists' });
     if (!t.command.trim()) return res.status(400).json({ error: `Template "${t.name}" has no commands` });
+    // Variables (#655) are filled in from a form when a template runs; a
+    // rollout has no form, and a placeholder must never reach a device.
+    if (hasVariables(t.command)) {
+      return res.status(400).json({ error: `Template "${t.name}" has variables ({{var:…}}), which a rollout can't fill in. Run it from Bulk Commands instead.` });
+    }
     // Secrets in the template (#259): fleet admins only, every name existing.
     const secretRefusal = await refuseSecrets(req, t.command);
     if (secretRefusal) return res.status(secretRefusal.status).json({ error: secretRefusal.error });

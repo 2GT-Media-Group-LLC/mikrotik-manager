@@ -358,7 +358,7 @@ export async function deployMirror(id: number): Promise<{ user: 'created' | 'upd
   }
   const password = randomBytes(18).toString('base64url');
   const user = await withCollector(server, (c) =>
-    c.ensureMirrorUser(mirror.username, MIRROR_GROUP, MIRROR_GROUP_POLICY, password, 'MikroTik Manager package mirror'));
+    c.ensureMirrorUser(mirror.username, MIRROR_GROUP, MIRROR_GROUP_POLICY, password, 'MikroMan package mirror'));
   await query(`UPDATE firmware_mirrors SET password_encrypted = $2, status = 'deployed', last_error = NULL WHERE id = $1`,
     [id, encrypt(password)]);
   return { user };

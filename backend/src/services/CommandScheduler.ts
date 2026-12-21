@@ -17,6 +17,7 @@ import { alertService } from './AlertService';
 import { loadSiteRoles } from '../utils/siteRoles';
 import { devicesDenied } from '../utils/siteAccess';
 import { secretNames, missingSecrets } from './commandSecrets';
+import { hasVariables } from '../utils/commandVariables';
 import { windowCovers, type MaintenanceWindowRow } from '../utils/maintenance';
 import { nextRunAt, dueDecision, type ScheduleKind, type SimpleSchedule } from '../utils/commandSchedule';
 import type { AuthPayload } from '../middleware/auth';
@@ -118,7 +119,7 @@ class CommandScheduler {
       [s.id, next, s.kind === 'once' ? false : s.enabled, at]);
     if (!claimed) return;
     if (dueDecision(at, now) === 'missed') {
-      await this.missed(s, `It was due at ${at.toISOString()}, while MikroTik Manager wasn't running.`);
+      await this.missed(s, `It was due at ${at.toISOString()}, while MikroMan wasn't running.`);
       return;
     }
     await this.fire(s);
@@ -132,6 +133,11 @@ class CommandScheduler {
     const creator = await creatorOf(s);
     if ('refused' in creator) { await this.missed(s, creator.refused); return null; }
     const { user } = creator;
+
+    // Saving refuses these; one saved before #655 could still have them.
+    if (hasVariables(s.command)) {
+      await this.missed(s, 'It has variables ({{var:…}}), and a scheduled run has no form to fill them in.'); return null;
+    }
 
     if (secretNames(s.command).length) {
       if (user.role !== 'admin' || user.siteRoles) { await this.missed(s, 'It uses secrets, and only a fleet admin can run those.'); return null; }

@@ -43,14 +43,17 @@ export function assertWpaPassphrase(passphrase: string): void {
   }
 }
 
-/** Everything a legacy security profile needs for WPA/WPA2-PSK with AES. */
-export function legacyProfileParams(passphrase: string, authTypes: string): Record<string, string> {
+/**
+ * Everything a legacy security profile needs for WPA/WPA2-PSK with AES, and
+ * with TKIP too when `tkip` is set (for WPA-only devices).
+ */
+export function legacyProfileParams(passphrase: string, authTypes: string, tkip = false): Record<string, string> {
   assertWpaPassphrase(passphrase);
   const params: Record<string, string> = {
     mode: 'dynamic-keys',
     'authentication-types': authTypes,
-    'unicast-ciphers': 'aes-ccm',
-    'group-ciphers': 'aes-ccm',
+    'unicast-ciphers': tkip ? 'tkip,aes-ccm' : 'aes-ccm',
+    'group-ciphers': tkip ? 'tkip' : 'aes-ccm',
     'wpa2-pre-shared-key': passphrase,
   };
   if (authTypes.split(',').includes('wpa-psk')) params['wpa-pre-shared-key'] = passphrase;

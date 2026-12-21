@@ -138,8 +138,8 @@ export async function sendTo(d: Destination, file: string, name: string): Promis
   const { transport, from, recipients } = await emailTransport(d);
   await transport.sendMail({
     from, to: recipients.join(', '),
-    subject: `MikroTik Manager backup ${name}`,
-    text: `A MikroTik Manager platform backup is attached (${name}). It's encrypted with the backup passphrase; keep the passphrase somewhere other than this mailbox.`,
+    subject: `MikroMan backup ${name}`,
+    text: `A MikroMan platform backup is attached (${name}). It's encrypted with the backup passphrase; keep the passphrase somewhere other than this mailbox.`,
     attachments: [{ filename: name, path: file, contentType: 'application/octet-stream' }],
   });
   return {};
@@ -170,14 +170,14 @@ export async function testDestination(d: Destination): Promise<{ message: string
   const probe = `${FILE_PREFIX}test-${Date.now()}.txt`;
   if (d.type === 's3') {
     const cfg = s3Config(d);
-    await s3PutBuffer(cfg, probe, Buffer.from('MikroTik Manager destination test\n'));
+    await s3PutBuffer(cfg, probe, Buffer.from('MikroMan destination test\n'));
     await s3Delete(cfg, probe);
     return { message: `Wrote and removed a test file in ${cfg.bucket}/${cfg.prefix ?? ''}` };
   }
   if (d.type === 'sftp') {
     const tmp = path.join(LOCAL_DIR, probe);
     ensureLocalDir();
-    await fs.promises.writeFile(tmp, 'MikroTik Manager destination test\n');
+    await fs.promises.writeFile(tmp, 'MikroMan destination test\n');
     try {
       const { hostKey } = await sftpSession(d, async (sftp, dir) => {
         await sftpCall<void>((cb) => sftp.fastPut(tmp, `${dir}/${probe}`, (e) => cb(e)));
@@ -189,7 +189,7 @@ export async function testDestination(d: Destination): Promise<{ message: string
     }
   }
   const { transport, from, recipients } = await emailTransport(d);
-  await transport.sendMail({ from, to: recipients.join(', '), subject: 'MikroTik Manager backup destination test',
-    text: 'This address will receive MikroTik Manager platform backups.' });
+  await transport.sendMail({ from, to: recipients.join(', '), subject: 'MikroMan backup destination test',
+    text: 'This address will receive MikroMan platform backups.' });
   return { message: `Sent a test message to ${recipients.join(', ')}` };
 }

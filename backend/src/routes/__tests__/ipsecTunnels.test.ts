@@ -104,4 +104,33 @@ describe('/api/ipsec-tunnels', () => {
     const res = await request(app).post('/api/ipsec-tunnels/apply?deviceId=7').send(body);
     expect([400, 404]).toContain(res.status);
   });
+
+  describe('forgetting an end that can\'t be reached (#652)', () => {
+    const row = { id: 5, name: 'office', mode: 'policy', a_device_id: 1, b_device_id: 2, configured: { a: true, b: false },
+      config: { a: { deviceId: 1, name: 'R1', subnets: ['10.1.0.0/24'] }, b: { deviceId: 2, name: 'R2', subnets: ['10.2.0.0/24'] }, links: [{}] } };
+    beforeEach(() => {
+      const base = jest.mocked(queryOne).getMockImplementation()!;
+      jest.mocked(queryOne).mockImplementation((async (sql: string, params?: unknown[]) => {
+        if (/FROM ipsec_tunnels WHERE id = \$1/.test(sql)) return params![0] === 5 ? row : null;
+        if (/COUNT\(\*\)::int AS n FROM ipsec_tunnels/.test(sql)) return { n: 0 };
+        return base(sql, params);
+      }) as never);
+    });
+
+    it('marks the end gone and forgets the tunnel, without reading or writing the device', async () => {
+      const res = await request(app).post('/api/ipsec-tunnels/5/forget-end?deviceId=1');
+      expect(res.status).toBe(200);
+      expect(res.body.removed).toBe(true);
+      expect(res.body.message).toMatch(/stay on R1/);
+      const sqls = jest.mocked(query).mock.calls.map((c) => String(c[0]));
+      expect(sqls.some((q) => /UPDATE ipsec_tunnels SET configured/.test(q))).toBe(true);
+      expect(sqls.some((q) => /DELETE FROM ipsec_tunnels/.test(q))).toBe(true);
+    });
+
+    it('refuses a device that isn\'t an end, and an account without write access to it', async () => {
+      expect((await request(app).post('/api/ipsec-tunnels/5/forget-end?deviceId=7')).status).not.toBe(200);
+      user = { userId: 3, username: 'ro', role: 'viewer', siteRoles: { 10: 'viewer' } };
+      expect((await request(app).post('/api/ipsec-tunnels/5/forget-end?deviceId=1')).status).toBe(403);
+    });
+  });
 });

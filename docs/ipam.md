@@ -1,6 +1,6 @@
 # IPAM
 
-**Inventory → IPAM** shows every subnet MikroTik Manager can see, IPv4 and IPv6, what's in use in each,
+**Inventory → IPAM** shows every subnet MikroMan can see, IPv4 and IPv6, what's in use in each,
 what's free, and the addresses reserved for particular devices. See [IPv6](#ipv6) for how IPv6
 subnets differ.
 
@@ -11,10 +11,10 @@ You don't have to enter anything to start. Subnets come from three places, merge
 - **Managed routers.** Each address on a MikroTik interface (192.168.88.1/24 on a bridge) gives its
   subnet (192.168.88.0/24).
 - **SNMP gateways and switches.** When another make's router, firewall or layer 3 switch is added as
-  an [SNMP device](gateways.md) with the Gateway or Switch role, MikroTik Manager also reads its own addresses from the
+  an [SNMP device](gateways.md) with the Gateway or Switch role, MikroMan also reads its own addresses from the
   standard SNMP address table. Any brand that answers standard SNMP works: UniFi, pfSense, OPNsense,
   Fortinet, Cisco, plain Linux. Its address on a subnet is taken as that subnet's gateway.
-- **Added by hand.** **Add Subnet** for a network MikroTik Manager can't read.
+- **Added by hand.** **Add Subnet** for a network MikroMan can't read.
 
 The VLAN is worked out from the interface name where it says so: `vlan10`, `eth0.10`, `switch0.10`,
 `br10` and similar. A public range, usually a router's internet uplink, is marked **Internet**.
@@ -49,14 +49,14 @@ counted as in use.
 A reservation keeps an address for one device.
 
 - **Static DHCP leases** on managed routers are copied in automatically on every client poll, marked
-  with the router and DHCP server. MikroTik Manager keeps its copy even if the lease changes or is
+  with the router and DHCP server. MikroMan keeps its copy even if the lease changes or is
   removed on the router, and shows the difference: **Gone from the router**, or the router now giving
   the address to another MAC. **Accept** takes the router's MAC and name into the copy.
-- **Reserve** keeps an address in MikroTik Manager, with a MAC, name and note, for a printer or
-  camera with a fixed address, or any address on a network MikroTik Manager doesn't run DHCP for.
+- **Reserve** keeps an address in MikroMan, with a MAC, name and note, for a printer or
+  camera with a fixed address, or any address on a network MikroMan doesn't run DHCP for.
   Where a DHCP pool on a managed router covers the subnet, it can also make the static lease there.
 
-Deleting a copied static lease removes only MikroTik Manager's copy: while the lease is still on the
+Deleting a copied static lease removes only MikroMan's copy: while the lease is still on the
 router, it comes back at the next poll.
 
 ## Problems
@@ -64,7 +64,7 @@ router, it comes back at the next poll.
 - **An address in use by two devices** at once: both seen with it in the last half hour, each at
   its current address. A client a device still lists with an address nothing has confirmed
   lately doesn't count.
-- **A fixed address inside a DHCP pool**: a managed device or a reservation kept in MikroTik Manager
+- **A fixed address inside a DHCP pool**: a managed device or a reservation kept in MikroMan
   that the pool could also hand out.
 - **Overlapping subnets**, within a site or between sites.
 - **A DHCP pool 90% or more used.**

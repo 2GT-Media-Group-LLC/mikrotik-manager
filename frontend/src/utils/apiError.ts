@@ -30,7 +30,7 @@ export function longRequestError(err: unknown, what: string): string {
   const status = e?.response?.status;
   if (status === 502 || status === 503 || status === 504) {
     return `${what}: the manager's reply was lost (HTTP ${status}${e.response?.statusText ? ` ${e.response.statusText}` : ''}). `
-      + `A reverse proxy in front of MikroTik Manager that gives up on long requests does this, as does a backend restart. ${stillRunning}`;
+      + `A reverse proxy in front of MikroMan that gives up on long requests does this, as does a backend restart. ${stillRunning}`;
   }
   if (status) return `${what} (HTTP ${status}${e.response?.statusText ? ` ${e.response.statusText}` : ''})`;
   if (e?.message) return `${what}: ${e.message}`;

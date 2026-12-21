@@ -14,7 +14,7 @@ mcpMetadataRoutes.get('/.well-known/oauth-protected-resource/api/mcp', async (_r
     if (!config) return res.sendStatus(404);
     res.setHeader('Cache-Control', 'no-store');
     return res.json({ resource: config.resource, authorization_servers: [config.issuer],
-      scopes_supported: [MCP_SCOPE], bearer_methods_supported: ['header'], resource_name: 'MikroTik Manager read-only review' });
+      scopes_supported: [MCP_SCOPE], bearer_methods_supported: ['header'], resource_name: 'MikroMan read-only review' });
   } catch { return res.status(503).json({ error: 'MCP is not configured correctly' }); }
 });
 

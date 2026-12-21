@@ -813,10 +813,11 @@ describe('collectNeighbors keeps the spanning-tree roles', () => {
     const inserts = q.mock.calls.filter(([sql]) => /INSERT INTO topology_links/.test(sql)).map(([, p]) => p as unknown[]);
     expect(inserts).toHaveLength(2);
     expect(inserts[0][1]).toBe('sfp28-2');
-    expect(inserts[0].slice(-3)).toEqual(['root', 'forwarding', 'bridge']);
+    expect(inserts[0].slice(11, 14)).toEqual(['root', 'forwarding', 'bridge']);
+    expect(inserts[0][14]).toBeNull(); // heard on the port itself, not through a VLAN
     // A port the spanning-tree read hasn't seen yet gets its role on the next read.
     expect(inserts[1][1]).toBe('ether5');
-    expect(inserts[1].slice(-3)).toEqual([null, null, null]);
+    expect(inserts[1].slice(11, 14)).toEqual([null, null, null]);
     q.mockReset();
   });
 });
@@ -1459,5 +1460,41 @@ describe('port VLAN on a bridge running MVRP (#637)', () => {
     const r = await c.setPortVlanConfig('ether5', 30, [], [30], 'access');
     expect(r.mvrp).toBeUndefined();
     expect(calls.find(([cmd]) => cmd === '/interface/bridge/vlan/add')?.[1]).toMatchObject({ 'vlan-ids': '30', untagged: 'ether5' });
+  });
+});
+
+// ── OSPF interface templates (#659) ─────────────────────────────────────────
+
+describe('OSPF areas and interface templates (#659)', () => {
+  const withExecute = (impl: (path: string, params?: Record<string, string>) => unknown) => {
+    const collector = new DeviceCollector(testDevice);
+    const execute = jest.fn((p: string, params?: Record<string, string>) => Promise.resolve().then(() => impl(p, params)));
+    (collector as unknown as { client: { execute: jest.Mock } }).client.execute = execute;
+    return { collector, execute };
+  };
+
+  it('keeps an area that a template still uses: RouterOS would orphan the template', async () => {
+    const { collector, execute } = withExecute((p) =>
+      p === '/routing/ospf/area/print' ? [{ '.id': '*1', name: 'backbone' }]
+        : p === '/routing/ospf/interface-template/print' ? [{ '.id': '*2', area: 'backbone', interfaces: 'lo' }] : []);
+    await expect(collector.removeOspfArea('*1')).rejects.toThrow(/still has 1 interface template/);
+    expect(execute.mock.calls.map((c) => c[0])).not.toContain('/routing/ospf/area/remove');
+  });
+
+  it('removes an area no template uses', async () => {
+    const { collector, execute } = withExecute((p) => (p === '/routing/ospf/area/print' ? [{ '.id': '*1', name: 'backbone' }] : []));
+    await collector.removeOspfArea('*1');
+    expect(execute).toHaveBeenLastCalledWith('/routing/ospf/area/remove', { '.id': '*1' });
+  });
+
+  it('unsets passive before the set on edit, and says RouterOS 6 lacks templates', async () => {
+    const { collector, execute } = withExecute(() => []);
+    await collector.setOspfTemplate('*2', { area: 'backbone', interfaces: 'lo' }, ['passive']);
+    expect(execute.mock.calls).toEqual([
+      ['/routing/ospf/interface-template/unset', { numbers: '*2', 'value-name': 'passive' }],
+      ['/routing/ospf/interface-template/set', { '.id': '*2', area: 'backbone', interfaces: 'lo' }],
+    ]);
+    const v6 = withExecute(() => { throw Object.create(RouterOSTrapError.prototype, { message: { value: 'no such command prefix' } }); });
+    await expect(v6.collector.addOspfTemplate({ area: 'backbone' })).rejects.toThrow('OSPF interface templates need RouterOS 7.');
   });
 });

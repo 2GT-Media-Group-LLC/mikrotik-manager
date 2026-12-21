@@ -410,13 +410,20 @@ powered devices, or anything else that drops out normally. Such a device:
 - sends no offline alert when it drops out
 - alerts once if it stays offline longer than its limit (24 hours by default; 0 means never),
   and then sends a recovery alert when it returns
+- isn't listed in the dashboard's **Things to Handle** while offline, nor for its outages that
+  week, until it has been offline longer than its limit (never with 0)
+- isn't counted in the dashboard's **Availability 30d**; hovering it says how many devices
+  were left out. Before 1.1.32 and 1.2.0-beta.69, both still counted them
+  ([#672](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/672)).
 
 ### Availability, uptime and reboots
 
 Two figures sound alike and aren't (#326):
 
 - **Availability** (the dashboard's *Availability 30d*, and the device page's 30-day card) is the
-  share of the last 30 days the manager could reach the device.
+  share of the last 30 days the manager could reach the device, leaving out
+  [planned downtime](alerting.md#planned-downtime): maintenance windows, and reboots and
+  upgrades the manager runs (#674).
 - **Uptime** (on the device page) is how long since the device last booted, with the boot time
   under it.
 
@@ -442,12 +449,12 @@ history, uptime figures and reports keep every outage. **Snooze** instead hides 
 | **Overview** | Status, uptime, model, firmware, resource graphs, location |
 | **Ports** | The switch faceplate, per-port configuration, bonds, VLAN membership |
 | **Bridges** | Every bridge, its ports, VLAN filtering and spanning tree; create, rename, edit, delete |
-| **VLANs** | The bridge VLAN table, copying VLANs between switches, and VLAN interfaces (`/interface vlan`) with their parent and addresses, which you can add, edit and remove |
+| **VLANs** | The bridge VLAN table, **Copy Bridge VLANs** from any other device (a router or AP with bridge VLANs too, #662; for a site-wide list, see [Site VLANs](site-vlans.md)), and VLAN interfaces (`/interface vlan`) with their parent and addresses, which you can add, edit and remove |
 | **802.1X** | Port authentication on switches and routers, with RADIUS from User Manager or your own server. See [802.1X](#8021x) |
 | **Routing** | IPv4 and IPv6 routes, routing rules, OSPF, IS-IS, BGP, routing tables and filters |
 | **Firewall** | Filter and NAT rules and address lists, for IPv4 and IPv6 (the **IPv4** / **IPv6** switch at the top), with reordering and counters, [several filter rules at once](#several-firewall-rules-at-once) and [Quick rules](#quick-firewall-rules). IPv6 NAT needs RouterOS 7 |
 | **Security** | Baseline hardening checks and the posture score |
-| **Bandwidth** | Queues (traffic shaping) and FastTrack. See [Bandwidth queues and FastTrack](#bandwidth-queues-and-fasttrack) |
+| **Bandwidth** | Simple queues, Queue Tree and FastTrack. See [Bandwidth queues and FastTrack](#bandwidth-queues-and-fasttrack) |
 | **Connections** | The live connection tracking table: the total, and the first 200, 500 or 2,000 connections, filtered by protocol on the router. A busy router isn't asked for its whole table, and refreshing is on request unless you turn on auto-refresh (#300). Every column sorts, ports included (before 0.71.0, RouterOS 7.24's ports were missing) |
 | **Config** | System settings, certificates, SSH keys, clock |
 | **Firmware** | Check for and install RouterOS and RouterBOOT updates for this device, with a link to the fleet [Firmware](firmware.md) page |
@@ -528,6 +535,52 @@ connected to, usually an access point or switch, where it limited nothing: traff
 forwards, or a switch chip offloads, never reaches its queues. Picking a switch or access point
 still says so. The queue is for the client's address, so when that's a dynamic DHCP lease the
 form offers **Make static**, or the limit stays behind when the client gets another address.
+
+Simple queues run under [Change Guard](change-guard.md). A queue whose target covers
+MikroMan's address or the device's management address, an interface the manager's connection
+uses, or everything (no target, or `0.0.0.0/0`) can slow that connection, so it's applied only
+with auto-revert. A destination that leaves both out narrows this. When the device can't tell
+which address MikroMan connects from, any address target is treated this way.
+
+#### Queue Tree
+
+Below the simple queues, the **Bandwidth** tab lists the device's Queue Tree (`/queue/tree`,
+#675). Each queue sits under its parent: **global** (everything the router handles), an
+interface (traffic leaving it), or another queue. The table shows each queue's packet marks,
+limit at, max limit, priority and queue type, and the rate, bytes and dropped packets RouterOS
+reports, as of the last **Refresh**. A queue RouterOS marks invalid, because its parent is
+missing or turned off, is labeled so.
+
+**Add Queue** and the pencil open the form:
+
+- **Parent** offers global, the device's interfaces and its other queues. A queue's own
+  children aren't offered, since a queue can't sit under itself.
+- **Packet Marks** lists the marks the device's mangle rules set (IPv4 and IPv6), and takes
+  any other mark you type, including `no-mark` for packets no rule marked. RouterOS 7 takes
+  several marks per queue; RouterOS 6 takes one. A queue with children gets its traffic from
+  them, so a parent usually has no mark.
+- **Limit At**, **Max Limit**, **Burst Limit** and **Burst Threshold** are bits per second:
+  `512k`, `10M`, `1.5G`. Leave one empty for no limit. **Burst Time** is in seconds (`10s`).
+- **Priority** is 1 (served first) to 8, and **Queue Type** comes from the device's
+  `/queue type` list.
+
+The form says what RouterOS would refuse before anything is sent: a name another queue
+already has (or that is `global` or an interface's name, which would make parents
+ambiguous), a rate it can't read (a lower-case `m` isn't megabits), a max limit below the
+limit at, a burst limit below the max limit or without a burst time, a burst threshold above
+the burst limit, and a priority outside 1 to 8.
+
+The power button turns a queue off and on. Removing a queue also removes the queues below it,
+which RouterOS would otherwise leave behind as invalid; the confirmation says how many.
+
+Every change runs under [Change Guard](change-guard.md), and **Review changes** shows the
+commands first. A queue on global, or on an interface the manager's connection uses, can slow
+that connection if its marks catch it, so Change Guard applies it only with auto-revert.
+Mangle rules aren't checked, so this applies to any such queue, marked or not.
+
+FastTrack matters here too: FastTracked packets skip queues on global and the mangle rules
+that set packet marks, so a queue that picks its traffic by mark doesn't see them. Exclude
+that traffic from FastTrack, as for simple queues above.
 
 ## Device graphs
 
@@ -666,7 +719,7 @@ button that opens Quick rules on Input basics.
 
 The preset bans on connections, so a user who reconnects a lot can be banned too. RouterOS does
 log every failed login, with the address it came from, such as
-`login failure for user admin from 203.0.113.9 via ssh`, and MikroTik Manager collects those lines.
+`login failure for user admin from 203.0.113.9 via ssh`, and MikroMan collects those lines.
 **Security & Access → Security → Ban after failed logins** bans from them, the way fail2ban does (#405):
 
 - **Failed logins … within (minutes):** that many failures from one address within that time
@@ -682,7 +735,7 @@ log every failed login, with the address it came from, such as
 
 A ban only takes effect where something drops `mtm-banned`: the Brute-force protection preset's
 rule, or one of your own in the filter or raw table. Devices without one are skipped, and
-MikroTik Manager doesn't add firewall rules for this. Addresses on the device's `mtm-bf-exempt`
+MikroMan doesn't add firewall rules for this. Addresses on the device's `mtm-bf-exempt`
 list (the preset's **Never ban**) and the address the manager reaches the device from are never
 banned.
 
@@ -946,7 +999,7 @@ and starts **Off**.
   is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
   switch. Click a VLAN's color in that list to pick another: it changes for that VLAN on every
   device. The **×** beside it puts back the color it started with. Like tags, VLAN colors are kept
-  in MikroTik Manager; nothing is sent to the router.
+  in MikroMan; nothing is sent to the router.
 - **Tags**: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.
 - **Bridges** (#631): the strip is the color of the bridge the port is in, dark when it's in
@@ -954,9 +1007,14 @@ and starts **Off**.
   `bridge` is the same color on every switch. The bridges are listed beside the switch. Click a
   bridge's color in that list to pick another (#642): it changes for every bridge of that name, on
   every device. The **×** beside it puts back the color it started with. Like VLAN colors, it's
-  kept in MikroTik Manager; nothing is sent to the router.
+  kept in MikroMan; nothing is sent to the router.
 - **802.1X** (#631): the ports an 802.1X server runs on are lit green. It's read from the device
-  when you choose it.
+  when you choose it. Hover a port for the VLAN 802.1X put its device in.
+
+When 802.1X puts a port's device in a VLAN other than the port's PVID, from RADIUS or a fallback
+VLAN, the **VLANs** strip shows it (#656): a short unlit piece in the PVID's color, then the
+802.1X VLAN's color, lit. Hover it to see which VLAN and how the device got there. It's read at
+each poll, and at **Refresh** on the Ports tab, from the device's 802.1X sessions.
 
 ### Several switches at once
 
@@ -972,7 +1030,7 @@ for every switch. Devices read over SNMP have no faceplate and are left out.
 ### Port tags
 
 Tags are names with a color, such as `guest-isolated` or `cameras`, that you put on ports. They're
-kept in MikroTik Manager and shared by every device; nothing is sent to the router.
+kept in MikroMan and shared by every device; nothing is sent to the router.
 
 Select one or more ports on the faceplate (shift-click for more) and click **Tags…**. Tick a tag to
 put it on them, untick it to take it off; a half-ticked tag is on some of them, and stays so unless
@@ -1158,7 +1216,7 @@ The CRS1xx/2xx switches (CRS112, CRS125, CRS226 and others) have a switch chip o
 ([#592](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/592)). Their entries
 name no switch, and their ports have no VLAN mode or header, so the card has the VLAN table
 alone. Tagging on those chips is set in the switch's egress VLAN tags and ingress VLAN
-translation, which MikroTik Manager doesn't edit yet: set them in WinBox (**Switch**).
+translation, which MikroMan doesn't edit yet: set them in WinBox (**Switch**).
 
 Every change runs through [Change Guard](change-guard.md) with auto-revert required. The
 lockout check can't model the switch chip, so it can't tell you in advance that a change is
@@ -1359,6 +1417,26 @@ passes nothing until a device on it authenticates against a RADIUS server, such 
   **reject VLAN** when RADIUS says no, and a **server down VLAN** when RADIUS doesn't answer.
   These, and VLANs RADIUS assigns, need VLAN filtering on the bridge. Each port shows its
   state: authorized, un-authorized, rejected or down.
+- **The port's PVID as the fallback** (#656): each of the three VLANs can be **None** (the
+  device is blocked), the **port's PVID**, or another VLAN. A new port starts with the port's
+  PVID, so a device RADIUS doesn't know lands where it would without 802.1X, and only the
+  devices RADIUS knows get a VLAN from it. That suits MAC authentication with most devices not
+  in RADIUS: RADIUS refuses an unknown MAC, and the reject VLAN puts it in the PVID. An existing
+  port keeps what it has; when one of its VLANs is None, the form offers to put those devices in
+  the port's PVID. The PVID choice needs a bridge with VLAN filtering.
+- **Many ports at once** (#670): **Add many ports** turns 802.1X on for every port you pick,
+  with the same settings. A fallback set to **Each port's PVID** uses each port's own PVID, so
+  access ports in different VLANs each fall back to their own. The list shows each port's PVID;
+  **Those with a PVID** picks the ports in a bridge with VLAN filtering, and ports without one are
+  named, with an offer to leave them out. It's one change under Change Guard: **Review changes**
+  lists every port, and picking the port the device is managed through asks first. RouterOS adds
+  the ports one by one, so if it refuses one, the ports before it stay and the message says how
+  far it got.
+- **Changing the PVID:** a fallback VLAN that's the same as the port's PVID moves with it when
+  you change the port's PVID in MikroMan, in the same change. **Review changes** shows
+  both: the bridge port and the 802.1X server. A timed change leaves them, since the switch
+  puts back only the port when the time comes. A fallback VLAN set to anything else stays as it
+  is, and so does 802.1X on an interface list.
 - **Authenticated now:** each device that's in, with its MAC, user, how it got in (802.1X, MAC,
   or one of the fallback VLANs) and its VLAN.
 - **RADIUS servers:** the servers this device asks for 802.1X. Shared secrets are never shown;
@@ -1436,7 +1514,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 
 - A new VRF goes above the built-in `main`, which takes every interface no VRF above it lists.
   One that sits below `main` gets no interfaces; the tab says so and offers **Move it above main**.
-- An interface belongs to one VRF. The interface MikroTik Manager reaches the router on can't be
+- An interface belongs to one VRF. The interface MikroMan reaches the router on can't be
   put in a VRF: services such as the API answer in `main`, so the router would be cut off.
 - Removing a VRF puts its interfaces back in `main`; its static routes stay in their table until
   you remove them.
@@ -1444,7 +1522,7 @@ table, named after it. Operators and admins can add, change and remove VRFs thro
 **Route Leaks** lists the static routes that cross between VRFs: a route in one table whose
 gateway is in another. To add one, use **IPv4 Routes**: when the device has VRFs and the gateway
 is an address, **Gateway is in** chooses the table it resolves in. It defaults to the route's own
-VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroTik Manager adds
+VRF (RouterOS resolves a gateway in `main` unless told otherwise, so MikroMan adds
 `@vrf` for you); choosing another VRF, or `main` for a route in a VRF, leaks the route, and the
 form shows the gateway it sends, such as `172.16.1.1@main`.
 
@@ -1469,7 +1547,7 @@ These are RouterOS 7's OSPF settings.
 **Route Filters** (from [@ronchan44](https://github.com/ronchan44)'s #544) shows a RouterOS 7 router's filter rules
 chain by chain, in the order RouterOS runs them (a route that reaches the end of a chain is
 rejected), each in words above its rule text, with the BGP connections, BGP templates and OSPF
-instances that use the chain. RouterOS 7 writes each rule as a script; MikroTik Manager builds
+instances that use the chain. RouterOS 7 writes each rule as a script; MikroMan builds
 it from fields, as on RouterOS 6:
 
 - **Match**: destination (a prefix, and its subnets or exactly it, or an address list), prefix

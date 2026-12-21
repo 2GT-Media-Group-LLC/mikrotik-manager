@@ -1,5 +1,5 @@
 /**
- * Export and restore of MikroTik Manager's own data (platform backup).
+ * Export and restore of MikroMan's own data (platform backup).
  *
  * Tables are written as rows of JSON (row_to_json) from one consistent
  * snapshot, and read back by column name into whatever the current schema is,
@@ -15,7 +15,7 @@ import type { PoolClient } from 'pg';
 import { pool } from '../../config/database';
 import { allDecryptionKeys, setExtraDecryptionKeys } from '../../utils/secrets';
 import { reencryptAll } from '../encryptedData';
-import { CONFIG_TABLES, NEVER_RESTORED, APP_SETTINGS_STATE_KEYS } from './tables';
+import { CONFIG_TABLES, NEVER_RESTORED, APP_SETTINGS_STATE_KEYS, CONFIG_SKIPPED_COLUMNS } from './tables';
 import { readHeader, readRecords, type BackupContents, type BackupRecord } from './format';
 
 const FETCH = 2000;
@@ -146,7 +146,7 @@ export async function restoreFromFile(
 ): Promise<RestoreResult> {
   const { header } = await readHeader(path);
   if (!versionNotNewer(header.app_version, appVersion)) {
-    throw new Error(`This backup was made by MikroTik Manager ${header.app_version}, newer than this one (${appVersion}). Update first, then restore.`);
+    throw new Error(`This backup was made by MikroMan ${header.app_version}, newer than this one (${appVersion}). Update first, then restore.`);
   }
   if (mode === 'full' && header.contents !== 'config+database') {
     throw new Error('This backup holds the configuration only, so it can only be restored as configuration.');
@@ -214,7 +214,8 @@ export async function restoreFromFile(
           continue;
         }
         const have = new Set(columnsOf.get(name) ?? []);
-        cols = ((rec.columns as string[]) ?? []).filter((c) => have.has(c));
+        const skipped = mode === 'config' ? CONFIG_SKIPPED_COLUMNS[name] ?? [] : [];
+        cols = ((rec.columns as string[]) ?? []).filter((c) => have.has(c) && !skipped.includes(c));
         table = name;
         result.tables++;
         if (mode === 'config') configRows.set(name, { columns: cols, rows: [] });

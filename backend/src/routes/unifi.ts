@@ -78,15 +78,23 @@ async function consoleFor(req: Request, id: unknown): Promise<(ConsoleRow & { si
 
 type Form = { site_id: number; name: string | null; url: string; key: string; tls_verify: boolean; enabled: boolean; unifi_site_id: string | null };
 
-/** The form, checked. A key left out keeps the stored one. */
+/**
+ * The form, checked. A key left out keeps the stored one, but only for the
+ * address it was saved for, with the certificate still checked if it was: a
+ * saved key is never sent somewhere it wasn't saved for, as with the
+ * firewall API form (clientIpSources.ts parseApi).
+ */
 function parseForm(body: Record<string, unknown>, stored?: ConsoleRow): Form | { error: string } {
   const site_id = Number(body.site_id ?? stored?.site_id);
   if (!Number.isSafeInteger(site_id) || site_id <= 0) return { error: 'Pick a site.' };
   const url = consoleUrl(body.url ?? stored?.url);
   if (!url) return { error: 'Enter the console\'s address, like 192.168.1.1 or https://unifi.example.lan.' };
+  const tls_verify = typeof body.tls_verify === 'boolean' ? body.tls_verify : (stored?.tls_verify ?? false);
   let key: string;
   if (body.key === undefined || body.key === '') {
     if (!stored) return { error: 'Enter the API key.' };
+    const moved = consoleUrl(stored.url) !== url || (stored.tls_verify && !tls_verify);
+    if (moved) return { error: 'The address or certificate check changed, so enter the API key again.' };
     key = configOf(stored).key;
   } else {
     const k = typeof body.key === 'string' ? body.key.trim() : body.key;
@@ -94,7 +102,6 @@ function parseForm(body: Record<string, unknown>, stored?: ConsoleRow): Form | {
     key = k;
   }
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 100) || null : (stored?.name ?? null);
-  const tls_verify = typeof body.tls_verify === 'boolean' ? body.tls_verify : (stored?.tls_verify ?? false);
   const enabled = typeof body.enabled === 'boolean' ? body.enabled : (stored?.enabled ?? true);
   const raw = body.unifi_site_id ?? stored?.unifi_site_id;
   const unifi_site_id = raw === undefined || raw === null || raw === '' ? null : unifiId(raw);

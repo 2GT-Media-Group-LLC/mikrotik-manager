@@ -5,6 +5,7 @@ import {
   BarChart3, RefreshCw, AlertTriangle, Save, CheckCircle, XCircle, Radio,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { clockOffsetText } from '../utils/clockOffset';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 import { networkServicesApi, sessionsApi, settingsApi, trafficApi } from '../services/api';
 import { liveRefetch, freshnessLabel, type LiveRow } from '../utils/liveFreshness';
@@ -332,6 +333,12 @@ export default function NetworkServicesNetflowPage() {
                 <div className="text-xs text-gray-400 dark:text-slate-500">Unknown exporters</div>
                 <div className="text-sm font-semibold text-gray-900 dark:text-white">{status.packetsFromUnknownExporter.toLocaleString()}</div>
               </div>
+              {(status.flowsDuplicate ?? 0) > 0 && (
+                <div title="Records of a flow that another device already reported. A flow several devices export is counted once, from the first device to report it.">
+                  <div className="text-xs text-gray-400 dark:text-slate-500">Duplicate flows skipped</div>
+                  <div className="text-sm font-semibold text-gray-900 dark:text-white">{(status.flowsDuplicate ?? 0).toLocaleString()}</div>
+                </div>
+              )}
               {status.sessions && (status.sessions.written > 0 || status.sessions.open > 0) && (
                 <div title={status.sessions.dropped > 0 ? `${status.sessions.dropped.toLocaleString()} not kept: more than the collector stores at once` : undefined}>
                   <div className="text-xs text-gray-400 dark:text-slate-500">Sessions written</div>
@@ -398,6 +405,12 @@ export default function NetworkServicesNetflowPage() {
                     <td className="px-4 py-3 text-gray-700 dark:text-slate-300">{d.flows_received.toLocaleString()}</td>
                     <td className="px-4 py-3 text-gray-500 dark:text-slate-400 text-xs">
                       {d.last_flow_at ? formatDistanceToNow(parseISO(d.last_flow_at), { addSuffix: true }) : '—'}
+                      {d.clock_offset_sec != null && (
+                        <div className="text-amber-600 dark:text-amber-400"
+                          title="The device's clock is off, so its flows say the wrong time. MikroMan uses its own clock for them instead. Set the device's clock, for instance with NTP.">
+                          Clock {clockOffsetText(d.clock_offset_sec)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end">

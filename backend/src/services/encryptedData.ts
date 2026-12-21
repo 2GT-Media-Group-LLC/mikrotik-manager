@@ -46,7 +46,25 @@ const COLUMNS: Array<{ table: string; id: string; column: string; label: string 
   { table: 'jump_hosts', id: 'id', column: 'private_key_encrypted', label: 'Jump host private keys' },
   { table: 'jump_hosts', id: 'id', column: 'passphrase_encrypted', label: 'Jump host key passphrases' },
   { table: 'backup_binary_settings', id: 'id', column: 'password_encrypted', label: 'Binary backup password' },
+  // Missed at first: a restore on a new server, or a key change,
+  // left these under the old key.
+  { table: 'devices', id: 'id', column: 'ssh_private_key_encrypted', label: 'Device SSH login keys' },
+  { table: 'devices', id: 'id', column: 'ssh_key_passphrase_encrypted', label: 'Device SSH login key passphrases' },
+  { table: 'credential_presets', id: 'id', column: 'ssh_private_key_encrypted', label: 'Credential preset SSH keys' },
+  { table: 'credential_presets', id: 'id', column: 'ssh_key_passphrase_encrypted', label: 'Credential preset SSH key passphrases' },
+  { table: 'firmware_mirrors', id: 'id', column: 'password_encrypted', label: 'Package mirror logins' },
+  { table: 'site_wifi_networks', id: 'id', column: 'passphrase_encrypted', label: 'Site Wi-Fi passphrases' },
 ];
+
+/** WireGuard private keys made for a tunnel end not set up yet: encrypted values inside JSON. */
+async function wireguardPendingKeys(): Promise<Array<{ id: number; keys: Record<string, string> }>> {
+  const rows = await query<{ id: number; pending_keys: Record<string, unknown> | null }>(
+    `SELECT id, pending_keys FROM wireguard_tunnels WHERE pending_keys IS NOT NULL AND pending_keys <> '{}'::jsonb`).catch(() => []);
+  return rows.map((r) => ({
+    id: r.id,
+    keys: Object.fromEntries(Object.entries(r.pending_keys ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1])),
+  }));
+}
 
 const OIDC_KEY = 'oidc_config';
 
@@ -134,6 +152,7 @@ export async function encryptionStatus(includeFiles = true): Promise<LocationSta
   out.push(tally('Alert channel secrets', channelStates));
   const hookStates = (await webhookSecrets()).map((w) => sealedCiphertext(w.secret)).filter((c): c is string => !!c).map(ciphertextKeyState);
   out.push(tally('Webhook signing secrets', hookStates));
+  out.push(tally('WireGuard keys waiting for a tunnel end', (await wireguardPendingKeys()).flatMap((t) => Object.values(t.keys).map(ciphertextKeyState))));
   if (includeFiles) {
     const states: Array<'current' | 'old' | 'none'> = [];
     for (const b of await encryptedBackups()) {
@@ -202,6 +221,20 @@ export async function reencryptAll(): Promise<ReencryptResult> {
     if (state === 'current') continue;
     await query(`UPDATE webhooks SET secret = $1 WHERE id = $2`, [SEALED_PREFIX + encrypt(decrypt(c)), w.id]);
     rewritten++;
+  }
+
+  for (const t of await wireguardPendingKeys()) {
+    const next: Record<string, string> = { ...t.keys };
+    let changed = false;
+    for (const [end, c] of Object.entries(t.keys)) {
+      const state = ciphertextKeyState(c);
+      if (state === 'none') { unreadable++; continue; }
+      if (state === 'current') continue;
+      next[end] = encrypt(decrypt(c));
+      changed = true;
+      rewritten++;
+    }
+    if (changed) await query(`UPDATE wireguard_tunnels SET pending_keys = $2::jsonb WHERE id = $1`, [t.id, JSON.stringify(next)]);
   }
 
   for (const b of await encryptedBackups()) {

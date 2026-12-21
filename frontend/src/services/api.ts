@@ -3,6 +3,7 @@ import { useAuthStore } from '../store/authStore';
 import { useSiteStore } from '../store/siteStore';
 import type { AlignmentSnapshot } from '../types/antennaAlignment';
 import type { TimeFormatPreference, TimeFormatPreferences } from '../types/timeFormat';
+import type { VarDef } from '../utils/commandVariables';
 import type {
   Device,
   Interface,
@@ -981,6 +982,8 @@ export interface CommandRunSummary {
   total: number; succeeded: number; failed: number; created_at: string;
   /** The schedule that made it (#359), and why a scheduled run didn't happen. */
   schedule_id?: number | null; note?: string | null;
+  /** Viewers get no command text (it can hold a password): command is empty and name generic. */
+  command_hidden?: boolean;
 }
 
 /** A scheduled bulk command (#359). */
@@ -996,6 +999,8 @@ export interface CommandSchedule {
   last_run_id: number | null; last_status: string | null; last_run_at?: string | null;
   created_by: string | null;
   description: string; target_count: number;
+  /** As on a run: a viewer sees when it runs, not what it types. */
+  command_hidden?: boolean;
 }
 export type CommandScheduleInput = Omit<CommandSchedule, 'id' | 'enabled' | 'next_run_at' | 'last_run_id' | 'last_status' | 'last_run_at' | 'created_by' | 'description' | 'target_count'>;
 
@@ -1017,6 +1022,8 @@ export interface CommandTemplate {
   name: string;
   description: string | null;
   command: string;
+  /** {{var:name}} definitions (#655), one per variable the command uses. */
+  variables: VarDef[];
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -1031,10 +1038,13 @@ export const commandSecretsApi = {
 
 export const commandTemplatesApi = {
   list: () => api.get<CommandTemplate[]>('/command-templates'),
-  create: (data: { name: string; command: string; description?: string }) =>
+  create: (data: { name: string; command: string; description?: string; variables?: VarDef[] }) =>
     api.post<CommandTemplate>('/command-templates', data),
-  update: (id: number, data: Partial<Pick<CommandTemplate, 'name' | 'command' | 'description'>>) =>
+  update: (id: number, data: Partial<Pick<CommandTemplate, 'name' | 'command' | 'description' | 'variables'>>) =>
     api.put<CommandTemplate>(`/command-templates/${id}`, data),
+  /** The values a template last ran with on one device (#655); null when none. */
+  rememberedValues: (id: number, deviceId: number) =>
+    api.get<{ values: Record<string, string> | null; updated_at: string | null }>(`/command-templates/${id}/values`, { params: { deviceId } }),
   delete: (id: number) => api.delete(`/command-templates/${id}`),
   /** What a template can be captured from, and a draft read off a device (Discussion #85). */
   captureSections: () => api.get<{ key: string; label: string }[]>('/command-templates/capture/sections'),
@@ -1055,12 +1065,17 @@ export const timedChangesApi = {
 };
 
 export const commandsApi = {
-  preview: (command: string, device_ids: number[], wave_size: number) =>
+  /** `vars`: a template's {{var:name}} values (#655); `command` comes back with them filled in. */
+  preview: (command: string, device_ids: number[], wave_size: number, vars?: { template_id: number | null; variables: Record<string, string> }) =>
     api.post<{
-      command: string; risky: boolean; reasons: string[]; wave_size: number; waves: number;
+      /** What will run: variables filled in, secrets still as placeholders. */
+      command: string;
+      /** The command as sent. */
+      source: string;
+      risky: boolean; reasons: string[]; wave_size: number; waves: number;
       devices: { id: number; name: string; wave: number; status: string }[];
       unreachable: { id: number; name: string }[];
-    }>('/commands/preview', { command, device_ids, wave_size }),
+    }>('/commands/preview', { command, device_ids, wave_size, ...vars }),
   createRun: (body: Record<string, unknown>) => api.post<{ id: number }>('/commands/runs', body),
   listRuns: () => api.get<CommandRunSummary[]>('/commands/runs'),
   getRun: (id: number) => api.get<CommandRunDetail>(`/commands/runs/${id}`),
@@ -1326,6 +1341,9 @@ export const devicesApi = {
   getDot1x: (id: number) => api.get<Dot1xView>(`/devices/${id}/dot1x`),
   addDot1x: (id: number, menu: Dot1xMenu, data: Record<string, unknown>, confirmLockout = false) =>
     api.post(`/devices/${id}/dot1x/${menu}`, { ...data, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  /** 802.1X on many ports at once (#670): one body per port, as for addDot1x('servers'). */
+  addDot1xBulk: (id: number, servers: Record<string, unknown>[], confirmLockout = false) =>
+    api.post(`/devices/${id}/dot1x/servers/bulk`, { servers, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   updateDot1x: (id: number, menu: Dot1xMenu, rid: string, data: Record<string, unknown>, confirmLockout = false) =>
     api.put(`/devices/${id}/dot1x/${menu}/${rid}`, { ...data, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   removeDot1x: (id: number, menu: Dot1xMenu, rid: string, iface?: string, confirmLockout = false) =>
@@ -1419,11 +1437,19 @@ export const devicesApi = {
   // Simple queues (bandwidth control)
   getQueues: (id: number) => api.get<Record<string, string>[]>(`/devices/${id}/queues`),
   addQueue: (id: number, data: Record<string, unknown>) =>
-    api.post<Record<string, string>[]>(`/devices/${id}/queues`, data),
+    api.post<{ message: string }>(`/devices/${id}/queues`, data),
   updateQueue: (id: number, queueId: string, data: Record<string, unknown>) =>
-    api.put<Record<string, string>[]>(`/devices/${id}/queues/${encodeURIComponent(queueId)}`, data),
+    api.put<{ message: string }>(`/devices/${id}/queues/${encodeURIComponent(queueId)}`, data),
   removeQueue: (id: number, queueId: string) =>
     api.delete(`/devices/${id}/queues/${encodeURIComponent(queueId)}`),
+  // Queue Tree (#675), under Change Guard
+  getQueueTree: (id: number) => api.get<QueueTreeView>(`/devices/${id}/queue-tree`),
+  addQueueTreeEntry: (id: number, data: Record<string, unknown>) =>
+    api.post<{ message: string }>(`/devices/${id}/queue-tree`, data),
+  updateQueueTreeEntry: (id: number, entryId: string, data: Record<string, unknown>) =>
+    api.put<{ message: string }>(`/devices/${id}/queue-tree/${encodeURIComponent(entryId)}`, data),
+  removeQueueTreeEntry: (id: number, entryId: string) =>
+    api.delete<{ message: string; removed: number }>(`/devices/${id}/queue-tree/${encodeURIComponent(entryId)}`),
   // IP services + security posture
   getServices: (id: number) => api.get<Record<string, string>[]>(`/devices/${id}/services`),
   setServiceDisabled: (id: number, serviceId: string, disabled: boolean, confirmLockout = false) =>
@@ -2581,6 +2607,18 @@ Object.assign(devicesApi, {
     api.post(`/devices/${id}/routing/ospf/instance`, data),
   removeOspfInstance: (id: number, itemId: string) =>
     api.delete(`/devices/${id}/routing/ospf/instance/${encodeURIComponent(itemId)}`),
+  /** Change an instance's router ID, filters, default route and redistribution (#659). */
+  setOspfInstance: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/ospf/instance/${encodeURIComponent(itemId)}`, data, GUARDED),
+  /** Interface templates (#659). */
+  addOspfTemplate: (id: number, data: Record<string, unknown>) =>
+    api.post(`/devices/${id}/routing/ospf/template`, data, GUARDED),
+  setOspfTemplate: (id: number, itemId: string, data: Record<string, unknown>) =>
+    api.put(`/devices/${id}/routing/ospf/template/${encodeURIComponent(itemId)}`, data, GUARDED),
+  removeOspfTemplate: (id: number, itemId: string) =>
+    api.delete(`/devices/${id}/routing/ospf/template/${encodeURIComponent(itemId)}`, GUARDED),
+  setupOspfPppoePassive: (id: number, data: Record<string, unknown>) =>
+    api.post(`/devices/${id}/routing/ospf/pppoe-passive`, data, GUARDED),
   addOspfArea: (id: number, data: Record<string, unknown>) =>
     api.post(`/devices/${id}/routing/ospf/area`, data),
   removeOspfArea: (id: number, itemId: string) =>
@@ -3087,6 +3125,9 @@ export const networkServicesApi = {
     api.get<NS[]>('/network-services/dhcp/leases', { params: { deviceId, protocol } }),
   addStaticLease: (deviceId: number, body: NS & { protocol: 'ipv4' | 'ipv6' }) =>
     api.post('/network-services/dhcp/static-lease', body, { params: { deviceId } }),
+  /** A static lease's address, MAC/DUID, server or comment changed in place (#665). */
+  updateStaticLease: (deviceId: number, id: string, body: NS & { protocol: 'ipv4' | 'ipv6' }) =>
+    api.put(`/network-services/dhcp/static-lease/${encodeURIComponent(id)}`, body, { params: { deviceId } }),
   deleteStaticLease: (deviceId: number, id: string, protocol: 'ipv4' | 'ipv6') =>
     api.delete(`/network-services/dhcp/static-lease/${encodeURIComponent(id)}`, { params: { deviceId, protocol } }),
   /** A dynamic lease made static, keeping its address (#555). */
@@ -3210,6 +3251,8 @@ export interface NetflowDeviceState {
   target_matches_collector: boolean;
   flows_received: number;
   last_flow_at: string | null;
+  /** How far the device's clock is from MikroMan's, seconds, when it's off by more than 2 minutes (#671). */
+  clock_offset_sec?: number | null;
   /** Session log on for this device (#415). */
   sessions?: boolean;
   error?: string;
@@ -3242,9 +3285,11 @@ export interface TrafficCollectorStats {
   packetsReceived: number;
   flowsDecoded: number;
   flowsAttributed: number;
+  /** Records left out as another device's copy of a flow already counted (#671). */
+  flowsDuplicate?: number;
   packetsFromUnknownExporter: number;
   recordsWithoutTemplate: number;
-  exporters: { deviceId: number; deviceName: string; packets: number; flows: number; lastSeen: string | null }[];
+  exporters: { deviceId: number; deviceName: string; packets: number; flows: number; lastSeen: string | null; clockOffsetSec?: number | null }[];
   /** Whether flows from sources that aren't managed devices are taken (outside review P2-23). */
   acceptUnknown?: boolean;
   /** Sources whose flows are being refused, and why. Empty when viewing one site. */
@@ -3295,7 +3340,10 @@ export interface NetflowSession {
 export interface SessionFilters {
   deviceId?: number;
   since?: string;
+  until?: string;
   address?: string;
+  /** The other end: with `address`, the sessions between the two (#649). */
+  peer?: string;
   port?: string;
   protocol?: string;
   reason?: string;
@@ -3396,7 +3444,7 @@ export const trafficApi = {
       `/traffic/client/${encodeURIComponent(mac)}`, { params: trafficWindowParams(range) }
     ),
   /** Where traffic goes (#366 step 2): the site, one application, one client, or both. */
-  destinations: ({ range = '24h', ...opts }: { range?: string; app?: string; mac?: string; limit?: number }) =>
+  destinations: ({ range = '24h', ...opts }: { range?: string; app?: string; mac?: string; limit?: number; reach?: 'lan' | 'internet' }) =>
     api.get<TrafficDestinations>('/traffic/destinations', { params: { ...trafficWindowParams(range), ...opts } }),
   /** The clients that talked to one remote address. */
   destinationClients: (remote: string, range = '24h', app?: string) =>
@@ -3468,6 +3516,16 @@ export interface RemoteOwner {
   name: string | null;
   /** Names the client looked up that answered with this address (AdGuard Home, #366 step 3). */
   domains?: string[];
+  /** Traffic with this address stayed on the local network, other VLANs included (#649). */
+  lan?: boolean;
+  /** The managed device or client that holds this local address, in the same site (#649). */
+  local?: LocalAddressName | null;
+}
+export interface LocalAddressName {
+  name: string;
+  kind: 'device' | 'client';
+  mac?: string;
+  device_id?: number;
 }
 export interface TrafficDestination extends RemoteOwner {
   remote: string;
@@ -3486,6 +3544,11 @@ export interface TrafficDestinations {
   /** When recording began, if that's inside the range (just after an upgrade). */
   recorded_since?: string | null;
   names_available: boolean;
+  /** The hours the rows cover (#649): from the first whole hour, to `until` or now. */
+  since?: string;
+  until?: string | null;
+  /** With one client asked for, its addresses, for its end of the sessions. */
+  client_addresses?: string[] | null;
   destinations: TrafficDestination[];
 }
 export interface TrafficDestinationClients extends RemoteOwner {
@@ -3503,11 +3566,18 @@ export interface MaintenanceWindow {
   recurring_cron: string | null;
   active: boolean;
   created_at: string;
-  /** Quick maintenance (D589): the site it covers, null for all sites. */
+  /** The site it covers (quick maintenance, D589, or a site window, #674); null otherwise. */
   site_id?: number | null;
   quick?: boolean;
   created_by?: string | null;
   site_name?: string | null;
+  note?: string | null;
+  /** What it covers (#674): one site, chosen devices, or every device. */
+  scope?: 'site' | 'devices' | 'all';
+  /** When the occurrence on now ends; null when the window isn't on. */
+  open_until?: string | null;
+  /** Whether this account may change it. */
+  can_edit?: boolean;
 }
 export const maintenanceApi = {
   /** The quick maintenance on now for the site in view (D589). */
@@ -3516,9 +3586,10 @@ export const maintenanceApi = {
   startQuick: (minutes: 30 | 60 | 120 | null) => api.post<MaintenanceWindow>('/maintenance-windows/quick', { minutes }),
   endQuick: (id: number) => api.delete(`/maintenance-windows/quick/${id}`),
   list: () => api.get<MaintenanceWindow[]>('/maintenance-windows'),
-  create: (data: Omit<MaintenanceWindow, 'id' | 'created_at'>) =>
+  /** The body from windowPayload (utils/maintenanceWindows): scope, and a one-off or weekly timing. */
+  create: (data: Record<string, unknown>) =>
     api.post<MaintenanceWindow>('/maintenance-windows', data),
-  update: (id: number, data: Partial<MaintenanceWindow>) =>
+  update: (id: number, data: Partial<MaintenanceWindow> | Record<string, unknown>) =>
     api.put<MaintenanceWindow>(`/maintenance-windows/${id}`, data),
   delete: (id: number) => api.delete(`/maintenance-windows/${id}`),
 };
@@ -3981,6 +4052,41 @@ export interface UmUserInput {
 }
 
 /** A client's firewall address lists on one router (#145). */
+/** One /queue/tree entry (#675). Rates are bits per second, burst time in seconds. */
+export interface QueueTreeEntry {
+  id: string;
+  name: string;
+  parent: string;
+  packetMarks: string[];
+  limitAt: number;
+  maxLimit: number;
+  burstLimit: number;
+  burstThreshold: number;
+  burstTime: number;
+  priority: number;
+  queue: string;
+  disabled: boolean;
+  invalid: boolean;
+  dynamic: boolean;
+  comment: string | null;
+  rate: number | null;
+  packetRate: number | null;
+  bytes: number | null;
+  packets: number | null;
+  dropped: number | null;
+  queuedBytes: number | null;
+}
+
+export interface QueueTreeView {
+  entries: QueueTreeEntry[];
+  interfaces: string[];
+  /** Null when the device's queue types couldn't be read. */
+  queue_types: string[] | null;
+  /** Packet marks the device's mangle rules set. */
+  packet_marks: string[];
+  ros_major: number;
+}
+
 export interface ClientAddressListView {
   address: string;
   lists: string[];
@@ -3991,7 +4097,7 @@ export interface ClientAddressListView {
 }
 
 /** L3 hardware offloading on a device's switch chip (#254). */
-// ─── Platform backup (MikroTik Manager itself) ────────────────────────────────
+// ─── Platform backup (MikroMan itself) ────────────────────────────────
 export type PlatformBackupContents = 'config' | 'config+database';
 export interface PlatformBackupHeader { format: number; app_version: string; created_at: string; contents: PlatformBackupContents }
 export interface PlatformBackupRow {
@@ -4217,7 +4323,7 @@ export interface IpsecTunnelView {
   id: number; name: string; mode: IpsecMode; configured: Partial<Record<IpsecEndKey, boolean>>;
   created_by: string | null; created_at: string; updated_at: string;
   config: Omit<IpsecTunnelRequest, 'psk' | 'id'>;
-  ends: { end: IpsecEndKey; device_id: number | null; name: string; external: boolean; deleted: boolean; links: (IpsecLinkState | null)[] }[];
+  ends: { end: IpsecEndKey; device_id: number | null; name: string; site: string | null; external: boolean; deleted: boolean; links: (IpsecLinkState | null)[] }[];
 }
 // Site-to-site WireGuard (#626)
 export type WgEndKey = 'a' | 'b';
@@ -4232,7 +4338,7 @@ export interface WgTunnelView {
   id: number; name: string; config: Omit<WgTunnelRequest, 'id'>; configured: Partial<Record<WgEndKey, boolean>>;
   locked: boolean; auto_locked: boolean; lock_reason: string | null;
   created_by: string | null; created_at: string; updated_at: string;
-  ends: { end: WgEndKey; device_id: number | null; name: string; deleted: boolean; state: 'up' | 'down' | null; last_handshake_sec: number | null }[];
+  ends: { end: WgEndKey; device_id: number | null; name: string; site: string | null; deleted: boolean; state: 'up' | 'down' | null; last_handshake_sec: number | null }[];
 }
 export const wireguardTunnelsApi = {
   list: () => api.get<WgTunnelView[]>('/wireguard-tunnels'),
@@ -4487,6 +4593,8 @@ export const ipsecTunnelsApi = {
     api.post<{ message: string; removed: boolean }>(`/ipsec-tunnels/${id}/remove`,
       confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
   forget: (id: number) => api.delete<{ message: string }>(`/ipsec-tunnels/${id}`),
+  forgetEnd: (id: number, deviceId: number) =>
+    api.post<{ message: string; removed: boolean }>(`/ipsec-tunnels/${id}/forget-end`, {}, { params: { deviceId } }),
 };
 
 /** ZeroTier networks set up by MTM (#465). */
@@ -4530,6 +4638,52 @@ export const zerotierApi = {
   members: (id: number) => api.get<{ members: ZtLiveMember[] }>(`/zerotier/${id}/members`, { timeout: 30_000 }),
 };
 
+/** WAN failover (#654): a main uplink and a backup on one router. */
+export interface WanFailoverInput {
+  mainInterface: string;
+  /** The main uplink's next hop; '' uses the interface (PPPoE, LTE). */
+  mainGateway: string;
+  backupInterface: string;
+  backupGateway: string;
+  probes: string[];
+  backupDistance: number;
+}
+export type UplinkState = 'main' | 'backup' | 'none' | 'other';
+export interface WanFailoverStatus {
+  config: WanFailoverInput | null;
+  disabled_routes?: { id: string; gateway: string; distance: string }[];
+  state?: UplinkState | null;
+  uplink?: 'main' | 'backup' | null;
+  state_since?: string | null;
+  checked_at?: string | null;
+  created_by?: string | null;
+  updated_at?: string;
+  history?: { at: string; state: UplinkState; previous: UplinkState | null; gateway: string | null }[];
+}
+export interface WanFailoverFacts {
+  ros_major: number;
+  interfaces: {
+    name: string; type: string | null; running: boolean; disabled: boolean; bridged: boolean; point_to_point: boolean;
+    addresses: string[]; dhcp: boolean; dhcp_gateway: string | null;
+  }[];
+  default_routes: { gateway: string; distance: string; interface: string | null; active: boolean; disabled: boolean; dynamic: boolean; comment: string }[];
+  suggestion: { mainInterface: string | null; mainGateway: string } | null;
+  dns_servers: string[];
+  mtm_items: boolean;
+}
+export interface WanFailoverPlan { problems: string[]; warnings: string[]; steps: string[]; field?: string }
+export const wanFailoverApi = {
+  get: (deviceId: number) => api.get<WanFailoverStatus>('/wan-failover', { params: { deviceId } }),
+  facts: (deviceId: number) => api.get<WanFailoverFacts>('/wan-failover/facts', { params: { deviceId }, timeout: 60_000 }),
+  plan: (deviceId: number, body: WanFailoverInput) => api.post<WanFailoverPlan>('/wan-failover/plan', body, { params: { deviceId }, timeout: 60_000 }),
+  apply: (deviceId: number, body: WanFailoverInput, confirmLockout = false) =>
+    api.post<{ message: string; steps: string[]; warnings: string[] }>('/wan-failover/apply',
+      { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
+  remove: (deviceId: number, confirmLockout = false) =>
+    api.post<{ message: string; steps: string[]; warnings: string[] }>('/wan-failover/remove',
+      confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+};
+
 /** Site Wi-Fi (1.2): the site's SSIDs, written onto every AP's own radios. */
 export type SiteWifiBand = 'both' | '2ghz' | '5ghz';
 export type SiteWifiSecurity = 'wpa' | 'wpa-wpa2' | 'wpa2' | 'wpa2-wpa3' | 'wpa3';
@@ -4545,9 +4699,13 @@ export interface SiteWifiRadioView {
   /** 'spread': each AP's 2.4 GHz radio on 1, 6 or 11 in turn. */
   channels_2ghz: 'spread' | null;
   avoid_dfs: boolean;
+  /** 802.11r on the site's SSIDs; off unless chosen (some older devices won't join with it). */
+  fast_roaming: boolean;
+  /** 5 GHz radios may use the 5.9 GHz channels (169-177); off unless chosen. */
+  allow_unii4: boolean;
 }
 export interface SiteWifiRadioChangeView {
-  radio: string; band: '2ghz' | '5ghz'; setting: 'width' | 'channel' | 'dfs'; current: string; want: string;
+  radio: string; band: '2ghz' | '5ghz'; setting: 'width' | 'channel' | 'dfs' | 'frequency'; current: string; want: string;
   state: 'ok' | 'update' | 'blocked'; note: string | null;
 }
 export interface SiteWifiNetworkView {
@@ -4583,6 +4741,39 @@ export const siteWifiApi = {
   apply: (deviceId: number, confirmLockout = false) =>
     api.post<{ message: string; steps?: string[]; warnings?: string[] }>('/site-wifi/apply',
       confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
+};
+
+/** Site VLANs (#662): a site's VLAN IDs and names, put on its devices' bridges. */
+export interface SiteVlanView { id: number; vlan_id: number; name: string; description: string | null }
+export interface SiteVlanCoverage {
+  device_id: number;
+  vlans: { vlan_id: number; state: 'ok' | 'renamed' | 'unnamed' | 'missing'; device_name: string | null }[];
+  extra: { vlan_id: number; name: string | null }[];
+}
+export interface SiteVlansState {
+  site_id: number; can_write: boolean; vlans: SiteVlanView[];
+  devices: { id: number; name: string; device_type: string; status: string }[];
+  coverage: SiteVlanCoverage[];
+  suggestions: { vlan_id: number; name: string | null; from: string[] }[];
+}
+export interface SiteVlanDeploy { vlan_ids: number[]; bridge: string | null; ports?: Record<number, { tagged: string[]; untagged: string[] }> }
+export interface SiteVlanPlanView {
+  bridge: string | null; bridges: string[]; filtering: boolean; ports: string[]; trunks: string[]; blocked: string | null;
+  cells: { vlanId: number; name: string; state: 'ok' | 'add' | 'update' | 'blocked'; notes: string[] }[];
+  cautions: string[]; steps: string[];
+}
+export const siteVlansApi = {
+  list: (siteId: number) => api.get<SiteVlansState>('/site-vlans', { params: { site_id: siteId } }),
+  create: (siteId: number, body: { vlan_id: number; name: string; description: string }) => api.post<{ id: number }>('/site-vlans', { site_id: siteId, ...body }),
+  update: (id: number, body: { vlan_id: number; name: string; description: string }) => api.put(`/site-vlans/${id}`, body),
+  remove: (id: number) => api.delete(`/site-vlans/${id}`),
+  import: (siteId: number, vlans: { vlan_id: number; name: string; description?: string | null }[], overwrite: boolean) =>
+    api.post<{ added: number; renamed: number; kept: number }>('/site-vlans/import', { site_id: siteId, vlans, overwrite }),
+  plan: (deviceId: number, spec: SiteVlanDeploy) =>
+    api.get<SiteVlanPlanView>('/site-vlans/plan', { params: { deviceId, spec: JSON.stringify(spec) }, timeout: 60_000 }),
+  apply: (deviceId: number, spec: SiteVlanDeploy, confirmLockout = false) =>
+    api.post<{ message: string; steps?: string[]; warnings?: string[] }>('/site-vlans/apply',
+      { ...spec, ...(confirmLockout ? { confirm_lockout: true } : {}) }, { params: { deviceId }, ...GUARDED }),
 };
 
 /** VRFs on a router (#484). */
@@ -4895,4 +5086,6 @@ export interface Dot1xView {
   active: Record<string, string>[];
   clients: (Record<string, string | boolean> & { has_password: boolean })[];
   radius: (Record<string, string | boolean> & { has_secret: boolean })[];
+  /** Each bridge port's PVID, which the form offers as the fallback VLAN (#656). */
+  ports?: Record<string, { bridge: string; pvid: number; vlan_filtering: boolean }>;
 }

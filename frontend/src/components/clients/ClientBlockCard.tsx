@@ -113,7 +113,7 @@ export default function ClientBlockCard({ mac, name }: { mac: string; name: stri
             Blocks {name} on:{' '}
             {info.targets.map((t) => `${t.name} (${t.roles.map((r) => (r === 'router' ? 'router' : 'Wi-Fi')).join(', ')})`).join(', ')}.
             The router drops its traffic; access points turn it away, and it is disconnected now.
-            {minutes != null && ' MikroTik Manager lifts the block when the time is up.'}
+            {minutes != null && ' MikroMan lifts the block when the time is up.'}
           </div>
           {info.notes.map((n) => <p key={n} className="text-[10px] text-amber-700 dark:text-amber-400">{n}</p>)}
           {block.isError && (

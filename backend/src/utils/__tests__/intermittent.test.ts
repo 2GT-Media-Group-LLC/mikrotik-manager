@@ -1,4 +1,4 @@
-import { offlineAction, recoveryAlert, describeDuration } from '../intermittent';
+import { intermittentOverdue, offlineAction, recoveryAlert, describeDuration } from '../intermittent';
 
 const now = new Date('2026-09-25T12:00:00Z');
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
@@ -34,4 +34,16 @@ it('describes durations plainly', () => {
   expect(describeDuration(45)).toBe('45 minutes');
   expect(describeDuration(25 * 60)).toBe('25 hours');
   expect(describeDuration(72 * 60)).toBe('3 days');
+});
+
+describe('intermittentOverdue (#672)', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  it('is overdue only past its limit, and never with 0', () => {
+    expect(intermittentOverdue(60, '2026-12-20T10:30:00Z', now)).toBe(true);
+    expect(intermittentOverdue(60, '2026-12-20T11:30:00Z', now)).toBe(false);
+    expect(intermittentOverdue(0, '2026-01-01T00:00:00Z', now)).toBe(false);
+    expect(intermittentOverdue(null, '2026-12-19T13:00:00Z', now)).toBe(false); // the default is a day
+    expect(intermittentOverdue(null, '2026-12-19T11:00:00Z', now)).toBe(true);
+    expect(intermittentOverdue(60, null, now)).toBe(true);
+  });
 });

@@ -155,6 +155,8 @@ export interface Device {
   health_issues?: { issues?: HealthIssue[]; ignored?: HealthIssue[] } | null;
   health_checked_at?: string | null;
   health_ignored?: string[];
+  /** Which uplink a router with WAN failover is on (#654); null without failover. */
+  wan_failover?: { state: 'main' | 'backup' | 'none' | 'other' | null; uplink: 'main' | 'backup' | null; since: string | null } | null;
   /** Expected to drop out (solar, battery); see utils/deviceState. */
   intermittent?: boolean;
   intermittent_alert_after_min?: number;
@@ -244,6 +246,9 @@ export interface BridgeVlanEntry {
   tagged: boolean;
   /** The bridge-port row as RouterOS printed it: `hw-offload`, `dynamic` and the rest. */
   config_json?: Record<string, string> | null;
+  /** The VLAN 802.1X put the port in at the last poll (#656), and how; null when none. */
+  dot1x_vlan_id?: number | null;
+  dot1x_vlan_source?: 'radius' | 'guest' | 'reject' | 'server-fail' | null;
 }
 
 export interface SwitchPort extends Interface {
@@ -374,7 +379,7 @@ export interface Backup {
   device_name?: string;
   filename: string;
   size_bytes?: number;
-  backup_type: 'manual' | 'scheduled' | 'config-snapshot';
+  backup_type: 'manual' | 'scheduled' | 'config-snapshot' | 'pre-upgrade' | 'pre-change';
   notes?: string;
   created_at: string;
   /** Holds passwords and keys; encrypted on disk, admin-only to view (#172). */
@@ -537,12 +542,24 @@ export interface MetricsSummary {
   devices: { total: number; online: number; offline: number; degraded?: number; intermittent_offline?: number };
   clients: { total: number; active: number };
   alerts: { critical: number; warning: number };
-  availability?: { fleetUptimePct30d: number };
+  availability?: { fleetUptimePct30d: number; reboots30d?: number; intermittentExcluded?: number };
+}
+
+/** Why a device is down on purpose (#674). */
+export interface PlannedReason {
+  kind: 'window' | 'reboot' | 'rollout' | 'upstream';
+  reason: string;
+  until: string;
+  windowId: number | null;
+  byDeviceId: number | null;
 }
 
 export interface DeviceAvailability {
   uptimePct: number;
+  /** Outages that counted: planned ones (#674) aren't in it. */
   totalOutages: number;
+  plannedOutages?: number;
+  plannedOutageSec?: number;
   longestOutageSec: number;
   totalOutageSec: number;
   outages: {
@@ -550,8 +567,15 @@ export interface DeviceAvailability {
     went_offline_at: string;
     came_back_online_at: string | null;
     duration_seconds: number | null;
+    /** Planned up to here (#674); null when it wasn't planned. */
+    planned_until?: string | null;
+    planned_kind?: PlannedReason['kind'] | null;
+    planned_reason?: string | null;
+    maintenance_window_id?: number | null;
   }[];
   range: string;
+  /** Planned downtime on now: a maintenance window, or a reboot or upgrade MikroMan runs. */
+  plannedNow?: PlannedReason | null;
 }
 
 export interface TimeSeriesPoint {

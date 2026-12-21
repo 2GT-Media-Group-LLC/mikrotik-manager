@@ -2,12 +2,15 @@ import { useIsAdminIn } from '../hooks/useCanWrite';
 import { useMemo, useState } from 'react';
 import type { Device } from '../types';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Terminal, AlertTriangle, Play, ShieldCheck, ChevronDown, ChevronRight, Ban, Download, CalendarClock } from 'lucide-react';
-import { commandsApi, devicesApi, type CommandRunDetail, type CommandSchedule, sitesApi, tagsApi} from '../services/api';
+import { commandsApi, commandTemplatesApi, devicesApi, type CommandRunDetail, type CommandSchedule, type CommandTemplate, sitesApi, tagsApi} from '../services/api';
 import ScheduleForm from '../components/commands/ScheduleForm';
 import SchedulesCard from '../components/commands/SchedulesCard';
 import CommandTemplateBar from '../components/commands/CommandTemplateBar';
+import TemplateVariablesForm from '../components/commands/TemplateVariablesForm';
+import { defsFor, effectiveValue, formErrors, malformedVariable, commonInterfaces } from '../utils/commandVariables';
+import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import DevicePicker from '../components/devices/DevicePicker';
 import SelectVisibleDevicesButton from '../components/devices/SelectVisibleDevicesButton';
 import { checklistShown } from '../utils/deviceChecklist';
@@ -42,6 +45,11 @@ async function downloadCsv(runId: number): Promise<void> {
 export default function CommandsPage() {
   const queryClient = useQueryClient();
   const [command, setCommand] = useState('');
+  // The template loaded, for its variables' labels, types and defaults (#655).
+  const [template, setTemplate] = useState<CommandTemplate | null>(null);
+  // Values typed into the variables form, for the template they were typed for.
+  const [typed, setTyped] = useState<{ templateId: number | null; values: Record<string, string> }>({ templateId: null, values: {} });
+  const { formatDateTime } = useDateTimeFormat();
   // Run from the Templates page arrives as /commands?template=ID.
   const [searchParams] = useSearchParams();
   const initialTemplateId = Number(searchParams.get('template')) || null;
@@ -94,16 +102,53 @@ export default function CommandsPage() {
     refetchInterval: 3_000,
   });
 
-  const { data: preview, isFetching: previewLoading } = useQuery({
-    queryKey: ['command-preview', command, selected, waveSize],
-    queryFn: () => commandsApi.preview(command, selected, waveSize).then(r => r.data),
-    enabled: command.trim().length > 0 && selected.length > 0,
+  // {{var:name}} (#655): one field per variable, filled from what's typed, else
+  // the values last used on this device (one device only), else the default.
+  const defs = useMemo(() => defsFor(command, template?.variables), [command, template]);
+  const malformed = malformedVariable(command);
+  const hasVars = defs.length > 0 || !!malformed;
+  const singleDevice = selected.length === 1 ? selected[0] : null;
+  const { data: remembered } = useQuery({
+    queryKey: ['template-values', template?.id, singleDevice],
+    queryFn: () => commandTemplatesApi.rememberedValues(template!.id, singleDevice!).then(r => r.data),
+    enabled: !!template && singleDevice != null && defs.length > 0,
   });
+  const typedValues = useMemo(() => (typed.templateId === (template?.id ?? null) ? typed.values : {}), [typed, template]);
+  const varValues = useMemo(() => ({
+    ...(template && singleDevice != null && remembered?.values ? remembered.values : {}),
+    ...typedValues,
+  }), [template, singleDevice, remembered, typedValues]);
+  const setVarValue = (name: string, value: string) => setTyped({ templateId: template?.id ?? null, values: { ...typedValues, [name]: value } });
+  // Interface variables are picked from the interfaces every selected device has.
+  const ifaceIds = defs.some(d => d.type === 'interface') && selected.length <= 25 ? selected : [];
+  const ifaceQueries = useQueries({
+    queries: ifaceIds.map(id => ({
+      queryKey: ['interfaces', id],
+      queryFn: () => devicesApi.getInterfaces(id).then(r => r.data),
+      staleTime: 60_000,
+    })),
+  });
+  const interfaces = ifaceIds.length && ifaceQueries.every(q => q.data)
+    ? commonInterfaces(ifaceQueries.map(q => q.data!.map(i => i.name)))
+    : null;
+  const varErrors = hasVars ? (malformed ? { _: malformed } : formErrors(command, defs, varValues, interfaces)) : {};
+  const varsReady = Object.keys(varErrors).length === 0;
+  const sentValues = useMemo(() => Object.fromEntries(defs.map(d => [d.name, effectiveValue(d, varValues)])), [defs, varValues]);
+  const varsBody = hasVars ? { template_id: template?.id ?? null, variables: sentValues } : undefined;
+
+  const { data: preview, isFetching: previewLoading, error: previewError } = useQuery({
+    queryKey: ['command-preview', command, selected, waveSize, varsBody ?? null],
+    queryFn: () => commandsApi.preview(command, selected, waveSize, varsBody).then(r => r.data),
+    enabled: command.trim().length > 0 && selected.length > 0 && varsReady,
+    // A refused value won't be accepted on a second try.
+    retry: (n, e) => (e as { response?: { status?: number } })?.response?.status !== 400 && n < 3,
+  });
+  const previewRefusal = (previewError as { response?: { data?: { error?: string; errors?: Record<string, string> } } } | null)?.response?.data;
 
   const startRun = useMutation({
     meta: { inlineError: true },
     mutationFn: () => commandsApi.createRun({
-      name: command.slice(0, 60), command, device_ids: selected,
+      name: (hasVars && template ? template.name : command).slice(0, 60), command, device_ids: selected, ...varsBody,
       wave_size: waveSize, halt_on_failure: haltOnFailure,
       use_change_guard: useGuard, start: true,
       // The server checks this too (U3).
@@ -113,6 +158,7 @@ export default function CommandsPage() {
       setOpenRun(r.data.id);
       setAcknowledged(false);
       queryClient.invalidateQueries({ queryKey: ['command-runs'] });
+      queryClient.invalidateQueries({ queryKey: ['template-values'] });
     },
   });
 
@@ -124,9 +170,11 @@ export default function CommandsPage() {
   const sshOnlySelected = (devices as Device[]).filter((d) => d.ssh_only && selected.includes(d.id));
   // Not until the preview for exactly this command is in: running ahead of it
   // skipped the risk check and its acknowledgement (outside review U3).
-  const previewCurrent = !!preview && !previewLoading && preview.command === command;
+  const previewCurrent = !!preview && !previewLoading && preview.source === command;
   // Running needs write access on the server (U10).
-  const canRun = canWrite && command.trim() && selected.length > 0 && previewCurrent && (!needsAck || acknowledged) && !startRun.isPending;
+  const canRun = canWrite && command.trim() && selected.length > 0 && varsReady && previewCurrent && (!needsAck || acknowledged) && !startRun.isPending;
+  // A schedule has no form for variables: it gets the commands with them filled in.
+  const scheduleCommand = hasVars ? (varsReady && previewCurrent ? preview.command : null) : command;
 
   return (
     <div className="space-y-6">
@@ -142,7 +190,7 @@ export default function CommandsPage() {
       </div>
 
       <div className="card p-5 space-y-4">
-        <CommandTemplateBar command={command} onLoad={setCommand} initialTemplateId={initialTemplateId} />
+        <CommandTemplateBar command={command} onLoad={setCommand} onTemplate={setTemplate} initialTemplateId={initialTemplateId} />
         <label className="block">
           <span className="text-sm font-medium text-gray-700 dark:text-slate-300">Command</span>
           <textarea
@@ -152,6 +200,20 @@ export default function CommandsPage() {
             className="input mt-1 w-full font-mono text-sm"
           />
         </label>
+
+        {malformed && <p className="text-xs text-red-600 dark:text-red-400">{malformed}</p>}
+
+        {defs.length > 0 && (
+          <TemplateVariablesForm
+            defs={defs} values={varValues} onChange={setVarValue}
+            errors={{ ...(previewRefusal?.errors ?? {}), ...varErrors }}
+            interfaces={interfaces} deviceCount={selected.length}
+            remembered={template && singleDevice != null && remembered?.updated_at && !Object.keys(typedValues).length
+              ? formatDateTime(new Date(remembered.updated_at)) : null}
+            finalCommand={varsReady && previewCurrent ? preview.command : null}
+            serverError={previewRefusal?.error && !previewRefusal.errors ? previewRefusal.error : null}
+          />
+        )}
 
         {risky && (
           <div className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-700/60 dark:bg-amber-900/20">
@@ -261,7 +323,8 @@ export default function CommandsPage() {
           </button>
           {canWrite && (
             <button className="btn-secondary text-sm flex items-center gap-2"
-                    disabled={!command.trim()}
+                    disabled={!command.trim() || !scheduleCommand}
+                    title={hasVars && !scheduleCommand ? 'Fill in the variables first: the schedule runs the commands with these values.' : undefined}
                     onClick={() => setScheduling('new')}>
               <CalendarClock className="w-4 h-4" /> Schedule…
             </button>
@@ -282,7 +345,7 @@ export default function CommandsPage() {
       {scheduling && (
         <ScheduleForm
           key={scheduling === 'new' ? 'new' : scheduling.id}
-          initial={{ command, device_ids: selected, wave_size: waveSize, halt_on_failure: haltOnFailure, use_change_guard: useGuard }}
+          initial={{ command: scheduleCommand ?? command, device_ids: selected, wave_size: waveSize, halt_on_failure: haltOnFailure, use_change_guard: useGuard }}
           existing={scheduling === 'new' ? null : scheduling}
           tags={tags} devices={devices as Device[]}
           timeZone={scheduleData?.time_zone ?? 'UTC'}
@@ -313,7 +376,9 @@ export default function CommandsPage() {
                 <button className="w-full px-5 py-3 flex items-center gap-3 text-left hover:bg-gray-50 dark:hover:bg-slate-700/40"
                         onClick={() => setOpenRun(openRun === r.id ? null : r.id)}>
                   {openRun === r.id ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <ChevronRight className="w-4 h-4 text-gray-400" />}
-                  <span className="font-mono text-xs text-gray-900 dark:text-white truncate flex-1">{r.command}</span>
+                  {r.command_hidden
+                    ? <span className="text-xs text-gray-900 dark:text-white truncate flex-1">{r.name}</span>
+                    : <span className="font-mono text-xs text-gray-900 dark:text-white truncate flex-1">{r.command}</span>}
                   {r.schedule_id != null && <span title="Started by a schedule"><CalendarClock className="w-3.5 h-3.5 text-gray-400" /></span>}
                   <span className={`text-xs px-2 py-0.5 rounded ${
                     r.status === 'completed' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
@@ -343,7 +408,7 @@ export default function CommandsPage() {
                     </div>
                     {detail.output_hidden && (
                       <p className="text-xs text-gray-500 dark:text-slate-400 mb-1">
-                        What the devices printed is shown to operators and admins, since it can include passwords and keys.
+                        The command and what the devices printed are shown to operators and admins, since they can include passwords and keys.
                       </p>
                     )}
                     {detail.devices.map(d => (

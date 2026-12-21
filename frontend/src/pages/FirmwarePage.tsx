@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { firmwareApi, commandTemplatesApi, sitesApi } from '../services/api';
+import { hasVariables } from '../utils/commandVariables';
 import UpdateChannelCard from '../components/firmware/UpdateChannelCard';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
 import { formatDistanceToNow } from 'date-fns';
@@ -480,7 +481,11 @@ export default function FirmwarePage() {
                 <select className="input py-1 text-xs w-auto max-w-[14rem]" value={postTemplateId}
                   onChange={(e) => setPostTemplateId(e.target.value ? Number(e.target.value) : '')}>
                   <option value="">nothing</option>
-                  {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  {/* A rollout has no form for a template's variables (#655). */}
+                  {templates.map((t) => {
+                    const vars = hasVariables(t.command);
+                    return <option key={t.id} value={t.id} disabled={vars}>{t.name}{vars ? ' (has variables)' : ''}</option>;
+                  })}
                 </select>
               </label>}
               </>)}

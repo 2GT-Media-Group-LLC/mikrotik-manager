@@ -114,7 +114,7 @@ the floor plans button on the site's row. Each floor is either:
 - the site's managed devices,
 - its SNMP devices, any role ([SNMP devices](gateways.md)),
 - nodes drawn on the [topology map](topology.md),
-- neighbours discovery saw but MikroTik Manager doesn't manage, such as cameras or other brands'
+- neighbours discovery saw but MikroMan doesn't manage, such as cameras or other brands'
   switches,
 - labels, such as "IDF closet".
 
@@ -127,7 +127,7 @@ while their SNMP reads work. Topology nodes and neighbours aren't monitored and 
 Outside **Place gear**, clicking a device opens its page, and the page refreshes every 30 seconds.
 
 Anyone who can see the site sees its floor plans. Operators and admins of the site change them.
-Floors and their plans are saved in MikroTik Manager's database, so they're the same in every
+Floors and their plans are saved in MikroMan's database, so they're the same in every
 browser and included in [server backups](platform-backup.md).
 
 ### Satellite imagery
@@ -141,10 +141,10 @@ both providers expect their keys to be used:
 
 - **Mapbox:** use a public token (starting `pk.`), never a secret one, and add your MikroTik
   Manager address to the token's URL restrictions.
-- **MapTiler:** add your MikroTik Manager address to the key's allowed HTTP origins.
+- **MapTiler:** add your MikroMan address to the key's allowed HTTP origins.
 
 If **Settings → Local-Only Mode → Maps and address lookup** is off, satellite floors aren't shown.
-Uploaded plans still work, since they come from MikroTik Manager itself.
+Uploaded plans still work, since they come from MikroMan itself.
 
 ## Per-site access
 

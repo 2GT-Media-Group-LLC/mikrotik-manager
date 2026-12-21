@@ -89,10 +89,18 @@ function parse(body: Record<string, unknown>, stored?: SourceRow): Parsed | { er
 
 /**
  * One device is one thing in every site it's a source in: a role set on one
- * of its sources is its role in all of them.
+ * of its sources is its role in the others, in the sites this account
+ * administers. An address is only what someone typed, so it never reaches
+ * into a site the account doesn't run.
  */
-async function sameRole(r: SourceRow): Promise<void> {
-  await query(`UPDATE client_ip_sources SET role = $2 WHERE lower(address) = lower($1) AND id <> $3 AND role <> $2`, [r.address, r.role, r.id]);
+async function sameRole(req: Request, r: SourceRow): Promise<void> {
+  const roles = req.user?.siteRoles;
+  const sites = roles ? Object.keys(roles).map(Number).filter((id) => isAdminOf(req, id)) : null;
+  if (sites && !sites.length) return;
+  await query(
+    `UPDATE client_ip_sources SET role = $2 WHERE lower(address) = lower($1) AND id <> $3 AND role <> $2
+       ${sites ? 'AND site_id = ANY($4::int[])' : ''}`,
+    sites ? [r.address, r.role, r.id, sites] : [r.address, r.role, r.id]);
 }
 
 // GET /api/client-ip-sources — the sources in the sites the account sees.
@@ -157,7 +165,7 @@ router.post('/', async (req, res) => {
     [p.site_id, p.name, p.config.address, p.config.port, p.config.version, s.community_encrypted,
       p.config.version === 'v3' ? p.config.v3_user : null, p.config.version === 'v3' ? p.config.v3_auth_protocol : null,
       s.v3_auth_key_encrypted, p.config.version === 'v3' ? p.config.v3_priv_protocol : null, s.v3_priv_key_encrypted, p.enabled, p.role]);
-  await sameRole(row!);
+  await sameRole(req, row!);
   // A first read straight away, so the card shows what it found.
   if (row && row.enabled) await runSource(row);
   const fresh = await queryOne<SourceRow>(`SELECT * FROM client_ip_sources WHERE id = $1`, [row!.id]);
@@ -179,7 +187,7 @@ router.put('/:id', async (req, res) => {
     [stored.id, p.name, p.config.address, p.config.port, p.config.version, s.community_encrypted,
       p.config.version === 'v3' ? p.config.v3_user : null, p.config.version === 'v3' ? p.config.v3_auth_protocol : null,
       s.v3_auth_key_encrypted, p.config.version === 'v3' ? p.config.v3_priv_protocol : null, s.v3_priv_key_encrypted, p.enabled, p.role]);
-  await sameRole(row!);
+  await sameRole(req, row!);
   if (stored.role !== p.role && !readsArp(p.role)) await query(`DELETE FROM gateway_networks WHERE source_id = $1`, [stored.id]);
   res.json(viewOf(row!));
 });

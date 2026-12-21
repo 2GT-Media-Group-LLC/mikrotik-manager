@@ -28,6 +28,28 @@ a revert loop is impossible.
 Everything runs over the RouterOS API, so it works on devices with no SSH credentials
 configured.
 
+### A backup to go back to later
+
+The restore point is deleted once a change is confirmed, so it can't undo a change that
+reached the device fine but turned out to be wrong an hour later. For that, MikroMan first
+saves an ordinary backup of the device, of type `pre-change`, with the note
+**Before change:** and what the change was (#515, from David Coulson's design). Restore it
+from the [Backups](backups.md#restoring) page like any other.
+
+- It's best effort. A device MikroMan can't export, or an export that takes more than
+  20 seconds, never holds the change up: the change goes ahead without one, and the backend
+  log says why.
+- It's skipped when the device already has a backup from the last 10 minutes, so a run of
+  changes makes one backup, not one each.
+- Backup restores and firmware updates don't make one: a firmware rollout takes its own
+  `pre-upgrade` backup.
+- The newest 20 per device are kept; older `pre-change` backups are deleted as new ones are
+  saved. Other backup types are never touched.
+- It runs with Change Guard turned off too, where it's the only way back.
+- **Review changes** doesn't make one, since nothing is applied.
+
+Turn it off with **Back up before each change** in the Change Guard settings.
+
 ### Covered changes
 
 Every write that can take a device off the network runs under Change Guard. Some are
@@ -49,9 +71,12 @@ applied; the rest are protected by auto-revert alone.
 | VLAN interfaces | add, edit, enable/disable, remove | Yes; an MTU change is flagged when the interface carries management |
 | Routing | static route add, remove | Yes |
 | Routing | routing rules, OSPF, BGP, routing tables, route filters | No |
+| Routing | [WAN failover](wan-failover.md) setup, edit, remove | No; auto-revert required |
 | Bonding | create, edit, delete | Flagged when a member or the bond carries management |
 | Services | management service enable/disable | Yes |
 | NAT | add, edit, move, delete | No |
+| Simple queues | add, edit, remove | Flagged when the queue's target (and destination, if set) matches the manager's connection: its address, the device's management address, or an interface that carries management |
+| Queue Tree | add, edit, enable/disable, remove | Flagged when the queue hangs on global or on an interface that carries management (#675) |
 | WireGuard | interface enable/disable, delete | Yes; the tunnel the manager arrives through is read-only, below |
 | WireGuard | interface edit, peers | Flagged when the tunnel carries management; the manager's own tunnel is read-only, below |
 | Wireless | interface edit, enable/disable, delete; security profile edit, delete | Enable/disable and delete predicted; edits flagged when the interface carries management |
@@ -147,7 +172,7 @@ While a revert may still fire, the device stays locked against other protected c
 
 ### Settings
 
-**Settings → Change Control → Change Guard** has all three (admins only; before 0.48.0 they could only
+**Settings → Change Control → Change Guard** has all four (admins only; before 0.48.0 they could only
 be set through the API).
 
 | Setting | Default | Description |
@@ -155,6 +180,7 @@ be set through the API).
 | `change_guard_enabled` | `true` | Master switch. When off, routine guarded changes apply with no safety net, and changes that need protection (see below) are refused. |
 | `change_guard_mode` | `binary` | See below. |
 | `change_guard_timeout_sec` | `120` | How long the device waits before rescuing itself. |
+| `change_guard_pre_backup` | `true` | Save a `pre-change` backup before each change ([above](#a-backup-to-go-back-to-later)). |
 
 **Choosing a mode:**
 
@@ -368,7 +394,7 @@ The review is available on:
   gateway reads as an address but isn't one.
 - **Routing:** routing rules, OSPF instances, areas and area ranges, BGP connections, route filters, routing tables.
 - **Firewall:** filter and NAT rules, and address lists.
-- **Bandwidth queues.**
+- **Bandwidth queues:** simple queues and Queue Tree.
 - **DHCP:** servers, pools and static leases.
 - **DNS:** settings and static records.
 - **NTP and WireGuard:** NTP settings, and WireGuard interfaces and peers.
@@ -401,6 +427,10 @@ finding clears:
 | Bridge running classic STP | `/interface/bridge set <bridge> protocol-mode=rstp` |
 | VLAN interface whose VLAN the bridge is not tagged in | Adds the bridge to that VLAN's tagged ports, creating the entry if there is none. A VLAN that's part of a multi-VLAN entry is left for you to change on the device |
 | Access port still in other VLANs | Saves the port as access again, as the port editor does: it stays untagged in its PVID's VLAN and leaves every other one. A VLAN in a range row that also covers the PVID is left, and the result says which |
+| Fast roaming (802.11r) on without a controller | `/interface/wifi set <interface> security.ft=no security.ft-over-ds=no` |
+| WPA (v1) offered without TKIP | `/interface/wifi set <interface> security.authentication-types=<the rest>`, WPA2 when WPA was all there was |
+| 5 GHz on a 5.9 GHz channel the radio chose | `/interface/wifi set <radio> channel.frequency=5180-5825` |
+| MLAG peer port not tagged in a VLAN its MLAG bonds carry | Adds the peer port to each missing VLAN's tagged ports, creating the entry if there is none. A VLAN that's part of a multi-VLAN entry is left for you to change on the device. Do the same on the other peer |
 
 The others have no button, and say why: most have more than one reasonable fix (move the
 address or take the port out of the bridge? lower the MTU or raise the L2 MTU?), and
@@ -420,7 +450,7 @@ device-mode can only be changed at the device. Their advice is unchanged.
 | Multi-VLAN bridge entry with untagged ports | Ambiguous; RouterOS warns and applies it anyway |
 | PVID next to `frame-type=admit-only-vlan-tagged` | The PVID is stored but never applied |
 | Access port (admits only untagged frames) still listed in other VLANs | The switch keeps sending those VLANs out of it and drops what comes back tagged. A trunk set to access before 1.0.4 was left like this |
-| Several bridges competing for hardware offload | One silently falls back to CPU forwarding |
+| Several bridges competing for hardware offload on a device with one switch chip (not on a CHR or x86, which have none, #673) | One silently falls back to CPU forwarding |
 | Routing between VLANs on the CPU of a switch chip that can do it in hardware | Inter-VLAN traffic runs at a fraction of the ports' speed; see [Routing between VLANs in hardware](devices.md#routing-between-vlans-in-hardware) |
 | MTU above L2MTU | Large frames dropped without error |
 | Duplicate address on two interfaces in the same VRF | Only one can answer; which is not stated by the config. `/32` addresses, including addresses without a prefix, are excluded only when their reported network differs from the address. VRF membership follows ordered VRF entries (RouterOS 7 `/ip/vrf` or RouterOS 6 `/ip/route/vrf`) and interface lists; interfaces without an explicit VRF are checked together in `main`. If membership cannot be determined, the audit reports it as unconfirmed instead. |
@@ -437,6 +467,47 @@ device-mode can only be changed at the device. Their advice is unchanged.
 
 Changing [device-mode](https://help.mikrotik.com/docs/spaces/ROS/pages/93749258/Device-mode)
 needs someone at the device: RouterOS asks for a button press or power-cycle to confirm.
+
+### Wi-Fi checks
+
+These cover access points on the wifi package, whether you set them up by hand, with
+[Site Wi-Fi](site-wifi.md) or from an old CAPsMAN trial. Each one keeps some devices off the
+network, and RouterOS logs nothing about it, because it only logs joins that get going. All three
+were found on one network in December 2026, where older smart plugs and a power strip sat offline
+for days next to the AP, and two APs had no 5 GHz clients. Each fixed itself within seconds of the
+change.
+
+| Finding | What you see | Fix button |
+|---|---|---|
+| Fast roaming (802.11r) on, and the device is neither a CAPsMAN controller nor a CAP | Some older devices (smart plugs, cameras, printers) never try to join. Without a controller, RouterOS uses 802.11r only between one AP's own radios, never from one AP to the next, so turning it off costs nothing | Yes: clients on that SSID reconnect for a moment |
+| WPA (v1) offered without TKIP | WPA devices need TKIP, so it lets in nothing WPA2 doesn't, while some older devices skip a network that offers WPA | Yes: keeps the other types, or WPA2 |
+| WPA (v1) with TKIP (info) | The SSID still lets in TKIP devices, which has been broken for years | No: only you know whether something still needs it |
+| 5 GHz radio on a 5.9 GHz channel (169 to 177) | Most phones and laptops can't use these channels, so they stay on 2.4 GHz. A radio picking its own channel often lands here because it looks empty | Yes, when the radio chose it: keeps it below 5.9 GHz, with radar channels as they were. A channel list set by hand gets advice instead |
+
+SSIDs that CAPsMAN provisions are skipped: a change on the AP would be undone at the next
+provisioning, so change them in the controller's configuration.
+
+### MLAG checks
+
+These cover switches with an MLAG bridge (a bridge with `mlag-peer-port` set), on RouterOS 7.
+Each one follows a requirement in MikroTik's
+[MLAG guide](https://manual.mikrotik.com/docs/high-availability-solutions/multi-chassis-link-aggregation-group/),
+and is judged from one switch, so it shows up on that switch's Config tab. Checks that compare
+the two peers are on the [MLAG page](network-services.md#mlag).
+
+| Finding | Severity | What it does | Fix button |
+|---|---|---|---|
+| L3 hardware offloading on with MLAG | critical | MikroTik says it must be off on the whole switch chip with MLAG; off on single ports isn't enough | No: turning it off moves routing to the CPU, so pick the moment |
+| VLAN filtering off on the MLAG bridge | warning | The guide sets MLAG up on a bridge with `vlan-filtering=yes`, and the peer port's VLAN check below needs it on | No: turning it on drops every port not set up for VLANs yet |
+| MLAG peer port isn't a port of the bridge | critical | Nothing crosses the peer link, so the peers can't sync | No: it needs the port's VLAN settings too |
+| MLAG peer port shares its untagged VLAN with other ports (info) | info | The guide keeps the peer port's untagged VLAN apart: a dedicated PVID, or `frame-types=admit-only-vlan-tagged` | No: more than one right answer |
+| MLAG peer port not tagged in a VLAN its MLAG bonds carry | warning | Hosts in that VLAN can't sync between the peers ("peer failed to sync") | Yes |
+| MLAG bond not in 802.3ad mode | critical | MLAG needs LACP (`mode=802.3ad`) on every MLAG bond | No: the device at the other end has to match |
+| MLAG bond (with an `mlag-id`) that isn't in a bridge | warning | The `mlag-id` does nothing until the bond is a port of the MLAG bridge | No: it needs the bond's VLAN settings too |
+| MLAG bond sending LACP every 30 seconds (info) | info | The guide sets `lacp-rate=1sec`, so a dead link leaves the bond in about 3 seconds rather than 90 | No: the device at the other end should match |
+
+When a switch has an MLAG bridge, the "routing between VLANs on the CPU" check stays quiet, since
+MLAG needs hardware routing off.
 
 ### Settings
 

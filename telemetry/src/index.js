@@ -1,5 +1,5 @@
 /**
- * MikroTik Manager's anonymous usage endpoint (opt-in, off by default in the
+ * MikroMan's anonymous usage endpoint (opt-in, off by default in the
  * app). Runs as a Cloudflare Worker with a D1 database.
  *
  *   POST /v1/report     an install's daily check-in (open)

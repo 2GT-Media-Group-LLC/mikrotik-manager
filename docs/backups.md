@@ -148,6 +148,7 @@ Types:
 | `manual` | The Create Backup button |
 | `scheduled` | The daily/weekly/monthly schedule |
 | `pre-upgrade` | A firmware rollout, before it touches the device |
+| `pre-change` | Change Guard, before a change, so it can be undone after it was confirmed ([details](change-guard.md#a-backup-to-go-back-to-later)); the newest 20 per device are kept |
 | `config-snapshot` | Config History, when it captures a change |
 
 A `config-snapshot` is only stored when the configuration changes, so a device that hasn't
@@ -160,7 +161,7 @@ backup at all, or when neither a backup nor a successful check happened in the l
 
 The check is an export, and an export logs in over SSH, so it shows in the device's log
 every interval. RouterOS logs every configuration change (`address added by admin`,
-`filter rule changed by api:...`), and MikroTik Manager already reads that log. With
+`filter rule changed by api:...`), and MikroMan already reads that log. With
 **Settings → Change Control → Configuration Snapshots → Only after a logged change** on (the
 default, #461), each interval exports only when:
 

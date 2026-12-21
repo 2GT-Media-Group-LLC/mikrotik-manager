@@ -77,6 +77,61 @@ line breaks, since they're placed inside a RouterOS command.
 To have the manager use a user created this way, see
 [Changing the login for many devices](devices.md#changing-the-login-for-many-devices).
 
+### Variables in templates
+
+A template can ask for values each time it runs, so one template describes a whole site layout
+and is reused for every site (#655). Write `{{var:name}}` where a value goes, for example:
+
+```
+/interface vlan add name=vlan-pos vlan-id={{var:vlan_pos}} interface={{var:uplink}}
+/ip address add address={{var:pos_gateway}} interface=vlan-pos
+/ip pool add name=pool-pos ranges={{var:pos_pool}}
+/system identity set name="{{var:site_name}}-R2"
+```
+
+A name uses letters, digits, dash and underscore. When you edit the template, each variable in
+its commands gets a row under **Variables**, where you can give it:
+
+- **A label**, shown in the form instead of the name.
+- **A type**, which its value is checked as:
+  - **Text:** anything that's safe in a command (see below).
+  - **IP address:** IPv4 or IPv6, such as `192.0.2.1` or `2001:db8::1`.
+  - **Address with prefix (CIDR):** such as `192.0.2.0/24`, `192.0.2.1/24` or `2001:db8::/64`.
+  - **VLAN ID:** 1 to 4094.
+  - **Whole number.**
+  - **Interface:** picked from the interfaces the selected devices have.
+- **A default**, used when the field is left empty. With no default, the value is required.
+
+The template list shows what each template asks for.
+
+When you run the template (or load it on Bulk Commands), a **Variables** form appears with one
+field per variable. Values are checked as you type, and again by the manager before anything
+runs. Once every value is in, **Commands with these values** shows exactly what will be sent,
+and the preview's checks (such as commands that can cut management access) are made on those
+commands. The run then goes through waves and Change Guard as usual, and its history shows the
+commands with the values filled in. A variable with no value and no default stops the run; it
+is never sent as `{{var:…}}`.
+
+Run on one device, the values are remembered for that template and device, and the form is
+filled in with them the next time you run it there. Run on several devices, the same values
+are used on all of them and nothing is remembered. For an interface variable, the list then
+holds the interfaces every selected device has. A device whose interfaces haven't been read
+yet isn't held against the value.
+
+Values go into RouterOS commands, so some characters are refused, with the reason shown next
+to the field:
+
+- Everywhere: line breaks, `;`, `"`, `\`, `$`, `[ ]` and `{ }`. These could end a quoted
+  string, start another command, or bring in a secret.
+- Where the template uses the variable outside quotes (`vlan-id={{var:vlan_pos}}`), also
+  spaces, `#` and `( )`, since a space would add another parameter. To allow spaces, put the
+  variable in quotes in the template: `name="{{var:site_name}}"`.
+
+Variables and secrets can be used in the same template: variables are filled in first, and
+secrets only as the command goes to the device. Schedules and firmware rollouts have no form, so
+they can't use a template with variables. **Schedule…** on Bulk Commands saves the commands
+with the values you filled in.
+
 ### Config Templates
 
 Config Templates, which could only set DNS servers, NTP servers and a syslog host, have been

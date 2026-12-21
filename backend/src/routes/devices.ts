@@ -1,4 +1,4 @@
-import { PartialApplyError, isPartialApply, stepFailure } from '../services/changeGuard/partialApply';
+import { PartialApplyError, applySteps, isPartialApply, stepFailure } from '../services/changeGuard/partialApply';
 import { resolveAuth } from '../services/sshExec';
 import { sshKeyFromBody } from '../utils/sshKeyInput';
 import { readSshInfo, refreshOverSsh, promoteToApi, type SshOnlyDevice } from '../services/sshOnly';
@@ -45,6 +45,10 @@ import { portTagChange } from '../utils/portTags';
 import { managerAddressFromActive } from '../utils/logNoise';
 import { messagesFrom, SMS_ID } from '../utils/lteSms';
 import { readRules, analyseRules, routesByTable, parseRuleInput } from '../utils/routingRules';
+import {
+  readQueueTree, planQueueTreeEntry, entryAsInput, attachmentOf, descendantsOf, describeEntry,
+  type QueueTreeEntry, type QueueTreeInput,
+} from '../utils/queueTree';
 import { tagOf, withTag, tagsIn, tagParams, planTags } from '../utils/ruleTags';
 import {
   parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, zoneRulesOutdated, unzoned, pairKey, zoneHosts, planHostLists, interfaceZones,
@@ -53,7 +57,7 @@ import {
 import { previewContext } from '../utils/previewContext';
 import { analyzeChange, type PlannedChange } from '../services/changeGuard/analyzeChange';
 import { runConfigHealth } from '../services/changeGuard/configHealth';
-import { fixFor, noFixReason } from '../utils/configHealthFixes';
+import { fixFor, mlagPeerFix, noFixReason, wifiFixSettings } from '../utils/configHealthFixes';
 import { expandVlanIds } from '../utils/vlan';
 import { isMultiVlanSpec } from '../utils/vlan';
 import { bondMemberIn, bondMemberRefusal, type BondRow } from '../utils/bondMembers';
@@ -106,11 +110,12 @@ import { switchVlanEntry, switchPortVlan, validPortName } from '../utils/switchV
 import { ipAddressEdit, hostAddressProblem } from '../utils/ipAddressEdit';
 import { routeInputProblem, ipv6RouteInputProblem } from '../utils/routeInput';
 import { buildFilterRule, filterFieldsProblem, type FilterFields } from '../utils/routeFilterRule';
-import { parseBgpConnection, parseBgpInstance, parseOspfInstance } from '../utils/bgpConnection';
+import { parseBgpConnection, parseBgpInstance, parseOspfInstance, ospfInstanceChange } from '../utils/bgpConnection';
+import { parseOspfTemplate, templateParams, templateUnset, templateLabel } from '../utils/ospfTemplate';
 import { parseBfdConfig } from '../utils/bfdConfig';
 import { parseOspfArea, parseOspfRange, areaParams, areaUnset, rangeParams } from '../utils/ospfArea';
 import { parseBridgeCreate, parseBridgeUpdate, parseBridgePortUpdate, bridgeMtuProblem } from '../utils/bridgeEdit';
-import { parseDot1xServer, parseDot1xClient, parseRadius } from '../utils/dot1xEdit';
+import { parseDot1xServer, parseDot1xServerBulk, parseDot1xClient, parseRadius, describeDot1xFollow } from '../utils/dot1xEdit';
 import { isItemId } from '../utils/userManager';
 import { tracerouteHops } from '../utils/traceroute';
 import { bridgesView } from '../utils/bridgesView';
@@ -197,11 +202,17 @@ router.get('/', async (req, res) => {
     if (!tagsByDevice[t.device_id]) tagsByDevice[t.device_id] = [];
     tagsByDevice[t.device_id].push({ id: t.id, name: t.name, color: t.color });
   }
+  // Which uplink a router with WAN failover is on (#654); null for the rest.
+  const wanRows = await query<{ device_id: number; state: string | null; uplink: string | null; state_since: string | null }>(
+    `SELECT device_id, state, uplink, state_since FROM wan_failover`
+  ).catch(() => []);
+  const wanById = new Map(wanRows.map((w) => [Number(w.device_id), { state: w.state, uplink: w.uplink, since: w.state_since }]));
   const result = (devices as { id: number; site_id: number | null }[]).map((d) => ({
     ...d,
     tags: tagsByDevice[d.id] ?? [],
     has_password: loginById.get(d.id)?.has_password ?? true,
     has_ssh_key: loginById.get(d.id)?.has_ssh_key ?? false,
+    wan_failover: wanById.get(d.id) ?? null,
   }));
 
   res.json(await withEffectiveLocation(result));
@@ -1264,16 +1275,21 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
     },
     async (c) => {
       if (revertAt) before = await readPortState(c, req.params.name);
-      const { notRemoved, mvrp } = await c.setPortVlanConfig(
+      const { notRemoved, mvrp, dot1x } = await c.setPortVlanConfig(
         req.params.name,
         pvid ?? 1,
         tagged_vlans as number[],
         untagged_vlans as number[],
         role,
         replaceTagged,
-        taggedOnly
+        taggedOnly,
+        // A timed change goes back on the switch by a script that puts back
+        // only the port, so its 802.1X fallback VLANs stay as they are (#656).
+        { followDot1x: !revertAt },
       );
-      const base = mvrp ? 'VLAN configuration applied. The bridge runs MVRP, so its VLAN table was left to MVRP' : 'VLAN configuration applied';
+      const moved = dot1x?.length ? describeDot1xFollow(dot1x, pvid ?? 1) : null;
+      const base = (mvrp ? 'VLAN configuration applied. The bridge runs MVRP, so its VLAN table was left to MVRP' : 'VLAN configuration applied')
+        + (moved ? `. ${moved}` : '');
       return {
         message: notRemoved.length
           ? `${base}. Not removed: ${notRemoved.join(', ')} — they share a bridge VLAN row (a range) with VLANs this port keeps. Edit that row under VLANs to remove them.`
@@ -2392,6 +2408,48 @@ router.post('/:id/config-health/fix', requireWrite, async (req, res) => {
       rescan);
   }
 
+  // The MLAG peer port tagged in the VLANs its bonds carry (Discussion #85).
+  // Added to what each entry has, never anything taken away.
+  const mlagFix = rule === 'mlag-peer-port-missing-vlans' ? mlagPeerFix(objects as string[]) : null;
+  if (mlagFix) {
+    const { bridge, peer, vids } = mlagFix;
+    const writes: { vid: number; entry: Record<string, string> | undefined }[] = [];
+    const reader = new DeviceCollector(deviceRow);
+    try {
+      await reader.connect();
+      const entries = (await reader.getBridgeVlanEntries(bridge)).filter((e) => e['dynamic'] !== 'true');
+      for (const vid of vids) {
+        const matches = entries.filter((e) => expandVlanIds(e['vlan-ids']).includes(vid));
+        if (matches.some((e) => expandVlanIds(e['vlan-ids']).length > 1)) {
+          return res.status(409).json({ error: `VLAN ${vid} on ${bridge} is part of a multi-VLAN entry; add ${peer} as tagged there on the device.` });
+        }
+        writes.push({ vid, entry: matches[0] });
+      }
+    } catch (err) {
+      return res.status(502).json({ error: `Could not read the bridge VLAN table: ${(err as Error).message}` });
+    } finally {
+      reader.disconnect();
+    }
+    const list = (v: string | undefined) => (v || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return withGuardedChange(req.params.id, req, res,
+      { kind: 'config-health.fix', summary: plan.summary,
+        change: { kind: 'path-object.change', name: peer, what: 'Tagging the MLAG peer port in more VLANs' } },
+      async (c) => {
+        await applySteps(writes, async ({ vid, entry }) => {
+          const tagged = [...new Set([...list(entry?.['tagged']), peer])];
+          const untagged = list(entry?.['untagged']).filter((p) => p !== peer);
+          if (!entry) { await c.addBridgeVlan(bridge, vid, tagged, []); return; }
+          // A set on the entry, not remove-and-add: the VLAN stays up on every other port meanwhile.
+          await c.exec('/interface/bridge/vlan/set', {
+            '.id': entry['.id'], tagged: tagged.join(','),
+            ...(untagged.length !== list(entry['untagged']).length ? { untagged: untagged.join(',') } : {}),
+          });
+        });
+        return { message: `${plan.summary}: done. Do the same on the other peer.` };
+      },
+      async (c) => { await c.collectVlans().catch(() => {}); await rescan(); });
+  }
+
   if (rule === 'vlan-iface-not-tagged-on-bridge') {
     const [, bridge, vidRaw] = objects as string[];
     const vid = Number(vidRaw);
@@ -2445,6 +2503,22 @@ router.post('/:id/config-health/fix', requireWrite, async (req, res) => {
         };
       },
       async (c) => { await c.collectVlans().catch(() => {}); await rescan(); });
+  }
+
+  const wifiFix = wifiFixSettings(rule, objects as string[]);
+  if (wifiFix) {
+    // Guarded like any wireless edit: an AP managed over its own wireless
+    // link loses it for a moment, and the change undoes itself if it doesn't
+    // come back.
+    return withGuardedChange(req.params.id, req, res,
+      { kind: 'config-health.fix', summary: plan.summary,
+        change: { kind: 'path-object.change', name: wifiFix.iface, what: 'Changing this wireless interface' } },
+      async (c) => {
+        await c.assertNotCapsmanManaged(wifiFix.iface);
+        await c.exec('/interface/wifi/set', { numbers: wifiFix.iface, ...wifiFix.set });
+        return { message: `${plan.summary}: done` };
+      },
+      async (c) => { await c.collectWirelessInterfaces().catch(() => {}); await rescan(); });
   }
 
   return res.status(400).json({ error: noFixReason(rule) });
@@ -2869,18 +2943,153 @@ router.get('/:id/queues', async (req, res) => {
   await withCollector(req.params.id, res, (c) => c.getSimpleQueues());
 });
 
+const SIMPLE_QUEUE_ID = /^\*[0-9A-F]{1,8}$/i;
+
+/** Change Guard's view of a simple queue as it will be; none for a disabled one. */
+function simpleQueueChange(p: Record<string, string>): PlannedChange | undefined {
+  if (p.disabled === 'yes' || p.disabled === 'true') return undefined;
+  const limit = p['max-limit'] ? ` (max ${p['max-limit']})` : '';
+  return { kind: 'simple-queue.change', target: p.target ?? '', dst: p.dst ?? '', what: `Simple queue "${p.name ?? ''}"${limit}` };
+}
+
+async function readSimpleQueue(id: string, queueId: string): Promise<Record<string, string> | null | undefined> {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
+  if (!deviceRow) return undefined;
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    return (await collector.getSimpleQueues()).find((q) => q['.id'] === queueId) ?? null;
+  } finally { collector.disconnect(); }
+}
+
+// Simple queues run under Change Guard: one whose target matches the
+// manager's own connection can starve it.
 router.post('/:id/queues', requireWrite, async (req, res) => {
   const { name, target, max_limit } = req.body;
   if (!name || !target || !max_limit) return res.status(400).json({ error: 'name, target and max_limit are required' });
-  await withCollector(req.params.id, res, async (c) => { await c.addSimpleQueue(queueBodyToRos(req.body)); return c.getSimpleQueues(); });
+  const p = queueBodyToRos(req.body);
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'simple-queue.add', summary: `Add simple queue "${p.name}"`, change: simpleQueueChange(p) },
+    async (c) => { await c.addSimpleQueue(p); return { message: 'Queue added' }; });
 });
 
 router.put('/:id/queues/:queueId', requireWrite, async (req, res) => {
-  await withCollector(req.params.id, res, async (c) => { await c.updateSimpleQueue(req.params.queueId, queueBodyToRos(req.body, true)); return c.getSimpleQueues(); });
+  const queueId = req.params.queueId;
+  if (!SIMPLE_QUEUE_ID.test(queueId)) return res.status(400).json({ error: 'Unknown queue' });
+  let current: Record<string, string> | null | undefined;
+  try { current = await readSimpleQueue(req.params.id, queueId); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (current === undefined) return res.status(404).json({ error: 'Device not found' });
+  if (!current) return res.status(404).json({ error: 'That queue is no longer on the device. Refresh and try again.' });
+  const p = queueBodyToRos(req.body, true);
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'simple-queue.set', summary: `Edit simple queue "${p.name ?? current.name}"`, change: simpleQueueChange({ ...current, ...p }) },
+    async (c) => { await c.updateSimpleQueue(queueId, p); return { message: 'Queue updated' }; });
 });
 
 router.delete('/:id/queues/:queueId', requireWrite, async (req, res) => {
-  await withCollector(req.params.id, res, async (c) => { await c.removeSimpleQueue(req.params.queueId); return { message: 'Queue removed' }; });
+  const queueId = req.params.queueId;
+  if (!SIMPLE_QUEUE_ID.test(queueId)) return res.status(400).json({ error: 'Unknown queue' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'simple-queue.remove', summary: 'Remove simple queue' },
+    async (c) => { await c.removeSimpleQueue(queueId); return { message: 'Queue removed' }; });
+});
+
+// ─── Queue Tree (#675) ──────────────────────────────────────────────────────────
+// Read fresh before every write: the checks (names, parents, loops) are against
+// the device as it is, and the guard needs to know where the entry hangs.
+async function loadQueueTree(id: string) {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [id]);
+  if (!deviceRow) return null;
+  const collector = new DeviceCollector(deviceRow);
+  try {
+    await collector.connect();
+    const data = await collector.getQueueTreeData();
+    return { ...data, entries: readQueueTree(data.rows) };
+  } finally { collector.disconnect(); }
+}
+
+const QUEUE_TREE_ID = /^\*[0-9A-F]{1,8}$/i;
+const QUEUE_TREE_KEYS = new Set(['name', 'parent', 'packet_marks', 'limit_at', 'max_limit', 'burst_limit', 'burst_threshold',
+  'burst_time', 'priority', 'queue', 'comment', 'disabled']);
+
+function queueTreeInput(body: unknown): QueueTreeInput {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(b).filter(([k, v]) => QUEUE_TREE_KEYS.has(k) && v !== undefined));
+}
+
+/** Change Guard's view: an enabled entry on global or the management path is a warning. */
+function queueTreeChange(entries: QueueTreeEntry[], p: Record<string, string>, disabled: boolean): PlannedChange | undefined {
+  if (disabled) return undefined;
+  return { kind: 'queue-tree.change', attachedTo: attachmentOf(entries, p.name, p.parent) ?? p.parent, what: describeEntry(p) };
+}
+
+router.get('/:id/queue-tree', async (req, res) => {
+  try {
+    const t = await loadQueueTree(req.params.id);
+    if (!t) return res.status(404).json({ error: 'Device not found' });
+    res.json({ entries: t.entries, interfaces: t.interfaces, queue_types: t.queueTypes, packet_marks: t.packetMarks, ros_major: t.rosMajor });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+router.post('/:id/queue-tree', requireWrite, async (req, res) => {
+  let t: Awaited<ReturnType<typeof loadQueueTree>>;
+  try { t = await loadQueueTree(req.params.id); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (!t) return res.status(404).json({ error: 'Device not found' });
+  const plan = planQueueTreeEntry(queueTreeInput(req.body), { entries: t.entries, interfaces: t.interfaces, queueTypes: t.queueTypes, rosMajor: t.rosMajor });
+  if (plan.errors) return res.status(400).json({ error: Object.values(plan.errors)[0], errors: plan.errors });
+  const p = plan.params;
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'queue-tree.add', summary: `Add ${describeEntry(p)}`, change: queueTreeChange(t.entries, p, p.disabled === 'yes') },
+    async (c) => { await c.addQueueTreeEntry(p); return { message: 'Queue added' }; });
+});
+
+// Edit, or enable/disable with { disabled } alone: the request is laid over
+// the entry as it is and checked whole.
+router.put('/:id/queue-tree/:entryId', requireWrite, async (req, res) => {
+  const entryId = req.params.entryId;
+  if (!QUEUE_TREE_ID.test(entryId)) return res.status(400).json({ error: 'Unknown queue' });
+  let t: Awaited<ReturnType<typeof loadQueueTree>>;
+  try { t = await loadQueueTree(req.params.id); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (!t) return res.status(404).json({ error: 'Device not found' });
+  const current = t.entries.find((e) => e.id === entryId);
+  if (!current) return res.status(404).json({ error: 'That queue is no longer on the device. Refresh and try again.' });
+  if (current.dynamic) return res.status(400).json({ error: 'A dynamic queue is managed by RouterOS and can\'t be edited.' });
+  const input = queueTreeInput(req.body);
+  const plan = planQueueTreeEntry({ ...entryAsInput(current), ...input },
+    { entries: t.entries, interfaces: t.interfaces, queueTypes: t.queueTypes, rosMajor: t.rosMajor, editing: current });
+  if (plan.errors) return res.status(400).json({ error: Object.values(plan.errors)[0], errors: plan.errors });
+  const p = plan.params;
+  const toggleOnly = Object.keys(input).length === 1 && input.disabled !== undefined;
+  const summary = toggleOnly ? `${p.disabled === 'yes' ? 'Disable' : 'Enable'} Queue Tree entry "${current.name}"` : `Edit ${describeEntry(p)}`;
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'queue-tree.set', summary, change: queueTreeChange(t.entries, p, p.disabled === 'yes') },
+    async (c) => {
+      await c.updateQueueTreeEntry(entryId, toggleOnly ? { disabled: p.disabled } : p);
+      return { message: 'Queue updated' };
+    });
+});
+
+// A removed parent leaves its children pointing at nothing, and RouterOS marks
+// them invalid; they go with it, deepest first.
+router.delete('/:id/queue-tree/:entryId', requireWrite, async (req, res) => {
+  const entryId = req.params.entryId;
+  if (!QUEUE_TREE_ID.test(entryId)) return res.status(400).json({ error: 'Unknown queue' });
+  let t: Awaited<ReturnType<typeof loadQueueTree>>;
+  try { t = await loadQueueTree(req.params.id); } catch (err) { return res.status(500).json({ error: (err as Error).message }); }
+  if (!t) return res.status(404).json({ error: 'Device not found' });
+  const current = t.entries.find((e) => e.id === entryId);
+  if (!current) return res.status(404).json({ error: 'That queue is no longer on the device. Refresh and try again.' });
+  const below = descendantsOf(t.entries, current.name)
+    .map((n) => t.entries.find((e) => e.name === n)?.id)
+    .filter((id): id is string => !!id)
+    .reverse();
+  const summary = `Remove Queue Tree entry "${current.name}"${below.length ? ` and the ${below.length} queue${below.length === 1 ? '' : 's'} below it` : ''}`;
+  await withGuardedChange(req.params.id, req, res, { kind: 'queue-tree.remove', summary },
+    async (c) => {
+      for (const id of [...below, entryId]) await c.removeQueueTreeEntry(id);
+      return { message: 'Queue removed', removed: below.length + 1 };
+    });
 });
 
 // ─── IP Services + Security Posture audit ────────────────────────────────────────
@@ -2903,7 +3112,7 @@ router.put('/:id/services/:serviceId', requireWrite, async (req, res) => {
   const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [req.params.id]);
   if (!deviceRow) return res.status(404).json({ error: 'Device not found' });
 
-  // Disabling the very service MikroTik Manager talks to is an immediate, certain
+  // Disabling the very service MikroMan talks to is an immediate, certain
   // self-lockout — and unlike other changes there is no legitimate way to do it
   // from here, so it is refused outright rather than merely guarded.
   if (req.body.disabled === true) {
@@ -2916,7 +3125,7 @@ router.put('/:id/services/:serviceId', requireWrite, async (req, res) => {
       if (target && target['name'] === mgmtService) {
         return res.status(409).json({
           lockout: true,
-          reason: `'${mgmtService}' is the service MikroTik Manager uses to reach this device. `
+          reason: `'${mgmtService}' is the service MikroMan uses to reach this device. `
             + `Disabling it would make the device unmanageable from here.`,
         });
       }
@@ -2964,14 +3173,14 @@ async function setServiceAllowedFrom(req: Request<{ id: string; serviceId: strin
       if (!peer) {
         return res.status(409).json({
           lockout: true,
-          reason: `'${mgmtService}' is the service MikroTik Manager uses to reach this device, and the manager ` +
+          reason: `'${mgmtService}' is the service MikroMan uses to reach this device, and the manager ` +
             `couldn't tell which address the device sees it connecting from, so it can't check this list keeps it in.`,
         });
       }
       if (!addressAllowed(peer, parsed.list)) {
         return res.status(409).json({
           lockout: true,
-          reason: `The device sees MikroTik Manager connecting from ${peer}, which this list leaves out. ` +
+          reason: `The device sees MikroMan connecting from ${peer}, which this list leaves out. ` +
             `'${mgmtService}' is the service the manager uses, so saving it would cut the manager off. Add ${peer} or its subnet.`,
         });
       }
@@ -3147,7 +3356,7 @@ router.post('/:id/romon', requireWrite, async (req, res) => {
 // GET /api/devices/:id/security-posture — computes a hardening checklist.
 // Heuristic, not standards-based: graduated weighting that won't saturate to 0,
 // de-duplicated services, and it never proposes disabling the management
-// service MikroTik Manager itself connects through (that would self-lockout).
+// service MikroMan itself connects through (that would self-lockout).
 router.get('/:id/security-posture', async (req, res) => {
   const device = await queryOne<DeviceRow & {
     firmware_update_available?: boolean;
@@ -3227,9 +3436,9 @@ export async function securityPosture(c: DeviceCollector, device: PostureDevice)
             'the manager first checks it can log in over API-SSL and that nothing else is connected to plain API.' });
       } else if (name === mgmtService && name === 'api') {
         // The platform is connected through cleartext API — advise, but do NOT
-        // offer to disable it (that would cut MikroTik Manager off the device).
+        // offer to disable it (that would cut MikroMan off the device).
         checks.push({ id: 'mgmt-api-cleartext', severity: 'medium', fix: 'api-ssl',
-          title: 'MikroTik Manager connects over the plain API',
+          title: 'MikroMan connects over the plain API',
           detail: 'This device is managed over the unencrypted API (8728), which sends its login in the clear on every poll. ' +
             'Switch to API-SSL: the manager enables it on the device (with a self-signed certificate if it has none) ' +
             'and moves over only once it has logged in over it.' });
@@ -3978,6 +4187,15 @@ router.post('/:id/routing/ospf/instance', requireWrite, async (req, res) => {
     async (collector) => { await collector.addOspfInstance(inst); return { success: true }; });
 });
 
+// Change an instance's router ID, filters, default route and redistribution (#659).
+router.put('/:id/routing/ospf/instance/:itemId', requireWrite, async (req, res) => {
+  const change = ospfInstanceChange(req.body ?? {});
+  if ('error' in change) return res.status(400).json({ error: change.error });
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 64) : '';
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.instance.put', summary: `Change OSPF instance${name ? ` ${name}` : ''}` },
+    async (collector) => { await collector.setOspfInstance(decodeURIComponent(req.params.itemId), change.set, change.unset); return { success: true }; });
+});
+
 router.delete('/:id/routing/ospf/instance/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.instance.delete', summary: 'Remove routing ospf instance' },
     async (collector) => { await collector.removeOspfInstance(decodeURIComponent(req.params.itemId)); return { success: true }; });
@@ -4020,6 +4238,37 @@ router.delete('/:id/routing/ospf/area-range/:itemId', requireWrite, async (req, 
 router.delete('/:id/routing/ospf/area/:itemId', requireWrite, async (req, res) => {
   await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.area.delete', summary: 'Remove routing ospf area' },
     async (collector) => { await collector.removeOspfArea(decodeURIComponent(req.params.itemId)); return { success: true }; });
+});
+
+// Interface templates (#659): which interfaces or networks run OSPF, in which area, and how.
+router.post('/:id/routing/ospf/template', requireWrite, async (req, res) => {
+  const t = parseOspfTemplate(req.body ?? {});
+  if ('error' in t) return res.status(400).json({ error: t.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.post', summary: `Run OSPF on ${templateLabel(t)}` },
+    async (collector) => { await collector.addOspfTemplate(templateParams(t, false)); return { success: true }; });
+});
+
+router.put('/:id/routing/ospf/template/:itemId', requireWrite, async (req, res) => {
+  const t = parseOspfTemplate(req.body ?? {});
+  if ('error' in t) return res.status(400).json({ error: t.error });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.put', summary: `Change OSPF on ${templateLabel(t)}` },
+    async (collector) => { await collector.setOspfTemplate(decodeURIComponent(req.params.itemId), templateParams(t, true), templateUnset(t)); return { success: true }; });
+});
+
+// Passive on every PPPoE session (#659): a list the PPPoE profiles fill, and one passive template on it.
+router.post('/:id/routing/ospf/pppoe-passive', requireWrite, async (req, res) => {
+  const area = typeof req.body?.area === 'string' ? req.body.area.trim() : '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(area)) return res.status(400).json({ error: 'Choose the area' });
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.pppoe-passive', summary: `Run OSPF passive on all PPPoE sessions (area ${area})` },
+    async (collector) => {
+      const done = await collector.setupOspfPppoePassive(area);
+      return { success: true, steps: done.steps, profiles: done.profiles };
+    });
+});
+
+router.delete('/:id/routing/ospf/template/:itemId', requireWrite, async (req, res) => {
+  await withGuardedChange(req.params.id, req, res, { kind: 'routing.ospf.template.delete', summary: 'Remove OSPF interface template' },
+    async (collector) => { await collector.removeOspfTemplate(decodeURIComponent(req.params.itemId)); return { success: true }; });
 });
 
 // ─── BGP ──────────────────────────────────────────────────────────────────────
@@ -4770,7 +5019,7 @@ router.get('/:id/dot1x', async (req, res) => {
     await c.connect();
     const d = await c.getDot1x();
     res.json({
-      supported: d.supported, servers: d.servers, state: d.state, active: d.active,
+      supported: d.supported, servers: d.servers, state: d.state, active: d.active, ports: d.ports,
       clients: d.clients.map((r) => withoutSecret(r, 'password')),
       radius: d.radius.map((r) => withoutSecret(r, 'secret')),
     });
@@ -4799,6 +5048,33 @@ function dot1xChange(menu: Dot1xMenu, iface: string | undefined, what: string): 
   if (menu === 'radius' || !iface) return undefined;
   return { kind: 'path-object.change', name: iface, what };
 }
+
+// POST /api/devices/:id/dot1x/servers/bulk — authenticators on many ports at
+// once (#670), as one guarded change. Each port is flagged, so Change Guard
+// asks first when the port management comes in by is among them. RouterOS
+// adds them one by one; if one is refused, the ones before it stay and the
+// message says how far it got.
+router.post('/:id/dot1x/servers/bulk', requireWrite, async (req, res) => {
+  const p = parseDot1xServerBulk((req.body ?? {}) as Record<string, unknown>);
+  if ('error' in p) return res.status(400).json({ error: p.error, field: p.field });
+  const ports = p.servers.map((f) => f.interface);
+  const changes: PlannedChange[] = ports.map((name) => ({ kind: 'path-object.change', name, what: 'Turning on 802.1X, which blocks the port until a client authenticates' }));
+  const label = ports.length === 1 ? `802.1X on ${ports[0]}` : `802.1X on ${ports.length} ports`;
+  await withGuardedChange(req.params.id, req, res,
+    { kind: 'dot1x.server', summary: `Add ${label}: ${ports.slice(0, 12).join(', ')}${ports.length > 12 ? ` and ${ports.length - 12} more` : ''}`, change: changes.length === 1 ? changes[0] : { kind: 'batch', changes } },
+    async (c) => {
+      let added = 0;
+      for (const f of p.servers) {
+        try {
+          await c.addMenuItem('/interface/dot1x/server', f);
+        } catch (e) {
+          throw new Error(`${added ? `Added ${added} of ${ports.length} ports, then ` : ''}${f.interface} was refused: ${(e as Error).message}`, { cause: e });
+        }
+        added++;
+      }
+      return { message: `Added ${label}` };
+    });
+});
 
 // POST /api/devices/:id/dot1x/:menu — add an authenticator, supplicant or RADIUS server.
 router.post('/:id/dot1x/:menu', requireWrite, async (req, res) => {

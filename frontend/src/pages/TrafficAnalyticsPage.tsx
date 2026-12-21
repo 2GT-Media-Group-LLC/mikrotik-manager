@@ -22,6 +22,7 @@ import DnsNamesList from '../components/traffic/DnsNamesList';
 import ClientTrafficCard from '../components/traffic/ClientTrafficCard';
 import { useThemeStore } from '../store/themeStore';
 import { trafficFormat } from '../utils/trafficUnits';
+import { isRealClient, trafficClientLabel } from '../utils/trafficClients';
 
 type Range = '1h' | '24h' | '7d' | '30d';
 const RANGES: Range[] = ['1h', '24h', '7d', '30d'];
@@ -73,11 +74,7 @@ function windowLabel(w: { from: string; to: string }, formatDateTime: DateTimeFo
   return `${formatDateTime(a, { year: undefined })} – ${sameDay ? formatTime(b) : formatDateTime(b, { year: undefined })}`;
 }
 
-function clientLabel(c: { mac: string; custom_name: string | null; hostname: string | null; vendor: string | null }): string {
-  if (c.mac === 'unknown') return 'Unattributed (local)';
-  if (c.mac === 'other') return 'Other clients';
-  return c.custom_name || c.hostname || c.vendor || c.mac;
-}
+const clientLabel = trafficClientLabel;
 
 // Tailwind's lg breakpoint, where the cards sit in two columns.
 const WIDE = '(min-width: 1024px)';
@@ -175,7 +172,7 @@ function AppClientsCard({ app, range, onClose }: { app: string; range: string; o
         : (
           <div className="divide-y divide-gray-100 dark:divide-slate-800 max-h-[28rem] overflow-y-auto">
             {data.clients.map((c) => {
-              const isReal = c.mac !== 'unknown' && c.mac !== 'other';
+              const isReal = isRealClient(c.mac);
               return (
                 <div key={c.mac} onClick={() => isReal && navigate(`/clients/${encodeURIComponent(c.mac)}`)}
                   className={clsx('px-5 py-2', isReal && 'cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-700/40 transition-colors')}>
@@ -202,7 +199,7 @@ function AppClientsCard({ app, range, onClose }: { app: string; range: string; o
                   </div>
                   {whereTo === c.mac && (
                     <div className="mt-2 -mx-5 border-t border-gray-100 dark:border-slate-800 bg-gray-50/60 dark:bg-slate-900/40" onClick={(e) => e.stopPropagation()}>
-                      {isDns && c.mac !== 'unknown'
+                      {isDns && isRealClient(c.mac)
                         ? <DnsNamesList range={range} mac={c.mac} limit={15} />
                         : <DestinationsList range={range} app={app} mac={c.mac} limit={10} />}
                     </div>
@@ -519,7 +516,7 @@ export default function TrafficAnalyticsPage() {
                 : (
                   <div ref={talkerListRef} className="divide-y divide-gray-100 dark:divide-slate-800 overflow-y-auto" style={{ height: talkerListPx }}>
                     {visibleClients.map(c => {
-                      const isReal = c.mac !== 'unknown' && c.mac !== 'other';
+                      const isReal = isRealClient(c.mac);
                       const picked = pickedClient?.mac === c.mac;
                       return (
                         <div key={c.mac} role="button" tabIndex={0} aria-pressed={picked}

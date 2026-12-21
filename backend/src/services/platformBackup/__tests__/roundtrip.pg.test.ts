@@ -82,6 +82,22 @@ suite('platform backup round trip against Postgres', () => {
     for (let i = 0; i < 50; i++) {
       await db.query(`INSERT INTO events (device_id, event_time, severity, topic, message) VALUES ($1, NOW(), 'info', 'system', $2)`, [dev!.id, `event ${i}`]);
     }
+    // 1.2's configuration: one of each, with its secrets, and a
+    // schedule whose last run is history a configuration restore doesn't bring.
+    const ids = { site: site!.id, dev: dev!.id };
+    await db.query(`INSERT INTO wan_failover (device_id, config, disabled_routes) VALUES ($1, '{"mainInterface":"ether1"}', '[{"id":"*1"}]')`, [ids.dev]);
+    const geo = await one<{ id: number }>(`INSERT INTO geo_address_lists (name, kind, codes) VALUES ('geo-allow', 'country', '{NL,DE}') RETURNING id`);
+    await db.query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)`, [geo!.id, ids.dev]);
+    const tag = await one<{ id: number }>(`INSERT INTO port_tags (name, color) VALUES ('uplink', '#00aaff') RETURNING id`);
+    await db.query(`INSERT INTO port_tag_assignments (tag_id, device_id, interface) VALUES ($1, $2, 'ether1')`, [tag!.id, ids.dev]);
+    await db.query(`INSERT INTO client_ip_sources (site_id, name, address, version, community_encrypted) VALUES ($1, 'efg', '192.0.2.1', 'v2c', $2)`,
+      [ids.site, crypto.encrypt('snmp-community-secret')]);
+    await db.query(`INSERT INTO unifi_consoles (site_id, url, unifi_site_id, key_encrypted) VALUES ($1, 'https://192.0.2.5', 'default', $2)`,
+      [ids.site, crypto.encrypt('unifi-key-secret')]);
+    await db.query(`INSERT INTO site_wifi_networks (site_id, ssid, passphrase_encrypted) VALUES ($1, 'Office', $2)`, [ids.site, crypto.encrypt('wifi-pass-secret')]);
+    await db.query(`INSERT INTO ipam_subnets (site_id, cidr, name) VALUES ($1, '198.51.100.0/24', 'servers')`, [ids.site]);
+    const lastRun = await one<{ id: number }>(`INSERT INTO command_runs (name, command, status) VALUES ('nightly', '/system identity print', 'completed') RETURNING id`);
+    await db.query(`INSERT INTO command_schedules (name, command, kind, last_run_id) VALUES ('nightly', '/system identity print', 'once', $1)`, [lastRun!.id]);
     for (const t of ['devices', 'users', 'sites', 'tags', 'app_settings', 'events', 'jump_hosts']) snapshot[t] = await count(t);
 
     await format.writeBackup(file, PASS, { appVersion: VERSION, contents: 'config+database' }, engine.exportRecords('config+database', VERSION));
@@ -187,5 +203,32 @@ suite('platform backup round trip against Postgres', () => {
     expect(crypto.ciphertextKeyState(jump!.password_encrypted)).toBe('current');
     expect((await one<{ jump_host_id: number }>(`SELECT jump_host_id FROM devices WHERE name = 'edge-r'`))!.jump_host_id).toBe(jump!.id);
     expect((await compare.compareWithFile(file, PASS)).identical).toBe(true);
+  });
+
+  it('restores 1.2\'s configuration into an empty install, credentials usable', async () => {
+    // A fresh install (still under key B), and the full backup restored as configuration only.
+    await db.query('DROP SCHEMA public CASCADE');
+    await db.query('CREATE SCHEMA public');
+    await require('../../../db/migrate').runMigrations();
+    const res = await engine.restoreFromFile(file, PASS, 'config', VERSION);
+    expect(res.unreadable).toBe(0);
+    for (const t of ['wan_failover', 'geo_address_lists', 'geo_address_list_devices', 'port_tags', 'port_tag_assignments',
+      'client_ip_sources', 'unifi_consoles', 'site_wifi_networks', 'ipam_subnets', 'command_schedules']) {
+      expect([t, await count(t)]).toEqual([t, 1]);
+    }
+    // History stays out: the schedule comes back without its last run.
+    expect(await count('command_runs')).toBe(0);
+    expect(await count('events')).toBe(0);
+    expect((await one<{ last_run_id: number | null }>(`SELECT last_run_id FROM command_schedules`))!.last_run_id).toBeNull();
+    expect((await one<{ disabled_routes: unknown }>(`SELECT disabled_routes FROM wan_failover`))!.disabled_routes).toEqual([{ id: '*1' }]);
+    for (const [sql, secret] of [
+      ['SELECT community_encrypted AS v FROM client_ip_sources', 'snmp-community-secret'],
+      ['SELECT key_encrypted AS v FROM unifi_consoles', 'unifi-key-secret'],
+      ['SELECT passphrase_encrypted AS v FROM site_wifi_networks', 'wifi-pass-secret'],
+    ]) {
+      const v = (await one<{ v: string }>(sql))!.v;
+      expect(crypto.decrypt(v)).toBe(secret);
+      expect(crypto.ciphertextKeyState(v)).toBe('current');
+    }
   });
 });

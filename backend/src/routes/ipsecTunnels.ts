@@ -13,6 +13,7 @@ import { siteList } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { applySteps } from '../services/changeGuard/partialApply';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { cidrText, parseCidr } from '../utils/ipv4Renumber';
 import { previewContext } from '../utils/previewContext';
@@ -58,7 +59,7 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: Ipsec
   const id = req.body?.id === undefined || req.body?.id === null ? null : strictId(req.body.id);
   if (req.body?.id !== undefined && req.body?.id !== null && id === null) { res.status(400).json({ error: 'Malformed tunnel id' }); return null; }
   const existing = id === null ? null : await tunnel(id);
-  if (id !== null && !existing) { res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' }); return null; }
+  if (id !== null && !existing) { res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' }); return null; }
   const parsed = parseIpsecTunnel(req.body, existing);
   if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return null; }
   const { input } = parsed;
@@ -108,11 +109,14 @@ async function readEnd(d: DeviceRow, input: IpsecTunnelInput, end: IpsecEndKey) 
 // the tunnels with an end in it (#605); one whose devices are both gone stays
 // in every site, so it can still be removed.
 router.get('/', async (req, res) => {
-  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null }>(
-    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site
+  const rows = await query<TunnelRow & { a_name: string | null; b_name: string | null; a_site: number | null; b_site: number | null; a_site_name: string | null; b_site_name: string | null }>(
+    `SELECT t.*, da.name AS a_name, db.name AS b_name, da.site_id AS a_site, db.site_id AS b_site,
+            sa.name AS a_site_name, sb.name AS b_site_name
        FROM ipsec_tunnels t
        LEFT JOIN devices da ON da.id = t.a_device_id
        LEFT JOIN devices db ON db.id = t.b_device_id
+       LEFT JOIN sites sa ON sa.id = da.site_id
+       LEFT JOIN sites sb ON sb.id = db.site_id
       ORDER BY t.name`);
   const sites = siteList(activeSite(req));
   const visible: typeof rows = [];
@@ -134,6 +138,8 @@ router.get('/', async (req, res) => {
       return {
         end: e, device_id: deviceId, name: external ? r.config[e].name : (r[`${e}_name`] ?? `${r.config[e].name} (deleted)`),
         external, deleted: !external && deviceId === null,
+        // Its site's name, for the tunnel diagram (#660).
+        site: external ? null : r[`${e}_site_name`] ?? null,
         links: r.config.links.map((_, i) => state.find((s) => s.device_id === deviceId && s.tunnel_key === `peer:${linkName(r.name, i)}`) ?? null),
       };
     }),
@@ -280,19 +286,37 @@ router.post('/apply', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'ipsec.tunnel', summary: `IPsec tunnel ${input.name}: ${input.a.name} to ${input.b.name} (${input.mode === 'route' ? 'route-based' : 'policy-based'})` },
     async (c) => {
-      for (const s of plan.steps) await c.writeIpsec(s.command, s.params);
-      const id = await saveEnd(input, existing, end, true, req.user?.username);
+      await applySteps(plan.steps, (s) => c.writeIpsec(s.command, s.params));
       refreshSoon([input.a.deviceId, input.b.deviceId]);
-      return { id, message: `${d.name} is set up for ${input.name}.`, warnings: plan.warnings, steps: plan.steps.map((s) => s.description) };
+      return { id: existing?.id ?? null, message: `${d.name} is set up for ${input.name}.`, warnings: plan.warnings, steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Recorded once the outcome is known: not while the device is
+      // putting its old setup back; an uncertain one is, in case it stands.
+      commit: async ({ reverting }) => (reverting ? undefined : { id: await saveEnd(input, existing, end, true, req.user?.username) }),
+    });
 });
+
+/**
+ * Record that a tunnel's end is off its device, and forget the tunnel once no
+ * managed end has it. True when the tunnel is forgotten.
+ */
+async function markEndGone(id: number, end: IpsecEndKey): Promise<boolean> {
+  await query(`UPDATE ipsec_tunnels SET configured = configured || jsonb_build_object($2::text, false), updated_at = NOW() WHERE id = $1`, [id, end]);
+  const left = await queryOne<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM ipsec_tunnels t, jsonb_each(t.configured) c
+      WHERE t.id = $1 AND c.value = 'true'::jsonb
+        AND ((c.key = 'a' AND t.a_device_id IS NOT NULL) OR (c.key = 'b' AND t.b_device_id IS NOT NULL))`, [id]);
+  if (!left?.n) await query(`DELETE FROM ipsec_tunnels WHERE id = $1`, [id]);
+  return !left?.n;
+}
 
 // POST /api/ipsec-tunnels/:id/remove?deviceId= — take the tunnel off that
 // device: everything it made there. The row goes once no managed end has it.
 router.post('/:id/remove', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const deviceId = strictId(req.query.deviceId);
   const end = ENDS.find((e) => deviceId !== null && t[`${e}_device_id`] === deviceId);
   if (!deviceId || !end) return res.status(400).json({ error: 'That device isn\'t an end of this tunnel.' });
@@ -309,16 +333,7 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   } catch (err) {
     return res.status(502).json({ error: `Couldn't read ${d.name}: ${errText(err)}` });
   }
-  const finish = async () => {
-    if (previewContext()) return false;
-    await query(`UPDATE ipsec_tunnels SET configured = configured || jsonb_build_object($2::text, false), updated_at = NOW() WHERE id = $1`, [t.id, end]);
-    const left = await queryOne<{ n: number }>(
-      `SELECT COUNT(*)::int AS n FROM ipsec_tunnels t, jsonb_each(t.configured) c
-        WHERE t.id = $1 AND c.value = 'true'::jsonb
-          AND ((c.key = 'a' AND t.a_device_id IS NOT NULL) OR (c.key = 'b' AND t.b_device_id IS NOT NULL))`, [t.id]);
-    if (!left?.n) await query(`DELETE FROM ipsec_tunnels WHERE id = $1`, [t.id]);
-    return !left?.n;
-  };
+  const finish = async () => (previewContext() ? false : markEndGone(t.id, end));
   if (!plan.steps.length) {
     const gone = await finish();
     return res.json({ message: `${d.name} has nothing of ${t.name} left.`, removed: gone });
@@ -326,19 +341,44 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   await withGuardedChange(deviceId, req, res,
     { kind: 'ipsec.tunnel', summary: `Remove IPsec tunnel ${t.name} from ${d.name}` },
     async (c) => {
-      for (const s of plan.steps) await c.writeIpsec(s.command, s.params);
-      const gone = await finish();
+      await applySteps(plan.steps, (s) => c.writeIpsec(s.command, s.params));
       refreshSoon([t.a_device_id, t.b_device_id]);
-      return { message: `${t.name} is removed from ${d.name}.`, removed: gone, steps: plan.steps.map((s) => s.description) };
+      return { message: `${t.name} is removed from ${d.name}.`, removed: false, steps: plan.steps.map((s) => s.description) };
     },
-    async (c) => { await c.collectTunnels().catch(() => undefined); });
+    async (c) => { await c.collectTunnels().catch(() => undefined); },
+    {
+      // Marked removed only once the removal stands.
+      commit: async ({ stands }) => (stands
+        ? { removed: await finish() }
+        : { warnings: [`MikroMan keeps ${t.name} as set up on ${d.name} until the removal is confirmed: remove it again once ${d.name} has settled.`] }),
+    });
+});
+
+// POST /api/ipsec-tunnels/:id/forget-end?deviceId= — stop tracking the
+// tunnel on a device that can't be reached to remove it (#652). The device
+// isn't touched: whatever the tunnel added there stays until removed by hand.
+router.post('/:id/forget-end', requireWrite, async (req, res) => {
+  const t = await tunnel(strictId(req.params.id) ?? 0);
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
+  const deviceId = strictId(req.query.deviceId);
+  const end = ENDS.find((e) => deviceId !== null && t[`${e}_device_id`] === deviceId);
+  if (!deviceId || !end) return res.status(400).json({ error: 'That device isn\'t an end of this tunnel.' });
+  const gone = await markEndGone(t.id, end);
+  const name = t.config[end].name;
+  console.log(`[ipsec] ${logSafe(req.user?.username ?? '?')} forgot ${logSafe(t.name)} on ${logSafe(name)} without removing it from the device`);
+  return res.json({
+    message: gone
+      ? `${t.name} is forgotten. Its IPsec items, routes and firewall rules stay on ${name} until you remove them there.`
+      : `${t.name} is no longer tracked on ${name}. What it added there stays until you remove it there.`,
+    removed: gone,
+  });
 });
 
 // DELETE /api/ipsec-tunnels/:id — forget a tunnel whose managed ends are
 // gone from MTM or already cleared; the devices aren't touched.
 router.delete('/:id', requireWrite, async (req, res) => {
   const t = await tunnel(strictId(req.params.id) ?? 0);
-  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroTik Manager.' });
+  if (!t) return res.status(404).json({ error: 'That tunnel is no longer in MikroMan.' });
   const ids = managedIds(t);
   if (ids.length && (await devicesDenied(req.user!, ids, 'operator')).length) return res.status(404).json({ error: 'Device not found' });
   const still = ENDS.filter((e) => t[`${e}_device_id`] !== null && t.configured[e]);

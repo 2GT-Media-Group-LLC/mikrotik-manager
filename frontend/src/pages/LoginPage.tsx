@@ -1,6 +1,6 @@
 import { useState, FormEvent, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Network, Eye, EyeOff, AlertCircle, ShieldCheck, LogIn, Tv } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, ShieldCheck, LogIn, Tv } from 'lucide-react';
 import { authApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
@@ -126,15 +126,16 @@ export default function LoginPage() {
       <div className="w-full max-w-sm relative z-10">
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
-          <div className={`w-14 h-14 bg-blue-600 rounded-2xl flex items-center justify-center mb-4 ${
-            isDark ? 'shadow-lg shadow-blue-900/50' : 'shadow-lg shadow-blue-400/40'
-          }`}>
-            <Network className="w-7 h-7 text-white" />
+          {/* Mark and wordmark side by side, as in the brand guide */}
+          <div className="flex items-center gap-5">
+            <img src="/logo.svg" alt="" className={`w-16 h-16 shrink-0 ${
+              isDark ? 'drop-shadow-[0_8px_16px_rgba(46,168,255,0.25)]' : 'drop-shadow-[0_8px_16px_rgba(7,17,31,0.25)]'
+            }`} />
+            <h1 className={`text-4xl font-bold leading-none tracking-tight drop-shadow-lg ${isDark ? 'text-white' : 'text-slate-800'}`}>
+              MikroMan
+            </h1>
           </div>
-          <h1 className={`text-2xl font-bold drop-shadow-lg ${isDark ? 'text-white' : 'text-slate-800'}`}>
-            Mikrotik Manager
-          </h1>
-          <p className={`text-sm mt-1 ${isDark ? 'text-green-400/70' : 'text-cyan-700/80'}`}>
+          <p className={`text-sm mt-4 ${isDark ? 'text-green-400/70' : 'text-cyan-700/80'}`}>
             Network Management Platform
           </p>
         </div>

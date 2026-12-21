@@ -1,9 +1,9 @@
-# MikroTik Manager 1.2 (beta)
+# MikroMan 1.2 (beta)
 
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## 1.2.0-beta.63
+## 1.2.0-beta.71
 
 - **Connect remote site**
   ([#567](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/567), thanks rem5411 for the use case). A router behind NAT (an ISP box, double
@@ -23,6 +23,205 @@
   monitors it. Devices reached through it, with nothing managed above them on the map, then have
   that router as their way up for alerts, so when it goes down it alerts once, saying how many devices are behind it. See
   [Jump hosts](jump-hosts.md#adding-one).
+
+## 1.2.0-beta.70
+
+- **Simple queues run under Change Guard.** Adding, editing or removing a simple queue on the
+  Bandwidth tab, or with **Limit this client**, now goes through Change Guard like Queue Tree.
+  A queue whose target matches MikroMan's own connection, or that has no target, applies only
+  with auto-revert. See [Bandwidth queues and FastTrack](devices.md#bandwidth-queues-and-fasttrack).
+- **Fixes:**
+    - Topology links heard over a VLAN are drawn on the physical port the VLAN runs over, not
+      on the VLAN interface ([#676](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/676), thanks ebs-10). See
+      [How links are found](topology.md#how-links-are-found).
+    - When a router's clock is more than 2 minutes off, its flows and sessions are placed by
+      MikroMan's clock, so they no longer land outside the time window you're looking at, and
+      a router behind NAT is still recognized. The NetFlow page shows how far off the clock
+      is ([#671](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/671), thanks ebs-10). See [Limits](sessions.md#limits).
+
+Updating adds one column to topology links.
+
+## 1.2.0-beta.69
+
+- **Planned downtime doesn't count** ([#674](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/674), thanks ddavehauser). An outage that
+  begins in a maintenance window, or while MikroMan reboots or upgrades the device, is planned
+  and left out of availability, outage counts and reports. So is one behind a device MikroMan is
+  upgrading. Only the planned part is left out: a device still down after it counts from then
+  on. Maintenance windows can now cover a site, repeat on chosen weekdays at a set time and
+  length, carry a note, and be edited; operators can manage them for what they operate. The
+  device page shows **In Maintenance** and an outage history that marks planned outages. See
+  [Planned downtime](alerting.md#planned-downtime).
+- **Queue Tree** ([#675](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/675), thanks adelomer12). The Bandwidth tab manages Queue Tree
+  entries as a tree: parent, packet marks from the device's mangle rules, limits, burst,
+  priority and queue type, with live rates. Removing a queue removes the queues below it. It
+  runs under Change Guard, and a queue on global or the management path applies with
+  auto-revert. See [Queue Tree](devices.md#queue-tree).
+- **802.1X on many ports at once** ([#670](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/670), thanks ddavehauser). **Add many ports** on
+  the 802.1X tab turns it on for every port you pick, with each port falling back to its own
+  PVID, in one change. See [802.1X](devices.md#8021x).
+- **Sessions by subnet and custom time range** ([#666](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/666), thanks ebs-10). The address
+  boxes take a subnet such as `192.168.10.0/24`, and **Custom range…** sets a start and an end.
+  See [Sessions](sessions.md#filters).
+- **Each NetFlow flow is counted once** ([#671](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/671), thanks ebs-10). Deduplication kept,
+  for each client, only the device that saw the most of its traffic, so traffic only another
+  device saw, such as copies between clients behind one switch, was lost. Now the first device
+  to report a flow owns it and other devices' copies of it are skipped; the NetFlow page shows
+  how many. See [Flows several devices export](traffic.md#flows-several-devices-export).
+- **Fixes** (also in 1.1.32):
+    - A CHR no longer gets the hardware offload warning ([#673](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/673), thanks ddavehauser).
+    - Devices that go offline on purpose stay out of Things to Handle, recent outages and
+      Availability 30d ([#672](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/672), thanks ddavehauser).
+    - Apply to all sends the Enable SNMP switch as shown ([#667](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/667), thanks ronchan44).
+    - The DHCP server warning only counts servers in the same site ([#669](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/669), thanks
+      ebs-10).
+
+Updating adds four columns to the outage history and one to maintenance windows. Outages
+recorded before the update stay counted.
+
+## 1.2.0-beta.68
+
+- **Multicast in Traffic** ([#664](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/664), thanks ebs-10). A stream sent to a
+  multicast group from outside the site, such as IPTV from the ISP, has no local end, so it was
+  dropped as transit and never counted. It's now counted as a download in a **Multicast** entry
+  per site, under the **Multicast** application, with the groups under **Where it goes**. A
+  stream that several routers export is counted once. See [Traffic](traffic.md).
+- **Edit a static DHCP lease** ([#665](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/665), thanks ebs-10). A static lease's edit
+  button changes its address, MAC address (DUID for IPv6), server and comment in place. An
+  address another lease on the server has, or a MAC that already has a static lease, is
+  refused in the form. See [DHCP](network-services.md#dhcp).
+
+Updating changes nothing in the database.
+
+## 1.2.0-beta.67
+
+- **Site VLANs** ([#662](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662), thanks ebs-10). **Network Services → Site VLANs** keeps
+  one list of VLAN IDs and names per site and shows which devices have each one, under the
+  site's name, another name, no name, or not at all. **Deploy…** puts them on any device's
+  bridge, router, switch or AP alike, with their tagged and access ports, under Change Guard. It
+  only adds: it never takes a VLAN off a port, except to move an access port. Suggestions come
+  from IPAM, Site Wi-Fi and the devices, and a site can copy another's list. See
+  [Site VLANs](site-vlans.md).
+- **Copy Bridge VLANs on every device type** ([#662](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/662)). The button on the
+  VLANs tab was on switches only, and copied only from switches. It's now on routers and APs
+  too, from any other device.
+- **MLAG configuration checks** ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85), thanks eableson). Config Health
+  checks each MLAG switch against MikroTik's MLAG guide: L3 hardware offloading off, VLAN
+  filtering on, the peer port in the bridge and tagged in every VLAN its bonds carry, LACP and
+  its rate. The peer port's missing VLANs have a Fix it button. The MLAG page also compares the
+  two peers' bridge priority and each bond's PVID, VLANs, spanning-tree settings and LACP rate;
+  a PVID that differs is critical. See [MLAG checks](change-guard.md#mlag-checks).
+- **Fixes:**
+    - A hand-drawn link on the map can only be deleted in Connect Mode
+      ([#663](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/663), thanks ebs-10).
+    - A peer link that's down no longer makes every VLAN look missing on MLAG, and a bond
+      without its LACP partner no longer hides its VLANs.
+    - The "route between VLANs in hardware" advice is no longer given on MLAG switches, which
+      need L3 hardware offloading off.
+
+Updating adds one table and two columns. The MLAG pair checks show once both peers have been
+read by a slow poll after the update.
+
+## 1.2.0-beta.66
+
+- **Wi-Fi checks in Config Health.** A device's Config Health now flags three Wi-Fi settings
+  that keep devices off a network with nothing in the log: fast roaming (802.11r) on without
+  CAPsMAN, which some older devices see and never try to join; WPA offered without TKIP, which
+  lets in no extra devices but makes some skip the network; and a 5 GHz radio on a 5.9 GHz
+  channel (169 to 177), which most phones and laptops can't use. Each has a one-click fix
+  under Change Guard, except a channel list set by hand. See [Wi-Fi checks](change-guard.md#wi-fi-checks).
+- **Site Wi-Fi: Advanced settings.** **Offer fast roaming (802.11r)** is now a site setting,
+  off by default, and Site Wi-Fi turns it off where it was left on by hand. **Allow channels 169
+  to 177** is off by default, so 5 GHz radios that have the 5.9 GHz channels pick below them. See
+  [Advanced](site-wifi.md#advanced).
+- **Site Wi-Fi: WPA works for WPA-only devices.** The WPA and WPA/WPA2 choices set AES only, so
+  a device that can only do WPA (TKIP) still couldn't join. They now add TKIP, and the other
+  choices take it off. Networks already on WPA or WPA/WPA2 change at the next apply.
+- **OSPF follow-ups** ([#659](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659), thanks ronchan44). The in and out filter chains are
+  picked from Route Filters. The interface template form filters by name, hides PPPoE and other
+  dynamic sessions unless asked, and offers interface lists. **Passive on All PPPoE Sessions**
+  runs OSPF passive on every PPPoE session through one interface list. See
+  [Routing](network-services.md#routing).
+
+## 1.2.0-beta.65
+
+- **OSPF interface templates and loopback** ([#659](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/659), thanks ronchan44). Under a
+  router's Routing → **OSPF**: interface templates (which interfaces or networks run OSPF, the
+  network type, cost, priority, passive and BFD), instances you can now change (router ID,
+  originate default, in and out filter chains, redistribute), and the loopback's address, with
+  **Advertise It** to put it in OSPF. See [Routing](network-services.md#routing).
+- **Tunnel diagrams** ([#660](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/660), thanks ronchan44). **Diagram** on a site-to-site IPsec or
+  WireGuard tunnel draws the two sites with their networks and addresses, the tunnel and its
+  state, and what each site reaches through it. See
+  [Tunnel diagrams](network-services.md#tunnel-diagrams).
+- **A backup before each change** ([#515](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/515), thanks davidcoulson). Before Change Guard
+  applies a change, MikroMan saves a `pre-change` backup of the device, so a change found wrong
+  later can still be undone. Best effort, at most one per device every 10 minutes, and the newest
+  20 are kept. See [A backup to go back to later](change-guard.md#a-backup-to-go-back-to-later).
+- **Security fixes** from a code review:
+    - Accounts limited to some sites can't change shared settings that reach other sites: geo
+      address lists on other sites' routers, port tags and client isolation settings (fleet
+      accounts only now), or another site's copy of an SNMP gateway or client IP source.
+    - Accounts that can't see command output no longer see the command either, nor names,
+      errors and remembered template values that could hold a password.
+    - DHCP servers, pools and leases take only known settings, and no script settings.
+    - Logouts, used 2FA codes and the 2FA lockout are kept in Postgres, so they hold while
+      Redis is down. A sign-in waiting for its 2FA code ends when the password is changed,
+      sessions are ended or 2FA is set up again.
+    - A UniFi console's API key has to be typed again when its address changes or the
+      certificate check is turned off.
+    - An open terminal or Torch closes when the account loses access to that device.
+    - How much a device's reply can fill memory is capped.
+- **Fixes:**
+    - A WAN failover, WireGuard, IPsec, ZeroTier, Site Wi-Fi, Guest Wi-Fi or wireless change that
+      stops half-way keeps the automatic revert armed, and what MikroMan records about a change
+      is saved once Change Guard knows whether it stands.
+    - Platform backups include 1.2's settings (port tags, IPAM, Site Wi-Fi, tunnels, WAN
+      failover, command schedules and more), and every stored secret is re-encrypted on restore.
+    - A device password change whose last step went unanswered keeps whichever password logs
+      in, and is checked again every few minutes.
+    - An OSPF area that an interface template uses can't be removed.
+
+## 1.2.0-beta.64
+
+- **MikroTik Manager is now MikroMan**
+  ([announcement](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/658)). The
+  new name and logo are on the sign-in page, the menu, the browser tab, emails, alerts and these
+  docs. Nothing changes for an install: the image names, the database and the settings stay as
+  they were, and so do the comments and names MikroMan leaves on your devices. Authenticator apps
+  set up before keep the old name on their entry.
+- **Updated libraries**, among them React Flow 13 for the topology map and helmet 9. The map
+  looks and works as before.
+
+## 1.2.0-beta.63
+
+- **WAN failover** ([#654](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/654), thanks rem5411). Under a router's Routing → **WAN Failover**,
+  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MTM writes the
+  recursive default route with check-gateway, the backup route, the masquerade and the WAN list,
+  with Review changes and Change Guard. The device page and the device list show which uplink is
+  in use, with a short history, and new alerts fire on failover and recovery. See
+  [WAN failover](wan-failover.md).
+- **Variables in command templates** ([#655](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/655), thanks rem5411). `{{var:name}}` with a
+  type (text, IP, CIDR, VLAN ID, integer, interface) and a default. Running the template asks for
+  the values, checks them, and the preview shows the final commands. Values that could break a
+  command are refused, and values for a single device are remembered. See
+  [Variables in templates](commands.md#variables-in-templates).
+- **LAN destinations in Where it goes** ([#649](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/649), thanks ebs-10). Traffic to local addresses
+  is kept and named after the device or client that has the address, with an All / LAN /
+  Internet filter. Each destination links to Sessions filtered to that pair of addresses. LAN
+  destinations start from this version. See [Local destinations](traffic.md#local-destinations).
+- **802.1X fallback VLANs can follow the port's PVID** ([#656](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/656), thanks ddavehauser). The
+  reject, server-down and guest VLANs can be set to the port's PVID, and change with it when the
+  PVID is changed in MTM. The port colors show the VLAN 802.1X put a device in.
+- **WireGuard responder peers** ([#651](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/651), thanks ronchan44). A **Responder** checkbox on the
+  peer form makes the router wait for that peer instead of dialing it.
+- **Forget an IPsec tunnel end that can't be reached** ([#652](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/652), thanks ronchan44). When a
+  removal fails because a device can't be read, MTM offers to stop tracking the tunnel there
+  without touching the device.
+- **Docs: keeping logs for longer** ([#650](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/650), thanks ebs-10), with syslog-flow as an example.
+  See [Keeping logs for longer](network-services.md#keeping-logs-for-longer).
+- **Fix: clients behind a chain of switches land on the right port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10), the map shows a client's current address, and the right ARP
+  entry wins when a MAC answers on several subnets. Also in 1.1.29.
 
 ## 1.2.0-beta.62
 
@@ -751,7 +950,7 @@
   SSIDs tagged by earlier betas are claimed when their number is one of the site's networks, and
   their comment is brought up to date on the next apply; others are left alone with a note.
   Apply once in the install that owns the SSIDs to stamp them.
-  [Details](site-wifi.md#more-than-one-mikrotik-manager).
+  [Details](site-wifi.md#more-than-one-mikroman).
 - **Topology: network gear only.** **Display → Discovered neighbours → Network gear only** leaves
   out the computers, servers, phones, printers and UPSes discovery found over LLDP or CDP, with
   their links, so the map shows switches, routers, access points and modems. One you've linked
@@ -1163,6 +1362,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.29
+
+- **Clients behind a chain of switches land on the right port**
+  ([#646](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/646), thanks ebs-10).
+  When switches only hear each other on a management VLAN, their uplinks looked like access
+  ports, so each switch along the chain claimed the client and it jumped between them. A port
+  where a switch learns another managed device's MAC now counts as an uplink.
+- **The map shows a client's current address.** It took the address from the switch that
+  places the client, which can keep an old one; it now uses the same address as the Clients page.
+- **The right ARP entry wins when a MAC answers on several subnets.** A reachable entry, one in
+  the interface's own subnet, and the lease seen most recently now come before a permanent
+  leftover or a Docker bridge's 172.17.0.1.
 
 ## 1.1.28
 
