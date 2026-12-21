@@ -74,7 +74,7 @@ export default function HubStep({ initialKey, onNext, onCancel }: {
       <div className="flex items-start gap-3">
         <p className="text-xs text-gray-500 dark:text-slate-400 flex-1">
           Pick the hub: a managed router with a public address and a WireGuard interface for sites. The site
-          router dials it, so nothing new listens on the internet, and MikroTik Manager reaches the site through
+          router dials it, so nothing new listens on the internet, and MikroMan reaches the site through
           the hub as its jump host. Sites get the next free address in the interface&apos;s subnet.
         </p>
         <button type="button" className="btn-secondary text-xs py-1 px-2 inline-flex items-center gap-1 shrink-0"

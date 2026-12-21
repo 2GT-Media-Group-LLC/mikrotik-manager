@@ -59,7 +59,7 @@ export default function ScriptStep({ siteName, values, keys, message, warnings, 
         <div className="text-sm text-red-800 dark:text-red-300 space-y-1">
           <p className="font-semibold">This script contains the site router&apos;s private key.</p>
           <p>
-            It is shown only now: the key was made in this browser and MikroTik Manager doesn&apos;t keep it. Copy or
+            It is shown only now: the key was made in this browser and MikroMan doesn&apos;t keep it. Copy or
             download the script before you go on, and keep it as safe as a password. Without it, you&apos;ll have to
             remove the site and start over.
           </p>

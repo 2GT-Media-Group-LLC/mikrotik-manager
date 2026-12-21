@@ -42,7 +42,7 @@ export default function AddStep({ site, hubName, onAdded, onBack }: {
   return (
     <form className="p-5 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        MikroTik Manager logs in to the site router at <span className="mono">{site.tunnel_address.split('/')[0]}</span> through
+        MikroMan logs in to the site router at <span className="mono">{site.tunnel_address.split('/')[0]}</span> through
         {' '}{hubName ?? 'the hub'} as its jump host, checks it, and adds it as a device.
       </p>
 

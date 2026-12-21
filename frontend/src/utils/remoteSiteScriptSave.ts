@@ -10,7 +10,7 @@ export type SaveResult = { ok: true } | { ok: false; message: string };
 const BY_HAND = 'The script is selected below instead: press Ctrl+C (⌘C on a Mac) to copy it.';
 
 /** No clipboard API: browsers give it only to HTTPS pages and localhost, so a plain http LAN install has none. */
-export const NO_CLIPBOARD = `This browser won't let MikroTik Manager copy here: the clipboard needs HTTPS or localhost. ${BY_HAND}`;
+export const NO_CLIPBOARD = `This browser won't let MikroMan copy here: the clipboard needs HTTPS or localhost. ${BY_HAND}`;
 export const COPY_REFUSED = `Couldn't copy the script to the clipboard. ${BY_HAND}`;
 
 /** Copy the script; `clipboard` is navigator.clipboard, which is missing outside a secure context. */

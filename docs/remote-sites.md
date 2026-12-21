@@ -104,7 +104,7 @@ private key, so:
   peer may still be added, but its script would never be shown.
 
 Paste it into the site router's terminal. It ends by printing
-`MikroTik Manager: done. Interface mtm-hub dials …`. What it changes is under
+`MikroMan: done. Interface mtm-hub dials …`. What it changes is under
 [What the script does](#what-the-script-does), and the wizard lists it too.
 
 ### 4. Handshake
@@ -156,7 +156,7 @@ are left alone.
 **It stops before changing anything** when a name or comment it needs belongs to something it
 didn't make: an interface called `mtm-hub` that isn't WireGuard or doesn't carry its comment, a
 peer with the hub's key that it didn't add, or an input rule with its comment that isn't an
-accept rule. The message starts with `MikroTik Manager:` and says what to change.
+accept rule. The message starts with `MikroMan:` and says what to change.
 
 ## Several routers at one site
 

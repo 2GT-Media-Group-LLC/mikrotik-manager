@@ -127,7 +127,7 @@ async function tunnelGate(hub: DeviceRow, res: Response, rule: (t: ManagementTun
 
 /** A hub reached through a jump host can't be one: the manager doesn't chain them yet. Null when fine. */
 const chained = (hub: HubDevice): string | null => (hub.jump_host_id !== null
-  ? `MikroTik Manager reaches ${hub.name} through a jump host, so it can't be a hub for remote sites yet: it can't go through two jump hosts in a row.`
+  ? `MikroMan reaches ${hub.name} through a jump host, so it can't be a hub for remote sites yet: it can't go through two jump hosts in a row.`
   : null);
 
 /**
@@ -335,7 +335,7 @@ router.post('/', requireWrite, async (req, res) => {
   const hubEndpoint = endpoint ?? hub.ip_address;
   const warnings: string[] = [];
   if (!endpoint && privateEndpoint(hub.ip_address)) {
-    warnings.push(`MikroTik Manager reaches ${hub.name} at ${hub.ip_address}, a private address that sites on the internet can't dial. Give the hub's public address or host name as the endpoint.`);
+    warnings.push(`MikroMan reaches ${hub.name} at ${hub.ip_address}, a private address that sites on the internet can't dial. Give the hub's public address or host name as the endpoint.`);
   }
   if (wg.disabled === 'true') warnings.push(`${iface} is disabled on ${hub.name}: sites can't connect until it is enabled.`);
 

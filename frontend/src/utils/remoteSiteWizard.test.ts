@@ -57,7 +57,7 @@ describe('hubOptions', () => {
   });
 
   it('blocks every interface of a hub with a problem, with the server\'s words', () => {
-    const p = 'MikroTik Manager reaches core through a jump host, so it can\'t be a hub for remote sites yet.';
+    const p = 'MikroMan reaches core through a jump host, so it can\'t be a hub for remote sites yet.';
     expect(hubOptions(hub({ problem: p }))[0].problem).toBe(p);
   });
 
@@ -363,12 +363,12 @@ describe('outcomes of the guarded writes', () => {
   it('treats a failed follow-up or undo as an error and does not go on to the script, even with a site', () => {
     expect(createOutcome({ ...created, follow_up_failed: true }, null)).toEqual({
       kept: false, tone: 'bad',
-      message: "core is ready for Shop. The peer was added on the hub, but MikroTik Manager couldn't finish recording the site, so its script isn't shown. "
+      message: "core is ready for Shop. The peer was added on the hub, but MikroMan couldn't finish recording the site, so its script isn't shown. "
         + 'Remove the site under Remote sites if it is listed, then try again.',
     });
     expect(createOutcome({ message: 'x', remote_site: null, script: null, undo_failed: true }, null)).toEqual({
       kept: false, tone: 'bad',
-      message: "x Change Guard is putting the hub back, but MikroTik Manager couldn't forget the site. Remove it under Remote sites if it is listed, then try again.",
+      message: "x Change Guard is putting the hub back, but MikroMan couldn't forget the site. Remove it under Remote sites if it is listed, then try again.",
     });
   });
 
@@ -381,7 +381,7 @@ describe('outcomes of the guarded writes', () => {
     });
     expect(forwardingOutcome({ ...base, message: 'putting back', undo_failed: true })).toEqual({
       tone: 'bad', warnings: ['pin'],
-      message: "putting back Change Guard is putting the hub's SSH settings back, but MikroTik Manager couldn't undo its own part. "
+      message: "putting back Change Guard is putting the hub's SSH settings back, but MikroMan couldn't undo its own part. "
         + "Check the hub's jump host under Security & Access → Credentials → Jump Hosts.",
     });
     const reverting = { protected: true, confirmed: false, auto_reverting: true, unprotected_reason: null };
@@ -399,7 +399,7 @@ describe('outcomes of the guarded writes', () => {
       done: false, tone: 'bad', message: "Shop is removed. The peer is gone from the hub, but the site couldn't be removed here. Remove it again.",
     });
     expect(removeOutcome({ message: 'back', peer: 'kept', device_removed: false, undo_failed: true })).toEqual({
-      done: false, tone: 'bad', message: "back Change Guard is putting the hub back, but MikroTik Manager couldn't undo its own part. Check the site's status, then remove it again.",
+      done: false, tone: 'bad', message: "back Change Guard is putting the hub back, but MikroMan couldn't undo its own part. Check the site's status, then remove it again.",
     });
   });
 });
@@ -426,7 +426,7 @@ describe('addFailure', () => {
 
 describe('closeWarning', () => {
   it('warns before closing while the script, with its private key, is still only here', () => {
-    expect(closeWarning('script', true, null)).toBe("The script has this router's private key and is shown only now: MikroTik Manager doesn't keep it. "
+    expect(closeWarning('script', true, null)).toBe("The script has this router's private key and is shown only now: MikroMan doesn't keep it. "
       + 'Close anyway? You can resume waiting for the site later, but to see a script again you will have to remove the site and start over.');
     expect(closeWarning('wait', true, null)).toBeNull();
     expect(closeWarning('script', false, null)).toBeNull();
@@ -434,13 +434,13 @@ describe('closeWarning', () => {
   });
 
   it('warns before closing while the peer is being added: the key would be lost with the peer kept', () => {
-    expect(closeWarning('site', true, 'create')).toBe("MikroTik Manager is still adding the site's peer on the hub, and closing doesn't stop that. "
+    expect(closeWarning('site', true, 'create')).toBe("MikroMan is still adding the site's peer on the hub, and closing doesn't stop that. "
       + "The peer may still be added, but the script with this router's private key would never be shown: you would have to remove "
       + 'the site and start over. Close anyway?');
   });
 
   it('warns before closing while the router is being added as a device', () => {
-    expect(closeWarning('add', false, 'add')).toBe("MikroTik Manager is still adding the site router as a device, and closing doesn't stop that. "
+    expect(closeWarning('add', false, 'add')).toBe("MikroMan is still adding the site router as a device, and closing doesn't stop that. "
       + 'Check the Devices list in a moment. Close anyway?');
   });
 });

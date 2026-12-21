@@ -225,11 +225,11 @@ export function createOutcome(
   guardNote: string | null,
 ): { kept: true; warnings: string[] } | { kept: false; tone: 'warn' | 'bad'; message: string } {
   if (res.undo_failed) {
-    return { kept: false, tone: 'bad', message: say(res.message, "Change Guard is putting the hub back, but MikroTik Manager couldn't forget the site. "
+    return { kept: false, tone: 'bad', message: say(res.message, "Change Guard is putting the hub back, but MikroMan couldn't forget the site. "
       + 'Remove it under Remote sites if it is listed, then try again.') };
   }
   if (res.follow_up_failed) {
-    return { kept: false, tone: 'bad', message: say(res.message, "The peer was added on the hub, but MikroTik Manager couldn't finish recording the site, "
+    return { kept: false, tone: 'bad', message: say(res.message, "The peer was added on the hub, but MikroMan couldn't finish recording the site, "
       + "so its script isn't shown. Remove the site under Remote sites if it is listed, then try again.") };
   }
   if (res.remote_site && res.script) return { kept: true, warnings: [...(res.warnings ?? []), ...(guardNote ? [guardNote] : [])] };
@@ -244,7 +244,7 @@ export function createOutcome(
 export function forwardingOutcome(res: RemoteSiteForwardingResponse): { tone: 'good' | 'warn' | 'bad'; message: string; warnings: string[] } {
   const warnings = res.warnings ?? [];
   if (res.undo_failed) {
-    return { tone: 'bad', warnings, message: say(res.message, "Change Guard is putting the hub's SSH settings back, but MikroTik Manager couldn't undo its own part. "
+    return { tone: 'bad', warnings, message: say(res.message, "Change Guard is putting the hub's SSH settings back, but MikroMan couldn't undo its own part. "
       + "Check the hub's jump host under Security & Access → Credentials → Jump Hosts.") };
   }
   if (res.follow_up_failed) {
@@ -258,7 +258,7 @@ export function forwardingOutcome(res: RemoteSiteForwardingResponse): { tone: 'g
 /** Whether a removal is done (the site is gone), and what to say. */
 export function removeOutcome(res: RemoteSiteRemoveResponse): { done: boolean; tone: 'good' | 'warn' | 'bad'; message: string } {
   if (res.undo_failed) {
-    return { done: false, tone: 'bad', message: say(res.message, "Change Guard is putting the hub back, but MikroTik Manager couldn't undo its own part. "
+    return { done: false, tone: 'bad', message: say(res.message, "Change Guard is putting the hub back, but MikroMan couldn't undo its own part. "
       + "Check the site's status, then remove it again.") };
   }
   if (res.follow_up_failed) {
@@ -315,16 +315,16 @@ export type WizardPending = 'create' | 'add' | null;
  */
 export function closeWarning(step: WizardStep, hasKey: boolean, pending: WizardPending): string | null {
   if (pending === 'create') {
-    return "MikroTik Manager is still adding the site's peer on the hub, and closing doesn't stop that. "
+    return "MikroMan is still adding the site's peer on the hub, and closing doesn't stop that. "
       + "The peer may still be added, but the script with this router's private key would never be shown: you would have to remove "
       + 'the site and start over. Close anyway?';
   }
   if (pending === 'add') {
-    return "MikroTik Manager is still adding the site router as a device, and closing doesn't stop that. "
+    return "MikroMan is still adding the site router as a device, and closing doesn't stop that. "
       + 'Check the Devices list in a moment. Close anyway?';
   }
   if (step !== 'script' || !hasKey) return null;
-  return "The script has this router's private key and is shown only now: MikroTik Manager doesn't keep it. "
+  return "The script has this router's private key and is shown only now: MikroMan doesn't keep it. "
     + 'Close anyway? You can resume waiting for the site later, but to see a script again you will have to remove the site and start over.';
 }
 

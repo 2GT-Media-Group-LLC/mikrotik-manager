@@ -375,7 +375,7 @@ suite('remote sites against Postgres (#567)', () => {
       expect(res.body.warnings).toEqual([]);
       await db.query(`UPDATE devices SET ip_address = '192.168.88.1' WHERE id = $1`, [id.hub]);
       const priv = await create({ public_key: key(), name: 'second' });
-      expect(priv.body.warnings).toEqual(["MikroTik Manager reaches hub-chr at 192.168.88.1, a private address that sites on the internet can't dial. Give the hub's public address or host name as the endpoint."]);
+      expect(priv.body.warnings).toEqual(["MikroMan reaches hub-chr at 192.168.88.1, a private address that sites on the internet can't dial. Give the hub's public address or host name as the endpoint."]);
     });
 
     it('never gives two sites added at once the same address', async () => {

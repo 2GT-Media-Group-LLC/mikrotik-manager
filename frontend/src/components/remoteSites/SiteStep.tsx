@@ -119,7 +119,7 @@ export default function SiteStep({ option, hub, keys, onCreated, onNotKept, onBa
           onChange={(e) => setEndpoint(e.target.value)} placeholder={hub.ip_address} />
         {show(errors.endpoint, endpoint) ? <p className={fieldError}>{errors.endpoint}</p> : (
           <p className={hint}>
-            The site will dial <span className="mono">{dial.text}</span>. Leave blank for the address MikroTik Manager
+            The site will dial <span className="mono">{dial.text}</span>. Leave blank for the address MikroMan
             reaches {hub.name} at; give a public host name or address when that one is private.
           </p>
         )}
@@ -145,7 +145,7 @@ export default function SiteStep({ option, hub, keys, onCreated, onNotKept, onBa
           <KeyRound className="w-3.5 h-3.5" /> Site key pair
         </div>
         <p className="text-xs text-gray-600 dark:text-slate-300">
-          Made in this browser. Only the public key is sent to MikroTik Manager; the private key goes into the
+          Made in this browser. Only the public key is sent to MikroMan; the private key goes into the
           script you get next, and nowhere else.
         </p>
         <p className="mono text-[11px] text-gray-500 dark:text-slate-400 break-all">Public key: {keys.publicKey}</p>

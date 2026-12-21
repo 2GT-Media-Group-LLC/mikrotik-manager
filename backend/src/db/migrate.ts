@@ -2802,7 +2802,7 @@ ALTER TABLE topology_links ADD COLUMN IF NOT EXISTS from_interface_via VARCHAR(6
 ALTER TABLE jump_hosts ADD COLUMN IF NOT EXISTS device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL DEFERRABLE;
 
 -- Remote sites (#567): a router behind NAT that dials a hub over WireGuard.
--- One row per site: the peer MikroTik Manager added on the hub (found again
+-- One row per site: the peer MikroMan added on the hub (found again
 -- by its public key; the site's private key is never stored), the tunnel
 -- address it was given, and the device once it is added. A hub with sites
 -- can't be deleted (no ON DELETE): its peers would be left behind untracked,

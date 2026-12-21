@@ -58,13 +58,13 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
           {expired ? (
             <p className="text-sm text-gray-700 dark:text-slate-200">
               <strong>{site.name}</strong> expired: its peer was already taken off {hub} ({site.wg_interface}). This
-              removes the site from MikroTik Manager, so you can connect it again with a new script.
+              removes the site from MikroMan, so you can connect it again with a new script.
             </p>
           ) : (
             <p className="text-sm text-gray-700 dark:text-slate-200">
               Takes <strong>{site.name}</strong>&apos;s peer off {hub} ({site.wg_interface}), under Change Guard, then
               removes {site.has_device ? <>its device{site.device_name ? <> <strong>{site.device_name}</strong></> : null} and </> : null}
-              the site from MikroTik Manager.
+              the site from MikroMan.
             </p>
           )}
           <p className="text-xs text-gray-500 dark:text-slate-400">

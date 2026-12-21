@@ -11,7 +11,7 @@ describe('copyScript', () => {
 
   it('says so when the browser has no clipboard here (plain http on the LAN), pointing to Ctrl+C', async () => {
     expect(await copyScript('script', undefined)).toEqual({ ok: false, message: NO_CLIPBOARD });
-    expect(NO_CLIPBOARD).toBe("This browser won't let MikroTik Manager copy here: the clipboard needs HTTPS or localhost. "
+    expect(NO_CLIPBOARD).toBe("This browser won't let MikroMan copy here: the clipboard needs HTTPS or localhost. "
       + 'The script is selected below instead: press Ctrl+C (⌘C on a Mac) to copy it.');
   });
 
