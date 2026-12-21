@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { decodedPath } from '../utils/requestPath';
 import * as dgram from 'dgram';
-import { query, queryOne } from '../config/database';
+import { query, queryOne, queryWithTimeout, isQueryTimeout } from '../config/database';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { normalizeMac } from '../utils/fit';
 import { logSafe } from '../utils/logSafe';
@@ -105,6 +105,9 @@ router.get('/:mac/roaming', async (req, res) => {
 });
 
 // GET /api/clients
+/** Under the browser's 30-second request timeout, so the page hears why. */
+const CLIENT_LIST_TIMEOUT_MS = 25_000;
+
 router.get('/', async (req, res) => {
   const {
     deviceId, active, search, client_type, limit = '100', offset = '0', sort, dir,
@@ -230,8 +233,16 @@ router.get('/', async (req, res) => {
   const sql = `
     WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
     SELECT deduped.*,
+           -- Today's traffic is kept per site (J4): add up the sites in view.
+           -- A lookup per client on the table's key, not a join to a grouped
+           -- subquery: the planner read that join as a loop over every
+           -- client's traffic for each client, which took a site with 6,000
+           -- online clients past the 30-second timeout (#697).
            -- float8 so node-pg returns a number (bigint would arrive as a string)
-           COALESCE(ctd.bytes, 0)::float8 AS traffic_today_bytes
+           COALESCE((SELECT SUM(t.upload_bytes + t.download_bytes)
+                       FROM client_traffic_daily t
+                      WHERE t.mac_address = LOWER(deduped.mac_address) AND t.day = CURRENT_DATE
+                        ${trafficSites ? `AND t.site_id = ANY(ARRAY[${trafficSites.join(',')}]::int[])` : ''}), 0)::float8 AS traffic_today_bytes
     FROM (
       SELECT DISTINCT ON (c.mac_address)
         c.*, d.name as device_name,
@@ -246,13 +257,6 @@ router.get('/', async (req, res) => {
       WINDOW mac AS (PARTITION BY c.mac_address)
       ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
     ) deduped
-    -- Today's traffic is kept per site (J4): add up the sites in view.
-    LEFT JOIN (
-      SELECT mac_address, SUM(upload_bytes + download_bytes) AS bytes
-        FROM client_traffic_daily
-       WHERE day = CURRENT_DATE ${trafficSites ? `AND site_id = ANY(ARRAY[${trafficSites.join(',')}]::int[])` : ''}
-       GROUP BY mac_address
-    ) ctd ON ctd.mac_address = LOWER(deduped.mac_address)
     ${outerWhere}
     ${orderBy}
     LIMIT $${idx++} OFFSET $${idx}
@@ -261,49 +265,65 @@ router.get('/', async (req, res) => {
   // The page of rows and the VLAN choices are two more deduplications of every
   // sighting, for nothing.
   const countOnly = parseInt(String(limit), 10) === 0;
-  const clients = countOnly ? [] : await query(sql, [...filterParams, parseInt(String(limit), 10), parseInt(String(offset), 10)]);
-
-  const countResult = await query<{ total: string }>(
-    `WITH ${INFRA_PORTS_CTE}
-     SELECT COUNT(*) as total FROM (
-       SELECT DISTINCT ON (c.mac_address) c.client_type, c.vlan_id, c.signal_strength, ${CLIENT_MAC_COLUMNS}
-       FROM ${CLIENT_SIGHTINGS} c
-       ${where}
-       WINDOW mac AS (PARTITION BY c.mac_address)
-       ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
-     ) deduped
-     ${outerWhere}`,
-    filterParams
-  );
-
-  // Every VLAN among the clients in view, not just this page's, so the filter
-  // offers all of them (outside review U14). The VLAN filter itself isn't
-  // applied, or choosing one would hide the others.
-  const vlanRows = countOnly ? [] : await query<{ vlan_id: number }>(
-    `WITH ${INFRA_PORTS_CTE}
-     SELECT DISTINCT deduped.vlan_id FROM (
-       SELECT DISTINCT ON (c.mac_address) c.vlan_id, ${CLIENT_MAC_COLUMNS}
-       FROM ${CLIENT_SIGHTINGS} c
-       ${where}
-       WINDOW mac AS (PARTITION BY c.mac_address)
-       ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
-     ) deduped
-     WHERE deduped.vlan_id IS NOT NULL${onlineFilter ? ` AND ${onlineFilter}` : ''}
-     ORDER BY 1`,
-    preParams
-  ).catch(() => []);
-
-  // How many network-device MACs the list leaves out, among the sightings in view.
-  const infraRows = await query<{ n: number }>(
-    `SELECT COUNT(DISTINCT c.mac_address)::int AS n FROM clients c
-      WHERE ${[...scopeFilters, INFRA_MAC].join(' AND ')}`,
-    scopeParams,
-  ).catch(() => []);
+  // The four reads run side by side, each stopped by Postgres after
+  // CLIENT_LIST_TIMEOUT_MS: a query the browser has given up on mustn't run
+  // on, or a page that refreshes stacks them up until every core is busy
+  // (#697).
+  const q = <T,>(text: string, params: unknown[]) => queryWithTimeout<T>(text, params, CLIENT_LIST_TIMEOUT_MS);
+  let clients: Record<string, unknown>[];
+  let countResult: { total: string }[];
+  let vlanRows: { vlan_id: number }[];
+  let infraRows: { n: number }[];
+  try {
+    [clients, countResult, vlanRows, infraRows] = await Promise.all([
+      countOnly ? Promise.resolve([]) : q<Record<string, unknown>>(sql, [...filterParams, parseInt(String(limit), 10), parseInt(String(offset), 10)]),
+      q<{ total: string }>(
+        `WITH ${INFRA_PORTS_CTE}
+         SELECT COUNT(*) as total FROM (
+           SELECT DISTINCT ON (c.mac_address) c.client_type, c.vlan_id, c.signal_strength, ${CLIENT_MAC_COLUMNS}
+           FROM ${CLIENT_SIGHTINGS} c
+           ${where}
+           WINDOW mac AS (PARTITION BY c.mac_address)
+           ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
+         ) deduped
+         ${outerWhere}`,
+        filterParams,
+      ),
+      // Every VLAN among the clients in view, not just this page's, so the filter
+      // offers all of them (outside review U14). The VLAN filter itself isn't
+      // applied, or choosing one would hide the others.
+      countOnly ? Promise.resolve([]) : q<{ vlan_id: number }>(
+        `WITH ${INFRA_PORTS_CTE}
+         SELECT DISTINCT deduped.vlan_id FROM (
+           SELECT DISTINCT ON (c.mac_address) c.vlan_id, ${CLIENT_MAC_COLUMNS}
+           FROM ${CLIENT_SIGHTINGS} c
+           ${where}
+           WINDOW mac AS (PARTITION BY c.mac_address)
+           ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
+         ) deduped
+         WHERE deduped.vlan_id IS NOT NULL${onlineFilter ? ` AND ${onlineFilter}` : ''}
+         ORDER BY 1`,
+        preParams,
+      ).catch((e) => { if (isQueryTimeout(e)) throw e; return []; }),
+      // How many network-device MACs the list leaves out, among the sightings in view.
+      q<{ n: number }>(
+        `SELECT COUNT(DISTINCT c.mac_address)::int AS n FROM clients c
+          WHERE ${[...scopeFilters, INFRA_MAC].join(' AND ')}`,
+        scopeParams,
+      ).catch((e) => { if (isQueryTimeout(e)) throw e; return []; }),
+    ]);
+  } catch (err) {
+    if (!isQueryTimeout(err)) throw err;
+    return res.status(503).json({
+      error: `Listing clients took longer than ${CLIENT_LIST_TIMEOUT_MS / 1000} seconds and was stopped. Search or filter by device to list fewer.`,
+      code: 'query_timeout',
+    });
+  }
 
   // Where a UniFi console sees each client (1.2): the access point or switch
   // it's really on, where a MikroTik only hears it through an uplink.
   const viewSites = siteList(activeSite(req));
-  const rowsOut = (clients as Record<string, unknown>[]).map((r) => withCategory(withMacColumns(r)));
+  const rowsOut = clients.map((r) => withCategory(withMacColumns(r)));
   const [unifi, unifiOnly] = countOnly ? [new Map(), 0] : await Promise.all([
     unifiSightings(rowsOut.map((r) => String(r.mac_address ?? '')), viewSites).catch(() => new Map()),
     unifiOnlyCount(viewSites).catch(() => 0),
