@@ -107,7 +107,10 @@ export async function liveForDevices<T>(kind: string, devices: DeviceRow[], fetc
     if (opts.refresh || age > opts.maxAgeMs) started.push(refresh(kind, d, fetch));
   }
   if (started.length && (opts.waitMs ?? 0) > 0) {
-    await Promise.race([Promise.all(started), new Promise((r) => setTimeout(r, opts.waitMs))]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all(started), new Promise((r) => { timer = setTimeout(r, opts.waitMs); })]);
+    // Done in time: don't keep the process waiting on the timer.
+    clearTimeout(timer);
   }
   // Re-read what the refreshes that finished in time wrote.
   const fresh = started.length && ids.length

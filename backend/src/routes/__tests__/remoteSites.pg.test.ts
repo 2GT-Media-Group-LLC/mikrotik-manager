@@ -103,6 +103,8 @@ jest.mock('../../services/changeGuard/wireguardPath', () => ({
  * still fire.
  */
 let mockGuard: 'apply' | 'refuse' | 'revert' | 'unconfirmed' | 'uncertain' = 'apply';
+/** `uncertain`: how long from now its revert may still fire. */
+let mockRevertMayFireInMs = 60_000;
 /** What another request does once Change Guard has started, before the route's own step runs. */
 let mockGuardMeanwhile: (() => Promise<void>) | null = null;
 jest.mock('../../services/changeGuard/guardedRoute', () => {
@@ -155,7 +157,7 @@ jest.mock('../../services/changeGuard/ChangeGuard', () => {
       if (mockGuardMeanwhile) await mockGuardMeanwhile();
       const result = await fn();
       if (mockGuard === 'unconfirmed') return { result, confirmed: false, autoReverting: false, unprotectedReason: 'Change Guard is disabled in settings' };
-      if (mockGuard === 'uncertain') return { result, confirmed: true, autoReverting: false, revertMayFireAt: new Date(Date.now() + 60_000).toISOString() };
+      if (mockGuard === 'uncertain') return { result, confirmed: true, autoReverting: false, revertMayFireAt: new Date(Date.now() + mockRevertMayFireInMs).toISOString() };
       return mockGuard === 'revert'
         ? { result, confirmed: false, autoReverting: true }
         : { result, confirmed: true, autoReverting: false };
@@ -254,6 +256,7 @@ suite('remote sites against Postgres (#567)', () => {
   beforeEach(async () => {
     currentUser = admin();
     mockGuard = 'apply';
+    mockRevertMayFireInMs = 60_000;
     mockGuardMeanwhile = null;
     mockWrites.length = 0;
     mockSafeApplies.length = 0;
@@ -296,22 +299,24 @@ suite('remote sites against Postgres (#567)', () => {
       await expect(insert(key(), '10.255.0.5/24')).rejects.toMatchObject({ code: '23505' });
     });
 
-    it('treats a site from before first connections were recorded as connected, so an upgrade never expires it (S10)', async () => {
-      const insert = (name: string, addr: string) => db.query(
-        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, created_at)
-         VALUES ($1, $2, 'wg-sites', $3, '10.255.0.1/24', $4, '2026-12-01T10:00:00Z')`, [name, id.hub, addr, key()]);
+    it('treats a site from before first connections were recorded whose router was added as connected; the others wait (S10)', async () => {
+      const dev = (await one<{ id: number }>(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('rtr', '10.255.0.5', 'a', 'x') RETURNING id`))!.id;
+      const insert = (name: string, addr: string, deviceId: number | null = null) => db.query(
+        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, created_at, device_id)
+         VALUES ($1, $2, 'wg-sites', $3, '10.255.0.1/24', $4, '2026-12-01T10:00:00Z', $5)`, [name, id.hub, addr, key(), deviceId]);
       const firsts = async () => (await db.query<{ name: string; first_connected_at: Date | null }>(
         `SELECT name, first_connected_at FROM remote_sites ORDER BY id`)).map((r) => [r.name, r.first_connected_at?.toISOString() ?? null]);
       // As an install from before the column was there.
       await db.query(`ALTER TABLE remote_sites DROP COLUMN first_connected_at`);
-      await insert('old', '10.255.0.5/24');
+      await insert('added', '10.255.0.5/24', dev);
+      await insert('waiting', '10.255.0.7/24');
       await require('../../db/migrate').runMigrations();
-      expect(await firsts()).toEqual([['old', '2026-12-01T10:00:00.000Z']]);
+      expect(await firsts()).toEqual([['added', '2026-12-01T10:00:00.000Z'], ['waiting', null]]);
 
       // Once: a site made since keeps waiting for its handshake through another run.
       await insert('new', '10.255.0.6/24');
       await require('../../db/migrate').runMigrations();
-      expect(await firsts()).toEqual([['old', '2026-12-01T10:00:00.000Z'], ['new', null]]);
+      expect(await firsts()).toEqual([['added', '2026-12-01T10:00:00.000Z'], ['waiting', null], ['new', null]]);
     });
 
     it('seeds how long a site may wait for its first handshake (S10)', async () => {
@@ -1388,24 +1393,26 @@ suite('remote sites against Postgres (#567)', () => {
       expect(await listed()).toMatchObject({ state: 'expired', expiry_failing: false, expiry_failing_reason: null });
     });
 
-    it('reaches no hub when no site is due: none to expire, its time not up, tried too recently, refused or connected', async () => {
+    it('reaches no hub when no site is due or waiting: none to expire, tried too recently, refused or connected', async () => {
       const touched = async () => { resetTouches(); await sweep(); return hubTouches(); };
       await setMinutes(0);
       await age(60 * 24 * 30);
       expect(await touched()).toBe(0);
 
+      // Its time not up: the hub's peers are looked at once, then not again within 5 minutes.
       await setMinutes(30);
       await age(29);
+      expect(await touched()).toBeGreaterThan(0);
       expect(await touched()).toBe(0);
 
       await age(31);
       await db.query(`UPDATE remote_sites SET expiry_next_at = now() + interval '1 minute' WHERE id = $1`, [siteId]);
       expect(await touched()).toBe(0);
 
-      await db.query(`UPDATE remote_sites SET expiry_next_at = NULL, expiry_refused = 'management_tunnel' WHERE id = $1`, [siteId]);
+      await db.query(`UPDATE remote_sites SET expiry_next_at = now() + interval '59 minutes', expiry_refused = 'management_tunnel' WHERE id = $1`, [siteId]);
       expect(await touched()).toBe(0);
 
-      await db.query(`UPDATE remote_sites SET expiry_refused = NULL, first_connected_at = now() WHERE id = $1`, [siteId]);
+      await db.query(`UPDATE remote_sites SET expiry_refused = NULL, expiry_next_at = NULL, first_connected_at = now() WHERE id = $1`, [siteId]);
       expect(await touched()).toBe(0);
       expect(mockSafeApplies).toEqual([]);
       expect((await row())!.expired_at).toBeNull();
@@ -1427,15 +1434,30 @@ suite('remote sites against Postgres (#567)', () => {
         ids.push((await create({ hub_device_id: hub, public_key: key(), name: `s${i}` })).body.remote_site.id);
       }
       await db.query(`UPDATE remote_sites SET created_at = now() - interval '31 minutes'`);
+      // Every peer read waits at a gate until FLEET_ACTION_CONCURRENCY are in flight.
       let now = 0;
       let most = 0;
+      let started = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      let full!: () => void;
+      const filled = new Promise<void>((r) => { full = r; });
       mockOnPeerRead = async () => {
+        started++;
         most = Math.max(most, ++now);
-        await new Promise((r) => setTimeout(r, 20));
+        if (now === FLEET_ACTION_CONCURRENCY) full();
+        await gate;
         now--;
       };
-      await sweep();
+      const swept = sweep();
+      await filled;
+      // Let anything else that would start, start.
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+      expect([started, most]).toEqual([FLEET_ACTION_CONCURRENCY, FLEET_ACTION_CONCURRENCY]);
+      release();
+      await swept;
       expect(most).toBe(FLEET_ACTION_CONCURRENCY);
+      expect(started).toBeGreaterThan(FLEET_ACTION_CONCURRENCY);
       for (const sid of [siteId, ...ids]) expect(await row(sid)).toMatchObject({ expired_at: expect.any(Date) });
     });
 
@@ -1497,6 +1519,120 @@ suite('remote sites against Postgres (#567)', () => {
       expect(mockSafeApplies).toEqual([]);
       expect(mockWrites).toEqual([]);
       expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'management_tunnel' });
+      expect(await tries()).toEqual({ attempts: 0, next_in: 60 });
+
+      // Looked at again an hour later: still on that tunnel, so left again, for another hour.
+      await due();
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'management_tunnel' });
+      expect(await tries()).toEqual({ attempts: 0, next_in: 60 });
+    });
+
+    it('looks at a site whose peer it left alone again an hour later: expires it once its peer is back as added (R1-002)', async () => {
+      peer()!.comment = 'now the office';
+      await age(31);
+      await sweep();
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'peer_changed' });
+      expect(await tries()).toEqual({ attempts: 0, next_in: 60 });
+
+      peer()!.comment = `mtm-remote-site:${siteId}`;
+      await due();
+      await sweep();
+      expect(removes()).toHaveLength(1);
+      expect(peer()).toBeUndefined();
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date), expiry_refused: null });
+    });
+
+    it('expires a site it left alone once its peer was removed by hand, writing nothing (R1-002)', async () => {
+      peer()!.comment = 'now the office';
+      await age(31);
+      await sweep();
+      mockRouters.get(id.hub)!.peers = mockRouters.get(id.hub)!.peers.filter((p) => p['public-key'] !== siteKey);
+      await due();
+      await sweep();
+      expect(mockWrites).toEqual([]);
+      expect(mockSafeApplies).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: expect.any(Date), expiry_refused: null });
+    });
+
+    it('leaves a peer still changed an hour later, for another hour, without counting it as a failed try (R1-002, R3-004)', async () => {
+      // Failing before the peer was changed: three tries the hub couldn't be read.
+      await age(31);
+      await db.query(`UPDATE remote_sites SET expiry_attempts = 3 WHERE id = $1`, [siteId]);
+      expect((await request(app).get('/api/remote-sites')).body[0]).toMatchObject({ expiry_failing: true });
+      peer()!.comment = 'now the office';
+      await due();
+      await sweep();
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'peer_changed' });
+      expect(await tries()).toEqual({ attempts: 0, next_in: 60 });
+      // Left alone isn't "trying again".
+      expect((await request(app).get('/api/remote-sites')).body[0]).toMatchObject({ expiry_failing: false, expiry_failing_reason: null });
+
+      await due();
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(mockWrites).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, expiry_refused: 'peer_changed' });
+      expect(await tries()).toEqual({ attempts: 0, next_in: 60 });
+      expect(await events()).toEqual([]);
+    });
+
+    it('shows a site left alone as not failing, even with failed tries counted (R3-004)', async () => {
+      await age(31);
+      await db.query(`UPDATE remote_sites SET expiry_attempts = 5, expiry_refused = 'peer_changed' WHERE id = $1`, [siteId]);
+      expect((await request(app).get('/api/remote-sites')).body[0]).toMatchObject({ expiry_failing: false, expiry_failing_reason: null });
+    });
+
+    it('waits an hour at most between tries, however many failed (R3-001)', async () => {
+      await age(31);
+      await db.query(`UPDATE remote_sites SET expiry_attempts = 2000 WHERE id = $1`, [siteId]);
+      mockGuard = 'refuse';
+      await sweep();
+      expect(await tries()).toEqual({ attempts: 2001, next_in: 60 });
+    });
+
+    it("doesn't try again before Change Guard's revert may have fired (R1-003)", async () => {
+      await age(31);
+      const before = { ...peer()! };
+      mockGuard = 'uncertain';
+      mockRevertMayFireInMs = 10 * 60_000;
+      await sweep();
+      mockRouters.get(id.hub)!.peers.push(before);
+      // Its revert may fire in 10 minutes: the next try a minute after that, not in 2.
+      expect(await tries()).toEqual({ attempts: 1, next_in: 11 });
+    });
+
+    it('never expires a site the hub has ever had a handshake from, however long ago (R3-002)', async () => {
+      await age(31);
+      // RouterOS 6 prints a long time as weeks and days, then a clock.
+      peer()!['last-handshake'] = '1w2d03:04:05';
+      await sweep();
+      expect(mockSafeApplies).toEqual([]);
+      expect(await row()).toMatchObject({ expired_at: null, first_connected_at: expect.any(Date) });
+      expect(await events()).toEqual([connectedEvent('Remote site branch connected to hub-chr.')]);
+    });
+
+    it("records a waiting site's first connection with nobody watching, from the hubs' shared peer cache every 5 minutes at most (R3-002, S11)", async () => {
+      const touched = async () => { resetTouches(); await sweep(); return hubTouches(); };
+      await age(5);
+      expect(await touched()).toBeGreaterThan(0);
+      expect(await events()).toEqual([]);
+
+      Object.assign(peer()!, { 'last-handshake': '20s', 'current-endpoint-address': '198.51.100.7', 'current-endpoint-port': '41820' });
+      // Looked at within 5 minutes: not again yet.
+      expect(await touched()).toBe(0);
+      expect(await events()).toEqual([]);
+
+      await db.query(`UPDATE device_live_cache SET fetched_at = fetched_at - interval '5 minutes' WHERE device_id = $1`, [id.hub]);
+      expect(await touched()).toBeGreaterThan(0);
+      expect(await row()).toMatchObject({ expired_at: null, first_connected_at: expect.any(Date) });
+      expect(await events()).toEqual([connectedEvent('Remote site branch connected to hub-chr from 198.51.100.7:41820.')]);
+      expect(mockSafeApplies).toEqual([]);
+
+      // Connected now, so none is waiting: the hub isn't reached any more.
+      await db.query(`UPDATE device_live_cache SET fetched_at = fetched_at - interval '5 minutes' WHERE device_id = $1`, [id.hub]);
+      expect(await touched()).toBe(0);
     });
 
     it("won't add an expired site's router, and just forgets the site when it is removed", async () => {
