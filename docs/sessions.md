@@ -56,8 +56,13 @@ Hover over the ending to see the TCP flags each side sent.
 ## Filters
 
 Address (matches the client, the server, or either NAT address, so a public address finds the
-client behind masquerade), port, protocol, ending, device and time range. Click any address in
-the table to filter by it.
+client behind masquerade), port, protocol, ending, device and time range. Set the ones you
+want, then press **Search** or Enter: changing a filter doesn't run a search by itself, so a
+long range with several filters runs once. Click any address in the table to search for it.
+
+**Auto-refresh** runs the search again every 30 seconds. Turn it off to look back through
+history without the list moving; the choice is remembered. A search that takes longer than 25
+seconds is stopped and says so: narrow the time range, or add an address, port or device.
 
 The address boxes take a subnet too, such as `192.168.10.0/24` or `2001:db8::/32`: every
 session with an address inside it at that end is listed, NAT addresses included.

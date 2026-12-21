@@ -8,12 +8,17 @@ import { devicesApi, sessionsApi } from '../services/api';
 import type { NetflowSession, SessionEndReason } from '../services/api';
 import DevicePicker from '../components/common/DevicePicker';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
-import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { formatBytes } from '../utils/firewallSummary';
 import { sessionsUrlFilters } from '../utils/destinationLinks';
 import { customWindow } from '../utils/sessionRange';
 
 const PAGE_SIZE = 100;
+
+/** A search's filters, as typed (draft) or as last run (applied). */
+interface SearchFilters {
+  address: string; peer: string; port: string; deviceId: string; protocol: string; reason: string;
+  range: string; customFrom: string; customTo: string;
+}
 
 const RANGES: Record<string, { label: string; ms: number }> = {
   '1h': { label: 'Last hour', ms: 3_600_000 },
@@ -66,15 +71,30 @@ export default function SessionsPage() {
   // 'window': the window from the link, until another range is picked.
   const [range, setRange] = useState(fromUrl.window ? 'window' : '24h');
   const [page, setPage] = useState(0);
-  const debouncedAddress = useDebouncedValue(address.trim());
-  const debouncedPeer = useDebouncedValue(peer.trim());
-  const debouncedPort = useDebouncedValue(port.trim());
-  const linkWindow = range === 'window' ? fromUrl.window : null;
   // A range of your own (#666): start and end as local date/times.
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const custom = range === 'custom' ? customWindow(customFrom, customTo) : null;
   const customError = range === 'custom' && customFrom && !custom ? 'The end has to be after the start.' : '';
+
+  // The filters above are a draft: a search runs when you press Search or
+  // Enter, not on every change, so setting several filters over a long range
+  // doesn't start a query for each (#684). A link's filters run at once.
+  const draft: SearchFilters = {
+    address: address.trim(), peer: peer.trim(), port: port.trim(), deviceId, protocol, reason, range, customFrom, customTo,
+  };
+  const [applied, setApplied] = useState<SearchFilters>(draft);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
+  // Unchanged filters: Search runs the same search again.
+  const search = () => { if (!dirty) { void refetch(); return; } setApplied(draft); setPage(0); };
+  const linkWindow = applied.range === 'window' ? fromUrl.window : null;
+  const appliedCustom = applied.range === 'custom' ? customWindow(applied.customFrom, applied.customTo) : null;
+  // Off for looking back through history; remembered between visits.
+  const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem('sessions:auto-refresh') !== 'off');
+  const toggleAutoRefresh = (on: boolean) => {
+    setAutoRefresh(on);
+    localStorage.setItem('sessions:auto-refresh', on ? 'on' : 'off');
+  };
 
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
@@ -82,31 +102,38 @@ export default function SessionsPage() {
   });
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
-    queryKey: ['sessions', { debouncedAddress, debouncedPeer, debouncedPort, deviceId, protocol, reason, range, custom, page }],
-    enabled: range !== 'custom' || custom !== null,
+    queryKey: ['sessions', { applied, page }],
+    enabled: applied.range !== 'custom' || appliedCustom !== null,
     queryFn: () => sessionsApi.list({
-      since: linkWindow ? linkWindow.since : custom ? custom.since : new Date(Date.now() - (RANGES[range] ?? RANGES['24h']).ms).toISOString(),
-      until: (linkWindow ? linkWindow.until : custom?.until) ?? undefined,
-      address: debouncedAddress || undefined,
-      peer: debouncedPeer || undefined,
-      port: debouncedPort || undefined,
-      deviceId: deviceId ? Number(deviceId) : undefined,
-      protocol: protocol || undefined,
-      reason: reason || undefined,
+      since: linkWindow ? linkWindow.since : appliedCustom ? appliedCustom.since : new Date(Date.now() - (RANGES[applied.range] ?? RANGES['24h']).ms).toISOString(),
+      until: (linkWindow ? linkWindow.until : appliedCustom?.until) ?? undefined,
+      address: applied.address || undefined,
+      peer: applied.peer || undefined,
+      port: applied.port || undefined,
+      deviceId: applied.deviceId ? Number(applied.deviceId) : undefined,
+      protocol: applied.protocol || undefined,
+      reason: applied.reason || undefined,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     }).then((r) => r.data),
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    // React Query doesn't start a refresh while one is still running.
+    refetchInterval: autoRefresh ? 30_000 : false,
   });
 
   // A custom range without a start lists nothing, not the last range's rows.
-  const waiting = range === 'custom' && custom === null;
+  const waiting = applied.range === 'custom' && appliedCustom === null;
   const sessions = waiting ? [] : data?.sessions ?? [];
   const total = waiting ? 0 : data?.total ?? 0;
   const totalLabel = `${total.toLocaleString()}${!waiting && data?.totalCapped ? '+' : ''}`;
-  const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); };
-  const errorText = (error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
+  // A failed search says so, rather than "No sessions found" (#684). A
+  // request with no answer at all is the browser's 30-second limit.
+  const errorText = error
+    ? (error as { response?: { data?: { error?: string } } }).response?.data?.error
+      ?? ((error as { code?: string }).code === 'ECONNABORTED' || /timeout/i.test((error as Error).message ?? '')
+        ? 'The search took too long and was stopped. Try a shorter time range, or add an address, port or device.'
+        : `The search failed: ${(error as Error).message || 'no answer from the server'}.`)
+    : '';
 
   return (
     <div className="space-y-4">
@@ -121,24 +148,31 @@ export default function SessionsPage() {
             <Link to="/network-services/netflow" className="text-blue-600 dark:text-blue-400 hover:underline">NetFlow</Link> page.
           </p>
         </div>
-        <button onClick={() => void refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2 self-start sm:self-auto">
-          <RefreshCw className={clsx('w-4 h-4', isFetching && 'animate-spin')} />Refresh
-        </button>
+        <div className="flex items-center gap-3 self-start sm:self-auto">
+          <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-300 cursor-pointer"
+            title="Run the search again every 30 seconds. Turn it off to look back through history.">
+            <input type="checkbox" checked={autoRefresh} onChange={(e) => toggleAutoRefresh(e.target.checked)} />
+            Auto-refresh
+          </label>
+          <button onClick={() => void refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2">
+            <RefreshCw className={clsx('w-4 h-4', isFetching && 'animate-spin')} />Refresh
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-3 flex-wrap">
+      <form className="flex items-center gap-3 flex-wrap" onSubmit={(e) => { e.preventDefault(); search(); }}>
         <div className="relative w-full sm:flex-1 sm:min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input type="text" className="input pl-9" placeholder="Address or subnet (client, server, or NAT)"
             title="An address, or a subnet such as 192.168.10.0/24"
-            value={address} onChange={(e) => reset(setAddress)(e.target.value)} aria-label="Address" />
+            value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Address" />
         </div>
         <input type="text" className="input w-full sm:w-48" placeholder="Talking to (address or subnet)"
           title="With an address: only the sessions between the two, whichever started them. Takes a subnet too, such as 10.0.0.0/8"
-          value={peer} onChange={(e) => reset(setPeer)(e.target.value)} aria-label="Talking to" />
+          value={peer} onChange={(e) => setPeer(e.target.value)} aria-label="Talking to" />
         <input type="text" inputMode="numeric" className="input w-full sm:w-28" placeholder="Port"
-          value={port} onChange={(e) => reset(setPort)(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-label="Port" />
-        <select className="input w-full sm:w-36" value={protocol} onChange={(e) => reset(setProtocol)(e.target.value)} aria-label="Protocol">
+          value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, '').slice(0, 5))} aria-label="Port" />
+        <select className="input w-full sm:w-36" value={protocol} onChange={(e) => setProtocol(e.target.value)} aria-label="Protocol">
           <option value="">All protocols</option>
           <option value="tcp">TCP</option>
           <option value="udp">UDP</option>
@@ -147,12 +181,12 @@ export default function SessionsPage() {
           <option value="gre">GRE</option>
           <option value="esp">ESP</option>
         </select>
-        <select className="input w-full sm:w-40" value={reason} onChange={(e) => reset(setReason)(e.target.value)} aria-label="How it ended">
+        <select className="input w-full sm:w-40" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="How it ended">
           <option value="">Any ending</option>
           {(Object.keys(REASONS) as SessionEndReason[]).map((r) => <option key={r} value={r}>{REASONS[r].label}</option>)}
         </select>
         <select className={clsx('input w-full', fromUrl.window ? 'sm:w-80' : 'sm:w-40')} value={range}
-          onChange={(e) => reset(setRange)(e.target.value)} aria-label="Time range">
+          onChange={(e) => setRange(e.target.value)} aria-label="Time range">
           {fromUrl.window && (
             <option value="window">
               {fromUrl.window.until
@@ -166,16 +200,25 @@ export default function SessionsPage() {
         {range === 'custom' && (
           <>
             <input type="datetime-local" className="input w-full sm:w-52" value={customFrom} aria-label="From"
-              title="Start of the range" onChange={(e) => reset(setCustomFrom)(e.target.value)} />
+              title="Start of the range" onChange={(e) => setCustomFrom(e.target.value)} />
             <input type="datetime-local" className="input w-full sm:w-52" value={customTo} aria-label="To"
               title="End of the range; leave empty for now" min={customFrom || undefined}
-              onChange={(e) => reset(setCustomTo)(e.target.value)} />
+              onChange={(e) => setCustomTo(e.target.value)} />
           </>
         )}
         <DevicePicker className="w-full sm:w-56" emptyLabel="All devices" devices={devices} aria-label="Device"
           value={deviceId ? Number(deviceId) : null}
-          onChange={(id) => reset(setDeviceId)(id == null ? '' : String(id))} />
-      </div>
+          onChange={(id) => setDeviceId(id == null ? '' : String(id))} />
+        <button type="submit" disabled={!!customError || (range === 'custom' && !custom)}
+          className={clsx('flex items-center gap-2', dirty ? 'btn-primary' : 'btn-secondary')}>
+          <Search className="w-4 h-4" />Search
+        </button>
+      </form>
+      {(dirty || (isFetching && !isLoading)) && (
+        <div className="text-sm text-gray-500 dark:text-slate-400">
+          {isFetching && !isLoading ? 'Searching…' : 'Filters changed: press Search or Enter to run it.'}
+        </div>
+      )}
 
       {range === 'custom' && !customFrom && (
         <div className="text-sm text-gray-500 dark:text-slate-400">Pick a start time to list sessions.</div>
@@ -185,7 +228,7 @@ export default function SessionsPage() {
 
       {isLoading ? (
         <div className="flex items-center justify-center h-48 text-gray-400">Loading...</div>
-      ) : sessions.length === 0 ? (
+      ) : sessions.length === 0 && errorText ? null : sessions.length === 0 ? (
         <div className="card p-12 flex flex-col items-center gap-3 text-center">
           <ArrowRightLeft className="w-12 h-12 text-gray-300 dark:text-slate-600" />
           <p className="text-gray-500 dark:text-slate-400">No sessions found</p>
@@ -214,7 +257,7 @@ export default function SessionsPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
                 {sessions.map((s) => <SessionRow key={s.id} s={s} formatDateTime={formatDateTime}
-                  onAddress={(a) => { setAddress(a); setPage(0); }} />)}
+                  onAddress={(a) => { setAddress(a); setApplied({ ...applied, address: a }); setPage(0); }} />)}
               </tbody>
             </table>
           </div>
