@@ -6,9 +6,12 @@
  * this script, on the WireGuard interface, and is never stored or sent to the
  * hub. The script is RouterOS 7 and safe to run twice: every item is looked up
  * by a key that includes the marker comment, added only when missing, then set
- * to the values below. It only changes items carrying the marker comment; when
- * the interface name, the hub's peer or the comment is taken by something it
- * didn't make, it stops with `:error` before its first change.
+ * to the values below. It only changes items carrying the marker comment, plus
+ * one thing more: where API, API-SSL or SSH is limited to some addresses, it
+ * adds the hub's tunnel address to that list. When the interface name, the
+ * hub's peer or the comment is taken by something it didn't make, or the
+ * tunnel subnet overlaps an address the router has on another interface, it
+ * stops with `:error` before its first change.
  */
 import { rosQuote } from './rosQuote';
 import { rosDurationSeconds } from './rosDuration';
@@ -54,6 +57,11 @@ interface Checked {
   privateKey: string;
   siteAddress: string;
   network: string;
+  /** The tunnel subnet, e.g. `10.255.0.0/24`. */
+  subnet: string;
+  prefix: number;
+  /** Entry n: the tunnel subnet widened to /n, for n from 0 to `prefix`. */
+  wider: string[];
   hubPublicKey: string;
   endpoint: string;
   hubPort: number;
@@ -111,6 +119,11 @@ function checkEndpoint(raw: string): string {
   throw new Error(`Hub address: "${h}" is not a host name, IPv4 or IPv6 address.`);
 }
 
+/** The netmask of a prefix length, 0 to 32, as a number. */
+const maskOf = (bits: number): number => (bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0);
+
+const HUB_TUNNEL_ADDRESS = 'Hub tunnel address must be an IPv4 address without a prefix, e.g. 10.255.0.1.';
+
 function checkPort(v: number, what: string): number {
   if (!Number.isInteger(v) || v < 1 || v > 65535) throw new Error(`${what} must be a whole number from 1 to 65535.`);
   return v;
@@ -129,7 +142,7 @@ function check(input: RemoteSiteScriptInput): Checked {
   if (site === null || !(prefix >= 1 && prefix <= 32)) {
     throw new Error('Tunnel address must be an IPv4 address with its prefix, e.g. 10.255.0.5/24.');
   }
-  const mask = prefix === 32 ? 0xffffffff : (0xffffffff << (32 - prefix)) >>> 0;
+  const mask = maskOf(prefix);
   const net = (site & mask) >>> 0;
   const broadcast = (net | (~mask >>> 0)) >>> 0;
   // A /31 (RFC 3021) has two hosts and a /32 one: neither has a network or
@@ -138,7 +151,7 @@ function check(input: RemoteSiteScriptInput): Checked {
   if (edge(site)) throw new Error('Tunnel address is the network or broadcast address of its subnet; pick a host address.');
 
   const hub = ipv4(input.hubTunnelAddress.trim());
-  if (hub === null) throw new Error('Hub tunnel address must be an IPv4 address without a prefix, e.g. 10.255.0.1.');
+  if (hub === null) throw new Error(HUB_TUNNEL_ADDRESS);
   if (((hub & mask) >>> 0) !== net) throw new Error("Hub tunnel address must be inside the site's tunnel subnet.");
   if (hub === site) throw new Error('Hub tunnel address and the site tunnel address must differ.');
   if (edge(hub)) throw new Error('Hub tunnel address is the network or broadcast address of the subnet.');
@@ -167,6 +180,9 @@ function check(input: RemoteSiteScriptInput): Checked {
     privateKey: input.privateKey.trim(),
     siteAddress: `${ipv4Text(site)}/${prefix}`,
     network: ipv4Text(net),
+    subnet: `${ipv4Text(net)}/${prefix}`,
+    prefix,
+    wider: Array.from({ length: prefix + 1 }, (_, n) => `${ipv4Text((net & maskOf(n)) >>> 0)}/${n}`),
     hubPublicKey: input.hubPublicKey.trim(),
     endpoint,
     hubPort,
@@ -230,6 +246,22 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
       `an input firewall rule with the comment ${c.comment} is not an accept rule.`, "change that rule's comment or choose another marker comment.",
     )} }`,
     '',
+    // Two IPv4 subnets overlap when they agree on the bits of the shorter
+    // prefix. Each address is a.b.c.d/n: it overlaps the tunnel subnet when
+    // a.b.c.d is in the tunnel subnet widened to /min(n, prefix). Those widened
+    // subnets are worked out here, so the router only needs `in`.
+    '# Stop when the tunnel subnet overlaps an address this router has on another interface,',
+    '# such as a LAN the hub would pull into the tunnel. Entry n of the list is the tunnel',
+    `# subnet widened to /n: a.b.c.d/n overlaps it when a.b.c.d is in entry min(n, ${c.prefix}).`,
+    `:local wider {${c.wider.join(';')}}`,
+    `:foreach other in=[/ip address find where interface!=${iface}] do={`,
+    '  :local addr [:tostr [/ip address get $other address]]',
+    '  :local slash [:find $addr "/"]',
+    '  :local bits [:tonum [:pick $addr ($slash + 1) [:len $addr]]]',
+    `  :if ($bits > ${c.prefix}) do={ :set bits ${c.prefix} }`,
+    `  :if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error (${q(`MikroMan: the tunnel subnet ${c.subnet} overlaps `)} . $addr . " on " . [/ip address get $other interface] . ${q('. Nothing was changed; choose another subnet on the hub.')}) }`,
+    '}',
+    '',
     "# WireGuard interface, with this router's private key",
     ...findOrAdd('/interface wireguard', ifaceKey, [], [`private-key=${q(c.privateKey)}`]),
     '',
@@ -258,7 +290,9 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     '# Keep that rule above the first enabled, static drop or reject rule on the input chain',
     '{',
     `  :local rule (${fwFind}->0)`,
-    '  :local drops [/ip firewall filter find where chain=input and disabled=no and dynamic=no and (action=drop or action=reject)]',
+    // `!disabled`, not `disabled=no`: on RouterOS 7.25 `disabled=no` only finds
+    // rules where it was set explicitly, so a default config's drop went unseen (#677).
+    '  :local drops [/ip firewall filter find where chain=input and !disabled and !dynamic and (action=drop or action=reject)]',
     '  :if ([:len $drops] > 0) do={',
     '    :local all [/ip firewall filter find]',
     '    :if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }',
@@ -267,19 +301,44 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     '',
     "# API, API-SSL and SSH: where a service is limited to some addresses, add the hub's.",
     '# A service open to any address stays open, and a disabled one stays off.',
+    // Like allowedFrom/allowedFromKey on the backend (utils/ipServices.ts), but
+    // probed: get of a name this version lacks fails (on-error) or reads empty.
+    // The names stay in variables, as a literal one this version lacks would
+    // stop RouterOS from reading the script at all.
+    '# The list is available-from on newer RouterOS 7 (7.25) and address before; the one holding',
+    '# addresses is the one in use. :parse sets it by name, so either version reads this script.',
+    // RouterOS 7.25 also lists live connections (an SSH session pasting this
+    // script) as dynamic rows (utils/ipServices.ts): they're not services, and
+    // setting one may fail. "dynamic" sits in a variable for the same reason
+    // as available-from; a version without it fails the read, so the row is static.
+    '# Rows newer RouterOS lists for live connections (dynamic) are skipped, and a row that',
+    "# can't be set gets a warning instead of ending the script.",
     ':foreach id in=[/ip service find where (name="api" or name="api-ssl" or name="ssh")] do={',
-    '  :local svc [/ip service get $id name]',
-    '  :local addrs [/ip service get $id address]',
-    '  :if ([:len $addrs] > 0) do={',
-    '    :local found false',
-    '    :local text ""',
-    '    :foreach a in=$addrs do={',
-    `      :if (([:tostr $a] = ${q(c.hub)}) || ([:tostr $a] = ${hubHost})) do={ :set found true }`,
-    '      :set text ($text . [:tostr $a] . ",")',
+    '  :local live false',
+    '  :do { :local p "dynamic"; :set live ([:tostr [/ip service get $id $p]] = "true") } on-error={}',
+    '  :if (!$live) do={',
+    '    :local svc [/ip service get $id name]',
+    '    :local key ""',
+    '    :local addrs ""',
+    '    :foreach k in={"available-from";"address"} do={',
+    '      :if ($key = "") do={ :do { :local v [/ip service get $id $k]; :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }',
     '    }',
-    `    :if (!$found) do={ /ip service set $id address=($text . ${hubHost}) }`,
+    '    :if ($key != "") do={',
+    '      :local found false',
+    '      :local text ""',
+    '      :foreach a in=$addrs do={',
+    `        :if (([:tostr $a] = ${q(c.hub)}) || ([:tostr $a] = ${hubHost})) do={ :set found true }`,
+    '        :set text ($text . [:tostr $a] . ",")',
+    '      }',
+    '      :if (!$found) do={',
+    '        :do {',
+    '          :local apply [:parse ("/ip service set \\$sid " . $key . "=\\$list")]',
+    `          $apply sid=$id list=($text . ${hubHost})`,
+    `        } on-error={ :put (${q("MikroMan: couldn't update the allowed addresses of ")} . $svc . ${q(`; add ${c.hub}/32 to it by hand.`)}) }`,
+    '      }',
+    '    }',
+    '    :if ([/ip service get $id disabled]) do={ :put ("Warning: the " . $svc . " service is disabled. This script leaves it off; enable it if MikroMan should use it.") }',
     '  }',
-    '  :if ([/ip service get $id disabled]) do={ :put ("Warning: the " . $svc . " service is disabled. This script leaves it off; enable it if MikroMan should use it.") }',
     '}',
     '',
     `:put ${q(`MikroMan: done. Interface ${c.iface} dials ${shown}.`)}`,
@@ -293,8 +352,10 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     `# The router dials the hub at ${shown}, takes tunnel address ${c.siteAddress},`,
     `# and lets the hub (${c.hub}) reach API, API-SSL and SSH over the tunnel only.`,
     '# Safe to run twice: each item is looked up first and updated, never added twice.',
-    '# It changes only what it made itself (marked with its comment), and stops before',
-    '# changing anything when a name or comment it needs belongs to something else.',
+    '# It changes only what it made itself (marked with its comment), and one thing more:',
+    `# where API, API-SSL or SSH is limited to some addresses, it adds the hub (${c.hub}/32).`,
+    '# It stops before changing anything when a name or comment it needs belongs to something',
+    `# else, or when the tunnel subnet ${c.subnet} overlaps an address this router has.`,
     '{',
     ...body.map((l) => (l ? `  ${l}` : l)),
     '}',
@@ -302,7 +363,10 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
   ].join('\n');
 }
 
-/** What the script creates on the site router, for the UI and docs. Never includes the private key. */
+/**
+ * What the script sets up on the site router, for the UI and docs: what it
+ * creates, then the service allowance it adds. Never includes the private key.
+ */
 export function remoteSiteScriptObjects(input: RemoteSiteScriptInput): RemoteSiteObject[] {
   const c = check(input);
   return [
@@ -322,5 +386,29 @@ export function remoteSiteScriptObjects(input: RemoteSiteScriptInput): RemoteSit
       match: `chain=input, comment=${c.comment}, action=accept, in-interface=${c.iface}`,
       description: `Input rule accepting TCP ${c.ports.join(',')} from ${c.hub} on ${c.iface}, above the first enabled, static drop or reject rule on the input chain`,
     },
+    serviceObject(c.hub),
   ];
+}
+
+function serviceObject(hub: string): RemoteSiteObject {
+  return {
+    menu: '/ip service',
+    match: 'name=api, api-ssl, ssh',
+    description: `Adds ${hub}/32 to the allowed addresses of API, API-SSL and SSH where they are limited to some addresses (left as is where open to any address); no service is enabled or disabled`,
+  };
+}
+
+/**
+ * The one change the script makes to something it didn't create: the hub's
+ * address on the allowed addresses of API, API-SSL and SSH. The last entry of
+ * `remoteSiteScriptObjects`, from the hub's tunnel address alone (a prefix,
+ * as a site lists it, is ignored), so the remove dialog can name it without
+ * the site's key.
+ */
+export function remoteSiteServiceObject(hubTunnelAddress: string): RemoteSiteObject {
+  const [address, bits, extra] = hubTunnelAddress.trim().split('/');
+  const prefixOk = bits === undefined || (/^\d{1,2}$/.test(bits) && Number(bits) <= 32);
+  const hub = extra === undefined && prefixOk ? ipv4(address) : null;
+  if (hub === null) throw new Error(HUB_TUNNEL_ADDRESS);
+  return serviceObject(ipv4Text(hub));
 }

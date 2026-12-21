@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRemoteSiteScript, remoteSiteScriptObjects, type RemoteSiteScriptInput } from './remoteSiteScript';
+import { buildRemoteSiteScript, remoteSiteScriptObjects, remoteSiteServiceObject, type RemoteSiteScriptInput } from './remoteSiteScript';
 
 // Example keys from the WireGuard documentation: valid, and not anyone's.
 const SITE_KEY = 'YAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=';
@@ -49,8 +49,10 @@ describe('buildRemoteSiteScript', () => {
       '# The router dials the hub at hub.example.com:13231, takes tunnel address 10.255.0.5/24,',
       '# and lets the hub (10.255.0.1) reach API, API-SSL and SSH over the tunnel only.',
       '# Safe to run twice: each item is looked up first and updated, never added twice.',
-      '# It changes only what it made itself (marked with its comment), and stops before',
-      '# changing anything when a name or comment it needs belongs to something else.',
+      '# It changes only what it made itself (marked with its comment), and one thing more:',
+      '# where API, API-SSL or SSH is limited to some addresses, it adds the hub (10.255.0.1/32).',
+      '# It stops before changing anything when a name or comment it needs belongs to something',
+      '# else, or when the tunnel subnet 10.255.0.0/24 overlaps an address this router has.',
       '{',
       '  # Stop here, before any change, when a name or comment belongs to something else',
       '  :if ([:len [/interface find where name="mtm-hub"]] > 0) do={',
@@ -59,6 +61,18 @@ describe('buildRemoteSiteScript', () => {
       '  }',
       `  :if ([:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}"]] > [:len [/interface wireguard peers find where interface="mtm-hub" and public-key="${HUB_KEY}" and comment="mtm-remote-site"]]) do={ :error "MikroMan: interface mtm-hub has a peer with the hub's public key that this script did not make. Nothing was changed; remove that peer and run the script again." }`,
       `  :if ([:len [/ip firewall filter find where chain=input and comment="mtm-remote-site"]] > [:len [/ip firewall filter find where chain=input and comment="mtm-remote-site" and action=accept]]) do={ :error "MikroMan: an input firewall rule with the comment mtm-remote-site is not an accept rule. Nothing was changed; change that rule's comment or choose another marker comment." }`,
+      '',
+      '  # Stop when the tunnel subnet overlaps an address this router has on another interface,',
+      '  # such as a LAN the hub would pull into the tunnel. Entry n of the list is the tunnel',
+      '  # subnet widened to /n: a.b.c.d/n overlaps it when a.b.c.d is in entry min(n, 24).',
+      '  :local wider {0.0.0.0/0;0.0.0.0/1;0.0.0.0/2;0.0.0.0/3;0.0.0.0/4;8.0.0.0/5;8.0.0.0/6;10.0.0.0/7;10.0.0.0/8;10.128.0.0/9;10.192.0.0/10;10.224.0.0/11;10.240.0.0/12;10.248.0.0/13;10.252.0.0/14;10.254.0.0/15;10.255.0.0/16;10.255.0.0/17;10.255.0.0/18;10.255.0.0/19;10.255.0.0/20;10.255.0.0/21;10.255.0.0/22;10.255.0.0/23;10.255.0.0/24}',
+      '  :foreach other in=[/ip address find where interface!="mtm-hub"] do={',
+      '    :local addr [:tostr [/ip address get $other address]]',
+      '    :local slash [:find $addr "/"]',
+      '    :local bits [:tonum [:pick $addr ($slash + 1) [:len $addr]]]',
+      '    :if ($bits > 24) do={ :set bits 24 }',
+      '    :if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error ("MikroMan: the tunnel subnet 10.255.0.0/24 overlaps " . $addr . " on " . [/ip address get $other interface] . ". Nothing was changed; choose another subnet on the hub.") }',
+      '  }',
       '',
       "  # WireGuard interface, with this router's private key",
       '  :if ([:len [/interface wireguard find where name="mtm-hub" and comment="mtm-remote-site"]] = 0) do={ /interface wireguard add name="mtm-hub" comment="mtm-remote-site" }',
@@ -87,7 +101,7 @@ describe('buildRemoteSiteScript', () => {
       '  # Keep that rule above the first enabled, static drop or reject rule on the input chain',
       '  {',
       '    :local rule ([/ip firewall filter find where chain=input and comment="mtm-remote-site" and action=accept and in-interface="mtm-hub"]->0)',
-      '    :local drops [/ip firewall filter find where chain=input and disabled=no and dynamic=no and (action=drop or action=reject)]',
+      '    :local drops [/ip firewall filter find where chain=input and !disabled and !dynamic and (action=drop or action=reject)]',
       '    :if ([:len $drops] > 0) do={',
       '      :local all [/ip firewall filter find]',
       '      :if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }',
@@ -96,19 +110,36 @@ describe('buildRemoteSiteScript', () => {
       '',
       "  # API, API-SSL and SSH: where a service is limited to some addresses, add the hub's.",
       '  # A service open to any address stays open, and a disabled one stays off.',
+      '  # The list is available-from on newer RouterOS 7 (7.25) and address before; the one holding',
+      '  # addresses is the one in use. :parse sets it by name, so either version reads this script.',
+      '  # Rows newer RouterOS lists for live connections (dynamic) are skipped, and a row that',
+      "  # can't be set gets a warning instead of ending the script.",
       '  :foreach id in=[/ip service find where (name="api" or name="api-ssl" or name="ssh")] do={',
-      '    :local svc [/ip service get $id name]',
-      '    :local addrs [/ip service get $id address]',
-      '    :if ([:len $addrs] > 0) do={',
-      '      :local found false',
-      '      :local text ""',
-      '      :foreach a in=$addrs do={',
-      '        :if (([:tostr $a] = "10.255.0.1") || ([:tostr $a] = "10.255.0.1/32")) do={ :set found true }',
-      '        :set text ($text . [:tostr $a] . ",")',
+      '    :local live false',
+      '    :do { :local p "dynamic"; :set live ([:tostr [/ip service get $id $p]] = "true") } on-error={}',
+      '    :if (!$live) do={',
+      '      :local svc [/ip service get $id name]',
+      '      :local key ""',
+      '      :local addrs ""',
+      '      :foreach k in={"available-from";"address"} do={',
+      '        :if ($key = "") do={ :do { :local v [/ip service get $id $k]; :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }',
       '      }',
-      '      :if (!$found) do={ /ip service set $id address=($text . "10.255.0.1/32") }',
+      '      :if ($key != "") do={',
+      '        :local found false',
+      '        :local text ""',
+      '        :foreach a in=$addrs do={',
+      '          :if (([:tostr $a] = "10.255.0.1") || ([:tostr $a] = "10.255.0.1/32")) do={ :set found true }',
+      '          :set text ($text . [:tostr $a] . ",")',
+      '        }',
+      '        :if (!$found) do={',
+      '          :do {',
+      '            :local apply [:parse ("/ip service set \\$sid " . $key . "=\\$list")]',
+      '            $apply sid=$id list=($text . "10.255.0.1/32")',
+      '          } on-error={ :put ("MikroMan: couldn\'t update the allowed addresses of " . $svc . "; add 10.255.0.1/32 to it by hand.") }',
+      '        }',
+      '      }',
+      '      :if ([/ip service get $id disabled]) do={ :put ("Warning: the " . $svc . " service is disabled. This script leaves it off; enable it if MikroMan should use it.") }',
       '    }',
-      '    :if ([/ip service get $id disabled]) do={ :put ("Warning: the " . $svc . " service is disabled. This script leaves it off; enable it if MikroMan should use it.") }',
       '  }',
       '',
       '  :put "MikroMan: done. Interface mtm-hub dials hub.example.com:13231."',
@@ -131,7 +162,7 @@ describe('buildRemoteSiteScript', () => {
     const lines = build().split('\n').map(unquoted);
     const errors = lines.flatMap((l, i) => (l.includes(':error ') ? [i] : []));
     const changes = lines.flatMap((l, i) => (/\/[a-z /]+? (add|set|remove|move) /.test(l) ? [i] : []));
-    expect(errors).toHaveLength(4);
+    expect(errors).toHaveLength(5);
     expect(changes.length).toBeGreaterThan(0);
     expect(Math.max(...errors)).toBeLessThan(Math.min(...changes));
     // The checks only look: no line before the first change writes anything.
@@ -240,7 +271,7 @@ describe('buildRemoteSiteScript', () => {
 
   it('moves the allowance above the first enabled, static drop or reject rule only when it is below it', () => {
     const script = build();
-    expect(script).toContain('find where chain=input and disabled=no and dynamic=no and (action=drop or action=reject)]');
+    expect(script).toContain('find where chain=input and !disabled and !dynamic and (action=drop or action=reject)]');
     expect(script).toContain(':if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }');
     // With no drop rule the new rule stays where `add` put it: at the end.
     expect(script).not.toMatch(/place-before/);
@@ -251,7 +282,144 @@ describe('buildRemoteSiteScript', () => {
     expect(script).not.toMatch(/\/ip service (enable|disable)/);
     expect(script).not.toMatch(/disabled=yes/);
     const serviceSets = script.split('\n').filter((l) => l.includes('/ip service set'));
-    expect(serviceSets).toEqual(['      :if (!$found) do={ /ip service set $id address=($text . "10.255.0.1/32") }']);
+    expect(serviceSets).toEqual(['            :local apply [:parse ("/ip service set \\$sid " . $key . "=\\$list")]']);
+    // The property it sets is only ever one of the two names RouterOS gives the allowed addresses.
+    expect(script).toContain(':foreach k in={"available-from";"address"} do={');
+    expect(script.match(/:set key /g)).toEqual([':set key ']);
+    expect(script).toContain(':set key $k;');
+  });
+
+  // RouterOS 7.25 renamed address to available-from, where get address reads empty (#677, maintainer's lab).
+  it('reads and sets whichever of available-from and address holds the service\'s addresses', () => {
+    const lines = build().split('\n').map((l) => l.trim());
+    // Tried in this order; a name the router doesn't know is skipped (on-error), and an empty one too.
+    const probe = lines.indexOf(':foreach k in={"available-from";"address"} do={');
+    expect(probe).toBeGreaterThan(0);
+    expect(lines[probe + 1]).toBe(':if ($key = "") do={ :do { :local v [/ip service get $id $k]; :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }');
+    // Never a literal property name: a RouterOS without it would refuse to read the whole script.
+    const script = build();
+    expect(script).not.toMatch(/\/ip service get \$id (address|available-from)/);
+    expect(script).not.toMatch(/\/ip service set \$id/);
+    expect(script).not.toMatch(/(^|[ ;{])(address|available-from)=\(/m);
+    // Only a restricted service (one of the names holds addresses) gets the hub, set under the same name.
+    expect(lines).toContain(':if ($key != "") do={');
+    expect(lines).toContain('$apply sid=$id list=($text . "10.255.0.1/32")');
+  });
+
+  /** The service loop's lines, trimmed: from its find to its closing brace. */
+  function serviceLoop(script: string): string[] {
+    const lines = script.split('\n');
+    const head = lines.find((l) => l.includes(':foreach id in=[/ip service find '))!;
+    const start = lines.indexOf(head);
+    const indent = head.length - head.trimStart().length;
+    const end = lines.findIndex((l, i) => i > start && l === `${' '.repeat(indent)}}`);
+    return lines.slice(start, end + 1).map((l) => l.trim());
+  }
+
+  // 7.25 lists live connections under /ip service as dynamic rows (utils/ipServices.ts, #192).
+  it('only reads or changes the static service rows, skipping the dynamic ones for live connections', () => {
+    const loop = serviceLoop(build());
+    expect(loop.slice(1, 4)).toEqual([
+      ':local live false',
+      // A RouterOS 7 without the property fails the read: on-error leaves the row static.
+      ':do { :local p "dynamic"; :set live ([:tostr [/ip service get $id $p]] = "true") } on-error={}',
+      ':if (!$live) do={',
+    ]);
+    // Everything else in the loop is inside that :if, which closes just before the loop does.
+    expect(loop.slice(-2)).toEqual(['}', '}']);
+    const body = loop.slice(4, -2);
+    expect(body.filter((l) => l.includes('/ip service ')).length).toBeGreaterThan(3);
+    // Braces in the body balance, so none of it falls outside the :if.
+    let depth = 0;
+    for (const l of body.map(unquoted)) {
+      depth += (l.match(/\{/g) ?? []).length - (l.match(/\}/g) ?? []).length;
+      expect(depth, l).toBeGreaterThanOrEqual(0);
+    }
+    expect(depth).toBe(0);
+    // The property name is in a variable, like available-from: a literal one the router lacks would stop it reading the script.
+    expect(build()).not.toMatch(/get \$id dynamic/);
+  });
+
+  it("warns and carries on when a service row can't be set, so the rest of the script still runs", () => {
+    const loop = serviceLoop(build());
+    const apply = loop.indexOf('$apply sid=$id list=($text . "10.255.0.1/32")');
+    expect(loop.slice(apply - 2, apply + 2)).toEqual([
+      ':do {',
+      ':local apply [:parse ("/ip service set \\$sid " . $key . "=\\$list")]',
+      '$apply sid=$id list=($text . "10.255.0.1/32")',
+      '} on-error={ :put ("MikroMan: couldn\'t update the allowed addresses of " . $svc . "; add 10.255.0.1/32 to it by hand.") }',
+    ]);
+    // The loop never stops the block: no :error in it, and the done lines come after it.
+    expect(loop.some((l) => l.includes(':error'))).toBe(false);
+    const lines = build().split('\n').map((l) => l.trim());
+    expect(lines.indexOf(':put "MikroMan: done. Interface mtm-hub dials hub.example.com:13231."'))
+      .toBeGreaterThan(lines.indexOf(loop[loop.length - 1], lines.indexOf(loop[0])));
+    // It names the hub's address as the script would have written it.
+    expect(serviceLoop(build({ tunnelAddress: '172.16.9.5/24', hubTunnelAddress: '172.16.9.1' })))
+      .toContain('} on-error={ :put ("MikroMan: couldn\'t update the allowed addresses of " . $svc . "; add 172.16.9.1/32 to it by hand.") }');
+  });
+
+  it('finds firewall rules by !disabled and !dynamic, never disabled=no or dynamic=no', () => {
+    const script = build();
+    const wheres = script.match(/find where [^\]]*/g) ?? [];
+    expect(wheres.length).toBeGreaterThan(10);
+    for (const w of wheres) expect(w, w).not.toMatch(/(disabled|dynamic)=/);
+    expect(script).toContain('[/ip firewall filter find where chain=input and !disabled and !dynamic and (action=drop or action=reject)]');
+  });
+
+  describe('stops when the tunnel subnet overlaps an address the router has on another interface', () => {
+    /** The RouterOS check, run on one /ip address entry: true when it would stop. */
+    function stops(script: string, address: string): boolean {
+      const wider = /:local wider \{([^}]*)\}/.exec(script)![1].split(';');
+      const max = Number(/:if \(\$bits > (\d+)\) do=\{ :set bits \1 \}/.exec(script)![1]);
+      const toNum = (ip: string) => ip.split('.').reduce((n, o) => n * 256 + Number(o), 0);
+      const [ip, len] = address.split('/');
+      const entry = Math.min(Number(len), max);
+      const [net, bits] = wider.find((_, i) => i === entry)!.split('/');
+      const mask = Number(bits) === 0 ? 0 : (0xffffffff << (32 - Number(bits))) >>> 0;
+      return ((toNum(ip) & mask) >>> 0) === toNum(net);
+    }
+
+    it('checks every address not on its own interface, before any add, set, remove or move', () => {
+      const script = build();
+      const lines = script.split('\n').map((l) => l.trim());
+      const loop = lines.indexOf(':foreach other in=[/ip address find where interface!="mtm-hub"] do={');
+      expect(loop).toBeGreaterThan(0);
+      const stop = lines.findIndex((l) => l.includes(':error ("MikroMan: the tunnel subnet '));
+      expect(stop).toBeGreaterThan(loop);
+      const firstChange = lines.map(unquoted).findIndex((l) => /\/[a-z /]+? (add|set|remove|move) /.test(l));
+      expect(stop).toBeLessThan(firstChange);
+      // It names the tunnel subnet, the address and its interface.
+      expect(lines[stop]).toBe(':if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error ("MikroMan: the tunnel subnet 10.255.0.0/24 overlaps " . $addr . " on " . [/ip address get $other interface] . ". Nothing was changed; choose another subnet on the hub.") }');
+    });
+
+    it("stops for a default-config site's LAN when the hub uses 192.168.88.0/24", () => {
+      const script = build({ tunnelAddress: '192.168.88.5/24', hubTunnelAddress: '192.168.88.1' });
+      expect(script).toContain('the tunnel subnet 192.168.88.0/24 overlaps ');
+      expect(stops(script, '192.168.88.1/24')).toBe(true);
+    });
+
+    it.each([
+      ['inside the tunnel subnet', '10.255.0.200/25', true],
+      ['the same subnet', '10.255.0.9/24', true],
+      ['a host inside it', '10.255.0.77/32', true],
+      ['a wider subnet holding it', '10.0.0.1/8', true],
+      ['a /16 holding it', '10.255.200.1/16', true],
+      ['the next subnet', '10.255.1.1/24', false],
+      ['an unrelated LAN', '192.168.88.1/24', false],
+      ['a wider subnet next to it', '10.254.0.1/16', false],
+      ['a host just outside', '10.255.1.0/32', false],
+    ])('%s (%s): stops %s', (_name, address, expected) => {
+      expect(stops(build(), address)).toBe(expected);
+    });
+
+    it('widens a /31 tunnel down to /0', () => {
+      const script = build({ tunnelAddress: '10.255.0.0/31', hubTunnelAddress: '10.255.0.1' });
+      expect(script).toContain(':if ($bits > 31) do={ :set bits 31 }');
+      expect(/:local wider \{([^}]*)\}/.exec(script)![1].split(';')).toHaveLength(32);
+      expect(stops(script, '10.255.0.1/24')).toBe(true);
+      expect(stops(script, '10.255.0.2/32')).toBe(false);
+    });
   });
 
   it('applies the defaults and takes other values', () => {
@@ -379,11 +547,27 @@ describe('remoteSiteScriptObjects', () => {
       { menu: '/interface wireguard peers', match: `interface=mtm-hub, public-key=${HUB_KEY}, comment=mtm-remote-site`, description: "The hub as its peer: hub.example.com:13231, allowed address 10.255.0.1/32, keepalive 25s; a hub peer it added before under another public key is removed, and peers this script didn't add are left alone" },
       { menu: '/ip address', match: 'interface=mtm-hub, comment=mtm-remote-site', description: "Tunnel address 10.255.0.5/24; addresses this script didn't add are left alone" },
       { menu: '/ip firewall filter', match: 'chain=input, comment=mtm-remote-site, action=accept, in-interface=mtm-hub', description: 'Input rule accepting TCP 8728,8729,22 from 10.255.0.1 on mtm-hub, above the first enabled, static drop or reject rule on the input chain' },
+      { menu: '/ip service', match: 'name=api, api-ssl, ssh', description: 'Adds 10.255.0.1/32 to the allowed addresses of API, API-SSL and SSH where they are limited to some addresses (left as is where open to any address); no service is enabled or disabled' },
     ]);
     expect(JSON.stringify(objects)).not.toContain(SITE_KEY);
   });
 
   it('checks its input like the script does', () => {
     expect(() => remoteSiteScriptObjects({ ...base, hubPort: 0 })).toThrow(/Hub port/);
+  });
+});
+
+describe('remoteSiteServiceObject', () => {
+  it("is the script's /ip service change, from the hub's tunnel address alone (no key needed)", () => {
+    const service = remoteSiteScriptObjects(base).find((o) => o.menu === '/ip service');
+    expect(remoteSiteServiceObject('10.255.0.1')).toEqual(service);
+    // As a site lists it, with the subnet's prefix.
+    expect(remoteSiteServiceObject(' 10.255.0.1/24 ')).toEqual(service);
+  });
+
+  it('refuses an address that is not IPv4', () => {
+    for (const bad of ['', 'hub', '10.255.0.256', '10.255.0.1/33', '10.255.0.1/24/1', '10.255.0.1/', 'fd00::1']) {
+      expect(() => remoteSiteServiceObject(bad), bad).toThrow(/Hub tunnel address/);
+    }
   });
 });
