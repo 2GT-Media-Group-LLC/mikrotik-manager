@@ -22,6 +22,7 @@ import { getLldpStatuses, setLldpForTypes, parseDeviceTypes, LLDP_DEVICE_TYPES }
 import netinstallRoutes from './netinstall';
 import { applySnmpConfig, getSnmpStatuses, getSnmpTemplates, SnmpInputError, type SnmpConfigInput, type SnmpTarget } from '../services/snmpApply';
 import { parseLeaseEdit, leaseEditConflict, leaseEditParams } from '../utils/dhcpLeaseEdit';
+import { dhcpServerFor } from '../utils/dhcpServerFor';
 
 const router = Router();
 router.use(requireAuth);
@@ -408,8 +409,16 @@ router.post('/dhcp/static-lease', requireWrite, async (req, res) => {
   const refused = settingsRefusal(params);
   if (refused) return res.status(refused.status).json({ error: refused.error });
   await withDevice(deviceId, res, async (collector) => {
+    // No server named: the one whose pool covers the address, not "all",
+    // which put IPAM's reservations under another VLAN's server (#683).
+    let server = params.server as string | undefined;
+    if (protocol === 'ipv4' && !server && typeof params.address === 'string') {
+      const [servers, pools] = await Promise.all([collector.getDhcpServers('ipv4'), collector.getDhcpPools('ipv4')]);
+      server = dhcpServerFor(params.address, servers as Record<string, unknown>[], pools as Record<string, unknown>[]) ?? undefined;
+      if (server) params.server = server;
+    }
     await collector.addStaticDhcpLease(params, protocol as 'ipv4' | 'ipv6');
-    res.json({ success: true });
+    res.json({ success: true, server: server ?? null });
   });
 });
 

@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, Check, Copy, Pencil, Plus, Trash2, X } from '
 import { formatDistanceToNow } from 'date-fns';
 import { ipamApi, networkServicesApi, type IpamAddress, type IpamReservation } from '../services/api';
 import { useCanWrite } from '../hooks/useCanWrite';
+import { dhcpServerFor } from '../utils/dhcpServerFor';
 import { SOURCE_LABEL, SubnetModal, UsageBar, blankForm, type SubnetForm } from './IpamPage';
 
 function errText(e: unknown): string {
@@ -26,14 +27,41 @@ function ReservationModal({ form, setForm, siteId, leaseRouter, onClose, onSaved
   leaseRouter: { device_id: number; device_name: string } | null; onClose: () => void; onSaved: () => void;
 }) {
   const [err, setErr] = useState('');
+  // The router's DHCP servers and leases, to put the static lease on the
+  // server whose pool covers the address (#683). Without a server it went to
+  // "all", which WinBox shows under the first server.
+  const leaseDevice = !form.id && leaseRouter ? leaseRouter.device_id : null;
+  const { data: dhcp } = useQuery({
+    queryKey: ['ipam-dhcp', leaseDevice],
+    queryFn: () => networkServicesApi.getDhcp(leaseDevice!).then((r) => r.data),
+    enabled: leaseDevice != null, staleTime: 60_000,
+  });
+  const { data: leases = [] } = useQuery({
+    queryKey: ['ipam-leases', leaseDevice],
+    queryFn: () => networkServicesApi.getLeases(leaseDevice!, 'ipv4').then((r) => r.data),
+    enabled: leaseDevice != null, staleTime: 30_000,
+  });
+  const servers = (dhcp?.ipv4 ?? []) as Record<string, string>[];
+  const address = form.address.trim();
+  const suggested = dhcpServerFor(address, servers, (dhcp?.pools_v4 ?? []) as Record<string, string>[]);
+  const [serverPick, setServerPick] = useState('');
+  const server = serverPick || suggested || '';
+  // A dynamic lease the client already has here: made static, it keeps its
+  // server, as Make Static does in WinBox.
+  const mac = form.mac.trim().toLowerCase();
+  const dynamic = (leases as Record<string, string>[]).find((l) => l.address === address && l.dynamic === 'true'
+    && (!mac || String(l['mac-address'] ?? '').toLowerCase() === mac));
+  const needsServer = !form.id && form.lease && !dynamic && servers.length > 1 && !server;
   const save = useMutation({
     mutationFn: async () => {
       const body = { mac: form.mac.trim() || null, name: form.name.trim() || null, note: form.note.trim() || null };
       if (form.id) await ipamApi.updateReservation(form.id, body);
-      else await ipamApi.addReservation({ site_id: siteId, address: form.address.trim(), ...body });
-      if (!form.id && form.lease && leaseRouter && body.mac) {
+      else await ipamApi.addReservation({ site_id: siteId, address, ...body });
+      if (!form.id && form.lease && leaseRouter && dynamic) {
+        await networkServicesApi.makeLeaseStatic(leaseRouter.device_id, dynamic['.id'], 'ipv4');
+      } else if (!form.id && form.lease && leaseRouter && body.mac) {
         await networkServicesApi.addStaticLease(leaseRouter.device_id, {
-          protocol: 'ipv4', address: form.address.trim(), 'mac-address': body.mac, ...(body.name ? { comment: body.name } : {}),
+          protocol: 'ipv4', address, 'mac-address': body.mac, ...(server ? { server } : {}), ...(body.name ? { comment: body.name } : {}),
         } as Parameters<typeof networkServicesApi.addStaticLease>[1]);
       }
     },
@@ -63,11 +91,29 @@ function ReservationModal({ form, setForm, siteId, leaseRouter, onClose, onSaved
               <span>Also make it a static DHCP lease on {leaseRouter.device_name}<span className="block text-xs text-gray-500 dark:text-slate-400">Needs a MAC address. Without it, the reservation is kept in MikroMan only.</span></span>
             </label>
           )}
+          {!form.id && leaseRouter && form.lease && (dynamic ? (
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              {address} has a dynamic lease on server {dynamic.server || '(unknown)'}. It&apos;s made static there, keeping its server.
+            </p>
+          ) : servers.length > 0 && (
+            <div><label className="label" htmlFor="res-server">DHCP server</label>
+              <select id="res-server" className="input" value={server} onChange={(e) => setServerPick(e.target.value)}>
+                {!server && <option value="">Choose a server</option>}
+                {servers.map((sv) => (
+                  <option key={sv.name} value={sv.name}>
+                    {sv.name}{sv.interface ? ` (${sv.interface}` : ''}{sv['address-pool'] ? `, pool ${sv['address-pool']})` : sv.interface ? ')' : ''}{sv.disabled === 'true' ? ' (disabled)' : ''}
+                  </option>
+                ))}
+              </select>
+              {suggested && server === suggested && <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Its pool covers {address}.</p>}
+              {needsServer && <p className="text-xs text-red-600 dark:text-red-400 mt-1">No server&apos;s pool covers {address}: choose the one it belongs to.</p>}
+            </div>
+          ))}
           {err && <p className="text-sm text-red-600 dark:text-red-400">{err}</p>}
         </div>
         <div className="flex justify-end gap-2 p-4 border-t border-gray-200 dark:border-slate-700">
           <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-          <button type="submit" disabled={save.isPending} className="btn-primary">Save</button>
+          <button type="submit" disabled={save.isPending || needsServer} className="btn-primary">Save</button>
         </div>
       </form>
     </div>

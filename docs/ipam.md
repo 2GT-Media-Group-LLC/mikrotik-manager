@@ -54,7 +54,10 @@ A reservation keeps an address for one device.
   the address to another MAC. **Accept** takes the router's MAC and name into the copy.
 - **Reserve** keeps an address in MikroMan, with a MAC, name and note, for a printer or
   camera with a fixed address, or any address on a network MikroMan doesn't run DHCP for.
-  Where a DHCP pool on a managed router covers the subnet, it can also make the static lease there.
+  Where a DHCP pool on a managed router covers the subnet, it can also make the static lease there,
+  on the DHCP server whose pool covers the address; with several servers and none covering it,
+  you choose the server. If the client already has a dynamic lease for the address, that lease
+  is made static, so it keeps its server.
 
 Deleting a copied static lease removes only MikroMan's copy: while the lease is still on the
 router, it comes back at the next poll.
