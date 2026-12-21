@@ -2930,6 +2930,14 @@ other one. The same goes for a rule's in and out interface: each can be an <stro
 <strong>Interface List</strong> (WAN, LAN or your own), with <strong>Not</strong> to match everything except it, in filter
 rules and every NAT pattern. Before 0.24.39 an emptied field was left out of the save and the device kept the old
 value, while the page showed it gone.</p>
+<p>A filter rule's source and destination address or address list have <strong>Not</strong> too, RouterOS's
+<code>!</code>: a rule set up in WinBox as <code>!LAN</code> opens as LAN with Not ticked, and the rule's summary says
+"not list:LAN". Settings a rule has that the editor doesn't show (a connection mark or TCP flags,
+say) are listed under the preview, and saving keeps them: an edit only sets the editor's fields.</p>
+<p><strong>Duplicate</strong> (the copy button on a filter rule) opens the add form filled in from the rule, and
+the copy goes in right after it. It only takes what the editor shows, so the form lists anything
+the original has that the copy won't. A copy of a rule that logs gets its own
+<a href="../firewall-events/#which-rule-logged-it">rule tag</a>.</p>
 <p>On a switch port, changing flow control in one direction leaves the other direction alone.</p>
 <p>On the Firewall tab, <strong>Address Lists</strong> entries can be turned off and on with the power button
 without removing them, as in WinBox. A disabled entry stays in its list, struck through, and no
@@ -3575,7 +3583,7 @@ reads the port and marks it:</p>
 </tr>
 <tr>
 <td>Not back as it was</td>
-<td>It ran, but something is different; the list says what</td>
+<td>The port isn't as it was before the change; the list says what. It also says whether the switch's log shows the script ran (and any step that failed), and whether the port was changed again after the timed change was set</td>
 </tr>
 <tr>
 <td>Didn't run</td>
@@ -3589,6 +3597,11 @@ reads the port and marks it:</p>
 </table>
 <p>The last three also raise the <strong>Timed change failed</strong> alert (see <a href="../alerting/">Alerting</a>). A
 switch the manager can't reach is checked again every few minutes.</p>
+<p>A finished timed change can be removed from the list with <strong>Remove</strong>, or all of them at once with
+<strong>Clear Finished</strong>. This only deletes the manager's record: nothing is left on the switch by then
+(the entry and its script remove themselves when they run, and cancelling or a missed or removed
+entry takes them away), so the switch isn't contacted. A timed change still to happen has to be
+cancelled first.</p>
 <h3 id="bonds">Bonds<a class="headerlink" href="#bonds" title="Permanent link">&para;</a></h3>
 <p>A bond's member ports don't take part in the bridge: the bond is the bridge port, so its PVID,
 VLANs, VLAN interfaces and addresses all go on the bond. The members keep only their link

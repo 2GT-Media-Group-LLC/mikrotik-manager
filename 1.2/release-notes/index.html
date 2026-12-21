@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta72" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.72
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta71" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2633,6 +2644,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta72" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.72
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta71" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3436,6 +3458,52 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta72">1.2.0-beta.72<a class="headerlink" href="#120-beta72" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Search Sessions when you're ready, with auto-refresh optional</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/684">#684</a>, thanks ebs-10).
+  Changing a filter no longer runs a search: press <strong>Search</strong> or Enter. <strong>Auto-refresh</strong> can be
+  turned off to look back through history, and the choice is remembered. A search that fails
+  or takes longer than 25 seconds says so, instead of showing "No sessions found". See
+  <a href="../sessions/#filters">Filters</a>.</li>
+<li><strong>Remove finished timed changes</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700">#700</a>, thanks
+  ebs-10). <strong>Remove</strong> on a finished one, or <strong>Clear Finished</strong> for all of them, takes it off the
+  list. Nothing is changed on the switch. See <a href="../devices/#timed-changes">Timed changes</a>.</li>
+<li><strong>Duplicate a firewall rule, and Not on its addresses</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/701">#701</a>, thanks ebs-10).
+  Duplicate opens the add form filled in from a filter rule, and the copy goes right after it.
+  The source and destination address or address list have <strong>Not</strong> (RouterOS's <code>!</code>): a negated
+  list made in WinBox no longer opens as "choose list". The editor also names any setting the
+  rule has that it doesn't show, which saving keeps. See
+  <a href="../devices/#editing-settings">Editing settings</a>.</li>
+<li><strong>Fixes:</strong><ul>
+<li>The Clients page loads fast on a large site
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697">#697</a>, thanks
+  ronchan44). Today's traffic was added to the list in a way that took seconds per thousand
+  clients, past the 30-second limit on a small host, and each refresh started another copy
+  until every core was busy. On a test site with 6,000 online clients the list went from
+  3.5 to 0.5 seconds, and a list that takes longer than 25 seconds is stopped with a message.
+  Also in 1.1.35.</li>
+<li>An IPAM reservation's static lease goes on the DHCP server whose pool covers the address,
+  not on every server (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/683">#683</a>,
+  thanks ebs-10). You can choose the server, and an address that already has a dynamic lease
+  has that lease made static, keeping its server. See <a href="../ipam/">IPAM</a>.</li>
+<li>The dashboard shows the right update command for published images and for a git checkout
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/699">#699</a>, thanks
+  ronchan44). Also in 1.1.34.</li>
+<li>The topology legend draws each link as the map does: the root port's moving dashes, down
+  links, client links and the rest, in their default colors
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/682">#682</a>, thanks ebs-10).
+  See <a href="../topology/#spanning-tree">Topology</a>.</li>
+<li>A timed change that isn't back as it was no longer says "It ran" without knowing. The check
+  reads the switch's log to say whether the script ran and which step failed, and says when
+  the port was changed again after the timed change was set
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700">#700</a>, thanks ebs-10).</li>
+<li>Dependency updates from Dependabot.</li>
+</ul>
+</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-beta71">1.2.0-beta.71<a class="headerlink" href="#120-beta71" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A new major RouterOS version needs your OK.</strong> If the update channel offers a device a new
