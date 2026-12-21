@@ -616,9 +616,12 @@ mention never reaches the container, silently. For example, `TLS_MODE` and `TRUS
 with an older one, the manager stays in HTTPS mode and a proxy in front of it loops on
 redirects. So when updating:
 
-- from a git checkout: `git pull`, then `docker compose pull && docker compose up -d`;
+- from a git checkout: `git pull && docker compose up -d --build backend nginx`. The compose
+  file in the checkout builds backend and nginx itself, so `docker compose pull` skips them
+  ("No image to be pulled") and they stay on the old version;
 - with only the GHCR compose file: download `docker-compose.ghcr.yml` again (keep your `.env`),
-  then pull and start as above.
+  then `docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d`.
+  Without `-f`, Docker Compose looks for `docker-compose.yml` instead.
 
 To check that a setting arrived, ask the container: `docker compose exec nginx printenv TLS_MODE`.
 
@@ -658,8 +661,8 @@ Only the newest stable line gets fixes: 1.0 ended with 1.0.46 when 1.1.0 was rel
 
 To follow the beta channel:
 
-- from a git checkout: `git checkout dev`, then update as above (`git pull`, then
-  `docker compose pull && docker compose up -d`);
+- from a git checkout: `git checkout dev`, then update as above
+  (`git pull && docker compose up -d --build backend nginx`);
 - with the GHCR compose file: add `MTM_TAG=beta` to your `.env`, then pull and start as above.
 
 To go back to stable, `git checkout main` (or remove `MTM_TAG`) and update. Going back only works

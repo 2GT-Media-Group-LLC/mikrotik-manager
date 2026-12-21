@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { systemApi } from '../services/api';
 import { APP_VERSION } from '../version';
+import UpdateCommands from './UpdateCommands';
 
 const plain = (v: string) => v.trim().replace(/^v/i, '').split(/\s/)[0];
 
@@ -51,12 +52,11 @@ export default function UpdatedBanner() {
   return (
     <div className="flex items-center justify-between gap-3 bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 px-4 py-2 text-sm text-blue-900 dark:text-blue-100">
       {stuck ? (
-        <span>
+        <div>
           The server runs MikroMan <span className="font-semibold">{newer}</span>, but the web interface is
-          still the older version: its container wasn&apos;t updated. On the host, run{' '}
-          <code className="font-mono text-xs">docker compose pull &amp;&amp; docker compose up -d</code>, or rebuild it if you
-          build from source.
-        </span>
+          still the older version: its container wasn&apos;t updated. On the host, run the line for how you installed it:
+          <UpdateCommands className="mt-1 text-xs" />
+        </div>
       ) : (
         <>
           <span>
