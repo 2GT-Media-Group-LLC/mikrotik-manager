@@ -7,6 +7,20 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.34
+
+- **The dashboard shows the right update command**
+  ([#699](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/699), thanks
+  ronchan44). It said `docker compose pull && docker compose up -d` for every install. That
+  only works if your compose file uses the published images and is named
+  `docker-compose.yml`. From a git checkout, `pull` skips backend and nginx because they're
+  built locally, so nothing changed. It now shows both commands:
+    - published images:
+      `docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d`
+    - from source: `git pull && docker compose up -d --build backend nginx`
+
+Updating changes nothing in the database.
+
 ## 1.1.33
 
 - **Check all for updates now checks RouterBOOT too.** It only looked at RouterOS, so a device
