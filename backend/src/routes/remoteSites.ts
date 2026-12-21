@@ -23,7 +23,7 @@ import { readManagementTunnel, tunnelWriteRule, type ManagementTunnel, type Tunn
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { liveForDevices } from '../services/liveCache';
 import { resolveSiteChoice } from '../services/deviceSite';
-import { createDeviceFromBody, type CreateDeviceResult } from '../services/deviceCreation';
+import { createDeviceFromBody, loadCredentialPreset, type CreateDeviceResult } from '../services/deviceCreation';
 import { pollerService } from '../services/pollerRef';
 import { removeDevice } from '../services/deviceRemoval';
 import { logSafe } from '../utils/logSafe';
@@ -45,6 +45,22 @@ const ipOf = (cidr: string) => cidr.split('/')[0];
 const MAX_IFACE = 64;
 /** How long Add waits for the site router's login check through the hub; shortened by tests. */
 export const addLoginTimeout = { ms: 45_000 };
+/** The API ports the site script's firewall rule opens to the hub (22 is opened too, for SSH only). */
+const TUNNEL_API_PORTS = [8728, 8729];
+const TUNNEL_PORTS_REASON = 'The API login uses port 8728 (API) or 8729 (API-SSL); the tunnel also opens 22, but only for SSH.';
+/**
+ * Sites whose add gave up waiting (504) while its login check still runs, by
+ * the add mark it holds: a retry is told to wait for it, and it clears the
+ * mark once it ends.
+ */
+const lateAdds = new Map<number, string>();
+
+/** A port as Add Device would take it, or null when none (or not a port: Add Device says why). */
+const portGiven = (v: unknown): number | null => {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(typeof v === 'string' ? v.trim() : v);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+};
 
 /**
  * The hub a request acts on: named in the body (a new site), in the path
@@ -513,6 +529,26 @@ router.post('/:id/add', requireWrite, async (req, res) => {
   if (!chosen.ok) return res.status(chosen.status).json({ error: chosen.error });
   const target = chosen.named ? { ok: true as const, siteId: chosen.siteId } : targetSite(req);
   if (!target.ok) return res.status(target.status).json({ error: target.error });
+  const addCtx = {
+    requestingUserRole: isSiteScoped(req.user) ? 'operator' : req.user?.role,
+    presetCaller: presetCaller(req.user),
+    siteId: target.siteId,
+    allowedSites: writableSiteIds(req.user?.siteRoles),
+  };
+  // Only the API ports the script's firewall rule opens reach the site router (R6), as the form says.
+  const typedPort = portGiven((req.body as Record<string, unknown> | undefined)?.api_port);
+  if (typedPort !== null && !TUNNEL_API_PORTS.includes(typedPort)) {
+    return res.status(400).json({ error: `API port ${typedPort} can't be used for the site router. ${TUNNEL_PORTS_REASON} Use 8728 or 8729, or leave it blank.` });
+  }
+  const presetId = (req.body as Record<string, unknown> | undefined)?.credential_preset_id;
+  if (presetId !== undefined && presetId !== null) {
+    // Read as Add Device reads it, with its access check: a preset it would refuse is left for it to refuse.
+    const preset = await loadCredentialPreset(presetId as number, addCtx, target.siteId).catch(() => null);
+    if (preset?.api_port != null && !TUNNEL_API_PORTS.includes(preset.api_port)) {
+      return res.status(400).json({ error: `The preset's API port, ${preset.api_port}, can't be used for the site router. ${TUNNEL_PORTS_REASON} `
+        + 'Enter the login here instead, with 8728, 8729 or a blank port.' });
+    }
+  }
   // Only a jump host the device's site may use, as Add Device allows.
   const jump = await findHubJumpHost(hub, target.siteId);
   if (!jump) {
@@ -538,24 +574,27 @@ router.post('/:id/add', requireWrite, async (req, res) => {
   const started = await startAdding(row.id);
   if (!started.ok) {
     if (started.reason === 'gone') return res.status(404).json({ error: NOT_FOUND });
-    return res.status(409).json(started.reason === 'added' ? alreadyAdded
-      : { error: `${row.name} is already being added as a device. Wait for that to finish.`, code: 'already_adding' });
-  }
-  // The mark is cleared before answering, so a retry straight after the answer isn't refused.
-  let outcome: { status: number; body: Record<string, unknown>; linked?: true };
-  try {
-    const creating = createDeviceFromBody(body, pollerService, {
-      requestingUserRole: isSiteScoped(req.user) ? 'operator' : req.user?.role,
-      presetCaller: presetCaller(req.user),
-      siteId: target.siteId,
-      allowedSites: writableSiteIds(req.user?.siteRoles),
+    if (started.reason === 'added') return res.status(409).json(alreadyAdded);
+    return res.status(409).json({
+      error: lateAdds.has(row.id)
+        ? `${row.name} is still being checked from the last try; wait a minute and Add again.`
+        : `${row.name} is already being added as a device. Wait for that to finish.`,
+      code: 'already_adding',
     });
+  }
+  // The mark is cleared before answering, so a retry straight after the answer
+  // isn't refused; after a timeout it is held until the add ends (undoLateAdd).
+  let outcome: { status: number; body: Record<string, unknown>; linked?: true };
+  let handedOff = false;
+  try {
+    const creating = createDeviceFromBody(body, pollerService, addCtx);
     // A site router whose firewall drops the hub can keep the login check
     // waiting for minutes, past what a proxy in front of MikroMan waits.
     const result = await withinAddTimeout(creating);
     const deviceId = result?.ok ? Number(result.body.id) : null;
     if (result === null) {
-      undoLateAdd(creating, row);
+      undoLateAdd(creating, row, started.mark);
+      handedOff = true;
       const secs = Math.max(1, Math.round(addLoginTimeout.ms / 1000));
       outcome = { status: 504, body: {
         error: `Couldn't log in to ${row.name} through ${hub.name} within ${secs} s. Check that the site router's firewall accepts API and SSH `
@@ -577,10 +616,7 @@ router.post('/:id/add', requireWrite, async (req, res) => {
       outcome = { status: 409, body: { error: `${result.body.name ?? 'That router'} is already another remote site's router, so it isn't ${row.name}'s.`, code: 'other_site_device' } };
     }
   } finally {
-    // A mark left behind refuses retries (already_adding) until it lapses, so say why in the log.
-    await doneAdding(row.id, started.mark).catch((e) => {
-      console.warn(`[remote-sites] clearing the add mark of site ${row.id} failed: ${logSafe((e as Error).message)}`);
-    });
+    if (!handedOff) await clearAddMark(row.id, started.mark);
   }
   if (!outcome.linked) return res.status(outcome.status).json(outcome.body);
   const warnings = unclaimed(await claimHubJumpHost(jump, hub.id, req.user), jump, hub);
@@ -598,13 +634,22 @@ async function withinAddTimeout<T>(work: Promise<T>): Promise<T | null> {
   }
 }
 
+/** Clear an add's mark. One left behind refuses retries (already_adding) until it lapses, so say why in the log. */
+async function clearAddMark(id: number, mark: string): Promise<void> {
+  await doneAdding(id, mark).catch((e) => {
+    console.warn(`[remote-sites] clearing the add mark of site ${id} failed: ${logSafe(errText(e))}`);
+  });
+}
+
 /**
  * An add given up on (504) that ends after all: a device it made then is
  * taken back, as one that couldn't be linked is, so a timed-out add leaves
- * nothing behind and Add can be tried again. One it was merged into stays as
- * it was found, and so does one a site has since been linked to.
+ * nothing behind. One it was merged into stays as it was found, and so does
+ * one a site has since been linked to. Its mark is held until then, so a
+ * retry can't run alongside it (it lapses after five minutes all the same).
  */
-function undoLateAdd(creating: Promise<CreateDeviceResult>, row: RemoteSiteRow): void {
+function undoLateAdd(creating: Promise<CreateDeviceResult>, row: RemoteSiteRow, mark: string): void {
+  lateAdds.set(row.id, mark);
   void creating.then(async (result) => {
     if (!result.ok || result.status !== 201) return;
     const deviceId = Number(result.body.id);
@@ -613,7 +658,10 @@ function undoLateAdd(creating: Promise<CreateDeviceResult>, row: RemoteSiteRow):
     await removeDevice(deviceId);
     console.warn(`[remote-sites] the router of site ${row.id} answered after Add gave up; its device ${deviceId} was taken back`);
   }).catch((e) => {
-    console.warn(`[remote-sites] a late add of site ${row.id} failed: ${logSafe((e as Error)?.message ?? String(e))}`);
+    console.warn(`[remote-sites] a late add of site ${row.id} failed: ${logSafe(errText(e))}`);
+  }).finally(async () => {
+    if (lateAdds.get(row.id) === mark) lateAdds.delete(row.id);
+    await clearAddMark(row.id, mark);
   });
 }
 

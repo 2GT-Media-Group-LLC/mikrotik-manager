@@ -279,7 +279,8 @@ export function addFailure(err: unknown): { message: string; gone: boolean; retr
     return { gone: true, retry: false, message: "This remote site was removed meanwhile, so its router can't be added. Close this and connect it again." };
   }
   if (r?.status === 409 && r.data?.code === 'already_adding') {
-    return { gone: false, retry: true, message: say(apiErrorMessage(err, 'This site is already being added as a device.'), 'Try again in a moment.') };
+    // The server's words say when to try again (an add that timed out holds the site until it ends).
+    return { gone: false, retry: true, message: apiErrorMessage(err, 'This site is already being added as a device. Try again in a moment.') };
   }
   // The router's login through the hub didn't answer in time (site_unreachable), or a proxy gave up first.
   if (r?.status === 504) {
@@ -393,8 +394,8 @@ export interface LoginForm {
 }
 
 const TUNNEL_PORTS = REMOTE_SITE_DEFAULTS.apiPorts;
-const PORTS_ALLOWED = `the script's firewall rule allows only ${TUNNEL_PORTS.api} (API), ${TUNNEL_PORTS.apiSsl} (API-SSL) `
-  + `and ${TUNNEL_PORTS.ssh} (SSH) from the hub.`;
+const PORTS_ALLOWED = `The API login uses port ${TUNNEL_PORTS.api} (API) or ${TUNNEL_PORTS.apiSsl} (API-SSL); `
+  + `the tunnel also opens ${TUNNEL_PORTS.ssh}, but only for SSH.`;
 
 /** What the Add step says about ports: the site router is reached only on those its firewall rule opens. */
 export const ADD_PORTS_NOTE = `The script's firewall rule lets the hub reach the site router on TCP ${TUNNEL_PORTS.api} (API), `
@@ -415,12 +416,12 @@ export function loginErrors(f: LoginForm, presetPort: number | null = null): str
     if (bad) return bad;
     const port = f.apiPort.trim();
     if (port && !throughTunnel(Number(port))) {
-      return `API port ${port} isn't let through to the site router: ${PORTS_ALLOWED} Use ${TUNNEL_PORTS.api} or ${TUNNEL_PORTS.apiSsl}, or leave it blank.`;
+      return `API port ${port} can't be used for the site router. ${PORTS_ALLOWED} Use ${TUNNEL_PORTS.api} or ${TUNNEL_PORTS.apiSsl}, or leave it blank.`;
     }
     return null;
   }
   if (presetPort !== null && !throughTunnel(presetPort)) {
-    return `The preset's API port, ${presetPort}, isn't let through to the site router: ${PORTS_ALLOWED} `
+    return `The preset's API port, ${presetPort}, can't be used for the site router. ${PORTS_ALLOWED} `
       + `Enter the login here instead, with ${TUNNEL_PORTS.api}, ${TUNNEL_PORTS.apiSsl} or a blank port.`;
   }
   return null;

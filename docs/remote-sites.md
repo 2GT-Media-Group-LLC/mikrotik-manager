@@ -70,8 +70,9 @@ change first. Who can use a jump host made this way is set out in
 `forwarding-enabled=local` lets any SSH user on the hub forward connections through it, not just
 MikroMan: anyone who can log in to the hub over SSH can then reach the site routers' tunnel
 addresses, and whatever else the hub can reach. Keep the hub's SSH users to those who need them,
-with strong passwords or keys, and limit where SSH is allowed from (`/ip service set ssh
-address=…`) to the manager and your own admin addresses.
+with strong passwords or keys, and limit where SSH is allowed from (the `ssh` service's
+`available-from` under `/ip service`, called `address` before RouterOS 7.25) to the manager and
+your own admin addresses.
 
 Only routers are listed: devices of another type aren't read, unless one is already a site's
 hub.
@@ -140,11 +141,13 @@ API on 8728). **Add device** logs in to the router at its tunnel address through
 host, checks it, and adds it as a device, reached through the hub from then on.
 
 The script's firewall rule lets the hub reach the site router on TCP 8728 (API), 8729 (API-SSL)
-and 22 (SSH) only, so the API port must be 8728 or 8729: the step refuses another one, typed or
-from the preset.
+and 22 (SSH) only, and 22 is only for SSH, so the API port must be 8728 or 8729: Add refuses
+another one, typed or from the preset.
 
-If the router doesn't answer within 45 seconds, Add stops and says to check the site router's
-firewall ([Add fails](#troubleshooting)). Nothing is added, and you can try again straight away.
+If the router doesn't answer within about 45 seconds, Add stops and says to check the site
+router's firewall ([Add fails](#troubleshooting)). Nothing is left added. That login check can
+still be running for a few minutes: until it ends, Add says the site is still being checked from
+the last try, so wait a minute and add it again.
 
 ## What the script does
 
@@ -305,7 +308,8 @@ the manager refuses and points to removing the sites, so their peers come off th
   (`/ip firewall filter print where chain=input`), then try Add again.
 - Check the login: the user, password or preset is the site router's, as in Add Device.
 - The connection comes from the hub's tunnel address, so the API, API-SSL or SSH service must be
-  enabled (the script warns about a disabled one) and any `address=` limit must allow it. The
+  enabled (the script warns about a disabled one) and any `available-from` limit (called
+  `address` before RouterOS 7.25) must allow it. The
   script adds the hub to limits that were there when it ran; a limit set later needs it too.
 - The firewall rule covers the standard ports 8728, 8729 and 22. A router running them elsewhere
   needs its own rule for the hub's tunnel address.

@@ -290,14 +290,14 @@ describe('add step login', () => {
     const login = { name: 'Shop', presetId: null, username: 'admin', password: 'pw' };
     for (const p of ['', '8728', '8729', ' 8729 ']) expect(loginErrors({ ...login, apiPort: p })).toBeNull();
     for (const p of ['22', '8080', '18729']) {
-      expect(loginErrors({ ...login, apiPort: p })).toBe(`API port ${p.trim()} isn't let through to the site router: the script's firewall rule `
-        + 'allows only 8728 (API), 8729 (API-SSL) and 22 (SSH) from the hub. Use 8728 or 8729, or leave it blank.');
+      expect(loginErrors({ ...login, apiPort: p })).toBe(`API port ${p.trim()} can't be used for the site router. The API login uses port 8728 (API) `
+        + 'or 8729 (API-SSL); the tunnel also opens 22, but only for SSH. Use 8728 or 8729, or leave it blank.');
     }
     const preset = { name: 'Shop', presetId: 5, username: '', password: '', apiPort: '' };
     expect(loginErrors(preset, 8729)).toBeNull();
     expect(loginErrors(preset, null)).toBeNull();
-    expect(loginErrors(preset, 2000)).toBe("The preset's API port, 2000, isn't let through to the site router: the script's firewall rule "
-      + 'allows only 8728 (API), 8729 (API-SSL) and 22 (SSH) from the hub. Enter the login here instead, with 8728, 8729 or a blank port.');
+    expect(loginErrors(preset, 2000)).toBe("The preset's API port, 2000, can't be used for the site router. The API login uses port 8728 (API) "
+      + 'or 8729 (API-SSL); the tunnel also opens 22, but only for SSH. Enter the login here instead, with 8728, 8729 or a blank port.');
     expect(ADD_PORTS_NOTE).toBe("The script's firewall rule lets the hub reach the site router on TCP 8728 (API), 8729 (API-SSL) and 22 (SSH) only, "
       + 'so the API port must be 8728 or 8729.');
   });
@@ -441,7 +441,13 @@ describe('addFailure', () => {
   });
   it('asks to retry shortly while another add of the site runs', () => {
     expect(addFailure(err(409, { error: 'Shop is already being added as a device. Wait for that to finish.', code: 'already_adding' }))).toEqual({
-      gone: false, retry: true, message: 'Shop is already being added as a device. Wait for that to finish. Try again in a moment.',
+      gone: false, retry: true, message: 'Shop is already being added as a device. Wait for that to finish.',
+    });
+    // An add that timed out is still being checked: its own words say when to try again (R1-001).
+    const late = 'Shop is still being checked from the last try; wait a minute and Add again.';
+    expect(addFailure(err(409, { error: late, code: 'already_adding' }))).toEqual({ gone: false, retry: true, message: late });
+    expect(addFailure(err(409, { code: 'already_adding' }))).toEqual({
+      gone: false, retry: true, message: 'This site is already being added as a device. Try again in a moment.',
     });
   });
   it("passes any other refusal through in the server's words", () => {

@@ -380,7 +380,7 @@ suite('remote sites against Postgres (#567)', () => {
       };
       const sw = await device('core-switch', '192.0.2.21', 'switch');
       const ap = await device('lobby-ap', '192.0.2.22', 'wireless_ap');
-      // A hub made a switch after a site was connected to it is still listed.
+      // The wireless AP is already a site's hub, so it is still read and listed; the switch is not read.
       await db.query(`INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
          VALUES ('s', $1, 'wg-sites', '10.255.0.5/24', '10.255.0.1/24', $2)`, [ap, key()]);
       const before = new Map(mockPeerReads);
@@ -834,6 +834,12 @@ suite('remote sites against Postgres (#567)', () => {
     const addBody = { api_username: 'admin', api_password: 'site-pass', api_port: 8728 };
     const addSite = () => request(app).post(`/api/remote-sites/${siteId}/add`).send(addBody);
     const tunnelDevices = () => db.query(`SELECT id FROM devices WHERE ip_address = '10.255.0.3'`);
+    const addMark = async () => (await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since;
+    /** Wait until an add given up on (504) has ended: it clears the site's add mark last. */
+    const lateAddSettled = async () => {
+      for (let i = 0; i < 200 && await addMark() !== null; i++) await new Promise((r) => setTimeout(r, 25));
+      expect(await addMark()).toBeNull();
+    };
 
     it("won't add a site whose peer someone changed, and says what to do", async () => {
       Object.assign(peer(), { 'last-handshake': '5s', comment: 'now the office' });
@@ -934,12 +940,15 @@ suite('remote sites against Postgres (#567)', () => {
           error: "Couldn't log in to branch through hub-chr within 1 s. Check that the site router's firewall accepts API and SSH "
             + 'from 10.255.0.1 above its drop rules (the script places that rule), then try Add again.',
         }]);
-        // Not marked as being added: a retry isn't refused.
-        expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
-        // The login answers after all: the device it made then is taken back, not left unlinked.
+        // Still marked as being added while that login runs: a retry is told to wait, and logs in to nothing (R1-001).
+        expect(await addMark()).not.toBeNull();
+        const busy = await addSite();
+        expect([busy.status, busy.body]).toEqual([409, {
+          error: 'branch is still being checked from the last try; wait a minute and Add again.', code: 'already_adding' }]);
+        expect(mockLogins).toHaveLength(1);
+        // The login answers after all: the device it made then is taken back, not left unlinked, and the mark is cleared.
         answered();
-        for (let i = 0; i < 200 && !remove.mock.results.length; i++) await new Promise((r) => setTimeout(r, 25));
-        await remove.mock.results[0]?.value;
+        await lateAddSettled();
         expect(remove).toHaveBeenCalledTimes(1);
         expect(await tunnelDevices()).toEqual([]);
         expect((await sites())[0].device_id).toBeNull();
@@ -951,6 +960,80 @@ suite('remote sites against Postgres (#567)', () => {
       } finally {
         limit.ms = was;
         remove.mockRestore();
+      }
+    });
+
+    /** Add, given up on (504), whose device check then ends with `result`: what it leaves behind (R3-002). */
+    const lateAdd = async (result: () => Promise<Record<string, unknown>>) => {
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const limit = (require('../remoteSites') as typeof import('../remoteSites')).addLoginTimeout;
+      const was = limit.ms;
+      limit.ms = 150;
+      let answer: () => void = () => undefined;
+      const answered = new Promise<void>((r) => { answer = r; });
+      const creation: typeof import('../../services/deviceCreation') = require('../../services/deviceCreation');
+      const create = jest.spyOn(creation, 'createDeviceFromBody').mockImplementationOnce(async () => {
+        await answered;
+        return await result() as never;
+      });
+      const removal: typeof import('../../services/deviceRemoval') = require('../../services/deviceRemoval');
+      const remove = jest.spyOn(removal, 'removeDevice');
+      try {
+        expect((await addSite()).status).toBe(504);
+        answer();
+        await lateAddSettled();
+        return remove.mock.calls.length;
+      } finally {
+        limit.ms = was;
+        create.mockRestore();
+        remove.mockRestore();
+      }
+    };
+    const otherDevice = async () => (await one<{ id: number }>(
+      `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('found', '192.0.2.88', 'a', 'x', $1) RETURNING id`, [id.A]))!.id;
+
+    it('leaves a device a late add was merged into as it was found (R3-002)', async () => {
+      const dev = await otherDevice();
+      expect(await lateAdd(async () => ({ ok: true, status: 200, body: { id: dev, name: 'found' } }))).toBe(0);
+      expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toEqual([{ id: dev }]);
+      expect((await sites())[0].device_id).toBeNull();
+    });
+
+    it('leaves a device a late add made when a site has since been linked to it (R3-002)', async () => {
+      const dev = await otherDevice();
+      await db.query(`INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, device_id)
+         VALUES ('other', $1, 'wg-sites', '10.255.0.9/24', '10.255.0.1/24', $2, $3)`, [id.hub, key(), dev]);
+      expect(await lateAdd(async () => ({ ok: true, status: 201, body: { id: dev, name: 'found' } }))).toBe(0);
+      expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toEqual([{ id: dev }]);
+    });
+
+    it("refuses an API port the site's firewall rule doesn't open, typed or from the preset, as the form does (R3-003)", async () => {
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const reason = 'The API login uses port 8728 (API) or 8729 (API-SSL); the tunnel also opens 22, but only for SSH.';
+      for (const port of [22, '8080']) {
+        const res = await request(app).post(`/api/remote-sites/${siteId}/add`).send({ ...addBody, api_port: port });
+        expect([res.status, res.body]).toEqual([400, { error: `API port ${port} can't be used for the site router. ${reason} Use 8728 or 8729, or leave it blank.` }]);
+      }
+      const preset = async (port: number) => (await one<{ id: number }>(
+        `INSERT INTO credential_presets (name, api_username, api_password_encrypted, api_port) VALUES ($1, 'admin', $2, $3) RETURNING id`,
+        [`site-${port}`, crypto.encrypt('site-pass'), port]))!.id;
+      try {
+        const far = await preset(2000);
+        const res = await request(app).post(`/api/remote-sites/${siteId}/add`).send({ credential_preset_id: far });
+        expect([res.status, res.body]).toEqual([400, { error: `The preset's API port, 2000, can't be used for the site router. ${reason} `
+          + 'Enter the login here instead, with 8728, 8729 or a blank port.' }]);
+        expect(mockLogins).toEqual([]);
+        expect(await tunnelDevices()).toEqual([]);
+        expect(await addMark()).toBeNull();
+        // A preset on a port the tunnel opens still adds the router.
+        const near = await preset(8729);
+        const ok = await request(app).post(`/api/remote-sites/${siteId}/add`).send({ credential_preset_id: near });
+        expect(ok.status).toBe(201);
+        expect(mockLogins).toEqual([expect.objectContaining({ host: '10.255.0.3', port: 8729 })]);
+      } finally {
+        await db.query(`DELETE FROM credential_presets WHERE name LIKE 'site-%'`);
       }
     });
 
