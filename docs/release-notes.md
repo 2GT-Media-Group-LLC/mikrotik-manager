@@ -3,6 +3,17 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Remove finished timed changes** ([#700](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700), thanks
+  ebs-10). **Remove** on a finished one, or **Clear Finished** for all of them, takes it off the
+  list. Nothing is changed on the switch. See [Timed changes](devices.md#timed-changes).
+- **Fixes:**
+    - A timed change that isn't back as it was no longer says "It ran" without knowing. The check
+      reads the switch's log to say whether the script ran and which step failed, and says when
+      the port was changed again after the timed change was set
+      ([#700](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700), thanks ebs-10).
+
 ## 1.2.0-beta.71
 
 - **A new major RouterOS version needs your OK.** If the update channel offers a device a new

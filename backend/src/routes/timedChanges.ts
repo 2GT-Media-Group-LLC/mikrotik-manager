@@ -101,4 +101,56 @@ router.post('/:id/change-back', async (req, res) => {
     async (c) => { await c.collectVlans(); });
 });
 
+/**
+ * Finished timed changes, whose history can be deleted (#700). The switch has
+ * nothing left for any of them: the entry removes itself and its script when
+ * it runs, and cancel, missed and removed take both away. So deleting only
+ * drops MikroMan's record; the switch isn't contacted.
+ */
+export const FINISHED = ['done', 'failed', 'missed', 'cancelled', 'removed'] as const;
+
+// DELETE /api/timed-changes/:id — drop a finished one from the history.
+router.delete('/:id', async (req, res) => {
+  const row = await writable(req, res, [...FINISHED, 'scheduled']);
+  if (!row) return;
+  if (row.status === 'scheduled') {
+    return res.status(409).json({ error: 'It is still set to change back. Cancel it first, or wait until it has run.' });
+  }
+  await query(`DELETE FROM timed_changes WHERE id = $1 AND status = ANY($2::text[])`, [row.id, [...FINISHED]]);
+  return res.json({ message: 'Removed from the history. Nothing was changed on the switch.' });
+});
+
+// POST /api/timed-changes/clear-finished { deviceId? } — every finished one the account may change.
+router.post('/clear-finished', async (req, res) => {
+  const params: unknown[] = [[...FINISHED]];
+  const where = ['tc.status = ANY($1::text[])'];
+  const scope = siteScopeByDevice(activeSite(req), 'tc.device_id');
+  if (scope) where.push(scope);
+  if (req.body?.deviceId !== undefined) {
+    const id = strictId(req.body.deviceId);
+    if (id === null) return res.status(400).json({ error: 'deviceId must be a device id' });
+    params.push(id);
+    where.push(`tc.device_id = $${params.length}`);
+  }
+  const rows = await query<{ id: number; device_id: number }>(
+    `SELECT tc.id, tc.device_id FROM timed_changes tc WHERE ${where.join(' AND ')}`, params);
+  // Per device, as for every other timed-change write: a viewer's rows stay.
+  const allowed = new Map<number, boolean>();
+  for (const d of new Set(rows.map((r) => r.device_id))) {
+    const role = await roleOnDevice(req.user!, d);
+    allowed.set(d, !!role && roleAtLeast(role, 'operator'));
+  }
+  const ids = rows.filter((r) => allowed.get(r.device_id)).map((r) => r.id);
+  if (ids.length) {
+    await query(`DELETE FROM timed_changes WHERE id = ANY($1::int[]) AND status = ANY($2::text[])`, [ids, [...FINISHED]]);
+  }
+  const skipped = rows.length - ids.length;
+  return res.json({
+    removed: ids.length,
+    skipped,
+    message: `${ids.length} finished timed change${ids.length === 1 ? '' : 's'} removed from the history.`
+      + (skipped ? ` ${skipped} on switches you can only view were left.` : ''),
+  });
+});
+
 export default router;

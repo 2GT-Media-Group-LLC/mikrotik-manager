@@ -1122,12 +1122,18 @@ reads the port and marks it:
 | Status | Meaning |
 | --- | --- |
 | Changed back | The port is as it was before the change |
-| Not back as it was | It ran, but something is different; the list says what |
+| Not back as it was | The port isn't as it was before the change; the list says what. It also says whether the switch's log shows the script ran (and any step that failed), and whether the port was changed again after the timed change was set |
 | Didn't run | The switch was off or restarting at that time. RouterOS doesn't run a one-time entry whose time has passed, so the entry is removed. Use **Change back now** |
 | Removed from switch | The entry disappeared before its time: removed by hand, or the configuration was reset |
 
 The last three also raise the **Timed change failed** alert (see [Alerting](alerting.md)). A
 switch the manager can't reach is checked again every few minutes.
+
+A finished timed change can be removed from the list with **Remove**, or all of them at once with
+**Clear Finished**. This only deletes the manager's record: nothing is left on the switch by then
+(the entry and its script remove themselves when they run, and cancelling or a missed or removed
+entry takes them away), so the switch isn't contacted. A timed change still to happen has to be
+cancelled first.
 
 ### Bonds
 

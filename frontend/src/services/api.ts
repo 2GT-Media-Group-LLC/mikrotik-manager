@@ -1062,6 +1062,10 @@ export const timedChangesApi = {
   cancel: (id: number) => api.post<{ message: string }>(`/timed-changes/${id}/cancel`),
   changeBack: (id: number, confirmLockout = false) =>
     api.post<{ ok: boolean; message: string }>(`/timed-changes/${id}/change-back`, confirmLockout ? { confirm_lockout: true } : {}, GUARDED),
+  /** A finished one, from MikroMan's history only (#700). */
+  remove: (id: number) => api.delete<{ message: string }>(`/timed-changes/${id}`),
+  clearFinished: (deviceId?: number) =>
+    api.post<{ removed: number; skipped: number; message: string }>('/timed-changes/clear-finished', deviceId ? { deviceId } : {}),
 };
 
 export const commandsApi = {

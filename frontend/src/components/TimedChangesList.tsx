@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, RefreshCw, Undo2, X, CalendarClock } from 'lucide-react';
+import { Clock, RefreshCw, Undo2, X, CalendarClock, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import { timedChangesApi } from '../services/api';
 import type { TimedChange } from '../types';
@@ -83,7 +83,20 @@ export default function TimedChangesList({ deviceId, openOnly = false, asCard = 
       fail(v.id, err, 'Could not change it back.');
     },
   });
-  const busy = move.isPending || cancel.isPending || back.isPending;
+  const remove = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (id: number) => timedChangesApi.remove(id),
+    onSuccess: () => refresh(),
+    onError: (err, id) => fail(id, err, 'Could not remove it.'),
+  });
+  const [cleared, setCleared] = useState<{ text: string; bad?: boolean } | null>(null);
+  const clear = useMutation({
+    meta: { inlineError: true },
+    mutationFn: () => timedChangesApi.clearFinished(deviceId),
+    onSuccess: (r) => { setCleared({ text: r.data.message }); refresh(); },
+    onError: (err) => setCleared({ text: changeErrorText(err, 'Could not clear the history.'), bad: true }),
+  });
+  const busy = move.isPending || cancel.isPending || back.isPending || remove.isPending || clear.isPending;
 
   const rows = listQ.data ?? [];
   if (listQ.isLoading) return <div className="text-sm text-gray-400 flex items-center gap-2"><RefreshCw className="w-4 h-4 animate-spin" /> Loading…</div>;
@@ -97,16 +110,32 @@ export default function TimedChangesList({ deviceId, openOnly = false, asCard = 
   }
 
   const moveError = moving ? revertAtError(moving.value) : null;
+  // Finished ones this account may remove (#700); the switch keeps nothing for them.
+  const finished = rows.filter((r) => r.status !== 'scheduled' && mayWrite(r));
   const lockoutRow = lockout ? rows.find((r) => r.id === lockout.id) : undefined;
 
   const list = (
     <div className="space-y-2">
+      {!openOnly && finished.length > 1 && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {cleared && <span className={clsx('text-xs', cleared.bad ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400')}>{cleared.text}</span>}
+          <button className="btn-secondary py-1 text-xs flex items-center gap-1" disabled={busy}
+            title="Remove every finished timed change from this list. Nothing is changed on the switches."
+            onClick={() => {
+              if (!window.confirm(`Remove ${finished.length} finished timed changes from the history? Nothing is changed on the switches.`)) return;
+              setCleared(null); clear.mutate();
+            }}>
+            <Trash2 className="w-3.5 h-3.5" /> Clear Finished
+          </button>
+        </div>
+      )}
       {rows.map((r) => {
         const st = TIMED_STATUS[r.status] ?? { label: r.status, tone: 'gray' as const };
         const open = r.status === 'scheduled';
         const canAct = open && mayWrite(r);
         // Not put back, and nothing on the switch will do it now.
         const canChangeBack = (open || r.status === 'missed' || r.status === 'removed') && mayWrite(r);
+        const canRemove = !open && mayWrite(r);
         return (
           <div key={r.id} className="rounded-lg border border-gray-200 dark:border-slate-700 p-3 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -148,7 +177,7 @@ export default function TimedChangesList({ deviceId, openOnly = false, asCard = 
                 <button className="btn-secondary py-1" onClick={() => setMoving(null)}>Cancel</button>
               </div>
             )}
-            {canChangeBack && moving?.id !== r.id && (
+            {(canChangeBack || canRemove) && moving?.id !== r.id && (
               <div className="mt-2 pl-7 flex flex-wrap gap-2">
                 {canAct && (
                   <button className="btn-secondary py-1 text-xs flex items-center gap-1" disabled={busy}
@@ -156,16 +185,25 @@ export default function TimedChangesList({ deviceId, openOnly = false, asCard = 
                     <CalendarClock className="w-3.5 h-3.5" /> Change time
                   </button>
                 )}
-                <button className="btn-secondary py-1 text-xs flex items-center gap-1" disabled={busy}
+                {canChangeBack && <button className="btn-secondary py-1 text-xs flex items-center gap-1" disabled={busy}
                   onClick={() => { setNotice(null); back.mutate({ id: r.id }); }}>
                   <Undo2 className="w-3.5 h-3.5" /> Change back now
-                </button>
+                </button>}
                 {canAct && <button className="btn-secondary py-1 text-xs flex items-center gap-1" disabled={busy}
                   onClick={() => {
                     if (!window.confirm(`Cancel this timed change? ${r.port} keeps its current settings.`)) return;
                     setNotice(null); cancel.mutate(r.id);
                   }}>
                   <X className="w-3.5 h-3.5" /> Cancel
+                </button>}
+                {canRemove && <button className="btn-secondary py-1 text-xs flex items-center gap-1" disabled={busy}
+                  title="Remove it from this list. Nothing is changed on the switch."
+                  onClick={() => {
+                    const left = canChangeBack ? ` ${r.port} wasn't changed back, and Change back now goes with it.` : '';
+                    if (!window.confirm(`Remove this timed change from the history? Nothing is changed on the switch.${left}`)) return;
+                    setNotice(null); remove.mutate(r.id);
+                  }}>
+                  <Trash2 className="w-3.5 h-3.5" /> Remove
                 </button>}
               </div>
             )}
