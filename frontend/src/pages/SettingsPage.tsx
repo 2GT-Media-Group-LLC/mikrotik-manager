@@ -23,6 +23,7 @@ import AppearanceCard from '../components/settings/AppearanceCard';
 import type { User, UserRole } from '../types';
 import {
   parseBackupCron, scheduleToCron, describeBackupSchedule, WEEKDAY_NAMES, ordinal,
+  backupsAtOnce, backupsAtOnceChoices,
   type BackupFrequency,
 } from '../utils/backupSchedule';
 import clsx from 'clsx';
@@ -952,6 +953,26 @@ export default function SettingsPage() {
                       Days are limited to 1–28 so the backup runs every month, including February.
                     </p>
                   )}
+
+                  {/* Not tied to the schedule being on: Backup all uses it too. */}
+                  <div>
+                    <label htmlFor="backup-concurrency" className="block text-xs font-medium text-ink-3 mb-1">Backups at Once</label>
+                    <select
+                      id="backup-concurrency"
+                      className="input text-sm w-full sm:w-56 disabled:opacity-50 disabled:cursor-not-allowed"
+                      value={backupsAtOnce(settings['backup_concurrency'])}
+                      disabled={!isAdmin}
+                      onChange={(e) => saveSettings({ backup_concurrency: Number(e.target.value) })}
+                    >
+                      {backupsAtOnceChoices(settings['backup_concurrency']).map((n) => (
+                        <option key={n} value={n}>{n === 1 ? '1 (one after another)' : `${n} devices`}</option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-ink-3 mt-1">
+                      Used by scheduled backups and by Backup all on the dashboard. Choose a lower number if backups time
+                      out, for example on a Raspberry Pi or when devices check logins with RADIUS.
+                    </p>
+                  </div>
                 </div>
               );
             })()}

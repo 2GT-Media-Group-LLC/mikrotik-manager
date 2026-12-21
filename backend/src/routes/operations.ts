@@ -19,6 +19,7 @@ import { intermittentOverdue } from '../utils/intermittent';
 import type { OpticStatus } from '../utils/opticLevels';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { BackupService, BackupDevice } from '../services/BackupService';
+import { backupFleet, fleetBackupRun, startFleetBackup } from '../services/fleetBackup';
 import { fluxString } from '@influxdata/influxdb-client';
 import { stpDomains } from '../utils/stpUpstream';
 import { latestResources, cpuTrend24h, memoryLow7d } from '../services/latestMetrics';
@@ -852,7 +853,10 @@ async function buildActivity(siteId: SiteScope) {
   return items.slice(0, 14);
 }
 
-// POST /api/operations/backup-all — back up every online device (parallel, best-effort)
+// POST /api/operations/backup-all — back up every online device, a few at a
+// time (Settings, "Backups at Once"). Answers when all are done, or at once
+// with a run to follow when the body has `background: true`: with a low limit
+// a large fleet takes longer than a browser or proxy waits.
 router.post('/backup-all', requireWrite, async (req, res) => {
   // Scoped to the active site. A bulk action that silently spans customers is
   // exactly the blast radius the bulk-command guards exist to contain (#130).
@@ -861,9 +865,7 @@ router.post('/backup-all', requireWrite, async (req, res) => {
     `SELECT * FROM devices WHERE status = 'online'
        ${siteFilter ? `AND ${siteFilter}` : ''}`
   );
-  // A few devices at a time, not every device at once: each holds an SSH
-  // session and database connections (outside review J10).
-  const settled = await settleWithConcurrency(devices, FLEET_ACTION_CONCURRENCY, (d) => {
+  const backup = (d: DeviceRow) => {
     const dev: BackupDevice = {
       id: d.id, name: d.name, ip_address: d.ip_address,
       ssh_port: d.ssh_port ?? 22, ssh_username: d.ssh_username,
@@ -872,16 +874,18 @@ router.post('/backup-all', requireWrite, async (req, res) => {
       jump_host_id: routeOf(d),
     };
     return backupService.createBackup(dev, 'Operations: backup all');
-  });
-  res.json({
-    total: devices.length,
-    results: settled.map((s, i) => ({
-      id: devices[i].id,
-      name: devices[i].name,
-      ok: s.status === 'fulfilled',
-      error: s.status === 'rejected' ? (s.reason as Error)?.message : undefined,
-    })),
-  });
+  };
+  if (req.body?.background === true) {
+    return res.status(202).json(startFleetBackup(devices, backup, req.user?.userId));
+  }
+  return res.json({ total: devices.length, results: await backupFleet(devices, backup) });
+});
+
+// GET /api/operations/backup-all/:runId — how far a background run is, for whoever started it.
+router.get('/backup-all/:runId', async (req, res) => {
+  const run = fleetBackupRun(req.params.runId, req.user?.userId);
+  if (!run) return res.status(404).json({ error: "This backup run isn't known any more. MikroMan may have restarted; check the Backups page." });
+  return res.json(run);
 });
 
 // GET /api/operations/security-posture — every online device's hardening score,

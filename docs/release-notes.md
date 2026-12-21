@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Backups of many devices no longer overload a small server.** Scheduled backups started every
+  online device at the same moment, and **Backup all** ran 8 at once. On a Raspberry Pi, or where
+  RADIUS checks each login, SSH logins timed out on devices that back up fine on their own. Both
+  now back up 4 devices at a time, and **Settings → Device Backups → Backups at Once** changes it
+  from 1 (one after another) to 20. A device that times out is tried once more after the others.
+  See [Backing up every device](backups.md#backing-up-every-device). Also in 1.1.36.
+- **Backup all shows its progress**, and a run that takes more than 3 minutes no longer shows an
+  error while it's still going. Also in 1.1.36.
+
+Updating adds one setting (`backup_concurrency`, 4).
+
 ## 1.2.0-beta.73
 
 - **Connect Remote Site**
