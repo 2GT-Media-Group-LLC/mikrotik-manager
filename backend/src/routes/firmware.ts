@@ -147,7 +147,15 @@ router.post('/check-all', requireWrite, async (req, res) => {
         `UPDATE devices SET ros_version=COALESCE(NULLIF($2,''), ros_version),
                 latest_ros_version=NULLIF($3,''), firmware_update_available=$4 WHERE id=$1`,
         [d.id, installed, latest, available]);
-      return { name: d.name, installed, latest, available };
+      // RouterBOOT too: after a RouterOS upgrade it has a new one to offer,
+      // which only the daily check or the device's own button used to find.
+      // A device without one (CHR, x86) reads blank and is left as it was.
+      const rb = await c.checkRouterboardUpgrade().catch(() => null);
+      if (rb?.currentFirmware) {
+        await query(`UPDATE devices SET routerboard_upgrade_available=$2, upgrade_firmware_version=$3 WHERE id=$1`,
+          [d.id, rb.upgradeAvailable, rb.upgradeFirmware || null]);
+      }
+      return { name: d.name, installed, latest, available, routerboot_available: rb?.upgradeAvailable ?? false };
     } finally { c.disconnect(); }
   });
   res.json({

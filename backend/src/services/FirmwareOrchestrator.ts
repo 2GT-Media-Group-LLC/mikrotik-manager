@@ -661,6 +661,7 @@ export class FirmwareOrchestrator {
     let newVersion = '';
     while (Date.now() < deadline) {
       if (this.cancelRequested) break;
+    let routerboard: Awaited<ReturnType<DeviceCollector['checkRouterboardUpgrade']>> | null = null;
       const probe = new DeviceCollector(device);
       try {
         await probe.connect();
@@ -669,6 +670,9 @@ export class FirmwareOrchestrator {
         const uptimeNow = await probe.getUptimeSeconds();
         probe.disconnect();
 
+        // The new RouterOS brings a new RouterBOOT to offer: read it now, or
+        // the Firmware page shows it only after the daily check.
+        routerboard = await probe.checkRouterboardUpgrade().catch(() => null);
         // An uptime that did not fall means we are talking to the same running
         // system, not a restarted one — so keep waiting rather than reading the
         // old version and calling it a failed upgrade.
@@ -727,6 +731,11 @@ export class FirmwareOrchestrator {
       [device.id, newVersion]);
     console.log(`[Firmware] ${device.name}: upgraded to ${newVersion || 'unknown'}`);
 
+    // What the new version offers for RouterBOOT; one it just installed was recorded there.
+    if (!rollout.routerboot_after && routerboard?.currentFirmware) {
+      await query(`UPDATE devices SET routerboard_upgrade_available=$2, upgrade_firmware_version=$3 WHERE id=$1`,
+        [device.id, routerboard.upgradeAvailable, routerboard.upgradeFirmware || null]);
+    }
     // 6. Post-upgrade commands (#163), only on a device that really upgraded
     // and only once its new version is confirmed. A failure doesn't undo the
     // upgrade, but it counts toward halt-on-failure: the same commands would

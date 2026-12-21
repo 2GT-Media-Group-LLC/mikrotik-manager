@@ -19,6 +19,10 @@ channel it can't reach. These devices aren't counted as up to date and aren't hi
 The page shows the running or latest rollout and the five before it. **All upgrade history**
 opens every rollout, newest first, 25 to a page; click one to see its devices and steps.
 
+**Check all for updates** asks every online device for its newest RouterOS and reads its
+RouterBOOT too, so a bootloader upgrade that a new RouterOS brings shows straight away rather
+than at the daily check. A rollout reads it as well once a device is back on its new version.
+
 A single device's RouterOS and RouterBOOT check and install are on that device's **Firmware** tab, which
 links to this page for upgrading several devices at once. The dashboard's "Updates Available" banner opens this page.
 
