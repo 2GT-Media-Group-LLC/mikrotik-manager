@@ -8,6 +8,13 @@
 - **Remove finished timed changes** ([#700](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/700), thanks
   ebs-10). **Remove** on a finished one, or **Clear Finished** for all of them, takes it off the
   list. Nothing is changed on the switch. See [Timed changes](devices.md#timed-changes).
+- **Duplicate a firewall rule, and Not on its addresses**
+  ([#701](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/701), thanks ebs-10).
+  Duplicate opens the add form filled in from a filter rule, and the copy goes right after it.
+  The source and destination address or address list have **Not** (RouterOS's `!`): a negated
+  list made in WinBox no longer opens as "choose list". The editor also names any setting the
+  rule has that it doesn't show, which saving keeps. See
+  [Editing settings](devices.md#editing-settings).
 - **Fixes:**
     - The topology legend draws each link as the map does: the root port's moving dashes, down
       links, client links and the rest, in their default colors

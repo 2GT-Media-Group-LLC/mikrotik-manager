@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ruleSummary, natSummary, formatBytes, formatCount } from './firewallSummary';
+import { ruleSummary, natSummary, formatBytes, formatCount, splitNot, ruleExtras } from './firewallSummary';
 
 describe('ruleSummary', () => {
   it('summarizes an allow rule with address lists and a port', () => {
@@ -68,5 +68,24 @@ describe('interface lists in summaries (#600)', () => {
   it('names an interface list in NAT summaries', () => {
     expect(natSummary({ action: 'masquerade', chain: 'srcnat', 'out-interface-list': 'WAN' })).toBe('Masquerade any out list WAN');
     expect(natSummary({ action: 'src-nat', chain: 'srcnat', 'to-addresses': '203.0.113.5', 'out-interface-list': 'WAN' })).toBe('Source-NAT any → 203.0.113.5 out list WAN');
+  });
+});
+
+// #701: negated matchers, and the settings the editor doesn't show.
+describe('negation and extras', () => {
+  it('reads a leading ! as "not"', () => {
+    expect(splitNot('!LAN')).toEqual({ not: true, value: 'LAN' });
+    expect(splitNot('LAN')).toEqual({ not: false, value: 'LAN' });
+    expect(splitNot(undefined)).toEqual({ not: false, value: '' });
+  });
+  it('says "not" in the summary', () => {
+    expect(ruleSummary({ action: 'drop', chain: 'input', 'src-address-list': '!LAN' })).toBe('Drop any from not list:LAN to any');
+    expect(ruleSummary({ action: 'accept', chain: 'forward', 'dst-address': '!10.0.0.0/8' })).toBe('Allow any from any to not 10.0.0.0/8');
+  });
+  it('lists the settings the editor leaves alone, not counters', () => {
+    expect(ruleExtras({
+      '.id': '*5', chain: 'forward', action: 'accept', bytes: '10', packets: '1', dynamic: 'false', invalid: 'false',
+      'connection-mark': 'vpn', 'tcp-flags': 'syn', 'src-address-list': '!LAN', comment: '',
+    })).toEqual(['connection-mark=vpn', 'tcp-flags=syn']);
   });
 });

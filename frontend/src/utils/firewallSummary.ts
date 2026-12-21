@@ -28,9 +28,19 @@ const ACTION_VERB: Record<string, string> = {
 
 type Ruleish = Record<string, string | undefined>;
 
+/** RouterOS negates a matcher with a leading "!" (#701). */
+export function splitNot(v: string | undefined): { not: boolean; value: string } {
+  const s = v ?? '';
+  return s.startsWith('!') ? { not: true, value: s.slice(1) } : { not: false, value: s };
+}
+const shown = (v: string, prefix = '') => {
+  const { not, value } = splitNot(v);
+  return `${not ? 'not ' : ''}${prefix}${value}`;
+};
+
 function endpoint(addr?: string, list?: string, iface?: string, ifaceList?: string): string {
-  if (list) return `list:${list}`;
-  if (addr) return addr;
+  if (list) return shown(list, 'list:');
+  if (addr) return shown(addr);
   if (iface) return `if:${iface}`;
   if (ifaceList) return `if-list:${ifaceList}`;
   return 'any';
@@ -82,4 +92,22 @@ export function natSummary(r: Ruleish): string {
     return `Redirect ${r.protocol?.toUpperCase() || ''} ${r['dst-port'] || ''} → router:${r['to-ports'] || ''}`;
   }
   return `${ACTION_VERB[action] ?? action} (${r.chain})`;
+}
+
+/**
+ * Settings a filter rule has that the rule editor doesn't show (#701), as
+ * "name=value": an edit keeps them (it only sets the editor's fields), a copy
+ * made with Duplicate doesn't have them. Counters and read-only state aren't
+ * settings and are left out.
+ */
+const EDITOR_FIELDS = new Set([
+  'chain', 'action', 'protocol', 'comment', 'disabled', 'src-address', 'dst-address', 'src-port', 'dst-port',
+  'in-interface', 'out-interface', 'in-interface-list', 'out-interface-list', 'connection-state', 'jump-target',
+  'log', 'log-prefix', 'src-address-list', 'dst-address-list',
+]);
+const READ_ONLY = new Set(['.id', '.nextid', '.about', 'bytes', 'packets', 'dynamic', 'invalid']);
+export function ruleExtras(r: Ruleish): string[] {
+  return Object.entries(r)
+    .filter(([k, v]) => !EDITOR_FIELDS.has(k) && !READ_ONLY.has(k) && v !== undefined && v !== '')
+    .map(([k, v]) => `${k}=${v}`);
 }

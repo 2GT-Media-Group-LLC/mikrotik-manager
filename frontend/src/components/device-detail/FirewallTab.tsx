@@ -8,11 +8,11 @@ import FirewallBulkBar, { type BulkBody } from './FirewallBulkBar';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus, Trash2, Pencil, Power, AlertCircle, RefreshCw, Check, X, ArrowRightLeft, Shield, Zap,
-  ArrowUp, ArrowDown, List, Activity, Ban, ChevronDown, ChevronRight, ScrollText,
+  ArrowUp, ArrowDown, List, Activity, Ban, ChevronDown, ChevronRight, ScrollText, Copy,
 } from 'lucide-react';
 import { devicesApi, zonesApi, type FirewallFamily, type QuickPreset } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
-import { formatBytes, formatCount, ruleSummary, natSummary } from '../../utils/firewallSummary';
+import { formatBytes, formatCount, ruleSummary, natSummary, ruleExtras } from '../../utils/firewallSummary';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import clsx from 'clsx';
 
@@ -146,16 +146,24 @@ function formToRuleish(f: RuleForm): Record<string, string> {
 }
 
 // ─── Endpoint picker (Any / Address / List) ──────────────────────────────────────
+/**
+ * An address or an address list. "Not" is RouterOS's "!" prefix (#701), kept
+ * in the value like the interface picker does, so a rule set up in WinBox as
+ * "!LAN" opens as LAN with Not ticked, and saves back the same.
+ */
 function EndpointPicker({
   label, kind, value, onKind, onValue, lists, v6 = false,
 }: {
   label: string; kind: Endpoint; value: string;
   onKind: (k: Endpoint) => void; onValue: (v: string) => void; lists: string[]; v6?: boolean;
 }) {
+  const not = value.startsWith('!');
+  const bare = value.replace(/^!/, '');
+  const put = (v: string, neg = not) => onValue(v ? `${neg ? '!' : ''}${v.replace(/^!/, '')}` : '');
   return (
     <div>
       <label className="label">{label}</label>
-      <div className="flex gap-1 mb-1.5">
+      <div className="flex items-center gap-1 mb-1.5">
         {(['any', 'address', 'list'] as Endpoint[]).map(k => (
           <button key={k} type="button" onClick={() => onKind(k)}
             className={clsx('px-2.5 py-1 text-xs font-medium rounded-md border transition-colors capitalize',
@@ -164,18 +172,24 @@ function EndpointPicker({
             {k === 'list' ? 'Address List' : k}
           </button>
         ))}
+        {kind !== 'any' && (
+          <label className="ml-auto flex items-center gap-1 text-xs text-gray-600 dark:text-slate-300" title="Match everything except this">
+            <input type="checkbox" checked={not} disabled={!bare} onChange={e => put(bare, e.target.checked)} /> Not
+          </label>
+        )}
       </div>
       {kind === 'address' && (
-        <input className="input font-mono" value={value} onChange={e => onValue(e.target.value)} placeholder={v6 ? '2001:db8::/32' : '0.0.0.0/0'} />
+        <input className="input font-mono" value={bare} onChange={e => put(e.target.value)} placeholder={v6 ? '2001:db8::/32' : '0.0.0.0/0'} />
       )}
       {kind === 'list' && (
         lists.length > 0 ? (
-          <select className="input" value={value} onChange={e => onValue(e.target.value)}>
+          <select className="input" value={bare} onChange={e => put(e.target.value)}>
             <option value="">— choose list —</option>
             {lists.map(l => <option key={l} value={l}>{l}</option>)}
+            {bare && !lists.includes(bare) && <option value={bare}>{bare}</option>}
           </select>
         ) : (
-          <input className="input" value={value} onChange={e => onValue(e.target.value)} placeholder="list name (none defined yet)" />
+          <input className="input" value={bare} onChange={e => put(e.target.value)} placeholder="list name (none defined yet)" />
         )
       )}
     </div>
@@ -237,13 +251,30 @@ function InterfacePicker({ label, iface, list, onChange, names, placeholder = '(
   );
 }
 
+/** Where a duplicated rule goes, and what it doesn't take from the original (#701). */
+function CopyNote({ place, extras }: { place?: string; extras: string[] }) {
+  return (
+    <>
+      <p>{place ? 'The copy goes right after the original.' : 'The copy goes at the end of the table, which is right after the original.'}</p>
+      {extras.length > 0 && (
+        <p className="text-amber-700 dark:text-amber-400">
+          Not copied, because this editor doesn&apos;t have them: <span className="font-mono">{extras.join(' ')}</span>.
+          Add them in WinBox or the terminal if the copy needs them.
+        </p>
+      )}
+    </>
+  );
+}
+
 // ─── Firewall Rule Modal ──────────────────────────────────────────────────────
 function RuleModal({
-  title, form, setForm, onSave, onReview, onClose, isPending, error, lists, family = 'ipv4', ifaces,
+  title, form, setForm, onSave, onReview, onClose, isPending, error, lists, family = 'ipv4', ifaces, note,
 }: {
   title: string; form: RuleForm; setForm: React.Dispatch<React.SetStateAction<RuleForm>>;
   onSave: () => void; onReview?: () => Promise<unknown>; onClose: () => void; isPending: boolean; error: string; lists: string[];
   family?: FirewallFamily; ifaces?: IfaceNames;
+  /** Where a copy goes, or the rule's settings this editor doesn't show (#701). */
+  note?: React.ReactNode;
 }) {
   const v6 = family === 'ipv6';
   const protocols = v6 ? PROTOCOLS_V6 : PROTOCOLS;
@@ -356,6 +387,7 @@ function RuleModal({
             <span className="text-xs uppercase tracking-wide opacity-60">Preview</span>
             <div className="font-medium">{ruleSummary(formToRuleish(form))}</div>
           </div>
+          {note && <div className="text-xs text-gray-600 dark:text-slate-300 space-y-1">{note}</div>}
 
           {error && (
             <div className="flex items-start gap-2 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
@@ -590,7 +622,7 @@ interface RuleSelection {
 const isDynamic = (r: Row) => r.dynamic === 'true';
 
 function RuleTable({
-  rows, fullOrder, canWrite, canReorder, summaryFn, onEdit, onToggle, onDelete, onMove, deviceId, highlight, selection,
+  rows, fullOrder, canWrite, canReorder, summaryFn, onEdit, onToggle, onDelete, onMove, deviceId, highlight, selection, onDuplicate,
 }: {
   rows: Row[]; fullOrder: Row[]; canWrite: boolean; canReorder: boolean;
   /** For links to a rule's log lines (#369). */
@@ -600,6 +632,8 @@ function RuleTable({
   summaryFn: (r: Row) => string;
   onEdit: (r: Row) => void; onToggle: (r: Row) => void; onDelete: (r: Row) => void;
   onMove: (r: Row, dir: 'up' | 'down') => void;
+  /** A copy of the rule, in the add form (#701); filter rules only. */
+  onDuplicate?: (r: Row) => void;
   selection?: RuleSelection;
 }) {
   const picked = useRef<HTMLTableRowElement | null>(null);
@@ -676,6 +710,8 @@ function RuleTable({
                         <span className={clsx('inline-block w-2 h-2 rounded-full', disabled ? 'bg-gray-400' : 'bg-green-500')} />
                       </button>
                       <button onClick={() => onEdit(r)} className="p-1 rounded text-gray-400 hover:text-blue-500"><Pencil className="w-3.5 h-3.5" /></button>
+                      {onDuplicate && <button onClick={() => onDuplicate(r)} title="Duplicate: a copy, right after this one"
+                        className="p-1 rounded text-gray-400 hover:text-blue-500"><Copy className="w-3.5 h-3.5" /></button>}
                       <button onClick={() => onDelete(r)} className="p-1 rounded text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
                     </div>
                   </td>
@@ -996,6 +1032,8 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
   const [loggedOnly, setLoggedOnly] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  // The rule a new one is a copy of (#701), so it goes in right after it.
+  const [copyOf, setCopyOf] = useState<Row | null>(null);
   const [form, setForm] = useState<RuleForm>(EMPTY_FW);
   const [err, setErr] = useState('');
   // Every rule change runs under Change Guard. A predicted lockout comes back
@@ -1045,7 +1083,7 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
 
   const addMut = useMutation({
     mutationFn: (d: Record<string, unknown>) => devicesApi.addFirewallRule(deviceId, d, family),
-    onSuccess: (res) => { done(res); setShowAdd(false); },
+    onSuccess: (res) => { done(res); setShowAdd(false); setCopyOf(null); },
   });
   const updMut = useMutation({
     mutationFn: ({ id, d }: { id: string; d: Record<string, unknown> }) => devicesApi.updateFirewallRule(deviceId, id, d, family),
@@ -1079,9 +1117,17 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
   });
   const tagAll = () => tagMut.mutate(false, { onError: guard.onError(() => tagMut.mutate(true, { onError: fail }), fail) });
 
+  // A copy goes before the next configured rule in the table, so right after its
+  // original; with none after it, at the end, which is after it too.
+  const copyPlace = (() => {
+    if (!copyOf) return undefined;
+    const at = rules.findIndex((r) => r['.id'] === copyOf['.id']);
+    return at < 0 ? undefined : rules.slice(at + 1).find((r) => !isDynamic(r))?.['.id'];
+  })();
+  const addPayload = () => ({ ...fwPayload(form), ...(copyPlace ? { place_before: copyPlace } : {}) });
   // Each action retries itself with the lockout confirmed if the user overrides.
   const submitAdd = () => {
-    const d = fwPayload(form);
+    const d = addPayload();
     addMut.mutate(d, { onError: guard.onError(() => addMut.mutate({ ...d, confirm_lockout: true }, { onError: fail }), fail) });
   };
   const submitEdit = () => {
@@ -1173,7 +1219,7 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
           <button onClick={() => refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-1.5 text-xs py-1.5"><RefreshCw className={clsx('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Refresh</button>
           {onQuick && <button onClick={() => onQuick()} title="Presets for the rules nearly every router needs"
             className="btn-secondary flex items-center gap-1.5 text-xs py-1.5"><Zap className="w-3.5 h-3.5 text-amber-500" /> Quick rules</button>}
-          {canEdit && <button onClick={() => { setForm({ ...EMPTY_FW, chain: chainFilter !== 'all' ? chainFilter : 'forward' }); setErr(''); setShowAdd(true); }}
+          {canEdit && <button onClick={() => { setForm({ ...EMPTY_FW, chain: chainFilter !== 'all' ? chainFilter : 'forward' }); setErr(''); setCopyOf(null); setShowAdd(true); }}
             className="btn-primary flex items-center gap-1.5 text-xs py-1.5"><Plus className="w-3.5 h-3.5" /> Add Rule</button>}
         </div>
       </div>
@@ -1215,13 +1261,17 @@ function FirewallBody({ deviceId, deviceName, family, onQuick, highlight }: { de
         : <RuleTable rows={filtered} fullOrder={rules} canWrite={canEdit} canReorder={chainFilter === 'all' && !loggedOnly} summaryFn={ruleSummary} deviceId={deviceId} highlight={highlight}
             selection={selection}
             onEdit={r => { setForm(ruleToForm(r)); setErr(''); setEditing(r); }}
+            onDuplicate={r => { setForm(ruleToForm(r)); setErr(''); setCopyOf(r); setShowAdd(true); }}
             onToggle={r => toggle(r['.id'], !(r.disabled === 'true'))}
             onDelete={r => { if (confirm('Delete this firewall rule?')) remove(r['.id']); }} onMove={onMove} />}
       </>}
 
-      {showAdd && <RuleModal title={v6 ? 'Add IPv6 Firewall Rule' : 'Add Firewall Rule'} form={form} setForm={setForm} isPending={addMut.isPending} error={err} lists={listNames} family={family} ifaces={ifaces}
-        onClose={() => setShowAdd(false)} onSave={submitAdd} onReview={() => devicesApi.addFirewallRule(deviceId, fwPayload(form), family)} />}
+      {showAdd && <RuleModal title={copyOf ? (v6 ? 'Duplicate IPv6 Firewall Rule' : 'Duplicate Firewall Rule') : (v6 ? 'Add IPv6 Firewall Rule' : 'Add Firewall Rule')}
+        form={form} setForm={setForm} isPending={addMut.isPending} error={err} lists={listNames} family={family} ifaces={ifaces}
+        note={copyOf && <CopyNote place={copyPlace} extras={ruleExtras(copyOf)} />}
+        onClose={() => { setShowAdd(false); setCopyOf(null); }} onSave={submitAdd} onReview={() => devicesApi.addFirewallRule(deviceId, addPayload(), family)} />}
       {editing && <RuleModal title={v6 ? 'Edit IPv6 Firewall Rule' : 'Edit Firewall Rule'} form={form} setForm={setForm} isPending={updMut.isPending} error={err} lists={listNames} family={family} ifaces={ifaces}
+        note={ruleExtras(editing).length > 0 && <p>Also set on this rule, not shown here: <span className="font-mono">{ruleExtras(editing).join(' ')}</span>. Saving keeps them.</p>}
         onClose={() => setEditing(null)} onSave={submitEdit} onReview={() => devicesApi.updateFirewallRule(deviceId, editing['.id'], fwPayload(form, false, true), family)} />}
 
       {/* NAT is available on all RouterOS devices */}

@@ -1,4 +1,4 @@
-import { tagOf, withTag, newTag, tagsIn, planTags, tagParams, tagOfLogLine, logsUntagged } from '../ruleTags';
+import { tagOf, withTag, newTag, tagsIn, planTags, tagParams, tagOfLogLine, logsUntagged, freshTagParams } from '../ruleTags';
 
 describe('rule tags (#369)', () => {
   it('reads and writes the tag at the end of a prefix, keeping the rest', () => {
@@ -45,5 +45,20 @@ describe('rule tags (#369)', () => {
     expect(tagOfLogLine('mtm#q1w2 forward: in:ether1 out:ether2, proto UDP')).toBe('q1w2');
     // A tag-like word later in the line isn't the rule's.
     expect(tagOfLogLine('input: in:ether1 out:(unknown 0), comment mtm#ab12')).toBeNull();
+  });
+});
+
+// #701: a Duplicate's copy comes with its original's tag; it gets its own.
+describe('freshTagParams', () => {
+  it('gives a copy a new tag when its tag is taken, keeping the rest of the prefix', () => {
+    const out = freshTagParams({ log: 'yes', 'log-prefix': 'SSH mtm#ab12' }, new Set(['ab12']));
+    expect(tagOf(out['log-prefix'])).not.toBe('ab12');
+    expect(out['log-prefix']).toMatch(/^SSH mtm#[0-9a-z]{4}$/);
+  });
+  it('leaves a free tag, and a prefix with none, alone', () => {
+    const p = { log: 'yes', 'log-prefix': 'SSH mtm#ab12' };
+    expect(freshTagParams(p, new Set(['zz99']))).toBe(p);
+    const q = { log: 'yes', 'log-prefix': 'SSH' };
+    expect(freshTagParams(q, new Set(['ab12']))).toBe(q);
   });
 });

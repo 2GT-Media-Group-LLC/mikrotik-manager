@@ -67,6 +67,15 @@ export function tagParams(params: Record<string, string>, taken: Set<string>): R
   return { ...params, 'log-prefix': withTag(params['log-prefix'], newTag(taken)) };
 }
 
+/**
+ * A new rule's params whose tag another rule already has, as a Duplicate's
+ * copy does (#701), with a tag of its own; otherwise as they are.
+ */
+export function freshTagParams(params: Record<string, string>, taken: Set<string>): Record<string, string> {
+  const tag = tagOf(params['log-prefix']);
+  return tag && taken.has(tag) ? { ...params, 'log-prefix': withTag(params['log-prefix'], newTag(taken)) } : params;
+}
+
 /** The tag on a firewall log line, read from its prefix (before the chain). */
 export function tagOfLogLine(message: string): string | null {
   const head = /^(.*?)\s(?:input|forward|output|prerouting|postrouting|srcnat|dstnat|[\w-]+):\s/.exec(message)?.[1] ?? '';

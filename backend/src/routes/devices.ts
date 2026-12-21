@@ -49,7 +49,7 @@ import {
   readQueueTree, planQueueTreeEntry, entryAsInput, attachmentOf, descendantsOf, describeEntry,
   type QueueTreeEntry, type QueueTreeInput,
 } from '../utils/queueTree';
-import { tagOf, withTag, tagsIn, tagParams, planTags } from '../utils/ruleTags';
+import { tagOf, withTag, tagsIn, tagParams, planTags, freshTagParams } from '../utils/ruleTags';
 import {
   parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, zoneRulesOutdated, unzoned, pairKey, zoneHosts, planHostLists, interfaceZones,
   ROUTER, BUILTIN_LISTS, FORWARD_SERVICES, ROUTER_SERVICES, type ZoneConfig, type CompiledRule,
@@ -1506,11 +1506,14 @@ function bodyToRosParams(body: Record<string, unknown>, keepEmpty = false): Reco
  */
 async function withRuleTag(c: DeviceCollector, params: Record<string, string>, family: FirewallFamily,
   edit?: { table: 'filter' | 'nat'; id: string }): Promise<Record<string, string>> {
-  if (!(params.log === 'yes' || params.log === 'true') || tagOf(params['log-prefix'])) return params;
+  const sent = tagOf(params['log-prefix']);
+  if (!(params.log === 'yes' || params.log === 'true') || (sent && edit)) return params;
   const [filter, nat] = await Promise.all([
     c.getFirewallRules(family).catch(() => [] as Record<string, string>[]),
     c.getNatRules(family).catch(() => [] as Record<string, string>[]),
   ]);
+  // A new rule that comes with a tag another rule has (a Duplicate, #701) gets its own.
+  if (sent) return freshTagParams(params, tagsIn(filter, nat));
   const current = edit ? (edit.table === 'filter' ? filter : nat).find((r) => r['.id'] === edit.id) : undefined;
   const had = tagOf(current?.['log-prefix']);
   // Only log-prefix sent leaves the device's prefix as it is: tag that.
@@ -1836,12 +1839,21 @@ router.post('/:id/firewall', requireWrite, async (req, res) => {
   if (await zoneManaged(req, res, family)) return;
   const { chain, action } = req.body;
   if (!chain || !action) return res.status(400).json({ error: 'chain and action are required' });
+  // Where it goes (a Duplicate goes right after its original, #701): before this rule, else at the end.
+  const placeBefore = req.body.place_before === undefined || req.body.place_before === '' ? undefined : String(req.body.place_before);
+  if (placeBefore !== undefined && !/^\*[0-9A-Fa-f]{1,8}$/.test(placeBefore)) {
+    return res.status(400).json({ error: 'place_before must be a rule id such as *1A' });
+  }
   const params = bodyToRosParams(req.body);
   const meta = family === 'ipv6'
     ? await ipv6WriteMeta(req.params.id, 'firewall.add', `Add ${chain} ${action} IPv6 firewall rule`)
-    : { kind: 'firewall.add', summary: `Add ${chain} ${action} firewall rule`, change: { kind: 'firewall.add', fields: params } as PlannedChange };
+    : { kind: 'firewall.add', summary: `Add ${chain} ${action} firewall rule`, change: { kind: 'firewall.add', fields: params, placeBefore } as PlannedChange };
   await withGuardedChange(req.params.id, req, res, meta,
-    async (c) => { await c.addFirewallRule(await withRuleTag(c, params, family), family); return { message: 'Rule added' }; });
+    async (c) => {
+      const tagged = await withRuleTag(c, params, family);
+      await c.addFirewallRule(placeBefore ? { ...tagged, 'place-before': placeBefore } : tagged, family);
+      return { message: 'Rule added' };
+    });
 });
 
 // PUT /api/devices/:id/firewall/:ruleId[?family=ipv6]

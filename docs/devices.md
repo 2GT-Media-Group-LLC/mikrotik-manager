@@ -483,6 +483,16 @@ other one. The same goes for a rule's in and out interface: each can be an **Int
 rules and every NAT pattern. Before 0.24.39 an emptied field was left out of the save and the device kept the old
 value, while the page showed it gone.
 
+A filter rule's source and destination address or address list have **Not** too, RouterOS's
+`!`: a rule set up in WinBox as `!LAN` opens as LAN with Not ticked, and the rule's summary says
+"not list:LAN". Settings a rule has that the editor doesn't show (a connection mark or TCP flags,
+say) are listed under the preview, and saving keeps them: an edit only sets the editor's fields.
+
+**Duplicate** (the copy button on a filter rule) opens the add form filled in from the rule, and
+the copy goes in right after it. It only takes what the editor shows, so the form lists anything
+the original has that the copy won't. A copy of a rule that logs gets its own
+[rule tag](firewall-events.md#which-rule-logged-it).
+
 On a switch port, changing flow control in one direction leaves the other direction alone.
 
 On the Firewall tab, **Address Lists** entries can be turned off and on with the power button
