@@ -4,7 +4,7 @@ import { decodedPath } from '../utils/requestPath';
 // services/netflow/sessions.ts.
 
 import { Router, type Request } from 'express';
-import { query, queryOne } from '../config/database';
+import { query, queryOne, queryWithTimeout, isQueryTimeout } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { activeSite } from '../middleware/site';
 import { deviceSiteAccess } from '../utils/siteAccess';
@@ -101,6 +101,9 @@ export function sessionFilters(req: Request): Parsed {
 type SessionRow = Record<string, unknown> & { total_count?: never; device_id: number | null; server_addr: string };
 
 // GET /api/sessions — newest first
+/** Under the browser's 30-second request timeout. */
+const SESSIONS_TIMEOUT_MS = 25_000;
+
 router.get('/', async (req, res) => {
   const f = sessionFilters(req);
   if ('error' in f) return res.status(400).json({ error: f.error });
@@ -113,31 +116,44 @@ router.get('/', async (req, res) => {
 
   const where = f.where.length ? `WHERE ${f.where.join(' AND ')}` : '';
   const n = f.params.length;
-  const [rows, count] = await Promise.all([
-    query<SessionRow>(
-      `SELECT s.id, s.device_id, d.name AS device_name, s.exporter, s.protocol,
-              s.client_addr, s.client_port, s.server_addr, s.server_port,
-              s.client_nat_addr, s.client_nat_port, s.server_nat_addr, s.server_nat_port,
-              s.client_mac, c.hostname AS client_name, s.app,
-              s.started_at, s.ended_at, s.bytes_out, s.bytes_in, s.packets_out, s.packets_in,
-              s.flags_out, s.flags_in, s.end_reason
-         FROM netflow_sessions s
-         LEFT JOIN devices d ON d.id = s.device_id
-         LEFT JOIN LATERAL (
-           SELECT hostname FROM clients c
-            WHERE s.client_mac IS NOT NULL AND c.mac_address = s.client_mac AND c.hostname IS NOT NULL AND c.hostname <> ''
-            ORDER BY c.last_seen DESC NULLS LAST LIMIT 1
-         ) c ON TRUE
-         ${where}
-        ORDER BY s.ended_at DESC, s.id DESC
-        LIMIT $${n + 1} OFFSET $${n + 2}`,
-      [...f.params, limit, offset]
-    ),
-    queryOne<{ n: number }>(
-      `SELECT COUNT(*)::int AS n FROM (SELECT 1 FROM netflow_sessions s ${where} LIMIT ${SESSIONS_COUNT_CAP + 1}) x`,
-      f.params
-    ),
-  ]);
+  // Stopped by Postgres under the browser's 30 seconds, so a long search
+  // over a wide range can't keep running after the page has given up on it,
+  // and the page can say why instead of showing nothing (#684).
+  let rows: SessionRow[];
+  let count: { n: number } | null;
+  try {
+    [rows, count] = await Promise.all([
+      queryWithTimeout<SessionRow>(
+        `SELECT s.id, s.device_id, d.name AS device_name, s.exporter, s.protocol,
+                s.client_addr, s.client_port, s.server_addr, s.server_port,
+                s.client_nat_addr, s.client_nat_port, s.server_nat_addr, s.server_nat_port,
+                s.client_mac, c.hostname AS client_name, s.app,
+                s.started_at, s.ended_at, s.bytes_out, s.bytes_in, s.packets_out, s.packets_in,
+                s.flags_out, s.flags_in, s.end_reason
+           FROM netflow_sessions s
+           LEFT JOIN devices d ON d.id = s.device_id
+           LEFT JOIN LATERAL (
+             SELECT hostname FROM clients c
+              WHERE s.client_mac IS NOT NULL AND c.mac_address = s.client_mac AND c.hostname IS NOT NULL AND c.hostname <> ''
+              ORDER BY c.last_seen DESC NULLS LAST LIMIT 1
+           ) c ON TRUE
+           ${where}
+          ORDER BY s.ended_at DESC, s.id DESC
+          LIMIT $${n + 1} OFFSET $${n + 2}`,
+        [...f.params, limit, offset], SESSIONS_TIMEOUT_MS,
+      ),
+      queryWithTimeout<{ n: number }>(
+        `SELECT COUNT(*)::int AS n FROM (SELECT 1 FROM netflow_sessions s ${where} LIMIT ${SESSIONS_COUNT_CAP + 1}) x`,
+        f.params, SESSIONS_TIMEOUT_MS,
+      ).then((r) => r[0] ?? null),
+    ]);
+  } catch (err) {
+    if (!isQueryTimeout(err)) throw err;
+    return res.status(503).json({
+      error: `The search took longer than ${SESSIONS_TIMEOUT_MS / 1000} seconds and was stopped. Try a shorter time range, or add an address, port or device.`,
+      code: 'query_timeout',
+    });
+  }
   const total = count?.n ?? 0;
   // The server's name, from what a lookup in the device's site answered with
   // (AdGuard Home, or a resolving router's DNS cache, #366). No reverse DNS

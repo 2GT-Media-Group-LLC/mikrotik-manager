@@ -87,7 +87,14 @@ export default function SessionsPage() {
   const total = data?.total ?? 0;
   const totalLabel = `${total.toLocaleString()}${data?.totalCapped ? '+' : ''}`;
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); };
-  const errorText = (error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
+  // A failed search says so, rather than "No sessions found" (#684). A
+  // request with no answer at all is the browser's 30-second limit.
+  const errorText = error
+    ? (error as { response?: { data?: { error?: string } } }).response?.data?.error
+      ?? ((error as { code?: string }).code === 'ECONNABORTED' || /timeout/i.test((error as Error).message ?? '')
+        ? 'The search took too long and was stopped. Try a shorter time range, or add an address, port or device.'
+        : `The search failed: ${(error as Error).message || 'no answer from the server'}.`)
+    : '';
 
   return (
     <div className="space-y-4">
@@ -140,7 +147,7 @@ export default function SessionsPage() {
 
       {isLoading ? (
         <div className="flex items-center justify-center h-48 text-gray-400">Loading...</div>
-      ) : sessions.length === 0 ? (
+      ) : sessions.length === 0 && errorText ? null : sessions.length === 0 ? (
         <div className="card p-12 flex flex-col items-center gap-3 text-center">
           <ArrowRightLeft className="w-12 h-12 text-gray-300 dark:text-slate-600" />
           <p className="text-gray-500 dark:text-slate-400">No sessions found</p>
