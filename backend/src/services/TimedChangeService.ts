@@ -19,7 +19,7 @@ import { DeviceCollector, type DeviceRow } from './mikrotik/DeviceCollector';
 import { alertService } from './AlertService';
 import {
   portVlanState, planPortRevert, planIsEmpty, buildPortRevertScript, revertOnEvent, revertMismatches,
-  deviceStartFor, describePortState, revertWrites, type PortVlanState, type RevertPlan,
+  deviceStartFor, describePortState, revertWrites, changedSince, revertLogSummary, type PortVlanState, type RevertPlan,
 } from '../utils/timedPortRevert';
 import { expandVlanIds } from '../utils/vlan';
 
@@ -199,6 +199,28 @@ async function alert(row: TimedChangeRow, deviceName: string, message: string): 
   }).catch((e) => console.error('[TimedChange] alert failed:', e));
 }
 
+/**
+ * Why the port isn't back, as far as the switch can say (#700). The entry is
+ * gone by then, which it is both after running and after being removed by
+ * hand, so the switch's log says which, and the port is compared with what the
+ * change left, which shows it was changed again in between.
+ */
+async function notBackMessage(
+  c: DeviceCollector, row: TimedChangeRow, now: PortVlanState, left: string[], name: string,
+): Promise<string> {
+  const logLines = await c.exec('/log/print').catch(() => null);
+  const log = logLines ? revertLogSummary(logLines.map((l) => String(l['message'] ?? '')), name, label(row.id)) : null;
+  const again = row.plan_json.after ? changedSince(row.plan_json.plan, row.plan_json.after, now) : [];
+  const parts: string[] = [];
+  if (log?.ran && log.failed.length) parts.push(`It ran, but the switch logged: ${log.failed.join('; ')}.`);
+  else if (log?.ran) parts.push('It ran.');
+  else if (log) parts.push("The scheduler entry is gone, but the switch's log has no sign of it running: it may have been removed by hand, or the log has moved on.");
+  else parts.push("The scheduler entry is gone; the switch's log couldn't be read to say whether it ran.");
+  if (again.length) parts.push(`${row.port} was also changed after this was set: ${again.join('; ')}.`);
+  parts.push(`The port isn't back as it was: ${left.join('; ')}.`);
+  return parts.join(' ');
+}
+
 /** Check one timed change on its switch; see the file comment for the outcomes. */
 export async function check(row: TimedChangeRow, now = new Date()): Promise<void> {
   const device = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [row.device_id]);
@@ -229,9 +251,10 @@ export async function check(row: TimedChangeRow, now = new Date()): Promise<void
       await alert(row, device.name, msg);
       return;
     }
-    const left = revertMismatches(row.plan_json.plan, await readPortState(c, row.port));
+    const now2 = await readPortState(c, row.port);
+    const left = revertMismatches(row.plan_json.plan, now2);
     if (!left.length) { await finish(row, 'done', null); return; }
-    const msg = `It ran, but the port isn't back as it was: ${left.join('; ')}.`;
+    const msg = await notBackMessage(c, row, now2, left, name);
     await finish(row, 'failed', msg);
     await alert(row, device.name, msg);
   } catch (err) {

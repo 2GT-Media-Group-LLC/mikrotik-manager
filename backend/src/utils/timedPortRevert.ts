@@ -271,3 +271,49 @@ export function revertWrites(plan: RevertPlan, ports: Row[], vlanRows: Row[], br
   }
   return out;
 }
+
+/**
+ * The planned fields the port no longer has as the timed change left them:
+ * someone changed it again after it was set (#700). Empty when every planned
+ * field is still as the change set it, or already back as it was.
+ */
+export function changedSince(plan: RevertPlan, after: PortVlanState, now: PortVlanState): string[] {
+  const out: string[] = [];
+  const nowProps: Record<string, string | null> = {
+    pvid: now.pvid, 'frame-types': now.frameTypes, 'ingress-filtering': now.ingressFiltering,
+  };
+  const afterProps: Record<string, string | null> = {
+    pvid: after.pvid, 'frame-types': after.frameTypes, 'ingress-filtering': after.ingressFiltering,
+  };
+  if (now.portId === plan.portId) {
+    for (const [k, was] of Object.entries(plan.portProps)) {
+      const v = nowProps[k];
+      if (v !== was && v !== afterProps[k]) out.push(`${k} ${v ?? 'unset'} (the change set ${afterProps[k] ?? 'unset'})`);
+    }
+  }
+  for (const r of plan.rows) {
+    const role = now.rows[r.id]?.role ?? null;
+    const set = after.rows[r.id]?.role ?? null;
+    if (role !== r.role && role !== set) out.push(`VLAN ${r.vlanIds} ${role ?? 'not a member'} (the change made it ${set ?? 'not a member'})`);
+  }
+  return out;
+}
+
+/**
+ * What the switch's log says about a timed change's script, from the lines it
+ * writes (buildPortRevertScript, revertOnEvent): whether it ran, and the steps
+ * that failed. ran is null when the log has nothing on it, either way.
+ */
+export function revertLogSummary(messages: string[], name: string, label: string): { ran: boolean | null; failed: string[] } {
+  const tag = `(${label})`;
+  const failed: string[] = [];
+  let ran: boolean | null = null;
+  for (const m of messages) {
+    if (m === `MikroMan: ${name} failed`) { ran = true; failed.push('the script stopped with an error'); continue; }
+    if (!m.startsWith('MikroMan: ') || !m.endsWith(tag)) continue;
+    ran = true;
+    const what = m.slice('MikroMan: '.length, -tag.length).trim();
+    if (!/^changed .* back$/.test(what)) failed.push(what);
+  }
+  return { ran, failed: [...new Set(failed)] };
+}

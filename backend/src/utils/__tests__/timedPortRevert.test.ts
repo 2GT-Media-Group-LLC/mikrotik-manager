@@ -1,6 +1,6 @@
 import {
   portVlanState, planPortRevert, planIsEmpty, buildPortRevertScript, revertOnEvent, revertMismatches,
-  parseDeviceClock, deviceStartFor, describePortState, revertWrites,
+  parseDeviceClock, deviceStartFor, describePortState, revertWrites, changedSince, revertLogSummary,
 } from '../timedPortRevert';
 
 const bp = (o: Record<string, string> = {}) => ({
@@ -182,5 +182,47 @@ describe('revertWrites', () => {
   });
   it('leaves a bridge port that is gone', () => {
     expect(revertWrites({ ...plan, rows: [] }, [], [], 'bridge1')).toEqual([]);
+  });
+});
+
+// #700: ebs-10's case. ether5 was PVID 1, tagged only on VLANs 10-13, set to
+// PVID 10 access, and found at the check as PVID 12, admit-all.
+describe('changedSince and revertLogSummary (#700)', () => {
+  const ports = (pvid: string, ft: string) => [bp({ pvid, 'frame-types': ft })];
+  const rows = (role10: 'tagged' | 'untagged', others: boolean) => [
+    vlan('*A', '10', role10 === 'tagged' ? 'bridge1,ether5' : 'bridge1', role10 === 'untagged' ? 'ether5' : ''),
+    ...['11', '12', '13'].map((v, i) => vlan(`*${'BCD'[i]}`, v, others ? 'bridge1,ether5' : 'bridge1', '')),
+  ];
+  const before = portVlanState(ports('1', 'admit-only-vlan-tagged'), rows('tagged', true), 'ether5');
+  const after = portVlanState(ports('10', 'admit-only-untagged-and-priority-tagged'), rows('untagged', false), 'ether5');
+  const plan = planPortRevert('ether5', before, after);
+
+  it('names what was changed again after the timed change was set', () => {
+    const now = portVlanState(ports('12', 'admit-all'), rows('untagged', false), 'ether5');
+    expect(changedSince(plan, after, now)).toEqual([
+      'pvid 12 (the change set 10)',
+      'frame-types admit-all (the change set admit-only-untagged-and-priority-tagged)',
+    ]);
+  });
+
+  it('is empty when the port is still as the change left it, or back as it was', () => {
+    expect(changedSince(plan, after, after)).toEqual([]);
+    expect(changedSince(plan, after, before)).toEqual([]);
+  });
+
+  it('reads whether the script ran, and its failed steps, from the switch log', () => {
+    const name = 'mtm-timed-7';
+    const label = 'timed change 7';
+    expect(revertLogSummary(['dhcp lease', 'MikroMan: changed ether5 back (timed change 7)'], name, label))
+      .toEqual({ ran: true, failed: [] });
+    expect(revertLogSummary([
+      'MikroMan: could not set back VLAN 10 on ether5 (timed change 7)',
+      'MikroMan: changed ether5 back (timed change 7)',
+      'MikroMan: could not set back VLAN 10 on ether5 (timed change 17)',
+    ], name, label)).toEqual({ ran: true, failed: ['could not set back VLAN 10 on ether5'] });
+    expect(revertLogSummary(['MikroMan: mtm-timed-7 failed'], name, label))
+      .toEqual({ ran: true, failed: ['the script stopped with an error'] });
+    expect(revertLogSummary(['MikroMan: changed ether5 back (timed change 17)'], name, label))
+      .toEqual({ ran: null, failed: [] });
   });
 });
