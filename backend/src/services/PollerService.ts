@@ -792,9 +792,15 @@ export class PollerService {
       if (backupScheduleEnabled && minute !== this.backupMinute && cronMatches(backupScheduleCron, tickDate, appTimezone)) {
         this.backupMinute = minute;
         if (await this.claimBackupMinute(minute)) {
-          this.runScheduledBackups().catch((e) =>
-            console.error('[Poller] Scheduled backup error:', e)
-          );
+          // A few at a time, a run can outlast a frequent schedule: never two at once.
+          if (this.scheduledBackupsRunning) {
+            console.warn('[Poller] Scheduled backup skipped: the previous one is still running');
+          } else {
+            this.scheduledBackupsRunning = true;
+            this.runScheduledBackups()
+              .catch((e) => console.error('[Poller] Scheduled backup error:', e))
+              .finally(() => { this.scheduledBackupsRunning = false; });
+          }
         }
       }
     } catch (err) {
@@ -819,8 +825,11 @@ export class PollerService {
   }
 
 
+  private scheduledBackupsRunning = false;
+
   private async runScheduledBackups(): Promise<void> {
     const { BackupService } = await import('./BackupService');
+    const { backupFleet } = await import('./fleetBackup');
     const backupService = new BackupService();
     const devices = await query<{
       id: number; name: string; ip_address: string; ssh_port: number;
@@ -830,16 +839,12 @@ export class PollerService {
                api_username, api_password_encrypted, jump_host_id
         FROM devices WHERE status = 'online'`);
     console.log(`[Poller] Starting scheduled backup for ${devices.length} online device(s)`);
-    const results = await Promise.allSettled(
-      devices.map((d) => backupService.createBackup(d, 'Scheduled backup', 'scheduled'))
-    );
-    results.forEach((r, i) => {
-      if (r.status === 'rejected') {
-        const why = r.reason instanceof Error ? r.reason.message : String(r.reason);
-        console.error(`[Poller] Scheduled backup of ${devices[i].name} (id ${devices[i].id}) failed: ${why}`);
-      }
-    });
-    const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+    // A few at a time, not every device at once (fleetBackup.ts).
+    const results = await backupFleet(devices, (d) => backupService.createBackup(d, 'Scheduled backup', 'scheduled'));
+    for (const r of results) {
+      if (!r.ok) console.error(`[Poller] Scheduled backup of ${r.name} (id ${r.id}) failed: ${r.error}`);
+    }
+    const succeeded = results.filter((r) => r.ok).length;
     console.log(`[Poller] Scheduled backup complete: ${succeeded}/${devices.length} succeeded`);
   }
 

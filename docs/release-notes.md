@@ -7,6 +7,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **Backups of many devices no longer overload a small server.** Scheduled backups started every
+  online device at the same moment, and **Backup all** ran 8 at once. On a Raspberry Pi, or where
+  RADIUS checks each login, SSH logins timed out on devices that back up fine on their own. Both
+  now back up 4 devices at a time, and **Settings → General → Backups at Once** changes
+  it from 1 (one after another) to 20. A device that times out is tried once more after the
+  others. See [Backing up every device](backups.md#backing-up-every-device).
+- **Backup all shows its progress**, and a run that takes more than 3 minutes no longer shows an
+  error while it's still going.
+
+Updating adds one setting (`backup_concurrency`, 4).
+
 ## 1.1.35
 
 - **The Clients page loads fast on a large site**

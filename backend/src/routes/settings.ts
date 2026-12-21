@@ -10,6 +10,7 @@ import { validatePassword } from '../utils/passwordPolicy';
 import { OIDC_SETTINGS_KEY } from '../services/oidc/oidcConfig';
 import { AI_SETTINGS_KEY } from '../services/mcp/settings';
 import { isTimeFormat } from '../utils/timeFormat';
+import { BACKUP_CONCURRENCY_KEY, MAX_BACKUP_CONCURRENCY, isBackupConcurrency } from '../utils/fleetBackup';
 import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servicesError } from '../utils/firewallLogSettings';
 
 const router = Router();
@@ -66,6 +67,9 @@ router.put('/', requireAdmin, async (req, res) => {
   }
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });
+  }
+  if (BACKUP_CONCURRENCY_KEY in updates && !isBackupConcurrency(updates[BACKUP_CONCURRENCY_KEY])) {
+    return res.status(400).json({ error: `backup_concurrency must be a whole number from 1 to ${MAX_BACKUP_CONCURRENCY}.` });
   }
   // Firewall Logs names and colours (#415): every viewer's page reads them.
   if (FIREWALL_LOG_SERVICES_KEY in updates) {

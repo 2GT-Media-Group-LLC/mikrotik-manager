@@ -62,6 +62,8 @@ or 2FA changes.
 | `GET /api/devices/:id/l3hw` | L3 hardware offloading state, routed VLANs and chip counters (`supported: false` on devices without a capable chip) |
 | `PUT /api/devices/:id/l3hw` | Turn offloading on or off (`{"enabled": true}`) under Change Guard; returns 409 with `needs_acknowledgement` when forward or NAT rules would be bypassed, so resend with `"acknowledge_firewall": true` |
 | `GET /api/topology` | Graph of devices, links, external nodes, and distrusted identifiers |
+| `POST /api/operations/backup-all` | Back up every online device in scope, a few at a time. Answers when all are done with `total` and `results` (`id`, `name`, `ok`, `error`), which can take minutes. With `{"background": true}` it answers `202` at once with a `run_id` |
+| `GET /api/operations/backup-all/:runId` | A background run you started: `running`, `done` and `total`, and `results` once it ends. Kept for an hour |
 | `GET /api/operations/insights` | The dashboard's "things to handle" feed |
 | `GET /api/sites` | Sites with device counts (see [Sites](sites.md)) |
 | `GET /api/metrics/resources/latest` | Newest CPU and memory point per device: `{"devices": {"<deviceId>": {"cpu_load", "memory_used", "memory_total", "time"}}}`. `cpu_load` is a percentage, memory is in bytes, `time` is ISO 8601. Devices with no point in the last 15 minutes are omitted. Returns `503` if the metrics database cannot be read. Read-only; honours site scoping |

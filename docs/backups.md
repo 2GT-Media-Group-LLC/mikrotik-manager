@@ -54,11 +54,17 @@ need SSH.
 
 ### Backing up every device
 
-**Backup all** on the dashboard backs up every online device in view, a few at a time. When
-it finishes it says how many worked, and lists each device that didn't, with the reason.
+**Backup all** on the dashboard backs up every online device in view, a few at a time, and
+shows how many are done. It keeps running on the server if you leave the page. When it finishes it says how many worked, and lists each device that didn't, with the reason.
 Click a device's name to open it. Because a backup is an SSH export, the reason is usually
 the SSH login, the SSH port, or SSH being turned off on a device before RouterOS 7.13. Before 1.0.5 only the
 count was shown. **Sync config** does the same.
+
+**Settings → General → Backups at Once** sets how many devices are backed up at the
+same time, by **Backup all** and by scheduled backups: 4 unless you change it, and 1 backs them
+up one after another. Choose a lower number if backups fail with *Timed out while waiting for
+handshake* or a RADIUS timeout, for example on a Raspberry Pi. A device that times out is tried
+once more after the others.
 
 ## Passwords and keys
 

@@ -1844,6 +1844,8 @@ export interface OpsInsights {
 }
 /** id from 1.0.5 on (#392), so a failed device can be linked to. */
 export interface OpsActionResult { total: number; results: { id?: number; name: string; ok: boolean; error?: string }[] }
+/** A Backup all under way: `results` is filled when it ends. */
+export interface BackupAllRun extends OpsActionResult { run_id: string; done: number; running: boolean; error?: string }
 
 export const operationsApi = {
   /** A fleet page's Refresh: ask the online devices in view for a fresh poll. */
@@ -1862,7 +1864,9 @@ export const operationsApi = {
       '/operations/insights/dismissed'),
   undismissInsight: (fingerprint: string) =>
     api.delete(`/operations/insights/dismiss/${encodeURIComponent(fingerprint)}`),
-  backupAll: () => api.post<OpsActionResult>('/operations/backup-all', undefined, { timeout: 180_000 }),
+  /** Starts it and answers at once; follow it with backupAllRun. */
+  backupAll: () => api.post<BackupAllRun>('/operations/backup-all', { background: true }),
+  backupAllRun: (runId: string) => api.get<BackupAllRun>(`/operations/backup-all/${encodeURIComponent(runId)}`),
   syncAll: () => api.post<OpsActionResult>('/operations/sync-all', undefined, { timeout: 180_000 }),
 };
 

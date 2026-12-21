@@ -22,7 +22,7 @@ import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { format, formatDistanceToNow } from 'date-fns';
 import type { Device, DeviceEvent } from '../types';
 import { fleetStatus } from '../utils/fleetStatus';
-import { fleetActionSummary, type FleetActionSummary } from '../utils/fleetAction';
+import { fleetActionSummary, followBackupRun, type FleetActionSummary } from '../utils/fleetAction';
 import { escapeHtml } from '../utils/escapeHtml';
 import { useOsmMap } from '../hooks/useOsmMap';
 import { siteMapView } from '../utils/siteMapView';
@@ -845,8 +845,10 @@ function OperationsView({
       }) },
     { key: 'backup', label: 'Backup all', sub: `${onlineDevices.length} online`, icon: HardDrive, color: 'var(--info)',
       run: () => fleetConfirm('Back up') && runAction('backup', async () => {
-        const r = await operationsApi.backupAll();
-        return fleetActionSummary('Backed up', r.data);
+        const { data } = await operationsApi.backupAll();
+        const run = await followBackupRun(data, (id) => operationsApi.backupAllRun(id).then((r) => r.data),
+          (r) => setActionMsg({ text: `Backing up: ${r.done} of ${r.total} done`, tone: 'info', failures: [] }));
+        return fleetActionSummary('Backed up', run);
       }) },
     { key: 'terminal', label: 'Open terminal', sub: 'Pick a device', icon: Terminal, color: 'var(--violet)',
       run: () => { setActionMsg(null); setTerminalSearch(''); setPickTerminal(true); } },

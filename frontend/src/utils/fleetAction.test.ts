@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fleetActionSummary } from './fleetAction';
+import { fleetActionSummary, followBackupRun } from './fleetAction';
 
 describe('fleetActionSummary (#392)', () => {
   it('names each device that failed, with its reason', () => {
@@ -27,5 +27,35 @@ describe('fleetActionSummary (#392)', () => {
       .toEqual({ text: 'Synced 1/1 device', tone: 'good', failures: [] });
     expect(fleetActionSummary('Synced', { total: 2, results: [{ name: 'A', ok: false, error: 'x' }, { name: 'B', ok: false, error: 'y' }] }).tone)
       .toBe('bad');
+  });
+});
+
+describe('followBackupRun', () => {
+  const run = (done: number, running: boolean, error?: string) => ({ run_id: 'a', total: 3, done, running, results: [], error });
+  const now = async () => {};
+
+  it('reports progress until the run ends', async () => {
+    const reads = [run(1, true), run(3, false)];
+    const seen: number[] = [];
+    const end = await followBackupRun(run(0, true), async () => reads.shift()!, (r) => seen.push(r.done), now);
+    expect(seen).toEqual([0, 1]);
+    expect(end.done).toBe(3);
+  });
+
+  it('survives a dropped request, but not a run the server no longer knows', async () => {
+    let n = 0;
+    const flaky = async () => { if (n++ === 0) throw new Error('Network Error'); return run(3, false); };
+    await expect(followBackupRun(run(0, true), flaky, () => {}, now)).resolves.toMatchObject({ done: 3 });
+    let calls = 0;
+    const gone = async () => { calls++; throw Object.assign(new Error('gone'), { response: { status: 404 } }); };
+    await expect(followBackupRun(run(0, true), gone, () => {}, now)).rejects.toThrow('gone');
+    expect(calls).toBe(1);
+  });
+
+  it('gives up after five failed reads, and says why a run stopped', async () => {
+    let calls = 0;
+    await expect(followBackupRun(run(0, true), async () => { calls++; throw new Error('Network Error'); }, () => {}, now)).rejects.toThrow('Network Error');
+    expect(calls).toBe(5);
+    await expect(followBackupRun(run(1, false, 'stopped'), async () => run(1, false), () => {}, now)).rejects.toThrow('stopped');
   });
 });

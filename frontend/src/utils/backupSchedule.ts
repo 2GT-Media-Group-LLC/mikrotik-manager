@@ -73,3 +73,16 @@ export function describeBackupSchedule(s: BackupSchedule, timeFormat: TimeFormat
   if (s.frequency === 'monthly') return `Monthly on the ${ordinal(s.dayOfMonth)} at ${t}`;
   return `Every day at ${t}`;
 }
+
+/** Backups at Once: the server's default, and the choices offered (it takes 1 to 20). */
+export const DEFAULT_BACKUPS_AT_ONCE = 4;
+const BACKUPS_AT_ONCE = [1, 2, 3, 4, 6, 8, 12, 16, 20];
+
+export function backupsAtOnce(saved: unknown): number {
+  return typeof saved === 'number' && Number.isInteger(saved) && saved >= 1 && saved <= 20 ? saved : DEFAULT_BACKUPS_AT_ONCE;
+}
+
+/** The choices, with a saved number that isn't one of them (set through the API) kept in the list. */
+export function backupsAtOnceChoices(saved: unknown): number[] {
+  return [...new Set([...BACKUPS_AT_ONCE, backupsAtOnce(saved)])].sort((a, b) => a - b);
+}
