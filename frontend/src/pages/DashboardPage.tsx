@@ -32,6 +32,7 @@ import { filterDevices } from '../utils/devicePicker';
 import { commonPrefix, shortName, sortCapacity, loadColor, loadText, memText, memHint, capacityGrid, CAPACITY_NARROW_PX } from '../utils/capacityCard';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { chartTooltip } from '../components/common/chartTooltip';
+import UpdateCommands from '../components/UpdateCommands';
 
 // ─── Primitives ───────────────────────────────────────────────────────────────
 
@@ -993,9 +994,8 @@ function OperationsView({
               Platform update available — v{versionInfo.latest}
             </div>
             <div className="text-[12px]" style={{ color: 'var(--ink-3)' }}>
-              You&apos;re on v{versionInfo.current}. Run{' '}
-              <code className="mono text-[11px]" style={{ color: 'var(--ink-2)' }}>docker compose pull &amp;&amp; docker compose up -d</code>{' '}
-              to update.
+              You&apos;re on v{versionInfo.current}. To update, run the line for how you installed it:
+              <UpdateCommands className="mt-1" />
             </div>
           </div>
           <a
