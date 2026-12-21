@@ -962,13 +962,13 @@ export const devicesApi = {
   getHardware: (id: number) =>
     api.get<{ health: Record<string, string>[]; disks: Record<string, string>[] }>(`/devices/${id}/hardware`),
   /** `started: false` means the device was already current — not a failure. */
-  installUpdate: (id: number) =>
+  installUpdate: (id: number, allowMajor = false) =>
     api.post<{
       started: boolean; installed_version: string | null;
       target_version?: string; message: string;
       /** Set when the update is only on the device's package mirror (#482). */
       mirror_version?: string;
-    }>(`/devices/${id}/install-update`),
+    }>(`/devices/${id}/install-update`, allowMajor ? { allow_major: true } : undefined),
   getClock: (id: number) => api.get<{ date: string; time: string; timezone: string }>(`/devices/${id}/clock`),
   setClock: (id: number, data: { date?: string; time?: string; timezone?: string }) =>
     api.put(`/devices/${id}/clock`, data),
@@ -1774,7 +1774,7 @@ export const firmwareApi = {
     api.post<{ results: { name: string; ok: boolean; installed?: string; latest?: string; available?: boolean; routerboot_available?: boolean; error?: string }[] }>(
       '/firmware/check-all', undefined, { timeout: 180_000 }),
   createRollout: (data: {
-    name: string; halt_on_failure: boolean; pre_backup: boolean; routerboot_after?: boolean;
+    name: string; halt_on_failure: boolean; pre_backup: boolean; routerboot_after?: boolean; allow_major?: boolean;
     /** 'routerboot': upgrade the bootloader alone (#262). */
     kind?: 'routeros' | 'routerboot';
     scheduled_at?: string | null; start?: boolean;

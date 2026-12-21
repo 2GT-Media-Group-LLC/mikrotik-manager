@@ -1,6 +1,23 @@
-import { upgradeDecision, verifyUpgrade, scheduleDecision } from '../firmwarePlan';
+import { upgradeDecision, rosMajor, verifyUpgrade, scheduleDecision } from '../firmwarePlan';
 
 describe('upgradeDecision', () => {
+  it('skips a new major version unless allowed', () => {
+    const d = upgradeDecision('6.49.13', '7.20.4');
+    expect(d).toMatchObject({ action: 'skip', code: 'major' });
+    expect(d.action === 'skip' && d.reason).toContain('RouterOS 6 to 7');
+    expect(upgradeDecision('6.49.13', '7.20.4', { allowMajor: true })).toEqual({ action: 'upgrade' });
+    // Within a major version nothing changes, and a beta of the next one is still a major jump.
+    expect(upgradeDecision('6.48.6', '6.49.13')).toEqual({ action: 'upgrade' });
+    expect(upgradeDecision('7.24.3', '8.0beta1')).toMatchObject({ action: 'skip', code: 'major' });
+  });
+
+  it('reads the major version', () => {
+    expect(rosMajor('6.49.13 (long-term)')).toBe(6);
+    expect(rosMajor('7.25')).toBe(7);
+    expect(rosMajor('')).toBeNull();
+    expect(rosMajor(null)).toBeNull();
+  });
+
   it('upgrades only to a genuinely newer version', () => {
     expect(upgradeDecision('7.24.3', '7.24.4')).toEqual({ action: 'upgrade' });
     expect(upgradeDecision('7.25beta3', '7.25')).toEqual({ action: 'upgrade' });

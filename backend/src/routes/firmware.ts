@@ -169,8 +169,10 @@ router.post('/check-all', requireWrite, async (req, res) => {
 router.post('/rollouts', requireWrite, async (req, res) => {
   const {
     name, halt_on_failure, pre_backup, routerboot_after, scheduled_at, scheduled_until, devices, start,
-    wave_concurrency, package_source, post_template_id, kind: rawKind,
+    wave_concurrency, package_source, post_template_id, kind: rawKind, allow_major,
   } = req.body as {
+    /** Install a new major version (RouterOS 6 to 7) where one is offered. */
+    allow_major?: boolean;
     /** 'routerboot': upgrade the bootloader alone, without RouterOS (#262). */
     kind?: string;
     /** A command template to run on each device after its upgrade (#163). */
@@ -263,12 +265,12 @@ router.post('/rollouts', requireWrite, async (req, res) => {
 
   const rollout = await queryOne<{ id: number }>(
     `INSERT INTO firmware_rollouts (name, halt_on_failure, pre_backup, routerboot_after, scheduled_at, scheduled_until, wave_concurrency, package_source,
-                                    post_command, post_template_name, kind, created_by_user_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+                                    post_command, post_template_name, kind, created_by_user_id, allow_major)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [name.trim().slice(0, 100), halt_on_failure !== false, pre_backup !== false, kind === 'routeros' && routerboot_after === true,
      scheduled_at || null, scheduled_until || null, clampConcurrency(wave_concurrency ?? 1),
      package_source === 'mirror' ? 'mirror' : 'mikrotik', post?.command ?? null, post?.name ?? null, kind,
-     req.user!.userId]);
+     req.user!.userId, kind === 'routeros' && allow_major === true]);
   for (const d of devices) {
     await query(
       `INSERT INTO firmware_rollout_devices (rollout_id, device_id, wave) VALUES ($1,$2,$3)`,

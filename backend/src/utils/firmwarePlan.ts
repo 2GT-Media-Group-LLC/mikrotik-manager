@@ -17,10 +17,22 @@ import { compareRosVersions, parseRosVersion } from './rosVersion';
 
 export type UpgradeDecision =
   | { action: 'upgrade' }
-  | { action: 'skip'; reason: string };
+  | { action: 'skip'; reason: string; code?: 'major' };
 
-/** Whether to upgrade a device from `installed` to what its channel offers. */
-export function upgradeDecision(installed: string, latest: string): UpgradeDecision {
+/** The major version (6 of 6.49.13), or null when it can't be read. */
+export function rosMajor(version: string | null | undefined): number | null {
+  return parseRosVersion(version ?? '')?.parts[0] ?? null;
+}
+
+/**
+ * Whether to upgrade a device from `installed` to what its channel offers.
+ *
+ * A new major version (RouterOS 6 to 7) is only installed with `allowMajor`:
+ * it converts the configuration and can't simply be undone, and some hardware
+ * has to stay on 6. A device on the testing channel is offered 7 as if it were
+ * an update.
+ */
+export function upgradeDecision(installed: string, latest: string, opts: { allowMajor?: boolean } = {}): UpgradeDecision {
   const inst = installed.trim();
   const next = latest.trim();
   if (!next) return { action: 'skip', reason: 'The device reported no available version' };
@@ -36,6 +48,15 @@ export function upgradeDecision(installed: string, latest: string): UpgradeDecis
       action: 'skip',
       reason: `The update channel offers ${next}, which is older than the installed ${inst}. ` +
         'Nothing is downgraded automatically; change the channel if that was not intended.',
+    };
+  }
+  const from = rosMajor(inst);
+  const to = rosMajor(next);
+  if (!opts.allowMajor && from !== null && to !== null && to > from) {
+    return {
+      action: 'skip', code: 'major',
+      reason: `The update channel offers ${next}, a new major version (RouterOS ${from} to ${to}). ` +
+        'Nothing was changed: a major upgrade has to be allowed on its own.',
     };
   }
   return { action: 'upgrade' };
