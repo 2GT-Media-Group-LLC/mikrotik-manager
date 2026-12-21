@@ -78,6 +78,7 @@ import { buildSegments, summarise, summariseBands } from '../utils/lteDwell';
 import { siteScopeDevices, siteScopeByDevice, siteList, andSite } from '../utils/siteScope';
 import { activeSite, targetSite } from '../middleware/site';
 import { resolveSiteChoice } from '../services/deviceSite';
+import { removeDevice, RemoteSiteHubError } from '../services/deviceRemoval';
 import { romonSettingFor, romonChecks, romonSetParams } from '../services/romon';
 import { updateChecks, cveChecks, markAndScore, type PostureCheck } from '../utils/postureScore';
 import { cveMatchesByDevice } from '../services/cveFeed';
@@ -981,8 +982,36 @@ router.put('/:id', requireWrite, async (req, res) => {
 
 // DELETE /api/devices/:id
 router.delete('/:id', requireWrite, async (req, res) => {
-  const result = await query(`DELETE FROM devices WHERE id = $1 RETURNING id`, [req.params.id]);
-  if (!result.length) return res.status(404).json({ error: 'Device not found' });
+  // A remote site's router, or a hub sites dial (#567), goes through the site's
+  // removal, which also takes its peer off the hub: deleted here, the peer
+  // would stay on the hub with nothing in the manager to remove it.
+  const site = await queryOne<{ id: number; name: string; hub_name: string }>(
+    `SELECT r.id, r.name, h.name AS hub_name FROM remote_sites r JOIN devices h ON h.id = r.hub_device_id WHERE r.device_id = $1`,
+    [req.params.id]);
+  if (site) {
+    return res.status(409).json({
+      error: `This device is the remote site ${site.name}. Remove the site instead (Devices → Remote sites), which also removes its peer on ${site.hub_name}.`,
+      code: 'remote_site_device', remote_site_id: site.id,
+    });
+  }
+  const hubOf = await queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n FROM remote_sites WHERE hub_device_id = $1`, [req.params.id]);
+  if (hubOf?.n) {
+    return res.status(409).json({
+      error: `${hubOf.n === 1 ? '1 remote site connects' : `${hubOf.n} remote sites connect`} through this device. `
+        + 'Remove them first (Devices → Remote sites), so their peers come off it.',
+      code: 'remote_site_hub',
+    });
+  }
+  let removed: boolean;
+  try {
+    removed = await removeDevice(req.params.id);
+  } catch (err) {
+    // A remote site was connected through it since the check. Any other
+    // table's refusal is its own error, not this one.
+    if (err instanceof RemoteSiteHubError) return res.status(409).json({ error: err.message, code: 'remote_site_hub' });
+    throw err;
+  }
+  if (!removed) return res.status(404).json({ error: 'Device not found' });
   return res.json({ message: 'Device deleted' });
 });
 

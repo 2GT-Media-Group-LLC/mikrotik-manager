@@ -3,6 +3,30 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Connect Remote Site**
+  ([#567](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/567), thanks rem5411 for the use case). A router behind NAT (an ISP box, double
+  NAT, a dynamic address, LTE or CGNAT) dials a managed router with a public address, the hub,
+  over WireGuard, and the manager reaches it through the hub as its jump host. **Devices →
+  Connect Remote Site** turns on SSH forwarding on the hub if needed, makes the site's key pair
+  in your browser, adds its peer on the hub under Change Guard, and gives one script to paste
+  into the site router, safe to run twice. Once the hub sees a handshake, **Add** adds the router.
+  Nothing new listens on the internet, the manager never keeps the site's private key, removing
+  a site takes its peer off the hub, and a hub that goes down alerts once rather than once per
+  site. A site whose script isn't run within 30 minutes (**Settings → Polling → Remote Sites**)
+  expires: its peer comes off the hub, through Change Guard, so an old script can't connect any
+  more. A site's first connection, and an expiry, show on the **Events** page. For now it manages
+  the site router, not the devices behind it. See [Remote sites](remote-sites.md), which also
+  compares it with a jump host and Back To Home.
+- **A jump host's managed router.** A jump host can name the router it is, once the manager
+  monitors it. Devices reached through it, with nothing managed above them on the map, then have
+  that router as their way up for alerts, so when it goes down it alerts once, saying how many devices are behind it. See
+  [Jump hosts](jump-hosts.md#adding-one).
+
+Updating adds one table (remote sites), one column to jump hosts (the managed router) and one
+setting (`remote_site_enroll_minutes`, 30 minutes).
+
 ## 1.2.0-beta.72
 
 - **Search Sessions when you're ready, with auto-refresh optional**

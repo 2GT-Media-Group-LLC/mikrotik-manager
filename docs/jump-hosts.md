@@ -8,6 +8,10 @@ connection to it and asks it to open each connection onward to the devices behin
 devices are managed like any other, by their real addresses, with nothing to run on the Docker
 host.
 
+A router behind NAT that nothing can reach can dial a hub over WireGuard instead
+([Remote sites](remote-sites.md)). [Which way to reach a remote router](remote-sites.md#which-way-to-reach-a-remote-router)
+compares that, a jump host and Back To Home.
+
 Everything the manager does with a device goes through its jump host: the RouterOS API and
 API-SSL, backups and config export, bulk commands, packet capture, SSH keys, certificates and the
 terminal.
@@ -58,8 +62,26 @@ Add Device opens with its name, address, site and login filled in (a private key
 only: enter the router's password there), connected to directly. Check and change anything
 before adding it.
 
+**Managed router**, optional, is the device the jump router is, once the manager monitors it.
+A device reached through the jump host, or with no jump host of its own in a site that has it
+as the default, then has the jump router as its way up for
+[alerts](alerting.md#devices-behind-one-thats-down) whenever the [topology](topology.md) shows
+no managed device above it. So when the jump router goes down it alerts once, saying how many
+devices are behind it, instead of every device behind it alerting on its own. A way up the
+topology does show still counts first, and the jump router is never its own way up. A way up
+that would go round in a loop, such as two hubs each reached through the other, is skipped: the
+one with the lower device id keeps it. Naming a router needs operator or admin on it. Deleting
+the device just clears the field.
+
 With a site or group chosen in the site selector, the list shows its jump hosts and the
 fleet-wide ones, and a new jump host starts in the chosen site.
+
+Turning on SSH forwarding on a [remote site](remote-sites.md) hub makes its jump host from
+the hub's own login when it has none. Made by a fleet admin, that jump host is **fleet-wide**:
+operators of every site can add devices reached through the hub, and so through its login. Made
+by an admin of the hub's site, it belongs to that site only. A fleet-wide one can be moved to a
+site ([Changing one](#changing-one)) while no other site's devices use it. Its host key is the one pinned for the hub; with none pinned,
+it trusts the first key it is shown, so check that key afterwards.
 
 ## Using one
 

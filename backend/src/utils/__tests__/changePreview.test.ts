@@ -154,6 +154,17 @@ describe('isPreviewableRoute', () => {
     expect(isPreviewableRoute('PUT', '/api/reverse-proxy/service?deviceId=7')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/reverse-proxy/cert?deviceId=7')).toBe(false);
   });
+  it('accepts the remote site writes to the hub, and nothing else of them (#567)', () => {
+    expect(isPreviewableRoute('POST', '/api/remote-sites')).toBe(true);
+    expect(isPreviewableRoute('POST', '/api/remote-sites/hubs/7/forwarding')).toBe(true);
+    expect(isPreviewableRoute('DELETE', '/api/remote-sites/12')).toBe(true);
+    // Adding the site router as a device connects to it; it doesn't configure the hub.
+    expect(isPreviewableRoute('POST', '/api/remote-sites/12/add')).toBe(false);
+    expect(isPreviewableRoute('DELETE', '/api/remote-sites/hubs')).toBe(false);
+    expect(isPreviewableRoute('POST', '/api/remote-sites/hubs/x7/forwarding')).toBe(false);
+    expect(isPreviewableRoute('DELETE', '/api/remote-sites/12/add')).toBe(false);
+    expect(isPreviewableRoute('PUT', '/api/remote-sites/12')).toBe(false);
+  });
   it('refuses actions and anything outside the list', () => {
     expect(isPreviewableRoute('POST', '/api/devices/7/reboot')).toBe(false);
     expect(isPreviewableRoute('POST', '/api/devices/7/firewall/reset-counters')).toBe(false);

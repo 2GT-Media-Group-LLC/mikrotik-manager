@@ -125,7 +125,7 @@ describe('POST /', () => {
     const res = await request(makeApp(fleetAdmin)).post('/').send({ ...base, password: 'secret', host_key_fingerprint: `SHA256:${b64}` });
     expect(res.status).toBe(201);
     const insert = mockedQuery.mock.calls.find(([sql]) => /INSERT INTO jump_hosts/.test(String(sql)))!;
-    expect(insert[1]).toEqual(['core-rtr', null, '203.0.113.10', 22, 'jump', 'enc:secret', null, null, null, HEX, null]);
+    expect(insert[1]).toEqual(['core-rtr', null, '203.0.113.10', 22, 'jump', 'enc:secret', null, null, null, HEX, null, null]);
   });
 
   it("won't let a site admin make a fleet-wide one", async () => {
@@ -368,5 +368,124 @@ describe('ids are read strictly', () => {
     }
     await expect(chooseJumpHost('7', null, { siteDefault: false })).resolves.toBe(7);
     await expect(chooseJumpHost(7, null, { siteDefault: false })).resolves.toBe(7);
+  });
+});
+
+// The managed router a jump host is (#567): devices behind it get it as their
+// way up for alerts, so it being down is one alert, not one per site.
+describe('the managed router a jump host is', () => {
+  const base = { name: 'hub', host: '203.0.113.10', username: 'jump', password: 'x' };
+  const insertOf = () => mockedQuery.mock.calls.find(([sql]) => /INSERT INTO jump_hosts/.test(String(sql)));
+  const updateOf = () => mockedQuery.mock.calls.find(([sql]) => /UPDATE jump_hosts SET/.test(String(sql)));
+
+  it('is stored on create, and returned with its name', async () => {
+    answer([[/FROM devices WHERE id/, { site_id: 5 }], [/FROM jump_hosts j/, row({ device_id: 12, device_name: 'hub-chr', device_site_id: 5 })]]);
+    mockedQuery.mockResolvedValueOnce([{ id: 7 }] as never);
+    const res = await request(makeApp(fleetAdmin)).post('/').send({ ...base, device_id: 12 });
+    expect(res.status).toBe(201);
+    expect((insertOf()![1] as unknown[])[11]).toBe(12);
+    expect(res.body).toMatchObject({ device_id: 12, device_name: 'hub-chr' });
+  });
+
+  it('is none when not given', async () => {
+    answer([[/FROM jump_hosts j/, row()]]);
+    mockedQuery.mockResolvedValueOnce([{ id: 7 }] as never);
+    const res = await request(makeApp(fleetAdmin)).post('/').send(base);
+    expect(res.status).toBe(201);
+    expect((insertOf()![1] as unknown[])[11]).toBeNull();
+    expect(res.body).toMatchObject({ device_id: null, device_name: null });
+  });
+
+  it('refuses a device that does not exist, or is not an id, and saves nothing', async () => {
+    answer([[/FROM jump_hosts j/, row()]]);
+    const app = makeApp(fleetAdmin);
+    for (const device_id of [99, '12abc', 0, true, 1.5]) {
+      const created = await request(app).post('/').send({ ...base, device_id });
+      expect(created.status).toBe(400);
+      expect(created.body.error).toBe('Unknown device');
+      const edited = await request(app).put('/7').send({ device_id });
+      expect(edited.status).toBe(400);
+      expect(edited.body.error).toBe('Unknown device');
+    }
+    expect(mockedQuery.mock.calls.some(([sql]) => /INSERT INTO jump_hosts|UPDATE jump_hosts/.test(String(sql)))).toBe(false);
+  });
+
+  it("refuses a device in a site the account can't see, as one that doesn't exist", async () => {
+    answer([[/FROM sites WHERE id/, { id: 5 }], [/FROM devices WHERE id/, { site_id: 6 }], [/FROM jump_hosts j/, row({ site_id: 5 })]]);
+    const app = makeApp(siteAdmin);
+    const created = await request(app).post('/').send({ ...base, site_id: 5, device_id: 12 });
+    expect(created.status).toBe(400);
+    expect(created.body.error).toBe('Unknown device');
+    const edited = await request(app).put('/7').send({ device_id: 12 });
+    expect(edited.status).toBe(400);
+    expect(edited.body.error).toBe('Unknown device');
+    expect(mockedQuery.mock.calls.some(([sql]) => /INSERT INTO jump_hosts|UPDATE jump_hosts/.test(String(sql)))).toBe(false);
+  });
+
+  // Naming a router makes it the way up of every device behind the jump host:
+  // a change to how those devices alert, so it takes operator or more there.
+  it('refuses a router the account only views, as one that does not exist, and saves nothing', async () => {
+    const viewsSix: User = { userId: 4, username: 'sa2', role: 'operator', siteRoles: { 5: 'admin', 6: 'viewer' } };
+    answer([[/FROM sites WHERE id/, { id: 5 }], [/FROM devices WHERE id/, { site_id: 6 }], [/FROM jump_hosts j/, row({ site_id: 5 })]]);
+    const app = makeApp(viewsSix);
+    const created = await request(app).post('/').send({ ...base, site_id: 5, device_id: 12 });
+    expect(created.status).toBe(400);
+    expect(created.body).toEqual({ error: 'Unknown device' });
+    const edited = await request(app).put('/7').send({ device_id: 12 });
+    expect(edited.status).toBe(400);
+    expect(edited.body).toEqual({ error: 'Unknown device' });
+    expect(mockedQuery.mock.calls.some(([sql]) => /INSERT INTO jump_hosts|UPDATE jump_hosts/.test(String(sql)))).toBe(false);
+  });
+
+  it('takes a router in a site where the account is an operator', async () => {
+    const operatesSix: User = { userId: 4, username: 'sa2', role: 'operator', siteRoles: { 5: 'admin', 6: 'operator' } };
+    answer([
+      [/FROM sites WHERE id/, { id: 5 }], [/FROM devices WHERE id/, { site_id: 6 }],
+      [/FROM jump_hosts j/, row({ site_id: 5, device_id: 12, device_name: 'hub-chr', device_site_id: 6 })],
+    ]);
+    mockedQuery.mockResolvedValueOnce([{ id: 7 }] as never);
+    const app = makeApp(operatesSix);
+    const created = await request(app).post('/').send({ ...base, site_id: 5, device_id: 12 });
+    expect(created.status).toBe(201);
+    expect((insertOf()![1] as unknown[])[11]).toBe(12);
+    const edited = await request(app).put('/7').send({ device_id: 12 });
+    expect(edited.status).toBe(200);
+    expect((updateOf()![1] as unknown[]).slice(17, 19)).toEqual([true, 12]);
+  });
+
+  it('still lets a site admin clear the router, or leave one it cannot see as it is', async () => {
+    answer([[/FROM devices WHERE id/, { site_id: 6 }], [/FROM jump_hosts j/, row({ site_id: 5, device_id: 12, device_site_id: 6 })]]);
+    const app = makeApp(siteAdmin);
+    expect((await request(app).put('/7').send({ device_id: null })).status).toBe(200);
+    expect((updateOf()![1] as unknown[]).slice(17, 19)).toEqual([true, null]);
+    mockedQuery.mockClear();
+    expect((await request(app).put('/7').send({ notes: 'x' })).status).toBe(200);
+    expect((updateOf()![1] as unknown[]).slice(17, 19)).toEqual([false, null]);
+  });
+
+  it('is set, cleared with null, and kept when not sent, on edit, without dropping the connection', async () => {
+    answer([[/FROM devices WHERE id/, { site_id: null }], [/FROM jump_hosts j/, row({ device_id: 12 })]]);
+    const app = makeApp(fleetAdmin);
+    const sentAs = async (body: Record<string, unknown>) => {
+      mockedQuery.mockClear();
+      expect((await request(app).put('/7').send(body)).status).toBe(200);
+      const params = updateOf()![1] as unknown[];
+      return params.slice(17, 19);
+    };
+    expect(await sentAs({ device_id: 13 })).toEqual([true, 13]);
+    expect(await sentAs({ device_id: null })).toEqual([true, null]);
+    expect(await sentAs({ device_id: '' })).toEqual([true, null]);
+    expect(await sentAs({ notes: 'x' })).toEqual([false, null]);
+    const update = String(updateOf()![0]);
+    expect(update).toMatch(/device_id\s+= CASE WHEN \$18::boolean THEN \$19::integer ELSE device_id END/);
+    expect(dropJumpHost).not.toHaveBeenCalled();
+  });
+
+  it("names the router only to an account that can see it", async () => {
+    mockedQuery.mockResolvedValueOnce([row({ id: 1, device_id: 12, device_name: 'hub-chr', device_site_id: 6 })] as never);
+    const res = await request(makeApp(siteAdmin)).get('/');
+    expect(res.body[0]).toMatchObject({ device_id: 12, device_name: null });
+    mockedQuery.mockResolvedValueOnce([row({ id: 1, device_id: 12, device_name: 'hub-chr', device_site_id: 5 })] as never);
+    expect((await request(makeApp(siteAdmin)).get('/')).body[0]).toMatchObject({ device_id: 12, device_name: 'hub-chr' });
   });
 });

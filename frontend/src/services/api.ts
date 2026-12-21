@@ -1585,6 +1585,10 @@ export interface JumpHost {
   host_key_mismatch_at: string | null;
   notes: string | null;
   device_count: number;
+  /** The managed router it is (#567): devices behind it go up to it for alerts. */
+  device_id: number | null;
+  /** That router's name; null when this account can't see its site. */
+  device_name: string | null;
   /** Its shared connection: open, not needed right now, failing, or refusing to forward (with why). */
   status: 'connected' | 'idle' | 'failing' | 'not_forwarding';
   status_error: string | null;
@@ -1605,6 +1609,8 @@ export interface JumpHostInput {
   credential_preset_id?: number | null;
   host_key_fingerprint?: string;
   notes?: string | null;
+  /** The managed router it is; null for none. Left out, an edit keeps it. */
+  device_id?: number | null;
 }
 
 export const jumpHostsApi = {
@@ -4350,6 +4356,233 @@ export const wireguardTunnelsApi = {
       confirmLockout ? { confirm_lockout: true } : {}, { params: { deviceId }, ...GUARDED }),
   lock: (id: number, locked: boolean) => api.put<{ locked: boolean }>(`/wireguard-tunnels/${id}/lock`, { locked }),
   forget: (id: number) => api.delete<{ message: string }>(`/wireguard-tunnels/${id}`),
+};
+
+// ─── Remote sites (#567) ─────────────────────────────────────────────────────
+// A router behind NAT dials a hub over WireGuard; the hub becomes its jump
+// host. The site's key pair is made in the browser: only its public key is
+// ever sent. See docs/api.md, "Remote sites".
+
+/** A remote site as GET /api/remote-sites lists it. */
+export interface RemoteSite {
+  id: number;
+  name: string;
+  hub_device_id: number;
+  hub_name: string;
+  wg_interface: string;
+  /** The site's tunnel address, with the subnet's prefix ("10.255.0.2/24"). */
+  tunnel_address: string;
+  /** The hub's tunnel address, with its prefix ("10.255.0.1/24"). */
+  hub_tunnel_address: string;
+  /** The endpoint given when it was made; null: the hub's own address. */
+  hub_endpoint: string | null;
+  public_key: string;
+  site_id: number | null;
+  jump_host_id: number | null;
+  /** Null until it is added, and when the account can't see the router's site. */
+  device_id: number | null;
+  device_name: string | null;
+  /** Whether its router was added as a device, even one the account can't see. */
+  has_device: boolean;
+  created_by: string | null;
+  created_at: string;
+  /** When the hub first had its handshake; null until then. A site that connected never expires. */
+  first_connected_at: string | null;
+  /** When its peer was taken off the hub because it didn't connect in time; null while it may still. */
+  expired_at: string | null;
+  /** Why the expiry left its peer on the hub: someone changed it, or it is on the manager's own tunnel. */
+  expiry_refused: 'peer_changed' | 'management_tunnel' | null;
+  /** Its time is up, but its peer couldn't be taken off the hub in 3 tries or more (it keeps trying); `expiry_failing_reason` says so. */
+  expiry_failing: boolean;
+  expiry_failing_reason: string | null;
+  /** `expired`, the one state known without reading the hub; null: ask /status. Only GET /api/remote-sites gives it. */
+  state: 'expired' | null;
+}
+
+/** A site as a write returns it: as listed, without the names and the state. */
+export type RemoteSiteRecord = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state'>;
+
+export interface RemoteSiteHubInterface {
+  name: string;
+  listen_port: number | null;
+  public_key: string | null;
+  running: boolean;
+  disabled: boolean;
+  /** The hub's addresses on it, IPv4 first; a site gets the next free one in the subnet of the first IPv4 one. */
+  addresses: string[];
+  peers: number;
+}
+
+/** A router that can be a hub (GET /api/remote-sites/hubs). */
+export interface RemoteSiteHub {
+  device_id: number;
+  name: string;
+  ip_address: string;
+  site_id: number | null;
+  interfaces: RemoteSiteHubInterface[];
+  /** /ip ssh forwarding-enabled as read; null when it couldn't be read. */
+  ssh_forwarding: string | null;
+  forwarding_on: boolean | null;
+  jump_host: { id: number; name: string } | null;
+  /** Why it can't be a hub; null when it can. */
+  problem: string | null;
+  fetched_at: string | null;
+  refreshing: boolean;
+  error: string | null;
+}
+
+export interface RemoteSiteCreateBody {
+  hub_device_id: number;
+  wg_interface: string;
+  name: string;
+  /** The site's public key. Its private key stays in the browser. */
+  public_key: string;
+  site_id?: number;
+  /** The host name or address sites dial; default the hub's address. */
+  endpoint?: string;
+  /** Which of the interface's addresses sites get theirs next to, when it has several. */
+  hub_address?: string;
+}
+
+/** What POST /api/remote-sites gives for the site script (buildRemoteSiteScript, with the private key added). */
+export interface RemoteSiteScriptValues {
+  tunnelAddress: string;
+  hubPublicKey: string;
+  hubEndpoint: string;
+  hubPort: number;
+  hubTunnelAddress: string;
+}
+
+/** The `guard` block of a write under Change Guard (ChangeGuardDialog's GuardResult). */
+export interface RemoteSiteGuard {
+  protected: boolean;
+  confirmed: boolean;
+  auto_reverting: boolean;
+  unprotected_reason: string | null;
+  revert_may_fire_at?: string | null;
+  revert_may_have_fired?: boolean;
+}
+
+export interface RemoteSiteCreateResponse {
+  message: string;
+  /** Null, as `script` is, when Change Guard put the hub back and the site wasn't kept. */
+  remote_site: RemoteSiteRecord | null;
+  script: RemoteSiteScriptValues | null;
+  warnings?: string[];
+  guard?: RemoteSiteGuard;
+  /** The hub's change stood, but the manager's step after it failed (HTTP 200): an error all the same. */
+  follow_up_failed?: boolean;
+  /** Change Guard is putting the hub back, and the manager couldn't undo its record. */
+  undo_failed?: boolean;
+}
+
+export interface RemoteSiteForwardingResponse {
+  message: string;
+  forwarding: string;
+  changed: boolean;
+  /** `created` is true only when this request made it. */
+  jump_host: { id: number; name: string; created: boolean } | null;
+  warnings: string[];
+  guard?: RemoteSiteGuard;
+  /** Forwarding stands, but finding, making or claiming the hub's jump host failed. */
+  follow_up_failed?: boolean;
+  /** Change Guard is putting the hub back, and the manager couldn't undo its part. */
+  undo_failed?: boolean;
+}
+
+export interface RemoteSiteStatus {
+  id: number;
+  /** `expired`: it didn't connect in time, so its peer was taken off the hub; `reason` says so. */
+  state: 'waiting' | 'connected' | 'changed' | 'missing' | 'expired';
+  reason: string | null;
+  last_handshake_sec: number | null;
+  rx_bytes: number | null;
+  tx_bytes: number | null;
+  /** Where the site called from ("198.51.100.7:51820"). */
+  endpoint: string | null;
+  /** Null until it is added, and when the account can't see the router's site. */
+  device_id: number | null;
+  has_device: boolean;
+  ready_to_add: boolean;
+  /** As in RemoteSite: its expiry keeps failing, and why. */
+  expiry_failing: boolean;
+  expiry_failing_reason: string | null;
+}
+
+/** One site in GET /api/remote-sites/status: its status as its hub's peers were last read, kept for 30 seconds. */
+export interface RemoteSiteStatusEntry {
+  id: number;
+  hub_device_id: number;
+  /** Null when the hub hasn't been read yet, or couldn't be (`error`). */
+  status: RemoteSiteStatus | null;
+  fetched_at: string | null;
+  refreshing: boolean;
+  error: string | null;
+}
+
+/** The login fields POST /api/devices takes (not its site or force_add). */
+export interface RemoteSiteAddBody {
+  name?: string;
+  device_type?: import('../types').DeviceType;
+  credential_preset_id?: number;
+  api_username?: string;
+  api_password?: string;
+  api_port?: number;
+  ssh_port?: number;
+  ssh_username?: string;
+  ssh_password?: string;
+}
+
+export type RemoteSiteAddResponse = Device & {
+  remote_site: RemoteSiteRecord;
+  warnings: string[];
+};
+
+export interface RemoteSiteRemoveResponse {
+  message: string;
+  /**
+   * `kept`/`unknown`: Change Guard put the hub back, so the site and its
+   * device stay. `expired`: its peer was already taken off when it expired.
+   */
+  peer: 'removed' | 'missing' | 'expired' | 'kept' | 'unknown';
+  device_removed: boolean;
+  guard?: RemoteSiteGuard;
+  /** The peer is gone, but removing the site and its device in the manager failed. */
+  follow_up_failed?: boolean;
+  /** Change Guard is putting the hub back, and the manager couldn't undo its part. */
+  undo_failed?: boolean;
+}
+
+export const remoteSitesApi = {
+  list: () => api.get<RemoteSite[]>('/remote-sites'),
+  /** Read from the routers and kept for a minute; `refresh` reads them again. */
+  hubs: (refresh = false) => api.get<RemoteSiteHub[]>('/remote-sites/hubs', refresh ? { params: { refresh: '1' } } : undefined),
+  /**
+   * Add the site's peer on the hub, under Change Guard. Only the fields the
+   * contract names are sent, whatever the caller passes: never a private key.
+   */
+  create: (b: RemoteSiteCreateBody, confirmLockout = false) =>
+    api.post<RemoteSiteCreateResponse>('/remote-sites', {
+      hub_device_id: b.hub_device_id, wg_interface: b.wg_interface, name: b.name, public_key: b.public_key,
+      ...(b.site_id !== undefined ? { site_id: b.site_id } : {}),
+      ...(b.endpoint !== undefined ? { endpoint: b.endpoint } : {}),
+      ...(b.hub_address !== undefined ? { hub_address: b.hub_address } : {}),
+      ...(confirmLockout ? { confirm_lockout: true } : {}),
+    }, GUARDED),
+  /** Turn on /ip ssh forwarding on the hub and make sure it is a jump host. */
+  forwarding: (deviceId: number) =>
+    api.post<RemoteSiteForwardingResponse>(`/remote-sites/hubs/${deviceId}/forwarding`, {}, GUARDED),
+  /** One site's status, read from its hub now (the wizard's wait for the handshake). */
+  status: (id: number) => api.get<RemoteSiteStatus>(`/remote-sites/${id}/status`),
+  /** Every listed site's status, each hub read once for all its sites; `hub` narrows to one hub. */
+  statuses: (hub?: number) => api.get<RemoteSiteStatusEntry[]>('/remote-sites/status', hub !== undefined ? { params: { hub } } : undefined),
+  /** Add the site router as a device, through the hub's jump host; it is checked before it is saved. */
+  add: (id: number, body: RemoteSiteAddBody) =>
+    api.post<RemoteSiteAddResponse>(`/remote-sites/${id}/add`, body, { timeout: 120_000 }),
+  /** Take the site's peer off the hub (Change Guard), then its device and record. */
+  remove: (id: number, confirmLockout = false) =>
+    api.delete<RemoteSiteRemoveResponse>(`/remote-sites/${id}`,
+      { ...(confirmLockout ? { params: { confirm_lockout: 'true' } } : {}), ...GUARDED }),
 };
 
 export const ipsecTunnelsApi = {

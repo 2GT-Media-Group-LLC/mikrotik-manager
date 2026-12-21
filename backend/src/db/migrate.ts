@@ -2796,6 +2796,81 @@ ALTER TABLE maintenance_windows ADD COLUMN IF NOT EXISTS note TEXT;
 -- The interface RouterOS reported a neighbour on, when the link's port was
 -- worked out from it: a VLAN interface, or a bridge (#676).
 ALTER TABLE topology_links ADD COLUMN IF NOT EXISTS from_interface_via VARCHAR(64);
+
+-- The managed router a jump host is (#567): a device reached through it, its
+-- own or its site's default, with no way up of its own on the map, has that
+-- router as its way up for alerts, so a hub that's down is one alert rather
+-- than one per site. Deleting the router just forgets it. Checked at the end
+-- of a configuration restore (DEFERRABLE): jump hosts go in before devices.
+ALTER TABLE jump_hosts ADD COLUMN IF NOT EXISTS device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL DEFERRABLE;
+
+-- Remote sites (#567): a router behind NAT that dials a hub over WireGuard.
+-- One row per site: the peer MikroMan added on the hub (found again
+-- by its public key; the site's private key is never stored), the tunnel
+-- address it was given, and the device once it is added. A hub with sites
+-- can't be deleted (no ON DELETE): its peers would be left behind untracked,
+-- so the sites are removed first, each taking its peer off the hub. Removing
+-- the site's device, its jump host or its site just forgets them here. All
+-- checked at the end of a configuration restore (DEFERRABLE).
+CREATE TABLE IF NOT EXISTS remote_sites (
+  id                 SERIAL PRIMARY KEY,
+  name               VARCHAR(100) NOT NULL,
+  hub_device_id      INTEGER NOT NULL REFERENCES devices(id) DEFERRABLE,
+  wg_interface       VARCHAR(64) NOT NULL,
+  tunnel_address     VARCHAR(18) NOT NULL,
+  hub_tunnel_address VARCHAR(18) NOT NULL,
+  hub_endpoint       VARCHAR(255),
+  public_key         VARCHAR(44) NOT NULL UNIQUE,
+  site_id            INTEGER REFERENCES sites(id) ON DELETE SET NULL DEFERRABLE,
+  jump_host_id       INTEGER REFERENCES jump_hosts(id) ON DELETE SET NULL DEFERRABLE,
+  device_id          INTEGER UNIQUE REFERENCES devices(id) ON DELETE SET NULL DEFERRABLE,
+  created_by         VARCHAR(150),
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Two sites on one hub interface never share an address, even when two
+-- admins add them at once.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_remote_sites_address
+  ON remote_sites (hub_device_id, wg_interface, (split_part(tunnel_address, '/', 1)));
+-- When a request started adding the site's router as a device (#567), so a
+-- second one is refused meanwhile without holding a lock through the router's
+-- login check. Cleared when it ends; one left by a crash lapses after five
+-- minutes.
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS adding_since TIMESTAMPTZ;
+-- Expiry and first connection (#567): when the hub was first seen to have
+-- the site's handshake (null until then; set once, with an event), and when a
+-- site that never connected had its peer taken off the hub because its
+-- script wasn't run within remote_site_enroll_minutes (expired_after_min: the
+-- minutes it waited, for the reason it shows). expiry_refused: why the expiry
+-- left the peer alone (peer_changed, management_tunnel), so it is logged once;
+-- such a site is looked at again hourly (expiry_next_at).
+-- A site from before first_connected_at was there whose router was added is
+-- taken as connected (its time of creation): only when the column is made, so
+-- a site made since still waits for its handshake. One whose router wasn't
+-- added is looked at as any other: a hub that ever had its handshake keeps it.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = current_schema() AND table_name = 'remote_sites' AND column_name = 'first_connected_at') THEN
+    ALTER TABLE remote_sites ADD COLUMN first_connected_at TIMESTAMPTZ;
+    UPDATE remote_sites SET first_connected_at = created_at WHERE device_id IS NOT NULL;
+  END IF;
+END $$;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_after_min INTEGER;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_refused VARCHAR(32);
+-- Tries at taking an expired site's peer off the hub that failed (the hub
+-- couldn't be read, Change Guard refused, put it back or didn't confirm), and
+-- when the next may run: 2, 4, 8... minutes after the last, an hour at most,
+-- and never before Change Guard's revert may have fired. Both start over once
+-- it expires or connects; a site left alone is looked at again an hour later.
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_next_at TIMESTAMPTZ;
+-- The remote site setting's beta name, spelled the British way, is carried
+-- over to remote_site_enroll_minutes; when both are there, the new one wins.
+UPDATE app_settings SET key = 'remote_site_enroll_minutes'
+  WHERE key = 'remote_site_enrol_minutes'
+    AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'remote_site_enroll_minutes');
+DELETE FROM app_settings WHERE key = 'remote_site_enrol_minutes';
 `;
 
 const DEFAULT_SETTINGS = [
@@ -2886,6 +2961,9 @@ const DEFAULT_SETTINGS = [
   { key: 'oui_download_enabled', value: true },
   { key: 'asn_download_enabled', value: true },
   { key: 'docs_link_enabled', value: true },
+  // A remote site that hasn't connected this many minutes after it was made
+  // has its hub peer removed (#567); 0 never expires one.
+  { key: 'remote_site_enroll_minutes', value: 30 },
 ];
 
 async function getInitialAdminPassword(): Promise<string | undefined> {

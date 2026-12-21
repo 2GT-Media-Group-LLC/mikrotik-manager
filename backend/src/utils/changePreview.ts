@@ -217,6 +217,10 @@ const PREVIEWABLE: [string, RegExp][] = [
   ['POST', /^\/api\/ipsec-tunnels\/(apply|\d+\/remove)$/],
   // Site-to-site WireGuard (#626), one end at a time (device in ?deviceId=)
   ['POST', /^\/api\/wireguard-tunnels\/(apply|\d+\/remove)$/],
+  // Remote sites (#567): the hub's peer for a site, and its SSH forwarding
+  ['POST', /^\/api\/remote-sites$/],
+  ['POST', /^\/api\/remote-sites\/hubs\/\d+\/forwarding$/],
+  ['DELETE', /^\/api\/remote-sites\/\d+$/],
   // WAN failover (#654), set up, edited or removed on one router (device in ?deviceId=)
   ['POST', /^\/api\/wan-failover\/(apply|remove)$/],
   // ZeroTier (#465), one router at a time (device in ?deviceId=)
