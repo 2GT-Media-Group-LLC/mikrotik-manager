@@ -2304,6 +2304,9 @@ is grouped by site, and a site's checkbox adds its updatable devices shown as th
 Devices stay selected when the filter hides them, and a line under the filter says how many.</p>
 <p>The page shows the running or latest rollout and the five before it. <strong>All upgrade history</strong>
 opens every rollout, newest first, 25 to a page; click one to see its devices and steps.</p>
+<p><strong>Check all for updates</strong> asks every online device for its newest RouterOS and reads its
+RouterBOOT too, so a bootloader upgrade that a new RouterOS brings shows straight away rather
+than at the daily check. A rollout reads it as well once a device is back on its new version.</p>
 <p>A single device's RouterOS and RouterBOOT check and install are on that device's <strong>Firmware</strong> tab, which
 links to this page for upgrading several devices at once. The dashboard's "Updates Available" banner opens this page.</p>
 <h2 id="timeouts">Timeouts<a class="headerlink" href="#timeouts" title="Permanent link">&para;</a></h2>
@@ -2342,7 +2345,12 @@ delay rather than a risk.</p>
 <li><strong>Check for updates</strong> — a device already on the target version is <em>skipped</em>, not failed.
    So is one whose channel offers an <strong>older</strong> version (a stable device pointed at long-term,
    say): nothing is downgraded automatically, even though RouterOS calls that release "New
-   version is available". The device's <strong>Install</strong> button follows the same rule</li>
+   version is available". The device's <strong>Install</strong> button follows the same rule.
+   A <strong>new major version</strong> (RouterOS 6 to 7) is skipped too, unless the rollout has
+   <strong>Allow major upgrades</strong> on: a major upgrade converts the configuration and can't simply be
+   undone, and some hardware has to stay on RouterOS 6. A device on the testing channel is
+   offered 7 like any update. The rollout form names the selected devices this applies to, and
+   the device's <strong>Install</strong> button asks first</li>
 <li><strong>Download the image, and confirm it landed</strong></li>
 <li><strong>Reboot</strong></li>
 <li><strong>Prove the reboot happened</strong> — uptime must have gone <em>backwards</em></li>
@@ -2531,7 +2539,9 @@ the manager checks it for updates, and only if it differs. The card also shows t
 each device last reported.</p>
 <div class="admonition note">
 <p class="admonition-title">RouterOS v6 to v7</p>
-<p>Moving a v6 device to v7 is not the same as changing channel and is not supported yet.</p>
+<p>Moving a v6 device to v7 is not the same as changing channel. MikroMan doesn't install a
+new major version unless you allow it: <strong>Allow major upgrades</strong> on a rollout, or confirming
+on the device's <strong>Install</strong> button. Check MikroTik's notes for the model before you do.</p>
 </div>
 <h2 id="upgrading-several-devices-at-once">Upgrading several devices at once<a class="headerlink" href="#upgrading-several-devices-at-once" title="Permanent link">&para;</a></h2>
 <p>By default the devices inside a wave upgrade <strong>one at a time</strong>. That is safe and slow:
