@@ -47,8 +47,7 @@ wifi package only what that radio's hardware can do:
 | Country | `United States` | `united states` (MTM fixes the case for you) |
 
 "Up to" widths let a device that can't do the full width connect at its own. Older devices that
-struggle with anything wider than 20 MHz are best served with 20 MHz on that radio; Site Wi-Fi
-can set it for a whole site (see [Site Wi-Fi](site-wifi.md#radio-settings)).
+struggle with anything wider than 20 MHz are best served with 20 MHz on that radio.
 
 The form shows what the radio is *set* to. Where nothing is set (the wifi package's default is
 the widest width and newest standard the radio has), it says so, with what the radio is
