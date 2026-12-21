@@ -139,7 +139,8 @@ export default function FirmwarePage() {
     onSuccess: (r) => {
       const avail = r.data.results.filter(x => x.ok && x.available).length;
       const failed = r.data.results.filter(x => !x.ok).length;
-      setCheckResult(`Checked ${r.data.results.length} device(s): ${avail} update(s) available${failed ? `, ${failed} unreachable` : ''}`);
+      setCheckResult(`Checked ${r.data.results.length} device(s): ${avail} update(s) available${rb ? `, ${rb} RouterBOOT upgrade(s)` : ''}${failed ? `, ${failed} unreachable` : ''}`);
+      const rb = r.data.results.filter(x => x.ok && x.routerboot_available).length;
       setTimeout(() => setCheckResult(null), 6000);
       invalidate();
     },

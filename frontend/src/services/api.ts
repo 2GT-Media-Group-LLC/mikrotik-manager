@@ -2171,7 +2171,7 @@ export const firmwareApi = {
   overview: () =>
     api.get<{ devices: FirmwareDeviceRow[]; latestRolloutId: number | null; runningRolloutId: number | null }>('/firmware/overview'),
   checkAll: () =>
-    api.post<{ results: { name: string; ok: boolean; installed?: string; latest?: string; available?: boolean; error?: string }[] }>(
+    api.post<{ results: { name: string; ok: boolean; installed?: string; latest?: string; available?: boolean; routerboot_available?: boolean; error?: string }[] }>(
       '/firmware/check-all', undefined, { timeout: 180_000 }),
   createRollout: (data: {
     name: string; halt_on_failure: boolean; pre_backup: boolean; routerboot_after?: boolean;
