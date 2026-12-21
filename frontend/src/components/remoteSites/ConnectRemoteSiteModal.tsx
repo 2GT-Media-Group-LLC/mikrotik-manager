@@ -15,7 +15,7 @@ import { Notice, StepIndicator, Warnings } from './parts';
 import { ADD_MUTATION_KEY, CREATE_MUTATION_KEY, REMOTE_SITES_KEY } from './queries';
 
 /**
- * "Connect remote site" (#567): a router behind NAT dials a managed hub over
+ * "Connect Remote Site" (#567): a router behind NAT dials a managed hub over
  * WireGuard and is then managed through the hub as its jump host.
  *
  * Hub → site (the hub's peer, under Change Guard) → script → first
@@ -55,7 +55,7 @@ export default function ConnectRemoteSiteModal({ resume, onClose }: { resume?: R
       <div className="card w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-            <Globe className="w-4 h-4" /> {resume ? `Remote site ${resume.name}` : 'Connect remote site'}
+            <Globe className="w-4 h-4" /> {resume ? `Remote Site ${resume.name}` : 'Connect Remote Site'}
           </h2>
           <button onClick={close} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300" aria-label="Close">
             <X className="w-5 h-5" />

@@ -2836,7 +2836,7 @@ ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS adding_since TIMESTAMPTZ;
 -- Expiry and first connection (#567): when the hub was first seen to have
 -- the site's handshake (null until then; set once, with an event), and when a
 -- site that never connected had its peer taken off the hub because its
--- script wasn't run within remote_site_enrol_minutes (expired_after_min: the
+-- script wasn't run within remote_site_enroll_minutes (expired_after_min: the
 -- minutes it waited, for the reason it shows). expiry_refused: why the expiry
 -- left the peer alone (peer_changed, management_tunnel), so it is logged once;
 -- such a site is looked at again hourly (expiry_next_at).
@@ -2862,6 +2862,12 @@ ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_refused VARCHAR(32);
 -- it expires or connects; a site left alone is looked at again an hour later.
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_next_at TIMESTAMPTZ;
+-- The remote site setting's beta name, spelled the British way, is carried
+-- over to remote_site_enroll_minutes; when both are there, the new one wins.
+UPDATE app_settings SET key = 'remote_site_enroll_minutes'
+  WHERE key = 'remote_site_enrol_minutes'
+    AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'remote_site_enroll_minutes');
+DELETE FROM app_settings WHERE key = 'remote_site_enrol_minutes';
 `;
 
 const DEFAULT_SETTINGS = [
@@ -2954,7 +2960,7 @@ const DEFAULT_SETTINGS = [
   { key: 'docs_link_enabled', value: true },
   // A remote site that hasn't connected this many minutes after it was made
   // has its hub peer removed (#567); 0 never expires one.
-  { key: 'remote_site_enrol_minutes', value: 30 },
+  { key: 'remote_site_enroll_minutes', value: 30 },
 ];
 
 async function getInitialAdminPassword(): Promise<string | undefined> {

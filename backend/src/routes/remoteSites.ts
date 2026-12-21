@@ -23,7 +23,7 @@ import { readManagementTunnel, tunnelWriteRule, type ManagementTunnel, type Tunn
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { liveForDevices } from '../services/liveCache';
 import { resolveSiteChoice } from '../services/deviceSite';
-import { createDeviceFromBody } from '../services/deviceCreation';
+import { createDeviceFromBody, type CreateDeviceResult } from '../services/deviceCreation';
 import { pollerService } from '../services/pollerRef';
 import { removeDevice } from '../services/deviceRemoval';
 import { logSafe } from '../utils/logSafe';
@@ -43,6 +43,8 @@ const errText = (err: unknown) => (err as Error)?.message ?? String(err);
 const ipOf = (cidr: string) => cidr.split('/')[0];
 /** The longest interface name the record keeps (remote_sites.wg_interface). */
 const MAX_IFACE = 64;
+/** How long Add waits for the site router's login check through the hub; shortened by tests. */
+export const addLoginTimeout = { ms: 45_000 };
 
 /**
  * The hub a request acts on: named in the body (a new site), in the path
@@ -240,11 +242,14 @@ interface HubLive { interfaces: HubInterfaceView[]; forwarding: string | null }
 
 // GET /api/remote-sites/hubs[?refresh=1] — routers that can be a hub: online,
 // with a WireGuard interface. Read from each router, a few at a time, and kept
-// for a minute (#302); `refreshing` says a read is still running.
+// for a minute (#302); `refreshing` says a read is still running. Only routers
+// are read, and any device that already is a site's hub.
 router.get('/hubs', async (req, res) => {
   const where = siteScopeDevices(activeSite(req));
   const devices = await query<HubDevice>(
-    `SELECT * FROM devices WHERE status = 'online' AND NOT ssh_only ${where ? `AND ${where}` : ''} ORDER BY name`);
+    `SELECT * FROM devices WHERE status = 'online' AND NOT ssh_only
+        AND (device_type = 'router' OR id IN (SELECT hub_device_id FROM remote_sites))
+        ${where ? `AND ${where}` : ''} ORDER BY name`);
   const live = await liveForDevices<HubLive>('remote-site-hubs', devices, async (c) => {
     const state = await readHub(c);
     const ssh = await c.getSshSettings().catch(() => null);
@@ -539,14 +544,25 @@ router.post('/:id/add', requireWrite, async (req, res) => {
   // The mark is cleared before answering, so a retry straight after the answer isn't refused.
   let outcome: { status: number; body: Record<string, unknown>; linked?: true };
   try {
-    const result = await createDeviceFromBody(body, pollerService, {
+    const creating = createDeviceFromBody(body, pollerService, {
       requestingUserRole: isSiteScoped(req.user) ? 'operator' : req.user?.role,
       presetCaller: presetCaller(req.user),
       siteId: target.siteId,
       allowedSites: writableSiteIds(req.user?.siteRoles),
     });
-    const deviceId = result.ok ? Number(result.body.id) : null;
-    if (deviceId === null) {
+    // A site router whose firewall drops the hub can keep the login check
+    // waiting for minutes, past what a proxy in front of MikroMan waits.
+    const result = await withinAddTimeout(creating);
+    const deviceId = result?.ok ? Number(result.body.id) : null;
+    if (result === null) {
+      undoLateAdd(creating, row);
+      const secs = Math.max(1, Math.round(addLoginTimeout.ms / 1000));
+      outcome = { status: 504, body: {
+        error: `Couldn't log in to ${row.name} through ${hub.name} within ${secs} s. Check that the site router's firewall accepts API and SSH `
+          + `from ${ipOf(row.hub_tunnel_address)} above its drop rules (the script places that rule), then try Add again.`,
+        code: 'site_unreachable',
+      } };
+    } else if (deviceId === null) {
       outcome = { status: result.status, body: result.body };
     } else if (await linkDevice(row.id, deviceId, jump.id)) {
       outcome = { status: result.status, linked: true, body: { ...result.body, remote_site: publicRow({ ...row, device_id: deviceId, jump_host_id: jump.id }) } };
@@ -570,6 +586,36 @@ router.post('/:id/add', requireWrite, async (req, res) => {
   const warnings = unclaimed(await claimHubJumpHost(jump, hub.id, req.user), jump, hub);
   return res.status(outcome.status).json({ ...outcome.body, warnings });
 });
+
+/** The add's outcome, or null when it took longer than addLoginTimeout. */
+async function withinAddTimeout<T>(work: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), addLoginTimeout.ms); });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * An add given up on (504) that ends after all: a device it made then is
+ * taken back, as one that couldn't be linked is, so a timed-out add leaves
+ * nothing behind and Add can be tried again. One it was merged into stays as
+ * it was found, and so does one a site has since been linked to.
+ */
+function undoLateAdd(creating: Promise<CreateDeviceResult>, row: RemoteSiteRow): void {
+  void creating.then(async (result) => {
+    if (!result.ok || result.status !== 201) return;
+    const deviceId = Number(result.body.id);
+    const linked = await query<{ id: number }>(`SELECT id FROM remote_sites WHERE device_id = $1`, [deviceId]);
+    if (linked.length) return;
+    await removeDevice(deviceId);
+    console.warn(`[remote-sites] the router of site ${row.id} answered after Add gave up; its device ${deviceId} was taken back`);
+  }).catch((e) => {
+    console.warn(`[remote-sites] a late add of site ${row.id} failed: ${logSafe((e as Error)?.message ?? String(e))}`);
+  });
+}
 
 // DELETE /api/remote-sites/:id — take the site's peer off the hub, under
 // Change Guard, then, once that stands, remove its device and record. A peer

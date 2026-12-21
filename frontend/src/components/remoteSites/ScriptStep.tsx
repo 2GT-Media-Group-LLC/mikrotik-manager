@@ -100,8 +100,9 @@ export default function ScriptStep({ siteName, values, keys, message, warnings, 
               ))}
             </ul>
             <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-2">
-              It changes only what carries its comment, and stops before changing anything when a name or comment it
-              needs belongs to something else.
+              Apart from the hub&apos;s address on the <span className="mono">/ip service</span> allowed lists above, it
+              changes only what carries its comment, and stops before changing anything when a name or comment it needs
+              belongs to something else.
             </p>
           </div>
         </>

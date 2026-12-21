@@ -320,7 +320,28 @@ suite('remote sites against Postgres (#567)', () => {
     });
 
     it('seeds how long a site may wait for its first handshake (S10)', async () => {
-      expect(await one(`SELECT value FROM app_settings WHERE key = 'remote_site_enrol_minutes'`)).toEqual({ value: 30 });
+      expect(await one(`SELECT value FROM app_settings WHERE key = 'remote_site_enroll_minutes'`)).toEqual({ value: 30 });
+    });
+
+    it('carries the setting over from its beta name, and drops the old one when both are there (R4)', async () => {
+      const OLD = 'remote_site_enrol_minutes';
+      const NEW = 'remote_site_enroll_minutes';
+      const settings = () => db.query<{ key: string; value: unknown }>(`SELECT key, value FROM app_settings WHERE key IN ($1, $2) ORDER BY key`, [OLD, NEW]);
+      try {
+        // A beta install that saved 90 under the old name.
+        await db.query(`DELETE FROM app_settings WHERE key = $1`, [NEW]);
+        await db.query(`INSERT INTO app_settings (key, value) VALUES ($1, '90')`, [OLD]);
+        await require('../../db/migrate').runMigrations();
+        expect(await settings()).toEqual([{ key: NEW, value: 90 }]);
+
+        // Both there (the new one saved since): the new one stays, the old one goes.
+        await db.query(`INSERT INTO app_settings (key, value) VALUES ($1, '15')`, [OLD]);
+        await require('../../db/migrate').runMigrations();
+        expect(await settings()).toEqual([{ key: NEW, value: 90 }]);
+      } finally {
+        await db.query(`DELETE FROM app_settings WHERE key = $1`, [OLD]);
+        await db.query(`INSERT INTO app_settings (key, value) VALUES ($1, '30') ON CONFLICT (key) DO UPDATE SET value = '30'`, [NEW]);
+      }
     });
 
     it("won't lose a hub with sites, and forgets a deleted site router", async () => {
@@ -347,6 +368,28 @@ suite('remote sites against Postgres (#567)', () => {
       expect(JSON.stringify(res.body)).not.toContain(HUB_PRIVATE);
       const cached = await one<{ data: unknown }>(`SELECT data FROM device_live_cache WHERE device_id = $1`, [id.hub]);
       expect(JSON.stringify(cached)).not.toContain(HUB_PRIVATE);
+    });
+
+    it('reads routers only, and any device already a hub of a site (R6)', async () => {
+      const device = async (name: string, ip: string, type: string) => {
+        const did = (await one<{ id: number }>(
+          `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, device_type, site_id, status)
+           VALUES ($1, $2, 'mtm', 'x', $3, $4, 'online') RETURNING id`, [name, ip, type, id.A]))!.id;
+        mockRouters.set(did, hubRouter());
+        return did;
+      };
+      const sw = await device('core-switch', '192.0.2.21', 'switch');
+      const ap = await device('lobby-ap', '192.0.2.22', 'wireless_ap');
+      // A hub made a switch after a site was connected to it is still listed.
+      await db.query(`INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key)
+         VALUES ('s', $1, 'wg-sites', '10.255.0.5/24', '10.255.0.1/24', $2)`, [ap, key()]);
+      const before = new Map(mockPeerReads);
+      mockConnects = 0;
+      const res = await request(app).get('/api/remote-sites/hubs?refresh=1');
+      expect(res.status).toBe(200);
+      expect(res.body.map((h: { device_id: number }) => h.device_id).sort()).toEqual([id.hub, ap].sort());
+      expect(mockConnects).toBe(2);
+      expect(mockPeerReads.get(sw) ?? 0).toBe(before.get(sw) ?? 0);
     });
   });
 
@@ -872,6 +915,45 @@ suite('remote sites against Postgres (#567)', () => {
       expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
     });
 
+    it("stops waiting for the site router's login after a while, says to check its firewall, and leaves nothing behind (lab, L32)", async () => {
+      peer()['last-handshake'] = '5s';
+      await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
+      const limit = (require('../remoteSites') as typeof import('../remoteSites')).addLoginTimeout;
+      const was = limit.ms;
+      limit.ms = 150;
+      // The firewall drops the hub: the login doesn't answer in time, but does later.
+      let answered: () => void = () => undefined;
+      const late = new Promise<void>((r) => { answered = r; });
+      mockOnLogin = () => late;
+      const removal: typeof import('../../services/deviceRemoval') = require('../../services/deviceRemoval');
+      const remove = jest.spyOn(removal, 'removeDevice');
+      try {
+        const res = await addSite();
+        expect([res.status, res.body]).toEqual([504, {
+          code: 'site_unreachable',
+          error: "Couldn't log in to branch through hub-chr within 1 s. Check that the site router's firewall accepts API and SSH "
+            + 'from 10.255.0.1 above its drop rules (the script places that rule), then try Add again.',
+        }]);
+        // Not marked as being added: a retry isn't refused.
+        expect((await one<{ adding_since: string | null }>(`SELECT adding_since FROM remote_sites WHERE id = $1`, [siteId]))!.adding_since).toBeNull();
+        // The login answers after all: the device it made then is taken back, not left unlinked.
+        answered();
+        for (let i = 0; i < 200 && !remove.mock.results.length; i++) await new Promise((r) => setTimeout(r, 25));
+        await remove.mock.results[0]?.value;
+        expect(remove).toHaveBeenCalledTimes(1);
+        expect(await tunnelDevices()).toEqual([]);
+        expect((await sites())[0].device_id).toBeNull();
+
+        mockOnLogin = null;
+        const again = await addSite();
+        expect(again.status).toBe(201);
+        expect((await sites())[0].device_id).toBe(again.body.id);
+      } finally {
+        limit.ms = was;
+        remove.mockRestore();
+      }
+    });
+
     it('refuses a second add while one is running, and takes over one left for five minutes', async () => {
       peer()['last-handshake'] = '5s';
       await request(app).post(`/api/remote-sites/hubs/${id.hub}/forwarding`).send({});
@@ -1152,7 +1234,7 @@ suite('remote sites against Postgres (#567)', () => {
     const peer = () => mockRouters.get(id.hub)!.peers.find((p) => p['public-key'] === siteKey);
     const sweep = () => (require('../../services/remoteSiteExpiry') as typeof import('../../services/remoteSiteExpiry')).sweepRemoteSites();
     const setMinutes = (v: unknown) => db.query(
-      `INSERT INTO app_settings (key, value) VALUES ('remote_site_enrol_minutes', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify(v)]);
+      `INSERT INTO app_settings (key, value) VALUES ('remote_site_enroll_minutes', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify(v)]);
     /** Make the site `minutes` old: the sweep goes by created_at. */
     const age = (minutes: number, sid = siteId) =>
       db.query(`UPDATE remote_sites SET created_at = now() - make_interval(mins => $2) WHERE id = $1`, [sid, minutes]);

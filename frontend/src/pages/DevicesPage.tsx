@@ -180,7 +180,7 @@ export default function DevicesPage() {
   const [hideDuplicates, setHideDuplicates] = useState(true);
   const [showTryAllModal, setShowTryAllModal] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
-  // Connect remote site (#567): a new one, or one resumed from the list.
+  // Connect Remote Site (#567): a new one, or one resumed from the list.
   const [remoteWizard, setRemoteWizard] = useState<{ resume?: RemoteSite } | null>(null);
   // Row selection for bulk tagging (#161).
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -510,7 +510,7 @@ export default function DevicesPage() {
               title="Add a router behind NAT: it dials a hub over WireGuard and is managed through it"
             >
               <Globe className="w-3.5 h-3.5" />
-              Connect remote site
+              Connect Remote Site
             </button>
             <button
               onClick={() => { setAddPrefill(undefined); setShowAddModal(true); }}

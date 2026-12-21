@@ -3,11 +3,11 @@
  * connection is recorded (S11).
  *
  * Run by the poller's schedule about once a minute (so only where
- * POLLER_ROLE runs the schedule), and only with remote_site_enrol_minutes
+ * POLLER_ROLE runs the schedule), and only with remote_site_enroll_minutes
  * above 0. Two kinds of site still waiting for their first handshake, their
  * router not added, are looked at:
  *
- * - Due: made more than remote_site_enrol_minutes ago, and not tried too
+ * - Due: made more than remote_site_enroll_minutes ago, and not tried too
  *   recently or left alone within the hour (below). Each hub with due sites
  *   is read once, a few hubs at a time.
  * - Waiting: their time not up yet. Their first connection is recorded from
@@ -50,7 +50,7 @@ import {
   EXPIRY_FAILING_AFTER, getHub, handshakeSeen, matchPeer, readHubPeers, recordFirstConnection, siteStatus,
   type HubDevice, type RemoteSiteRow, type SiteStatus,
 } from './remoteSites';
-import { ENROL_MINUTES_KEY, enrolMinutes } from '../utils/remoteSiteEnrol';
+import { ENROLL_MINUTES_KEY, enrollMinutes } from '../utils/remoteSiteEnroll';
 import { FLEET_ACTION_CONCURRENCY, settleWithConcurrency } from '../utils/concurrency';
 import { logSafe } from '../utils/logSafe';
 
@@ -83,8 +83,8 @@ const groupByHub = (sites: RemoteSiteRow[]) => {
 
 export async function sweepRemoteSites(): Promise<SweepResult> {
   const out: SweepResult = { expired: [], connected: [], left: [], retry: [] };
-  const setting = await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [ENROL_MINUTES_KEY]);
-  const minutes = enrolMinutes(setting?.value);
+  const setting = await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [ENROLL_MINUTES_KEY]);
+  const minutes = enrollMinutes(setting?.value);
   if (minutes <= 0) return out;
   // A site whose router was added has connected, whatever was recorded. Due:
   // its time is up, and its next try (after a failed one, or an hour after it

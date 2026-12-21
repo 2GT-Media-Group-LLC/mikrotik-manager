@@ -23,7 +23,7 @@ import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
 import type { AuthPayload } from '../middleware/auth';
 import type { DeviceCollector, DeviceRow } from './mikrotik/DeviceCollector';
 import { removeDevice } from './deviceRemoval';
-import { expiredReason } from '../utils/remoteSiteEnrol';
+import { expiredReason } from '../utils/remoteSiteEnroll';
 import { logSafe } from '../utils/logSafe';
 
 type Row = Record<string, string>;

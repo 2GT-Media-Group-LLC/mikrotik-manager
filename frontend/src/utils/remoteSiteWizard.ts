@@ -11,7 +11,7 @@ import type {
   RemoteSite, RemoteSiteAddBody, RemoteSiteCreateBody, RemoteSiteCreateResponse, RemoteSiteForwardingResponse, RemoteSiteHub,
   RemoteSiteRemoveResponse, RemoteSiteScriptValues, RemoteSiteStatus,
 } from '../services/api';
-import type { RemoteSiteScriptInput } from './remoteSiteScript';
+import { REMOTE_SITE_DEFAULTS, remoteSiteServiceObject, type RemoteSiteObject, type RemoteSiteScriptInput } from './remoteSiteScript';
 import { endpointWithPort } from './wireguardClientConf';
 import { portFieldError } from './apiTls';
 import { apiErrorMessage } from './apiError';
@@ -281,6 +281,14 @@ export function addFailure(err: unknown): { message: string; gone: boolean; retr
   if (r?.status === 409 && r.data?.code === 'already_adding') {
     return { gone: false, retry: true, message: say(apiErrorMessage(err, 'This site is already being added as a device.'), 'Try again in a moment.') };
   }
+  // The router's login through the hub didn't answer in time (site_unreachable), or a proxy gave up first.
+  if (r?.status === 504) {
+    const data: unknown = r.data;
+    const error = data && typeof data === 'object' ? (data as { error?: unknown }).error : undefined;
+    return { gone: false, retry: true, message: typeof error === 'string' && error ? error
+      : "MikroMan didn't answer in time while logging in to the site router through the hub. Check that the site router's firewall "
+        + "accepts API and SSH from the hub's tunnel address above its drop rules (the script places that rule), then try Add again." };
+  }
   return { gone: false, retry: false, message: apiErrorMessage(err, 'Couldn’t add the router') };
 }
 
@@ -384,11 +392,37 @@ export interface LoginForm {
   apiPort: string;
 }
 
-/** Why the login can't be sent, or null. */
-export function loginErrors(f: LoginForm): string | null {
+const TUNNEL_PORTS = REMOTE_SITE_DEFAULTS.apiPorts;
+const PORTS_ALLOWED = `the script's firewall rule allows only ${TUNNEL_PORTS.api} (API), ${TUNNEL_PORTS.apiSsl} (API-SSL) `
+  + `and ${TUNNEL_PORTS.ssh} (SSH) from the hub.`;
+
+/** What the Add step says about ports: the site router is reached only on those its firewall rule opens. */
+export const ADD_PORTS_NOTE = `The script's firewall rule lets the hub reach the site router on TCP ${TUNNEL_PORTS.api} (API), `
+  + `${TUNNEL_PORTS.apiSsl} (API-SSL) and ${TUNNEL_PORTS.ssh} (SSH) only, so the API port must be ${TUNNEL_PORTS.api} or ${TUNNEL_PORTS.apiSsl}.`;
+
+const throughTunnel = (port: number) => port === TUNNEL_PORTS.api || port === TUNNEL_PORTS.apiSsl;
+
+/**
+ * Why the login can't be sent, or null. `presetPort`: the chosen preset's API
+ * port (null: none, so API-SSL then the plain API are tried). The site router
+ * is reached only on the ports the script's firewall rule opens (R6).
+ */
+export function loginErrors(f: LoginForm, presetPort: number | null = null): string | null {
   if (!f.name.trim()) return 'Name the device.';
   if (f.presetId === null && (!f.username.trim() || !f.password)) return 'Pick a credential preset, or enter a username and password.';
-  if (f.presetId === null) return portFieldError(f.apiPort, 'API port');
+  if (f.presetId === null) {
+    const bad = portFieldError(f.apiPort, 'API port');
+    if (bad) return bad;
+    const port = f.apiPort.trim();
+    if (port && !throughTunnel(Number(port))) {
+      return `API port ${port} isn't let through to the site router: ${PORTS_ALLOWED} Use ${TUNNEL_PORTS.api} or ${TUNNEL_PORTS.apiSsl}, or leave it blank.`;
+    }
+    return null;
+  }
+  if (presetPort !== null && !throughTunnel(presetPort)) {
+    return `The preset's API port, ${presetPort}, isn't let through to the site router: ${PORTS_ALLOWED} `
+      + `Enter the login here instead, with ${TUNNEL_PORTS.api}, ${TUNNEL_PORTS.apiSsl} or a blank port.`;
+  }
   return null;
 }
 
@@ -414,6 +448,19 @@ export const WIZARD_STEPS: { id: Exclude<WizardStep, 'done'>; label: string }[] 
 
 /** A site as the wizard keeps it: as listed, or as POST /api/remote-sites returns it (no names). */
 export type WizardSite = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state'> & Partial<Pick<RemoteSite, 'hub_name' | 'device_name' | 'state'>>;
+
+/**
+ * The script's one change to something it didn't make, the hub's address on
+ * the API, API-SSL and SSH allowed lists, which removing the site leaves on
+ * its router (R2). Null when the site's hub address can't be read.
+ */
+export function removeServiceNote(hubTunnelAddress: string): RemoteSiteObject | null {
+  try {
+    return remoteSiteServiceObject(hubTunnelAddress);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Whether a site expired (S10): it didn't connect in time, so its peer was

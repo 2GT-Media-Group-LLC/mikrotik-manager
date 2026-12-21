@@ -4,7 +4,7 @@
 
 Some routers can't be reached from the manager at all, and have nothing in front of them that
 can: they sit behind an ISP box, behind two layers of NAT, on a dynamic address, or on LTE behind
-the carrier's NAT (CGNAT). **Connect remote site** turns that round. The site router dials a
+the carrier's NAT (CGNAT). **Connect Remote Site** turns that round. The site router dials a
 router you already manage that has a public address, the **hub**, over WireGuard, and the
 manager then reaches the site router through the hub as its [jump host](jump-hosts.md).
 
@@ -50,7 +50,7 @@ There are three ways to manage, or get into, a router that isn't on the manager'
 
 ## Connecting a site
 
-Open **Devices** and choose **Connect remote site**. The wizard has five steps: **Hub**,
+Open **Devices** and choose **Connect Remote Site**. The wizard has five steps: **Hub**,
 **Site**, **Script**, **Handshake** and **Add**.
 
 ### 1. Hub
@@ -66,6 +66,15 @@ sure the hub has a jump host: one that already names the hub as its **Managed ro
 at its address, else one made from the hub's own login. **Review changes** shows what it will
 change first. Who can use a jump host made this way is set out in
 [Jump hosts](jump-hosts.md#adding-one).
+
+`forwarding-enabled=local` lets any SSH user on the hub forward connections through it, not just
+MikroMan: anyone who can log in to the hub over SSH can then reach the site routers' tunnel
+addresses, and whatever else the hub can reach. Keep the hub's SSH users to those who need them,
+with strong passwords or keys, and limit where SSH is allowed from (`/ip service set ssh
+address=…`) to the manager and your own admin addresses.
+
+Only routers are listed: devices of another type aren't read, unless one is already a site's
+hub.
 
 ### 2. Site
 
@@ -130,6 +139,13 @@ a username and password, and optionally an API port (blank tries API-SSL on 8729
 API on 8728). **Add device** logs in to the router at its tunnel address through the hub's jump
 host, checks it, and adds it as a device, reached through the hub from then on.
 
+The script's firewall rule lets the hub reach the site router on TCP 8728 (API), 8729 (API-SSL)
+and 22 (SSH) only, so the API port must be 8728 or 8729: the step refuses another one, typed or
+from the preset.
+
+If the router doesn't answer within 45 seconds, Add stops and says to check the site router's
+firewall ([Add fails](#troubleshooting)). Nothing is added, and you can try again straight away.
+
 ## What the script does
 
 Everything the script makes carries the comment `mtm-remote-site`, and it finds its own items
@@ -160,7 +176,7 @@ accept rule. The message starts with `MikroMan:` and says what to change.
 
 ## Several routers at one site
 
-Each router enrols on its own: run **Connect remote site** once per router. Each gets its own
+Each router enrolls on its own: run **Connect Remote Site** once per router. Each gets its own
 script, its own key, its own peer on the hub and its own tunnel address. The routers don't need
 to know about each other, and can share the same LAN ranges.
 
@@ -261,7 +277,10 @@ operator or admin on its device.
 - If Change Guard puts the hub back, the peer, the site and its device stay.
 
 The site router keeps the interface, address and firewall rule the script made (comment
-`mtm-remote-site`): remove them there if it won't connect again.
+`mtm-remote-site`): remove them there if it won't connect again. It also keeps the hub's tunnel
+address on the API, API-SSL and SSH allowed lists in `/ip service`, where the script added it:
+removing the site doesn't undo that on the router, and the remove dialog says so. Take it out
+there if you no longer want it.
 
 The site router can't be deleted as a device on its own, and a hub with sites can't be deleted:
 the manager refuses and points to removing the sites, so their peers come off the hub.
@@ -280,6 +299,10 @@ the manager refuses and points to removing the sites, so their peers come off th
 
 **Add fails.**
 
+- **Couldn't log in … within 45 s**: nothing answered through the hub. Usually the site router's
+  firewall drops the hub: its input chain needs to accept API and SSH from the hub's tunnel
+  address above its drop rules. The script places that rule; check it's there and above them
+  (`/ip firewall filter print where chain=input`), then try Add again.
 - Check the login: the user, password or preset is the site router's, as in Add Device.
 - The connection comes from the hub's tunnel address, so the API, API-SSL or SSH service must be
   enabled (the script warns about a disabled one) and any `address=` limit must allow it. The

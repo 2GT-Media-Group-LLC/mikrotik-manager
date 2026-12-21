@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle, KeyRound, Loader2 } from 'lucide-react';
 import { remoteSitesApi, type RemoteSiteAddResponse } from '../../services/api';
 import { useSitePresets } from '../../hooks/useSitePresets';
-import { addBody, addFailure, loginErrors, type LoginForm, type WizardSite } from '../../utils/remoteSiteWizard';
+import { ADD_PORTS_NOTE, addBody, addFailure, loginErrors, type LoginForm, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice, fieldError, hint } from './parts';
 import { ADD_MUTATION_KEY } from './queries';
 
@@ -23,8 +23,8 @@ export default function AddStep({ site, hubName, onAdded, onBack }: {
   const [touched, setTouched] = useState(false);
   const [failure, setFailure] = useState<ReturnType<typeof addFailure> | null>(null);
   const set = <K extends keyof LoginForm>(k: K, v: LoginForm[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const problem = loginErrors(form);
   const preset = form.presetId !== null ? presets.find((p) => p.id === form.presetId) ?? null : null;
+  const problem = loginErrors(form, preset?.api_port ?? null);
 
   const add = useMutation({
     // Keyed, so the dialog warns before closing while it runs.
@@ -43,7 +43,7 @@ export default function AddStep({ site, hubName, onAdded, onBack }: {
     <form className="p-5 space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <p className="text-xs text-gray-500 dark:text-slate-400">
         MikroMan logs in to the site router at <span className="mono">{site.tunnel_address.split('/')[0]}</span> through
-        {' '}{hubName ?? 'the hub'} as its jump host, checks it, and adds it as a device.
+        {' '}{hubName ?? 'the hub'} as its jump host, checks it, and adds it as a device. {ADD_PORTS_NOTE}
       </p>
 
       <div>

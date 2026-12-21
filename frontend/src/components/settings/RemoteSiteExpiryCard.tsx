@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Globe, Loader2 } from 'lucide-react';
-import { afterEnrolSave, ENROL_MINUTES_KEY, enrolMinutesError, savedEnrolMinutes } from '../../utils/remoteSiteEnrol';
+import { afterEnrollSave, ENROLL_MINUTES_KEY, enrollMinutesError, savedEnrollMinutes } from '../../utils/remoteSiteEnroll';
 
 interface Props {
   settings: Record<string, unknown>;
@@ -20,23 +20,23 @@ export default function RemoteSiteExpiryCard({ settings, onSave, saving }: Props
   // Only an edit is held in state; otherwise the saved value shows.
   const [draft, setDraft] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const saved = savedEnrolMinutes(settings.remote_site_enrol_minutes);
+  const saved = savedEnrollMinutes(settings.remote_site_enroll_minutes);
   const text = draft ?? String(saved);
-  const error = draft === null ? null : enrolMinutesError(text);
+  const error = draft === null ? null : enrollMinutesError(text);
   const dirty = draft !== null && !error && Number(text) !== saved;
 
   const save = async () => {
     const sent = text;
     setSaveError(null);
-    let outcome: Parameters<typeof afterEnrolSave>[2];
+    let outcome: Parameters<typeof afterEnrollSave>[2];
     try {
-      await onSave({ [ENROL_MINUTES_KEY]: Number(sent.trim()) });
+      await onSave({ [ENROLL_MINUTES_KEY]: Number(sent.trim()) });
       outcome = { ok: true };
     } catch (e) {
       outcome = { ok: false, error: e };
     }
-    setDraft((d) => afterEnrolSave(d, sent, outcome).draft);
-    setSaveError(afterEnrolSave(sent, sent, outcome).error);
+    setDraft((d) => afterEnrollSave(d, sent, outcome).draft);
+    setSaveError(afterEnrollSave(sent, sent, outcome).error);
   };
 
   return (

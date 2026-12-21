@@ -5,7 +5,7 @@ import { remoteSitesApi, type RemoteSiteRemoveResponse } from '../../services/ap
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import { apiErrorMessage } from '../../utils/apiError';
-import { removeOffersReview, removeOutcome, siteExpired, type WizardSite } from '../../utils/remoteSiteWizard';
+import { removeOffersReview, removeOutcome, removeServiceNote, siteExpired, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
 import { REMOTE_SITES_KEY } from './queries';
 
@@ -27,6 +27,7 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
   const [error, setError] = useState('');
   const [kept, setKept] = useState<{ tone: 'good' | 'warn' | 'bad'; message: string } | null>(null);
   const hub = site.hub_name ?? 'the hub';
+  const service = removeServiceNote(site.hub_tunnel_address);
 
   const remove = useMutation({
     mutationFn: (confirm: boolean) => remoteSitesApi.remove(site.id, confirm),
@@ -48,7 +49,7 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
       <div className="card w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-            <Trash2 className="w-4 h-4" /> Remove remote site
+            <Trash2 className="w-4 h-4" /> Remove Remote Site
           </h2>
           <button onClick={onClose} className="p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-slate-300" aria-label="Close">
             <X className="w-5 h-5" />
@@ -67,10 +68,17 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
               the site from MikroMan.
             </p>
           )}
-          <p className="text-xs text-gray-500 dark:text-slate-400">
-            The site router keeps the interface, address and firewall rule its script made (comment
-            <span className="mono"> mtm-remote-site</span>); remove them there if it won&apos;t connect again.
-          </p>
+          <div className="text-xs text-gray-500 dark:text-slate-400 space-y-1.5">
+            <p>
+              The site router keeps the interface, address and firewall rule its script made (comment
+              <span className="mono"> mtm-remote-site</span>); remove them there if it won&apos;t connect again.
+            </p>
+            <p>
+              Where API, API-SSL or SSH was limited to some addresses, the script also added the hub&apos;s address
+              to the allowed list{service ? <>: <span className="mono">{service.menu}</span> — {service.description}</> : null}.
+              Removing the site doesn&apos;t undo that on the router: take the address out there if you no longer want it.
+            </p>
+          </div>
 
           {error && <Notice tone="bad">{error}</Notice>}
           {kept && <Notice tone={kept.tone}>{kept.message}</Notice>}
