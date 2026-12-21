@@ -7,6 +7,22 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.35
+
+- **The Clients page loads fast on a large site**
+  ([#697](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697), thanks
+  ronchan44). Today's traffic was added to the list in a way that took seconds per thousand
+  clients, past the 30-second limit on a small host, and each refresh started another copy
+  until every core was busy. On a test site with 6,000 online clients the list went from
+  3.5 to under half a second, and a list that takes longer than 25 seconds is stopped with a
+  message.
+- **A Sessions search that fails says so**
+  ([#684](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/684), thanks ebs-10).
+  A search that timed out showed "No sessions found", and kept running in the database. It now
+  stops after 25 seconds and shows why.
+
+Updating changes nothing in the database.
+
 ## 1.1.34
 
 - **The dashboard shows the right update command**
