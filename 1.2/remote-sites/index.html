@@ -1,0 +1,2664 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Self-hosted management for MikroTik fleets">
+      
+      
+      
+      
+        <link rel="prev" href="../jump-hosts/">
+      
+      
+        <link rel="next" href="../commands/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Remote sites - MikroMan</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#remote-sites" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="MikroMan" class="md-header__button md-logo" aria-label="MikroMan" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            MikroMan
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Remote sites
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    2GT-Media-Group-LLC/mikrotik-manager
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="MikroMan" class="md-nav__button md-logo" aria-label="MikroMan" data-md-component="logo">
+      
+  <img src="../assets/logo.svg" alt="logo">
+
+    </a>
+    MikroMan
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    2GT-Media-Group-LLC/mikrotik-manager
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-notes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../navigation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operating
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operating
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ipam/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IPAM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gateways/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SNMP devices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unifi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UniFi consoles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adoption/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adopting devices
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sites
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../topology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Topology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../traffic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Traffic analytics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../change-guard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Change Guard and Config Health
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security page
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firewall-events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Firewall logs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sessions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sessions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../client-isolation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../geo-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Country and AS lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scaling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Polling and scaling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../alerting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alerting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ssh-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SSH keys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jump-hosts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Jump hosts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Remote sites
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Remote sites
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-way-to-reach-a-remote-router" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which way to reach a remote router
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connecting-a-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting a site
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connecting a site">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-hub" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Hub
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Script
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-handshake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Handshake
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-add" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Add
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-script-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the script does
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-routers-at-one-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several routers at one site
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-the-sites-uplink-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When the site's uplink changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alerts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alerts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        States
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#expiry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Expiry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#removing-a-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removing a site
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bulk commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Firmware rollouts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../backups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../platform-backup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Backing up MikroMan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../support-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Support files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../certificates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Device certificates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../telemetry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anonymous usage statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Devices
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Devices
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wireless/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wireless
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../site-wifi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Site Wi-Fi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../antenna-aligner/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Antenna aligner
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../network-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../site-vlans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Site VLANs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../wan-failover/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WAN failover
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-manager/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Manager (RADIUS)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cellular/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cellular (LTE)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../capsman/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CAPsMAN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Integration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API and automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ai-connections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI connections (MCP, OpenAPI)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sso-oidc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Single sign-on (OIDC)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contributing
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-way-to-reach-a-remote-router" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which way to reach a remote router
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connecting-a-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting a site
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Connecting a site">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-hub" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Hub
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-script" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Script
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-handshake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Handshake
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-add" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Add
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-script-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the script does
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-routers-at-one-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several routers at one site
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-the-sites-uplink-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When the site's uplink changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#alerts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Alerts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        States
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#expiry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Expiry
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#removing-a-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removing a site
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="remote-sites">Remote sites<a class="headerlink" href="#remote-sites" title="Permanent link">&para;</a></h1>
+<p><a href="../">← Documentation index</a></p>
+<p>Some routers can't be reached from the manager at all, and have nothing in front of them that
+can: they sit behind an ISP box, behind two layers of NAT, on a dynamic address, or on LTE behind
+the carrier's NAT (CGNAT). <strong>Connect Remote Site</strong> turns that round. The site router dials a
+router you already manage that has a public address, the <strong>hub</strong>, over WireGuard, and the
+manager then reaches the site router through the hub as its <a href="../jump-hosts/">jump host</a>.</p>
+<p>Nothing new listens on the internet. The manager isn't exposed, and the site router needs no
+inbound port: it only has to reach the hub's WireGuard port. The hub's WireGuard interface is the
+only thing that listens, and you give it one for sites before you start.</p>
+<h2 id="which-way-to-reach-a-remote-router">Which way to reach a remote router<a class="headerlink" href="#which-way-to-reach-a-remote-router" title="Permanent link">&para;</a></h2>
+<p>There are three ways to manage, or get into, a router that isn't on the manager's own network.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Needs</th>
+<th>Pick it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../jump-hosts/">Jump host</a></td>
+<td>A router the manager can reach over SSH, which can itself reach the devices</td>
+<td>Something reachable already sits in front of the devices, such as a branch gateway with a public address and the devices on its LAN</td>
+</tr>
+<tr>
+<td>Remote site (this page)</td>
+<td>A managed router with a public address as the hub, with a WireGuard interface for sites; the site router only needs to reach the hub</td>
+<td>The router itself is behind NAT you don't control (ISP box, double NAT, dynamic address, LTE/CGNAT) and nothing in front of it can be reached either</td>
+</tr>
+<tr>
+<td><a href="../network-services/#back-to-home">Back To Home</a></td>
+<td>ARM, ARM64 or TILE hardware and RouterOS 7.12 or later</td>
+<td>You want a way in for people: each user gets a WireGuard client config and QR code for their laptop or phone</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A <strong>jump host</strong> manages the devices behind the router too, each at its real address. It needs
+  a way in to that router, which is what a site behind NAT doesn't have.</li>
+<li>A <strong>remote site</strong> is a jump host the site builds for itself: it dials out, so it works wherever
+  the router can reach the internet. For now it manages the site router only, not the devices
+  behind it (<a href="#limits">Limits</a>).</li>
+<li><strong>Back To Home</strong> is MikroTik's own remote-access VPN, through MikroTik's relay or directly.
+  The manager turns it on and manages its users, but doesn't reach devices through it: a device
+  is reached directly or through a jump host.</li>
+</ul>
+<h2 id="what-you-need">What you need<a class="headerlink" href="#what-you-need" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A hub</strong>: a router the manager already manages over the API, reached directly (not itself
+  through a jump host), with a public address. A <a href="https://mikrotik.com/download">CHR</a> on a small
+  VPS works.</li>
+<li><strong>A WireGuard interface on the hub for sites</strong>, with a listen port and an IPv4 address for the
+  tunnel subnet, such as <code>10.255.0.1/24</code>. Sites get the next free addresses in that subnet. Make
+  one under <strong>Network Services → <a href="../network-services/#wireguard">WireGuard</a></strong> if it has none. It
+  can't be a <a href="../network-services/#site-to-site-wireguard">site-to-site tunnel</a>, the
+  <a href="../change-guard/#the-managers-wireguard-tunnel">tunnel the manager reaches the hub through</a>, or
+  <code>back-to-home-vpn</code>, and IPv6 tunnel addresses aren't supported yet.</li>
+<li><strong>The hub's WireGuard port open</strong> to the sites: in the hub's own firewall, and in the cloud
+  provider's firewall for a VPS.</li>
+<li><strong>SSH forwarding on the hub</strong>, so it can act as a jump host. The wizard turns it on for you.</li>
+<li><strong>The site router on RouterOS 7</strong>, and a way to open its terminal once: WinBox, or SSH from its
+  LAN.</li>
+</ul>
+<h2 id="connecting-a-site">Connecting a site<a class="headerlink" href="#connecting-a-site" title="Permanent link">&para;</a></h2>
+<p>Open <strong>Devices</strong> and choose <strong>Connect Remote Site</strong>. The wizard has five steps: <strong>Hub</strong>,
+<strong>Site</strong>, <strong>Script</strong>, <strong>Handshake</strong> and <strong>Add</strong>.</p>
+<h3 id="1-hub">1. Hub<a class="headerlink" href="#1-hub" title="Permanent link">&para;</a></h3>
+<p>The list shows the online routers with a WireGuard interface, each interface with its subnet and
+listen port. One that can't take sites says why: no address, IPv6 only, no listen port, or a hub
+reached through a jump host. <strong>Refresh</strong> reads the routers again.</p>
+<p>Each hub shows whether it's ready: <strong>SSH forwarding off</strong>, <strong>Not a jump host yet</strong>, or
+<strong>Jump host:</strong> and its name. Until it's ready, <strong>Turn on SSH forwarding</strong> sets
+<code>/ip ssh forwarding-enabled=local</code> on the hub under <a href="../change-guard/">Change Guard</a>, and makes
+sure the hub has a jump host: one that already names the hub as its <strong>Managed router</strong>, else one
+at its address, else one made from the hub's own login. <strong>Review changes</strong> shows what it will
+change first. Who can use a jump host made this way is set out in
+<a href="../jump-hosts/#adding-one">Jump hosts</a>.</p>
+<p><code>forwarding-enabled=local</code> lets any SSH user on the hub forward connections through it, not just
+MikroMan: anyone who can log in to the hub over SSH can then reach the site routers' tunnel
+addresses, and whatever else the hub can reach. Keep the hub's SSH users to those who need them,
+with strong passwords or keys, and limit where SSH is allowed from (the <code>ssh</code> service's
+<code>available-from</code> under <code>/ip service</code>, called <code>address</code> before RouterOS 7.25) to the manager and
+your own admin addresses.</p>
+<p>Only routers are listed: devices of another type aren't read, unless one is already a site's
+hub.</p>
+<h3 id="2-site">2. Site<a class="headerlink" href="#2-site" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Name</strong>, such as <code>Lyon shop</code>.</li>
+<li><strong>Hub address sites dial</strong>, optional. Left blank, it's the address the manager reaches the hub
+  at. When that's a private address (the manager reaches the hub over a VPN, say), give the hub's
+  public host name or address instead; the form warns when the one in use is private. Leave the
+  port out: sites dial the interface's listen port.</li>
+<li><strong>Subnet for sites</strong>, only when the interface has several IPv4 addresses.</li>
+<li><strong>Add the router to site</strong>, only when you can add devices to several sites: the
+  <a href="../sites/">site</a> the router will join.</li>
+</ul>
+<p>The site's WireGuard key pair is made here, in your browser. Only its public key is sent to the
+manager.</p>
+<p><strong>Add the site</strong> adds a peer on the hub under Change Guard (<strong>Review changes</strong> shows it first):
+the site's public key, its tunnel address as <code>/32</code> as the only allowed address, the comment
+<code>mtm-remote-site:</code> and a number, and no endpoint. The site gets the next free address in the
+subnet. If Change Guard puts the hub back, the site isn't kept, and the next try uses a new key.</p>
+<h3 id="3-script">3. Script<a class="headerlink" href="#3-script" title="Permanent link">&para;</a></h3>
+<p>The wizard shows one script to paste into the site router's terminal. It holds the site router's
+private key, so:</p>
+<ul>
+<li><strong>It's shown once.</strong> The key was made in your browser and is only in this script. The manager
+  never stores it and doesn't put it on the hub (unlike a client key pair made on the
+  <a href="../network-services/#client-config-and-qr-code">WireGuard page</a>, which is saved on the router).</li>
+<li><strong>Copy</strong> it, or download it as an <code>.rsc</code> file, and keep it as safe as a password. Tick
+  <strong>I have copied or downloaded the script</strong> to go on.</li>
+<li>Browsers only let a page copy to the clipboard over HTTPS or on <code>localhost</code>. On a plain <code>http</code>
+  install, or when the copy or download fails, the wizard says so and selects the script, so you
+  can copy it with Ctrl+C (⌘C on a Mac).</li>
+<li>Closing the wizard here asks first. Without the script, the only way to get another is to
+  remove the site and start over. Closing while <strong>Add the site</strong> is still running asks too: the
+  peer may still be added, but its script would never be shown.</li>
+</ul>
+<p>Paste it into the site router's terminal. It ends by printing
+<code>MikroMan: done. Interface mtm-hub dials …</code>. What it changes is under
+<a href="#what-the-script-does">What the script does</a>, and the wizard lists it too.</p>
+<h3 id="4-handshake">4. Handshake<a class="headerlink" href="#4-handshake" title="Permanent link">&para;</a></h3>
+<p><strong>Wait for the handshake</strong> reads the hub every few seconds. It shows <strong>Waiting for the first
+handshake</strong> until the hub's peer for the site has had a handshake in the last 3 minutes, then
+<strong>Connected</strong>, with the address the site called from and the bytes each way.</p>
+<p>You can close the wizard while you wait. The site stays under <strong>Remote Sites</strong>, below the device
+table, and <strong>Resume</strong> there opens it again at this step.</p>
+<p>Don't leave it too long: a site the hub hasn't had a handshake from 30 minutes after it was made
+<a href="#expiry">expires</a>, and its script stops working.</p>
+<p>The first handshake the manager sees is recorded on the <strong>Events</strong> page, on the hub:
+<code>Remote site Shop connected to core from 198.51.100.7:41820.</code> It's recorded once per site, and
+within about 5 minutes even when nobody has the wizard or the list open.</p>
+<h3 id="5-add">5. Add<a class="headerlink" href="#5-add" title="Permanent link">&para;</a></h3>
+<p><strong>Add the router</strong> asks for the site router's login, as Add Device does: a credential preset, or
+a username and password, and optionally an API port (blank tries API-SSL on 8729, then the plain
+API on 8728). <strong>Add device</strong> logs in to the router at its tunnel address through the hub's jump
+host, checks it, and adds it as a device, reached through the hub from then on.</p>
+<p>The script's firewall rule lets the hub reach the site router on TCP 8728 (API), 8729 (API-SSL)
+and 22 (SSH) only, and 22 is only for SSH, so the API port must be 8728 or 8729: Add refuses
+another one, typed or from the preset.</p>
+<p>If the router doesn't answer within about 45 seconds, Add stops and says to check the site
+router's firewall (<a href="#troubleshooting">Add fails</a>). Nothing is left added. That login check can
+still be running for a few minutes: until it ends, Add says the site is still being checked from
+the last try, so wait a minute and add it again.</p>
+<h2 id="what-the-script-does">What the script does<a class="headerlink" href="#what-the-script-does" title="Permanent link">&para;</a></h2>
+<p>Everything the script makes carries the comment <code>mtm-remote-site</code>, and it finds its own items
+again by that comment. On the site router it makes:</p>
+<ul>
+<li><strong>A WireGuard interface</strong>, <code>mtm-hub</code>, with the site's private key.</li>
+<li><strong>The hub as its peer</strong>: the hub's public key, the hub's address and port as the endpoint,
+  the hub's tunnel address as the only allowed address, and a persistent keepalive of 25 seconds,
+  which keeps the way open through NAT so the hub can reach the site.</li>
+<li><strong>The tunnel address</strong> on that interface.</li>
+<li><strong>An input firewall rule</strong> accepting TCP to API (8728), API-SSL (8729) and SSH (22) on
+  <code>mtm-hub</code>, from the hub's tunnel address only. It's placed above the first enabled, static
+  drop or reject rule on the input chain, and moved back there when it's run again.</li>
+<li><strong>The hub's tunnel address in <code>/ip service</code></strong> for API, API-SSL and SSH, only where a service is
+  already limited to some addresses. A service open to any address stays open.</li>
+</ul>
+<p>It never turns on a disabled service: it prints a warning instead, and leaves enabling it to you.</p>
+<p><strong>It's safe to run twice.</strong> Each item is looked up first and added only when it's missing, then
+set to the values above, so a second run leaves one of each. A hub peer it added before under
+another public key is removed, so there's one hub peer. Peers, addresses and rules it didn't add
+are left alone.</p>
+<p><strong>It stops before changing anything</strong> when a name or comment it needs belongs to something it
+didn't make: an interface called <code>mtm-hub</code> that isn't WireGuard or doesn't carry its comment, a
+peer with the hub's key that it didn't add, or an input rule with its comment that isn't an
+accept rule. The message starts with <code>MikroMan:</code> and says what to change.</p>
+<h2 id="several-routers-at-one-site">Several routers at one site<a class="headerlink" href="#several-routers-at-one-site" title="Permanent link">&para;</a></h2>
+<p>Each router enrolls on its own: run <strong>Connect Remote Site</strong> once per router. Each gets its own
+script, its own key, its own peer on the hub and its own tunnel address. The routers don't need
+to know about each other, and can share the same LAN ranges.</p>
+<h2 id="when-the-sites-uplink-changes">When the site's uplink changes<a class="headerlink" href="#when-the-sites-uplink-changes" title="Permanent link">&para;</a></h2>
+<p>WireGuard follows a change of the site's address by itself: a new dynamic address, or a switch
+from the main uplink to LTE and back. The keepalive makes the site say hello every 25 seconds, so
+the hub hears it from the new address within that time and answers there. The hub's peer for a
+site has no endpoint set, so it isn't pinned to the old address. The tunnel addresses don't
+change, so the manager keeps reaching the router the same way.</p>
+<h2 id="alerts">Alerts<a class="headerlink" href="#alerts" title="Permanent link">&para;</a></h2>
+<p>The hub's jump host names the hub as its <strong>Managed router</strong>, so each site router's way up is the
+hub (<a href="../jump-hosts/#adding-one">Jump hosts</a>). When the hub goes down, that's one
+<strong>Device offline</strong> alert for the hub, saying how many devices are behind it, rather than one per
+site (<a href="../alerting/#devices-behind-one-thats-down">Devices behind one that's down</a>). A site router
+that goes down on its own still alerts.</p>
+<p>If the hub's jump host already names another router, it's left so, and the wizard says whom to
+ask to change it.</p>
+<h2 id="states">States<a class="headerlink" href="#states" title="Permanent link">&para;</a></h2>
+<p><strong>Remote Sites</strong>, below the device table on the Devices page, lists each site with its hub,
+tunnel address, device and state. The states come in one request for all sites, once a minute
+while the list is on screen; the manager reads each hub's peers once for all its sites and keeps
+that for 30 seconds.</p>
+<ul>
+<li><strong>Waiting</strong>: the hub's peer for the site hasn't had a handshake in the last 3 minutes, or the
+  peer is disabled on the hub. Before the first one, run the script on the site router. After
+  that, check that the site router has internet and can reach the hub
+  (<a href="#troubleshooting">Troubleshooting</a>).</li>
+<li><strong>Connected</strong>: the hub had a handshake from the site in the last 3 minutes. Until its router
+  is added, <strong>Resume</strong> opens the wizard with <strong>Add the router</strong> ready.</li>
+<li><strong>Changed</strong>: the hub still has a peer with the site's key, but its interface, allowed address
+  or comment has been changed there. The manager leaves it alone, and the site can't be added or
+  removed until you put the peer back or remove it on the hub (<strong>Network Services → WireGuard</strong>).</li>
+<li><strong>Missing</strong>: the hub has no peer with the site's key any more. Remove the site and connect it
+  again.</li>
+<li><strong>Expired</strong>: the site didn't connect in time, so the manager took its peer off the hub
+  (<a href="#expiry">Expiry</a>). <strong>Remove and start over</strong> removes it and opens the wizard again.</li>
+</ul>
+<h2 id="expiry">Expiry<a class="headerlink" href="#expiry" title="Permanent link">&para;</a></h2>
+<p>The script has the site's private key in it, and it works as long as the hub has the site's
+peer. So a site that never connects doesn't keep a way in open: if the hub hasn't had a
+handshake from it 30 minutes after it was made, the manager takes its peer off the hub, through
+Change Guard as removing a site does, and the site shows as <strong>Expired</strong>. An old copy of the
+script then can't connect any more.</p>
+<ul>
+<li>The time is <strong>Expire a site that hasn't connected after</strong>, under <strong>Settings → Polling →
+  Remote Sites</strong>: 5 to 1440 minutes, or 0 to never expire a site. Admins change it.</li>
+<li>A site that has connected once never expires, even if it goes offline later, and nor does one
+  whose router was added.</li>
+<li>The manager checks about once a minute, and only reaches a hub when one of its sites is due:
+  past its time, not connected, not tried too recently. A few hubs are reached at a time, and
+  one hub never holds up another's sites.</li>
+<li>While a site's time isn't up, the manager looks at its hub's peers at most every 5 minutes,
+  from what the <strong>Remote Sites</strong> list keeps (a recent look from the list counts), so its first
+  connection is recorded within about 5 minutes even when nobody is watching. With no site
+  waiting or due, or the setting at 0, no hub is contacted.</li>
+<li>A site the hub has ever had a handshake from counts as connected, however long ago.</li>
+<li>A site is marked <strong>Expired</strong> only once Change Guard confirms the peer is gone and its
+  auto-revert can't bring it back, or once the peer is gone anyway. A hub it can't reach, or a
+  removal Change Guard refuses, puts back or can't confirm (Change Guard turned off, for
+  example), is a failed try. The site keeps waiting and is tried again 2, 4, 8… minutes later,
+  an hour at most, and never before Change Guard's auto-revert of the last try could have
+  fired. After three failed tries the site shows <strong>Couldn't remove its hub peer yet —
+  retrying</strong> under <strong>Remote Sites</strong>, and a warning is recorded on the hub's <strong>Events</strong>, once:
+  until its peer comes off, an old script can still connect.</li>
+<li>A peer that's been changed on the hub, or one on the WireGuard interface the manager reaches
+  the hub through, is left alone, as when you remove a site. The site keeps waiting, the
+  backend log says why, once, and it isn't shown as failing. The manager looks at it again every
+  hour: a peer back as it was added is taken off then (or as soon as the site's status shows it
+  so), a peer removed by hand expires the site, and one still changed or on that tunnel is left
+  for another hour.</li>
+<li>Upgrading never expires a site whose router was added before the manager recorded first
+  connections. Other sites from before then are looked at like any other: one the hub has ever
+  had a handshake from counts as connected.</li>
+<li>The site is kept, as <strong>Expired</strong>, until you remove it: its router can't be added, and removing
+  it just forgets it, since its peer is already gone.</li>
+<li>Each expiry is recorded on the <strong>Events</strong> page, on the hub, as a warning:
+  <code>Remote site Shop expired: the script wasn't run within 30 minutes, so its peer was removed from core.</code></li>
+</ul>
+<h2 id="removing-a-site">Removing a site<a class="headerlink" href="#removing-a-site" title="Permanent link">&para;</a></h2>
+<p>Remove a site with the bin under <strong>Remote Sites</strong>, or <strong>Remove and start over</strong> in the wizard.
+It takes the site's peer off the hub under Change Guard (<strong>Review changes</strong> shows it first), and
+once that stands, removes the site's device and the site. Once the router is added, it needs
+operator or admin on its device.</p>
+<ul>
+<li>A peer that's been changed on the hub is left alone, and the site isn't removed: put the peer
+  back or remove it on the hub first.</li>
+<li>A peer that's already gone is just forgotten.</li>
+<li>An <a href="#expiry">expired</a> site is just forgotten: its peer came off the hub when it expired, so
+  there's nothing to review.</li>
+<li>If Change Guard puts the hub back, the peer, the site and its device stay.</li>
+</ul>
+<p>The site router keeps the interface, address and firewall rule the script made (comment
+<code>mtm-remote-site</code>): remove them there if it won't connect again. It also keeps the hub's tunnel
+address on the API, API-SSL and SSH allowed lists in <code>/ip service</code>, where the script added it:
+removing the site doesn't undo that on the router, and the remove dialog says so. Take it out
+there if you no longer want it.</p>
+<p>The site router can't be deleted as a device on its own, and a hub with sites can't be deleted:
+the manager refuses and points to removing the sites, so their peers come off the hub.</p>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<p><strong>No handshake.</strong></p>
+<ul>
+<li>The hub's WireGuard listen port must be open for UDP from the internet: in the hub's firewall,
+  and in the VPS provider's firewall or security group.</li>
+<li>The address the site dials must be the hub's public one. It's in the script's first lines
+  (<code>The router dials the hub at …</code>), and <strong>Hub address sites dial</strong> sets it.</li>
+<li>The WireGuard interface must be enabled on the hub; the wizard warns when it isn't.</li>
+<li>On the site router, <code>/interface wireguard peers print</code> should show the hub with the right
+  endpoint, and the site needs a working way out to the internet.</li>
+</ul>
+<p><strong>Add fails.</strong></p>
+<ul>
+<li><strong>Couldn't log in … within 45 s</strong>: nothing answered through the hub. Usually the site router's
+  firewall drops the hub: its input chain needs to accept API and SSH from the hub's tunnel
+  address above its drop rules. The script places that rule; check it's there and above them
+  (<code>/ip firewall filter print where chain=input</code>), then try Add again.</li>
+<li>Check the login: the user, password or preset is the site router's, as in Add Device.</li>
+<li>The connection comes from the hub's tunnel address, so the API, API-SSL or SSH service must be
+  enabled (the script warns about a disabled one) and any <code>available-from</code> limit (called
+  <code>address</code> before RouterOS 7.25) must allow it. The
+  script adds the hub to limits that were there when it ran; a limit set later needs it too.</li>
+<li>The firewall rule covers the standard ports 8728, 8729 and 22. A router running them elsewhere
+  needs its own rule for the hub's tunnel address.</li>
+<li>A drop rule in a chain the input chain jumps to isn't seen by the script, so its rule can still
+  end up below one.</li>
+<li><strong>The hub isn't a jump host for devices in this site yet</strong>: the hub's jump host isn't one the
+  router's site can use. Turn on SSH forwarding in the hub step, which sets one up.</li>
+</ul>
+<p><strong>The hub's SSH host key isn't pinned.</strong> A jump host made from the hub's login uses the SSH host
+key pinned for the hub. When there is none, it trusts the first key it's shown, and the wizard
+warns. Check that key under <strong>Security &amp; Access → Credentials → Jump Hosts</strong>
+(<a href="../jump-hosts/#host-keys">Host keys</a>).</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The site router only, for now.</strong> Devices behind a site router can't be managed through the
+  hub: sites often reuse the same private ranges (two <code>192.168.88.0/24</code> LANs, say), so the hub
+  can't route to them, and reaching them through the site router would need one jump host after
+  another, which <a href="../jump-hosts/#limits">jump hosts</a> don't do yet.</li>
+<li>A hub can't itself be reached through a jump host.</li>
+<li>IPv4 tunnel addresses only.</li>
+<li>The site's key isn't rotated: to change it, remove the site and connect it again.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.top", "navigation.sections", "content.code.copy", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

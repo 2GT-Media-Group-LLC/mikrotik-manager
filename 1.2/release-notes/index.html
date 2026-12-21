@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta73" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.73
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta72" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1880,6 +1891,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../remote-sites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Remote sites
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -2642,6 +2681,17 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#120-beta73" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.73
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#120-beta72" class="md-nav__link">
@@ -3458,6 +3508,31 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta73">1.2.0-beta.73<a class="headerlink" href="#120-beta73" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Connect Remote Site</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/567">#567</a>,
+  <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/677">PR #677</a> by ninjoan, thanks
+  rem5411 for the use case). A router behind NAT (an ISP box, double NAT, a dynamic address, LTE
+  or CGNAT) dials a managed router with a public address, the hub,
+  over WireGuard, and the manager reaches it through the hub as its jump host. <strong>Devices →
+  Connect Remote Site</strong> turns on SSH forwarding on the hub if needed, makes the site's key pair
+  in your browser, adds its peer on the hub under Change Guard, and gives one script to paste
+  into the site router, safe to run twice. Once the hub sees a handshake, <strong>Add</strong> adds the router.
+  Nothing new listens on the internet, the manager never keeps the site's private key, removing
+  a site takes its peer off the hub, and a hub that goes down alerts once rather than once per
+  site. A site whose script isn't run within 30 minutes (<strong>Settings → Polling → Remote Sites</strong>)
+  expires: its peer comes off the hub, through Change Guard, so an old script can't connect any
+  more. A site's first connection, and an expiry, show on the <strong>Events</strong> page. For now it manages
+  the site router, not the devices behind it. See <a href="../remote-sites/">Remote sites</a>, which also
+  compares it with a jump host and Back To Home.</li>
+<li><strong>A jump host's managed router.</strong> A jump host can name the router it is, once the manager
+  monitors it. Devices reached through it, with nothing managed above them on the map, then have
+  that router as their way up for alerts, so when it goes down it alerts once, saying how many
+  devices are behind it. See <a href="../jump-hosts/#adding-one">Jump hosts</a>.</li>
+</ul>
+<p>Updating adds one table (remote sites), one column to jump hosts (the managed router) and one
+setting (<code>remote_site_enroll_minutes</code>, 30 minutes).</p>
 <h2 id="120-beta72">1.2.0-beta.72<a class="headerlink" href="#120-beta72" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Search Sessions when you're ready, with auto-refresh optional</strong>

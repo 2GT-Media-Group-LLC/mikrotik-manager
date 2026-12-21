@@ -1334,6 +1334,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../remote-sites/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Remote sites
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../commands/" class="md-nav__link">
         
   
@@ -2502,8 +2530,10 @@ only send an offline alert once they have been gone longer than their limit.</p>
 behind it stops answering too. Those don't alert one by one: <strong>Device offline</strong> alerts for the
 device that went down and says how many devices are behind it.</p>
 <p>MikroMan knows what's behind what from the <a href="../topology/">topology</a>: each device's
-way up, the managed device it reaches the manager through. It remembers the last way up seen
-while the device was online, since a device's links are cleared when it goes offline.</p>
+way up, the managed device it reaches the manager through. A device the topology shows nothing
+managed above, reached through a <a href="../jump-hosts/#adding-one">jump host</a> with a <strong>Managed router</strong>
+(its own jump host, or its site's default), goes up to that router. It remembers the last way up
+seen while the device was online, since a device's links are cleared when it goes offline.</p>
 <p>When a device goes offline:</p>
 <ul>
 <li><strong>Something above it is offline, or missing polls:</strong> no alert of its own. It comes back
