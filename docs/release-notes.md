@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.71
+
+- **A new major RouterOS version needs your OK.** If the update channel offers a device a new
+  major version (RouterOS 7 to 8, for example), a rollout now skips that device unless you tick
+  **Allow major upgrades**, and the Firmware page names the devices it affects. Updating a
+  single device from its Firmware tab asks you to confirm first. Also in 1.1.33.
+- **Fixes:**
+    - **Check all for updates** now checks RouterBOOT too, and the RouterBOOT status is read
+      again after a RouterOS upgrade. Also in 1.1.33.
+
+Updating adds one column to the firmware rollouts table.
+
 ## 1.2.0-beta.70
 
 - **Simple queues run under Change Guard.** Adding, editing or removing a simple queue on the
