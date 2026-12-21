@@ -84,6 +84,8 @@ list. Search matches hostname, MAC, IP address and vendor. **Refresh**, the auto
 interval and **Purge stale** sit beside the page title.
 **Refresh** asks the devices in view for a fresh poll and reloads the list as their answers
 arrive over the next few seconds; the Wireless and Routing pages' Refresh works the same way.
+A refresh doesn't start while the last one is still loading, and a list that takes longer than
+25 seconds to read is stopped and says so; search, or filter by device, to list fewer.
 
 Every column sorts. With **Wireless** selected, SSID, Signal and Rate replace the Type column and
 sort too; Signal sorts strongest first on the first click. **Rate** is the client's current link

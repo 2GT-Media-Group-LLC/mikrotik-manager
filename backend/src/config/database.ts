@@ -57,6 +57,31 @@ export async function query<T = Record<string, unknown>>(
   }
 }
 
+/**
+ * A read that Postgres itself stops after `ms` (#697). The browser gives up on
+ * a request after 30 seconds, but the query it started runs on; with a page
+ * that refreshes, every refresh added another, and a big Clients page kept all
+ * cores busy. Fails with code 57014 (query_canceled) when the time is up.
+ */
+export async function queryWithTimeout<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] | undefined,
+  ms: number,
+): Promise<T[]> {
+  const client = await pool.connect();
+  try {
+    await client.query(`SET statement_timeout = ${Math.max(1, Math.floor(ms))}`);
+    const result = await client.query(text, params);
+    return result.rows as T[];
+  } finally {
+    await client.query('RESET statement_timeout').catch(() => undefined);
+    client.release();
+  }
+}
+
+/** Postgres stopped the statement: statement_timeout or a cancel. */
+export const isQueryTimeout = (err: unknown): boolean => (err as { code?: string })?.code === '57014';
+
 export async function queryOne<T = Record<string, unknown>>(
   text: string,
   params?: unknown[]
