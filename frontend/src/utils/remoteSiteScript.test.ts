@@ -71,7 +71,7 @@ describe('buildRemoteSiteScript', () => {
       '    :local slash [:find $addr "/"]',
       '    :local bits [:tonum [:pick $addr ($slash + 1) [:len $addr]]]',
       '    :if ($bits > 24) do={ :set bits 24 }',
-      '    :if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error ("MikroMan: the tunnel subnet 10.255.0.0/24 overlaps " . $addr . " on " . [/ip address get $other interface] . ". Nothing was changed; choose another subnet on the hub.") }',
+      '    :if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error ("MikroMan: the tunnel subnet 10.255.0.0/24 overlaps " . $addr . " on " . [/ip address get $other interface] . " (disabled addresses count too). Nothing was changed; choose another subnet on the hub.") }',
       '  }',
       '',
       "  # WireGuard interface, with this router's private key",
@@ -121,9 +121,11 @@ describe('buildRemoteSiteScript', () => {
       '      :local svc [/ip service get $id name]',
       '      :local key ""',
       '      :local addrs ""',
+      '      :local reads 0',
       '      :foreach k in={"available-from";"address"} do={',
-      '        :if ($key = "") do={ :do { :local v [/ip service get $id $k]; :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }',
+      '        :if ($key = "") do={ :do { :local v [/ip service get $id $k]; :set reads ($reads + 1); :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }',
       '      }',
+      '      :if ($reads = 0) do={ :put ("MikroMan: couldn\'t read the allowed addresses of " . $svc . "; if it is limited to some addresses, add 10.255.0.1/32 to it by hand.") }',
       '      :if ($key != "") do={',
       '        :local found false',
       '        :local text ""',
@@ -295,7 +297,7 @@ describe('buildRemoteSiteScript', () => {
     // Tried in this order; a name the router doesn't know is skipped (on-error), and an empty one too.
     const probe = lines.indexOf(':foreach k in={"available-from";"address"} do={');
     expect(probe).toBeGreaterThan(0);
-    expect(lines[probe + 1]).toBe(':if ($key = "") do={ :do { :local v [/ip service get $id $k]; :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }');
+    expect(lines[probe + 1]).toBe(':if ($key = "") do={ :do { :local v [/ip service get $id $k]; :set reads ($reads + 1); :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }');
     // Never a literal property name: a RouterOS without it would refuse to read the whole script.
     const script = build();
     expect(script).not.toMatch(/\/ip service get \$id (address|available-from)/);
@@ -359,6 +361,20 @@ describe('buildRemoteSiteScript', () => {
       .toContain('} on-error={ :put ("MikroMan: couldn\'t update the allowed addresses of " . $svc . "; add 172.16.9.1/32 to it by hand.") }');
   });
 
+  it("warns, rather than taking a service as open, when neither name can be read", () => {
+    const loop = serviceLoop(build());
+    const probe = loop.indexOf(':foreach k in={"available-from";"address"} do={');
+    expect(loop[probe - 1]).toBe(':local reads 0');
+    // A read counts only once its get returned: an error skips the rest of the :do, an empty read still counts.
+    expect(loop[probe + 1]).toMatch(/^:if \(\$key = ""\) do=\{ :do \{ :local v \[\/ip service get \$id \$k\]; :set reads \(\$reads \+ 1\); .* \} on-error=\{\} \}$/);
+    expect(loop[probe + 2]).toBe('}');
+    expect(loop[probe + 3]).toBe(':if ($reads = 0) do={ :put ("MikroMan: couldn\'t read the allowed addresses of " . $svc . "; if it is limited to some addresses, add 10.255.0.1/32 to it by hand.") }');
+    // A warning, not a stop: the rest of the script still runs.
+    expect(loop[probe + 3]).not.toContain(':error');
+    expect(serviceLoop(build({ tunnelAddress: '172.16.9.5/24', hubTunnelAddress: '172.16.9.1' })))
+      .toContain(':if ($reads = 0) do={ :put ("MikroMan: couldn\'t read the allowed addresses of " . $svc . "; if it is limited to some addresses, add 172.16.9.1/32 to it by hand.") }');
+  });
+
   it('finds firewall rules by !disabled and !dynamic, never disabled=no or dynamic=no', () => {
     const script = build();
     const wheres = script.match(/find where [^\]]*/g) ?? [];
@@ -390,7 +406,14 @@ describe('buildRemoteSiteScript', () => {
       const firstChange = lines.map(unquoted).findIndex((l) => /\/[a-z /]+? (add|set|remove|move) /.test(l));
       expect(stop).toBeLessThan(firstChange);
       // It names the tunnel subnet, the address and its interface.
-      expect(lines[stop]).toBe(':if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error ("MikroMan: the tunnel subnet 10.255.0.0/24 overlaps " . $addr . " on " . [/ip address get $other interface] . ". Nothing was changed; choose another subnet on the hub.") }');
+      expect(lines[stop]).toBe(':if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error ("MikroMan: the tunnel subnet 10.255.0.0/24 overlaps " . $addr . " on " . [/ip address get $other interface] . " (disabled addresses count too). Nothing was changed; choose another subnet on the hub.") }');
+    });
+
+    it('counts disabled addresses too, and says so', () => {
+      const script = build();
+      // No disabled filter on the find: a disabled LAN address may be turned back on.
+      expect(script).toContain(':foreach other in=[/ip address find where interface!="mtm-hub"] do={');
+      expect(script).toContain('" (disabled addresses count too). Nothing was changed; choose another subnet on the hub.")');
     });
 
     it("stops for a default-config site's LAN when the hub uses 192.168.88.0/24", () => {

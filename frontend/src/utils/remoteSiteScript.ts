@@ -259,7 +259,7 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     '  :local slash [:find $addr "/"]',
     '  :local bits [:tonum [:pick $addr ($slash + 1) [:len $addr]]]',
     `  :if ($bits > ${c.prefix}) do={ :set bits ${c.prefix} }`,
-    `  :if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error (${q(`MikroMan: the tunnel subnet ${c.subnet} overlaps `)} . $addr . " on " . [/ip address get $other interface] . ${q('. Nothing was changed; choose another subnet on the hub.')}) }`,
+    `  :if ([:toip [:pick $addr 0 $slash]] in ($wider->$bits)) do={ :error (${q(`MikroMan: the tunnel subnet ${c.subnet} overlaps `)} . $addr . " on " . [/ip address get $other interface] . ${q(' (disabled addresses count too). Nothing was changed; choose another subnet on the hub.')}) }`,
     '}',
     '',
     "# WireGuard interface, with this router's private key",
@@ -320,9 +320,13 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     '    :local svc [/ip service get $id name]',
     '    :local key ""',
     '    :local addrs ""',
+    // Reads that returned, empty or not: none means both names failed, which
+    // says nothing about whether the service is open, so it warns.
+    '    :local reads 0',
     '    :foreach k in={"available-from";"address"} do={',
-    '      :if ($key = "") do={ :do { :local v [/ip service get $id $k]; :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }',
+    '      :if ($key = "") do={ :do { :local v [/ip service get $id $k]; :set reads ($reads + 1); :if ([:len $v] > 0) do={ :set key $k; :set addrs $v } } on-error={} }',
     '    }',
+    `    :if ($reads = 0) do={ :put (${q("MikroMan: couldn't read the allowed addresses of ")} . $svc . ${q(`; if it is limited to some addresses, add ${c.hub}/32 to it by hand.`)}) }`,
     '    :if ($key != "") do={',
     '      :local found false',
     '      :local text ""',
