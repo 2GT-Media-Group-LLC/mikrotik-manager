@@ -97,6 +97,8 @@ interface RolloutRow {
   halt_on_failure: boolean; pre_backup: boolean;
   /** Follow the RouterOS upgrade with the pending RouterBOOT upgrade (issue #113). */
   routerboot_after: boolean;
+  /** Install a new major version (RouterOS 6 to 7) where offered; otherwise such a device is skipped. */
+  allow_major: boolean;
   /** 'routeros', or 'routerboot' to upgrade the bootloader alone (#262). */
   kind?: string;
   /** How many devices in a wave may upgrade at once; 1 is sequential (#135). */
@@ -456,7 +458,7 @@ export class FirmwareOrchestrator {
     try {
       await collector.connect();
       if (mirror) {
-        const staged = await this.stageFromMirror(collector, device, item, mirror, step);
+        const staged = await this.stageFromMirror(collector, device, item, mirror, step, rollout.allow_major);
         if (staged.kind === 'fail') { collector.disconnect(); return fail(staged.error); }
         if (staged.kind === 'skip') {
           await this.setItem(item.id, { status: 'skipped', error: staged.reason, to_version: staged.installed || null });
@@ -474,7 +476,7 @@ export class FirmwareOrchestrator {
       if (installed) await this.setItem(item.id, { from_version: installed });
       // Only a genuinely newer version is installed. A channel offering an older
       // release (long-term, say) would otherwise downgrade the device.
-      const decision = upgradeDecision(installed, latest);
+      const decision = upgradeDecision(installed, latest, { allowMajor: rollout.allow_major });
       if (decision.action === 'skip') {
         await this.setItem(item.id, { status: 'skipped', error: decision.reason, to_version: installed || null });
         await query(`UPDATE firmware_rollout_devices SET finished_at=NOW() WHERE id=$1`, [item.id]);
@@ -672,20 +674,20 @@ export class FirmwareOrchestrator {
     /** False when a missing uptime reading made the restart an assumption. */
     let uptimeComparable = false;
     let newVersion = '';
+    let routerboard: Awaited<ReturnType<DeviceCollector['checkRouterboardUpgrade']>> | null = null;
     while (Date.now() < deadline) {
       if (this.cancelRequested) break;
-    let routerboard: Awaited<ReturnType<DeviceCollector['checkRouterboardUpgrade']>> | null = null;
       const probe = new DeviceCollector(device);
       try {
         await probe.connect();
         const resource = await probe.getSystemResource();
         newVersion = (resource['version'] || '').split(' ')[0];
         const uptimeNow = await probe.getUptimeSeconds();
-        probe.disconnect();
-
         // The new RouterOS brings a new RouterBOOT to offer: read it now, or
         // the Firmware page shows it only after the daily check.
         routerboard = await probe.checkRouterboardUpgrade().catch(() => null);
+        probe.disconnect();
+
         // An uptime that did not fall means we are talking to the same running
         // system, not a restarted one — so keep waiting rather than reading the
         // old version and calling it a failed upgrade.
@@ -742,13 +744,13 @@ export class FirmwareOrchestrator {
 
     await query(`UPDATE devices SET ros_version=COALESCE(NULLIF($2,''), ros_version), firmware_update_available=FALSE, status='online', last_seen=NOW() WHERE id=$1`,
       [device.id, newVersion]);
-    console.log(`[Firmware] ${device.name}: upgraded to ${newVersion || 'unknown'}`);
-
     // What the new version offers for RouterBOOT; one it just installed was recorded there.
     if (!rollout.routerboot_after && routerboard?.currentFirmware) {
       await query(`UPDATE devices SET routerboard_upgrade_available=$2, upgrade_firmware_version=$3 WHERE id=$1`,
         [device.id, routerboard.upgradeAvailable, routerboard.upgradeFirmware || null]);
     }
+    console.log(`[Firmware] ${device.name}: upgraded to ${newVersion || 'unknown'}`);
+
     // 6. Post-upgrade commands (#163), only on a device that really upgraded
     // and only once its new version is confirmed. A failure doesn't undo the
     // upgrade, but it counts toward halt-on-failure: the same commands would
@@ -818,6 +820,7 @@ export class FirmwareOrchestrator {
     item: RolloutDeviceRow,
     mirror: MirrorRow,
     step: (msg: string) => void,
+    allowMajor: boolean,
   ): Promise<MirrorStage> {
     const res = await collector.getSystemResource();
     const installed = (res['version'] || '').split(' ')[0].trim();
@@ -831,7 +834,7 @@ export class FirmwareOrchestrator {
     if (!target) {
       return { kind: 'fail', error: `The local mirror has no version with every package this device runs (${packages.join(', ')} for ${arch || 'unknown architecture'}). Sync the mirror, or roll out from MikroTik.` };
     }
-    const decision = upgradeDecision(installed, target);
+    const decision = upgradeDecision(installed, target, { allowMajor });
     if (decision.action === 'skip') return { kind: 'skip', installed, reason: decision.reason };
 
     const expected = await query<{ package: string; filename: string; size_bytes: string }>(

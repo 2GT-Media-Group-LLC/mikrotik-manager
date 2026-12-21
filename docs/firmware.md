@@ -59,7 +59,12 @@ Each device goes through the same sequence:
 2. **Check for updates** — a device already on the target version is *skipped*, not failed.
    So is one whose channel offers an **older** version (a stable device pointed at long-term,
    say): nothing is downgraded automatically, even though RouterOS calls that release "New
-   version is available". The device's **Install** button follows the same rule
+   version is available". The device's **Install** button follows the same rule.
+   A **new major version** (RouterOS 6 to 7) is skipped too, unless the rollout has
+   **Allow major upgrades** on: a major upgrade converts the configuration and can't simply be
+   undone, and some hardware has to stay on RouterOS 6. A device on the testing channel is
+   offered 7 like any update. The rollout form names the selected devices this applies to, and
+   the device's **Install** button asks first
 3. **Download the image, and confirm it landed**
 4. **Reboot**
 5. **Prove the reboot happened** — uptime must have gone *backwards*
@@ -280,7 +285,9 @@ the manager checks it for updates, and only if it differs. The card also shows t
 each device last reported.
 
 !!! note "RouterOS v6 to v7"
-    Moving a v6 device to v7 is not the same as changing channel and is not supported yet.
+    Moving a v6 device to v7 is not the same as changing channel. MikroMan doesn't install a
+    new major version unless you allow it: **Allow major upgrades** on a rollout, or confirming
+    on the device's **Install** button. Check MikroTik's notes for the model before you do.
 
 ## Upgrading several devices at once
 

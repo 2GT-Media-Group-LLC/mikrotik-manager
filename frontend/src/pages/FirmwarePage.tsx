@@ -34,6 +34,8 @@ export default function FirmwarePage() {
   const [haltOnFailure, setHaltOnFailure] = useState(true);
   // Off by default: it is a second flash and a second reboot per device (#113).
   const [routerbootAfter, setRouterbootAfter] = useState(false);
+  // A new major version (RouterOS 6 to 7) is skipped unless this is on.
+  const [allowMajor, setAllowMajor] = useState(false);
   // What the rollout upgrades (#262): RouterOS (with RouterBOOT after, if
   // ticked), or RouterBOOT alone on devices already on the RouterOS they want.
   const [rolloutKind, setRolloutKind] = useState<'routeros' | 'routerboot'>('routeros');
@@ -138,9 +140,9 @@ export default function FirmwarePage() {
     mutationFn: () => firmwareApi.checkAll(),
     onSuccess: (r) => {
       const avail = r.data.results.filter(x => x.ok && x.available).length;
+      const rb = r.data.results.filter(x => x.ok && x.routerboot_available).length;
       const failed = r.data.results.filter(x => !x.ok).length;
       setCheckResult(`Checked ${r.data.results.length} device(s): ${avail} update(s) available${rb ? `, ${rb} RouterBOOT upgrade(s)` : ''}${failed ? `, ${failed} unreachable` : ''}`);
-      const rb = r.data.results.filter(x => x.ok && x.routerboot_available).length;
       setTimeout(() => setCheckResult(null), 6000);
       invalidate();
     },
@@ -154,6 +156,7 @@ export default function FirmwarePage() {
       halt_on_failure: haltOnFailure,
       pre_backup: preBackup,
       routerboot_after: rolloutKind === 'routeros' && routerbootAfter,
+      allow_major: rolloutKind === 'routeros' && allowMajor,
       post_template_id: rolloutKind === 'routerboot' || postTemplateId === '' || !canRunCommands ? null : postTemplateId,
       wave_concurrency: waveConcurrency,
       package_source: packageSource,
@@ -194,6 +197,10 @@ export default function FirmwarePage() {
 
   const selectedCount = selected.size;
   const mirrorSelected = devices.filter(d => selected.has(d.id) && d.mirror?.status === 'ok').length;
+  // Selected devices whose channel offers a new major version: skipped unless allowed.
+  const majorOf = (v?: string | null) => { const m = /^(\d+)\./.exec((v ?? '').trim()); return m ? Number(m[1]) : null; };
+  const majorSelected = devices.filter(d => selected.has(d.id)
+    && (majorOf(d.latest_ros_version) ?? 0) > (majorOf(d.ros_version) ?? Infinity));
   // Advisory only: which selected devices other selected devices reach the
   // network through. Discovered topology is incomplete, so this warns rather
   // than blocks (#135).
@@ -474,6 +481,13 @@ export default function FirmwarePage() {
                 <input type="checkbox" className="w-4 h-4 rounded" checked={routerbootAfter} onChange={e => setRouterbootAfter(e.target.checked)} />
                 Then RouterBOOT
               </label>
+              <label
+                className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300 cursor-pointer"
+                title="Install a new major version (RouterOS 6 to 7) where a device's channel offers one. Off: such devices are skipped, with the reason."
+              >
+                <input type="checkbox" className="w-4 h-4 rounded" checked={allowMajor} onChange={e => setAllowMajor(e.target.checked)} />
+                Allow major upgrades
+              </label>
               {canRunCommands && <label
                 className="flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300"
                 title="Run a command template on each device once its upgrade is verified, over SSH and under Change Guard. Not on devices that didn't upgrade. If it fails, the upgrade stands but halt-on-failure applies."
@@ -537,6 +551,18 @@ export default function FirmwarePage() {
               <p className="text-xs text-gray-500 dark:text-slate-400">
                 {mirrorSelected} of {selectedCount} selected devices pull from the local mirror; the rest download from MikroTik.
               </p>
+            )}
+            {rolloutKind === 'routeros' && majorSelected.length > 0 && (
+              <div className="flex items-start gap-2 text-xs rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 px-3 py-2 text-amber-800 dark:text-amber-300">
+                <ShieldAlert className="w-3.5 h-3.5 mt-px flex-shrink-0" />
+                <p>
+                  {majorSelected.map(d => `${d.name} (${d.ros_version} to ${d.latest_ros_version})`).join(', ')}{' '}
+                  {majorSelected.length === 1 ? 'is' : 'are'} offered a new major version.{' '}
+                  {allowMajor
+                    ? 'With Allow major upgrades on, it is installed. A major upgrade converts the configuration and can\'t simply be undone.'
+                    : 'Skipped unless you turn on Allow major upgrades. Check the update channel if you didn\'t expect it.'}
+                </p>
+              </div>
             )}
             {waveConcurrency > 1 && (
               <div className="flex items-start gap-2 text-xs rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 px-3 py-2 text-amber-800 dark:text-amber-300">

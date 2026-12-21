@@ -71,7 +71,7 @@ export default function FirmwareTab({ deviceId, device }: Props) {
   });
 
   const installUpdateMutation = useMutation({
-    mutationFn: () => devicesApi.installUpdate(deviceId),
+    mutationFn: (allowMajor: boolean) => devicesApi.installUpdate(deviceId, allowMajor),
     // The server now distinguishes "installing" from "there was nothing to
     // install", because this button used to report the first while doing the
     // second. Report back whichever actually happened.
@@ -92,14 +92,22 @@ export default function FirmwareTab({ deviceId, device }: Props) {
       invalidateFirmwareState();
     },
     onError: (err: unknown) => {
-      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      setUpdateError(msg || 'Failed to install update');
+      const data = (err as { response?: { data?: { error?: string; code?: string } } })?.response?.data;
+      // The device was offered a new major version the panel didn't know about: ask, then go on.
+      if (data?.code === 'major_upgrade' && data.error && confirm(`${data.error}\n\nInstall it anyway? This can't simply be undone.`)) {
+        installUpdateMutation.mutate(true);
+        return;
+      }
+      setUpdateError(data?.error || 'Failed to install update');
     },
   });
 
   // RouterOS 7 uses 'installed-version'; RouterOS 6 uses 'version'
   const installedVersion = updateInfo?.['installed-version'] || updateInfo?.['version'] || '';
   const latestVersion    = updateInfo?.['latest-version'] || '';
+  // RouterOS 6 to 7 and the like: asked about on its own, and only installed when allowed.
+  const majorOf = (v: string) => { const m = /^(\d+)\./.exec(v.trim()); return m ? Number(m[1]) : null; };
+  const majorJump = (majorOf(latestVersion) ?? 0) > (majorOf(installedVersion) ?? Infinity);
   const statusSaysUpdate = updateInfo?.['status']?.toLowerCase().includes('new version') ||
                            updateInfo?.['status']?.toLowerCase().includes('available');
   const hasUpdate = updateInfo && latestVersion && (
@@ -238,6 +246,11 @@ export default function FirmwareTab({ deviceId, device }: Props) {
                   <div className="flex-1 text-sm">
                     <p className="font-medium text-orange-700 dark:text-orange-400">Update available: {latestVersion}</p>
                     <p className="text-orange-600 dark:text-orange-500 text-xs mt-0.5">The device will reboot after installing.</p>
+                    {majorJump && (
+                      <p className="text-red-600 dark:text-red-400 text-xs mt-0.5">
+                        This is a new major version. Check the update channel if you didn&apos;t expect it.
+                      </p>
+                    )}
                     <button
                       onClick={() => setChangelogVersion(latestVersion)}
                       className="mt-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
@@ -248,9 +261,11 @@ export default function FirmwareTab({ deviceId, device }: Props) {
                   {canWrite && (
                     <button
                       onClick={() => {
-                        if (confirm(`Install RouterOS ${latestVersion} and reboot the device?`)) {
-                          installUpdateMutation.mutate();
-                        }
+                        const ask = majorJump
+                          ? `RouterOS ${latestVersion} is a new major version (this device runs ${installedVersion}). ` +
+                            `A major upgrade converts the configuration and can't simply be undone, and some hardware must stay on ${majorOf(installedVersion)}.\n\nInstall it and reboot the device?`
+                          : `Install RouterOS ${latestVersion} and reboot the device?`;
+                        if (confirm(ask)) installUpdateMutation.mutate(majorJump);
                       }}
                       disabled={installUpdateMutation.isPending}
                       className="btn-primary flex items-center gap-2 text-sm flex-shrink-0"

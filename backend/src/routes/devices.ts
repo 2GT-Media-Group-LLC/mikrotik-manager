@@ -3827,7 +3827,13 @@ router.post('/:id/install-update', requireWrite, async (req, res) => {
 
     // Only a genuinely newer version: a channel offering an older release would
     // otherwise install it, a downgrade (P2-9).
-    const decision = upgradeDecision(installed, latest);
+    // A new major version (RouterOS 6 to 7) only when asked for in so many words.
+    const decision = upgradeDecision(installed, latest, { allowMajor: req.body?.allow_major === true });
+    if (decision.action === 'skip' && decision.code === 'major') {
+      return res.status(409).json({
+        error: decision.reason, code: 'major_upgrade', installed_version: installed || null, latest_version: latest,
+      });
+    }
     // Nothing from MikroTik, but the device's package mirror has a newer
     // version (#482): this button installs from MikroTik's servers, so say
     // where the mirror's upgrade is, and don't call the device up to date.
