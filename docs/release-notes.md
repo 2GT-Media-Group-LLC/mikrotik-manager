@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.33
+
+- **Check all for updates now checks RouterBOOT too.** It only looked at RouterOS, so a device
+  whose RouterBOOT was behind didn't show it until something else read the device. The
+  RouterBOOT status is also read again after a RouterOS upgrade.
+- **A new major RouterOS version needs your OK.** If the update channel offers a device a new
+  major version (RouterOS 7 to 8, for example), a rollout now skips that device unless you tick
+  **Allow major upgrades**, and the Firmware page names the devices it affects. Updating a
+  single device from its Firmware tab asks you to confirm first.
+
+Updating adds one column to the firmware rollouts table, nothing else.
+
 ## 1.1.32
 
 - **A CHR no longer gets the hardware offload warning**
