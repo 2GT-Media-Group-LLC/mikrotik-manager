@@ -2659,9 +2659,12 @@ mention never reaches the container, silently. For example, <code>TLS_MODE</code
 with an older one, the manager stays in HTTPS mode and a proxy in front of it loops on
 redirects. So when updating:</p>
 <ul>
-<li>from a git checkout: <code>git pull</code>, then <code>docker compose pull &amp;&amp; docker compose up -d</code>;</li>
+<li>from a git checkout: <code>git pull &amp;&amp; docker compose up -d --build backend nginx</code>. The compose
+  file in the checkout builds backend and nginx itself, so <code>docker compose pull</code> skips them
+  ("No image to be pulled") and they stay on the old version;</li>
 <li>with only the GHCR compose file: download <code>docker-compose.ghcr.yml</code> again (keep your <code>.env</code>),
-  then pull and start as above.</li>
+  then <code>docker compose -f docker-compose.ghcr.yml pull &amp;&amp; docker compose -f docker-compose.ghcr.yml up -d</code>.
+  Without <code>-f</code>, Docker Compose looks for <code>docker-compose.yml</code> instead.</li>
 </ul>
 <p>To check that a setting arrived, ask the container: <code>docker compose exec nginx printenv TLS_MODE</code>.</p>
 <h3 id="the-databases-during-an-update">The databases during an update<a class="headerlink" href="#the-databases-during-an-update" title="Permanent link">&para;</a></h3>
@@ -2710,8 +2713,8 @@ New features are built on <code>dev</code> and reach stable in the next minor re
 Only the newest stable line gets fixes: 1.0 ended with 1.0.46 when 1.1.0 was released.</p>
 <p>To follow the beta channel:</p>
 <ul>
-<li>from a git checkout: <code>git checkout dev</code>, then update as above (<code>git pull</code>, then
-  <code>docker compose pull &amp;&amp; docker compose up -d</code>);</li>
+<li>from a git checkout: <code>git checkout dev</code>, then update as above
+  (<code>git pull &amp;&amp; docker compose up -d --build backend nginx</code>);</li>
 <li>with the GHCR compose file: add <code>MTM_TAG=beta</code> to your <code>.env</code>, then pull and start as above.</li>
 </ul>
 <p>To go back to stable, <code>git checkout main</code> (or remove <code>MTM_TAG</code>) and update. Going back only works
