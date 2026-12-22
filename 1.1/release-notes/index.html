@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1136" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.36
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1135" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2987,6 +2998,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1136" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.36
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1135" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4481,6 +4503,18 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1136">1.1.36<a class="headerlink" href="#1136" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Backups of many devices no longer overload a small server.</strong> Scheduled backups started every
+  online device at the same moment, and <strong>Backup all</strong> ran 8 at once. On a Raspberry Pi, or where
+  RADIUS checks each login, SSH logins timed out on devices that back up fine on their own. Both
+  now back up 4 devices at a time, and <strong>Settings → General → Backups at Once</strong> changes
+  it from 1 (one after another) to 20. A device that times out is tried once more after the
+  others. See <a href="../backups/#backing-up-every-device">Backing up every device</a>.</li>
+<li><strong>Backup all shows its progress</strong>, and a run that takes more than 3 minutes no longer shows an
+  error while it's still going.</li>
+</ul>
+<p>Updating adds one setting (<code>backup_concurrency</code>, 4).</p>
 <h2 id="1135">1.1.35<a class="headerlink" href="#1135" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The Clients page loads fast on a large site</strong>

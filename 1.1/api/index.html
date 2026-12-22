@@ -1851,6 +1851,14 @@ or 2FA changes.</p>
 <td>Graph of devices, links, external nodes, and distrusted identifiers</td>
 </tr>
 <tr>
+<td><code>POST /api/operations/backup-all</code></td>
+<td>Back up every online device in scope, a few at a time. Answers when all are done with <code>total</code> and <code>results</code> (<code>id</code>, <code>name</code>, <code>ok</code>, <code>error</code>), which can take minutes. With <code>{"background": true}</code> it answers <code>202</code> at once with a <code>run_id</code></td>
+</tr>
+<tr>
+<td><code>GET /api/operations/backup-all/:runId</code></td>
+<td>A background run you started: <code>running</code>, <code>done</code> and <code>total</code>, and <code>results</code> once it ends. Kept for an hour</td>
+</tr>
+<tr>
 <td><code>GET /api/operations/insights</code></td>
 <td>The dashboard's "things to handle" feed</td>
 </tr>
