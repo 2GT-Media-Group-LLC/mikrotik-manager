@@ -196,7 +196,7 @@ Selecting a client opens its own page:
 | **Presence** | When it has been seen, as a timeline |
 | **Traffic** | Per-client throughput history |
 | **Signal** | For wireless clients, RSSI over time |
-| **Roaming** | Movement between access points, with the signal at each |
+| **Roaming** | Each move between access points and bands, on a timeline and in words. See [Roaming](#roaming) |
 
 Roaming and signal history are the two that answer questions nothing else can: a client that
 keeps dropping is usually either roaming between two APs that both hear it weakly, or sitting
@@ -205,6 +205,48 @@ at the edge of one.
 Signal quality bands are −70 / −55 / −45 dBm. A phone typically drops off a network around
 −75 dBm, so anything in the Poor band is at or past the edge of usable. Dedicated
 point-to-point radios are an exception and will read Poor while working perfectly.
+
+## Roaming
+
+A wireless client's page has a **Roaming** card: which access point it was on when, each move it
+made, and which moves went badly.
+
+- **The timeline** has a lane per access point, a bar while the client was there (darker or
+  lighter by band) and a line at each move. Drag across it to look closer; the list under it
+  follows.
+- **The list** says what happened: *Roamed to Hall from Lobby*, *Switched to 2.4 GHz on Hall*,
+  *Back on Hall after 3 h*. Four or more moves within three minutes of each other are told as one:
+  *Bounced between Lobby and Hall: 6 moves in 5 min*.
+
+| Shown | Means |
+|---|---|
+| **Smooth** | No break in the log, and no sign of a poor signal |
+| **Weak signal** | It landed on a radio it hears at -80 dBm or less |
+| **Late** | It held on to a signal of -80 dBm or less, and the next one was at least 10 dB better |
+| **Dropped** | It was off every access point for 4 to 30 seconds in between. Longer counts as having left |
+
+When most of the poor moves involve one radio, the card names it.
+[Site Wi-Fi](site-wifi.md#roaming) has settings that make clients choose sooner.
+
+### Where it comes from
+
+Roaming happens between polls, so the access points' own logs are the only record of it.
+RouterOS writes *roamed to* only for a move one router sees whole: between the bands of an access
+point, or between a CAPsMAN controller's. Between other access points, the new one logs
+*connected* and the old one *disconnected*, often five minutes later when it gives the silent
+client up. MikroMan puts the two together: the client is where it last connected.
+
+- **Times** are the access points' own clocks, in whole seconds, so keep them on
+  [NTP](network-services.md). There's no roam time in milliseconds, because RouterOS doesn't log one.
+- **Signal** is what the polls measured while the client was there. A stay too short to be polled
+  has the log's reading, which can be low at the moment of connecting.
+- **Impossible signals:** some radios report nonsense for some clients, such as 129 dBm. The card
+  then says so, and doesn't show or judge that access point's signal for the client.
+- **History** goes back as far as events are kept (**Settings → Data Retention**), to 30 days. It
+  needs the access points to log wireless connections, which RouterOS does by default.
+
+**Log lines this was read from**, at the bottom, shows the lines themselves. The same data is at
+`GET /api/clients/:mac/roaming?range=24h`, under `journey`.
 
 ## Per-port clients
 

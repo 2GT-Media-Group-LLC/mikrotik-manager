@@ -17,7 +17,7 @@ import {
   BarChart, Bar, Cell, ReferenceLine,
 } from 'recharts';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
-import RoamingTimeline from '../components/clients/RoamingTimeline';
+import RoamingCard from '../components/clients/RoamingCard';
 import { clientsApi, trafficApi, devicesApi, networkServicesApi } from '../services/api';
 import DevicePicker from '../components/common/DevicePicker';
 import { apiErrorMessage } from '../utils/apiError';
@@ -1290,11 +1290,13 @@ export default function ClientDetailPage() {
             <>
               <TrafficCard mac={mac!} />
               <SignalCard mac={mac!} />
-              <RoamingTimeline mac={client.mac_address} />
             </>
           )}
         </div>
       </div>
+
+      {/* Across the page: its timeline has a lane per access point. */}
+      {client.client_type === 'wireless' && <RoamingCard mac={client.mac_address} />}
     </div>
   );
 }

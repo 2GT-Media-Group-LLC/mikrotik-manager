@@ -3,6 +3,22 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Roaming, told as roaming.** A wireless client's page now shows when it moved from one access
+  point to another, on a timeline with a lane per access point and in plain words: *Roamed to Hall
+  from Lobby*. Before, such a move showed as two unrelated sessions and a lost connection, because
+  RouterOS logs it as a connect on one access point and, minutes later, a disconnect on the other.
+  Each move is marked smooth, weak, late or dropped, quick back-and-forth is told as one entry, and
+  the card names a radio that keeps causing trouble. See [Roaming](clients.md#roaming).
+- **Fixes:**
+    - On a band switch, the signal shown as the old radio's was the new one's.
+    - A client with more than 5,000 log lines lost its newest days from the roaming history, not its
+      oldest.
+    - Access points on the legacy wireless package have a roaming history too.
+
+Updating changes nothing in the database.
+
 ## 1.2.0-beta.76
 
 - **Choose how long a Sessions search may run**

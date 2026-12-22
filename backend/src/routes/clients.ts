@@ -14,6 +14,7 @@ import { PollerService } from '../services/PollerService';
 import { getQueryApi, bucket } from '../config/influxdb';
 import { fingerprintClient, DEVICE_CATEGORIES, DeviceCategory } from '../utils/clientFingerprint';
 import { parseRoamLine, buildSessions, flappingSessions } from '../utils/roaming';
+import { clientJourney } from '../services/roamJourney';
 import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
@@ -52,6 +53,10 @@ router.use(async (req: Request, res: Response, next) => {
 let pollerService: PollerService | null = null;
 export function setPollerService(p: PollerService): void { pollerService = p; }
 
+/** Log lines read for one client's roaming, and shown as they are. */
+const ROAM_EVENTS_MAX = 10_000;
+const ROAM_LINES_MAX = 500;
+
 /**
  * GET /api/clients/:mac/roaming — reconstruct this client's wireless sessions.
  *
@@ -65,33 +70,49 @@ router.get('/:mac/roaming', async (req, res) => {
 
   const range = String(req.query.range || '24h');
   const hours = range === '7d' ? 168 : range === '30d' ? 720 : range === '1h' ? 1 : 24;
+  const to = new Date();
+  const from = new Date(to.getTime() - hours * 3_600_000);
+  const scope = siteScopeByNullableDevice(activeSite(req), 'e.device_id');
 
   // Time-bounded first so the scan stays small — most of an events table is login
   // noise. Both message shapes are matched: wireless lines start with the MAC,
-  // DHCP lines carry it mid-string.
-  const rows = await query<{ event_time: string; message: string; device_name: string | null }>(
-    `SELECT e.event_time, e.message, d.name AS device_name
+  // DHCP lines carry it mid-string. A day more than asked for, to know where the
+  // client already was when the window starts. The newest are kept when there are
+  // too many: this used to keep the oldest, and a busy client's last days went missing.
+  const rows = (await query<{ event_time: string; message: string; device_id: number | null; device_name: string | null }>(
+    `SELECT e.event_time, e.message, e.device_id, d.name AS device_name
      FROM events e
      LEFT JOIN devices d ON d.id = e.device_id
-     WHERE e.event_time > NOW() - ($2 || ' hours')::interval
+     WHERE e.event_time > $2::timestamptz - INTERVAL '24 hours'
        AND (e.message ILIKE $1 || '@%' OR e.message ILIKE '%for ' || $1 || '%')
-       ${siteScopeByNullableDevice(activeSite(req), 'e.device_id') ? `AND ${siteScopeByNullableDevice(activeSite(req), 'e.device_id')}` : ''}
-     ORDER BY e.event_time ASC
-     LIMIT 5000`,
-    [mac, String(hours)]
-  );
+       ${scope ? `AND ${scope}` : ''}
+     ORDER BY e.event_time DESC, e.id DESC
+     LIMIT ${ROAM_EVENTS_MAX}`,
+    [mac, from.toISOString()]
+  )).reverse();
 
-  const events = rows
-    .map((r) => parseRoamLine(r.message, new Date(r.event_time).toISOString(), r.device_name))
-    .filter((e): e is NonNullable<typeof e> => e !== null && e.mac === mac);
-
-  const sessions = buildSessions(events);
+  const all = rows
+    .map((r) => ({ message: r.message, event: parseRoamLine(r.message, new Date(r.event_time).toISOString(), r.device_name, r.device_id) }))
+    .filter((r): r is { message: string; event: NonNullable<typeof r.event> } => r.event !== null && r.event.mac === mac);
+  const recent = all.filter((r) => new Date(r.event.at) >= from);
+  const sessions = buildSessions(recent.map((r) => r.event));
   const flapping = flappingSessions(sessions);
+  const { journey, online } = await clientJourney(mac, all.map((r) => r.event), from, to, activeSite(req));
 
   res.json({
     mac,
     range,
-    sessions: [...sessions].reverse(),          // newest first for display
+    /** Where the client was and each move it made (utils/roamJourney.ts). */
+    journey,
+    online,
+    /** Set when there were more log lines than are read: nothing older than this is shown. */
+    truncatedBefore: rows.length === ROAM_EVENTS_MAX && new Date(rows[0]!.event_time) > from ? new Date(rows[0]!.event_time).toISOString() : null,
+    // The lines it was read from, newest first, for whoever wants to check.
+    lines: req.query.lines === '1'
+      ? recent.slice(-ROAM_LINES_MAX).reverse().map((r) => ({ at: r.event.at, device: r.event.deviceName, message: r.message }))
+      : undefined,
+    // Left out for the page, which draws the journey: a busy client's are megabytes.
+    sessions: req.query.sessions === '0' ? undefined : [...sessions].reverse(), // newest first
     totalRoams: sessions.reduce((n, s) => n + s.hops.length, 0),
     flappingSessions: flapping.length,
     /** Radios this client has been seen on, most-used first. */

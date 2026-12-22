@@ -58,6 +58,21 @@ describe('parseRoamLine', () => {
     expect(e.signal).toBe(-40);
   });
 
+  it('reads the channel newer versions add', () => {
+    expect(parseRoamLine('02:00:00:00:00:01@wifi2(Home) connected, signal strength -61, channel 5745/ax/Ceee', T(0), 'AP', 7))
+      .toMatchObject({ freq: 5745, deviceId: 7, signal: -61 });
+    expect(parseRoamLine('02:00:00:00:00:01@wifi2(Home) connected, signal strength -61', T(0))!.freq).toBeNull();
+  });
+
+  it('parses the legacy wireless package, which has no SSID', () => {
+    expect(parseRoamLine('02:00:00:00:00:01@wlan1: connected, signal strength -64', T(0)))
+      .toMatchObject({ kind: 'connected', interfaceName: 'wlan1', ssid: null, signal: -64 });
+    expect(parseRoamLine('02:00:00:00:00:01@wlan1: disconnected, received deauth: sending station leaving (3)', T(0)))
+      .toMatchObject({ kind: 'disconnected', reason: 'received deauth: sending station leaving (3)', signal: null });
+    expect(parseRoamLine('02:00:00:00:00:01@wlan1: disconnected, extensive data loss, signal strength -88', T(0)))
+      .toMatchObject({ reason: 'extensive data loss', signal: -88 });
+  });
+
   it('ignores unrelated log lines', () => {
     expect(parseRoamLine('system,info,account user admin logged in', T(0))).toBeNull();
     expect(parseRoamLine('', T(0))).toBeNull();
@@ -65,6 +80,15 @@ describe('parseRoamLine', () => {
 });
 
 describe('buildSessions', () => {
+  it("takes a roam line's signal as the new radio's", () => {
+    const m = '02:00:00:00:00:01';
+    const [s] = buildSessions([
+      parseRoamLine(`${m}@wifi1(Home) connected, signal strength -78`, T(0))!,
+      parseRoamLine(`${m}@wifi1(Home) roamed to ${m}@wifi2(Home), signal strength -61`, T(9))!,
+    ]);
+    expect(s!.hops[0]).toMatchObject({ signalBefore: -78, signalAfter: -61 });
+  });
+
   const line = (m: string, s: number) => parseRoamLine(m, T(s))!;
   const MAC = 'D6:E0:17:43:FF:14';
 

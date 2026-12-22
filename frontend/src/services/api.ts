@@ -1670,49 +1670,55 @@ export interface PresencePoint { time: string; online: number; }
 export interface TrafficPoint2 { time: string; tx_bytes: number; rx_bytes: number; seconds?: number }
 export interface SignalPoint { time: string; signal_strength: number; }
 
-export interface RoamEvent {
-  kind: 'connected' | 'roamed' | 'disconnected' | 'dhcp-assigned' | 'dhcp-released';
+/** One radio of an access point. `band`: '2.4', '5' or '6'. */
+export interface RoamSpot { key: string; ap: string; deviceId: number | null; band: string | null; ssid: string | null }
+export interface RoamStay extends RoamSpot { from: string; to: string | null; signal: number | null }
+export type RoamMoveOutcome = 'smooth' | 'weak' | 'late' | 'dropped';
+export interface RoamMove {
+  type: 'move';
+  kind: 'ap' | 'band' | 'network' | 'rejoin';
   at: string;
-  mac: string;
-  interfaceName: string | null;
-  ssid: string | null;
-  signal: number | null;
-  toInterface: string | null;
-  toSsid: string | null;
-  reason: string | null;
-  ip: string | null;
-  hostname: string | null;
-  deviceName: string | null;
+  from: RoamSpot;
+  to: RoamSpot;
+  gapSec: number;
+  signalBefore: number | null;
+  signalAfter: number | null;
+  outcome: RoamMoveOutcome;
+  stayedSec: number | null;
 }
-
-export interface RoamHop {
-  at: string; from: string | null; to: string;
-  signalBefore: number | null; signalAfter: number | null;
-}
-
-export interface RoamSession {
-  startedAt: string;
-  endedAt: string | null;
-  durationSec: number | null;
-  ssid: string | null;
-  ip: string | null;
-  hostname: string | null;
-  path: string[];
-  hops: RoamHop[];
-  disconnectReason: string | null;
-  signalMin: number | null;
-  signalMax: number | null;
-  roamsPerHour: number | null;
-  events: RoamEvent[];
+export type JourneyItem = RoamMove
+  | { type: 'arrival'; at: string; to: RoamSpot; signal: number | null; awaySec: number | null; stayedSec: number | null }
+  | { type: 'departure'; at: string; from: RoamSpot; reason: string | null; signal: number | null }
+  | { type: 'burst'; at: string; until: string; aps: string[]; moves: RoamMove[]; dropped: number };
+/** Where a client was and each move it made, read from the APs' logs (backend/src/utils/roamJourney.ts). */
+export interface RoamJourney {
+  from: string;
+  to: string;
+  stays: RoamStay[];
+  items: JourneyItem[];
+  summary: {
+    aps: { key: string; ap: string; deviceId: number | null; seconds: number }[];
+    onlineSec: number;
+    apMoves: number;
+    bandMoves: number;
+    rejoins: number;
+    departures: number;
+    outcomes: Record<RoamMoveOutcome, number>;
+    interruptions: number;
+    bursts: number;
+    trouble: { ap: string; band: string | null; count: number; of: number } | null;
+    unreadable: { ap: string; reading: number }[];
+  };
 }
 
 export interface RoamingHistory {
   mac: string;
   range: string;
-  sessions: RoamSession[];
-  totalRoams: number;
-  flappingSessions: number;
-  radios: { name: string; count: number }[];
+  journey: RoamJourney;
+  online: boolean;
+  /** Set when a busy client had more log lines than are read. */
+  truncatedBefore: string | null;
+  lines?: { at: string; device: string | null; message: string }[];
 }
 
 export interface ClientBlockDevice { device_id: number; name: string; ok: boolean; menus: string[]; error?: string; guard_note?: string }
@@ -1747,8 +1753,8 @@ export const clientsApi = {
   }) =>
     api.get<{ clients: Client[]; total: number; vlans?: number[]; network_device_macs?: number; unifi_only?: number }>('/clients', { params }),
   get: (mac: string) => api.get<ClientDetail>(`/clients/${encodeURIComponent(mac)}`),
-  getRoaming: (mac: string, range = '24h') =>
-    api.get<RoamingHistory>(`/clients/${encodeURIComponent(mac)}/roaming`, { params: { range } }),
+  getRoaming: (mac: string, range = '24h', lines = false) =>
+    api.get<RoamingHistory>(`/clients/${encodeURIComponent(mac)}/roaming`, { params: { range, sessions: 0, lines: lines ? 1 : undefined } }),
   getPresence: (mac: string, range = '24h') =>
     api.get<PresencePoint[]>(`/clients/${encodeURIComponent(mac)}/presence`, { params: { range } }),
   getTraffic: (mac: string, range = '24h') =>

@@ -43,6 +43,9 @@ export interface RoamEvent {
   hostname: string | null;
   /** The managed device whose log carried the line. */
   deviceName: string | null;
+  deviceId: number | null;
+  /** The radio's channel in MHz, where the line says (RouterOS 7 wifi package, newer versions); a roam's is the new radio's. */
+  freq: number | null;
 }
 
 const MAC = '[0-9A-Fa-f:]{17}';
@@ -58,13 +61,18 @@ const MAC = '[0-9A-Fa-f:]{17}';
 const IFACE = '[^\\s(]+';
 const MAX_LINE = 512;
 const RE_ROAMED = new RegExp(
-  `^(${MAC})@(${IFACE})\\((.*?)\\) roamed to (${MAC})@(${IFACE})\\((.*?)\\), signal strength (-?\\d+)`
+  `^(${MAC})@(${IFACE})\\((.*?)\\) roamed to (${MAC})@(${IFACE})\\((.*?)\\), signal strength (-?\\d+)(?:, channel (\\d+))?`
 );
 const RE_CONNECTED = new RegExp(
-  `^(${MAC})@(${IFACE})\\((.*?)\\) connected, signal strength (-?\\d+)`
+  `^(${MAC})@(${IFACE})\\((.*?)\\) connected, signal strength (-?\\d+)(?:, channel (\\d+))?`
 );
 const RE_DISCONNECTED = new RegExp(
-  `^(${MAC})@(${IFACE})\\((.*?)\\) disconnected, (.+?), signal strength (-?\\d+)`
+  `^(${MAC})@(${IFACE})\\((.*?)\\) disconnected, (.+?), signal strength (-?\\d+)(?:, channel (\\d+))?`
+);
+// The legacy wireless package (RouterOS 6, and 7 with `wireless`): no SSID, and
+// a disconnect without a signal: "MAC@wlan1: disconnected, extensive data loss".
+const RE_LEGACY = new RegExp(
+  `^(${MAC})@(${IFACE}): (connected|disconnected)(?:, (?!signal strength)(.+?))?(?:, signal strength (-?\\d+))?$`
 );
 const RE_DHCP = new RegExp(
   `^(\\S+) (assigned|deassigned) (\\S+) for (${MAC})(?:\\s+(.*))?$`
@@ -73,16 +81,16 @@ const RE_DHCP = new RegExp(
 /**
  * Signal strengths are dBm and therefore negative. RouterOS occasionally emits a
  * positive value — `signal strength 91` appears in real logs — which is not a
- * plausible reading. Treated as unknown rather than plotted as an excellent signal.
+ * plausible reading, nor is one a hair under zero. Treated as unknown rather than plotted as an excellent signal.
  */
 function parseSignal(raw: string): number | null {
   const n = parseInt(raw, 10);
   if (isNaN(n)) return null;
-  return n <= 0 && n >= -120 ? n : null;
+  return n <= -10 && n >= -120 ? n : null;
 }
 
-const base = (at: string, deviceName: string | null): Omit<RoamEvent, 'kind' | 'mac'> => ({
-  at, deviceName,
+const base = (at: string, deviceName: string | null, deviceId: number | null, freq?: string): Omit<RoamEvent, 'kind' | 'mac'> => ({
+  at, deviceName, deviceId, freq: freq ? Number(freq) : null,
   interfaceName: null, ssid: null, signal: null,
   toInterface: null, toSsid: null, reason: null, ip: null, hostname: null,
 });
@@ -91,13 +99,14 @@ const base = (at: string, deviceName: string | null): Omit<RoamEvent, 'kind' | '
 export function parseRoamLine(
   message: string,
   at: string,
-  deviceName: string | null = null
+  deviceName: string | null = null,
+  deviceId: number | null = null,
 ): RoamEvent | null {
   if (message.length > MAX_LINE) return null;
   const roamed = RE_ROAMED.exec(message);
   if (roamed) {
     return {
-      ...base(at, deviceName), kind: 'roamed',
+      ...base(at, deviceName, deviceId, roamed[8]), kind: 'roamed',
       mac: roamed[1].toUpperCase(),
       interfaceName: roamed[2], ssid: roamed[3] || null,
       toInterface: roamed[5], toSsid: roamed[6] || null,
@@ -108,7 +117,7 @@ export function parseRoamLine(
   const connected = RE_CONNECTED.exec(message);
   if (connected) {
     return {
-      ...base(at, deviceName), kind: 'connected',
+      ...base(at, deviceName, deviceId, connected[5]), kind: 'connected',
       mac: connected[1].toUpperCase(),
       interfaceName: connected[2], ssid: connected[3] || null,
       signal: parseSignal(connected[4]),
@@ -118,7 +127,7 @@ export function parseRoamLine(
   const disconnected = RE_DISCONNECTED.exec(message);
   if (disconnected) {
     return {
-      ...base(at, deviceName), kind: 'disconnected',
+      ...base(at, deviceName, deviceId, disconnected[6]), kind: 'disconnected',
       mac: disconnected[1].toUpperCase(),
       interfaceName: disconnected[2], ssid: disconnected[3] || null,
       reason: disconnected[4],
@@ -126,10 +135,21 @@ export function parseRoamLine(
     };
   }
 
+  const legacy = RE_LEGACY.exec(message);
+  if (legacy) {
+    return {
+      ...base(at, deviceName, deviceId), kind: legacy[3] as 'connected' | 'disconnected',
+      mac: legacy[1].toUpperCase(),
+      interfaceName: legacy[2],
+      reason: legacy[3] === 'disconnected' ? legacy[4] ?? null : null,
+      signal: legacy[5] ? parseSignal(legacy[5]) : null,
+    };
+  }
+
   const dhcp = RE_DHCP.exec(message);
   if (dhcp) {
     return {
-      ...base(at, deviceName),
+      ...base(at, deviceName, deviceId),
       kind: dhcp[2] === 'assigned' ? 'dhcp-assigned' : 'dhcp-released',
       mac: dhcp[4].toUpperCase(),
       ip: dhcp[3],
@@ -173,16 +193,8 @@ export interface RoamSession {
 const secondsBetween = (a: string, b: string) =>
   Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000));
 
-/**
- * Group a client's events into sessions.
- *
- * A session runs from a `connected` to the matching `disconnected`. Logs are
- * lossy — a device reboots, log rotation drops the start, a disconnect never
- * arrives — so a roam or disconnect seen with no open session opens one
- * retroactively rather than being discarded. Losing the beginning of a session is
- * normal; losing the evidence of a roam is not.
- */
-export function buildSessions(events: RoamEvent[]): RoamSession[] {
+/** Events in the order they happened, as far as the log can say. */
+export function inEventOrder(events: RoamEvent[]): RoamEvent[] {
   // RouterOS log timestamps are second-granular. A reassociation therefore emits
   // its disconnect and reconnect inside the same logged second, and collection
   // assigns them sub-second values in whichever order they were read — observed on
@@ -198,12 +210,25 @@ export function buildSessions(events: RoamEvent[]): RoamSession[] {
     'dhcp-released': 0, disconnected: 1, connected: 2, roamed: 3, 'dhcp-assigned': 4,
   };
   const second = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
-  const ordered = [...events].sort((a, b) => {
+  return [...events].sort((a, b) => {
     const t = second(a.at) - second(b.at);
     if (t !== 0) return t;
     const r = RANK[a.kind] - RANK[b.kind];
     return r !== 0 ? r : new Date(a.at).getTime() - new Date(b.at).getTime();
   });
+}
+
+/**
+ * Group a client's events into sessions.
+ *
+ * A session runs from a `connected` to the matching `disconnected`. Logs are
+ * lossy — a device reboots, log rotation drops the start, a disconnect never
+ * arrives — so a roam or disconnect seen with no open session opens one
+ * retroactively rather than being discarded. Losing the beginning of a session is
+ * normal; losing the evidence of a roam is not.
+ */
+export function buildSessions(events: RoamEvent[]): RoamSession[] {
+  const ordered = inEventOrder(events);
   const sessions: RoamSession[] = [];
   let current: RoamSession | null = null;
   // Where the open session is now, by device and interface (outside review
@@ -247,7 +272,9 @@ export function buildSessions(events: RoamEvent[]): RoamSession[] {
           current.path.push(e.toInterface);
           current.hops.push({
             at: e.at, from: prev, to: e.toInterface,
-            signalBefore: e.signal, signalAfter: null,
+            // The line gives the new radio's signal and channel, not the old one's.
+            signalBefore: current.events.slice(0, -1).reverse().find((p) => p.signal != null)?.signal ?? null,
+            signalAfter: e.signal,
           });
         }
         if (e.ssid && !current.ssid) current.ssid = e.ssid;
@@ -286,13 +313,6 @@ export function buildSessions(events: RoamEvent[]): RoamSession[] {
     // Rate needs a meaningful window; over a few seconds it is noise, not a rate.
     if (s.durationSec != null && s.durationSec >= 60) {
       s.roamsPerHour = Math.round((s.hops.length / s.durationSec) * 3600 * 10) / 10;
-    }
-    // Fill in the signal recorded when the client landed on the new radio.
-    for (const hop of s.hops) {
-      const after = s.events.find(
-        (e) => e.at > hop.at && e.signal != null && (e.interfaceName === hop.to || e.kind === 'roamed')
-      );
-      hop.signalAfter = after?.signal ?? null;
     }
   }
   return sessions;
