@@ -671,6 +671,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#roaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Roaming">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-it-comes-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where it comes from
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#per-port-clients" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2048,6 +2076,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#roaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roaming
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Roaming">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-it-comes-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where it comes from
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#per-port-clients" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2191,7 +2247,7 @@ appears in its page's URL. Its IP address is the one the VPN gave it, so its tra
 to it in Top Talkers rather than to <strong>Unattributed (local)</strong>. The detail page shows the protocol,
 where the user connected from, and when the session started (or, for WireGuard, the last
 handshake). Actions that need a MAC address (Wake-on-LAN, Block, Disconnect, Make static) aren't
-offered; <strong>Limit this client</strong> and <strong>Address lists</strong>, which work by IP address, are.</p>
+offered; <strong>Limit</strong> and <strong>Address lists</strong>, which work by IP address, are.</p>
 <div class="admonition note">
 <p class="admonition-title">This can be switched off</p>
 <p>Client tracking is the heaviest collector on most fleets. <strong>Settings → Polling →
@@ -2270,11 +2326,11 @@ same 50 each time (before 1.2.0-beta.2 it kept asking the first 50, D486).</p>
 </tr>
 <tr>
 <td><strong>Signal</strong></td>
-<td>For wireless clients, RSSI over time</td>
+<td>For wireless clients, the signal over time on the access point it was on. <a href="#where-it-comes-from">Impossible readings</a> are gaps</td>
 </tr>
 <tr>
 <td><strong>Roaming</strong></td>
-<td>Movement between access points, with the signal at each</td>
+<td>Each move between access points and bands, on a timeline and in words. See <a href="#roaming">Roaming</a></td>
 </tr>
 </tbody>
 </table>
@@ -2284,6 +2340,67 @@ at the edge of one.</p>
 <p>Signal quality bands are −70 / −55 / −45 dBm. A phone typically drops off a network around
 −75 dBm, so anything in the Poor band is at or past the edge of usable. Dedicated
 point-to-point radios are an exception and will read Poor while working perfectly.</p>
+<h2 id="roaming">Roaming<a class="headerlink" href="#roaming" title="Permanent link">&para;</a></h2>
+<p>A wireless client's page has a <strong>Roaming</strong> card: which access point it was on when, each move it
+made, and which moves went badly.</p>
+<ul>
+<li><strong>The timeline</strong> has a lane per access point, a bar while the client was there (darker or
+  lighter by band) and a line at each move. Drag across it to look closer; the list under it
+  follows.</li>
+<li><strong>The list</strong> says what happened: <em>Roamed to Hall from Lobby</em>, <em>Switched to 2.4 GHz on Hall</em>,
+  <em>Back on Hall after 3 h</em>. Four or more moves within three minutes of each other are told as one:
+  <em>Bounced between Lobby and Hall: 6 moves in 5 min</em>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Shown</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Smooth</strong></td>
+<td>No break in the log, and no sign of a poor signal</td>
+</tr>
+<tr>
+<td><strong>Weak signal</strong></td>
+<td>It landed on a radio it hears at -80 dBm or less</td>
+</tr>
+<tr>
+<td><strong>Late</strong></td>
+<td>It held on to a signal of -80 dBm or less, and the next one was at least 10 dB better</td>
+</tr>
+<tr>
+<td><strong>Dropped</strong></td>
+<td>It was off every access point for 4 to 30 seconds in between. Longer counts as having left</td>
+</tr>
+</tbody>
+</table>
+<p>When most of the poor moves involve one radio, the card names it.
+<a href="../site-wifi/#roaming">Site Wi-Fi</a> has settings that make clients choose sooner.</p>
+<h3 id="where-it-comes-from">Where it comes from<a class="headerlink" href="#where-it-comes-from" title="Permanent link">&para;</a></h3>
+<p>Roaming happens between polls, so the access points' own logs are the only record of it.
+RouterOS writes <em>roamed to</em> only for a move one router sees whole: between the bands of an access
+point, or between a CAPsMAN controller's. Between other access points, the new one logs
+<em>connected</em> and the old one <em>disconnected</em>, often five minutes later when it gives the silent
+client up. MikroMan puts the two together: the client is where it last connected.</p>
+<ul>
+<li><strong>Times</strong> are the access points' own clocks, in whole seconds, so keep them on
+  <a href="../network-services/">NTP</a>. There's no roam time in milliseconds, because RouterOS doesn't log one.</li>
+<li><strong>Signal</strong> is what the polls measured while the client was there. A stay too short to be polled
+  has the log's reading, which can be low at the moment of connecting.</li>
+<li><strong>Impossible signals:</strong> RouterOS reports nonsense for some clients at times, such as 129 dBm, and
+  can even disconnect one over it. Readings above -10 dBm, and any from the same access point
+  within 10 minutes of one, are left out, and the card says so. A true strong signal stays: -20 dBm
+  is possible right beside an access point.</li>
+<li><strong>Not on a MikroTik access point</strong> can also mean the client was on another brand's, with the same
+  network name.</li>
+<li><strong>History</strong> goes back as far as events are kept (<strong>Settings → Data Retention</strong>), to 30 days. It
+  needs the access points to log wireless connections, which RouterOS does by default.</li>
+</ul>
+<p><strong>Log lines this was read from</strong>, at the bottom, shows the lines themselves. The same data is at
+<code>GET /api/clients/:mac/roaming?range=24h</code>, under <code>journey</code>.</p>
 <h2 id="per-port-clients">Per-port clients<a class="headerlink" href="#per-port-clients" title="Permanent link">&para;</a></h2>
 <p>The <strong>Ports</strong> tab of a switch shows who is physically on each port. Uplink and trunk ports are
 detected automatically — by an LLDP neighbour, by MACs spanning several VLANs, or by a high MAC
@@ -2313,7 +2430,7 @@ table is one click away if you want it.</p>
   managed devices (a wireless backhaul in station mode, say), it asks again first, since that
   drops the device and everything reached through it until it reconnects. Each disconnect is in
   the audit log.</li>
-<li><strong>Block this client</strong>, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
+<li><strong>Block</strong>, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
   unblocked, with an optional reason. MikroMan writes it in two places:<ul>
 <li>the router the client goes up through: a raw drop on its MAC, first in
   <code>/ip firewall raw</code> and <code>/ipv6 firewall raw</code>, so connections that were fasttracked stop too.

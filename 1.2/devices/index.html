@@ -2997,12 +2997,12 @@ such as a <code>/24</code> pool going into a <code>/25</code>, nothing is change
 <strong>Network Services</strong>, <strong>DHCP</strong>. Static leases in the old subnet aren't moved; the card says how
 many there are.</p>
 <h3 id="bandwidth-queues-and-fasttrack">Bandwidth queues and FastTrack<a class="headerlink" href="#bandwidth-queues-and-fasttrack" title="Permanent link">&para;</a></h3>
-<p>The <strong>Queues</strong> tab, and <strong>Limit this client</strong> on a client's page, create a RouterOS simple
+<p>The <strong>Queues</strong> tab, and <strong>Limit</strong> on a client's page, create a RouterOS simple
 queue. FastTracked connections skip simple queues, so on a device with an enabled FastTrack
 rule a queue only limits traffic that isn't FastTracked. When the device has one, the queue
 dialog says so (#280). To limit a target, exclude it from FastTrack (for example, an accept rule
 for it above the FastTrack rule) or turn FastTrack off.</p>
-<p><strong>Limit this client</strong> puts the queue on the router the client goes through (the first router on
+<p><strong>Limit</strong> puts the queue on the router the client goes through (the first router on
 its <a href="../clients/#where-the-data-comes-from">connection path</a>), or failing that a router in its
 site, and you can pick another device. Before 1.2.0-beta.7 it went on the device the client is
 connected to, usually an access point or switch, where it limited nothing: traffic a bridge

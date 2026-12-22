@@ -2373,18 +2373,8 @@ controller is found after upgrading.</p>
 <p>Developed against the #250 reporter's CHR and RB951Ui-2HnD output (RouterOS 7.24.5). It
 hasn't been run against RouterOS 6.</p>
 <h2 id="roaming-history">Roaming history<a class="headerlink" href="#roaming-history" title="Permanent link">&para;</a></h2>
-<p>A client's association history is reconstructed from access point logs at
-<code>GET /api/clients/:mac/roaming?range=24h</code>, and shown on the client detail page.</p>
-<p>Roaming happens between polls, so a poll-based view can never see it — the log is
-the only record that a client moved, when, and at what signal. Sessions are rebuilt
-from RouterOS's own lines, including every band or AP change and the disconnect
-reason.</p>
-<p>Sessions with six or more roams per hour are flagged. A client bouncing between
-radios usually indicates roaming thresholds rather than a faulty client: overlapping
-cells at similar signal give it no reason to prefer one.</p>
-<p>Nothing new is collected — this reads the events already gathered, so it works
-retroactively over whatever log history exists. It does require association logging
-to be enabled on the access points.</p>
+<p>A client's page shows how it moved between access points: see <a href="../clients/#roaming">Roaming</a>. A
+controller's radios are shown as the access points they're in.</p>
 
 
 

@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta77" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.77
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta76" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2716,6 +2727,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta77" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.77
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta76" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3574,6 +3596,30 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta77">1.2.0-beta.77<a class="headerlink" href="#120-beta77" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Roaming, told as roaming.</strong> A wireless client's page now shows when it moved from one access
+  point to another, on a timeline with a lane per access point and in plain words: <em>Roamed to Hall
+  from Lobby</em>. Before, such a move showed as two unrelated sessions and a lost connection, because
+  RouterOS logs it as a connect on one access point and, minutes later, a disconnect on the other.
+  Each move is marked smooth, weak, late or dropped, quick back-and-forth is told as one entry, and
+  the card names a radio that keeps causing trouble. See <a href="../clients/#roaming">Roaming</a>.</li>
+<li><strong>A shorter Client Details card.</strong> Wake, Disconnect, Block and Limit are one row of buttons, and
+  Block and Limit open their form below. The card now ends level with the charts beside it.</li>
+<li><strong>Fixes:</strong><ul>
+<li>The Signal Strength chart of a client that roams took in the last reading of the access point
+  it had left, which lists it for about five minutes more. It now follows the client.</li>
+<li>Impossible signals (RouterOS reports 129 dBm for some clients at times) no longer count, on the
+  chart or as a client's signal on the Clients page, nor do readings within 10 minutes of one. The
+  Roaming card says when an access point disconnected the client over one.</li>
+<li>On a band switch, the signal shown as the old radio's was the new one's.</li>
+<li>A client with more than 5,000 log lines lost its newest days from the roaming history, not its
+  oldest.</li>
+<li>Access points on the legacy wireless package have a roaming history too.</li>
+</ul>
+</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-beta76">1.2.0-beta.76<a class="headerlink" href="#120-beta76" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Choose how long a Sessions search may run</strong>
