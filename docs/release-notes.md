@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.37
 
 - **The Clients page loads on sites with many VLANs**
   ([#697](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697), thanks
