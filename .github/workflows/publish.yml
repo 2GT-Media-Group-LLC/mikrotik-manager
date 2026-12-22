@@ -420,11 +420,19 @@ jobs:
       - name: Push the OCI chart
         id: push
         run: |
-          output=$(helm push "$RUNNER_TEMP/helm/mikrotik-manager-$VERSION.tgz" \
-            "oci://$CHART_REPOSITORY" --registry-config "${DOCKER_CONFIG:-$HOME/.docker}/config.json" 2>&1) || {
+          # GHCR sometimes answers "not found" about the chart it was just given
+          # (1.2.0-beta.77 took four runs of this job). The same file has the
+          # same digest, so pushing it again picks up where that left off.
+          for wait in 15 30 60 120 240 stop; do
+            if output=$(helm push "$RUNNER_TEMP/helm/mikrotik-manager-$VERSION.tgz" \
+              "oci://$CHART_REPOSITORY" --registry-config "${DOCKER_CONFIG:-$HOME/.docker}/config.json" 2>&1); then
+              break
+            fi
             printf '%s\n' "$output" >&2
-            exit 1
-          }
+            if [ "$wait" = stop ]; then exit 1; fi
+            echo "::warning::Helm push failed; trying again in $wait seconds"
+            sleep "$wait"
+          done
           printf '%s\n' "$output"
           digest=$(awk '/^Digest: / { print $2 }' <<< "$output")
           if ! [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
