@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.36
 
 - **Backups of many devices no longer overload a small server.** Scheduled backups started every
   online device at the same moment, and **Backup all** ran 8 at once. On a Raspberry Pi, or where
