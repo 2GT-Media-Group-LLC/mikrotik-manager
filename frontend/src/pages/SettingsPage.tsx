@@ -21,6 +21,7 @@ import PollerHealthCard from '../components/system/PollerHealthCard';
 import { useAuthStore } from '../store/authStore';
 import AppearanceCard from '../components/settings/AppearanceCard';
 import type { User, UserRole } from '../types';
+import { sessionSearchChoices, sessionSearchLimit } from '../utils/sessionSearchLimit';
 import {
   parseBackupCron, scheduleToCron, describeBackupSchedule, WEEKDAY_NAMES, ordinal,
   backupsAtOnce, backupsAtOnceChoices,
@@ -1065,6 +1066,25 @@ export default function SettingsPage() {
             </div>
           </section>
           <TimeFormatSetting system />
+          <section className="settings-section space-y-3">
+            <div>
+              <h3 className="font-semibold text-ink"><label htmlFor="session-search-limit">Session Search Limit</label></h3>
+              <p className="text-sm text-ink-3">
+                How long a search on the Sessions page may run before it&apos;s stopped. Allow more on a slow server; a proxy
+                in front of MikroMan may give up sooner.
+              </p>
+            </div>
+            {saveFeedback('sessions_search_')}
+            <select
+              id="session-search-limit"
+              value={sessionSearchLimit(settings['sessions_search_timeout_sec'])}
+              disabled={!isAdmin}
+              onChange={(e) => saveSettings({ sessions_search_timeout_sec: Number(e.target.value) })}
+              className="input max-w-full sm:w-auto"
+            >
+              {sessionSearchChoices(settings['sessions_search_timeout_sec']).map((n) => <option key={n} value={n}>{n} seconds</option>)}
+            </select>
+          </section>
           <fieldset disabled={!isAdmin} className="settings-group min-w-0"><EncryptionKeyCard /></fieldset>
           {isAdmin && <UsageStatsCard />}
           <SatelliteImageryCard canEdit={isAdmin} />

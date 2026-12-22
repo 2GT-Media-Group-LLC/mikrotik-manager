@@ -12,6 +12,7 @@ import { deviceSiteAccess } from '../utils/siteAccess';
 import { siteScopeByNullableDevice } from '../utils/siteScope';
 import { namesForAddresses } from '../utils/addressNames';
 import { END_REASONS } from '../services/netflow/sessions';
+import { SESSION_SEARCH_LIMIT_KEY, sessionSearchLimit } from '../utils/sessionSearchLimit';
 import { netflowCollector } from '../services/netflow/NetflowCollector';
 
 const router = Router();
@@ -139,9 +140,6 @@ export function sessionFilters(req: Request): Parsed {
 type SessionRow = Record<string, unknown> & { total_count?: never; device_id: number | null; server_addr: string };
 
 // GET /api/sessions — newest first
-/** Under the browser's 30-second request timeout. */
-const SESSIONS_TIMEOUT_MS = 25_000;
-
 router.get('/', async (req, res) => {
   const f = sessionFilters(req);
   if ('error' in f) return res.status(400).json({ error: f.error });
@@ -154,9 +152,14 @@ router.get('/', async (req, res) => {
 
   const where = f.where.length ? `WHERE ${f.where.join(' AND ')}` : '';
   const n = f.params.length;
-  // Stopped by Postgres under the browser's 30 seconds, so a long search
-  // over a wide range can't keep running after the page has given up on it,
-  // and the page can say why instead of showing nothing (#684).
+  // Stopped by Postgres after the time set in Settings, so a long search over
+  // a wide range can't run on, and the page can say why instead of showing
+  // nothing (#684). Stopped too when the browser goes away: a page left, or
+  // a search changed, while this one was running.
+  const limitSec = sessionSearchLimit(
+    (await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [SESSION_SEARCH_LIMIT_KEY]))?.value);
+  const gone = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) gone.abort(); });
   let rows: SessionRow[];
   let count: { n: number } | null;
   try {
@@ -178,17 +181,18 @@ router.get('/', async (req, res) => {
            ${where}
           ORDER BY s.ended_at DESC, s.id DESC
           LIMIT $${n + 1} OFFSET $${n + 2}`,
-        [...f.params, limit, offset], SESSIONS_TIMEOUT_MS,
+        [...f.params, limit, offset], limitSec * 1000, gone.signal,
       ),
       queryWithTimeout<{ n: number }>(
         `SELECT COUNT(*)::int AS n FROM (SELECT 1 FROM netflow_sessions s ${where} LIMIT ${SESSIONS_COUNT_CAP + 1}) x`,
-        f.params, SESSIONS_TIMEOUT_MS,
+        f.params, limitSec * 1000, gone.signal,
       ).then((r) => r[0] ?? null),
     ]);
   } catch (err) {
+    if (gone.signal.aborted) return;
     if (!isQueryTimeout(err)) throw err;
     return res.status(503).json({
-      error: `The search took longer than ${SESSIONS_TIMEOUT_MS / 1000} seconds and was stopped. Try a shorter time range, or add an address, port or device.`,
+      error: `The search took longer than ${limitSec} seconds and was stopped. Try a shorter time range, or add an address, port or device. An admin can allow more time under Settings → General.`,
       code: 'query_timeout',
     });
   }

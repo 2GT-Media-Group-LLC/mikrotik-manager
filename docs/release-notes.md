@@ -3,6 +3,17 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Choose how long a Sessions search may run**
+  ([#684](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/684), thanks ebs-10).
+  **Settings → General → Session Search Limit** allows up to 120 seconds for large searches on a
+  slow server; it's 25 unless you change it. See [Filters](sessions.md#filters).
+- **A Sessions search nobody is waiting for stops.** Leaving the page or starting another search
+  left the old one running in the database until its time was up.
+
+Updating adds one setting (`sessions_search_timeout_sec`, 25).
+
 ## 1.2.0-beta.75
 
 - **The Clients page loads on sites with many VLANs**

@@ -62,20 +62,40 @@ export async function query<T = Record<string, unknown>>(
  * a request after 30 seconds, but the query it started runs on; with a page
  * that refreshes, every refresh added another, and a big Clients page kept all
  * cores busy. Fails with code 57014 (query_canceled) when the time is up.
+ *
+ * With `signal`, the query is cancelled in Postgres when it aborts: nobody is
+ * waiting for the answer any more (#684).
  */
 export async function queryWithTimeout<T = Record<string, unknown>>(
   text: string,
   params: unknown[] | undefined,
   ms: number,
+  signal?: AbortSignal,
 ): Promise<T[]> {
+  const aborted = () => Object.assign(new Error('The query was cancelled'), { code: '57014' });
+  if (signal?.aborted) throw aborted();
   const client = await pool.connect();
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    const pid = (client as unknown as { processID?: number }).processID;
+    if (pid) pool.query('SELECT pg_cancel_backend($1)', [pid]).catch(() => undefined);
+  };
   try {
     await client.query(`SET statement_timeout = ${Math.max(1, Math.floor(ms))}`);
+    if (signal?.aborted) throw aborted();
+    signal?.addEventListener('abort', cancel, { once: true });
     const result = await client.query(text, params);
     return result.rows as T[];
   } finally {
-    await client.query('RESET statement_timeout').catch(() => undefined);
-    client.release();
+    signal?.removeEventListener('abort', cancel);
+    // The cancel can arrive after this query ended: the connection is closed,
+    // so it never hits the next query that would have used it.
+    if (cancelled) client.release(true);
+    else {
+      await client.query('RESET statement_timeout').catch(() => undefined);
+      client.release();
+    }
   }
 }
 

@@ -3360,9 +3360,12 @@ export interface SessionFilters {
   offset?: number;
 }
 
+export interface SessionList { sessions: NetflowSession[]; total: number; totalCapped: boolean }
+
 export const sessionsApi = {
-  list: (params: SessionFilters) =>
-    api.get<{ sessions: NetflowSession[]; total: number; totalCapped: boolean }>('/sessions', { params }),
+  /** The server stops a search after the time set in Settings, 120 seconds at most: wait for its answer (#684). */
+  list: (params: SessionFilters, signal?: AbortSignal) =>
+    api.get<SessionList>('/sessions', { params, signal, timeout: 130_000 }),
   setDevice: (deviceId: number, enabled: boolean) =>
     api.put<{ id: number; sessions: boolean }>(`/sessions/devices/${deviceId}`, { enabled }),
 };

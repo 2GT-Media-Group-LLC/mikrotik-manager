@@ -5,7 +5,7 @@ import { ArrowRightLeft, RefreshCw, Search } from 'lucide-react';
 import clsx from 'clsx';
 
 import { devicesApi, sessionsApi } from '../services/api';
-import type { NetflowSession, SessionEndReason } from '../services/api';
+import type { NetflowSession, SessionEndReason, SessionList } from '../services/api';
 import DevicePicker from '../components/common/DevicePicker';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { formatBytes } from '../utils/firewallSummary';
@@ -101,10 +101,11 @@ export default function SessionsPage() {
     queryFn: () => devicesApi.list().then((r) => r.data),
   });
 
-  const { data, isLoading, isFetching, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery<SessionList>({
     queryKey: ['sessions', { applied, page }],
     enabled: applied.range !== 'custom' || appliedCustom !== null,
-    queryFn: () => sessionsApi.list({
+    // The signal stops a search on the server when it's changed or the page is left.
+    queryFn: ({ signal }) => sessionsApi.list({
       since: linkWindow ? linkWindow.since : appliedCustom ? appliedCustom.since : new Date(Date.now() - (RANGES[applied.range] ?? RANGES['24h']).ms).toISOString(),
       until: (linkWindow ? linkWindow.until : appliedCustom?.until) ?? undefined,
       address: applied.address || undefined,
@@ -115,7 +116,7 @@ export default function SessionsPage() {
       reason: applied.reason || undefined,
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
-    }).then((r) => r.data),
+    }, signal).then((r) => r.data),
     placeholderData: keepPreviousData,
     // React Query doesn't start a refresh while one is still running.
     refetchInterval: autoRefresh ? 30_000 : false,
@@ -127,7 +128,7 @@ export default function SessionsPage() {
   const total = waiting ? 0 : data?.total ?? 0;
   const totalLabel = `${total.toLocaleString()}${!waiting && data?.totalCapped ? '+' : ''}`;
   // A failed search says so, rather than "No sessions found" (#684). A
-  // request with no answer at all is the browser's 30-second limit.
+  // request with no answer at all is the browser's own limit, or a proxy's.
   const errorText = error
     ? (error as { response?: { data?: { error?: string } } }).response?.data?.error
       ?? ((error as { code?: string }).code === 'ECONNABORTED' || /timeout/i.test((error as Error).message ?? '')

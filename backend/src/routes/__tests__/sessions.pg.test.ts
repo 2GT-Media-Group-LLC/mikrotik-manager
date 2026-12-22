@@ -182,6 +182,56 @@ suite('session log (#415)', () => {
     expect(unknown).toMatchObject({ server_addr: '1.1.1.1', server_client_name: null });
   });
 
+  describe('a search that takes too long (#684)', () => {
+    // A lock on the table holds the search up for as long as the test likes.
+    const locked = async (run: () => Promise<void>) => {
+      const c = await db.pool.connect();
+      try {
+        await c.query('BEGIN'); await c.query('LOCK TABLE netflow_sessions IN ACCESS EXCLUSIVE MODE');
+        await run();
+      } finally { await c.query('ROLLBACK'); c.release(); }
+    };
+    const waiting = async () => (await db.query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))[0]!.n;
+    const until = async (n: number) => { for (let i = 0; i < 100 && await waiting() !== n; i++) await new Promise((r) => { setTimeout(r, 50); }); return waiting(); };
+    const setLimit = (v: unknown) => db.query(`UPDATE app_settings SET value = $1 WHERE key = 'sessions_search_timeout_sec'`, [JSON.stringify(v)]);
+    afterEach(() => setLimit(25));
+
+    it('is stopped after the time set, and says so', async () => {
+      currentUser = fleetAdmin();
+      await setLimit(10);
+      await locked(async () => {
+        const t = Date.now();
+        const res = await request(app).get('/api/sessions');
+        expect(res.status).toBe(503);
+        expect(res.body.error).toMatch(/longer than 10 seconds/);
+        expect(Date.now() - t).toBeGreaterThan(9_000);
+        expect(Date.now() - t).toBeLessThan(15_000);
+      });
+      expect((await request(app).get('/api/sessions')).status).toBe(200);
+    });
+
+    it('is cancelled when the browser goes away, and leaves the pool usable', async () => {
+      currentUser = fleetAdmin();
+      const server = app.listen(0);
+      try {
+        await locked(async () => {
+          const stop = new AbortController();
+          const port = (server.address() as { port: number }).port;
+          const call = fetch(`http://127.0.0.1:${port}/api/sessions`, { signal: stop.signal }).catch(() => 'aborted');
+          expect(await until(2)).toBe(2);
+          stop.abort();
+          expect(await call).toBe('aborted');
+          expect(await until(0)).toBe(0);
+        });
+        expect((await request(app).get('/api/sessions')).status).toBe(200);
+        // No connection went back to the pool with the time limit still set.
+        const limits = await Promise.all(Array.from({ length: 10 }, () => db.query<{ statement_timeout: string }>('SHOW statement_timeout')));
+        expect(new Set(limits.map((r) => r[0]!.statement_timeout))).toEqual(new Set(['0']));
+      } finally { server.close(); }
+    });
+  });
+
   it("shows a site-scoped account only its sites' sessions", async () => {
     currentUser = { userId: 1, username: 'op', role: 'operator', siteRoles: { [id.A]: 'operator' } };
     const res = await request(app).get('/api/sessions');

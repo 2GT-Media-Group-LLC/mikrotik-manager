@@ -107,6 +107,7 @@ describe('settings navigation', () => {
     ['changesafety', 'Configuration Snapshots', 'Change Guard'],
     ['devicebackups', 'Scheduled Backups', 'Include Passwords and Keys in Backups'],
     ['defaults', 'Scheduling Time Zone', 'Default Time Format'],
+    ['defaults', 'Session Search Limit', 'session-search-limit'],
     ['retention', 'Events retention', 'DNS lookup retention'],
   ])('puts the former General controls in %s', (tab, firstControl, secondControl) => {
     const html = renderSettings(tab);

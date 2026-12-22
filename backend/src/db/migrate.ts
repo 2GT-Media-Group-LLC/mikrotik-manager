@@ -2926,6 +2926,8 @@ const DEFAULT_SETTINGS = [
   // are kept only when this is on, and sessions are kept this many days.
   { key: 'netflow_sessions_unidentified', value: false },
   { key: 'retention_sessions_days', value: 3 },
+  // Seconds a Sessions search may run (#684, utils/sessionSearchLimit.ts).
+  { key: 'sessions_search_timeout_sec', value: 25 },
   // Traffic destinations (#366): kept this many days.
   { key: 'retention_destinations_days', value: 7 },
   // DNS query counts and answers from AdGuard Home (#366 step 3).

@@ -62,7 +62,10 @@ long range with several filters runs once. Click any address in the table to sea
 
 **Auto-refresh** runs the search again every 30 seconds. Turn it off to look back through
 history without the list moving; the choice is remembered. A search that takes longer than 25
-seconds is stopped and says so: narrow the time range, or add an address, port or device.
+seconds is stopped and says so: narrow the time range, or add an address, port or device. On a
+slow server, an admin can allow up to 120 seconds with **Settings → General → Session Search
+Limit**. A proxy in front of MikroMan may have a shorter limit of its own. Leaving the page, or
+searching for something else, stops a search that's still running.
 
 The address boxes take a subnet too, such as `192.168.10.0/24` or `2001:db8::/32`: every
 session with an address inside it at that end is listed, NAT addresses included.

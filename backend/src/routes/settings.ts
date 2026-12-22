@@ -12,6 +12,7 @@ import { SITE_WIFI_INSTALL_KEY } from '../services/siteWifiInstall';
 import { AI_SETTINGS_KEY } from '../services/mcp/settings';
 import { isTimeFormat } from '../utils/timeFormat';
 import { LOGIN_BAN_KEY, loginBanProblem, loginBanSettings } from '../utils/loginBans';
+import { MAX_SESSION_SEARCH_SEC, MIN_SESSION_SEARCH_SEC, SESSION_SEARCH_LIMIT_KEY, isSessionSearchLimit } from '../utils/sessionSearchLimit';
 import { BACKUP_CONCURRENCY_KEY, MAX_BACKUP_CONCURRENCY, isBackupConcurrency } from '../utils/fleetBackup';
 import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servicesError } from '../utils/firewallLogSettings';
 import { BACKUP_FORMATS } from '../utils/pollOverrides';
@@ -102,6 +103,9 @@ router.put('/', requireAdmin, async (req, res) => {
   }
   if (BACKUP_CONCURRENCY_KEY in updates && !isBackupConcurrency(updates[BACKUP_CONCURRENCY_KEY])) {
     return res.status(400).json({ error: `backup_concurrency must be a whole number from 1 to ${MAX_BACKUP_CONCURRENCY}.` });
+  }
+  if (SESSION_SEARCH_LIMIT_KEY in updates && !isSessionSearchLimit(updates[SESSION_SEARCH_LIMIT_KEY])) {
+    return res.status(400).json({ error: `${SESSION_SEARCH_LIMIT_KEY} must be a whole number of seconds from ${MIN_SESSION_SEARCH_SEC} to ${MAX_SESSION_SEARCH_SEC}.` });
   }
   // Firewall Logs names and colors (#415): every viewer's page reads them.
   if (FIREWALL_LOG_SERVICES_KEY in updates) {
