@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.74
 
 - **Backups of many devices no longer overload a small server.** Scheduled backups started every
   online device at the same moment, and **Backup all** ran 8 at once. On a Raspberry Pi, or where
