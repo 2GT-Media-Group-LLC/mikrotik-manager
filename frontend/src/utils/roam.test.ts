@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { JourneyItem, RoamJourney, RoamMove, RoamSpot } from '../services/api';
 import { allMoves, markers, offline, ticks, toneOf } from './roamChart';
-import { details, headline, needsLook, reasonText, sentence, span } from './roamText';
+import { details, headline, needsLook, reasonText, sentence, span, unreadableText } from './roamText';
 
 const T0 = Date.UTC(2026, 11, 1, 12);
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
 const spot = (ap: string, band: string | null = '5'): RoamSpot => ({ key: ap, ap, deviceId: 1, band, ssid: 'Home' });
 const move = (o: Partial<RoamMove> = {}): RoamMove => ({
-  type: 'move', kind: 'ap', at: at(0), from: spot('Lobby'), to: spot('Hall'), gapSec: 0, signalBefore: -74, signalAfter: -58, outcome: 'smooth', stayedSec: 180, ...o,
+  type: 'move', kind: 'ap', at: at(0), from: spot('Lobby'), to: spot('Hall'), gapSec: 0, signalBefore: -74, signalAfter: -58, outcome: 'smooth', kickedAt: null, stayedSec: 180, ...o,
 });
 const text = (i: JourneyItem) => sentence(i).map((p) => (typeof p === 'string' ? p : p.ap)).join('');
 const burst = (moves: RoamMove[], aps: string[]): JourneyItem => ({ type: 'burst', at: at(0), until: at(5), aps, moves, dropped: 0 });
@@ -30,10 +30,15 @@ describe('a roam in words', () => {
     expect(details(move({ to: spot('Hall', '2.4'), gapSec: 2 }))).toEqual(['5 → 2.4 GHz', '-74 → -58 dBm', 'offline 2 s', 'stayed 3 min']);
     expect(details(move({ signalBefore: null, signalAfter: null, stayedSec: null, to: spot('Hall', null) }))).toEqual([]);
   });
+  it('says when an access point threw it off over an impossible reading', () => {
+    expect(details(move({ kickedAt: 129, gapSec: 1, stayedSec: null, to: spot('Hall', null), signalAfter: null }))).toEqual(['Lobby disconnected over an impossible signal reading (129 dBm)', 'offline 1 s']);
+    expect(details(move({ kind: 'rejoin', kickedAt: 129, stayedSec: null, signalAfter: null }))).toEqual(['disconnected over an impossible signal reading (129 dBm)']);
+    expect(unreadableText({ ap: 'Hall', reading: 153, count: 9 })).toContain('such as 153 dBm');
+  });
   it('explains RouterOS’s reasons, and passes on one it doesn’t know', () => {
     expect(reasonText('connection lost')).toBe('the access point stopped hearing it');
     expect(reasonText('constructor')).toBe('constructor');
-    expect(reasonText(null)).toBe('no access point has it now');
+    expect(reasonText(null)).toBe('no MikroTik access point has it now');
   });
   it('writes a length of time', () => {
     expect([5, 59, 60, 3600, 11_100, 172_800, 190_000].map(span)).toEqual(['5 s', '59 s', '1 min', '1 h', '3 h 5 min', '2 d', '2 d 5 h']);

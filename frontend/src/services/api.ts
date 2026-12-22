@@ -1668,7 +1668,10 @@ export interface ClientPathHop {
 export interface PresencePoint { time: string; online: number; }
 /** `seconds`: what the point covers, for showing it as a rate. */
 export interface TrafficPoint2 { time: string; tx_bytes: number; rx_bytes: number; seconds?: number }
-export interface SignalPoint { time: string; signal_strength: number; }
+/** No signal where the access point's readings couldn't be believed. */
+export interface SignalPoint { time: string; signal_strength: number | null; }
+/** An access point that gave impossible signal readings of a client. */
+export interface UnreadableSignal { ap: string; reading: number; count: number }
 
 /** One radio of an access point. `band`: '2.4', '5' or '6'. */
 export interface RoamSpot { key: string; ap: string; deviceId: number | null; band: string | null; ssid: string | null }
@@ -1684,11 +1687,12 @@ export interface RoamMove {
   signalBefore: number | null;
   signalAfter: number | null;
   outcome: RoamMoveOutcome;
+  kickedAt: number | null;
   stayedSec: number | null;
 }
 export type JourneyItem = RoamMove
   | { type: 'arrival'; at: string; to: RoamSpot; signal: number | null; awaySec: number | null; stayedSec: number | null }
-  | { type: 'departure'; at: string; from: RoamSpot; reason: string | null; signal: number | null }
+  | { type: 'departure'; at: string; from: RoamSpot; reason: string | null; signal: number | null; kickedAt: number | null }
   | { type: 'burst'; at: string; until: string; aps: string[]; moves: RoamMove[]; dropped: number };
 /** Where a client was and each move it made, read from the APs' logs (backend/src/utils/roamJourney.ts). */
 export interface RoamJourney {
@@ -1707,7 +1711,8 @@ export interface RoamJourney {
     interruptions: number;
     bursts: number;
     trouble: { ap: string; band: string | null; count: number; of: number } | null;
-    unreadable: { ap: string; reading: number }[];
+    unreadable: UnreadableSignal[];
+    kicks: number;
   };
 }
 
@@ -1760,7 +1765,7 @@ export const clientsApi = {
   getTraffic: (mac: string, range = '24h') =>
     api.get<TrafficPoint2[]>(`/clients/${encodeURIComponent(mac)}/traffic`, { params: { range } }),
   getSignal: (mac: string, range = '24h') =>
-    api.get<SignalPoint[]>(`/clients/${encodeURIComponent(mac)}/signal`, { params: { range } }),
+    api.get<{ points: SignalPoint[]; left_out: UnreadableSignal[] }>(`/clients/${encodeURIComponent(mac)}/signal`, { params: { range, details: 1 } }),
   wol: (mac: string) => api.post<{ success: boolean; message: string }>(`/clients/${encodeURIComponent(mac)}/wol`),
   /** The client's active block, where a block would go, and why it can't be blocked (if so). */
   getBlock: (mac: string) => api.get<ClientBlockInfo>(`/clients/${encodeURIComponent(mac)}/block`),

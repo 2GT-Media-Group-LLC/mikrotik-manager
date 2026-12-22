@@ -34,6 +34,7 @@ import ClientAddressLists from '../components/clients/ClientAddressLists';
 import ClientLeaseStatus from '../components/clients/ClientLeaseStatus';
 import ClientBlockCard from '../components/clients/ClientBlockCard';
 import { useClientBlock } from '../hooks/useClientBlock';
+import { unreadableText } from '../utils/roamText';
 import { disconnectClient } from '../utils/disconnectClient';
 import { chartTooltip, inDeclaredOrder, pieTooltip } from '../components/common/chartTooltip';
 import { useThemeStore } from '../store/themeStore';
@@ -1072,7 +1073,7 @@ function SignalCard({ mac }: { mac: string }) {
   const { formatDateTime, formatTime } = useDateTimeFormat();
   const [range, setRange] = useRememberedRange<'2h' | '24h' | '7d'>('client-signal', '24h', ['2h', '24h', '7d']);
 
-  const { data: raw = [], isLoading } = useQuery({
+  const { data: signal, isLoading } = useQuery({
     queryKey: ['client-signal', mac, range],
     queryFn: () => clientsApi.getSignal(mac, range).then(r => r.data),
     refetchInterval: 60_000,
@@ -1088,10 +1089,10 @@ function SignalCard({ mac }: { mac: string }) {
   // Offset each value so 0 = worst possible signal (-100 dBm), higher = stronger.
   // Y-axis tickFormatter converts back to real dBm for display.
   const BASELINE = -100;
-  const chartData = raw.map((p: SignalPoint) => ({
+  const chartData = (signal?.points ?? []).map((p: SignalPoint) => ({
     ...p,
     label: range === '7d' ? formatDateTime(parseISO(p.time), { year: undefined }) : formatTime(parseISO(p.time)),
-    bar_value: p.signal_strength - BASELINE,   // always positive
+    bar_value: p.signal_strength === null ? null : p.signal_strength - BASELINE,   // always positive
   }));
 
   // Reference line Y values are also offset
@@ -1100,7 +1101,7 @@ function SignalCard({ mac }: { mac: string }) {
   const refFair      = -75 - BASELINE; // 25
 
   // Domain: 0 to just above the highest reading
-  const values = chartData.map(p => p.bar_value);
+  const values = chartData.map(p => p.bar_value).filter((v): v is number => v !== null);
   const yDomainMax = values.length ? Math.min(BASELINE * -1, Math.max(...values) + 3) : 80;
 
   return (
@@ -1156,7 +1157,7 @@ function SignalCard({ mac }: { mac: string }) {
               />
               <Tooltip
                 {...pieTooltip}
-                formatter={(_v, _n, props: { payload?: { signal_strength: number } }) =>
+                formatter={(_v, _n, props: { payload?: { signal_strength: number | null } }) =>
                   [`${props.payload?.signal_strength ?? ''} dBm`, 'Signal']
                 }
               />
@@ -1171,7 +1172,7 @@ function SignalCard({ mac }: { mac: string }) {
                 label={{ value: 'Fair', position: 'right', fontSize: 10 }} />
               <Bar dataKey="bar_value" name="Signal" radius={[2, 2, 0, 0]}>
                 {chartData.map((entry, i) => (
-                  <Cell key={i} fill={qualityColor(entry.signal_strength)} />
+                  <Cell key={i} fill={qualityColor(entry.signal_strength ?? BASELINE)} />
                 ))}
               </Bar>
             </BarChart>
@@ -1183,6 +1184,7 @@ function SignalCard({ mac }: { mac: string }) {
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-500 inline-block" />≥ −75 Fair</span>
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500 inline-block" />Poor</span>
           </div>
+          {signal?.left_out.map((u) => <p key={u.ap} className="text-[11px] text-gray-500 dark:text-slate-400">{unreadableText(u)}</p>)}
         </>
       )}
     </div>

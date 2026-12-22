@@ -195,7 +195,7 @@ Selecting a client opens its own page:
 | **Connectivity** | Where it is attached now: the **Device** it is connected to (linked to that device's page) and the **Interface**, the port or radio on it |
 | **Presence** | When it has been seen, as a timeline |
 | **Traffic** | Per-client throughput history |
-| **Signal** | For wireless clients, RSSI over time |
+| **Signal** | For wireless clients, the signal over time on the access point it was on. [Impossible readings](#where-it-comes-from) are gaps |
 | **Roaming** | Each move between access points and bands, on a timeline and in words. See [Roaming](#roaming) |
 
 Roaming and signal history are the two that answer questions nothing else can: a client that
@@ -240,8 +240,12 @@ client up. MikroMan puts the two together: the client is where it last connected
   [NTP](network-services.md). There's no roam time in milliseconds, because RouterOS doesn't log one.
 - **Signal** is what the polls measured while the client was there. A stay too short to be polled
   has the log's reading, which can be low at the moment of connecting.
-- **Impossible signals:** some radios report nonsense for some clients, such as 129 dBm. The card
-  then says so, and doesn't show or judge that access point's signal for the client.
+- **Impossible signals:** RouterOS reports nonsense for some clients at times, such as 129 dBm, and
+  can even disconnect one over it. Readings above -10 dBm, and any from the same access point
+  within 10 minutes of one, are left out, and the card says so. A true strong signal stays: -20 dBm
+  is possible right beside an access point.
+- **Not on a MikroTik access point** can also mean the client was on another brand's, with the same
+  network name.
 - **History** goes back as far as events are kept (**Settings → Data Retention**), to 30 days. It
   needs the access points to log wireless connections, which RouterOS does by default.
 

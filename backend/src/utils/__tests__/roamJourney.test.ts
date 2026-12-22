@@ -71,15 +71,28 @@ describe('how a move went', () => {
     expect(run(events, { signals: polled(3, 600, 1800, -64) }).items[1]).toMatchObject({ outcome: 'weak' });
   });
 
-  it('is not judged on signal where the AP reports readings that can’t be real', () => {
-    const signals = [...polled(1, 0, 600, -60), ...polled(2, 600, 1800, -78).map((p, i) => (i % 4 === 0 ? { ...p, dbm: 129 } : p))];
-    const j = run([conn('Lobby', 0), conn('Hall', 600, -95), gone('Lobby', 900, -70)], { signals });
-    expect(j.items[1]).toMatchObject({ outcome: 'smooth', signalBefore: -70, signalAfter: null });
-    expect(j.summary.unreadable).toEqual([{ ap: 'Hall', reading: 129 }]);
-    // One stray reading in a hundred doesn't discredit the rest.
-    const stray = polled(2, 600, 6600, -64).map((p, i) => (i === 50 ? { ...p, dbm: 91 } : p));
-    expect(run([conn('Lobby', 0), conn('Hall', 600, -90)], { signals: stray })).toMatchObject({
-      items: [{}, { signalAfter: -64 }], summary: { unreadable: [] } });
+  it('leaves out impossible readings and those near them, and keeps the AP’s others', () => {
+    // An hour of true readings, then ten minutes of nonsense, on the same AP.
+    const signals = [...polled(2, 0, 3600, -47), ...polled(2, 7200, 7800, -31).map((p, i) => (i % 3 === 0 ? { ...p, dbm: 129 } : p))];
+    const j = run([conn('Hall', 0, -50), conn('Lobby', 3600), conn('Hall', 7200, -95), conn('Lobby', 7800)], { signals });
+    expect(j.stays.map((s) => s.signal)).toEqual([-47, -60, null, -60]);
+    expect(j.items[2]).toMatchObject({ outcome: 'smooth', signalAfter: null });
+    expect(j.summary.unreadable).toEqual([{ ap: 'Hall', reading: 129, count: 4 }]);
+  });
+
+  it('keeps a reading of a client right beside the AP', () => {
+    const j = run([conn('Hall', 0, -50)], { signals: polled(2, 0, 3600, -20) });
+    expect(j.stays[0]!.signal).toBe(-20);
+    expect(j.summary.unreadable).toEqual([]);
+  });
+
+  it('says when the AP disconnected it over an impossible reading', () => {
+    const kick = (ap: string, sec: number) => on(ap, sec, 'wifi1(Home) disconnected, signal too string, signal strength 129, channel 5180/ax');
+    const j = run([conn('Hall', 0), kick('Hall', 60), conn('Hall', 61), kick('Hall', 120)]);
+    expect(j.items).toMatchObject([{ type: 'arrival' }, { type: 'move', kind: 'rejoin', kickedAt: 129 }, { type: 'departure', kickedAt: 129, signal: null }]);
+    expect(j.summary.kicks).toBe(2);
+    // A signal that is real, over a limit someone set, isn't one.
+    expect(run([conn('Hall', 0), on('Hall', 60, 'wifi1(Home) disconnected, signal too weak, signal strength -88')]).summary.kicks).toBe(0);
   });
 
   it('is late when it held on to a poor signal with a much better AP near', () => {

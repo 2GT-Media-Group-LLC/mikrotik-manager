@@ -16,6 +16,7 @@
  */
 import type { RoamEvent } from './roaming';
 import { inEventOrder } from './roaming';
+import { isImpossibleSignal, trustedReadings, type Reading } from './signalReadings';
 
 /** Where a line's interface is: the access point (a CAP, not its controller) and band. */
 export interface Place {
@@ -36,6 +37,8 @@ export interface Stay extends Spot {
   to: string | null;
   /** The signal it had there: the middle of the polled readings, or the log's own when it was too short a stay to be polled. */
   signal: number | null;
+  /** The device whose log and polls saw it here: the AP, or its CAPsMAN controller. */
+  seenBy: number | null;
 }
 
 /** smooth: nothing to note. weak: landed on a poor signal. late: held on to a poor signal, with a much better one near. dropped: offline in between. */
@@ -53,13 +56,15 @@ export interface Move {
   signalBefore: number | null;
   signalAfter: number | null;
   outcome: MoveOutcome;
+  /** The impossible signal the AP it left disconnected it over ("signal too string", 129). */
+  kickedAt: number | null;
   /** How long it stayed at the new place; null while it's there. */
   stayedSec: number | null;
 }
 
 /** Connected after being away, or for the first time seen. */
 export interface Arrival { type: 'arrival'; at: string; to: Spot; signal: number | null; awaySec: number | null; stayedSec: number | null }
-export interface Departure { type: 'departure'; at: string; from: Spot; reason: string | null; signal: number | null }
+export interface Departure { type: 'departure'; at: string; from: Spot; reason: string | null; signal: number | null; kickedAt: number | null }
 /** Moves and reconnects in quick succession, told as one. */
 export interface Burst { type: 'burst'; at: string; until: string; aps: string[]; moves: Move[]; dropped: number }
 
@@ -85,8 +90,10 @@ export interface Journey {
     bursts: number;
     /** The radio most of the moves worth a look were about, when one stands out. */
     trouble: { ap: string; band: string | null; count: number; of: number } | null;
-    /** Access points whose signal readings of this client can't be real, with one of them: signal isn't shown or judged there. */
-    unreadable: { ap: string; reading: number }[];
+    /** Access points that gave impossible signal readings of this client, with the highest; those and the ones near them are left out. */
+    unreadable: { ap: string; reading: number; count: number }[];
+    /** Times an access point disconnected it over such a reading. */
+    kicks: number;
   };
 }
 
@@ -96,10 +103,8 @@ export const MOVE_GAP_SEC = 30;
 const DROPPED_SEC = 4;
 /** dBm at or under which a client is hanging on by a thread. */
 export const WEAK_SIGNAL = -80;
-/** Stronger than this isn't a real reading, however near the client is. */
-const STRONGEST = -10;
-/** With this share of an AP's readings of a client impossible, none of them can be believed. */
-const JUNK_SHARE = 0.05;
+/** Fewer impossible readings than this are left out without a word. */
+const UNREADABLE_MIN = 3;
 /** dB better the next AP has to be for a move to have come late. */
 const LATE_GAIN = 10;
 /** Moves each within this of the last are one burst, from BURST_MIN of them. */
@@ -133,7 +138,7 @@ export interface JourneyOptions {
    * can be far too low (9 dB in the median on one radio measured), which
    * would call a good roam weak.
    */
-  signals?: { at: number; deviceId: number; dbm: number }[];
+  signals?: Reading[];
   /** Whether an AP has the client now, and when one last did, from the poller. */
   online: boolean;
   lastSeen: Date | null;
@@ -144,7 +149,7 @@ export function buildJourney(
   place: (e: RoamEvent, iface: string | null, freq: number | null) => Place,
   opts: JourneyOptions,
 ): Journey {
-  type Open = Stay & { radio: string; logDevice: number | null; signalIn: number | null; signalOut: number | null };
+  type Open = Stay & { radio: string; signalIn: number | null; signalOut: number | null };
   const stays: Open[] = [];
   const items: (Move | Arrival | Departure)[] = [];
   const stayOf = new Map<Move | Arrival, Open>();
@@ -157,17 +162,18 @@ export function buildJourney(
   const arrive = (e: RoamEvent, iface: string | null, ssid: string | null, signal: number | null) => {
     const next: Open = {
       ...place(e, iface, e.freq), ssid, from: e.at, to: null, signal: null,
-      signalIn: signal, signalOut: null, radio: radioOf(e, iface), logDevice: e.deviceId,
+      signalIn: signal, signalOut: null, radio: radioOf(e, iface), seenBy: e.deviceId,
     };
     const prev = here ?? stays[stays.length - 1] ?? null;
     const gapSec = here || !prev ? 0 : secs(prev.to!, e.at);
     if (prev && gapSec <= MOVE_GAP_SEC) {
+      let kickedAt: number | null = null;
       if (here) here.to = e.at;
-      else items.pop(); // the departure: it only moved
+      else kickedAt = (items.pop() as Departure).kickedAt; // the departure: it only moved
       const m: Move = {
         type: 'move', at: e.at, from: spot(prev), to: spot(next), gapSec,
         kind: prev.key !== next.key ? 'ap' : prev.radio === next.radio ? 'rejoin' : prev.band !== next.band ? 'band' : 'network',
-        signalBefore: null, signalAfter: null, outcome: 'smooth', stayedSec: null,
+        signalBefore: null, signalAfter: null, outcome: 'smooth', kickedAt, stayedSec: null,
       };
       leftBy.set(m, prev);
       stayOf.set(m, next);
@@ -186,7 +192,7 @@ export function buildJourney(
     const start = opts.from.toISOString();
     here = {
       ...place(e, iface, null), ssid, from: ms(e.at) < ms(start) ? e.at : start, to: null, signal: null,
-      signalIn: null, signalOut: null, radio: radioOf(e, iface), logDevice: e.deviceId,
+      signalIn: null, signalOut: null, radio: radioOf(e, iface), seenBy: e.deviceId,
     };
     stays.push(here);
   };
@@ -205,7 +211,7 @@ export function buildJourney(
       if (now && now.radio === radio) {
         now.to = e.at;
         now.signalOut = e.signal;
-        items.push({ type: 'departure', at: e.at, from: spot(now), reason: e.reason, signal: e.signal });
+        items.push({ type: 'departure', at: e.at, from: spot(now), reason: e.reason, signal: e.signal, kickedAt: kickOf(e) });
         here = null;
       } else {
         // An AP it had already left, giving it up: its last signal there.
@@ -219,7 +225,7 @@ export function buildJourney(
   const open = here as Open | null;
   if (open && !opts.online) {
     open.to = opts.lastSeen && ms(open.from) < opts.lastSeen.getTime() ? opts.lastSeen.toISOString() : open.from;
-    items.push({ type: 'departure', at: open.to, from: spot(open), reason: null, signal: null });
+    items.push({ type: 'departure', at: open.to, from: spot(open), reason: null, signal: null, kickedAt: null });
   }
 
   const unreadable = settleSignals(stays, opts.signals ?? [], opts.to.getTime());
@@ -237,50 +243,55 @@ export function buildJourney(
   const inWindow = items.filter((i) => ms(i.at) >= ms(from) && ms(i.at) <= ms(to));
   const seen = stays
     .filter((s) => ms(s.to ?? to) >= ms(from) && ms(s.from) <= ms(to))
-    .map(({ radio: _r, logDevice: _d, signalIn: _i, signalOut: _o, ...s }): Stay => ({ ...s, from: ms(s.from) < ms(from) ? from : s.from }));
+    .map(({ radio: _r, signalIn: _i, signalOut: _o, ...s }): Stay => ({ ...s, from: ms(s.from) < ms(from) ? from : s.from }));
   return { from, to, stays: seen, items: withBursts(inWindow), summary: { ...summarize(seen, inWindow, to), unreadable } };
 }
 
+/** An AP's own words for a disconnect over a signal out of range, when that signal can't be real. */
+const kickOf = (e: RoamEvent): number | null =>
+  e.rawSignal !== null && isImpossibleSignal(e.rawSignal) && /^signal too /.test(e.reason ?? '') ? e.rawSignal : null;
+
 /**
- * Give each stay the signal it really had. `signals` in time order. Some
- * radios report nonsense for some clients (-78, then 129, then -2): where
- * that happens a stay's signal is left unknown, and the AP is named.
+ * Give each stay the signal it really had, from readings in time order that
+ * can be believed (utils/signalReadings.ts). Where a stay has none of those
+ * but had others, its signal is left unknown rather than taken from the log,
+ * which has the same nonsense.
  */
 function settleSignals(
-  stays: (Stay & { logDevice: number | null; signalIn: number | null; signalOut: number | null })[],
-  signals: NonNullable<JourneyOptions['signals']>, until: number,
+  stays: (Stay & { signalIn: number | null; signalOut: number | null })[], signals: Reading[], until: number,
 ): Journey['summary']['unreadable'] {
-  const byDevice = new Map<number, typeof signals>();
-  for (const p of signals) {
-    const l = byDevice.get(p.deviceId);
-    if (l) l.push(p); else byDevice.set(p.deviceId, [p]);
-  }
-  const junk = new Map<number, number>();
-  for (const [device, list] of byDevice) {
-    const bad = list.filter((p) => p.dbm > STRONGEST);
-    if (bad.length > 0 && bad.length >= list.length * JUNK_SHARE) junk.set(device, Math.max(...bad.map((p) => p.dbm)));
-  }
-  const unreadable = new Map<string, number>();
-  const next = new Map<number, number>(); // stays are in time order too, so each list is walked once
+  const { kept, dropped } = trustedReadings(signals);
+  const byDevice = (list: Reading[]) => {
+    const m = new Map<number, Reading[]>();
+    for (const p of list) { const l = m.get(p.deviceId); if (l) l.push(p); else m.set(p.deviceId, [p]); }
+    const next = new Map<number, number>(); // stays are in time order too, so each list is walked once
+    return (device: number | null, from: number, to: number): Reading[] => {
+      const l = device === null ? undefined : m.get(device);
+      if (!l) return [];
+      let i = next.get(device!) ?? 0;
+      while (i < l.length && l[i]!.at < from) i++;
+      const first = i;
+      while (i < l.length && l[i]!.at <= to) i++;
+      next.set(device!, i);
+      return l.slice(first, i);
+    };
+  };
+  const good = byDevice(kept);
+  const bad = byDevice(dropped);
+  const unreadable = new Map<string, { reading: number; count: number }>();
   for (const s of stays) {
-    if (s.logDevice != null && junk.has(s.logDevice)) {
-      unreadable.set(s.ap, junk.get(s.logDevice)!);
-      continue;
+    const [from, to] = [ms(s.from), s.to ? ms(s.to) : until];
+    const read = good(s.seenBy, from, to).map((p) => p.dbm).sort((x, y) => x - y);
+    const doubted = bad(s.seenBy, from, to);
+    for (const p of doubted) {
+      if (!isImpossibleSignal(p.dbm)) continue;
+      const u = unreadable.get(s.ap) ?? { reading: p.dbm, count: 0 };
+      unreadable.set(s.ap, { reading: Math.max(u.reading, p.dbm), count: u.count + 1 });
     }
-    const list = s.logDevice == null ? undefined : byDevice.get(s.logDevice);
-    const read: number[] = [];
-    if (list) {
-      const [a, b] = [ms(s.from), s.to ? ms(s.to) : until];
-      let i = next.get(s.logDevice!) ?? 0;
-      while (i < list.length && list[i]!.at < a) i++;
-      for (; i < list.length && list[i]!.at <= b; i++) if (list[i]!.dbm <= STRONGEST) read.push(list[i]!.dbm);
-      next.set(s.logDevice!, i);
-    }
-    read.sort((x, y) => x - y);
-    const logged = [s.signalIn, s.signalOut].filter((v): v is number => v != null);
+    const logged = doubted.length ? [] : [s.signalIn, s.signalOut].filter((v): v is number => v != null);
     s.signal = read.length ? read[Math.floor(read.length / 2)]! : logged.length ? Math.max(...logged) : null;
   }
-  return [...unreadable].map(([ap, reading]) => ({ ap, reading }));
+  return [...unreadable].filter(([, u]) => u.count >= UNREADABLE_MIN).map(([ap, u]) => ({ ap, ...u }));
 }
 
 /** Fold runs of quick moves into bursts. */
@@ -340,6 +351,7 @@ function summarize(stays: Stay[], items: (Move | Arrival | Departure)[], to: str
     rejoins: moves.filter((m) => m.kind === 'rejoin').length,
     departures: items.filter((i) => i.type === 'departure').length,
     outcomes,
+    kicks: items.filter((i) => i.type !== 'arrival' && i.kickedAt !== null).length,
     interruptions: moves.filter((m) => m.outcome === 'dropped').length,
     bursts: withBursts(items).filter((i) => i.type === 'burst').length,
     trouble: worst && worst.count >= 3 && worst.count * 2 >= rough ? { ...worst, of: rough } : null,

@@ -22,6 +22,7 @@ suite('a client’s journey against Postgres', () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
   let db: typeof import('../../config/database');
   let clientJourney: typeof import('../roamJourney').clientJourney;
+  let clientSignal: typeof import('../roamJourney').clientSignal;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mtm-e2e-roam-'));
   const id: Record<string, number> = {};
   const MAC = '02:00:00:00:00:01';
@@ -46,7 +47,7 @@ suite('a client’s journey against Postgres', () => {
     require('../../utils/secrets').initSecrets();
     db = require('../../config/database');
     await require('../../db/migrate').runMigrations();
-    ({ clientJourney } = require('../roamJourney'));
+    ({ clientJourney, clientSignal } = require('../roamJourney'));
     for (const n of ['Lobby', 'Hall', 'Controller', 'Cap-A']) {
       id[n] = (await db.query<{ id: number }>(
         `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, device_type) VALUES ($1, $2, 'u', 'x', 'wireless_ap') RETURNING id`,
@@ -84,6 +85,23 @@ suite('a client’s journey against Postgres', () => {
     ], from, to, null);
     expect(journey.stays.map((s) => [s.ap, s.deviceId, s.band])).toEqual([['Cap-A', id['Cap-A'], '5'], ['Cap-B', null, '2.4'], ['Cap-A', id['Cap-A'], '5']]);
     expect(journey.summary.apMoves).toBe(2);
+  });
+
+  it('charts the signal on the access point the client was on, from the log', async () => {
+    await onNow('Hall', true);
+    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    for (const [device, min, text] of [['Lobby', 60, 'connected'], ['Hall', 30, 'connected']] as const) {
+      await db.query(`INSERT INTO events (device_id, event_time, severity, topic, message, log_id) VALUES ($1, $2, 'info', 'wireless,info', $3, $4)`,
+        [id[device], ago(min), `${MAC}@wifi1(Home) ${text}, signal strength -60`, `t${min}`]);
+    }
+    const read = (device: string, min: number, dbm: number) => readings.push({ device_id: String(id[device]), _time: ago(min), _value: dbm });
+    for (let m = 58; m > 32; m--) read('Lobby', m, -40);
+    for (let m = 28; m > 2; m--) { read('Hall', m, -55); if (m > 24) read('Lobby', m, -68); }
+    const all = await clientSignal(MAC, 2, 5, null);
+    expect([...new Set(all.points.map((p) => p.signal_strength))]).toEqual([-40, -55]);
+    expect(all.leftOut).toEqual([]);
+    // Another site's account sees nothing of it.
+    expect((await clientSignal(MAC, 2, 5, 9_999)).points).toEqual([]);
   });
 
   it('ends at when the client was last seen when no access point has it', async () => {

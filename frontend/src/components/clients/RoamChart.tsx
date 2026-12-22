@@ -153,7 +153,7 @@ export default function RoamChart({ journey, view, onZoom }: { journey: RoamJour
                   <div className="font-semibold text-ink">{here.ap}</div>
                   <div className="text-ink-2">{[bandLabel(here.band), here.signal !== null && `${here.signal} dBm`, here.ssid].filter(Boolean).join(' · ')}</div>
                 </>
-              ) : <div className="font-semibold text-ink">Not on any access point</div>}
+              ) : <div className="font-semibold text-ink">Not on a MikroTik access point</div>}
             </div>
           )}
         </div>
@@ -183,7 +183,7 @@ export function RoamLegend({ bands, offline: away }: { bands: string[]; offline:
         <svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden><circle r={7} fill="var(--surface)" stroke={TONE.good} strokeWidth={1.5} /><text y={3} textAnchor="middle" fontSize={9} fill="var(--ink)">3</text></svg>
         Several moves
       </span>
-      {away && <span className="inline-flex items-center gap-1.5"><span className="inline-block w-4 h-2.5 rounded-sm border border-line" style={{ background: 'repeating-linear-gradient(45deg,var(--line) 0 2px,var(--surface-2) 2px 4px)' }} />Not connected</span>}
+      {away && <span className="inline-flex items-center gap-1.5"><span className="inline-block w-4 h-2.5 rounded-sm border border-line" style={{ background: 'repeating-linear-gradient(45deg,var(--line) 0 2px,var(--surface-2) 2px 4px)' }} />Not on a MikroTik access point</span>}
     </div>
   );
 }

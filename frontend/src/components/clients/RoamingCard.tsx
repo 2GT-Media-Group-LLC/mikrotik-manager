@@ -9,7 +9,7 @@ import { useRememberedRange } from '../../hooks/useRememberedRange';
 import LoadError from '../common/LoadError';
 import RoamChart, { RoamLegend } from './RoamChart';
 import { offline, viewOf, type View } from '../../utils/roamChart';
-import { OUTCOMES, bandLabel, details, headline, needsLook, reasonText, sentence, span, type Part } from '../../utils/roamText';
+import { OUTCOMES, bandLabel, details, headline, kickText, needsLook, reasonText, sentence, span, unreadableText, type Part } from '../../utils/roamText';
 
 const RANGES = ['1h', '24h', '7d', '30d'] as const;
 const PAGE = 12;
@@ -47,7 +47,7 @@ function Entry({ item, inner = false }: { item: JourneyItem; inner?: boolean }) 
   const Icon = item.type === 'move' ? MOVE_ICON[item.kind] : item.type === 'burst' ? Repeat : item.type === 'arrival' ? LogIn : LogOut;
   const facts = item.type === 'move' ? details(item)
     : item.type === 'arrival' ? [bandLabel(item.to.band), item.signal !== null && `${item.signal} dBm`, item.stayedSec !== null && `stayed ${span(item.stayedSec)}`].filter(Boolean)
-      : item.type === 'departure' ? [reasonText(item.reason), item.signal !== null && `${item.signal} dBm`].filter(Boolean)
+      : item.type === 'departure' ? [item.kickedAt !== null ? kickText(item.kickedAt) : reasonText(item.reason), item.signal !== null && `${item.signal} dBm`].filter(Boolean)
         : item.dropped ? [`${item.dropped} left it offline for a few seconds`] : [];
   return (
     <li>
@@ -139,7 +139,7 @@ function Journey({ journey, mac, range }: { journey: RoamJourney; mac: string; r
     ['Between access points', summary.apMoves, 'Moves from one access point to another'],
     ['Band switches', summary.bandMoves, 'Moves between bands of the same access point'],
     ['Weak, late or dropped', rough, `${summary.outcomes.weak} to a weak signal, ${summary.outcomes.late} late, ${summary.outcomes.dropped} dropped`],
-    ['Times it left', summary.departures, 'It was off every access point for more than 30 seconds'],
+    ['Times it left', summary.departures, 'It was off every MikroTik access point for more than 30 seconds'],
   ];
   const bands = ['2.4', '5', '6'].filter((b) => journey.stays.some((s) => s.band === b));
   const t = summary.trouble;
@@ -163,11 +163,17 @@ function Journey({ journey, mac, range }: { journey: RoamJourney; mac: string; r
           </p>
         </div>
       )}
-      {summary.unreadable.map((u) => (
+      {summary.unreadable.length > 0 && <div className="space-y-1">{summary.unreadable.map((u) => (
         <p key={u.ap} className="text-xs text-ink-3">
-          {u.ap} reports signals for this client that can&apos;t be real (such as {u.reading} dBm), so its signal there is left out and not judged.
+          {unreadableText(u)}
         </p>
       ))}
+      </div>}
+      {summary.kicks > 0 && (
+        <p className="text-xs text-warn">
+          The client was disconnected {summary.kicks} time{summary.kicks === 1 ? '' : 's'} because of such a reading. That&apos;s RouterOS&apos;s doing, not the client&apos;s.
+        </p>
+      )}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 min-h-7">
           <span className="text-xs text-ink-3">

@@ -1,5 +1,5 @@
 /** A wireless client's moves in words (backend/src/utils/roamJourney.ts finds them). */
-import type { JourneyItem, RoamJourney, RoamMove, RoamMoveOutcome, RoamSpot } from '../services/api';
+import type { JourneyItem, RoamJourney, RoamMove, RoamMoveOutcome, RoamSpot, UnreadableSignal } from '../services/api';
 
 export const bandLabel = (band: string | null): string => (band ? `${band} GHz` : '');
 
@@ -21,7 +21,14 @@ const REASONS = new Map([
   ['extensive data loss', 'too much data was lost'],
 ]);
 export const reasonText = (reason: string | null): string =>
-  reason === null ? 'no access point has it now' : REASONS.get(reason) ?? reason;
+  reason === null ? 'no MikroTik access point has it now' : REASONS.get(reason) ?? reason;
+
+/** Why an access point threw it off, when that was over a signal reading that can't be real. */
+export const kickText = (dbm: number): string => `disconnected over an impossible signal reading (${dbm} dBm)`;
+
+/** What a card says about readings it leaves out. */
+export const unreadableText = (u: UnreadableSignal): string =>
+  `${u.ap} sometimes reports a signal for this client that can't be real, such as ${u.reading} dBm. Those readings, and any within 10 minutes of one, are left out.`;
 
 /** A sentence in parts, so the page can make the access points stand out. */
 export type Part = string | { ap: string; deviceId: number | null };
@@ -60,6 +67,7 @@ export function details(m: RoamMove): string[] {
   const out: string[] = [];
   if (m.kind === 'ap' && m.to.band) out.push(m.from.band && m.from.band !== m.to.band ? `${m.from.band} → ${bandLabel(m.to.band)}` : bandLabel(m.to.band));
   if (m.signalAfter !== null) out.push(m.kind !== 'rejoin' && m.signalBefore !== null ? `${m.signalBefore} → ${m.signalAfter} dBm` : `${m.signalAfter} dBm`);
+  if (m.kickedAt !== null) out.push(`${m.kind === 'rejoin' ? '' : `${m.from.ap} `}${kickText(m.kickedAt)}`);
   if (m.gapSec >= 1) out.push(`offline ${span(m.gapSec)}`);
   if (m.stayedSec !== null) out.push(`stayed ${span(m.stayedSec)}`);
   return out;

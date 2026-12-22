@@ -13,8 +13,8 @@ import { activeSite, writableScope } from '../middleware/site';
 import { PollerService } from '../services/PollerService';
 import { getQueryApi, bucket } from '../config/influxdb';
 import { fingerprintClient, DEVICE_CATEGORIES, DeviceCategory } from '../utils/clientFingerprint';
-import { parseRoamLine, buildSessions, flappingSessions } from '../utils/roaming';
-import { clientJourney } from '../services/roamJourney';
+import { buildSessions, flappingSessions } from '../utils/roaming';
+import { clientJourney, clientSignal, roamLog } from '../services/roamJourney';
 import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
@@ -53,8 +53,7 @@ router.use(async (req: Request, res: Response, next) => {
 let pollerService: PollerService | null = null;
 export function setPollerService(p: PollerService): void { pollerService = p; }
 
-/** Log lines read for one client's roaming, and shown as they are. */
-const ROAM_EVENTS_MAX = 10_000;
+/** Log lines of one client's roaming shown as they are. */
 const ROAM_LINES_MAX = 500;
 
 /**
@@ -72,28 +71,7 @@ router.get('/:mac/roaming', async (req, res) => {
   const hours = range === '7d' ? 168 : range === '30d' ? 720 : range === '1h' ? 1 : 24;
   const to = new Date();
   const from = new Date(to.getTime() - hours * 3_600_000);
-  const scope = siteScopeByNullableDevice(activeSite(req), 'e.device_id');
-
-  // Time-bounded first so the scan stays small — most of an events table is login
-  // noise. Both message shapes are matched: wireless lines start with the MAC,
-  // DHCP lines carry it mid-string. A day more than asked for, to know where the
-  // client already was when the window starts. The newest are kept when there are
-  // too many: this used to keep the oldest, and a busy client's last days went missing.
-  const rows = (await query<{ event_time: string; message: string; device_id: number | null; device_name: string | null }>(
-    `SELECT e.event_time, e.message, e.device_id, d.name AS device_name
-     FROM events e
-     LEFT JOIN devices d ON d.id = e.device_id
-     WHERE e.event_time > $2::timestamptz - INTERVAL '24 hours'
-       AND (e.message ILIKE $1 || '@%' OR e.message ILIKE '%for ' || $1 || '%')
-       ${scope ? `AND ${scope}` : ''}
-     ORDER BY e.event_time DESC, e.id DESC
-     LIMIT ${ROAM_EVENTS_MAX}`,
-    [mac, from.toISOString()]
-  )).reverse();
-
-  const all = rows
-    .map((r) => ({ message: r.message, event: parseRoamLine(r.message, new Date(r.event_time).toISOString(), r.device_name, r.device_id) }))
-    .filter((r): r is { message: string; event: NonNullable<typeof r.event> } => r.event !== null && r.event.mac === mac);
+  const { lines: all, truncatedBefore } = await roamLog(mac, from, activeSite(req));
   const recent = all.filter((r) => new Date(r.event.at) >= from);
   const sessions = buildSessions(recent.map((r) => r.event));
   const flapping = flappingSessions(sessions);
@@ -106,7 +84,7 @@ router.get('/:mac/roaming', async (req, res) => {
     journey,
     online,
     /** Set when there were more log lines than are read: nothing older than this is shown. */
-    truncatedBefore: rows.length === ROAM_EVENTS_MAX && new Date(rows[0]!.event_time) > from ? new Date(rows[0]!.event_time).toISOString() : null,
+    truncatedBefore,
     // The lines it was read from, newest first, for whoever wants to check.
     lines: req.query.lines === '1'
       ? recent.slice(-ROAM_LINES_MAX).reverse().map((r) => ({ at: r.event.at, device: r.event.deviceName, message: r.message }))
@@ -602,44 +580,16 @@ router.get('/:mac/traffic', async (req, res) => {
   return res.json(points);
 });
 
-// GET /api/clients/:mac/signal?range=2h|24h|7d — signal strength over time
+// GET /api/clients/:mac/signal?range=2h|24h|7d — signal strength over time, on
+// the access point the client was on. With details=1, `left_out` too: which
+// access points gave impossible readings, so the page can say why there are gaps.
 router.get('/:mac/signal', async (req, res) => {
-  const mac = req.params.mac.toLowerCase();
-  const rangeRaw = String(req.query.range || '24h');
-  const allowedRanges: Record<string, string> = { '2h': '2h', '24h': '24h', '7d': '7d' };
-  const range = allowedRanges[rangeRaw] || '24h';
-
-  const window = range === '7d' ? '30m' : '5m';
-
-  const queryApi = getQueryApi();
-  const deviceFlux = await fluxDeviceFilter(activeSite(req));
-  const fluxQuery = `
-    from(bucket: "${bucket}")
-      |> range(start: -${range})
-      |> filter(fn: (r) => r._measurement == "client_presence")
-      |> filter(fn: (r) => r._field == "signal_strength")
-      |> filter(fn: (r) => r.mac_address == ${fluxString(String(mac))})
-      ${deviceFlux}
-      |> group(columns: ["_measurement", "_field", "mac_address"])
-      |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)
-      |> yield(name: "signal")
-  `;
-
-  const points: { time: string; signal_strength: number }[] = [];
-  try {
-    await queryApi.collectRows(fluxQuery, (row, tableMeta) => {
-      const time  = tableMeta.get(row, '_time')  as string;
-      const value = tableMeta.get(row, '_value') as number;
-      if (time && value != null) points.push({ time, signal_strength: Math.round(value) });
-    });
-  } catch (err) {
-    // Literal format string, value as an argument: with a template here, a mac
-    // containing "%s" would turn the message into a format string and consume
-    // `err` as its substitution (CodeQL js/tainted-format-string).
-    console.error('[clients/signal] Flux error for %s:', logSafe(mac), err);
-  }
-
-  return res.json(points);
+  const mac = String(req.params.mac).toUpperCase();
+  if (!/^[0-9A-F:]{17}$/.test(mac)) return res.status(400).json({ error: 'Invalid MAC address' });
+  const range = String(req.query.range || '24h');
+  const [hours, minutes] = range === '7d' ? [168, 30] : range === '2h' ? [2, 5] : [24, 5];
+  const { points, leftOut } = await clientSignal(mac, hours, minutes, activeSite(req));
+  return res.json(req.query.details === '1' ? { points, left_out: leftOut } : points.filter((p) => p.signal_strength !== null));
 });
 
 // POST /api/clients/:mac/wol — send Wake-on-LAN magic packet

@@ -14,6 +14,11 @@
 - **A shorter Client Details card.** Wake, Disconnect, Block and Limit are one row of buttons, and
   Block and Limit open their form below. The card now ends level with the charts beside it.
 - **Fixes:**
+    - The Signal Strength chart of a client that roams took in the last reading of the access point
+      it had left, which lists it for about five minutes more. It now follows the client.
+    - Impossible signals (RouterOS reports 129 dBm for some clients at times) no longer count, on the
+      chart or as a client's signal on the Clients page, nor do readings within 10 minutes of one. The
+      Roaming card says when an access point disconnected the client over one.
     - On a band switch, the signal shown as the old radio's was the new one's.
     - A client with more than 5,000 log lines lost its newest days from the roaming history, not its
       oldest.

@@ -18,6 +18,8 @@
  * no new storage, and it works retroactively over whatever log history exists.
  */
 
+import { isImpossibleSignal } from './signalReadings';
+
 export type RoamEventKind =
   | 'connected'
   | 'roamed'
@@ -33,6 +35,8 @@ export interface RoamEvent {
   interfaceName: string | null;
   ssid: string | null;
   signal: number | null;
+  /** As the line has it, also when it can't be real and `signal` is null. */
+  rawSignal: number | null;
   /** Where it moved to — `roamed` only. */
   toInterface: string | null;
   toSsid: string | null;
@@ -86,12 +90,12 @@ const RE_DHCP = new RegExp(
 function parseSignal(raw: string): number | null {
   const n = parseInt(raw, 10);
   if (isNaN(n)) return null;
-  return n <= -10 && n >= -120 ? n : null;
+  return !isImpossibleSignal(n) && n >= -120 ? n : null;
 }
 
 const base = (at: string, deviceName: string | null, deviceId: number | null, freq?: string): Omit<RoamEvent, 'kind' | 'mac'> => ({
   at, deviceName, deviceId, freq: freq ? Number(freq) : null,
-  interfaceName: null, ssid: null, signal: null,
+  interfaceName: null, ssid: null, signal: null, rawSignal: null,
   toInterface: null, toSsid: null, reason: null, ip: null, hostname: null,
 });
 
@@ -110,7 +114,7 @@ export function parseRoamLine(
       mac: roamed[1].toUpperCase(),
       interfaceName: roamed[2], ssid: roamed[3] || null,
       toInterface: roamed[5], toSsid: roamed[6] || null,
-      signal: parseSignal(roamed[7]),
+      signal: parseSignal(roamed[7]), rawSignal: Number(roamed[7]),
     };
   }
 
@@ -120,7 +124,7 @@ export function parseRoamLine(
       ...base(at, deviceName, deviceId, connected[5]), kind: 'connected',
       mac: connected[1].toUpperCase(),
       interfaceName: connected[2], ssid: connected[3] || null,
-      signal: parseSignal(connected[4]),
+      signal: parseSignal(connected[4]), rawSignal: Number(connected[4]),
     };
   }
 
@@ -131,7 +135,7 @@ export function parseRoamLine(
       mac: disconnected[1].toUpperCase(),
       interfaceName: disconnected[2], ssid: disconnected[3] || null,
       reason: disconnected[4],
-      signal: parseSignal(disconnected[5]),
+      signal: parseSignal(disconnected[5]), rawSignal: Number(disconnected[5]),
     };
   }
 
@@ -142,7 +146,7 @@ export function parseRoamLine(
       mac: legacy[1].toUpperCase(),
       interfaceName: legacy[2],
       reason: legacy[3] === 'disconnected' ? legacy[4] ?? null : null,
-      signal: legacy[5] ? parseSignal(legacy[5]) : null,
+      signal: legacy[5] ? parseSignal(legacy[5]) : null, rawSignal: legacy[5] ? Number(legacy[5]) : null,
     };
   }
 

@@ -1,4 +1,5 @@
 import { neighbourProtocol } from '../../utils/neighbourProtocol';
+import { isImpossibleSignal } from '../../utils/signalReadings';
 import { neighbourPort, needsHostTable, learnedKey, type PortContext } from '../../utils/neighbourPort';
 import { ZONE_HOST_COMMENT } from '../../utils/zoneFirewall';
 import { compareRosVersions } from '../../utils/rosVersion';
@@ -2098,7 +2099,9 @@ export class DeviceCollector {
           entry?.vid ?? null,
           wifiTx[mac] || 0,
           wifiRx[mac] || 0,
-          isWireless && !noSignal.has(mac) ? wifiSignal[mac] : null,
+          // An impossible reading (129 dBm) isn't shown as the client's signal; the
+          // history below keeps it, to tell which readings around it to doubt.
+          isWireless && !noSignal.has(mac) && !isImpossibleSignal(wifiSignal[mac]!) ? wifiSignal[mac] : null,
           isWireless ? 'wireless' : 'wired',
           isWireless ? wifiTxRate[mac] ?? null : null,
           isWireless ? wifiRxRate[mac] ?? null : null,
