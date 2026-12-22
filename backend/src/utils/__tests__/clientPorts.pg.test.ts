@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Client } from 'pg';
-import { INFRA_PORTS_CTE, CLIENT_PORT_RANK, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, UPSTREAM_LINK_ORDER } from '../clientPorts';
+import { INFRA_PORTS_CTE, CLIENT_PORT_RANK, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_COLUMNS, CLIENT_NAMES_JOIN, UPSTREAM_LINK_ORDER } from '../clientPorts';
 
 const PG = process.env.PG_E2E_URL;
 const suite = PG ? describe : describe.skip;
@@ -131,6 +131,19 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     const name = Object.fromEntries(Object.entries(id).map(([k, v]) => [v, k]));
     return Object.fromEntries(rows.map((r) => [r.mac_address, `${name[r.device_id]}/${r.interface_name}`]));
   }
+
+  // Folded into the query, the list was worked out again for every sighting (#697).
+  it('works out the managed ports and the names once per query', async () => {
+    const plan = (await db.query<{ 'QUERY PLAN': string }>(
+      `EXPLAIN WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
+       SELECT DISTINCT ON (c.mac_address) c.mac_address, ${CLIENT_NAMES_COLUMNS}
+         FROM clients c JOIN devices d ON d.id = c.device_id
+         LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}
+        ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}`,
+    )).map((r) => r['QUERY PLAN']).join('\n');
+    expect(plan).toMatch(/CTE infra_ports/);
+    expect(plan).toMatch(/CTE client_names/);
+  });
 
   it('shows a client on the edge port, not on an uplink bond', async () => {
     const p = await picks();

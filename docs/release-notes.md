@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **The Clients page loads on sites with many VLANs**
+  ([#697](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697), thanks
+  ronchan44). It still stopped after 25 seconds on some sites, even small ones. To place each
+  client, the page needs the list of ports between your devices, and on those sites Postgres
+  worked that list out again for every client. It's now worked out once: a test site with 5
+  switches and 6,000 online clients went from over 25 seconds to under a second. The topology
+  map with clients shown did the same with no time limit, and is fixed too.
+
+Updating changes nothing in the database.
+
 ## 1.1.36
 
 - **Backups of many devices no longer overload a small server.** Scheduled backups started every
