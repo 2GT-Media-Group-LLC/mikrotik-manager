@@ -11,6 +11,8 @@
   RouterOS logs it as a connect on one access point and, minutes later, a disconnect on the other.
   Each move is marked smooth, weak, late or dropped, quick back-and-forth is told as one entry, and
   the card names a radio that keeps causing trouble. See [Roaming](clients.md#roaming).
+- **A shorter Client Details card.** Wake, Disconnect, Block and Limit are one row of buttons, and
+  Block and Limit open their form below. The card now ends level with the charts beside it.
 - **Fixes:**
     - On a band switch, the signal shown as the old radio's was the new one's.
     - A client with more than 5,000 log lines lost its newest days from the roaming history, not its

@@ -9,6 +9,7 @@ import {
   ArrowLeft, Wifi, Network, Router, Layers, Activity,
   Power, Save, Clock, ChevronRight, AlertCircle, Pencil, X, Gauge, Check, WifiOff, Box, Pin,
   KeyRound, Cloud, Shield,
+  Ban,
 } from 'lucide-react';
 import { isVpnKey, vpnServiceLabel, sessionClientKind } from '../utils/vpnClient';
 import { useCanWrite } from '../hooks/useCanWrite';
@@ -32,6 +33,7 @@ import { formatRatePair } from '../utils/wifiRate';
 import ClientAddressLists from '../components/clients/ClientAddressLists';
 import ClientLeaseStatus from '../components/clients/ClientLeaseStatus';
 import ClientBlockCard from '../components/clients/ClientBlockCard';
+import { useClientBlock } from '../hooks/useClientBlock';
 import { disconnectClient } from '../utils/disconnectClient';
 import { chartTooltip, inDeclaredOrder, pieTooltip } from '../components/common/chartTooltip';
 import { useThemeStore } from '../store/themeStore';
@@ -303,7 +305,7 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-2 border-b border-gray-100 dark:border-slate-700/50 last:border-0">
+    <div className="flex items-start justify-between gap-4 py-1.5 border-b border-gray-100 dark:border-slate-700/50 last:border-0">
       <span className="text-xs text-gray-500 dark:text-slate-400 shrink-0 pt-0.5">{label}</span>
       <div className="text-xs text-gray-800 dark:text-slate-200 text-right">{children}</div>
     </div>
@@ -312,8 +314,7 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
 
 // Quick per-client bandwidth cap: a RouterOS simple queue for the client's
 // address on the router it goes through. Mirrors the Queues tab but one-click.
-function LimitBandwidth({ client, ip, name }: { client: ClientDetail; ip: string; name: string }) {
-  const [open, setOpen] = useState(false);
+function LimitBandwidth({ client, ip, name, onClose }: { client: ClientDetail; ip: string; name: string; onClose: () => void }) {
   const [up, setUp] = useState('10M');
   const [down, setDown] = useState('50M');
   const [status, setStatus] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
@@ -322,7 +323,7 @@ function LimitBandwidth({ client, ip, name }: { client: ClientDetail; ip: string
   const qc = useQueryClient();
 
   const { data: allDevices = [] } = useQuery({
-    queryKey: ['devices'], queryFn: () => devicesApi.list().then((r) => r.data), staleTime: 60_000, enabled: open,
+    queryKey: ['devices'], queryFn: () => devicesApi.list().then((r) => r.data), staleTime: 60_000,
   });
   const devices = allDevices as Device[];
   const site = devices.find((d) => d.id === client.device_id)?.site_id ?? null;
@@ -337,7 +338,7 @@ function LimitBandwidth({ client, ip, name }: { client: ClientDetail; ip: string
   const { data: leases } = useQuery({
     queryKey: ['ns-leases', deviceId, 'ipv4'],
     queryFn: () => networkServicesApi.getLeases(deviceId, 'ipv4').then((r) => r.data),
-    enabled: open && onRouter,
+    enabled: onRouter,
     staleTime: 30_000,
   });
   const lease = leases?.find((l) => l['address'] === ip || l['active-address'] === ip);
@@ -356,7 +357,7 @@ function LimitBandwidth({ client, ip, name }: { client: ClientDetail; ip: string
         max_limit: `${up || '0'}/${down || '0'}`,
         comment: `Limit for ${name} (MikroMan)`,
       });
-      setStatus('done'); setTimeout(() => { setStatus('idle'); setOpen(false); }, 2500);
+      setStatus('done'); setTimeout(onClose, 2500);
     } catch (e) {
       setStatus('error');
       setError((e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Failed to create queue');
@@ -364,64 +365,70 @@ function LimitBandwidth({ client, ip, name }: { client: ClientDetail; ip: string
   };
 
   return (
-    <div className="pt-1">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-medium text-gray-700 dark:text-slate-300">Bandwidth limit</span>
-      </div>
-      {!open ? (
-        <button onClick={() => setOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 dark:hover:bg-emerald-900/50 transition-colors">
-          <Gauge className="w-3.5 h-3.5" /> Limit this client
-        </button>
-      ) : (
-        <div className="space-y-2 border border-emerald-200 dark:border-emerald-800 rounded-lg p-2.5">
-          <label className="block text-[10px] text-gray-500 dark:text-slate-400">On
-            <DevicePicker className="mt-0.5 py-1 text-xs" devices={choices} value={deviceId} aria-label="Device for the limit"
-              describe={(d) => (d.device_type === 'router' ? null : d.device_type ?? null)}
-              onChange={(id) => { if (id != null) setPicked(id); }} />
-          </label>
-          {device && !onRouter && (
-            <p className="text-[10px] text-amber-700 dark:text-amber-400">
-              This is {device.device_type === 'wireless_ap' ? 'an access point' : device.device_type === 'switch' ? 'a switch' : 'not a router'}.
-              Traffic it bridges, or switches in hardware, never reaches its queues, so a limit here usually does nothing.
-              Put it on the router the client goes through.
-            </p>
-          )}
-          {dynamicLease && (
-            <p className="text-[10px] text-amber-700 dark:text-amber-400">
-              <span className="font-mono">{ip}</span> is a dynamic DHCP lease. If the client gets a different address, the limit
-              stays on this one.{' '}
-              <button type="button" onClick={() => makeStatic.mutate()} disabled={makeStatic.isPending}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50">
-                <Pin className="w-3 h-3" />{makeStatic.isPending ? 'Making static…' : 'Make static'}
-              </button>
-              {makeStatic.isError && <span className="ml-1 text-red-500">{apiErrorMessage(makeStatic.error)}</span>}
-            </p>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-[10px] text-gray-500 dark:text-slate-400">Upload
-              <input className="input font-mono mt-0.5 py-1 text-xs" value={up} onChange={e => setUp(e.target.value)} placeholder="10M" /></label>
-            <label className="text-[10px] text-gray-500 dark:text-slate-400">Download
-              <input className="input font-mono mt-0.5 py-1 text-xs" value={down} onChange={e => setDown(e.target.value)} placeholder="50M" /></label>
-          </div>
-          <FastTrackNote deviceId={deviceId} compact />
-          {error && <p className="text-[10px] text-red-500">{error}</p>}
-          <div className="flex items-center gap-2">
-            <button onClick={apply} disabled={status === 'saving'}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
-              {status === 'done' ? <><Check className="w-3 h-3" /> Applied</> : status === 'saving' ? 'Applying…' : 'Apply limit'}
-            </button>
-            <button onClick={() => { setOpen(false); setStatus('idle'); setError(''); }} className="text-xs text-gray-500 hover:text-gray-700 dark:hover:text-slate-300">Cancel</button>
-          </div>
-          <p className="text-[10px] text-gray-400 dark:text-slate-500">
-            Creates a simple queue on {device?.name ?? 'the device'} for <span className="font-mono">{ip}</span>. Manage it later under
-            that device&apos;s Bandwidth tab.
-          </p>
-        </div>
+    <div className="space-y-2 border border-emerald-200 dark:border-emerald-800 rounded-lg p-2.5">
+      <label className="block text-[10px] text-gray-500 dark:text-slate-400">On
+        <DevicePicker className="mt-0.5 py-1 text-xs" devices={choices} value={deviceId} aria-label="Device for the limit"
+          describe={(d) => (d.device_type === 'router' ? null : d.device_type ?? null)}
+          onChange={(id) => { if (id != null) setPicked(id); }} />
+      </label>
+      {device && !onRouter && (
+        <p className="text-[10px] text-amber-700 dark:text-amber-400">
+          This is {device.device_type === 'wireless_ap' ? 'an access point' : device.device_type === 'switch' ? 'a switch' : 'not a router'}.
+          Traffic it bridges, or switches in hardware, never reaches its queues, so a limit here usually does nothing.
+          Put it on the router the client goes through.
+        </p>
       )}
+      {dynamicLease && (
+        <p className="text-[10px] text-amber-700 dark:text-amber-400">
+          <span className="font-mono">{ip}</span> is a dynamic DHCP lease. If the client gets a different address, the limit
+          stays on this one.{' '}
+          <button type="button" onClick={() => makeStatic.mutate()} disabled={makeStatic.isPending}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-300 dark:border-amber-700 font-medium hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-50">
+            <Pin className="w-3 h-3" />{makeStatic.isPending ? 'Making static…' : 'Make static'}
+          </button>
+          {makeStatic.isError && <span className="ml-1 text-red-500">{apiErrorMessage(makeStatic.error)}</span>}
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-[10px] text-gray-500 dark:text-slate-400">Upload
+          <input className="input font-mono mt-0.5 py-1 text-xs" value={up} onChange={e => setUp(e.target.value)} placeholder="10M" /></label>
+        <label className="text-[10px] text-gray-500 dark:text-slate-400">Download
+          <input className="input font-mono mt-0.5 py-1 text-xs" value={down} onChange={e => setDown(e.target.value)} placeholder="50M" /></label>
+      </div>
+      <FastTrackNote deviceId={deviceId} compact />
+      {error && <p className="text-[10px] text-red-500">{error}</p>}
+      <div className="flex items-center gap-2">
+        <button onClick={apply} disabled={status === 'saving'}
+          className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50">
+          {status === 'done' ? <><Check className="w-3 h-3" /> Applied</> : status === 'saving' ? 'Applying…' : 'Apply limit'}
+        </button>
+        <button onClick={onClose} className="text-xs text-gray-500 hover:text-gray-700 dark:hover:text-slate-300">Cancel</button>
+      </div>
+      <p className="text-[10px] text-gray-400 dark:text-slate-500">
+        Creates a simple queue on {device?.name ?? 'the device'} for <span className="font-mono">{ip}</span>. Manage it later under
+        that device&apos;s Bandwidth tab.
+      </p>
     </div>
   );
 }
+
+/** One of the card's actions, all in one row. `open`: its form shows below. */
+function ActionButton({ icon: Icon, tone, open, children, ...button }: {
+  icon: typeof Power; tone: string; open?: boolean; children: React.ReactNode;
+} & Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'disabled' | 'title'>) {
+  return (
+    <button type="button" aria-expanded={open} {...button}
+      className={clsx('flex-1 min-w-fit inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors',
+        'text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed',
+        open ? 'border-blue-500 bg-gray-100 dark:bg-slate-700' : 'border-gray-200 dark:border-slate-600')}>
+      <Icon className={clsx('w-3.5 h-3.5', tone)} aria-hidden />{children}
+    </button>
+  );
+}
+
+/** One line for no notes, more as they get longer. */
+const noteRows = (notes: string) =>
+  Math.min(6, notes.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 80)), 0));
 
 function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrite: boolean }) {
   const [listsOpen, setListsOpen] = useState(false);
@@ -430,6 +437,10 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
   const [notesChanged, setNotesChanged] = useState(false);
   const [wolStatus, setWolStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [kick, setKick] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false });
+  const [panel, setPanel] = useState<'block' | 'limit' | null>(null);
+  const isVpn = client.client_type === 'vpn';
+  const name = client.custom_name || client.hostname || client.mac_address;
+  const { data: blockInfo } = useClientBlock(client.mac_address, canWrite && !isVpn);
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState(client.custom_name || '');
 
@@ -487,12 +498,12 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
   };
 
   return (
-    <div className="card p-4 space-y-4">
+    <div className="card p-4 flex flex-col gap-3">
       <h2 className="text-sm font-semibold text-gray-800 dark:text-white">Client Details</h2>
 
       <div className="space-y-0">
         {/* Editable name row */}
-        <div className="flex items-start justify-between gap-4 py-2 border-b border-gray-100 dark:border-slate-700/50">
+        <div className="flex items-start justify-between gap-4 py-1.5 border-b border-gray-100 dark:border-slate-700/50">
           <span className="text-xs text-gray-500 dark:text-slate-400 shrink-0 pt-0.5">Name</span>
           <div className="flex-1 flex items-center justify-end gap-1 min-w-0">
             {editingName ? (
@@ -620,7 +631,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           <div className="flex items-center gap-2 min-w-0">
             {canWrite ? (
               <select
-                className="input py-1 text-sm w-auto max-w-[220px]"
+                className="input py-0.5 text-xs w-auto max-w-[220px]"
                 value={client.custom_category ?? ''}
                 onChange={(e) => categoryMutation.mutate(e.target.value === '' ? null : e.target.value)}
                 disabled={categoryMutation.isPending}
@@ -720,69 +731,57 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
         </DetailRow>
       </div>
 
-      {/* Wake-on-LAN: not for a VPN user, who has no MAC */}
-      {canWrite && client.client_type !== 'vpn' && (
-        <div className="pt-1">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-gray-700 dark:text-slate-300">Wake on LAN</span>
-          </div>
-          <button
-            onClick={handleWol}
-            disabled={wolStatus === 'sending'}
-            className={clsx(
-              'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors',
-              wolStatus === 'sent'
-                ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-                : wolStatus === 'error'
-                ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
-                : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 hover:bg-blue-200 dark:hover:bg-blue-900/50'
+      {canWrite && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+            {/* Not for a VPN user, who has no MAC. */}
+            {!isVpn && (
+              <ActionButton icon={Power} tone="text-blue-600 dark:text-blue-400" onClick={() => void handleWol()} disabled={wolStatus === 'sending'}
+                title="Wake on LAN: sends a magic packet to wake this client">
+                {wolStatus === 'sending' ? 'Sending…' : 'Wake'}
+              </ActionButton>
             )}
-          >
-            <Power className="w-3.5 h-3.5" />
-            {wolStatus === 'sending' ? 'Sending…' : wolStatus === 'sent' ? 'Packet sent!' : wolStatus === 'error' ? 'Failed to send' : 'Send magic packet'}
-          </button>
-          <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-1">
-            Sends a UDP broadcast magic packet to wake this client.
-          </p>
-        </div>
-      )}
-
-      {/* Disconnect a wireless client from its access point (#338) */}
-      {canWrite && client.client_type === 'wireless' && client.active && (
-        <div className="pt-1">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-gray-700 dark:text-slate-300">Disconnect</span>
+            {/* Off its access point (#338). */}
+            {client.client_type === 'wireless' && client.active && (
+              <ActionButton icon={WifiOff} tone="text-amber-600 dark:text-amber-400" onClick={() => void handleDisconnect()} disabled={kick.busy}
+                title="Disconnect it from its access point, as WinBox does. It normally reconnects within seconds">
+                {kick.busy ? 'Disconnecting…' : 'Disconnect'}
+              </ActionButton>
+            )}
+            {!isVpn && blockInfo && !blockInfo.block && (
+              <ActionButton icon={Ban} tone="text-red-600 dark:text-red-400" onClick={() => setPanel(panel === 'block' ? null : 'block')} open={panel === 'block'}
+                disabled={!!blockInfo.refusal || blockInfo.targets.length === 0}
+                title={blockInfo.refusal ?? (blockInfo.targets.length === 0 ? 'No router or access point in its site is managed' : 'Block this client on its router and the site’s Wi-Fi, for a while or until unblocked')}>
+                Block
+              </ActionButton>
+            )}
+            {client.ip_address && client.device_id && (
+              <ActionButton icon={Gauge} tone="text-emerald-600 dark:text-emerald-400" onClick={() => setPanel(panel === 'limit' ? null : 'limit')} open={panel === 'limit'}
+                title="Limit this client’s bandwidth">
+                Limit
+              </ActionButton>
+            )}
           </div>
-          <button
-            onClick={() => void handleDisconnect()}
-            disabled={kick.busy}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 hover:bg-amber-200 dark:hover:bg-amber-900/50"
-          >
-            <WifiOff className="w-3.5 h-3.5" />
-            {kick.busy ? 'Disconnecting…' : 'Disconnect from access point'}
-          </button>
-          <p className={clsx('text-[10px] mt-1', kick.message ? (kick.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400') : 'text-gray-400 dark:text-slate-500')} role="status">
-            {kick.message ?? 'Removes it from the access point’s registration table, as WinBox does; it normally reconnects within seconds.'}
-          </p>
+          <div role="status" className="text-[11px] empty:hidden">
+            {wolStatus === 'sent' && <p className="text-green-600 dark:text-green-400">Magic packet sent.</p>}
+            {wolStatus === 'error' && <p className="text-red-600 dark:text-red-400">The magic packet couldn&apos;t be sent.</p>}
+            {kick.message && <p className={kick.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>{kick.message}</p>}
+          </div>
+          {!isVpn && <ClientBlockCard mac={client.mac_address} name={name} open={panel === 'block'} onClose={() => setPanel(null)} />}
+          {panel === 'limit' && client.ip_address && client.device_id && (
+            <LimitBandwidth client={client} ip={client.ip_address} name={name} onClose={() => setPanel(null)} />
+          )}
         </div>
-      )}
-
-      {/* Block on its router and the site's Wi-Fi, for a while or until unblocked */}
-      {canWrite && client.client_type !== 'vpn' && <ClientBlockCard mac={client.mac_address} name={client.custom_name || client.hostname || client.mac_address} />}
-
-      {/* Limit bandwidth — creates a simple queue on the client's device targeting its IP */}
-      {canWrite && client.ip_address && client.device_id && (
-        <LimitBandwidth client={client} ip={client.ip_address} name={client.custom_name || client.hostname || client.mac_address} />
       )}
 
       {/* Notes */}
-      <div className="pt-1">
-        <label className="text-xs font-medium text-gray-700 dark:text-slate-300 block mb-1.5">Notes</label>
+      <div className="flex-1 flex flex-col">
         <textarea
-          rows={3}
+          aria-label="Notes"
+          rows={noteRows(notes)}
           readOnly={!canWrite}
           className={clsx(
-            'w-full rounded-lg border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs text-gray-800 dark:text-slate-200 px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-gray-300 dark:placeholder-slate-600',
+            'w-full flex-1 max-h-40 rounded-lg border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs text-gray-800 dark:text-slate-200 px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder-gray-300 dark:placeholder-slate-600',
             !canWrite && 'opacity-60 cursor-not-allowed'
           )}
           placeholder={canWrite ? 'Add notes about this client…' : 'No notes'}
@@ -793,7 +792,7 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
           <button
             onClick={() => notesMutation.mutate()}
             disabled={notesMutation.isPending}
-            className="mt-1.5 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+            className="mt-1.5 self-start flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors"
           >
             <Save className="w-3.5 h-3.5" />
             {notesMutation.isPending ? 'Saving…' : 'Save notes'}
@@ -1105,7 +1104,7 @@ function SignalCard({ mac }: { mac: string }) {
   const yDomainMax = values.length ? Math.min(BASELINE * -1, Math.max(...values) + 3) : 80;
 
   return (
-    <div className="card p-4 space-y-3">
+    <div className="card p-4 flex-1 flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-gray-800 dark:text-white flex items-center gap-2">
           <Activity className="w-4 h-4 text-gray-400" />
@@ -1138,7 +1137,9 @@ function SignalCard({ mac }: { mac: string }) {
         </div>
       ) : (
         <>
-          <ResponsiveContainer width="100%" height={200}>
+          {/* Grows so the card ends level with Client Details beside it. */}
+          <div className="relative flex-1 min-h-[200px]"><div className="absolute inset-0">
+          <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={{ top: 8, right: 56, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} className="opacity-20" />
               <XAxis
@@ -1175,6 +1176,7 @@ function SignalCard({ mac }: { mac: string }) {
               </Bar>
             </BarChart>
           </ResponsiveContainer>
+          </div></div>
           <div className="flex items-center gap-4 text-[10px] text-gray-500 dark:text-slate-400">
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-green-500 inline-block" />≥ −55 dBm Excellent</span>
             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-lime-500 inline-block" />≥ −65 Good</span>
@@ -1282,9 +1284,9 @@ export default function ClientDetailPage() {
       <ConnectionDiagram client={client} />
 
       {/* Details on left; Traffic + Signal stacked on right */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ClientDetailsCard client={client} canWrite={canWrite} />
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
           <AppTrafficCard mac={client.mac_address} />
           {client.client_type === 'wireless' && (
             <>

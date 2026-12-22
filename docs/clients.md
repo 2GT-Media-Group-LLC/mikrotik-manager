@@ -119,7 +119,7 @@ appears in its page's URL. Its IP address is the one the VPN gave it, so its tra
 to it in Top Talkers rather than to **Unattributed (local)**. The detail page shows the protocol,
 where the user connected from, and when the session started (or, for WireGuard, the last
 handshake). Actions that need a MAC address (Wake-on-LAN, Block, Disconnect, Make static) aren't
-offered; **Limit this client** and **Address lists**, which work by IP address, are.
+offered; **Limit** and **Address lists**, which work by IP address, are.
 
 !!! note "This can be switched off"
     Client tracking is the heaviest collector on most fleets. **Settings → Polling →
@@ -277,7 +277,7 @@ table is one click away if you want it.
   managed devices (a wireless backhaul in station mode, say), it asks again first, since that
   drops the device and everything reached through it until it reconnects. Each disconnect is in
   the audit log.
-- **Block this client**, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
+- **Block**, on its page, keeps it off the network for 1 hour, 1 day, 1 week, or until
   unblocked, with an optional reason. MikroMan writes it in two places:
     - the router the client goes up through: a raw drop on its MAC, first in
       `/ip firewall raw` and `/ipv6 firewall raw`, so connections that were fasttracked stop too.

@@ -532,13 +532,13 @@ many there are.
 
 ### Bandwidth queues and FastTrack
 
-The **Queues** tab, and **Limit this client** on a client's page, create a RouterOS simple
+The **Queues** tab, and **Limit** on a client's page, create a RouterOS simple
 queue. FastTracked connections skip simple queues, so on a device with an enabled FastTrack
 rule a queue only limits traffic that isn't FastTracked. When the device has one, the queue
 dialog says so (#280). To limit a target, exclude it from FastTrack (for example, an accept rule
 for it above the FastTrack rule) or turn FastTrack off.
 
-**Limit this client** puts the queue on the router the client goes through (the first router on
+**Limit** puts the queue on the router the client goes through (the first router on
 its [connection path](clients.md#where-the-data-comes-from)), or failing that a router in its
 site, and you can pick another device. Before 1.2.0-beta.7 it went on the device the client is
 connected to, usually an access point or switch, where it limited nothing: traffic a bridge
