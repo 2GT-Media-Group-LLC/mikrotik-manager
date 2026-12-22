@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta74" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.74
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta73" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2683,6 +2694,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta74" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.74
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta73" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3508,6 +3530,18 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta74">1.2.0-beta.74<a class="headerlink" href="#120-beta74" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Backups of many devices no longer overload a small server.</strong> Scheduled backups started every
+  online device at the same moment, and <strong>Backup all</strong> ran 8 at once. On a Raspberry Pi, or where
+  RADIUS checks each login, SSH logins timed out on devices that back up fine on their own. Both
+  now back up 4 devices at a time, and <strong>Settings → Device Backups → Backups at Once</strong> changes it
+  from 1 (one after another) to 20. A device that times out is tried once more after the others.
+  See <a href="../backups/#backing-up-every-device">Backing up every device</a>. Also in 1.1.36.</li>
+<li><strong>Backup all shows its progress</strong>, and a run that takes more than 3 minutes no longer shows an
+  error while it's still going. Also in 1.1.36.</li>
+</ul>
+<p>Updating adds one setting (<code>backup_concurrency</code>, 4).</p>
 <h2 id="120-beta73">1.2.0-beta.73<a class="headerlink" href="#120-beta73" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Connect Remote Site</strong>
