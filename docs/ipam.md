@@ -38,6 +38,10 @@ Open a subnet for:
 - The address list: the gateway, managed devices, clients (with the device that saw them and when),
   and reservations. **In use**, **Reserved** and **Problems** narrow it down.
 
+Click a column's header to sort by it, here and in the list of subnets, and again to turn the order
+round. **Usage** and **DHCP** start with the fullest. Empty cells stay at the bottom, and the
+browser remembers the choice.
+
 Clients are counted from the last day; network gear's own MAC addresses are left out, as on the
 Clients page. Each client counts once per site, at its current address: the one a device confirmed
 most recently, a router's own (its DHCP lease or ARP table) first. A switch keeps the address it

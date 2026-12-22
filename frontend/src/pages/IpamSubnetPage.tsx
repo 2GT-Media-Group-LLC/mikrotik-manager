@@ -7,6 +7,9 @@ import { ipamApi, networkServicesApi, type IpamAddress, type IpamReservation } f
 import { useCanWrite } from '../hooks/useCanWrite';
 import { dhcpServerFor } from '../utils/dhcpServerFor';
 import { SOURCE_LABEL, SubnetModal, UsageBar, blankForm, type SubnetForm } from './IpamPage';
+import SortHeaderCell from '../components/common/SortHeaderCell';
+import { useRememberedSort } from '../hooks/useRememberedSort';
+import { ADDRESS_COLUMNS, sortAddresses } from '../utils/ipamSort';
 
 function errText(e: unknown): string {
   return (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'That didn’t work';
@@ -150,15 +153,17 @@ export default function IpamSubnetPage() {
   const drop = useMutation({ mutationFn: (id: number) => ipamApi.deleteReservation(id), onSuccess: refresh });
 
   const conflictIps = useMemo(() => new Set((data?.problems ?? []).map((p) => p.split(' ')[0])), [data]);
+  const { sort, sortBy } = useRememberedSort('ipam-addresses', ADDRESS_COLUMNS);
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (data?.addresses ?? []).filter((a) => {
+    const found = (data?.addresses ?? []).filter((a) => {
       if (filter === 'used' && !a.kind.some((k) => k !== 'reserved')) return false;
       if (filter === 'reserved' && !a.reservation) return false;
       if (filter === 'problems' && !(conflictIps.has(a.ip) || (a.reservation && differs(a.reservation)))) return false;
       return !t || [a.ip, a.name, a.device_name, ...a.macs, a.reservation?.mac, a.reservation?.note].some((v) => (v ?? '').toLowerCase().includes(t));
     });
-  }, [data, filter, q, conflictIps]);
+    return sort ? sortAddresses(found, sort) : found;
+  }, [data, filter, q, conflictIps, sort]);
 
   if (isLoading) return <div className="p-8 text-center text-gray-400">Loading…</div>;
   if (error || !data) return <div className="card p-8 text-center text-gray-500">{errText(error)} · <Link to="/ipam" className="text-blue-600 hover:underline">Back to IPAM</Link></div>;
@@ -265,12 +270,12 @@ export default function IpamSubnetPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50 text-left">
-                  <th className="table-header px-4 py-2.5">Address</th>
-                  <th className="table-header px-4 py-2.5">What</th>
-                  <th className="table-header px-4 py-2.5">Name</th>
-                  <th className="table-header px-4 py-2.5">MAC</th>
-                  <th className="table-header px-4 py-2.5">Seen</th>
-                  <th className="table-header px-4 py-2.5">Reservation</th>
+                  <SortHeaderCell label="Address" column="address" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="What" column="what" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Name" column="name" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="MAC" column="mac" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Seen" column="seen" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Reservation" column="reservation" sort={sort} onSort={sortBy} />
                   {canWrite && <th className="table-header px-4 py-2.5" />}
                 </tr>
               </thead>

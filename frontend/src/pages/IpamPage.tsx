@@ -4,6 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Network, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { ipamApi, sitesApi, type IpamSubnet } from '../services/api';
 import { useCanWrite } from '../hooks/useCanWrite';
+import SortHeaderCell from '../components/common/SortHeaderCell';
+import { useRememberedSort } from '../hooks/useRememberedSort';
+import { SUBNET_COLUMNS, sortSubnets } from '../utils/ipamSort';
 
 function errText(e: unknown): string {
   return (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'That didn’t work';
@@ -111,11 +114,13 @@ export default function IpamPage() {
   const [q, setQ] = useState('');
   const [showHidden, setShowHidden] = useState(false);
   const [form, setForm] = useState<SubnetForm | null>(null);
+  const { sort, sortBy } = useRememberedSort('ipam', SUBNET_COLUMNS);
   const subnets = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (data?.subnets ?? []).filter((s) => (showHidden || !s.hidden) && (!t
+    const found = (data?.subnets ?? []).filter((s) => (showHidden || !s.hidden) && (!t
       || [s.cidr, s.name, s.site_name, s.gateway, s.vlan_id != null ? `vlan ${s.vlan_id}` : '', ...s.sources.map((x) => x.via)].some((v) => (v ?? '').toLowerCase().includes(t))));
-  }, [data, q, showHidden]);
+    return sort ? sortSubnets(found, sort) : found;
+  }, [data, q, showHidden, sort]);
   const hiddenCount = (data?.subnets ?? []).filter((s) => s.hidden).length;
   const multiSite = new Set((data?.subnets ?? []).map((s) => s.site_id)).size > 1;
 
@@ -165,13 +170,13 @@ export default function IpamPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50 text-left">
-                    <th className="table-header px-4 py-2.5">Subnet</th>
-                    {multiSite && <th className="table-header px-4 py-2.5">Site</th>}
-                    <th className="table-header px-4 py-2.5">VLAN</th>
-                    <th className="table-header px-4 py-2.5">Gateway</th>
-                    <th className="table-header px-4 py-2.5">Found by</th>
-                    <th className="table-header px-4 py-2.5">DHCP</th>
-                    <th className="table-header px-4 py-2.5">Usage</th>
+                    <SortHeaderCell label="Subnet" column="subnet" sort={sort} onSort={sortBy} />
+                    {multiSite && <SortHeaderCell label="Site" column="site" sort={sort} onSort={sortBy} />}
+                    <SortHeaderCell label="VLAN" column="vlan" sort={sort} onSort={sortBy} />
+                    <SortHeaderCell label="Gateway" column="gateway" sort={sort} onSort={sortBy} />
+                    <SortHeaderCell label="Found by" column="found" sort={sort} onSort={sortBy} />
+                    <SortHeaderCell label="DHCP" column="dhcp" sort={sort} onSort={sortBy} />
+                    <SortHeaderCell label="Usage" column="usage" sort={sort} onSort={sortBy} />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">

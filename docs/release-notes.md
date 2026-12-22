@@ -3,6 +3,14 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Sort the IPAM tables** ([Discussion #85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85),
+  thanks Stanley). Click a column's header, in the list of subnets or a subnet's addresses, to sort by
+  it. Sorted by **Usage**, the subnets that are filling up come first. See [IPAM](ipam.md).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-beta.77
 
 - **Roaming, told as roaming.** A wireless client's page now shows when it moved from one access
