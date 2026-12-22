@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.77
 
 - **Roaming, told as roaming.** A wireless client's page now shows when it moved from one access
   point to another, on a timeline with a lane per access point and in plain words: *Roamed to Hall
