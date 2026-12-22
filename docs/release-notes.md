@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **The Clients page loads on sites with many VLANs**
+  ([#697](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697), thanks
+  ronchan44). It still stopped after 25 seconds on some sites, even small ones. To place each
+  client, the page needs the list of ports between your devices, and on those sites Postgres
+  worked that list out again for every client. It's now worked out once: a test site with 5
+  switches and 6,000 online clients went from over 25 seconds to under a second. The topology
+  map with clients shown did the same with no time limit, and is fixed too. Also in
+  1.1.37.
+
+Updating changes nothing in the database.
+
 ## 1.2.0-beta.74
 
 - **Backups of many devices no longer overload a small server.** Scheduled backups started every

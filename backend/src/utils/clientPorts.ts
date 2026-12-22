@@ -74,8 +74,13 @@ const BOND_MEMBERS = (alias: string) =>
  * the name is split and each part counts; a bridge's own name is excluded
  * where the rank is used (CLIENT_PORT_RANK), because traffic heard on the
  * bridge isn't on any one port.
+ *
+ * MATERIALIZED so it's worked out once. Postgres folds a CTE used once into
+ * the query, and where it guessed the list to be long (many VLAN interfaces
+ * share their device's MAC) it worked the whole list out again for every
+ * sighting: a site with three switches and 6,000 clients took over 25 seconds (#697).
  */
-export const INFRA_PORTS_CTE = `infra_ports AS (
+export const INFRA_PORTS_CTE = `infra_ports AS MATERIALIZED (
   WITH link_ports AS (
     SELECT tl.from_device_id AS device_id, p AS port
       FROM topology_links tl, unnest(string_to_array(tl.from_interface, '/')) AS p
@@ -202,9 +207,10 @@ export const currentIpOrder = (c: string, d: string) =>
  * and the sighting that places a client is often an access point or a switch
  * that does neither, so the client was listed with no name or address. The
  * latest live sighting that has one wins. Kept per site, so a site's users
- * don't see a name another site's devices learned.
+ * don't see a name another site's devices learned. MATERIALIZED for the same
+ * reason as INFRA_PORTS_CTE.
  */
-export const CLIENT_NAMES_CTE = `client_names AS (
+export const CLIENT_NAMES_CTE = `client_names AS MATERIALIZED (
   SELECT LOWER(h.mac_address) AS mac, COALESCE(hd.site_id, 0) AS site_id,
          (array_agg(h.hostname ORDER BY h.active DESC, h.last_seen DESC NULLS LAST)
             FILTER (WHERE COALESCE(h.hostname, '') <> ''))[1] AS hostname,
