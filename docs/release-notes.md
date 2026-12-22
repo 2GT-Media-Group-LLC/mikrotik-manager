@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.75
 
 - **The Clients page loads on sites with many VLANs**
   ([#697](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697), thanks
