@@ -18,6 +18,7 @@ import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servic
 import { BACKUP_FORMATS } from '../utils/pollOverrides';
 import { SATELLITE_SETTING_KEY, satelliteProblem, normalizeSatellite } from '../utils/satelliteImagery';
 import { ENROLL_MINUTES_KEY, enrollMinutesProblem } from '../utils/remoteSiteEnroll';
+import { REMOTE_SITES_SHARED_KEY } from '../utils/remoteSiteAccess';
 
 const router = Router();
 router.use(requireAuth);
@@ -43,6 +44,8 @@ const EVERYONE_SETTING_KEYS = new Set<string>([
   'maps_enabled', 'docs_link_enabled', 'update_check_enabled', 'time_format_default', 'firmware_update_channel',
   FIREWALL_LOG_SERVICES_KEY, FIREWALL_LOG_COLORS_KEY,
   'spectral_scan_enabled', 'spectral_scan_interval_hours', 'ap_scan_enabled', 'ap_scan_interval_hours',
+  // Whether the Devices page offers this account the remote sites (#707).
+  REMOTE_SITES_SHARED_KEY,
   // The NetFlow page: an operator in a site turns NetFlow on for its devices
   // only once the collector's address is set, and sees where they send it.
   'netflow_enabled', 'netflow_collector_address', 'netflow_collector_port', 'netflow_version',
@@ -94,6 +97,9 @@ router.put('/', requireAdmin, async (req, res) => {
   if (ENROLL_MINUTES_KEY in updates) {
     const err = enrollMinutesProblem(updates[ENROLL_MINUTES_KEY]);
     if (err) return res.status(400).json({ error: err });
+  }
+  if (REMOTE_SITES_SHARED_KEY in updates && typeof updates[REMOTE_SITES_SHARED_KEY] !== 'boolean') {
+    return res.status(400).json({ error: `${REMOTE_SITES_SHARED_KEY} must be true or false.` });
   }
   if ('change_guard_enabled' in updates && typeof updates['change_guard_enabled'] !== 'boolean') {
     return res.status(400).json({ error: 'change_guard_enabled must be true or false.' });

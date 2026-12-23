@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Globe, Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '../../utils/apiError';
 import { afterEnrollSave, ENROLL_MINUTES_KEY, enrollMinutesError, savedEnrollMinutes } from '../../utils/remoteSiteEnroll';
 
 interface Props {
@@ -20,6 +21,7 @@ export default function RemoteSiteExpiryCard({ settings, onSave, saving }: Props
   // Only an edit is held in state; otherwise the saved value shows.
   const [draft, setDraft] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
   const saved = savedEnrollMinutes(settings.remote_site_enroll_minutes);
   const text = draft ?? String(saved);
   const error = draft === null ? null : enrollMinutesError(text);
@@ -37,6 +39,15 @@ export default function RemoteSiteExpiryCard({ settings, onSave, saving }: Props
     }
     setDraft((d) => afterEnrollSave(d, sent, outcome).draft);
     setSaveError(afterEnrollSave(sent, sent, outcome).error);
+  };
+
+  const share = async (on: boolean) => {
+    setShareError(null);
+    try {
+      await onSave({ remote_site_shared: on });
+    } catch (e) {
+      setShareError(apiErrorMessage(e, 'Couldn’t save'));
+    }
   };
 
   return (
@@ -77,6 +88,19 @@ export default function RemoteSiteExpiryCard({ settings, onSave, saving }: Props
           Save
         </button>
       </div>
+
+      <label className="flex items-start gap-2 mt-4 text-sm cursor-pointer">
+        <input type="checkbox" className="mt-0.5 w-4 h-4 rounded" checked={settings.remote_site_shared === true} disabled={saving}
+          onChange={(e) => { void share(e.target.checked); }} />
+        <span>
+          <span className="text-ink-2">Show remote sites to other accounts</span>
+          <span className="block text-[11px] text-ink-3 mt-0.5">
+            Off, only fleet admins see the remote sites, their hub and tunnel addresses. On, everyone who can see a
+            site&apos;s hub sees it, and its operators and admins can connect, change and remove sites.
+          </span>
+          {shareError && <span className="block text-[11px] text-red-600 dark:text-red-400 mt-1" role="alert">{shareError}</span>}
+        </span>
+      </label>
     </div>
   );
 }

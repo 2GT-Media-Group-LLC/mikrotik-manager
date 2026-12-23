@@ -28,6 +28,7 @@ import TryAllDiscoveredModal from '../components/devices/TryAllDiscoveredModal';
 import CsvImportModal from '../components/devices/CsvImportModal';
 import ConnectRemoteSiteModal from '../components/remoteSites/ConnectRemoteSiteModal';
 import RemoteSitesCard from '../components/remoteSites/RemoteSitesCard';
+import { useRemoteSitesShown } from '../hooks/useRemoteSitesShown';
 import { deviceDeleteError } from '../utils/deviceDelete';
 import BulkTagBar from '../components/devices/BulkTagBar';
 import ColumnPicker from '../components/devices/ColumnPicker';
@@ -181,6 +182,7 @@ export default function DevicesPage() {
   const [showTryAllModal, setShowTryAllModal] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
   // Connect Remote Site (#567): a new one, or one resumed from the list.
+  const remoteSitesShown = useRemoteSitesShown();
   const [remoteWizard, setRemoteWizard] = useState<{ resume?: RemoteSite } | null>(null);
   // Row selection for bulk tagging (#161).
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -504,14 +506,14 @@ export default function DevicesPage() {
               <Upload className="w-3.5 h-3.5" />
               Import CSV
             </button>
-            <button
+            {remoteSitesShown && <button
               onClick={() => setRemoteWizard({})}
               className="btn-secondary flex items-center gap-2 text-[12px] py-[6px]"
               title="Add a router behind NAT: it dials a hub over WireGuard and is managed through it"
             >
               <Globe className="w-3.5 h-3.5" />
               Connect Remote Site
-            </button>
+            </button>}
             <button
               onClick={() => { setAddPrefill(undefined); setShowAddModal(true); }}
               className="btn-primary flex items-center gap-2 text-[12px] py-[6px]"
@@ -971,7 +973,7 @@ export default function DevicesPage() {
         </div>
       )}
 
-      {view === 'table' && <RemoteSitesCard canWrite={canWrite} onResume={(site) => setRemoteWizard({ resume: site })} />}
+      {view === 'table' && remoteSitesShown && <RemoteSitesCard canWrite={canWrite} onResume={(site) => setRemoteWizard({ resume: site })} />}
 
       {/* Discovered (unmanaged) MikroTik neighbors */}
       {view === 'table' && discoveredList.length > 0 && (

@@ -220,6 +220,9 @@ suite('remote sites against Postgres (#567)', () => {
   const operator = () => ({ userId: 2, username: 'op', role: 'operator' });
   const viewer = () => ({ userId: 3, username: 'view', role: 'viewer' });
 
+  /** Whether accounts other than fleet admins see the remote sites (#707). */
+  const share = (on: boolean) => db.query(
+    `INSERT INTO app_settings (key, value) VALUES ('remote_site_shared', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [JSON.stringify(on)]);
   const one = async <T>(sql: string, params: unknown[] = []) => (await db.query<T>(sql, params))[0];
   const sites = () => db.query<{ id: number; name: string; tunnel_address: string; device_id: number | null }>(`SELECT * FROM remote_sites ORDER BY id`);
   const hubRouter = (): FakeRouter => ({
@@ -279,6 +282,7 @@ suite('remote sites against Postgres (#567)', () => {
     wgPath.readManagementTunnel.mockReset();
     wgPath.readManagementTunnel.mockImplementation(async () => null);
     await db.query(`DELETE FROM remote_sites`);
+    await share(true);
     await db.query(`DELETE FROM device_identity_pins`);
     await db.query(`DELETE FROM devices`);
     await db.query(`DELETE FROM jump_hosts`);
@@ -1242,6 +1246,40 @@ suite('remote sites against Postgres (#567)', () => {
       currentUser = viewer();
       expect((await request(app).get(`/api/remote-sites/${siteId}/status`)).body)
         .toMatchObject({ id: siteId, device_id: dev, has_device: true, ready_to_add: false });
+    });
+  });
+
+  describe('who sees the remote sites (#707)', () => {
+    it('is fleet admins only, for every route, unless the setting shares them', async () => {
+      const n = (await create({ public_key: key() })).body.remote_site.id;
+      const routerId = (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, site_id) VALUES ('branch-rtr', '10.255.0.3', 'u', 'x', $1) RETURNING id`, [id.A]))!.id;
+      await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [n, routerId]);
+      const all = () => [
+        request(app).get('/api/remote-sites'), request(app).get('/api/remote-sites/status'), request(app).get('/api/remote-sites/hubs'),
+        request(app).get(`/api/remote-sites/${n}/status`), request(app).put(`/api/remote-sites/${n}/subnets`).send({ subnets: [] }),
+        request(app).delete(`/api/remote-sites/${n}`), create({ public_key: key() }),
+      ];
+      const siteAdmin = { userId: 4, username: 'sub', role: 'admin', siteRoles: { [id.A]: 'admin' } };
+      for (const off of ['off', 'missing']) {
+        if (off === 'off') await share(false); else await db.query(`DELETE FROM app_settings WHERE key = 'remote_site_shared'`);
+        for (const who of [siteAdmin, operator(), viewer()]) {
+          currentUser = who;
+          for (const r of await Promise.all(all())) expect([r.status, r.body.code]).toEqual([403, 'remote_sites_admin_only']);
+        }
+      }
+      // Deleting its router or hub doesn't name them either.
+      currentUser = siteAdmin;
+      for (const d of [routerId, id.hub]) {
+        const res = await request(app).delete(`/api/devices/${d}`);
+        expect(res.status).toBe(409);
+        expect(JSON.stringify(res.body)).not.toMatch(/hub-chr|branch|remote_site_id/);
+      }
+      currentUser = admin();
+      expect((await request(app).get('/api/remote-sites')).body).toHaveLength(1);
+      await share(true);
+      currentUser = siteAdmin;
+      expect((await request(app).get('/api/remote-sites')).body).toHaveLength(1);
     });
   });
 

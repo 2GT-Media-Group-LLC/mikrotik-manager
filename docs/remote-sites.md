@@ -267,6 +267,21 @@ for its router.
 If the hub's jump host already names another router, it's left so, and the wizard says whom to
 ask to change it.
 
+## Who sees remote sites
+
+Only fleet admins: the **Remote Sites** list, **Connect Remote Site** and the API behind them show
+the hub, the tunnel addresses and how each tunnel stands, which is how the manager itself gets
+in. Site admins, operators and viewers don't see them.
+
+To let operators and site admins connect sites themselves, a fleet admin turns on **Show remote
+sites to other accounts**, under **Settings → Polling → Remote Sites**. Then everyone who can see
+a site's hub sees the site, and operators and admins on the hub can connect, change and remove
+sites.
+
+Either way, the devices are shown like any others, to the accounts that can see their site. That
+includes the site router's address, which is its tunnel address, and the hub's own pages and
+**Events** for those who can see the hub.
+
 ## States
 
 **Remote Sites**, below the device table on the Devices page, lists each site with its hub,

@@ -15,6 +15,7 @@ import { deviceSiteAccess, devicesDenied, roleInSite, roleOnDevice, strictId, wr
 import { siteList, siteScopeDevices } from '../utils/siteScope';
 import { decodedPath } from '../utils/requestPath';
 import { presetCaller } from '../utils/presetAccess';
+import { requireRemoteSites } from '../utils/remoteSiteAccess';
 import { previewContext } from '../utils/previewContext';
 import { nextFreeTunnelAddress } from '../utils/tunnelAddress';
 import { inSubnets, parseSiteSubnets } from '../utils/siteSubnets';
@@ -40,6 +41,7 @@ import {
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireRemoteSites);
 
 const NOT_FOUND = 'Remote site not found';
 const errText = (err: unknown) => (err as Error)?.message ?? String(err);

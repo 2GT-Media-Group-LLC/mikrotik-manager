@@ -77,6 +77,7 @@ import { runHealthCheck } from '../services/healthCheck';
 import { buildSegments, summarise, summariseBands } from '../utils/lteDwell';
 import { siteScopeDevices, siteScopeByDevice, siteList, andSite } from '../utils/siteScope';
 import { inSubnets } from '../utils/siteSubnets';
+import { mayUseRemoteSites } from '../utils/remoteSiteAccess';
 import { activeSite, targetSite } from '../middleware/site';
 import { resolveSiteChoice } from '../services/deviceSite';
 import { removeDevice, RemoteSiteHubError } from '../services/deviceRemoval';
@@ -1000,6 +1001,10 @@ router.delete('/:id', requireWrite, async (req, res) => {
     `SELECT r.id, r.name, h.name AS hub_name FROM remote_sites r JOIN devices h ON h.id = r.hub_device_id WHERE r.device_id = $1`,
     [req.params.id]);
   if (site) {
+    // An account that isn't shown the remote sites (#707) hears whom to ask, not the hub.
+    if (!await mayUseRemoteSites(req.user)) {
+      return res.status(409).json({ error: "This device is reached through a tunnel it dials, which goes with it. Ask a fleet admin to remove it.", code: 'remote_site_device' });
+    }
     return res.status(409).json({
       error: `This device is the remote site ${site.name}. Remove the site instead (Devices → Remote sites), which also removes its peer on ${site.hub_name}.`,
       code: 'remote_site_device', remote_site_id: site.id,
@@ -1007,6 +1012,9 @@ router.delete('/:id', requireWrite, async (req, res) => {
   }
   const hubOf = await queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n FROM remote_sites WHERE hub_device_id = $1`, [req.params.id]);
   if (hubOf?.n) {
+    if (!await mayUseRemoteSites(req.user)) {
+      return res.status(409).json({ error: 'Other devices are reached through this one. Ask a fleet admin to remove it.', code: 'remote_site_hub' });
+    }
     return res.status(409).json({
       error: `${hubOf.n === 1 ? '1 remote site connects' : `${hubOf.n} remote sites connect`} through this device. `
         + 'Remove them first (Devices → Remote sites), so their peers come off it.',

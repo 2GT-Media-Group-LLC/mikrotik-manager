@@ -74,3 +74,14 @@ describe('PUT /api/settings remote_site_enroll_minutes', () => {
     expect(saved()).toEqual([]);
   });
 });
+
+describe('remote_site_shared (#707)', () => {
+  it('is true or false, set by an admin, and read by every account', async () => {
+    expect((await put({ remote_site_shared: true })).status).toBe(200);
+    expect((await put({ remote_site_shared: 'yes' })).body).toEqual({ error: 'remote_site_shared must be true or false.' });
+    expect((await put({ remote_site_shared: true }, operator)).status).toBe(403);
+    jest.mocked(query).mockResolvedValue([{ key: 'remote_site_shared', value: true }, { key: 'remote_site_enroll_minutes', value: 30 }] as never);
+    currentUser = { userId: 3, username: 'v', role: 'viewer' };
+    expect((await request(app).get('/api/settings')).body).toEqual({ remote_site_shared: true });
+  });
+});
