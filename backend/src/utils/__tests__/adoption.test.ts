@@ -186,7 +186,7 @@ describe('sameSubnet', () => {
  * switches; scenario 2 is one new device arriving in a working environment.
  * Only the second should ever be written to.
  */
-import { recommendMode, assessFactoryState, FACTORY_IDENTITY } from '../adoption';
+import { recommendMode, assessFactoryState, isFactoryIdentity, FACTORY_IDENTITY } from '../adoption';
 
 describe('recommendMode', () => {
   it('adopts a device showing both factory markers', () => {
@@ -247,6 +247,18 @@ describe('assessFactoryState', () => {
     const a = assessFactoryState(FRESH);
     expect(a.isFactory).toBe(true);
     expect(a.warnings).toEqual([]);
+  });
+
+  it('accepts the product name a reset leaves as the identity (#702)', () => {
+    expect(assessFactoryState({ ...FRESH, identity: 'hAP', boardName: 'hAP ac' }).isFactory).toBe(true);
+    expect(recommendMode({ address: '192.168.88.1', identity: 'hAP' })).toMatchObject({ mode: 'adopt', confidence: 'high' });
+    expect(isFactoryIdentity('hAP ac', 'hAP ac')).toBe(true);
+    expect(isFactoryIdentity('RB5009', 'RB5009 UG+S+')).toBe(true);
+    expect(isFactoryIdentity('hAP kitchen', 'hAP ac')).toBe(false);
+    expect(isFactoryIdentity('h', 'hAP ac')).toBe(false);
+    expect(isFactoryIdentity('', 'hAP ac')).toBe(false);
+    // Still only one of the checks: a second user disqualifies it as before.
+    expect(assessFactoryState({ ...FRESH, identity: 'hAP', boardName: 'hAP ac', users: [{ name: 'admin' }, { name: 'netops' }] }).isFactory).toBe(false);
   });
 
   it('refuses a device that has been renamed', () => {

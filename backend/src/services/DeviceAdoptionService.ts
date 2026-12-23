@@ -330,7 +330,8 @@ export class DeviceAdoptionService {
         };
       }
       note(`confirmed ${candidate.address} is ${candidate.mac}`, true);
-      deviceType = detectDeviceType(this.parse(probe.data)?.['board-name'], targetIfaces);
+      const boardName = this.parse(probe.data)?.['board-name'];
+      deviceType = detectDeviceType(boardName, targetIfaces);
 
       // Last harmless moment. Neighbour discovery exposes only an address and
       // an identity, which is enough to *suggest* a flow but not enough to bet
@@ -349,7 +350,7 @@ export class DeviceAdoptionService {
           error: "Couldn't read the device's identity, addresses and users to confirm it is factory-default. Nothing was changed.",
         };
       }
-      const assessment = assessFactoryState({ identity: identity.name, addresses, users });
+      const assessment = assessFactoryState({ identity: identity.name, boardName, addresses, users });
 
       // Authoritative, force or not: force only overrides the guess made
       // from neighbour data before connecting.
