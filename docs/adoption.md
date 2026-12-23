@@ -22,7 +22,7 @@ service.
 
 | Signals | Verdict |
 |---|---|
-| On `192.168.88.1` **and** identity is `MikroTik` | Brand-new device |
+| On `192.168.88.1` **and** identity is `MikroTik` or just the product's name (`hAP`) | Brand-new device |
 | Neither | Already configured |
 | One but not the other | Brand-new, flagged as uncertain |
 

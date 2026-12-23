@@ -352,6 +352,23 @@ export interface ModeRecommendation {
 /** RouterOS's out-of-the-box system identity. */
 export const FACTORY_IDENTITY = 'MikroTik';
 
+/** Product names a factory reset has been seen to leave as the identity, or could. */
+const PRODUCT_NAMES = /^(?:[hcwm]AP|hEX|Chateau|Audience|LtAP|LHG|SXT|LDF|QRT|mANTBox|NetMetal|NetBox|BaseBox|OmniTIK|DISC|Groove|Metal|KNOT)$/;
+
+/**
+ * Whether an identity is one RouterOS gives a device itself. It isn't always
+ * "MikroTik": a factory-reset hAP ac calls itself "hAP" (#702). So a bare
+ * product name counts, and, once the board name can be read, so does that name
+ * or its leading words. "hAP kitchen" is a name somebody gave it.
+ */
+export function isFactoryIdentity(identity: string | null | undefined, boardName?: string | null): boolean {
+  const name = (identity || '').trim();
+  if (!name) return false;
+  if (name === FACTORY_IDENTITY || PRODUCT_NAMES.test(name)) return true;
+  const board = (boardName || '').trim();
+  return board === name || board.startsWith(`${name} `);
+}
+
 /**
  * Which flow to offer, decided from neighbour data alone.
  *
@@ -366,11 +383,11 @@ export function recommendMode(candidate: {
   reachableDirectly?: boolean;
 }): ModeRecommendation {
   const onFactoryAddress = candidate.address === FACTORY_ADDRESS;
-  const hasFactoryIdentity = (candidate.identity || '').trim() === FACTORY_IDENTITY;
+  const hasFactoryIdentity = isFactoryIdentity(candidate.identity);
   const reasons: string[] = [];
 
   if (onFactoryAddress) reasons.push(`still on the factory address ${FACTORY_ADDRESS}`);
-  if (hasFactoryIdentity) reasons.push(`identity is still "${FACTORY_IDENTITY}"`);
+  if (hasFactoryIdentity) reasons.push(`identity is still "${(candidate.identity || '').trim()}"`);
 
   if (onFactoryAddress && hasFactoryIdentity) {
     return { mode: 'adopt', confidence: 'high', reasons };
@@ -414,6 +431,8 @@ export interface FactoryAssessment {
  */
 export function assessFactoryState(state: {
   identity?: string | null;
+  /** /system/resource's board-name, e.g. "hAP ac". */
+  boardName?: string | null;
   addresses?: { address?: string; comment?: string }[];
   users?: { name?: string }[];
 }): FactoryAssessment {
@@ -421,7 +440,7 @@ export function assessFactoryState(state: {
   const warnings: string[] = [];
 
   const identity = (state.identity || '').trim();
-  if (identity === FACTORY_IDENTITY) signals.push('default identity');
+  if (isFactoryIdentity(identity, state.boardName)) signals.push('default identity');
   else if (identity) warnings.push(`identity is "${identity}", not the factory default`);
 
   const addresses = state.addresses ?? [];
