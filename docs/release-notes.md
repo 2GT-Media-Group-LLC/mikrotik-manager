@@ -9,6 +9,11 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 ## Next release
 
+- **Change Guard waits for a change to take effect before calling it safe.** RouterOS answers a
+  firewall change up to half a second before it acts on it, and the check that the manager can still
+  reach the router could run in that gap. A change that locks the manager out could then be kept
+  instead of undone. It now waits a second and a half first, so guarded changes take that much
+  longer.
 - **No false lockout warning when turning on VLAN filtering**
   ([#704](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/704), thanks ebs-10). While filtering is off, RouterOS lists each VLAN's active
   ports as empty, and Change Guard took that to mean the bridge and the uplink weren't in the
