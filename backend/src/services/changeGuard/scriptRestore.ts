@@ -228,6 +228,8 @@ const SCOPES: Record<string, MenuKey[]> = {
   'address-list.add': ['addressList'],
   'address-list.set': ['addressList'],
   'address-list.remove': ['addressList'],
+  // A shared list written to one router (#709).
+  'address-list.shared': ['addressList'],
   // A removed VLAN interface takes its addresses with it.
   'vlan-iface.add': ['vlanInterface', 'ipAddress'],
   'vlan-iface.set': ['vlanInterface'],
@@ -243,6 +245,7 @@ const SCOPES: Record<string, MenuKey[]> = {
   'ipv6-address-list.add': ['ipv6AddressList'],
   'ipv6-address-list.set': ['ipv6AddressList'],
   'ipv6-address-list.remove': ['ipv6AddressList'],
+  'ipv6-address-list.shared': ['ipv6AddressList'],
 };
 
 /** The menus to snapshot for a kind of change, parents first; null when script mode can't cover it. */

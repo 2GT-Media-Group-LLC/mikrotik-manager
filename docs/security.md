@@ -7,7 +7,8 @@ vulnerabilities in the RouterOS versions it runs.
 
 Select **Security & Access → Security** to open this page. Use the chevron beside
 **Security** to show [Firewall Logs](firewall-events.md), [Sessions](sessions.md),
-[Client Isolation](client-isolation.md) and [Country & AS Lists](geo-lists.md).
+[Client Isolation](client-isolation.md), [Shared Address Lists](shared-lists.md) and
+[Country & AS Lists](geo-lists.md).
 
 Each device's checks are read in the background, a few devices at a time, and kept for up to
 15 minutes, so the page opens at once on a large fleet and fills in as readings arrive (#302).

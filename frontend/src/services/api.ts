@@ -733,6 +733,32 @@ export const geoListsApi = {
   remove: (id: number) => api.delete(`/geo-lists/${id}`),
 };
 
+/** Address lists kept in the manager and written to several routers (Security → Shared Address Lists, #709). */
+export interface SharedListEntry { address: string; comment: string; disabled: boolean }
+export interface SharedList { id: number; name: string; family: 'ipv4' | 'ipv6'; replace_others: boolean; notes: string | null; entries: SharedListEntry[] }
+export interface SharedListDevice {
+  list_id: number; device_id: number; device_name: string; device_status: string;
+  state: 'pending' | 'running' | 'done' | 'failed' | 'refused' | 'drifted' | 'removing';
+  added: number | null; changed: number | null; removed: number | null; others: number | null;
+  error: string | null; checked_at: string | null; synced_at: string | null;
+}
+export interface SharedListInput {
+  name: string; family: 'ipv4' | 'ipv6'; replace_others: boolean; notes: string; entries: SharedListEntry[]; device_ids: number[]; remove_entries?: boolean;
+}
+export interface SharedListPlan {
+  device_id: number; device_name: string; error: string | null; lockout: string | null;
+  add: string[]; change: string[]; remove: string[]; others: string[]; blocked: string[];
+}
+export const sharedListsApi = {
+  list: () => api.get<{ lists: SharedList[]; devices: SharedListDevice[] }>('/shared-lists'),
+  // Reads every chosen router, so it can take a while.
+  preview: (body: SharedListInput, id?: number) => api.post<{ devices: SharedListPlan[] }>('/shared-lists/preview', { ...body, ...(id != null ? { id } : {}) }, { timeout: 180_000 }),
+  create: (body: SharedListInput) => api.post<{ id: number }>('/shared-lists', body),
+  update: (id: number, body: SharedListInput) => api.put(`/shared-lists/${id}`, body),
+  sync: (id: number, deviceId?: number) => api.post(`/shared-lists/${id}/sync`, deviceId != null ? { device_id: deviceId } : {}),
+  remove: (id: number) => api.delete<{ partial?: boolean; message?: string } | ''>(`/shared-lists/${id}`),
+};
+
 export const clientIsolationApi = {
   list: () => api.get<{ tags: IsolationTag[]; vlans: IsolationVlan[] }>('/client-isolation'),
   save: (tagId: number, body: { on: boolean; horizon: string }) => api.put<IsolationTag>(`/client-isolation/tags/${tagId}`, body),

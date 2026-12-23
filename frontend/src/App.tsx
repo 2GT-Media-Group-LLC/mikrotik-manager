@@ -18,6 +18,7 @@ import FirewallEventsPage from './pages/FirewallEventsPage';
 import SessionsPage from './pages/SessionsPage';
 import ClientIsolationPage from './pages/ClientIsolationPage';
 import GeoListsPage from './pages/GeoListsPage';
+import SharedListsPage from './pages/SharedListsPage';
 import SnmpDevicePage from './pages/SnmpDevicePage';
 import UnifiDevicePage from './pages/UnifiDevicePage';
 import UnifiConsolePage from './pages/UnifiConsolePage';
@@ -111,6 +112,7 @@ export default function App() {
           <Route path="sessions" element={<SessionsPage />} />
           <Route path="client-isolation" element={<ClientIsolationPage />} />
           <Route path="geo-lists" element={<GeoListsPage />} />
+          <Route path="shared-lists" element={<SharedListsPage />} />
           <Route path="topology" element={<TopologyPage />} />
           <Route path="backups" element={<BackupsPage />} />
           <Route path="firmware" element={<FirmwarePage />} />

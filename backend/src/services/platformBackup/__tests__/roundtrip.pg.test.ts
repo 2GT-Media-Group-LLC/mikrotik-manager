@@ -88,6 +88,9 @@ suite('platform backup round trip against Postgres', () => {
     await db.query(`INSERT INTO wan_failover (device_id, config, disabled_routes) VALUES ($1, '{"mainInterface":"ether1"}', '[{"id":"*1"}]')`, [ids.dev]);
     const geo = await one<{ id: number }>(`INSERT INTO geo_address_lists (name, kind, codes) VALUES ('geo-allow', 'country', '{NL,DE}') RETURNING id`);
     await db.query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)`, [geo!.id, ids.dev]);
+    const shared = await one<{ id: number }>(`INSERT INTO shared_address_lists (name) VALUES ('Trusted') RETURNING id`);
+    await db.query(`INSERT INTO shared_address_list_entries (list_id, address, comment) VALUES ($1, '192.0.2.10', 'admin')`, [shared!.id]);
+    await db.query(`INSERT INTO shared_address_list_devices (list_id, device_id, owned) VALUES ($1, $2, '{192.0.2.10}')`, [shared!.id, ids.dev]);
     const tag = await one<{ id: number }>(`INSERT INTO port_tags (name, color) VALUES ('uplink', '#00aaff') RETURNING id`);
     await db.query(`INSERT INTO port_tag_assignments (tag_id, device_id, interface) VALUES ($1, $2, 'ether1')`, [tag!.id, ids.dev]);
     await db.query(`INSERT INTO client_ip_sources (site_id, name, address, version, community_encrypted) VALUES ($1, 'efg', '192.0.2.1', 'v2c', $2)`,
@@ -212,7 +215,7 @@ suite('platform backup round trip against Postgres', () => {
     await require('../../../db/migrate').runMigrations();
     const res = await engine.restoreFromFile(file, PASS, 'config', VERSION);
     expect(res.unreadable).toBe(0);
-    for (const t of ['wan_failover', 'geo_address_lists', 'geo_address_list_devices', 'port_tags', 'port_tag_assignments',
+    for (const t of ['wan_failover', 'geo_address_lists', 'geo_address_list_devices', 'shared_address_lists', 'shared_address_list_entries', 'shared_address_list_devices', 'port_tags', 'port_tag_assignments',
       'client_ip_sources', 'unifi_consoles', 'site_wifi_networks', 'ipam_subnets', 'command_schedules']) {
       expect([t, await count(t)]).toEqual([t, 1]);
     }

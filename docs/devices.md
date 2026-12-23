@@ -501,7 +501,9 @@ On a switch port, changing flow control in one direction leaves the other direct
 On the Firewall tab, **Address Lists** entries can be turned off and on with the power button
 without removing them, as in WinBox. A disabled entry stays in its list, struck through, and no
 longer matches. Change Guard checks it like a removal, so disabling the entry that lets the
-manager in is caught before it is applied.
+manager in is caught before it is applied. The pencil edits an entry in place: its list, address,
+comment and timeout (#709). To keep the same list on several routers, use
+[Shared Address Lists](shared-lists.md).
 
 ### IP addresses
 

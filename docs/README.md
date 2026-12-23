@@ -18,6 +18,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Firewall logs](firewall-events.md) | Structured RouterOS firewall events and per-rule monitoring |
 | [Sessions](sessions.md) | One row per connection from NetFlow: client, server, NAT, bytes each way, how it ended |
 | [Client isolation](client-isolation.md) | Keep clients on tagged ports from reaching each other, across devices |
+| [Shared address lists](shared-lists.md) | One address list, such as your trusted management addresses, kept in one place and written to several routers |
 | [Country and AS lists](geo-lists.md) | Address lists of countries' or networks' ranges on your routers, for firewall rules |
 | [Wireless](wireless.md) | Radios and SSIDs, RF health, signal bands, rogue APs, guest WiFi |
 | [Antenna aligner](antenna-aligner.md) | Wireless Systems, live signal from both ends of a PTP link and alignment tone |

@@ -2652,6 +2652,46 @@ CREATE TABLE IF NOT EXISTS geo_address_list_devices (
   PRIMARY KEY (list_id, device_id)
 );
 
+-- Shared address lists (#709): address lists kept here and written to the
+-- chosen routers. replace_others: entries on the router that aren't in the
+-- list are taken off too; without it they're left alone.
+CREATE TABLE IF NOT EXISTS shared_address_lists (
+  id             SERIAL PRIMARY KEY,
+  name           VARCHAR(63) NOT NULL,
+  family         TEXT NOT NULL DEFAULT 'ipv4' CHECK (family IN ('ipv4', 'ipv6')),
+  replace_others BOOLEAN NOT NULL DEFAULT FALSE,
+  notes          TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (name, family)
+);
+CREATE TABLE IF NOT EXISTS shared_address_list_entries (
+  list_id   INTEGER NOT NULL REFERENCES shared_address_lists(id) ON DELETE CASCADE,
+  address   TEXT NOT NULL,
+  comment   TEXT NOT NULL DEFAULT '',
+  disabled  BOOLEAN NOT NULL DEFAULT FALSE,
+  position  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (list_id, address)
+);
+CREATE TABLE IF NOT EXISTS shared_address_list_devices (
+  list_id     INTEGER NOT NULL REFERENCES shared_address_lists(id) ON DELETE CASCADE,
+  device_id   INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  -- pending: to be written; failed: tried again by itself; refused: waits for a
+  -- person (it could cut the manager off, or the router put it back); drifted:
+  -- changed on the router since; removing: its entries are coming off.
+  state       TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'running', 'done', 'failed', 'refused', 'drifted', 'removing')),
+  -- The addresses the manager keeps there, so one dropped from the list comes off.
+  owned       TEXT[] NOT NULL DEFAULT '{}',
+  added       INTEGER,
+  changed     INTEGER,
+  removed     INTEGER,
+  others      INTEGER,
+  error       TEXT,
+  checked_at  TIMESTAMPTZ,
+  synced_at   TIMESTAMPTZ,
+  PRIMARY KEY (list_id, device_id)
+);
+
 -- Floor plans: a site's floors, each an uploaded plan (PNG or JPEG) or a
 -- satellite view (the centre and zoom it opens at), with things placed on them.
 CREATE TABLE IF NOT EXISTS floor_plans (

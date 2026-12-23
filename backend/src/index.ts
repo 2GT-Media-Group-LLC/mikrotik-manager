@@ -124,6 +124,8 @@ import geoListRoutes from './routes/geoLists';
 import gatewayRoutes from './routes/gateways';
 import floorPlanRoutes from './routes/floorPlans';
 import { resyncStaleLists } from './services/geoLists';
+import sharedListRoutes from './routes/sharedLists';
+import { sweepSharedLists } from './services/sharedLists';
 import siteWifiRoutes from './routes/siteWifi';
 import siteVlanRoutes from './routes/siteVlans';
 import vrfRoutes from './routes/vrf';
@@ -551,6 +553,7 @@ app.use('/api/zerotier', zerotierRoutes);
 app.use('/api/wan-failover', wanFailoverRoutes);
 app.use('/api/client-isolation', clientIsolationRoutes);
 app.use('/api/geo-lists', geoListRoutes);
+app.use('/api/shared-lists', sharedListRoutes);
 app.use('/api/gateways', gatewayRoutes);
 app.use('/api/floor-plans', floorPlanRoutes);
 app.use('/api/site-wifi', siteWifiRoutes);
@@ -738,6 +741,9 @@ async function start(): Promise<void> {
   // newer, or a week on. Checked every six hours, first ten minutes in.
   setTimeout(() => { void resyncStaleLists().catch(() => {}); }, 600_000).unref();
   setInterval(() => { void resyncStaleLists().catch(() => {}); }, 6 * 3_600_000).unref();
+  // Shared address lists (#709): routers that were unreachable are written
+  // once they're back, and each is looked at hourly for changes made there.
+  setInterval(() => { void sweepSharedLists().catch(() => {}); }, 5 * 60_000).unref();
 
   // Wait for Redis: queues made before it answers never recover (D507)
   await waitForRedis();

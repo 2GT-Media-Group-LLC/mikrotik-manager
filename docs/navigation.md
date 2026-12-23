@@ -16,8 +16,8 @@ at the bottom.
 
 **Monitor → Events** opens Device Logs. For firewall packet logs or connection records,
 expand **Security** with its chevron and choose [Firewall Logs](firewall-events.md),
-[Sessions](sessions.md), [Client Isolation](client-isolation.md) or
-[Country & AS Lists](geo-lists.md). The **Security** label opens the security overview.
+[Sessions](sessions.md), [Client Isolation](client-isolation.md),
+[Shared Address Lists](shared-lists.md) or [Country & AS Lists](geo-lists.md). The **Security** label opens the security overview.
 **Certificates** is available to fleet admins. **User Manager** appears where
 MikroMan has found a device running it in the current scope.
 

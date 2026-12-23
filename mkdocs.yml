@@ -78,6 +78,7 @@ nav:
       - Firewall logs: firewall-events.md
       - Sessions: sessions.md
       - Client isolation: client-isolation.md
+      - Shared address lists: shared-lists.md
       - Country and AS lists: geo-lists.md
       - Polling and scaling: scaling.md
       - Alerting: alerting.md
