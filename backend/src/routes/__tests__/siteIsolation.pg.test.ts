@@ -263,6 +263,33 @@ suite('site-scoped accounts stay in their sites (GHSA-j9x4-qwcj-p8v8)', () => {
     }
   });
 
+  it('bandwidth test: the target is checked like the device it runs from (GHSA-5jc2-p9wg-hm93)', async () => {
+    const { RouterOSClient } = require('../../services/mikrotik/RouterOSClient') as typeof import('../../services/mikrotik/RouterOSClient');
+    const connect = jest.spyOn(RouterOSClient.prototype, 'connect').mockRejectedValue(new Error('no router here'));
+    const { encrypt } = require('../../utils/crypto') as typeof import('../../utils/crypto');
+    await db.query(`UPDATE devices SET api_password_encrypted = $1`, [encrypt('pw')]);
+    const btest = (target: unknown) => request(app).post(`/api/devices/${id.devA}/tools/btest`).send({ target_device_id: target, duration: 1 });
+    try {
+      // Another site's device, however its id is written, and one only seen as a viewer.
+      for (const user of [operatorInA(), operatorAViewerB()]) {
+        currentUser = user;
+        for (const target of [id.devB, String(id.devB), `+${id.devB}`, ` ${id.devB}`, hex(id.devB), [id.devB]]) {
+          const res = await btest(target);
+          expect([res.status, res.body.error, JSON.stringify(target)]).toEqual([404, 'Target device not found', JSON.stringify(target)]);
+        }
+      }
+      expect(connect).not.toHaveBeenCalled();
+      // One in a site the account operates, and any for a fleet account, gets as far as the router.
+      currentUser = operatorInA();
+      expect((await btest(id.devA)).body.error).toBe('no router here');
+      currentUser = fleetAdmin();
+      expect((await btest(id.devB)).body.error).toBe('no router here');
+    } finally {
+      connect.mockRestore();
+      await db.query(`UPDATE devices SET api_password_encrypted = 'x'`);
+    }
+  });
+
   it('tags: a malformed tag id or device list is refused', async () => {
     expect((await request(app).post(`/api/tags/+${id.tag}/devices`).send({ deviceIds: [id.devB] })).status).toBe(404);
     expect((await request(app).post(`/api/tags/${id.tag}/devices`).send({ deviceIds: [hex(id.devB)] })).status).toBe(404);
