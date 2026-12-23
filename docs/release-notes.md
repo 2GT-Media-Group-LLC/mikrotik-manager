@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-beta.81
+
+- **Security: the bandwidth test now checks both devices.** On an install with several sites, an
+  operator or admin of one site could run a bandwidth test against a device in another site. That
+  briefly changed the other device's bandwidth server settings, and could show them its RouterOS
+  login. The test now needs access to both devices. Installs where every account can see every site
+  aren't affected. Thanks to Ugur Celik (ucsurf) for reporting it privately.
+
+If you give accounts access to single sites, please update.
+
+Updating changes nothing in the database.
+
 ## 1.2.0-beta.80
 
 - **NetFlow from a remote site** ([#711](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711), thanks ronchan44). The tunnel only let
