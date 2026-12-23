@@ -3928,6 +3928,25 @@ export interface AdoptionJumpHost {
   id: number;
   name: string;
   ip_address: string;
+  /** The port it sees the new device on (#702). */
+  port?: string | null;
+}
+
+/** The borrowed device, as adoption would use it (#702). */
+export interface AdoptionHelper {
+  port: {
+    state: 'ready' | 'prepare' | 'blocked';
+    port: string;
+    bridge: string | null;
+    access: string | null;
+    reason: string | null;
+    blocker: string | null;
+    taggedVlans: number[];
+    tempVlan: number | null;
+  } | null;
+  changes: string[];
+  naming: { names: Record<number, string>; prefix: string | null };
+  error?: string;
 }
 
 export type AdoptionMode = 'adopt' | 'add';
@@ -3966,8 +3985,8 @@ export interface AdoptionResult {
 }
 
 export type AddressPlan =
-  | { mode: 'dhcp'; vlanId?: number }
-  | { mode: 'static'; address: string; prefix: number; gateway: string; vlanId?: number };
+  | { mode: 'dhcp'; vlanId?: number; vlanName?: string }
+  | { mode: 'static'; address: string; prefix: number; gateway: string; vlanId?: number; vlanName?: string };
 
 export interface AdoptRequest {
   mac: string;
@@ -3984,10 +4003,14 @@ export interface AdoptRequest {
   removeFactoryAddress?: boolean;
   /** Adopt despite the device not looking factory-default. */
   force?: boolean;
+  /** Allow the borrowed device's port to be opened for the new one, and put back (#702). */
+  preparePort?: boolean;
 }
 
 export const adoptionApi = {
   candidates: () => api.get<{ candidates: AdoptionCandidate[] }>('/adoption/candidates'),
+  helper: (jumpHostId: number, mac: string) =>
+    api.get<AdoptionHelper>('/adoption/helper', { params: { jumpHostId, mac }, ...GUARDED }),
   checkAddress: (jumpHostId: number, address: string) =>
     api.post<{ free: boolean; reason?: string }>('/adoption/check-address', { jumpHostId, address }),
   // A static adoption takes about 30 s and a DHCP one longer: the default 30 s

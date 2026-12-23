@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { X, ShieldQuestion, Check, AlertTriangle, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import AddDeviceModal from './AddDeviceModal';
@@ -7,6 +7,7 @@ import {
   adoptionApi,
   type AdoptionCandidate, type AdoptionResult, type AddressPlan,
 } from '../../services/api';
+import { portProblem, suggestVlanName, vlanNameProblem } from '../../utils/adoptVlanName';
 
 /**
  * The single way a discovered device gets adopted.
@@ -58,6 +59,10 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
   const [prefix, setPrefix] = useState('24');
   const [gatewayInput, setGatewayInput] = useState('');
   const [vlanId, setVlanId] = useState('');
+  /** Typed over the suggestion; null while the suggestion stands. */
+  const [vlanNameInput, setVlanNameInput] = useState<string | null>(null);
+  /** The device and port the operator allowed to be opened, so another choice asks again. */
+  const [allowedPort, setAllowedPort] = useState<string | null>(null);
   const [addrCheck, setAddrCheck] = useState<{ free: boolean; reason?: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const [removeFactoryAddress, setRemoveFactoryAddress] = useState(true);
@@ -83,14 +88,31 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
     [jumpHost]
   );
 
+  // Whether a new device can get through the borrowed one's port, and how that
+  // device names its VLAN interfaces (#702). Read from the device itself.
+  const helper = useQuery({
+    queryKey: ['adoption-helper', jumpHostId, candidate.mac],
+    queryFn: () => adoptionApi.helper(jumpHostId, candidate.mac).then((r) => r.data),
+    enabled: mode === 'new' && !!jumpHostId,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const port = helper.data?.port ?? null;
+  const portKey = port ? `${jumpHostId}:${port.port}` : null;
+  const portAllowed = portKey !== null && allowedPort === portKey;
+  const portError = portProblem(port, vlanId, portAllowed);
+  const vlanName = vlanNameInput ?? suggestVlanName(helper.data?.naming, vlanId);
+  const vlanNameError = vlanId ? vlanNameProblem(vlanName) : null;
+
+  const vlan = vlanId ? { vlanId: Number(vlanId), vlanName } : {};
   const plan: AddressPlan = addrMode === 'dhcp'
-    ? { mode: 'dhcp', ...(vlanId ? { vlanId: Number(vlanId) } : {}) }
+    ? { mode: 'dhcp', ...vlan }
     : {
         mode: 'static',
         address: targetAddress,
         prefix: Number(prefix) || 24,
         gateway: gatewayInput,
-        ...(vlanId ? { vlanId: Number(vlanId) } : {}),
+        ...vlan,
       };
 
   // Checked against the network before anything is written, so a clash surfaces
@@ -129,6 +151,7 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
           name: name.trim() || undefined,
           removeFactoryAddress,
           force: force || undefined,
+          preparePort: (port?.state === 'prepare' && portAllowed) || undefined,
         })
         .then((r) => r.data),
     onSuccess: (data) => {
@@ -154,6 +177,7 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
   const passwordReady = noPassword ? !newPasswordError : password.length > 0;
   const ready = !!jumpHostId && passwordReady && !adopt.isPending
     && (addrMode === 'dhcp' || staticReady)
+    && !helper.isFetching && !portError && !vlanNameError
     && (!overridden || force);
 
   return (
@@ -257,12 +281,57 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
             </label>
             <select className="input w-full" value={jumpHostId} onChange={(e) => setJumpHostId(Number(e.target.value))}>
               {candidate.seenBy.map((h) => (
-                <option key={h.id} value={h.id}>{h.name} ({h.ip_address})</option>
+                <option key={h.id} value={h.id}>{h.name} ({h.ip_address}){h.port ? `, on ${h.port}` : ''}</option>
               ))}
             </select>
             <p className="text-[11px] text-gray-400 mt-1">
               Any device that can see the new one. It gets a temporary second address for about a minute.
             </p>
+            {helper.isFetching ? (
+              <p className="text-[11.5px] text-gray-400 mt-2 flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin" /> Checking the port the new device is on…
+              </p>
+            ) : helper.data?.error || helper.isError ? (
+              <p className="text-[11.5px] text-amber-600 mt-2">
+                Couldn&apos;t check the port: {helper.data?.error ?? 'the request failed'}. Adoption checks it again.
+              </p>
+            ) : port?.state === 'ready' ? (
+              <p className="text-[11.5px] text-green-600 mt-2 flex items-center gap-1.5">
+                <Check className="w-3 h-3" /> The new device is on <span className="mono">{port.port}</span>, and can be reached through it.
+              </p>
+            ) : port ? (
+              <div className="mt-2 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-3 space-y-2 text-[12px] text-amber-900 dark:text-amber-200">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  <div className="space-y-1.5">
+                    <p>
+                      The new device is on <span className="mono">{port.port}</span>, but can&apos;t be reached through it. {port.reason}
+                    </p>
+                    {port.state === 'prepare' && (
+                      <>
+                        <p>MikroMan can open the port while it adopts the device, and then put it back exactly as it was:</p>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          {helper.data?.changes.map((c) => <li key={c}>{c}</li>)}
+                        </ul>
+                        <p>
+                          If MikroMan loses contact part-way, {jumpHost?.name ?? 'the device'} puts the port back by itself within 10 minutes.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+                {port.state === 'prepare' && (
+                  <label className="flex items-start gap-2 cursor-pointer font-medium">
+                    <input
+                      type="checkbox" className="mt-0.5" checked={portAllowed}
+                      onChange={(e) => setAllowedPort(e.target.checked ? portKey : null)}
+                    />
+                    <span>Open {port.port} on {jumpHost?.name ?? 'this device'} for this adoption</span>
+                  </label>
+                )}
+                {portError && <p className="text-red-600 dark:text-red-400">{portError}</p>}
+              </div>
+            ) : null}
           </div>
 
           <div>
@@ -372,8 +441,22 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
                 placeholder="leave blank for the untagged bridge"
               />
               {vlanId && (
+                <div className="mt-2">
+                  <label className="block text-[11px] text-gray-500 mb-1">VLAN interface name</label>
+                  <input
+                    className="input w-full mono" value={vlanName}
+                    onChange={(e) => setVlanNameInput(e.target.value)}
+                  />
+                  {vlanNameError
+                    ? <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">{vlanNameError}</p>
+                    : vlanNameInput === null && vlanName !== `bridge-vlan${vlanId}` && (
+                      <p className="text-[10.5px] text-gray-400 mt-1">Suggested from how {jumpHost?.name} names its VLAN interfaces.</p>
+                    )}
+                </div>
+              )}
+              {vlanId && (
                 <p className="text-[10.5px] text-amber-600 mt-1">
-                  A <span className="mono">bridge-vlan{vlanId}</span> interface will be created and addressed.
+                  A <span className="mono">{vlanName}</span> interface will be created and addressed.
                   The uplink must already carry VLAN {vlanId} tagged — if it does not, adoption stops at
                   verification and the factory address is left in place.
                 </p>

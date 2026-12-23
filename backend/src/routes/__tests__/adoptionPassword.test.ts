@@ -67,3 +67,24 @@ describe('POST /api/adoption/adopt passwords (#648)', () => {
     expect(adopt).not.toHaveBeenCalled();
   });
 });
+
+// Opening the borrowed device's port is never assumed (#702).
+describe('POST /api/adoption/adopt port and VLAN name (#702)', () => {
+  beforeEach(() => adopt.mockClear());
+
+  it('passes on only an explicit OK to open the port', async () => {
+    await post({ password: 'sticker-pw' });
+    expect(adopt).toHaveBeenLastCalledWith(expect.objectContaining({ preparePort: false }));
+    await post({ password: 'sticker-pw', preparePort: 'yes' });
+    expect(adopt).toHaveBeenLastCalledWith(expect.objectContaining({ preparePort: false }));
+    await post({ password: 'sticker-pw', preparePort: true });
+    expect(adopt).toHaveBeenLastCalledWith(expect.objectContaining({ preparePort: true }));
+  });
+
+  it('refuses a VLAN interface name RouterOS would trip over', async () => {
+    const res = await post({ password: 'sticker-pw', plan: { mode: 'dhcp', vlanId: 10, vlanName: 'a,b' } });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/VLAN interface name/);
+    expect(adopt).not.toHaveBeenCalled();
+  });
+});

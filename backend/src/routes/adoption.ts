@@ -1,9 +1,10 @@
 import { Router } from 'express';
-import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
+import { roleAtLeast, roleOnDevice, strictId } from '../utils/siteAccess';
 import { requireAuth, requireWrite, fleetOnly } from '../middleware/auth';
 import { activeSite, targetSite } from '../middleware/site';
 import { DeviceAdoptionService } from '../services/DeviceAdoptionService';
-import { newPasswordProblem, type AddressPlan } from '../utils/adoption';
+import { newPasswordProblem, vlanNameProblem, type AddressPlan } from '../utils/adoption';
+import { neighbourPort } from '../utils/adoptionPort';
 import type { PollerService } from '../services/PollerService';
 import { query } from '../config/database';
 
@@ -49,9 +50,30 @@ router.get('/candidates', async (req, res) => {
   res.json({
     candidates: candidates.map((c) => ({
       ...c,
-      seenBy: c.seenBy.map((id) => byId.get(id) ?? { id, name: `device ${id}`, ip_address: '' }),
+      seenBy: c.seenBy.map((id) => ({
+        ...(byId.get(id) ?? { id, name: `device ${id}`, ip_address: '' }), port: neighbourPort(c.ports[id]),
+      })),
+      ports: undefined,
     })),
   });
+});
+
+/**
+ * GET /api/adoption/helper?jumpHostId=&mac= — the port a managed device sees
+ * the new one on, whether a factory device can be reached through it, what
+ * preparing it would change, and how the device names its VLAN interfaces
+ * (#702). Reads only.
+ */
+router.get('/helper', requireWrite, async (req, res) => {
+  const jumpHostId = strictId(req.query.jumpHostId);
+  const mac = req.query.mac;
+  if (!jumpHostId || typeof mac !== 'string' || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(mac)) {
+    return res.status(400).json({ error: 'jumpHostId and mac are required' });
+  }
+  if (!roleAtLeast(await roleOnDevice(req.user!, jumpHostId), 'operator')) {
+    return res.status(404).json({ error: 'Jump host device not found' });
+  }
+  return res.json(await service.inspectHelper(jumpHostId, mac));
 });
 
 /**
@@ -62,7 +84,7 @@ router.get('/candidates', async (req, res) => {
  */
 router.post('/adopt', requireWrite, async (req, res) => {
   const { mac, jumpHostId, plan, password, newPassword, username, identity, name,
-          removeFactoryAddress, force } = req.body as Record<string, unknown>;
+          removeFactoryAddress, force, preparePort } = req.body as Record<string, unknown>;
 
   if (typeof mac !== 'string' || !mac.trim()) return res.status(400).json({ error: 'mac is required' });
   if (typeof jumpHostId !== 'number') return res.status(400).json({ error: 'jumpHostId is required' });
@@ -75,6 +97,11 @@ router.post('/adopt', requireWrite, async (req, res) => {
   const mode = (plan as { mode?: unknown }).mode;
   if (mode !== 'dhcp' && mode !== 'static') {
     return res.status(400).json({ error: 'plan.mode must be "dhcp" or "static"' });
+  }
+  const vlanName = (plan as { vlanName?: unknown }).vlanName;
+  if (vlanName !== undefined && vlanName !== '') {
+    const problem = vlanNameProblem(vlanName);
+    if (problem) return res.status(400).json({ error: problem });
   }
   // No default. Every modern unit ships with its own password printed on it, so
   // there is nothing sensible to fall back to and guessing wastes a round trip
@@ -108,6 +135,9 @@ router.post('/adopt', requireWrite, async (req, res) => {
     // adoption rewriting a switch that is already in service.
     force: force === true,
     siteId: target.siteId,
+    // Opening the borrowed device's port is only ever done on the operator's say-so.
+    preparePort: preparePort === true,
+    userId: req.user?.userId ?? null,
   });
 
   return res.status(result.ok ? 201 : 400).json(result);

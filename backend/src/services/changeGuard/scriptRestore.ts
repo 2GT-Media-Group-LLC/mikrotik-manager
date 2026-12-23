@@ -190,6 +190,8 @@ const SCOPES: Record<string, MenuKey[]> = {
   'vlan.update': ['bridgePort', 'bridgeVlan'],
   'vlan.delete': ['bridgePort', 'bridgeVlan'],
   'vlan.copy': ['bridgePort', 'bridgeVlan'],
+  // A port opened for adopting a device behind it, with its temporary VLAN and address (#702).
+  'adoption.port': ['vlanInterface', 'bridgePort', 'bridgeVlan', 'ipAddress'],
   // A deleted bond or bridge leaves addresses pointing at its old id; setting
   // them back by name repairs that.
   'bond.create': ['bonding', 'bridgePort', 'bridgeVlan', 'ipAddress'],

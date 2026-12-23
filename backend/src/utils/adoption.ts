@@ -51,6 +51,8 @@ export interface AdoptionCandidate {
   identity: string | null;
   /** Managed device ids that can see it — any of them can act as jump host. */
   seenBy: number[];
+  /** The port each of them sees it on, by device id (#702). */
+  ports: Record<number, string>;
   /** True when the address is the MikroTik factory default. */
   factoryDefault: boolean;
 }
@@ -86,6 +88,7 @@ export function collectCandidates(rows: NeighborRow[]): AdoptionCandidate[] {
     const existing = byMac.get(mac);
     if (existing) {
       if (!existing.seenBy.includes(r.from_device_id)) existing.seenBy.push(r.from_device_id);
+      if (r.from_interface) existing.ports[r.from_device_id] ??= r.from_interface;
       continue;
     }
     byMac.set(mac, {
@@ -93,6 +96,7 @@ export function collectCandidates(rows: NeighborRow[]): AdoptionCandidate[] {
       address,
       identity: r.neighbor_identity || null,
       seenBy: [r.from_device_id],
+      ports: r.from_interface ? { [r.from_device_id]: r.from_interface } : {},
       factoryDefault: address === FACTORY_ADDRESS,
     });
   }
@@ -520,6 +524,8 @@ export type AddressPlan =
       mode: 'dhcp';
       /** Management VLAN. Omitted means the untagged bridge. */
       vlanId?: number;
+      /** Name of the VLAN interface; `bridge-vlanN` when left out (#702). */
+      vlanName?: string;
     }
   | {
       mode: 'static';
@@ -529,17 +535,34 @@ export type AddressPlan =
       /** Required: there is no safe way to infer this. */
       gateway: string;
       vlanId?: number;
+      vlanName?: string;
     };
 
 /** Interface the address lands on: a VLAN sub-interface, or the bridge itself. */
 export function planInterface(plan: AddressPlan, bridge = 'bridge'): string {
-  return plan.vlanId ? `${bridge}-vlan${plan.vlanId}` : bridge;
+  return plan.vlanId ? plan.vlanName || `${bridge}-vlan${plan.vlanId}` : bridge;
+}
+
+/**
+ * What's wrong with a name for the management VLAN interface, or null. The
+ * dialog shows the same rule. Commas and quotes are left out because RouterOS
+ * lists interfaces by name, separated by commas.
+ */
+export function vlanNameProblem(name: unknown): string | null {
+  if (typeof name !== 'string' || !/^[A-Za-z0-9_](?:[A-Za-z0-9_ .:@+()/-]{0,61}[A-Za-z0-9_)])?$/.test(name)) {
+    return 'The VLAN interface name can have letters, digits, spaces and _ . : @ + - / ( ), up to 63 characters';
+  }
+  return null;
 }
 
 export function validatePlan(plan: AddressPlan): AddressVerdict {
   if (plan.vlanId !== undefined) {
     if (!Number.isInteger(plan.vlanId) || plan.vlanId < 1 || plan.vlanId > 4094) {
       return { ok: false, reason: `VLAN ${plan.vlanId} is not in the valid range 1–4094` };
+    }
+    if (plan.vlanName) {
+      const problem = vlanNameProblem(plan.vlanName);
+      if (problem) return { ok: false, reason: problem };
     }
   }
   if (plan.mode === 'static') {

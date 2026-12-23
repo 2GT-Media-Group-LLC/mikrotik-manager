@@ -53,7 +53,11 @@ password.
 
 **A managed device on the same broadcast domain.** The manager has no path to a factory device,
 but a neighbour does. One is borrowed for about a minute. Any device that can see the new one
-is offered; pick whichever you would rather touch.
+is offered, with the port it sees the new one on; pick whichever you would rather touch.
+
+**A LAN port on the new device, if it's a home router.** On models such as the hAP, `ether1` is
+the WAN port: discovery is off there and the factory firewall drops everything that comes in.
+Connect it by any other port. Switches and most access points have no such port.
 
 ## Addressing
 
@@ -64,7 +68,8 @@ gateway strands the device on both networks at once.
 |---|---|
 | **Static** | Address, prefix and gateway. The prefix is not assumed to be /24, the gateway is not assumed to end in `.1`, and the gateway is checked to be reachable from the address |
 | **DHCP** | A client is added and the lease read back to learn where the device landed. Consider a reservation — infrastructure benefits from a stable address |
-| **Management VLAN** | Either option, on a tagged VLAN. A `bridge-vlanN` sub-interface is created to carry the address, and put in the same interface lists as the bridge (LAN, on the factory config), so the factory firewall lets management in on it |
+| **Management VLAN** | Either option, on a tagged VLAN. A sub-interface is created to carry the address, and put in the same interface lists as the bridge (LAN, on the factory config), so the factory firewall lets management in on it |
+| **VLAN interface name** | With a management VLAN. Suggested from the borrowed device: its own name for that VLAN (`L3_VLAN10_Server`), or one built the way most of its others are (`L3_VLAN20`). Otherwise `bridge-vlanN`. Change it if you like |
 
 A static address is checked against the network first, using both ARP and ping from the
 borrowed neighbour. Neither is sufficient alone: an address can answer ping while being absent
@@ -76,10 +81,68 @@ host. Adoption stops rather than handing a switch an address something else is u
     management VLAN the uplink does not actually carry means verification fails and the device
     is left exactly as reachable as it was — still adoptable, not stranded.
 
+## Networks with VLAN filtering
+
+A new device sends untagged frames. On a bridge with VLAN filtering, a trunk that only takes
+tagged frames shows the new device in **Discover** (discovery isn't filtered) but drops
+everything else it sends. The same goes for an access port in a VLAN the borrowed device has no
+interface in.
+
+The dialog checks this when you pick the managed device, and says which port the new one is on
+and whether it can be reached through it. When it can't, tick **Open *port* on *device* for this
+adoption** and MikroMan opens the port for the length of the adoption:
+
+1. It arms [Change Guard](change-guard.md) on the borrowed device, set to put the port back after
+   10 minutes. If MikroMan stops or loses contact part-way, the device does it by itself, without
+   a reboot
+2. It adds a temporary VLAN with an ID nothing on the device uses, only between that port and the
+   device itself, and puts the port's untagged frames in it. The new device can't reach the rest
+   of the network this way, and nor can its factory DHCP server. The port keeps its tagged VLANs
+3. It adopts the new device as usual, then connects to it on its tagged management VLAN
+4. It puts the port back as it was, reads it again to be sure, and connects to the new device
+   once more. Only then is the factory address removed
+
+The port is put back when the adoption fails, too. This needs a management VLAN that the port
+already carries tagged, since that's all that reaches the new device afterwards, and the borrowed
+device needs RouterOS 7 with Change Guard on.
+
+MikroMan won't open a port when:
+
+- it reaches the borrowed device through that port, or can't tell which port it uses
+- another known device is connected through the same port
+- the borrowed device already has an address in `192.168.88.0/24`
+
+Pick another managed device then, or prepare a port by hand.
+
+### Preparing a port by hand
+
+These commands do the same on a switch or router with a bridge called `bridge`, for a new device
+on `ether5` that will be managed on VLAN 10. Use a VLAN ID you don't have yet instead of `4000`,
+and a port other than the one you manage the device through. Turn on Safe Mode first.
+
+```routeros
+/interface bridge port print detail where interface=ether5
+/interface vlan add name=adopt-temp interface=bridge vlan-id=4000
+/interface bridge vlan add bridge=bridge vlan-ids=4000 tagged=bridge untagged=ether5
+/interface bridge port set [find interface=ether5] pvid=4000 frame-types=admit-all
+```
+
+Note the port's `pvid` and `frame-types` from the first command. VLAN 10 must stay tagged on
+`ether5`. Then adopt the device in MikroMan, with 10 as its **Management VLAN**. Once it's in the
+device list, put the port back with the values you noted:
+
+```routeros
+/interface bridge port set [find interface=ether5] pvid=1 frame-types=admit-only-vlan-tagged
+/interface bridge vlan remove [find vlan-ids=4000]
+/interface vlan remove adopt-temp
+```
+
+Check that the new device still shows as online.
+
 ## What it does
 
 1. Borrows the chosen neighbour and gives it a temporary address in the target's subnet, on
-   the interface it sees the device on. The temporary address is first checked to be unused
+   the interface it reaches the device through. The temporary address is first checked to be unused
 2. Confirms the device answers, and authenticates with the password you supplied
 3. Confirms the device answering is the one you picked, by its MAC address
 4. Confirms the device really is factory-default. If it can't read enough to tell, it stops
@@ -100,7 +163,8 @@ answering on `192.168.88.1` would collide.
 
 ## The borrowed device
 
-It gets one temporary IP address, and that is all. It is removed on every path out of the
+It gets one temporary IP address, and that is all, unless you let it
+[open the port](#networks-with-vlan-filtering). The address is removed on every path out of the
 operation, including failures and refusals. Anything temporary is tagged, so leftovers can be
 swept should the process ever be killed mid-flight. An operator or admin with fleet-wide access
 can click **Clean up adoption** beside **Discovered Devices** on the Devices page: it reads every
@@ -130,10 +194,12 @@ travels the same way, once.
 | "is not free" | Something already answers at that address |
 | "no lease arrived" | DHCP chosen with no server on that segment |
 | "not answering the API from the manager" | Configured, but unreachable — usually a wrong gateway or a VLAN the uplink does not carry. The factory address is still in place |
-| Device not listed | Only MikroTik neighbours can be adopted. Run **Discover** and confirm a managed device can see it |
+| "can't be reached through *device*" | The port the new device is on drops its untagged frames. See [Networks with VLAN filtering](#networks-with-vlan-filtering) |
+| "couldn't be put back" | MikroMan lost contact with the borrowed device while its port was open. The device puts the port back by itself within 10 minutes of the start |
+| Device not listed | Only MikroTik neighbours can be adopted. Run **Discover** and confirm a managed device can see it. On a home router, use a port other than `ether1`. If the managed device only runs discovery on some interfaces (`/ip neighbor discovery-settings`), the port has to be one of them |
 
 ## What it does not do
 
-It does not configure anything beyond addressing and identity — no VLANs, no ports, no
-firewall rules, beyond putting a management VLAN in the bridge's interface lists. Use [templates](commands.md#templates) and [bulk commands](commands.md) once the
+It does not configure anything on the new device beyond addressing and identity — no VLANs, no
+ports, no firewall rules, beyond putting a management VLAN in the bridge's interface lists. Use [templates](commands.md#templates) and [bulk commands](commands.md) once the
 device is under management.
