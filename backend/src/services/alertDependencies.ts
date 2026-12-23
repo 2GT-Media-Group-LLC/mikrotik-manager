@@ -25,13 +25,16 @@
  * A device with no managed device above it on the map, reached through a jump
  * host that names the managed router it is (#567), goes up to that router: a
  * site behind a hub's tunnel is behind the hub. The jump host is the device's
- * own, or its site's default when it has none. Such a way up is only taken
+ * own, or its site's default when it has none. One at an address in a network
+ * behind a remote site's router (#711) goes up to that router instead, which
+ * goes up to the hub. Such a way up is only taken
  * when it doesn't lead back to the device itself: two hubs each reached
  * through a jump host that names the other get one way up between them, not
  * one each way.
  */
 import { query } from '../config/database';
 import { deviceWaysUp } from './topology/wayUp';
+import { inSubnets } from '../utils/siteSubnets';
 import { SITE_OUTAGE_WINDOW_SEC } from '../utils/pollFailures';
 
 /** How far up a chain is followed; a loop in bad data stops here too. */
@@ -185,12 +188,21 @@ export async function refreshUpstreams(): Promise<number> {
  * By device id, so which edge of a would-be loop is kept doesn't change.
  */
 async function jumpHostUpstreams(): Promise<Array<{ id: number; up: number }>> {
-  const rows = await query<{ id: number; up: number }>(
-    `SELECT d.id, j.device_id AS up
+  const rows = await query<{ id: number; ip_address: string | null; jump: number; up: number | null }>(
+    `SELECT d.id, d.ip_address, j.id AS jump, j.device_id AS up
        FROM devices d
        LEFT JOIN sites s ON s.id = d.site_id
        JOIN jump_hosts j ON j.id = COALESCE(d.jump_host_id, s.default_jump_host_id)
-      WHERE d.status = 'online' AND j.device_id IS NOT NULL AND j.device_id <> d.id
+      WHERE d.status = 'online' AND j.device_id IS DISTINCT FROM d.id
       ORDER BY d.id`);
-  return rows.map((r) => ({ id: Number(r.id), up: Number(r.up) }));
+  const sites = await query<{ device_id: number; hub_device_id: number; jump_host_id: number | null; lan_subnets: string[] }>(
+    `SELECT device_id, hub_device_id, jump_host_id, lan_subnets FROM remote_sites
+      WHERE device_id IS NOT NULL AND lan_subnets <> '{}' ORDER BY id`);
+  return rows.flatMap((r) => {
+    const site = sites.find((s) => Number(s.device_id) !== Number(r.id)
+      && (Number(s.hub_device_id) === Number(r.up) || (s.jump_host_id !== null && Number(s.jump_host_id) === Number(r.jump)))
+      && inSubnets(r.ip_address ?? '', s.lan_subnets));
+    const up = site?.device_id ?? r.up;
+    return up == null ? [] : [{ id: Number(r.id), up: Number(up) }];
+  });
 }

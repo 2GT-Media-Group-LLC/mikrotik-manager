@@ -7,11 +7,11 @@
 jest.mock('../../config/database');
 import {
   forwardingChange, hubInterfaces, type HubState, hubTaken, interfaceAddresses, isWireguardKey, matchPeer, newJumpHostSite, parseEndpoint,
-  parseSiteName, peerComment, privateEndpoint, siteStatus,
+  parseSiteName, peerComment, planSiteRoutes, privateEndpoint, siteStatus,
 } from '../remoteSites';
 
 const KEY = 'ZTg4WEhwZXFTKzAyTGFNYmE4Qkk2Sk9EMzk5bnh2Vk4=';
-const row = { id: 7, wg_interface: 'wg-sites', tunnel_address: '10.255.0.3/24', public_key: KEY };
+const row = { id: 7, wg_interface: 'wg-sites', tunnel_address: '10.255.0.3/24', public_key: KEY, lan_subnets: [] as string[] };
 const ours = { '.id': '*9', interface: 'wg-sites', 'public-key': KEY, 'allowed-address': '10.255.0.3/32', comment: 'mtm-remote-site:7' };
 
 describe('matchPeer', () => {
@@ -31,11 +31,56 @@ describe('matchPeer', () => {
   });
 });
 
+describe('the networks behind a site (#711)', () => {
+  const lans = { ...row, lan_subnets: ['192.168.62.0/24', '172.20.0.0/16'] };
+  const allowing = (list: string) => ({ ...ours, 'allowed-address': list });
+
+  it("takes the peer as the site's with its subnets, in any order", () => {
+    expect(matchPeer(lans, [allowing('172.20.0.0/16,10.255.0.3/32,192.168.62.0/24')]).state).toBe('ok');
+    expect(matchPeer(lans, [allowing('10.255.0.3/32,192.168.62.0/24')])).toMatchObject({
+      state: 'changed', extra: [], reason: "The peer's allowed addresses are now 10.255.0.3/32, 192.168.62.0/24, not 10.255.0.3/32, 192.168.62.0/24, 172.20.0.0/16.",
+    });
+  });
+
+  it('offers to take in a network added on the hub by hand', () => {
+    expect(siteStatus(row, [allowing('10.255.0.3/32,192.168.62.0/24')])).toMatchObject({
+      state: 'changed', suggested_subnets: ['192.168.62.0/24'], reason: expect.stringContaining("Set the site's subnets to match") as string,
+    });
+    // Not when the site's own address is gone, the peer is otherwise changed, or what was added can't be a site's.
+    expect(siteStatus(row, [allowing('192.168.62.0/24')]).suggested_subnets).toBeNull();
+    expect(siteStatus(row, [{ ...allowing('10.255.0.3/32,192.168.62.0/24'), comment: 'mine' }]).suggested_subnets).toBeNull();
+    expect(siteStatus(row, [allowing('10.255.0.3/32,0.0.0.0/0')])).toMatchObject({ suggested_subnets: null, reason: expect.stringContaining('Fix or remove') as string });
+  });
+
+  /** A hub's routing table, asked as RouterOS answers. */
+  const hub = (routes: Record<string, string>[]) => ({
+    findRoutes: async (by: string, value: string) => routes.filter((r) => r[by] === value),
+  }) as unknown as Parameters<typeof planSiteRoutes>[0];
+  const mine = { '.id': '*1', 'dst-address': '192.168.62.0/24', gateway: 'wg-sites', comment: 'mtm-remote-site:7' };
+
+  it('plans only the routes that are missing or no longer wanted', async () => {
+    expect(await planSiteRoutes(hub([mine]), row, ['192.168.62.0/24'], 'core')).toEqual({ ok: true, plan: { add: [], remove: [], claim: [] } });
+    expect(await planSiteRoutes(hub([mine]), row, ['172.20.0.0/16'], 'core')).toEqual({ ok: true, plan: { add: ['172.20.0.0/16'], remove: [mine], claim: [] } });
+    const off = { ...mine, disabled: 'true' };
+    expect(await planSiteRoutes(hub([off]), row, ['192.168.62.0/24'], 'core')).toEqual({ ok: true, plan: { add: ['192.168.62.0/24'], remove: [off], claim: [] } });
+  });
+
+  it('marks a hand-made route by the same tunnel, uses one with its own comment, and refuses another way there', async () => {
+    const byHand = { ...mine, comment: '' };
+    expect(await planSiteRoutes(hub([byHand]), row, ['192.168.62.0/24'], 'core')).toEqual({ ok: true, plan: { add: [], remove: [], claim: [byHand] } });
+    expect(await planSiteRoutes(hub([{ ...mine, comment: 'shop LAN' }]), row, ['192.168.62.0/24'], 'core')).toEqual({ ok: true, plan: { add: [], remove: [], claim: [] } });
+    expect(await planSiteRoutes(hub([{ ...byHand, gateway: '10.0.0.9' }]), row, ['192.168.62.0/24'], 'core')).toEqual({
+      ok: false, error: 'core already has a route to 192.168.62.0/24, by 10.0.0.9. Remove it there first if 192.168.62.0/24 is behind this site.' });
+    // A route of the same name in another table doesn't carry the hub's own traffic.
+    expect(await planSiteRoutes(hub([{ ...byHand, gateway: '10.0.0.9', 'routing-table': 'vrf1' }]), row, ['192.168.62.0/24'], 'core')).toMatchObject({ plan: { add: ['192.168.62.0/24'] } });
+  });
+});
+
 describe('siteStatus', () => {
   it('is waiting until a recent handshake, connected after, changed or missing when the peer is', () => {
-    expect(siteStatus(row, [ours])).toEqual({ state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null });
+    expect(siteStatus(row, [ours])).toEqual({ state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null, suggested_subnets: null });
     expect(siteStatus(row, [{ ...ours, 'last-handshake': '1m5s', 'current-endpoint-address': '2001:db8::7', 'current-endpoint-port': '41820', rx: '10', tx: '20' }]))
-      .toEqual({ state: 'connected', reason: null, last_handshake_sec: 65, rx_bytes: 10, tx_bytes: 20, endpoint: '[2001:db8::7]:41820' });
+      .toEqual({ state: 'connected', reason: null, last_handshake_sec: 65, rx_bytes: 10, tx_bytes: 20, endpoint: '[2001:db8::7]:41820', suggested_subnets: null });
     expect(siteStatus(row, [{ ...ours, 'last-handshake': '3m' }])).toMatchObject({ state: 'waiting', last_handshake_sec: 180 });
     expect(siteStatus(row, [{ ...ours, 'last-handshake': '5s', disabled: 'true' }])).toMatchObject({
       state: 'waiting', reason: "The hub's peer for this site is disabled.",
@@ -44,7 +89,7 @@ describe('siteStatus', () => {
     // Changed is told apart from gone: removing the site would refuse it, so the hub's peer is fixed first.
     expect(siteStatus(row, [{ ...ours, 'last-handshake': '5s', interface: 'wg-other' }])).toEqual({
       state: 'changed', reason: "The peer with this site's key is now on wg-other, not wg-sites. Fix or remove the peer on the hub first (Network Services → WireGuard).",
-      last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
+      last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null, suggested_subnets: null,
     });
   });
 });

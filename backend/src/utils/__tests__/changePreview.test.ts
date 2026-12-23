@@ -158,6 +158,7 @@ describe('isPreviewableRoute', () => {
     expect(isPreviewableRoute('POST', '/api/remote-sites')).toBe(true);
     expect(isPreviewableRoute('POST', '/api/remote-sites/hubs/7/forwarding')).toBe(true);
     expect(isPreviewableRoute('DELETE', '/api/remote-sites/12')).toBe(true);
+    expect(isPreviewableRoute('PUT', '/api/remote-sites/12/subnets')).toBe(true);
     // Adding the site router as a device connects to it; it doesn't configure the hub.
     expect(isPreviewableRoute('POST', '/api/remote-sites/12/add')).toBe(false);
     expect(isPreviewableRoute('DELETE', '/api/remote-sites/hubs')).toBe(false);

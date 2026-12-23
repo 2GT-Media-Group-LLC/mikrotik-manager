@@ -16,6 +16,7 @@
 import { rosQuote } from './rosQuote';
 import { rosDurationSeconds } from './rosDuration';
 import { endpointWithPort } from './wireguardClientConf';
+import { parseSubnets, subnetsOverlap } from './remoteSiteSubnets';
 
 export interface RemoteSiteScriptInput {
   /** The site's WireGuard interface. Default `mtm-hub`. */
@@ -35,6 +36,8 @@ export interface RemoteSiteScriptInput {
   apiPorts?: { api?: number; apiSsl?: number; ssh?: number };
   /** Marker comment, also the key of the firewall rule. Default `mtm-remote-site`. */
   comment?: string;
+  /** The networks behind this router the hub sends to it (#711), as `192.168.62.0/24`; none: this router only. */
+  subnets?: string[];
 }
 
 export const REMOTE_SITE_DEFAULTS = {
@@ -69,6 +72,7 @@ interface Checked {
   keepalive: string;
   ports: number[];
   comment: string;
+  subnets: string[];
 }
 
 // 32 bytes of base64: 43 characters, the last carrying 4 bits, then one `=`.
@@ -175,6 +179,8 @@ function check(input: RemoteSiteScriptInput): Checked {
   const comment = (input.comment ?? REMOTE_SITE_DEFAULTS.comment).trim();
   if (!comment) throw new Error('Comment: enter the marker comment the script finds its firewall rule by.');
 
+  const subnets = checkSubnets(input.subnets, `${ipv4Text(net)}/${prefix}`);
+
   return {
     iface,
     privateKey: input.privateKey.trim(),
@@ -190,7 +196,132 @@ function check(input: RemoteSiteScriptInput): Checked {
     keepalive: `${keepaliveSeconds}s`,
     ports,
     comment,
+    subnets,
   };
+}
+
+/** The networks behind the router: checked, as they go into rules as they are. */
+function checkSubnets(given: string[] | undefined, tunnel: string): string[] {
+  const r = parseSubnets(given ?? []);
+  if (r.error !== null) throw new Error(`Subnets: ${r.error}`);
+  const clash = r.subnets.find((s) => subnetsOverlap(s, tunnel));
+  if (clash) throw new Error(`Subnets: ${clash} overlaps the tunnel subnet ${tunnel}.`);
+  return r.subnets;
+}
+
+type LanInput = Pick<Checked, 'iface' | 'hub' | 'ports' | 'comment' | 'subnets'>;
+
+/** Stops the whole script, which is one block, with a quoted message. */
+const stopWith = (message: string, then: string) => `:error ${rosQuote(`MikroMan: ${message} Nothing was changed; ${then}`)}`;
+
+/** Before any change: a forward or source NAT rule with the comment that isn't one this script makes. */
+function lanChecks(c: LanInput): string[] {
+  const marked = `comment=${rosQuote(c.comment)}`;
+  const other = (path: string, chain: string, action: string, what: string) =>
+    `:if ([:len [${path} find where chain=${chain} and ${marked}]] > [:len [${path} find where chain=${chain} and ${marked} and action=${action}]]) do={ ${stopWith(
+      `a ${what} rule with the comment ${c.comment} is not one this script made.`, "change that rule's comment and run the script again.",
+    )} }`;
+  return [
+    other('/ip firewall filter', 'forward', 'accept', 'forward firewall'),
+    other('/ip firewall nat', 'srcnat', 'masquerade', 'source NAT'),
+  ];
+}
+
+/**
+ * The way through this router to the networks behind it (#711): from the
+ * hub's tunnel address only, to those networks only, on the same ports as the
+ * router itself. The source NAT is the way back: a device there may have
+ * another gateway, or limit its services to its own network, and answers this
+ * router's own address. Rules made for a network no longer listed go.
+ */
+function lanLines(c: LanInput): string[] {
+  const q = rosQuote;
+  const iface = q(c.iface);
+  const comment = q(c.comment);
+  // The firewall shows a /32 as the bare address.
+  const nets = c.subnets.map((s) => s.replace(/\/32$/, ''));
+  const list = `{${nets.map(q).join(';')}}`;
+  const stale = (path: string, where: string) => (nets.length
+    ? `:foreach i in=[${path} find where ${where}] do={ :if ([:typeof [:find ${list} [:tostr [${path} get $i dst-address]]]] = "nil") do={ ${path} remove $i } }`
+    : `:foreach i in=[${path} find where ${where}] do={ ${path} remove $i }`);
+  const fwd = `chain=forward and comment=${comment} and action=accept`;
+  const nat = `chain=srcnat and comment=${comment} and action=masquerade`;
+  const out = [
+    nets.length ? '# Rules this script made for a network no longer listed go' : '# Take off the rules this script made for networks behind this router',
+    stale('/ip firewall filter', fwd),
+    stale('/ip firewall nat', nat),
+  ];
+  if (!nets.length) return out;
+  const match = [`in-interface=${iface}`, 'protocol=tcp', `src-address=${q(c.hub)}`, `dst-port=${q(c.ports.join(','))}`];
+  out.push(
+    '',
+    '# Let the hub reach API, API-SSL and SSH on the devices in those networks, through this router',
+    ...nets.flatMap((n) => findOrAdd('/ip firewall filter', [['chain', 'forward'], ['comment', comment], ['action', 'accept'], ['dst-address', q(n)]], match, [...match, 'disabled=no'])),
+    '# Above the first enabled, static drop or reject rule on the forward chain',
+    `:foreach rule in=[/ip firewall filter find where ${fwd}] do={`,
+    '  :local drops [/ip firewall filter find where chain=forward and !disabled and !dynamic and (action=drop or action=reject)]',
+    '  :if ([:len $drops] > 0) do={',
+    '    :local all [/ip firewall filter find]',
+    '    :if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }',
+    '  }',
+    '}',
+    '',
+    "# They answer this router's own address, so it works whatever their gateway is",
+    ...nets.flatMap((n) => findOrAdd('/ip firewall nat', [['chain', 'srcnat'], ['comment', comment], ['action', 'masquerade'], ['dst-address', q(n)]],
+      [`src-address=${q(c.hub)}`], [`src-address=${q(c.hub)}`, 'disabled=no'])),
+    '# Above the other source NAT rules: the first that matches is used',
+    `:local mine [/ip firewall nat find where ${nat}]`,
+    // Looked up rather than `comment!=`: an item without a comment may not match a negation.
+    ':local top ""',
+    ':foreach o in=[/ip firewall nat find where chain=srcnat and !dynamic] do={ :if ([:len $top] = 0 and [:typeof [:find $mine $o]] = "nil") do={ :set top $o } }',
+    ':if ([:len $top] > 0) do={',
+    '  :foreach rule in=$mine do={',
+    '    :local all [/ip firewall nat find]',
+    '    :if ([:find $all $rule] > [:find $all $top]) do={ /ip firewall nat move $rule destination=$top }',
+    '  }',
+    '}',
+  );
+  return out;
+}
+
+/** What the router needs for the networks behind it, alone: for a site whose script already ran (#711). */
+export interface RemoteSiteLanInput {
+  /** The hub's IPv4 address on the tunnel; a prefix, as a site lists it, is ignored. */
+  hubTunnelAddress: string;
+  subnets: string[];
+}
+
+/**
+ * The commands for a site router that is already connected, after its subnets
+ * changed: the forward and source NAT rules for them, and nothing for ones no
+ * longer listed. No key in it, so it can be shown at any time.
+ */
+export function buildRemoteSiteLanScript(input: RemoteSiteLanInput): string {
+  const hub = ipv4(input.hubTunnelAddress.trim().split('/')[0]);
+  if (hub === null) throw new Error(HUB_TUNNEL_ADDRESS);
+  const d = REMOTE_SITE_DEFAULTS;
+  const r = parseSubnets(input.subnets);
+  if (r.error !== null) throw new Error(`Subnets: ${r.error}`);
+  const c: LanInput = {
+    iface: d.interfaceName, comment: d.comment, hub: ipv4Text(hub), ports: [d.apiPorts.api, d.apiPorts.apiSsl, d.apiPorts.ssh], subnets: r.subnets,
+  };
+  const body = [
+    `:if ([:len [/interface wireguard find where name=${rosQuote(c.iface)} and comment=${rosQuote(c.comment)}]] = 0) do={ ${stopWith(
+      `this router has no interface ${c.iface} from the site script.`, "run this on the remote site's router.")} }`,
+    ...lanChecks(c),
+    '',
+    ...lanLines(c),
+    '',
+    `:put ${rosQuote(c.subnets.length ? `MikroMan: done. The hub can reach ${c.subnets.join(', ')} through this router.`
+      : 'MikroMan: done. The hub can reach only this router.')}`,
+  ];
+  return [
+    "# MikroMan: the networks behind this remote site's router. Safe to run twice.",
+    '{',
+    ...body.map((l) => (l ? `  ${l}` : l)),
+    '}',
+    '',
+  ].join('\n');
 }
 
 /**
@@ -222,9 +353,7 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
   const fwFind = `[/ip firewall filter find where ${fwKey.map(([k, v]) => `${k}=${v}`).join(' and ')}]`;
   const marked = `comment=${comment}`;
   const shown = endpointWithPort(c.endpoint, String(c.hubPort));
-  /** Stops the whole script, which is one block, with a quoted message. */
-  const stop = (message: string, then: string) =>
-    `:error ${q(`MikroMan: ${message} Nothing was changed; ${then}`)}`;
+  const stop = stopWith;
 
   // Everything runs as one block: an `:error` in the checks ends the whole
   // paste before its first change, where top-level lines would run on.
@@ -245,6 +374,7 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     `:if ([:len [/ip firewall filter find where chain=input and ${marked}]] > [:len [/ip firewall filter find where chain=input and ${marked} and action=accept]]) do={ ${stop(
       `an input firewall rule with the comment ${c.comment} is not an accept rule.`, "change that rule's comment or choose another marker comment.",
     )} }`,
+    ...(c.subnets.length ? lanChecks(c) : []),
     '',
     // Two IPv4 subnets overlap when they agree on the bits of the shorter
     // prefix. Each address is a.b.c.d/n: it overlaps the tunnel subnet when
@@ -299,6 +429,7 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     '  }',
     '}',
     '',
+    ...(c.subnets.length ? [...lanLines(c), ''] : []),
     "# API, API-SSL and SSH: where a service is limited to some addresses, add the hub's.",
     '# A service open to any address stays open, and a disabled one stays off.',
     // Like allowedFrom/allowedFromKey on the backend (utils/ipServices.ts), but
@@ -355,6 +486,7 @@ export function buildRemoteSiteScript(input: RemoteSiteScriptInput): string {
     "# Generated by MikroMan. Paste it into this router's terminal (RouterOS 7).",
     `# The router dials the hub at ${shown}, takes tunnel address ${c.siteAddress},`,
     `# and lets the hub (${c.hub}) reach API, API-SSL and SSH over the tunnel only.`,
+    ...(c.subnets.length ? [`# It also lets the hub reach those services on the devices in ${c.subnets.join(', ')}.`] : []),
     '# Safe to run twice: each item is looked up first and updated, never added twice.',
     '# It changes only what it made itself (marked with its comment), and one thing more:',
     `# where API, API-SSL or SSH is limited to some addresses, it adds the hub (${c.hub}/32).`,
@@ -390,7 +522,25 @@ export function remoteSiteScriptObjects(input: RemoteSiteScriptInput): RemoteSit
       match: `chain=input, comment=${c.comment}, action=accept, in-interface=${c.iface}`,
       description: `Input rule accepting TCP ${c.ports.join(',')} from ${c.hub} on ${c.iface}, above the first enabled, static drop or reject rule on the input chain`,
     },
+    ...lanObjects(c),
     serviceObject(c.hub),
+  ];
+}
+
+function lanObjects(c: LanInput): RemoteSiteObject[] {
+  if (!c.subnets.length) return [];
+  const nets = c.subnets.join(', ');
+  return [
+    {
+      menu: '/ip firewall filter',
+      match: `chain=forward, comment=${c.comment}, action=accept`,
+      description: `Forward rule${c.subnets.length > 1 ? 's' : ''} accepting TCP ${c.ports.join(',')} from ${c.hub} to ${nets}, above the first enabled, static drop or reject rule on the forward chain`,
+    },
+    {
+      menu: '/ip firewall nat',
+      match: `chain=srcnat, comment=${c.comment}, action=masquerade`,
+      description: `Source NAT for ${c.hub} to ${nets}, so devices there answer this router whatever their gateway is`,
+    },
   ];
 }
 

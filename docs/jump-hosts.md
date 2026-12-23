@@ -9,7 +9,7 @@ devices are managed like any other, by their real addresses, with nothing to run
 host.
 
 A router behind NAT that nothing can reach can dial a hub over WireGuard instead
-([Remote sites](remote-sites.md)). [Which way to reach a remote router](remote-sites.md#which-way-to-reach-a-remote-router)
+([Remote sites](remote-sites.md)), and bring the devices behind it along. [Which way to reach a remote router](remote-sites.md#which-way-to-reach-a-remote-router)
 compares that, a jump host and Back To Home.
 
 Everything the manager does with a device goes through its jump host: the RouterOS API and
@@ -182,7 +182,9 @@ back the routes it holds, including jump hosts deleted since it was taken.
 
 ## Limits
 
-- One jump host per device: no chains of jump hosts.
+- One jump host per device: no chains of jump hosts. Devices behind a
+  [remote site](remote-sites.md#devices-behind-the-router) don't need one: the hub is their jump
+  host, and routes to them through the site.
 - No SOCKS or HTTP proxies, and no agent forwarding.
 - The address a device's page copies for WinBox is still the device's own, which WinBox on your
   computer usually can't reach.

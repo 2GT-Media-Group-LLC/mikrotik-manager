@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CheckCircle, Loader2, Trash2, XCircle } from 'lucide-react';
 import clsx from 'clsx';
@@ -6,6 +7,7 @@ import { apiErrorMessage } from '../../utils/apiError';
 import { formatBytes } from '../../utils/formatBytes';
 import { siteExpired, statusView, type WizardSite } from '../../utils/remoteSiteWizard';
 import { Notice } from './parts';
+import SiteSubnetsModal from './SiteSubnetsModal';
 import { useRemoteSiteStatus } from './queries';
 
 /** The status chip, as the list and this step show it. */
@@ -40,6 +42,7 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
   /** Opened from the list: the script, and its key, are gone. */
   resumed: boolean;
 }) {
+  const [subnets, setSubnets] = useState<string[] | null>(null);
   const { data: status, error, isFetching } = useRemoteSiteStatus(site.id, true);
   const view = status ? statusView(status) : null;
   const expired = siteExpired(site, status);
@@ -68,6 +71,11 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
         <div className="flex-1 min-w-0 space-y-1">
           <p className="text-sm font-medium text-gray-900 dark:text-white">{view?.label ?? 'Reading the hub…'}</p>
           {view?.detail && <p className="text-xs text-gray-600 dark:text-slate-300">{view.detail}</p>}
+          {status?.suggested_subnets && (
+            <button type="button" className="btn-secondary text-xs py-1 px-2" onClick={() => setSubnets(status.suggested_subnets)}>
+              {status.suggested_subnets.length ? `Use ${status.suggested_subnets.join(', ')} as its subnets` : 'Set its subnets'}
+            </button>
+          )}
           {status && (status.rx_bytes !== null || status.endpoint) && (
             <p className="mono text-[11px] text-gray-500 dark:text-slate-400">
               {status.endpoint ? `from ${status.endpoint}` : ''}
@@ -80,6 +88,8 @@ export default function WaitStep({ site, hubName, canGoBack, onBack, onAdd, onRe
       </div>
 
       {error ? <Notice tone="warn">{apiErrorMessage(error, 'Couldn’t read the hub')} Trying again in a few seconds.</Notice> : null}
+
+      {subnets && <SiteSubnetsModal site={{ ...site, hub_name: hubName }} suggested={subnets} onClose={() => setSubnets(null)} />}
 
       {status?.has_device && (
         <Notice tone="good">

@@ -7,9 +7,9 @@ import ReviewChangesButton from '../common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import { apiErrorMessage } from '../../utils/apiError';
 import { forwardingOutcome, forwardingState, hubOptions, type HubOption } from '../../utils/remoteSiteWizard';
+import { HUBS_KEY } from './hubsKey';
 import { Notice, Warnings, hint } from './parts';
 
-export const HUBS_KEY = ['remote-site-hubs'];
 
 /**
  * Step 1: the hub, a managed router with a public address and a WireGuard

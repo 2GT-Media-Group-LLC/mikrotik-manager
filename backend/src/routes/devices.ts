@@ -76,6 +76,7 @@ import type { HealthIssue } from '../utils/deviceHealth';
 import { runHealthCheck } from '../services/healthCheck';
 import { buildSegments, summarise, summariseBands } from '../utils/lteDwell';
 import { siteScopeDevices, siteScopeByDevice, siteList, andSite } from '../utils/siteScope';
+import { inSubnets } from '../utils/siteSubnets';
 import { activeSite, targetSite } from '../middleware/site';
 import { resolveSiteChoice } from '../services/deviceSite';
 import { removeDevice, RemoteSiteHubError } from '../services/deviceRemoval';
@@ -322,12 +323,13 @@ router.get('/discovered', async (req, res) => {
     seen_by: string;
     heard_site: number | null;
     heard_route: number | null;
+    heard_by: number;
   }>(`
     SELECT tl.neighbor_identity,
            COALESCE(NULLIF(tl.neighbor_address, ''), c.ip_address) AS neighbor_address,
            tl.neighbor_mac,
            tl.neighbor_platform, tl.discovered_at, d.name AS seen_by,
-           d.site_id AS heard_site, d.jump_host_id AS heard_route
+           d.site_id AS heard_site, d.jump_host_id AS heard_route, d.id AS heard_by
     FROM topology_links tl
     JOIN devices d ON d.id = tl.from_device_id
     LEFT JOIN clients c ON LOWER(c.mac_address) = LOWER(tl.neighbor_mac)
@@ -434,6 +436,14 @@ router.get('/discovered', async (req, res) => {
     snmpDevices.find((g) => isGatewayNeighbour(g, { address: r.neighbor_address, name: r.neighbor_identity })
       || (!!r.neighbor_identity && !!g.name && g.name.toLowerCase() === r.neighbor_identity.toLowerCase())) ?? null;
 
+  // One heard behind a remote site's router, at an address its hub sends there
+  // (#711), is reached the way the router is: Add Device starts with that route.
+  const siteLans = await query<{ device_id: number; jump_host_id: number; lan_subnets: string[] }>(
+    `SELECT device_id, jump_host_id, lan_subnets FROM remote_sites
+      WHERE device_id IS NOT NULL AND jump_host_id IS NOT NULL AND lan_subnets <> '{}'`);
+  const routeBehind = (r: { neighbor_address: string | null; heard_by: number; heard_route: number | null }) =>
+    siteLans.find((s) => (s.device_id === r.heard_by || s.jump_host_id === r.heard_route) && inSubnets(r.neighbor_address ?? '', s.lan_subnets))?.jump_host_id ?? null;
+
   const results = Array.from(seen.values()).flatMap((r) => {
     const mac = (r.neighbor_mac || '').toLowerCase();
     const match =
@@ -454,6 +464,7 @@ router.get('/discovered', async (req, res) => {
       duplicate_of_device_name: match ? match.name : null,
       snmp_device_id: snmp ? snmp.sourceId : null,
       snmp_device_name: snmp ? snmp.name : null,
+      jump_host_id: match || snmp ? null : routeBehind(r),
     }];
   });
 

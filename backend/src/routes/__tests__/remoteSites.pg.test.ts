@@ -37,7 +37,7 @@ jest.mock('../../config/redis', () => {
 jest.mock('../../config/influxdb', () => ({ getQueryApi: jest.fn(), getWriteApi: jest.fn(), bucket: 'test' }));
 
 type Row = Record<string, string>;
-interface FakeRouter { interfaces: Row[]; peers: Row[]; addresses: Row[]; ssh: Row; down?: boolean; refuseAdd?: boolean; addThenTimeout?: boolean }
+interface FakeRouter { interfaces: Row[]; peers: Row[]; addresses: Row[]; ssh: Row; routes?: Row[]; down?: boolean; refuseAdd?: boolean; refuseRoute?: boolean; addThenTimeout?: boolean }
 const mockRouters = new Map<number, FakeRouter>();
 const mockWrites: { device: number; command: string; params: Row }[] = [];
 /** How many times each router's peers were read. */
@@ -79,6 +79,19 @@ function mockCollector(d: { id: number; ip_address: string }) {
       // The hub took the peer, but its answer never came.
       if (r().addThenTimeout) throw new Error('Read timeout waiting for API response');
     },
+    updateWireGuardPeer: async (id: string, p: Row) => write('/interface/wireguard/peers/set', { '.id': id, ...p }, () => {
+      r().peers = r().peers.map((x) => (x['.id'] === id ? { ...x, ...p } : x));
+    }),
+    findRoutes: async (by: string, value: string) => (r().routes ?? []).filter((x) => x[by] === value).map((x) => ({ ...x })),
+    setRouteComment: async (id: string, comment: string) => write('/ip/route/set', { '.id': id, comment }, () => {
+      r().routes = (r().routes ?? []).map((x) => (x['.id'] === id ? { ...x, comment } : x));
+    }),
+    addRemoteSiteRoute: async (p: { dst: string; iface: string; prefSrc: string; comment: string }) => {
+      if (r().refuseRoute) throw new Error('failure: route refused');
+      const params = { 'dst-address': p.dst, gateway: p.iface, 'pref-src': p.prefSrc, comment: p.comment };
+      write('/ip/route/add', params, () => { r().routes = [...(r().routes ?? []), { '.id': `*r${mockPeerSeq++}`, ...params }]; });
+    },
+    removeRoute: async (id: string) => write('/ip/route/remove', { numbers: id }, () => { r().routes = (r().routes ?? []).filter((x) => x['.id'] !== id); }),
     removeWireGuardPeer: async (id: string) => write('/interface/wireguard/peers/remove', { '.id': id }, () => {
       const x = r();
       x.peers = x.peers.filter((p) => p['.id'] !== id);
@@ -288,7 +301,7 @@ suite('remote sites against Postgres (#567)', () => {
       const cols = (await db.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns WHERE table_name = 'remote_sites'`)).map((c) => c.column_name);
       expect(cols.sort()).toEqual(['adding_since', 'created_at', 'created_by', 'device_id', 'expired_after_min', 'expired_at', 'expiry_attempts',
-        'expiry_next_at', 'expiry_refused', 'first_connected_at', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id', 'jump_host_id', 'name', 'public_key', 'site_id',
+        'expiry_next_at', 'expiry_refused', 'first_connected_at', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id', 'jump_host_id', 'lan_subnets', 'name', 'public_key', 'site_id',
         'tunnel_address', 'wg_interface']);
       const k = key();
       const insert = (pub: string, addr: string) => db.query(
@@ -405,7 +418,7 @@ suite('remote sites against Postgres (#567)', () => {
       expect(res.body).toMatchObject({
         remote_site: { id: row.id, name: 'branch', hub_device_id: id.hub, wg_interface: 'wg-sites', tunnel_address: '10.255.0.3/24',
           hub_tunnel_address: '10.255.0.1/24', hub_endpoint: 'hub.example.net', public_key: siteKey, device_id: null, created_by: 'admin' },
-        script: { tunnelAddress: '10.255.0.3/24', hubPublicKey: HUB_KEY, hubEndpoint: 'hub.example.net', hubPort: 13231, hubTunnelAddress: '10.255.0.1' },
+        script: { tunnelAddress: '10.255.0.3/24', hubPublicKey: HUB_KEY, hubEndpoint: 'hub.example.net', hubPort: 13231, hubTunnelAddress: '10.255.0.1', subnets: [] },
         warnings: [],
         guard: { confirmed: true },
       });
@@ -433,7 +446,7 @@ suite('remote sites against Postgres (#567)', () => {
       const svc: typeof import('../../services/remoteSites') = require('../../services/remoteSites');
       const picks = await Promise.all(Array.from({ length: 8 }, (_, n) => svc.reserveRemoteSite({
         name: `r${n}`, hubDeviceId: id.hub, wgInterface: 'wg-sites', hubCidr: '10.255.0.1/29', taken: [],
-        publicKey: key(), siteId: null, hubEndpoint: null, createdBy: null,
+        publicKey: key(), siteId: null, hubEndpoint: null, createdBy: null, subnets: [],
       })));
       const ok = picks.filter((p) => p.ok).map((p) => (p as { pick: { address: string } }).pick.address).sort();
       expect(ok).toEqual(['10.255.0.2', '10.255.0.3', '10.255.0.4', '10.255.0.5', '10.255.0.6']);
@@ -798,10 +811,10 @@ suite('remote sites against Postgres (#567)', () => {
     it('waits for the first handshake, then is ready to add', async () => {
       currentUser = viewer();
       expect(await status()).toEqual({ id: siteId, state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null,
-        endpoint: null, device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null });
+        endpoint: null, suggested_subnets: null, device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null });
       Object.assign(peer(), { 'last-handshake': '12s', 'current-endpoint-address': '198.51.100.7', 'current-endpoint-port': '41820', rx: '1200', tx: '3400' });
       expect(await status()).toEqual({ id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: 1200, tx_bytes: 3400,
-        endpoint: '198.51.100.7:41820', device_id: null, has_device: false, ready_to_add: true, expiry_failing: false, expiry_failing_reason: null });
+        endpoint: '198.51.100.7:41820', suggested_subnets: null, device_id: null, has_device: false, ready_to_add: true, expiry_failing: false, expiry_failing_reason: null });
       peer()['allowed-address'] = '10.255.0.0/24';
       expect(await status()).toMatchObject({ state: 'changed',
         reason: "The peer's allowed addresses are now 10.255.0.0/24, not 10.255.0.3/32. Fix or remove the peer on the hub first (Network Services → WireGuard)." });
@@ -1232,6 +1245,130 @@ suite('remote sites against Postgres (#567)', () => {
     });
   });
 
+  describe('the networks behind a site (#711)', () => {
+    const LAN = '192.168.62.0/24';
+    const siteKey = key();
+    const hub = () => mockRouters.get(id.hub)!;
+    const peerOf = (k = siteKey) => hub().peers.find((p) => p['public-key'] === k);
+    const routes = () => (hub().routes ?? []).map((r) => [r['dst-address'], r.gateway, r['pref-src'], r.comment]);
+    const stored = async (n: number) => (await one<{ lan_subnets: string[] }>(`SELECT lan_subnets FROM remote_sites WHERE id = $1`, [n]))!.lan_subnets;
+    const put = (n: number, subnets: unknown) => request(app).put(`/api/remote-sites/${n}/subnets`).send({ subnets });
+
+    it('makes a site with its subnets: allowed on the peer, routed, and in the script', async () => {
+      const res = await create({ public_key: siteKey, subnets: [LAN, '172.20.0.0/16'] });
+      expect(res.status).toBe(200);
+      const n = res.body.remote_site.id;
+      expect(res.body).toMatchObject({ remote_site: { subnets: [LAN, '172.20.0.0/16'] }, script: { subnets: [LAN, '172.20.0.0/16'] } });
+      expect(peerOf()!['allowed-address']).toBe(`10.255.0.3/32,${LAN},172.20.0.0/16`);
+      expect(routes()).toEqual([[LAN, 'wg-sites', '10.255.0.1', `mtm-remote-site:${n}`], ['172.20.0.0/16', 'wg-sites', '10.255.0.1', `mtm-remote-site:${n}`]]);
+      expect((await request(app).get(`/api/remote-sites/${n}/status`)).body.state).toBe('waiting');
+    });
+
+    it('refuses networks the hub cannot send to one site, before anything is written', async () => {
+      await create({ public_key: siteKey, subnets: [LAN] });
+      hub().addresses.push({ '.id': '*3', address: '192.168.0.1/24', interface: 'bridge', disabled: 'false' });
+      hub().routes!.push({ '.id': '*x', 'dst-address': '10.50.0.0/16', gateway: '192.168.0.9', comment: '' });
+      mockWrites.length = 0;
+      const cases: [unknown, number, string][] = [
+        [['192.168.62.1/24'], 400, 'Did you mean'], [['8.8.8.0/24'], 400, 'private'],
+        [['10.255.0.0/24'], 409, 'tunnel subnet'], [['192.168.0.0/24'], 409, 'a network hub-chr is on itself'],
+        [['192.168.62.0/25'], 409, 'already behind the remote site branch'], [['10.50.0.0/16'], 409, 'already has a route to 10.50.0.0/16, by 192.168.0.9'],
+      ];
+      for (const [subnets, status, error] of cases) {
+        const res = await create({ public_key: key(), name: 'two', subnets });
+        expect([res.status, res.body.error]).toEqual([status, expect.stringContaining(error)]);
+      }
+      expect(mockWrites).toEqual([]);
+      expect(await sites()).toHaveLength(1);
+    });
+
+    it('keeps no half site when a route is refused', async () => {
+      hub().refuseRoute = true;
+      const res = await create({ public_key: siteKey, subnets: [LAN] });
+      expect(res.status).toBe(500);
+      expect(peerOf()).toBeUndefined();
+      expect(await sites()).toEqual([]);
+    });
+
+    it('changes the subnets of a site, says when nothing changes, and takes the routes off with it', async () => {
+      const n = (await create({ public_key: siteKey })).body.remote_site.id;
+      expect((await put(n, [LAN])).body).toMatchObject({ changed: true, message: `hub-chr now sends ${LAN} to branch.`, remote_site: { subnets: [LAN] } });
+      expect(peerOf()!['allowed-address']).toBe(`10.255.0.3/32,${LAN}`);
+      mockWrites.length = 0;
+      expect((await put(n, [LAN])).body).toMatchObject({ changed: false });
+      expect(mockWrites).toEqual([]);
+      // A route taken off by hand is put back by saving again.
+      hub().routes = [];
+      expect((await put(n, [LAN])).body.changed).toBe(true);
+      expect(routes()).toHaveLength(1);
+      expect((await put(n, ['172.20.0.0/16'])).status).toBe(200);
+      expect(routes().map((r) => r[0])).toEqual(['172.20.0.0/16']);
+      expect(await stored(n)).toEqual(['172.20.0.0/16']);
+      expect((await request(app).delete(`/api/remote-sites/${n}`)).body).toMatchObject({ peer: 'removed' });
+      expect([routes(), peerOf(), await sites()]).toEqual([[], undefined, []]);
+    });
+
+    it('takes in a network someone added to the peer by hand, with their route, and nothing it is not told of', async () => {
+      const n = (await create({ public_key: siteKey })).body.remote_site.id;
+      peerOf()!['allowed-address'] = `10.255.0.3/32,${LAN}`;
+      hub().routes = [{ '.id': '*h', 'dst-address': LAN, gateway: 'wg-sites' }];
+      expect((await request(app).get(`/api/remote-sites/${n}/status`)).body).toMatchObject({ state: 'changed', suggested_subnets: [LAN] });
+      const left = await put(n, ['172.20.0.0/16']);
+      expect([left.status, left.body.code]).toEqual([409, 'peer_changed']);
+      expect((await put(n, [LAN])).status).toBe(200);
+      expect(hub().routes).toEqual([{ '.id': '*h', 'dst-address': LAN, gateway: 'wg-sites', comment: `mtm-remote-site:${n}` }]);
+      expect((await request(app).get(`/api/remote-sites/${n}/status`)).body.state).toBe('waiting');
+      // Any other change is still left alone.
+      peerOf()!.comment = 'mine now';
+      expect((await put(n, [])).body.code).toBe('peer_changed');
+    });
+
+    it('puts the record back when Change Guard or the hub does, and writes nothing in a preview', async () => {
+      const n = (await create({ public_key: siteKey })).body.remote_site.id;
+      mockWrites.length = 0;
+      const preview = await request(app).put(`/api/remote-sites/${n}/subnets`).set('X-Preview-Changes', '1').send({ subnets: [LAN] });
+      expect(preview.body.preview.steps).toEqual([
+        expect.objectContaining({ path: '/interface/wireguard/peers', params: expect.objectContaining({ 'allowed-address': `10.255.0.3/32,${LAN}` }) }),
+        expect.objectContaining({ action: 'add', path: '/ip/route', params: expect.objectContaining({ 'dst-address': LAN, gateway: 'wg-sites' }) }),
+      ]);
+      expect([mockWrites, await stored(n)]).toEqual([[], []]);
+      mockGuard = 'revert';
+      expect((await put(n, [LAN])).body).toMatchObject({ changed: false, remote_site: { subnets: [] } });
+      expect(await stored(n)).toEqual([]);
+      mockGuard = 'apply';
+      peerOf()!['allowed-address'] = '10.255.0.3/32';
+      hub().routes = [];
+      hub().refuseRoute = true;
+      expect((await put(n, [LAN])).status).toBe(500);
+      expect([peerOf()!['allowed-address'], routes(), await stored(n)]).toEqual(['10.255.0.3/32', [], []]);
+    });
+
+    it('is for operators on the hub, not viewers', async () => {
+      const n = (await create({ public_key: siteKey })).body.remote_site.id;
+      currentUser = viewer();
+      expect((await put(n, [LAN])).status).toBe(403);
+    });
+
+    it('counts the devices behind it, and says when a change cuts them off', async () => {
+      const n = (await create({ public_key: siteKey, subnets: [LAN] })).body.remote_site.id;
+      const jump = (await one<{ id: number }>(`INSERT INTO jump_hosts (name, host, username, password_encrypted, device_id) VALUES ('h', '203.0.113.10', 'u', 'x', $1) RETURNING id`, [id.hub]))!.id;
+      await db.query(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, jump_host_id) VALUES ('sw', '192.168.62.5', 'u', 'x', $1)`, [jump]);
+      expect((await request(app).get('/api/remote-sites')).body[0]).toMatchObject({ devices_behind: 1, subnets: [LAN] });
+      expect((await put(n, [])).body.warnings).toEqual([`1 device is reached at an address in ${LAN}, and won't be any more.`]);
+    });
+
+    it('takes the routes off with an expired site, even when its peer is already gone', async () => {
+      const { sweepRemoteSites } = require('../../services/remoteSiteExpiry') as typeof import('../../services/remoteSiteExpiry');
+      for (const byHand of [false, true]) {
+        const n = (await create({ public_key: byHand ? key() : siteKey, name: `x${byHand}`, subnets: [LAN] })).body.remote_site.id;
+        if (byHand) hub().peers = hub().peers.filter((p) => p.comment !== `mtm-remote-site:${n}`);
+        await db.query(`UPDATE remote_sites SET created_at = now() - interval '2 days' WHERE id = $1`, [n]);
+        expect((await sweepRemoteSites()).expired).toEqual([n]);
+        expect(routes()).toEqual([]);
+      }
+    });
+  });
+
   describe('GET /status (every listed site at once)', () => {
     const siteKey = key();
     const shopKey = key();
@@ -1264,7 +1401,7 @@ suite('remote sites against Postgres (#567)', () => {
       expect(res.body).toHaveLength(2);
       expect(statusOf(res.body, siteId)).toEqual({
         id: siteId, hub_device_id: id.hub, fetched_at: expect.any(String), refreshing: false, error: null,
-        status: { id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: null, tx_bytes: null, endpoint: null,
+        status: { id: siteId, state: 'connected', reason: null, last_handshake_sec: 12, rx_bytes: null, tx_bytes: null, endpoint: null, suggested_subnets: null,
           device_id: null, has_device: false, ready_to_add: true, expiry_failing: false, expiry_failing_reason: null },
       });
       expect(statusOf(res.body, shopId)).toMatchObject({ status: { id: shopId, state: 'waiting', has_device: false, ready_to_add: false } });
@@ -1328,7 +1465,7 @@ suite('remote sites against Postgres (#567)', () => {
     const removes = () => mockWrites.filter((w) => w.command === '/interface/wireguard/peers/remove');
     const reason = (n: number) => `The script wasn't run within ${n} minutes, so its peer was removed from the hub. Remove the site and start over.`;
     const expiredStatus = (n: number) => ({ id: siteId, state: 'expired', reason: reason(n), last_handshake_sec: null, rx_bytes: null, tx_bytes: null,
-      endpoint: null, device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null });
+      endpoint: null, suggested_subnets: null, device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null });
     const connectedEvent = (message: string) => ({ device_id: id.hub, severity: 'info', topic: 'manager,remote-site', message });
     /** Its next try is now: as if the wait after a failed one were over. */
     const due = (sid = siteId) => db.query(`UPDATE remote_sites SET expiry_next_at = now() - interval '1 second' WHERE id = $1`, [sid]);

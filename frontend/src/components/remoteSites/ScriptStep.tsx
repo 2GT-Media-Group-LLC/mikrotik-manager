@@ -94,7 +94,7 @@ export default function ScriptStep({ siteName, values, keys, message, warnings, 
             <h3 className="text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-2">What it sets up on the site router</h3>
             <ul className="space-y-1.5">
               {built.objects.map((o) => (
-                <li key={o.menu} className="text-xs text-gray-700 dark:text-slate-300">
+                <li key={`${o.menu} ${o.match}`} className="text-xs text-gray-700 dark:text-slate-300">
                   <span className="mono font-medium">{o.menu}</span> — {o.description}
                 </li>
               ))}

@@ -25,8 +25,8 @@ There are three ways to manage, or get into, a router that isn't on the manager'
 - A **jump host** manages the devices behind the router too, each at its real address. It needs
   a way in to that router, which is what a site behind NAT doesn't have.
 - A **remote site** is a jump host the site builds for itself: it dials out, so it works wherever
-  the router can reach the internet. For now it manages the site router only, not the devices
-  behind it ([Limits](#limits)).
+  the router can reach the internet. It manages the site router, and the devices behind it in the
+  networks you name ([Devices behind the router](#devices-behind-the-router)).
 - **Back To Home** is MikroTik's own remote-access VPN, through MikroTik's relay or directly.
   The manager turns it on and manages its users, but doesn't reach devices through it: a device
   is reached directly or through a jump host.
@@ -85,6 +85,9 @@ hub.
   public host name or address instead; the form warns when the one in use is private. Leave the
   port out: sites dial the interface's listen port.
 - **Subnet for sites**, only when the interface has several IPv4 addresses.
+- **Subnets behind the router**, optional, such as `192.168.62.0/24`: networks whose devices you
+  want to manage too ([Devices behind the router](#devices-behind-the-router)). You can also set
+  them later.
 - **Add the router to site**, only when you can add devices to several sites: the
   [site](sites.md) the router will join.
 
@@ -92,8 +95,9 @@ The site's WireGuard key pair is made here, in your browser. Only its public key
 manager.
 
 **Add the site** adds a peer on the hub under Change Guard (**Review changes** shows it first):
-the site's public key, its tunnel address as `/32` as the only allowed address, the comment
-`mtm-remote-site:` and a number, and no endpoint. The site gets the next free address in the
+the site's public key, its tunnel address as `/32` and any subnets behind it as the allowed
+addresses, the comment `mtm-remote-site:` and a number, and no endpoint. Each subnet also gets a
+route on the hub. The site gets the next free address in the
 subnet. If Change Guard puts the hub back, the site isn't kept, and the next try uses a new key.
 
 ### 3. Script
@@ -164,6 +168,8 @@ again by that comment. On the site router it makes:
   drop or reject rule on the input chain, and moved back there when it's run again.
 - **The hub's tunnel address in `/ip service`** for API, API-SSL and SSH, only where a service is
   already limited to some addresses. A service open to any address stays open.
+- **With subnets behind the router**, a forward firewall rule and a source NAT rule for each
+  ([what they do](#on-the-site-router)).
 
 It never turns on a disabled service: it prints a warning instead, and leaves enabling it to you.
 
@@ -174,14 +180,69 @@ are left alone.
 
 **It stops before changing anything** when a name or comment it needs belongs to something it
 didn't make: an interface called `mtm-hub` that isn't WireGuard or doesn't carry its comment, a
-peer with the hub's key that it didn't add, or an input rule with its comment that isn't an
-accept rule. The message starts with `MikroMan:` and says what to change.
+peer with the hub's key that it didn't add, or a firewall or NAT rule with its comment that isn't
+one it makes. The message starts with `MikroMan:` and says what to change.
+
+## Devices behind the router
+
+A site can bring the networks behind its router with it, so switches, access points and other
+routers there are managed as well, each at its own address. Nothing extra is needed on those
+devices.
+
+Name the networks when you connect the site, or later with **Subnets** next to the site under
+**Remote Sites**. Then add the devices as usual, with **Connect via** set to the hub's jump host.
+A device discovery finds behind the site's router, in one of its subnets, starts with that
+choice.
+
+A subnet must be a private IPv4 network, up to 16 for each site. The hub can only send an address
+one way, so a subnet can't overlap:
+
+- a network the hub is on itself, or one it already has a route to by another way;
+- the tunnel subnet;
+- the subnets of another site on the same hub, or another peer's on the same WireGuard interface.
+
+**Two sites with the same LAN**, two `192.168.88.0/24` say, can't both be reached this way
+through one hub. Use another hub for one of them, or give one site another range. Both
+site routers can still be managed: only the devices behind them are affected.
+
+### On the hub
+
+**Save subnets** runs under Change Guard, and **Review changes** shows it first. It adds the
+networks to the allowed addresses of the site's peer, and a route to each by the WireGuard
+interface, with the site's comment (`mtm-remote-site:` and a number). An empty list takes both
+off again. Saving the same list again puts back a route that went missing.
+
+If you already added the network to the peer by hand, the site shows as **Changed**. **Subnets**
+then starts with what you added, and saving takes it in, along with a route you made for it if
+that has no comment. A route with a comment of its own is used but left as yours.
+
+### On the site router
+
+The site router needs to let the hub through. The site's script does that when the site was made
+with subnets. Otherwise, or after a change, **Subnets** shows the commands to paste into the
+router's terminal. They hold no key, so you can open them again at any time. For each subnet they
+make, with the comment `mtm-remote-site`:
+
+- **A forward firewall rule** accepting API (8728), API-SSL (8729) and SSH (22) from the hub's
+  tunnel address, coming in by `mtm-hub`, to that subnet only. It goes above the first enabled,
+  static drop or reject rule on the forward chain.
+- **A source NAT rule** for the same traffic, above your own source NAT rules. The devices see
+  the site router's address in their network and answer it, whatever their gateway is.
+
+They're safe to run twice, and running them again after a change removes the rules for subnets no
+longer listed. A device whose API or SSH is limited to some addresses needs the site router's
+address in that list. One that uses other ports needs a rule of your own.
+
+As with the site router itself, anyone who can log in to the hub over SSH can reach those ports
+on the devices in these subnets.
 
 ## Several routers at one site
 
 Each router enrolls on its own: run **Connect Remote Site** once per router. Each gets its own
 script, its own key, its own peer on the hub and its own tunnel address. The routers don't need
-to know about each other, and can share the same LAN ranges.
+to know about each other, and can share the same LAN ranges, as long as only one of them brings
+that range [as a subnet](#devices-behind-the-router). A router in a subnet that another one brings
+doesn't need a site of its own.
 
 ## When the site's uplink changes
 
@@ -199,13 +260,17 @@ hub ([Jump hosts](jump-hosts.md#adding-one)). When the hub goes down, that's one
 site ([Devices behind one that's down](alerting.md#devices-behind-one-thats-down)). A site router
 that goes down on its own still alerts.
 
+A device in a site's [subnets](#devices-behind-the-router) has the site's router as its way up,
+unless the topology shows another device above it. So when the site goes down, that's one alert,
+for its router.
+
 If the hub's jump host already names another router, it's left so, and the wizard says whom to
 ask to change it.
 
 ## States
 
 **Remote Sites**, below the device table on the Devices page, lists each site with its hub,
-tunnel address, device and state. The states come in one request for all sites, once a minute
+tunnel address, subnets, device and state. The states come in one request for all sites, once a minute
 while the list is on screen; the manager reads each hub's peers once for all its sites and keeps
 that for 30 seconds.
 
@@ -218,6 +283,8 @@ that for 30 seconds.
 - **Changed**: the hub still has a peer with the site's key, but its interface, allowed address
   or comment has been changed there. The manager leaves it alone, and the site can't be added or
   removed until you put the peer back or remove it on the hub (**Network Services → WireGuard**).
+  When it only allows more networks than the site has, or fewer, **Subnets** can set it right
+  ([Devices behind the router](#devices-behind-the-router)).
 - **Missing**: the hub has no peer with the site's key any more. Remove the site and connect it
   again.
 - **Expired**: the site didn't connect in time, so the manager took its peer off the hub
@@ -227,7 +294,8 @@ that for 30 seconds.
 
 The script has the site's private key in it, and it works as long as the hub has the site's
 peer. So a site that never connects doesn't keep a way in open: if the hub hasn't had a
-handshake from it 30 minutes after it was made, the manager takes its peer off the hub, through
+handshake from it 30 minutes after it was made, the manager takes its peer, and the routes to its
+subnets, off the hub, through
 Change Guard as removing a site does, and the site shows as **Expired**. An old copy of the
 script then can't connect any more.
 
@@ -268,7 +336,7 @@ script then can't connect any more.
 ## Removing a site
 
 Remove a site with the bin under **Remote Sites**, or **Remove and start over** in the wizard.
-It takes the site's peer off the hub under Change Guard (**Review changes** shows it first), and
+It takes the site's peer, and the routes to its subnets, off the hub under Change Guard (**Review changes** shows it first), and
 once that stands, removes the site's device and the site. Once the router is added, it needs
 operator or admin on its device.
 
@@ -278,8 +346,10 @@ operator or admin on its device.
 - An [expired](#expiry) site is just forgotten: its peer came off the hub when it expired, so
   there's nothing to review.
 - If Change Guard puts the hub back, the peer, the site and its device stay.
+- Devices in its subnets stay in MikroMan, but can't be reached any more. The dialog says how many
+  there are.
 
-The site router keeps the interface, address and firewall rule the script made (comment
+The site router keeps the interface, address and firewall rules the script made (comment
 `mtm-remote-site`): remove them there if it won't connect again. It also keeps the hub's tunnel
 address on the API, API-SSL and SSH allowed lists in `/ip service`, where the script added it:
 removing the site doesn't undo that on the router, and the remove dialog says so. Take it out
@@ -318,6 +388,15 @@ the manager refuses and points to removing the sites, so their peers come off th
 - **The hub isn't a jump host for devices in this site yet**: the hub's jump host isn't one the
   router's site can use. Turn on SSH forwarding in the hub step, which sets one up.
 
+**A device behind the site doesn't answer.**
+
+- Run the commands from **Subnets** on the site router, and check that the router itself can
+  reach the device.
+- **Connect via** must be the hub's jump host.
+- The device's API or SSH must allow the site router's address in that network, and use the
+  standard ports.
+- Save the subnets again: it puts back a route that was removed from the hub.
+
 **The hub's SSH host key isn't pinned.** A jump host made from the hub's login uses the SSH host
 key pinned for the hub. When there is none, it trusts the first key it's shown, and the wizard
 warns. Check that key under **Security & Access → Credentials → Jump Hosts**
@@ -325,10 +404,11 @@ warns. Check that key under **Security & Access → Credentials → Jump Hosts**
 
 ## Limits
 
-- **The site router only, for now.** Devices behind a site router can't be managed through the
-  hub: sites often reuse the same private ranges (two `192.168.88.0/24` LANs, say), so the hub
-  can't route to them, and reaching them through the site router would need one jump host after
-  another, which [jump hosts](jump-hosts.md#limits) don't do yet.
+- **One site per network on a hub.** Sites that reuse the same private range (two
+  `192.168.88.0/24` LANs, say) can't both have the devices behind them managed through one hub
+  ([Devices behind the router](#devices-behind-the-router)).
+- Devices behind a site are reached over the API and SSH only. A device read over SNMP isn't, as
+  a jump host only carries TCP.
 - A hub can't itself be reached through a jump host.
 - IPv4 tunnel addresses only.
 - The site's key isn't rotated: to change it, remove the site and connect it again.

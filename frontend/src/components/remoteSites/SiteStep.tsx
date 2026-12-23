@@ -9,8 +9,9 @@ import { useSiteStore } from '../../store/siteStore';
 import { apiErrorMessage } from '../../utils/apiError';
 import { createOutcome, endpointInUse, siteFormErrors, siteSubnet, type HubOption } from '../../utils/remoteSiteWizard';
 import { createRemoteSite, type SiteKeys } from '../../utils/remoteSiteKeys';
+import { checkSubnetsText, otherSites } from '../../utils/remoteSiteSubnets';
 import { Notice, fieldError, hint } from './parts';
-import { CREATE_MUTATION_KEY } from './queries';
+import { CREATE_MUTATION_KEY, useRemoteSites } from './queries';
 
 /** The sites this account may add a router to, as Add Device offers them; the one in view first. */
 function useSiteChoices() {
@@ -43,6 +44,8 @@ export default function SiteStep({ option, hub, keys, onCreated, onNotKept, onBa
   const [name, setName] = useState('');
   const [endpoint, setEndpoint] = useState('');
   const [hubAddress, setHubAddress] = useState('');
+  const [lans, setLans] = useState('');
+  const { data: known = [] } = useRemoteSites();
   const [siteId, setSiteId] = useState<number | null>(null);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState('');
@@ -50,13 +53,18 @@ export default function SiteStep({ option, hub, keys, onCreated, onNotKept, onBa
 
   const chosenSite = siteId ?? preferred;
   const errors = siteFormErrors({ name, endpoint, hubAddress }, option);
-  const valid = Object.keys(errors).length === 0;
+  const behind = checkSubnetsText(lans, {
+    hubName: hub.name, hubNetworks: hub.networks ?? [], sites: otherSites(known, hub.device_id, null),
+    tunnel: option.ipv4Addresses.length > 1 ? hubAddress || null : option.ipv4Addresses[0] ?? null,
+  });
+  const valid = Object.keys(errors).length === 0 && behind.error === null;
   const dial = endpointInUse(endpoint, hub.ip_address, option.listenPort);
   const subnet = siteSubnet(option, hubAddress);
   const form = {
     hubId: option.hubId, iface: option.iface, name, endpoint, hubAddress,
     // Sent only when there is a choice; otherwise the server uses the site in view.
     siteId: sites.length > 1 ? chosenSite : null,
+    subnets: behind.subnets,
   };
 
   const create = useMutation({
@@ -127,6 +135,17 @@ export default function SiteStep({ option, hub, keys, onCreated, onNotKept, onBa
           <p className="flex items-start gap-1 text-[11px] text-amber-600 dark:text-amber-400 mt-1">
             <AlertTriangle className="w-3 h-3 mt-0.5 flex-shrink-0" />
             <span>That is a private address: a site on the internet can&apos;t dial it.</span>
+          </p>
+        )}
+      </div>
+
+      <div>
+        <label className="label" htmlFor="remote-site-lans">Subnets behind the router (optional)</label>
+        <input id="remote-site-lans" className="input mono" value={lans} onChange={(e) => setLans(e.target.value)} placeholder="192.168.62.0/24" />
+        {behind.error ? <p className={fieldError}>{behind.error}</p> : (
+          <p className={hint}>
+            To manage devices behind this router too, at their own addresses. {hub.name} sends these networks to the
+            site, and the script lets it reach API and SSH there. Separate several with commas.
           </p>
         )}
       </div>

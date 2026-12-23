@@ -62,12 +62,14 @@ export default function TryAllDiscoveredModal({ discoveredDevices, onClose, onSu
         return {
           name,
           ip_address: d.address,
+          ...(d.jump_host_id ? { jump_host_id: d.jump_host_id } : {}),
           credential_preset_id: presetId!,
         };
       }
       return {
         name,
         ip_address: d.address,
+        ...(d.jump_host_id ? { jump_host_id: d.jump_host_id } : {}),
         api_username: manual.api_username,
         api_password: manual.api_password,
         api_port: parsePort(manual.api_port, 8728),

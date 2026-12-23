@@ -2,8 +2,9 @@
  * Remote sites (#567): a router behind NAT that dials a hub over WireGuard.
  *
  * The manager adds a peer for the site on the hub (the site's public key, its
- * tunnel address as the only allowed address, a marker comment) and keeps a
- * record of it here. The site's key pair is made in the browser and its
+ * tunnel address and any networks behind it as the allowed addresses, a marker
+ * comment), a route to each of those networks (#711), and keeps a record of
+ * it here. The site's key pair is made in the browser and its
  * private key never reaches the manager. The hub then becomes the jump host
  * the site router is reached through, so nothing new listens on the internet.
  *
@@ -17,6 +18,7 @@ import { query, queryOne, transaction } from '../config/database';
 import { encrypt, decrypt } from '../utils/crypto';
 import { allowedAddresses, nextFreeTunnelAddress, type TunnelPick } from '../utils/tunnelAddress';
 import { rosDurationSeconds } from '../utils/rosDuration';
+import { inSubnets, parseSiteSubnets, subnetConflict } from '../utils/siteSubnets';
 import { wgInterface } from '../utils/wireguardSetup';
 import { canManagePresetSite, presetCaller, type PresetCaller } from '../utils/presetAccess';
 import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
@@ -56,6 +58,8 @@ export interface RemoteSiteRow {
   expiry_attempts: number;
   /** When the expiry may try again after a failed try; null: as soon as it is due. */
   expiry_next_at: string | null;
+  /** The networks behind its router that the hub routes to it (#711); empty: the router only. */
+  lan_subnets: string[];
 }
 
 /** Failed tries after which a site's expiry is said to be failing. */
@@ -149,6 +153,10 @@ export interface HubInterfaceView {
   peers: number;
 }
 
+/** The hub's own IPv4 networks, any interface: a site's subnets can't overlap them (#711). */
+export const hubNetworks = (state: Pick<HubState, 'addresses'>): string[] =>
+  state.addresses.filter((a) => a.address && !isYes(a.disabled) && !a.address.includes(':')).map((a) => a.address);
+
 /** What the "Connect remote site" form shows about a hub's interfaces. */
 export function hubInterfaces(state: HubState): HubInterfaceView[] {
   return state.interfaces.filter((i) => i.name).map((i) => ({
@@ -178,29 +186,49 @@ export function hubTaken(state: HubState, iface: string): string[] {
 
 export type PeerMatch =
   | { state: 'missing' }
-  | { state: 'changed'; peer: Row; reason: string }
+  | {
+    state: 'changed'; peer: Row; reason: string;
+    /**
+     * Only its allowed addresses differ, and the site's own is among them:
+     * the networks it has that the site doesn't (#711), which someone may
+     * have added by hand to reach what is behind the site.
+     */
+    extra?: string[];
+  }
   | { state: 'ok'; peer: Row };
 
+type PeerOf = Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tunnel_address' | 'public_key' | 'lan_subnets'>;
+
+/** What the hub's peer for a site allows: its tunnel address, and the networks behind it. */
+export const siteAllowed = (row: Pick<RemoteSiteRow, 'tunnel_address' | 'lan_subnets'>): string[] =>
+  [`${ip(row.tunnel_address)}/32`, ...(row.lan_subnets ?? [])];
+
 /** The hub's peer for a site, by public key, and whether it is still exactly what the manager added. */
-export function matchPeer(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tunnel_address' | 'public_key'>, peers: Row[]): PeerMatch {
+export function matchPeer(row: PeerOf, peers: Row[]): PeerMatch {
   const peer = peers.find((p) => p['public-key'] === row.public_key);
   if (!peer) return { state: 'missing' };
-  const want = `${ip(row.tunnel_address)}/32`;
+  const want = siteAllowed(row);
   const allowed = allowedAddresses(peer['allowed-address']);
   if (peer.interface !== row.wg_interface) {
     return { state: 'changed', peer, reason: `The peer with this site's key is now on ${peer.interface || 'another interface'}, not ${row.wg_interface}.` };
   }
-  if (allowed.length !== 1 || allowed[0] !== want) {
-    return { state: 'changed', peer, reason: `The peer's allowed addresses are now ${allowed.join(', ') || 'empty'}, not ${want}.` };
-  }
+  // The comment first: a peer that isn't marked as the site's isn't offered to be set right.
   if ((peer.comment ?? '') !== peerComment(row.id)) {
     return { state: 'changed', peer, reason: `The peer's comment is now "${peer.comment ?? ''}", not "${peerComment(row.id)}".` };
+  }
+  if (allowed.length !== want.length || want.some((w) => !allowed.includes(w))) {
+    return {
+      state: 'changed', peer, reason: `The peer's allowed addresses are now ${allowed.join(', ') || 'empty'}, not ${want.join(', ')}.`,
+      ...(allowed.includes(want[0]) ? { extra: allowed.filter((a) => !want.includes(a)) } : {}),
+    };
   }
   return { state: 'ok', peer };
 }
 
 /** What to do about a peer someone changed: the manager won't touch it, so the hub's admin has to. */
 export const FIX_PEER_FIRST = 'Fix or remove the peer on the hub first (Network Services → WireGuard).';
+/** The same, when only the networks it allows differ: the site can take them (#711). */
+export const SET_SUBNETS_FIRST = "Set the site's subnets to match (Remote Sites → Subnets), or put the peer back on the hub (Network Services → WireGuard).";
 
 export interface SiteStatus {
   /**
@@ -217,6 +245,19 @@ export interface SiteStatus {
   tx_bytes: number | null;
   /** Where the site called the hub from ("198.51.100.7:51820"); null before it has. */
   endpoint: string | null;
+  /**
+   * `changed` only by its allowed addresses, which can be set right from the
+   * site's subnets (#711): the networks to suggest, those the site has and
+   * those added on the hub by hand. Null otherwise.
+   */
+  suggested_subnets: string[] | null;
+}
+
+/** The subnets to offer for a peer changed only in its allowed addresses: null when what was added couldn't be a site's. */
+function suggestedSubnets(row: Pick<RemoteSiteRow, 'lan_subnets'>, m: PeerMatch): string[] | null {
+  if (m.state !== 'changed' || !m.extra) return null;
+  const all = parseSiteSubnets([...(row.lan_subnets ?? []), ...m.extra]);
+  return all.ok ? all.subnets : null;
 }
 
 const num = (v: string | undefined): number | null => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -230,13 +271,15 @@ const num = (v: string | undefined): number | null => (v !== undefined && v !== 
 const sawHandshake = new WeakSet<SiteStatus>();
 
 /** How the site's tunnel stands, from the hub's peers. */
-export function siteStatus(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tunnel_address' | 'public_key'>, peers: Row[]): SiteStatus {
+export function siteStatus(row: PeerOf, peers: Row[]): SiteStatus {
   const m = matchPeer(row, peers);
   if (m.state !== 'ok') {
+    const suggested = suggestedSubnets(row, m);
     return {
       state: m.state,
-      reason: m.state === 'missing' ? "The hub has no peer with this site's key any more." : `${m.reason} ${FIX_PEER_FIRST}`,
-      last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
+      reason: m.state === 'missing' ? "The hub has no peer with this site's key any more."
+        : `${m.reason} ${suggested ? SET_SUBNETS_FIRST : FIX_PEER_FIRST}`,
+      last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null, suggested_subnets: suggested,
     };
   }
   const p = m.peer;
@@ -251,6 +294,7 @@ export function siteStatus(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tun
     rx_bytes: num(p.rx),
     tx_bytes: num(p.tx),
     endpoint: addr ? (port ? (addr.includes(':') ? `[${addr}]:${port}` : `${addr}:${port}`) : addr) : null,
+    suggested_subnets: null,
   };
   if ((p['last-handshake'] ?? '').trim() !== '') sawHandshake.add(status);
   return status;
@@ -258,7 +302,7 @@ export function siteStatus(row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'tun
 
 /** An expired site's status: its peer is gone, so the hub isn't read for it. */
 export function expiredStatus(row: Pick<RemoteSiteRow, 'expired_after_min'>): SiteStatus {
-  return { state: 'expired', reason: expiredReason(row.expired_after_min), last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null };
+  return { state: 'expired', reason: expiredReason(row.expired_after_min), last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null, suggested_subnets: null };
 }
 
 /**
@@ -345,6 +389,7 @@ export interface NewRemoteSite {
   siteId: number | null;
   hubEndpoint: string | null;
   createdBy: string | null;
+  subnets: string[];
 }
 
 /** Where a query runs: a transaction's client, or (anyQuery) any pooled connection. */
@@ -384,10 +429,12 @@ export async function reserveRemoteSite(s: NewRemoteSite): Promise<{ ok: true; r
       if (held) return { ok: false as const, status: 409, error: held };
       const pick = nextFreeTunnelAddress(s.hubCidr, [...s.taken, ...await sitesAddresses(s.hubDeviceId, s.wgInterface, client)]);
       if (!pick.ok) return pick;
+      const taken = await subnetsTaken(s.hubDeviceId, null, s.subnets, client);
+      if (taken) return { ok: false as const, status: 409, error: taken };
       const row = (await client.query<RemoteSiteRow>(
-        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, hub_endpoint, public_key, site_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-        [s.name, s.hubDeviceId, s.wgInterface, pick.cidr, s.hubCidr.trim(), s.hubEndpoint, s.publicKey, s.siteId, s.createdBy])).rows[0];
+        `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, hub_endpoint, public_key, site_id, created_by, lan_subnets)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text[]) RETURNING *`,
+        [s.name, s.hubDeviceId, s.wgInterface, pick.cidr, s.hubCidr.trim(), s.hubEndpoint, s.publicKey, s.siteId, s.createdBy, s.subnets])).rows[0];
       return { ok: true as const, row, pick };
     });
   } catch (err) {
@@ -448,6 +495,123 @@ export async function linkDevice(id: number, deviceId: number, jumpHostId: numbe
       WHERE id = $1 AND device_id IS NULL AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = $2 AND o.id <> $1)
       RETURNING id`, [id, deviceId, jumpHostId])).rows;
   return rows.length > 0;
+}
+
+// ─── The networks behind a site (#711) ───────────────────────────────────────
+
+/** The hub's other sites and the networks behind them; one that expired has nothing on the hub. */
+async function otherSubnets(hubId: number, except: number | null, run: Runner): Promise<{ name: string; subnets: string[] }[]> {
+  const rows = (await run.query<{ name: string; lan_subnets: string[] }>(
+    `SELECT name, lan_subnets FROM remote_sites
+      WHERE hub_device_id = $1 AND id <> COALESCE($2::int, 0) AND expired_at IS NULL AND lan_subnets <> '{}' ORDER BY id`, [hubId, except])).rows;
+  return rows.map((r) => ({ name: r.name, subnets: r.lan_subnets }));
+}
+
+/** Why another site already has one of these subnets; null when none does. */
+async function subnetsTaken(hubId: number, except: number | null, subnets: string[], run: Runner): Promise<string | null> {
+  if (!subnets.length) return null;
+  const hub = (await run.query<{ name: string }>(`SELECT name FROM devices WHERE id = $1`, [hubId])).rows[0];
+  return subnetConflict(subnets, { hubName: hub?.name ?? 'The hub', hubNetworks: [], peers: [], tunnel: '', sites: await otherSubnets(hubId, except, run) });
+}
+
+/**
+ * Why the hub can't send these networks to a site: they overlap its own, the
+ * tunnel's, another site's or another peer's. Null when it can. `site` is the
+ * site they are for, null for a new one.
+ */
+export async function subnetRefusal(
+  hub: Pick<HubDevice, 'id' | 'name'>, state: HubState, iface: string, hubCidr: string, subnets: string[], site: Pick<RemoteSiteRow, 'id' | 'public_key'> | null,
+): Promise<string | null> {
+  if (!subnets.length) return null;
+  // Everyone else's peers on the interface. One that allows everything loses to a narrower one, so it takes nothing.
+  const peers = state.peers.filter((p) => p.interface === iface && p['public-key'] !== site?.public_key)
+    .flatMap((p) => allowedAddresses(p['allowed-address']).filter((a) => a !== '0.0.0.0/0')
+      .map((allowed) => ({ allowed, name: p.comment || p.name || p['public-key'] })));
+  return subnetConflict(subnets, {
+    hubName: hub.name, hubNetworks: hubNetworks(state), peers, sites: await otherSubnets(hub.id, site?.id ?? null, anyQuery), tunnel: hubCidr,
+  });
+}
+
+/** Store a site's subnets, under the hub's lock so two sites never get the same one. */
+export async function storeSubnets(row: Pick<RemoteSiteRow, 'id' | 'hub_device_id'>, subnets: string[]): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  return transaction(async (client) => {
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext('remote-sites:hub:' || $1::text))`, [row.hub_device_id]);
+    const taken = await subnetsTaken(row.hub_device_id, row.id, subnets, client);
+    if (taken) return { ok: false as const, status: 409, error: taken };
+    const set = await client.query(`UPDATE remote_sites SET lan_subnets = $2::text[] WHERE id = $1 AND expired_at IS NULL RETURNING id`, [row.id, subnets]);
+    return set.rows.length ? { ok: true as const } : { ok: false as const, status: 409, error: 'The site was removed or expired meanwhile.' };
+  });
+}
+
+const isStatic = (r: Row) => !isYes(r.dynamic) && !isYes(r.connect);
+
+/** The routes on the hub that are a site's: static, and marked with its comment. */
+export async function siteRoutes(c: DeviceCollector, id: number): Promise<Row[]> {
+  return (await c.findRoutes('comment', peerComment(id))).filter((r) => isStatic(r) && r.comment === peerComment(id));
+}
+
+export interface RoutePlan { add: string[]; remove: Row[]; claim: Row[] }
+
+/**
+ * What the site's routes on the hub need: `add` those missing, `remove` those
+ * no longer wanted, and `claim` (mark as the site's) ones someone made by
+ * hand to the same network by the same tunnel, with no comment of their own.
+ * One with a comment is used as it is. A network the hub already sends
+ * somewhere else is refused.
+ */
+export async function planSiteRoutes(
+  c: DeviceCollector, row: Pick<RemoteSiteRow, 'id' | 'wg_interface'>, subnets: string[], hubName: string,
+): Promise<{ ok: true; plan: RoutePlan } | { ok: false; error: string }> {
+  const mine = await siteRoutes(c, row.id);
+  const inMain = (r: Row) => !r['routing-table'] || r['routing-table'] === 'main';
+  const good = (r: Row) => r.gateway === row.wg_interface && !isYes(r.disabled) && inMain(r);
+  const plan: RoutePlan = { add: [], remove: mine.filter((r) => !good(r) || !subnets.includes(r['dst-address'])), claim: [] };
+  for (const dst of subnets) {
+    if (mine.some((r) => good(r) && r['dst-address'] === dst)) continue;
+    const there = (await c.findRoutes('dst-address', dst)).filter((r) => r['dst-address'] === dst && inMain(r) && !isYes(r.disabled) && r.comment !== peerComment(row.id));
+    const other = there.find((r) => r.gateway !== row.wg_interface);
+    if (other) return { ok: false, error: `${hubName} already has a route to ${dst}, by ${other.gateway || 'another interface'}. Remove it there first if ${dst} is behind this site.` };
+    const same = there.find(isStatic);
+    if (!same) plan.add.push(dst);
+    else if (!same.comment) plan.claim.push(same);
+  }
+  return { ok: true, plan };
+}
+
+/** Make the routes as planned: first what goes, then what comes. */
+export async function applySiteRoutes(c: DeviceCollector, row: Pick<RemoteSiteRow, 'id' | 'wg_interface' | 'hub_tunnel_address'>, plan: RoutePlan): Promise<void> {
+  for (const r of plan.remove) await c.removeRoute(r['.id']);
+  for (const r of plan.claim) await c.setRouteComment(r['.id'], peerComment(row.id));
+  for (const dst of plan.add) {
+    await c.addRemoteSiteRoute({ dst, iface: row.wg_interface, prefSrc: ip(row.hub_tunnel_address), comment: peerComment(row.id) });
+  }
+}
+
+/** Take every route of a site off the hub: how many there were. */
+export async function removeSiteRoutes(c: DeviceCollector, id: number): Promise<number> {
+  const mine = await siteRoutes(c, id);
+  for (const r of mine) await c.removeRoute(r['.id']);
+  return mine.length;
+}
+
+/**
+ * The devices reached through a site: those using its hub's jump host whose
+ * address is in one of its networks. Its own router isn't one.
+ */
+export async function devicesBehindSites(rows: Pick<RemoteSiteRow, 'id' | 'hub_device_id' | 'jump_host_id' | 'device_id' | 'lan_subnets'>[]): Promise<Map<number, { id: number; name: string; ip_address: string; site_id: number | null }[]>> {
+  const out = new Map<number, { id: number; name: string; ip_address: string; site_id: number | null }[]>();
+  const withLans = rows.filter((r) => r.lan_subnets?.length);
+  if (!withLans.length) return out;
+  const devices = await query<{ id: number; name: string; ip_address: string; site_id: number | null; jump_host_id: number; jump_device: number | null }>(
+    `SELECT d.id, d.name, d.ip_address, d.site_id, d.jump_host_id, j.device_id AS jump_device
+       FROM devices d JOIN jump_hosts j ON j.id = d.jump_host_id
+      WHERE j.id = ANY($1::int[]) OR j.device_id = ANY($2::int[]) ORDER BY d.id`,
+    [withLans.map((r) => r.jump_host_id).filter((n) => n !== null), withLans.map((r) => r.hub_device_id)]);
+  for (const r of withLans) {
+    out.set(r.id, devices.filter((d) => d.id !== r.device_id && (d.jump_host_id === r.jump_host_id || d.jump_device === r.hub_device_id)
+      && inSubnets(d.ip_address, r.lan_subnets)).map(({ id, name, ip_address, site_id }) => ({ id, name, ip_address, site_id })));
+  }
+  return out;
 }
 
 // ─── The hub as a jump host ───────────────────────────────────────────────────

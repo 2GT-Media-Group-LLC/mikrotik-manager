@@ -7049,6 +7049,21 @@ export class DeviceCollector {
     return rows.some((r) => r['name'] === name);
   }
 
+  /** The IPv4 routes with exactly this comment, or this destination: asked for by the router, so a long table isn't read. */
+  async findRoutes(by: 'comment' | 'dst-address', value: string): Promise<Record<string, string>[]> {
+    return this.client.execute('/ip/route/print', {}, [`?${by}=${value}`]);
+  }
+
+  /** Mark a static route with a comment. */
+  async setRouteComment(routeId: string, comment: string): Promise<void> {
+    await this.client.execute('/ip/route/set', { '.id': routeId, comment });
+  }
+
+  /** A static route into a remote site's tunnel (#711), its traffic leaving from the hub's tunnel address. */
+  async addRemoteSiteRoute(r: { dst: string; iface: string; prefSrc: string; comment: string }): Promise<void> {
+    await this.client.execute('/ip/route/add', { 'dst-address': r.dst, gateway: r.iface, 'pref-src': r.prefSrc, comment: r.comment });
+  }
+
   async removeRoute(routeId: string): Promise<void> {
     await this.client.execute('/ip/route/remove', { numbers: routeId });
   }

@@ -41,7 +41,7 @@ const MIN_NEW_PASSWORD = 8;
 interface Props {
   candidate: AdoptionCandidate;
   /** Discovery's view, used to prefill the existing-device form. */
-  discovered?: { identity?: string | null; address?: string | null };
+  discovered?: { identity?: string | null; address?: string | null; jump_host_id?: number | null };
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -243,6 +243,8 @@ export default function AdoptDeviceModal({ candidate, discovered, onClose, onSuc
               prefill={{
                 name: discovered?.identity || candidate.identity || '',
                 ip_address: discovered?.address || candidate.address || '',
+                // Behind a remote site's router (#711): reached the way the router is.
+                jump_host_id: discovered?.jump_host_id ?? undefined,
               }}
               onClose={onClose}
               onSuccess={onSuccess}

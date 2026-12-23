@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRemoteSiteScript, remoteSiteScriptObjects, remoteSiteServiceObject, type RemoteSiteScriptInput } from './remoteSiteScript';
+import { buildRemoteSiteLanScript, buildRemoteSiteScript, remoteSiteScriptObjects, remoteSiteServiceObject, type RemoteSiteScriptInput } from './remoteSiteScript';
 
 // Example keys from the WireGuard documentation: valid, and not anyone's.
 const SITE_KEY = 'YAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=';
@@ -592,5 +592,53 @@ describe('remoteSiteServiceObject', () => {
     for (const bad of ['', 'hub', '10.255.0.256', '10.255.0.1/33', '10.255.0.1/24/1', '10.255.0.1/', 'fd00::1']) {
       expect(() => remoteSiteServiceObject(bad), bad).toThrow(/Hub tunnel address/);
     }
+  });
+});
+
+describe('the networks behind the router (#711)', () => {
+  const LANS = ['192.168.62.0/24', '10.20.0.5/32'];
+
+  it('leaves the script as it was when there are none', () => {
+    expect(build({ subnets: [] })).toBe(build());
+    expect(build()).not.toMatch(/chain=forward|srcnat/);
+  });
+
+  it('lets only the hub reach only those networks, on the three service ports, and NATs only that', () => {
+    const lines = build({ subnets: LANS }).split('\n').map((l) => l.trim());
+    const adds = lines.filter((l) => /(filter|nat) add /.test(l) && /chain=(forward|srcnat)/.test(l)).map((l) => l.replace(/^.*do=\{ /, '').replace(/ \}$/, ''));
+    expect(adds).toEqual([
+      ...['192.168.62.0/24', '10.20.0.5'].map((n) => `/ip firewall filter add chain=forward comment="mtm-remote-site" action=accept dst-address="${n}" in-interface="mtm-hub" protocol=tcp src-address="10.255.0.1" dst-port="8728,8729,22"`),
+      ...['192.168.62.0/24', '10.20.0.5'].map((n) => `/ip firewall nat add chain=srcnat comment="mtm-remote-site" action=masquerade dst-address="${n}" src-address="10.255.0.1"`),
+    ]);
+  });
+
+  it('checks for rules of its name it did not make before its first change', () => {
+    const s = build({ subnets: LANS });
+    const first = s.indexOf('/interface wireguard add');
+    for (const m of ['a forward firewall rule with the comment', 'a source NAT rule with the comment']) {
+      expect(s.indexOf(m)).toBeGreaterThan(0);
+      expect(s.indexOf(m)).toBeLessThan(first);
+    }
+  });
+
+  it('refuses networks that would not do', () => {
+    expect(() => build({ subnets: ['10.255.0.0/16'] })).toThrow('overlaps the tunnel subnet 10.255.0.0/24');
+    expect(() => build({ subnets: ['192.168.62.0/24"; /system reset'] })).toThrow("isn't an IPv4 network");
+    expect(() => buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: ['8.8.8.0/24'] })).toThrow('private network');
+  });
+
+  it('lists what it sets up, the service change still last', () => {
+    const o = remoteSiteScriptObjects({ ...base, subnets: LANS });
+    expect(o.map((x) => x.menu)).toEqual(['/interface wireguard', '/interface wireguard peers', '/ip address', '/ip firewall filter', '/ip firewall filter', '/ip firewall nat', '/ip service']);
+  });
+
+  it('gives a connected router the same rules alone, with no key, and takes them off when there are none', () => {
+    const s = buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: LANS });
+    expect(s).not.toMatch(/private-key|public-key/);
+    expect(s).toContain('has no interface mtm-hub from the site script');
+    const none = buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: [] });
+    expect(none).not.toMatch(/ add /);
+    expect(none.match(/ remove \$i/g)).toHaveLength(2);
+    for (const script of [s, none]) for (const l of script.split('\n')) if (!l.trim().startsWith('#')) quotedStrings(l);
   });
 });

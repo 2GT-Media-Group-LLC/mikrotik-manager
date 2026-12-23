@@ -220,6 +220,7 @@ const PREVIEWABLE: [string, RegExp][] = [
   // Remote sites (#567): the hub's peer for a site, and its SSH forwarding
   ['POST', /^\/api\/remote-sites$/],
   ['POST', /^\/api\/remote-sites\/hubs\/\d+\/forwarding$/],
+  ['PUT', /^\/api\/remote-sites\/\d+\/subnets$/],
   ['DELETE', /^\/api\/remote-sites\/\d+$/],
   // WAN failover (#654), set up, edited or removed on one router (device in ?deviceId=)
   ['POST', /^\/api\/wan-failover\/(apply|remove)$/],

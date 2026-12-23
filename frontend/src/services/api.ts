@@ -303,6 +303,8 @@ export interface DiscoveredDevice {
   /** Already added over SNMP (#607): a SwOS switch, say, with no RouterOS API. */
   snmp_device_id?: number | null;
   snmp_device_name?: string | null;
+  /** Behind a remote site's router (#711): the jump host it is reached through. */
+  jump_host_id?: number | null;
 }
 
 export interface DuplicateSerialDeviceInfo {
@@ -4428,6 +4430,10 @@ export interface RemoteSite {
   hub_tunnel_address: string;
   /** The endpoint given when it was made; null: the hub's own address. */
   hub_endpoint: string | null;
+  /** The networks behind its router that the hub sends to it (#711). */
+  subnets: string[];
+  /** How many devices are reached at an address in them. Only GET /api/remote-sites gives it. */
+  devices_behind: number;
   public_key: string;
   site_id: number | null;
   jump_host_id: number | null;
@@ -4452,7 +4458,7 @@ export interface RemoteSite {
 }
 
 /** A site as a write returns it: as listed, without the names and the state. */
-export type RemoteSiteRecord = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state'>;
+export type RemoteSiteRecord = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state' | 'devices_behind'>;
 
 export interface RemoteSiteHubInterface {
   name: string;
@@ -4472,6 +4478,8 @@ export interface RemoteSiteHub {
   ip_address: string;
   site_id: number | null;
   interfaces: RemoteSiteHubInterface[];
+  /** The hub's own IPv4 addresses with their prefix, any interface: a site's subnets can't overlap them. */
+  networks: string[];
   /** /ip ssh forwarding-enabled as read; null when it couldn't be read. */
   ssh_forwarding: string | null;
   forwarding_on: boolean | null;
@@ -4494,6 +4502,8 @@ export interface RemoteSiteCreateBody {
   endpoint?: string;
   /** Which of the interface's addresses sites get theirs next to, when it has several. */
   hub_address?: string;
+  /** The networks behind its router (#711). */
+  subnets?: string[];
 }
 
 /** What POST /api/remote-sites gives for the site script (buildRemoteSiteScript, with the private key added). */
@@ -4503,6 +4513,7 @@ export interface RemoteSiteScriptValues {
   hubEndpoint: string;
   hubPort: number;
   hubTunnelAddress: string;
+  subnets?: string[];
 }
 
 /** The `guard` block of a write under Change Guard (ChangeGuardDialog's GuardResult). */
@@ -4525,6 +4536,16 @@ export interface RemoteSiteCreateResponse {
   /** The hub's change stood, but the manager's step after it failed (HTTP 200): an error all the same. */
   follow_up_failed?: boolean;
   /** Change Guard is putting the hub back, and the manager couldn't undo its record. */
+  undo_failed?: boolean;
+}
+
+export interface RemoteSiteSubnetsResponse {
+  message: string;
+  remote_site: RemoteSiteRecord;
+  /** False when the hub already had them, or Change Guard put it back. */
+  changed: boolean;
+  warnings?: string[];
+  guard?: RemoteSiteGuard;
   undo_failed?: boolean;
 }
 
@@ -4559,6 +4580,8 @@ export interface RemoteSiteStatus {
   /** As in RemoteSite: its expiry keeps failing, and why. */
   expiry_failing: boolean;
   expiry_failing_reason: string | null;
+  /** Changed only in the networks its peer allows: the subnets that would set it right (#711). */
+  suggested_subnets: string[] | null;
 }
 
 /** One site in GET /api/remote-sites/status: its status as its hub's peers were last read, kept for 30 seconds. */
@@ -4619,6 +4642,7 @@ export const remoteSitesApi = {
       ...(b.site_id !== undefined ? { site_id: b.site_id } : {}),
       ...(b.endpoint !== undefined ? { endpoint: b.endpoint } : {}),
       ...(b.hub_address !== undefined ? { hub_address: b.hub_address } : {}),
+      ...(b.subnets !== undefined ? { subnets: b.subnets } : {}),
       ...(confirmLockout ? { confirm_lockout: true } : {}),
     }, GUARDED),
   /** Turn on /ip ssh forwarding on the hub and make sure it is a jump host. */
@@ -4631,6 +4655,9 @@ export const remoteSitesApi = {
   /** Add the site router as a device, through the hub's jump host; it is checked before it is saved. */
   add: (id: number, body: RemoteSiteAddBody) =>
     api.post<RemoteSiteAddResponse>(`/remote-sites/${id}/add`, body, { timeout: 120_000 }),
+  /** The networks behind the site, all of them: the hub's peer and routes, under Change Guard (#711). */
+  subnets: (id: number, subnets: string[], confirmLockout = false) =>
+    api.put<RemoteSiteSubnetsResponse>(`/remote-sites/${id}/subnets`, { subnets, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   /** Take the site's peer off the hub (Change Guard), then its device and record. */
   remove: (id: number, confirmLockout = false) =>
     api.delete<RemoteSiteRemoveResponse>(`/remote-sites/${id}`,

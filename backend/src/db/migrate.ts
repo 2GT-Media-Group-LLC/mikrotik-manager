@@ -2933,6 +2933,9 @@ ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_refused VARCHAR(32);
 -- it expires or connects; a site left alone is looked at again an hour later.
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_attempts INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_next_at TIMESTAMPTZ;
+-- The networks behind the site's router that its hub routes to it (#711), as
+-- "192.168.62.0/24"; empty: the router only.
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS lan_subnets TEXT[] NOT NULL DEFAULT '{}';
 -- The remote site setting's beta name, spelled the British way, is carried
 -- over to remote_site_enroll_minutes; when both are there, the new one wins.
 UPDATE app_settings SET key = 'remote_site_enroll_minutes'

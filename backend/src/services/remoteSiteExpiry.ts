@@ -47,7 +47,7 @@ import { withSafeApply, type GuardDevice } from './changeGuard/ChangeGuard';
 import { readManagementTunnel, tunnelWriteRule } from './changeGuard/wireguardPath';
 import { liveForDevices } from './liveCache';
 import {
-  EXPIRY_FAILING_AFTER, getHub, handshakeSeen, matchPeer, readHubPeers, recordFirstConnection, siteStatus,
+  EXPIRY_FAILING_AFTER, getHub, handshakeSeen, matchPeer, readHubPeers, recordFirstConnection, removeSiteRoutes, siteRoutes, siteStatus,
   type HubDevice, type RemoteSiteRow, type SiteStatus,
 } from './remoteSites';
 import { ENROLL_MINUTES_KEY, enrollMinutes } from '../utils/remoteSiteEnroll';
@@ -147,10 +147,13 @@ async function sweepHub(hubId: number, sites: RemoteSiteRow[], waiting: RemoteSi
   const hub = await getHub(hubId);
   if (!hub) return;
   let peers: Row[];
+  // The sites with no peer left but routes of theirs still on the hub (#711).
+  const routed = new Set<number>();
   const c = new DeviceCollector(hub);
   try {
     await c.connect();
     peers = await c.getWireGuardPeers();
+    for (const s of sites) if (s.lan_subnets.length && (await siteRoutes(c, s.id)).length) routed.add(s.id);
   } catch (e) {
     for (const site of sites) await failedTry(hub, site, `${hub.name} couldn't be read: ${errText(e)}`, out);
     return;
@@ -160,7 +163,7 @@ async function sweepHub(hubId: number, sites: RemoteSiteRow[], waiting: RemoteSi
   await noteWaiting(hub, waiting, peers, out);
   for (const site of sites) {
     try {
-      await sweepSite(hub, site, peers, minutes, out);
+      await sweepSite(hub, site, peers, routed.has(site.id), minutes, out);
     } catch (e) {
       await failedTry(hub, site, errText(e), out);
     }
@@ -173,17 +176,18 @@ type Removal =
   | { done: 'changed'; reason: string }
   | { done: 'connected'; status: SiteStatus };
 
-async function sweepSite(hub: HubDevice, site: RemoteSiteRow, peers: Row[], minutes: number, out: SweepResult): Promise<void> {
+async function sweepSite(hub: HubDevice, site: RemoteSiteRow, peers: Row[], routed: boolean, minutes: number, out: SweepResult): Promise<void> {
   const status = siteStatus(site, peers);
   if (handshakeSeen(status)) {
     if (await recordFirstConnection(site, status, hub)) out.connected.push(site.id);
     return;
   }
   const m = matchPeer(site, peers);
-  if (m.state === 'missing') return expire(hub, site, minutes, out);
+  if (m.state === 'missing' && !routed) return expire(hub, site, minutes, out);
   if (m.state === 'changed') return leave(hub, site, 'peer_changed', m.reason, out);
-  const tunnel = await readManagementTunnel(hub);
-  if (tunnel?.interface && tunnelWriteRule(tunnel, { peerId: m.peer['.id'] })) return leave(hub, site, 'management_tunnel', tunnel.reason, out);
+  const peerId = m.state === 'ok' ? m.peer['.id'] : null;
+  const tunnel = peerId === null ? null : await readManagementTunnel(hub);
+  if (peerId !== null && tunnel?.interface && tunnelWriteRule(tunnel, { peerId })) return leave(hub, site, 'management_tunnel', tunnel.reason, out);
 
   const c = new DeviceCollector(hub);
   let outcome;
@@ -195,11 +199,14 @@ async function sweepSite(hub: HubDevice, site: RemoteSiteRow, peers: Row[], minu
         // Matched again just before it goes, as DELETE does: the read above may be out of date.
         const peersNow = await c.getWireGuardPeers();
         const now = matchPeer(site, peersNow);
-        if (now.state === 'missing') return { done: 'missing' };
+        if (now.state === 'missing') {
+          return await removeSiteRoutes(c, site.id) ? { done: 'removed' } : { done: 'missing' };
+        }
         if (now.state === 'changed') return { done: 'changed', reason: now.reason };
-        if (now.peer['.id'] !== m.peer['.id']) return { done: 'changed', reason: 'The peer with its key was replaced on the hub meanwhile.' };
+        if (now.peer['.id'] !== peerId) return { done: 'changed', reason: 'The peer with its key was replaced on the hub meanwhile.' };
         const latest = siteStatus(site, peersNow);
         if (handshakeSeen(latest)) return { done: 'connected', status: latest };
+        await removeSiteRoutes(c, site.id);
         await c.removeWireGuardPeer(now.peer['.id']);
         return { done: 'removed' };
       });

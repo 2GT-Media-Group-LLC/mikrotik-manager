@@ -45,7 +45,7 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
   });
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+    <div className="fixed inset-0 !mt-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div className="card w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-gray-200 dark:border-slate-700">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
@@ -68,9 +68,16 @@ export default function RemoveRemoteSiteModal({ site, expired = siteExpired(site
               the site from MikroMan.
             </p>
           )}
+          {!!site.devices_behind && (
+            <Notice tone="warn">
+              {site.devices_behind === 1 ? '1 device is' : `${site.devices_behind} devices are`} reached through this
+              site ({site.subnets.join(', ')}). They stay in MikroMan but go offline: delete them, or change how
+              they&apos;re reached.
+            </Notice>
+          )}
           <div className="text-xs text-gray-500 dark:text-slate-400 space-y-1.5">
             <p>
-              The site router keeps the interface, address and firewall rule its script made (comment
+              The site router keeps the interface, address and firewall rules its script made (comment
               <span className="mono"> mtm-remote-site</span>); remove them there if it won&apos;t connect again.
             </p>
             <p>

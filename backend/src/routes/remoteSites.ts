@@ -17,6 +17,8 @@ import { decodedPath } from '../utils/requestPath';
 import { presetCaller } from '../utils/presetAccess';
 import { previewContext } from '../utils/previewContext';
 import { nextFreeTunnelAddress } from '../utils/tunnelAddress';
+import { inSubnets, parseSiteSubnets } from '../utils/siteSubnets';
+import type { PlannedChange } from '../services/changeGuard/analyzeChange';
 import { deviceWriteLock } from '../services/changeGuard/deviceLock';
 import { GuardedRefusal, withGuardedChange } from '../services/changeGuard/guardedRoute';
 import { readManagementTunnel, tunnelWriteRule, type ManagementTunnel, type TunnelVerdict } from '../services/changeGuard/wireguardPath';
@@ -31,7 +33,8 @@ import {
   claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, expiredStatus, expiryFailing, findHubJumpHost, forgetRemoteSite, forwardingChange,
   getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
   listRemoteSites, matchPeer, newJumpHostSite, noteFirstConnection, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
-  readHubPeers, reserveRemoteSite, sitesAddresses, siteStatus, siteToSiteTunnel, startAdding,
+  applySiteRoutes, devicesBehindSites, hubNetworks, planSiteRoutes, readHubPeers, removeSiteRoutes, reserveRemoteSite, siteAllowed, sitesAddresses,
+  siteRoutes, siteStatus, siteToSiteTunnel, startAdding, storeSubnets, subnetRefusal,
   type HubClaim, type HubDevice, type HubInterfaceView, type HubJumpHost, type HubState, type RemoteSiteRow, type SiteStatus,
 } from '../services/remoteSites';
 
@@ -177,6 +180,7 @@ const publicRow = (r: RemoteSiteRow) => ({
   tunnel_address: r.tunnel_address, hub_tunnel_address: r.hub_tunnel_address, hub_endpoint: r.hub_endpoint,
   public_key: r.public_key, site_id: r.site_id, jump_host_id: r.jump_host_id, device_id: r.device_id,
   has_device: r.device_id !== null,
+  subnets: r.lan_subnets ?? [],
   created_by: r.created_by, created_at: r.created_at,
   first_connected_at: r.first_connected_at, expired_at: r.expired_at, expiry_refused: r.expiry_refused,
   ...failingFields(r),
@@ -208,11 +212,14 @@ const statusBody = (row: RemoteSiteRow, status: SiteStatus, seen: boolean) => ({
 // GET /api/remote-sites — the sites whose hub the account can see; with a
 // site chosen, those with their hub, their site or their device in it.
 router.get('/', async (req, res) => {
-  res.json((await visibleSites(req)).map((r) => {
+  const rows = await visibleSites(req);
+  const behind = await devicesBehindSites(rows);
+  res.json(rows.map((r) => {
     // The site's router is named, and pointed to, only for an account that can see its site.
     const seen = routerSeen(req.user!, r);
     return {
       ...publicRow(r), device_id: seen ? r.device_id : null, hub_name: r.hub_name, device_name: seen ? r.device_name : null,
+      devices_behind: behind.get(r.id)?.length ?? 0,
       // The one state known without reading the hub; the others come from /status.
       state: r.expired_at !== null ? 'expired' as const : null,
     };
@@ -254,7 +261,7 @@ router.get('/status', async (req, res) => {
   res.json(out);
 });
 
-interface HubLive { interfaces: HubInterfaceView[]; forwarding: string | null }
+interface HubLive { interfaces: HubInterfaceView[]; forwarding: string | null; networks?: string[] }
 
 // GET /api/remote-sites/hubs[?refresh=1] — routers that can be a hub: online,
 // with a WireGuard interface. Read from each router, a few at a time, and kept
@@ -269,7 +276,7 @@ router.get('/hubs', async (req, res) => {
   const live = await liveForDevices<HubLive>('remote-site-hubs', devices, async (c) => {
     const state = await readHub(c);
     const ssh = await c.getSshSettings().catch(() => null);
-    return { interfaces: hubInterfaces(state), forwarding: ssh?.['forwarding-enabled'] ?? null };
+    return { interfaces: hubInterfaces(state), forwarding: ssh?.['forwarding-enabled'] ?? null, networks: hubNetworks(state) };
   }, { maxAgeMs: 60_000, refresh: req.query.refresh === '1', waitMs: 3000 });
   const jumps = await hubJumpHosts(devices);
   res.json(devices.map((d) => {
@@ -279,6 +286,7 @@ router.get('/hubs', async (req, res) => {
     return {
       device_id: d.id, name: d.name, ip_address: d.ip_address, site_id: d.site_id,
       interfaces: e.data?.interfaces ?? [],
+      networks: e.data?.networks ?? [],
       ssh_forwarding: forwarding,
       forwarding_on: forwarding === null ? null : forwardingChange(forwarding) === null,
       jump_host: j ? { id: j.id, name: j.name } : null,
@@ -290,7 +298,7 @@ router.get('/hubs', async (req, res) => {
 
 // POST /api/remote-sites — add a site's peer on the hub, under Change Guard,
 // and keep its record. Body: hub_device_id, wg_interface, name, public_key,
-// site_id?, endpoint?, hub_address?.
+// site_id?, endpoint?, hub_address?, subnets? (the networks behind it, #711).
 router.post('/', requireWrite, async (req, res) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const hubId = strictId(b.hub_device_id);
@@ -308,6 +316,8 @@ router.post('/', requireWrite, async (req, res) => {
   if (given(b.endpoint) && !endpoint) {
     return res.status(400).json({ error: 'endpoint must be the host name or IP address sites dial the hub at, without a port.' });
   }
+  const lans = parseSiteSubnets(b.subnets);
+  if (!lans.ok) return res.status(400).json({ error: lans.error });
   const chosen = await resolveSiteChoice(req.user ?? {}, { site_id: b.site_id });
   if (!chosen.ok) return res.status(chosen.status).json({ error: chosen.error });
   const target = chosen.named ? { ok: true as const, siteId: chosen.siteId } : targetSite(req);
@@ -351,6 +361,14 @@ router.post('/', requireWrite, async (req, res) => {
   if (held) return res.status(409).json({ error: held });
   const pre = nextFreeTunnelAddress(hubCidr, [...hubTaken(state, iface), ...await sitesAddresses(hub.id, iface)]);
   if (!pre.ok) return res.status(pre.status).json({ error: pre.error });
+  const routed = await subnetRefusal(hub, state, iface, hubCidr, lans.subnets, null);
+  if (routed) return res.status(409).json({ error: routed });
+  if (lans.subnets.length) {
+    // No site has id 0, so none of the routes there are this one's yet.
+    const plan = await onHub(hub, res, "'s routes", (c) => planSiteRoutes(c, { id: 0, wg_interface: iface }, lans.subnets, hub.name));
+    if (!plan) return;
+    if (!plan.ok) return res.status(409).json({ error: plan.error });
+  }
   if (!await tunnelGate(hub, res, (t) => tunnelWriteRule(t, { targetIface: iface }))) return;
 
   const hubEndpoint = endpoint ?? hub.ip_address;
@@ -366,18 +384,18 @@ router.post('/', requireWrite, async (req, res) => {
   let reservedId: number | null = null;
   await withGuardedChange(hub.id, req, res,
     { kind: 'remote-site.add', summary: `Add remote site ${name} to ${hub.name}`,
-      change: { kind: 'path-object.change', name: iface, what: 'Adding a WireGuard peer' } },
+      change: withRoutes({ kind: 'path-object.change', name: iface, what: 'Adding a WireGuard peer' }, iface, lans.subnets) },
     async (c) => {
       // Another site added meanwhile gets the next address (the hub lock);
       // one that took this key, or the last address, meanwhile refuses.
       const reserved = await reserveRemoteSite({
         name, hubDeviceId: hub.id, wgInterface: iface, hubCidr, taken: hubTaken(state, iface),
-        publicKey: key, siteId: target.siteId, hubEndpoint: endpoint, createdBy: req.user?.username ?? null,
+        publicKey: key, siteId: target.siteId, hubEndpoint: endpoint, createdBy: req.user?.username ?? null, subnets: lans.subnets,
       });
       if (!reserved.ok) throw new GuardedRefusal(reserved.status, { error: reserved.error });
       const { row, pick } = reserved;
       reservedId = row.id;
-      const peer = { interface: iface, 'public-key': key, 'allowed-address': `${pick.address}/32`, comment: peerComment(row.id) };
+      const peer = { interface: iface, 'public-key': key, 'allowed-address': siteAllowed(row).join(','), comment: peerComment(row.id) };
       try {
         // The site dials in: no endpoint, so the hub answers wherever it calls from.
         await c.addWireGuardPeer(peer);
@@ -396,6 +414,21 @@ router.post('/', requireWrite, async (req, res) => {
           throw err;
         }
       }
+      if (lans.subnets.length) {
+        try {
+          const plan = await planSiteRoutes(c, row, lans.subnets, hub.name);
+          if (!plan.ok) throw new Error(plan.error);
+          await applySiteRoutes(c, row, plan.plan);
+        } catch (err) {
+          // Not half a site: what went on comes off, and the record goes only once it has.
+          const gone = await takeOffHub(c, row).then(() => true, () => false);
+          if (gone) {
+            reservedId = null;
+            await dropReservation(row.id).catch(() => undefined);
+          }
+          throw err;
+        }
+      }
       return {
         message: `${hub.name} is ready for ${name}. Run the script on the site's router.`,
         remote_site: publicRow(row),
@@ -405,6 +438,7 @@ router.post('/', requireWrite, async (req, res) => {
           hubEndpoint,
           hubPort: Number(wg['listen-port']),
           hubTunnelAddress: ipOf(hubCidr),
+          subnets: lans.subnets,
         },
         warnings,
       };
@@ -425,6 +459,19 @@ router.post('/', requireWrite, async (req, res) => {
       },
     });
 });
+
+/** A change to the site's peer, with the routes it brings, for Change Guard to check them against its own way to the hub. */
+const withRoutes = (change: PlannedChange, iface: string, dsts: string[]): PlannedChange => (dsts.length
+  ? { kind: 'batch', changes: [change, ...dsts.map((dstAddress) => ({ kind: 'route.add' as const, dstAddress, gateway: iface }))] }
+  : change);
+
+/** Take a site's routes and its peer off the hub, the peer only while it is still the site's. */
+async function takeOffHub(c: DeviceCollector, row: RemoteSiteRow): Promise<void> {
+  await removeSiteRoutes(c, row.id);
+  const m = matchPeer(row, await c.getWireGuardPeers());
+  if (m.state === 'changed') throw new Error(m.reason);
+  if (m.state === 'ok') await c.removeWireGuardPeer(m.peer['.id']);
+}
 
 // POST /api/remote-sites/hubs/:deviceId/forwarding — let the hub forward the
 // manager's connections (/ip ssh forwarding-enabled), under Change Guard, and
@@ -665,6 +712,91 @@ function undoLateAdd(creating: Promise<CreateDeviceResult>, row: RemoteSiteRow, 
   });
 }
 
+// PUT /api/remote-sites/:id/subnets — the networks behind the site's router
+// that the hub sends to it (#711), all of them: its peer's allowed addresses
+// and a route to each, under Change Guard. Sent again unchanged, it puts back
+// a route that has gone missing. A peer someone gave more networks by hand is
+// set right by a list that has them too; any other change to it is left alone.
+router.put('/:id/subnets', requireWrite, async (req, res) => {
+  const row = siteOf.get(req)!;
+  const lans = parseSiteSubnets((req.body as Record<string, unknown> | undefined)?.subnets);
+  if (!lans.ok) return res.status(400).json({ error: lans.error });
+  if (row.expired_at !== null) return res.status(409).json({ error: expiredStatus(row).reason, code: 'expired', state: 'expired' });
+  const want = lans.subnets;
+  const before = row.lan_subnets ?? [];
+  const hub = (await getHub(row.hub_device_id))!;
+  const read = await onHub(hub, res, '', async (c) => ({ state: await readHub(c), routes: await planSiteRoutes(c, row, want, hub.name) }));
+  if (!read) return;
+  /** Why the peer can't be written; null when it can, as it was added or with networks this list takes in. */
+  const refused = (m: ReturnType<typeof matchPeer>): { error: string; code: string } | null => {
+    if (m.state === 'missing') return { error: `${hub.name} has no peer for ${row.name} any more. Remove the site and connect it again.`, code: 'peer_missing' };
+    if (m.state === 'ok') return null;
+    if (!m.extra) return { error: `${hub.name}'s peer for ${row.name} has changed since it was added, so it is left alone. ${m.reason} Fix it on the hub first (Network Services → WireGuard).`, code: 'peer_changed' };
+    const left = m.extra.filter((x) => !want.includes(x));
+    return left.length ? { error: `${hub.name}'s peer for ${row.name} also allows ${left.join(', ')}, which someone added there. Add ${left.length === 1 ? 'it' : 'them'} here too, `
+      + 'or take it off the peer on the hub first (Network Services → WireGuard).', code: 'peer_changed' } : null;
+  };
+  const m = matchPeer(row, read.state.peers);
+  const no = refused(m);
+  if (no) return res.status(409).json(no);
+  const clash = await subnetRefusal(hub, read.state, row.wg_interface, row.hub_tunnel_address, want, row);
+  if (clash) return res.status(409).json({ error: clash });
+  if (!read.routes.ok) return res.status(409).json({ error: read.routes.error });
+  const { plan } = read.routes;
+  const next = { ...row, lan_subnets: want };
+  const peer = (m as { peer: Record<string, string> }).peer;
+
+  const removed = before.filter((s) => !want.includes(s));
+  const cut = removed.length ? (await devicesBehindSites([row])).get(row.id)!.filter((d) => inSubnets(d.ip_address, removed)) : [];
+  const warnings = cut.length ? [`${cut.length === 1 ? '1 device is' : `${cut.length} devices are`} reached at an address in ${removed.join(', ')}, and won't be any more.`] : [];
+
+  const same = matchPeer(next, read.state.peers).state === 'ok' && !plan.add.length && !plan.remove.length && !plan.claim.length;
+  if (same) {
+    const stored = previewContext() ? { ok: true as const } : await storeSubnets(row, want);
+    if (!stored.ok) return res.status(stored.status).json({ error: stored.error });
+    return res.json({ message: `${hub.name} already sends ${want.length ? want.join(', ') : 'nothing more than its own address'} to ${row.name}.`, remote_site: publicRow(next), changed: false, warnings });
+  }
+  if (!await tunnelGate(hub, res, (t) => tunnelWriteRule(t, { peerId: peer['.id'] }))) return;
+  /** The record as it was, once the hub is. */
+  const putBack = async () => { await storeSubnets(row, before); };
+  await withGuardedChange(hub.id, req, res,
+    { kind: 'remote-site.subnets', summary: want.length ? `Send ${want.join(', ')} to remote site ${row.name} from ${hub.name}` : `Stop sending subnets to remote site ${row.name} from ${hub.name}`,
+      change: withRoutes({ kind: 'path-object.change', name: row.wg_interface, what: 'Changing a WireGuard peer' }, row.wg_interface, plan.add) },
+    async (c) => {
+      // Looked at again just before the write, as a removal does.
+      const now = matchPeer(row, await c.getWireGuardPeers());
+      const bad = refused(now) ?? (now.state !== 'missing' && now.peer['.id'] !== peer['.id']
+        ? { error: `${hub.name}'s peer for ${row.name} was replaced meanwhile. Check the site's status, then try again.`, code: 'peer_changed' } : null);
+      if (bad) throw new GuardedRefusal(409, bad);
+      const again = await planSiteRoutes(c, row, want, hub.name);
+      if (!again.ok) throw new GuardedRefusal(409, { error: again.error });
+      const stored = await storeSubnets(row, want);
+      if (!stored.ok) throw new GuardedRefusal(stored.status, { error: stored.error });
+      try {
+        await c.updateWireGuardPeer(peer['.id'], { 'allowed-address': siteAllowed(next).join(',') });
+        await applySiteRoutes(c, row, again.plan);
+      } catch (err) {
+        // As it was, as far as the hub still answers; Change Guard has the rest.
+        await c.updateWireGuardPeer(peer['.id'], { 'allowed-address': siteAllowed(row).join(',') }).catch(() => undefined);
+        await planSiteRoutes(c, row, before, hub.name).then((p) => (p.ok ? applySiteRoutes(c, row, p.plan) : undefined)).catch(() => undefined);
+        await putBack().catch(() => undefined);
+        throw err;
+      }
+      return {
+        message: want.length ? `${hub.name} now sends ${want.join(', ')} to ${row.name}.` : `${hub.name} sends only ${row.name}'s own address to it now.`,
+        remote_site: publicRow(next), changed: true, warnings,
+      };
+    },
+    undefined,
+    {
+      afterReverting: async ({ mayHaveFired }) => {
+        if (mayHaveFired) return { message: `Change Guard may have put ${hub.name} back as it was. Check ${row.name}'s status, then set its subnets again.` };
+        await putBack();
+        return { message: `Change Guard is putting ${hub.name} back as it was, so ${row.name}'s subnets stay as they were.`, remote_site: publicRow(row), changed: false };
+      },
+    });
+});
+
 // DELETE /api/remote-sites/:id — take the site's peer off the hub, under
 // Change Guard, then, once that stands, remove its device and record. A peer
 // that is no longer what was added is left alone, and the site stays, until
@@ -680,9 +812,9 @@ router.delete('/:id', requireWrite, async (req, res) => {
     await forgetRemoteSite(row);
     return res.json({ message: `${row.name} is removed. Its peer was already taken off ${hub.name} when it expired.`, peer: 'expired', device_removed: row.device_id !== null });
   }
-  const peers = await onHub(hub, res, ` to remove the site's peer`, (c) => c.getWireGuardPeers());
-  if (!peers) return;
-  const m = matchPeer(row, peers);
+  const read = await onHub(hub, res, ` to remove the site's peer`, async (c) => ({ peers: await c.getWireGuardPeers(), routes: await siteRoutes(c, row.id) }));
+  if (!read) return;
+  const m = matchPeer(row, read.peers);
   const hadDevice = row.device_id !== null;
   const changed = (reason: string) => ({
     error: `${hub.name}'s peer for ${row.name} has changed since it was added, so it is left alone. ${reason} `
@@ -690,11 +822,13 @@ router.delete('/:id', requireWrite, async (req, res) => {
     code: 'peer_changed',
   });
   if (m.state === 'changed') return res.status(409).json(changed(m.reason));
-  if (m.state === 'missing') {
+  if (m.state === 'missing' && !read.routes.length) {
     await forgetRemoteSite(row);
     return res.json({ message: `${row.name} is removed. ${hub.name} had no peer for it any more.`, peer: 'missing', device_removed: hadDevice });
   }
-  if (!await tunnelGate(hub, res, (t) => tunnelWriteRule(t, { peerId: m.peer['.id'] }))) return;
+  const peerId = m.state === 'ok' ? m.peer['.id'] : null;
+  if (peerId !== null && !await tunnelGate(hub, res, (t) => tunnelWriteRule(t, { peerId }))) return;
+  const withRoute = read.routes.length ? ' and the routes to its subnets are' : ' is';
   await withGuardedChange(hub.id, req, res,
     { kind: 'remote-site.remove', summary: `Remove remote site ${row.name} from ${hub.name}`,
       change: { kind: 'path-object.change', name: row.wg_interface, what: 'Removing a WireGuard peer' } },
@@ -702,14 +836,16 @@ router.delete('/:id', requireWrite, async (req, res) => {
       // Matched again just before it goes: the peer read above may have changed since.
       const now = matchPeer(row, await c.getWireGuardPeers());
       if (now.state === 'changed') throw new GuardedRefusal(409, changed(now.reason));
-      if (now.state === 'missing' || now.peer['.id'] !== m.peer['.id']) {
+      if ((now.state === 'missing' ? null : now.peer['.id']) !== peerId) {
         throw new GuardedRefusal(409, {
           error: `${hub.name}'s peer for ${row.name} changed while it was being removed, so it is left alone. Check the site's status, then remove it again.`,
           code: 'peer_changed',
         });
       }
-      await c.removeWireGuardPeer(now.peer['.id']);
-      return { message: `${row.name} is removed, and its peer is gone from ${hub.name}.`, peer: 'removed', device_removed: hadDevice };
+      await removeSiteRoutes(c, row.id);
+      if (peerId === null) return { message: `${row.name} is removed. ${hub.name} had no peer for it any more; its routes are gone too.`, peer: 'missing', device_removed: hadDevice };
+      await c.removeWireGuardPeer(peerId);
+      return { message: `${row.name} is removed. Its peer${withRoute} gone from ${hub.name}.`, peer: 'removed', device_removed: hadDevice };
     },
     undefined,
     {

@@ -15,14 +15,14 @@ const SITE_PRIV = 'GHuBhJ/+XyeNSmOEwBmQf0PEKGuEj1FeZEt6aQpKVUs=';
 const hub = (over: Partial<RemoteSiteHub> = {}): RemoteSiteHub => ({
   device_id: 3, name: 'core', ip_address: '203.0.113.9', site_id: 1,
   interfaces: [{ name: 'wg-sites', listen_port: 13231, public_key: HUB_KEY, running: true, disabled: false, addresses: ['10.255.0.1/24'], peers: 2 }],
-  ssh_forwarding: 'local', forwarding_on: true, jump_host: { id: 4, name: 'core (hub)' }, problem: null,
+  ssh_forwarding: 'local', forwarding_on: true, jump_host: { id: 4, name: 'core (hub)' }, problem: null, networks: ['10.255.0.1/24', '203.0.113.9/24'],
   fetched_at: '2026-12-20T10:00:00Z', refreshing: false, error: null,
   ...over,
 });
 
 const site = (over: Partial<RemoteSite> = {}): RemoteSite => ({
   id: 7, name: 'Shop', hub_device_id: 3, hub_name: 'core', wg_interface: 'wg-sites', tunnel_address: '10.255.0.2/24',
-  hub_tunnel_address: '10.255.0.1/24', hub_endpoint: null, public_key: SITE_PUB, site_id: 1, jump_host_id: null,
+  hub_tunnel_address: '10.255.0.1/24', hub_endpoint: null, subnets: [], devices_behind: 0, public_key: SITE_PUB, site_id: 1, jump_host_id: null,
   device_id: null, device_name: null, has_device: false, created_by: 'admin', created_at: '2026-12-20T10:00:00Z',
   first_connected_at: null, expired_at: null, expiry_refused: null, expiry_failing: false, expiry_failing_reason: null, state: null,
   ...over,
@@ -30,10 +30,20 @@ const site = (over: Partial<RemoteSite> = {}): RemoteSite => ({
 
 const status = (over: Partial<RemoteSiteStatus> = {}): RemoteSiteStatus => ({
   id: 7, state: 'waiting', reason: null, last_handshake_sec: null, rx_bytes: null, tx_bytes: null, endpoint: null,
-  device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null, ...over,
+  device_id: null, has_device: false, ready_to_add: false, expiry_failing: false, expiry_failing_reason: null, suggested_subnets: null, ...over,
 });
 
 const SCRIPT = { tunnelAddress: '10.255.0.2/24', hubPublicKey: HUB_KEY, hubEndpoint: '203.0.113.9', hubPort: 13231, hubTunnelAddress: '10.255.0.1' };
+
+describe('the networks behind a site (#711)', () => {
+  it('sends them only when there are any, and puts them in the script', () => {
+    const f = { hubId: 3, iface: 'wg-sites', name: 'Shop', publicKey: SITE_PUB, siteId: null, endpoint: '', hubAddress: '' };
+    expect(createSiteBody({ ...f, subnets: ['192.168.62.0/24'] })).toMatchObject({ subnets: ['192.168.62.0/24'] });
+    expect(createSiteBody({ ...f, subnets: [] })).not.toHaveProperty('subnets');
+    expect(scriptInput({ ...SCRIPT, subnets: ['192.168.62.0/24'] }, SITE_PRIV).subnets).toEqual(['192.168.62.0/24']);
+    expect(scriptInput(SCRIPT, SITE_PRIV)).not.toHaveProperty('subnets');
+  });
+});
 
 describe('ipv4Subnet', () => {
   it('gives the subnet of an address with its prefix', () => {

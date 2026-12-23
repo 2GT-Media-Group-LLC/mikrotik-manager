@@ -191,6 +191,8 @@ export interface SiteBodyInput {
   siteId: number | null;
   endpoint: string;
   hubAddress: string;
+  /** The networks behind the router (#711). */
+  subnets?: string[];
 }
 
 /** POST /api/remote-sites's body. Built field by field, so nothing else (a private key) can ride along. */
@@ -205,6 +207,7 @@ export function createSiteBody(f: SiteBodyInput): RemoteSiteCreateBody {
     ...(f.siteId != null ? { site_id: f.siteId } : {}),
     ...(endpoint ? { endpoint } : {}),
     ...(hubAddress ? { hub_address: hubAddress } : {}),
+    ...(f.subnets?.length ? { subnets: f.subnets } : {}),
   };
 }
 
@@ -303,6 +306,7 @@ export function scriptInput(values: RemoteSiteScriptValues, privateKey: string):
     hubEndpoint: values.hubEndpoint,
     hubPort: values.hubPort,
     hubTunnelAddress: values.hubTunnelAddress,
+    ...(values.subnets?.length ? { subnets: values.subnets } : {}),
     privateKey,
   };
 }
@@ -448,7 +452,8 @@ export const WIZARD_STEPS: { id: Exclude<WizardStep, 'done'>; label: string }[] 
 ];
 
 /** A site as the wizard keeps it: as listed, or as POST /api/remote-sites returns it (no names). */
-export type WizardSite = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state'> & Partial<Pick<RemoteSite, 'hub_name' | 'device_name' | 'state'>>;
+export type WizardSite = Omit<RemoteSite, 'hub_name' | 'device_name' | 'state' | 'devices_behind'>
+  & Partial<Pick<RemoteSite, 'hub_name' | 'device_name' | 'state' | 'devices_behind'>>;
 
 /**
  * The script's one change to something it didn't make, the hub's address on

@@ -100,6 +100,28 @@ suite("upstream from the jump host's router against Postgres (#567)", () => {
     expect(await deps.devicesBehind(hub)).toBe(1);
   });
 
+  it("goes up to a remote site's router for a device in a network behind it (#711)", async () => {
+    const hub = await addDevice('hub');
+    const router = await addDevice('site-router');
+    const inside = await addDevice('site-switch');
+    const outside = await addDevice('other');
+    await db.query(`UPDATE devices SET ip_address = '192.168.62.5' WHERE id = $1`, [inside]);
+    const jump = await addJumpHost('hub-jump', hub);
+    for (const d of [router, inside, outside]) await route(d, jump);
+    await db.query(
+      `INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, public_key, device_id, jump_host_id, lan_subnets)
+       VALUES ('s', $1, 'wg', '10.255.0.2/24', '10.255.0.1/24', 'k', $2, $3, '{192.168.62.0/24}')`, [hub, router, jump]);
+    try {
+      await deps.refreshUpstreams();
+      expect(await upstreamOf(inside)).toBe(router);
+      expect((await deps.upstreamChain(inside)).map((u) => u.name)).toEqual(['site-router', 'hub']);
+      expect(await upstreamOf(router)).toBe(hub);
+      expect(await upstreamOf(outside)).toBe(hub);
+    } finally {
+      await db.query(`DELETE FROM remote_sites`);
+    }
+  });
+
   it("uses the site's default jump host for a device with none of its own", async () => {
     const hub = await addDevice('hub');
     const branch = await addSite('Branch');
