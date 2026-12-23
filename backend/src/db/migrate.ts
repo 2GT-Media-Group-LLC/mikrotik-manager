@@ -1469,6 +1469,12 @@ ALTER TABLE firmware_mirrors ADD COLUMN IF NOT EXISTS disk VARCHAR(64);
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tx_rate_bps BIGINT;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS rx_rate_bps BIGINT;
 
+-- When this device last had the client registered on its Wi-Fi (#712).
+-- client_type turns to wired when only a bridge or ARP entry is left, so a
+-- client that has gone offline needs this to show where it was.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS wifi_seen_at TIMESTAMPTZ;
+UPDATE clients SET wifi_seen_at = last_seen WHERE wifi_seen_at IS NULL AND client_type = 'wireless';
+
 -- Does the device run User Manager, RouterOS's RADIUS server (#251)? NULL:
 -- not checked yet. Rechecked daily; what it holds is read live, not stored.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS user_manager BOOLEAN;

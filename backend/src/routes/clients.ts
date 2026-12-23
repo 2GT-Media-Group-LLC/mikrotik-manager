@@ -15,7 +15,7 @@ import { fingerprintClient, DEVICE_CATEGORIES, DeviceCategory } from '../utils/c
 import { parseRoamLine, buildSessions, flappingSessions } from '../utils/roaming';
 import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
-import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
+import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_PAGE_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
 import { clientPath, deviceOwningMac, type PathHop } from '../services/topology/clientPath';
 
 // Effective category: the user's override wins; otherwise the fingerprint.
@@ -330,13 +330,13 @@ router.get('/', async (req, res) => {
 router.get('/:mac', async (req, res) => {
   const mac = req.params.mac.toLowerCase();
 
-  // The sighting that says where the client is (CLIENT_SIGHTING_ORDER, #363);
+  // The sighting that says where the client is (CLIENT_PAGE_ORDER, #363, #712);
   // online and last seen come from all its sightings. Its way up is worked out
   // after (clientPath).
   const rows = await query<Record<string, unknown>>(
     `WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
      SELECT c.*, d.name as device_name, d.device_type,
-            ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS},
+            ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS}, MAX(c.wifi_seen_at) OVER mac AS wifi_last_seen,
             COALESCE(c.capsman_ssid, wi.ssid) as ssid,
             v.name as vlan_name
      FROM ${CLIENT_SIGHTINGS} c
@@ -355,7 +355,7 @@ router.get('/:mac', async (req, res) => {
      WHERE LOWER(c.mac_address) = $1
        ${siteScopeByDevice(activeSite(req), 'c.device_id') ? `AND ${siteScopeByDevice(activeSite(req), 'c.device_id')}` : ''}
      WINDOW mac AS (PARTITION BY c.mac_address)
-     ORDER BY ${CLIENT_SIGHTING_ORDER}
+     ORDER BY ${CLIENT_PAGE_ORDER}
      LIMIT 1`,
     [mac]
   );
@@ -366,6 +366,8 @@ router.get('/:mac', async (req, res) => {
   if (!rows.length) return res.status(404).json({ error: 'Client not found' });
   const own = await deviceOwningMac(mac, siteScopeByDevice(activeSite(req), 'd.id'));
   const row = withCategory(withMacColumns(rows[0]));
+  // Offline, and shown where its Wi-Fi last had it: a Wi-Fi client still (#712).
+  if (!row.active && row.wifi_seen_at && row.client_type === 'wired') row.client_type = 'wireless';
   const start = own ? Number(own.id) : Number(row.device_id);
   // The way to the top of the site, a step at a time (see clientPath).
   // A step into a site the viewer can't see is named but not identified.

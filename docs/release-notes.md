@@ -7,6 +7,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **A Wi-Fi client keeps its history after it goes offline**
+  ([#712](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/712), thanks ebs-10). Once a phone or laptop left, its page often called it a
+  wired client and hid its roaming, signal and traffic. They now stay, and the connection path
+  shows the access point it was last on, marked as its last one. For a client that was already
+  offline when you updated, this may only start once it has been back on Wi-Fi.
+
+Updating adds one column to the clients table.
+
 ## 1.1.38
 
 - **Change Guard waits for a change to take effect before calling it safe.** RouterOS answers a

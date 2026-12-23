@@ -1277,6 +1277,8 @@ export const jumpHostsApi = {
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
 export interface ClientDetail extends Client {
+  /** When an access point last had it on its Wi-Fi; null when none has (#712). */
+  wifi_last_seen?: string | null;
   device_type?: string;
   ssid?: string;
   vlan_name?: string;
