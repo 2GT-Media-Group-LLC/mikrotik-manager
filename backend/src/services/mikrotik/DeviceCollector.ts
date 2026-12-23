@@ -5794,11 +5794,17 @@ export class DeviceCollector {
       { command: wifi ? '/interface/wifi/print' : '/interface/wireless/print' },
       { command: wifi ? '/interface/wifi/radio/print' : '/interface/wireless/security-profiles/print' },
       { command: '/interface/bridge/print', params: { '.proplist': '.id,name,vlan-filtering,pvid' } },
-      { command: '/interface/bridge/port/print', params: { '.proplist': '.id,interface,bridge,pvid,dynamic' } },
+      { command: '/interface/bridge/port/print', params: { '.proplist': '.id,interface,bridge,pvid,frame-types,dynamic' } },
       { command: '/interface/bridge/vlan/print', params: { '.proplist': '.id,bridge,vlan-ids,tagged,untagged,dynamic' } },
       { command: '/system/package/print', params: { '.proplist': 'name,disabled' } },
-      // Site Wi-Fi's weak-signal rules, and the AP's own they go after.
-      ...(wifi ? [{ command: '/interface/wifi/access-list/print' }] : []),
+      // Who is on it, for what replacing a radio's own SSID (#705) would drop.
+      { command: wifi ? '/interface/wifi/registration-table/print' : '/interface/wireless/registration-table/print', params: { '.proplist': 'interface,mac-address' } },
+      // Site Wi-Fi's weak-signal rules, and the AP's own they go after; and
+      // the profiles its interfaces may take their settings from.
+      ...(wifi ? [
+        { command: '/interface/wifi/access-list/print' }, { command: '/interface/wifi/configuration/print' },
+        { command: '/interface/wifi/datapath/print' }, { command: '/interface/wifi/security/print' },
+      ] : []),
     ]);
     const rows = (i: number) => { const r = replies[i]; if (r.error) throw r.error; return r.rows ?? []; };
     const packages = replies[5].rows ?? [];
@@ -5809,7 +5815,9 @@ export class DeviceCollector {
       radios: wifi ? (replies[1].rows ?? []) : [],
       securityProfiles: wifi ? [] : rows(1),
       bridges: rows(2), bridgePorts: rows(3), bridgeVlans: rows(4),
-      accessList: wifi ? rows(6) : [],
+      registrations: replies[6].rows ?? [],
+      accessList: wifi ? rows(7) : [],
+      ...(wifi ? { configurations: replies[8].rows ?? [], datapaths: replies[9].rows ?? [], securities: replies[10].rows ?? [] } : {}),
     };
   }
 

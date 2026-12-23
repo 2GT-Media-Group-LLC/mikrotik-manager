@@ -9,7 +9,7 @@ import {
 import { useSiteStore } from '../store/siteStore';
 import ReviewChangesButton from '../components/common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../components/ChangeGuardDialog';
-import { siteWifiErrors } from '../utils/siteWifi';
+import { networksOnBand, siteWifiErrors, ssidSwaps } from '../utils/siteWifi';
 
 const errMsg = (e: unknown) => (e as { response?: { data?: { error?: string } } })?.response?.data?.error || (e as Error)?.message || 'That didn’t work';
 const BAND_LABEL: Record<string, string> = { both: '2.4 + 5 GHz', '2ghz': '2.4 GHz', '5ghz': '5 GHz' };
@@ -27,6 +27,7 @@ const CELL: Record<SiteWifiCellView['state'], { label: string; cls: string }> = 
   add:     { label: 'adds',      cls: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' },
   update:  { label: 'changes',   cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400' },
   adopt:   { label: 'takes over', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400' },
+  replace: { label: 'replaces SSID', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400' },
   blocked: { label: 'can’t',     cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' },
 };
 
@@ -143,6 +144,13 @@ function Cells({ ap, networks }: { ap: SiteWifiApView; networks: SiteWifiNetwork
           {w.band === '2ghz' ? '2.4' : '5'} GHz {SETTING_LABEL[w.setting]}: {WIDTH_STATE[w.state].label}
         </span>
       ))}
+      {/* A network going on the radio itself shows on its own chip below. */}
+      {ap.primary?.filter((p) => p.state === 'blocked' || p.action === 'restore').map((p) => (
+        <span key={`p-${p.radio}`} className={clsx('px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap', WIDTH_STATE[p.state].cls)}
+          title={p.note ?? `${p.radio}: ${p.from} → ${p.to || 'the SSID it had'}`}>
+          {p.band === '2ghz' ? '2.4' : '5'} GHz own SSID: {p.state === 'blocked' ? 'can’t' : 'put back'}
+        </span>
+      ))}
       {ap.roam_rules?.map((r) => (
         <span key={`r-${r.networkId}`} className={clsx('px-1.5 py-0.5 rounded text-[11px] font-medium whitespace-nowrap', CELL[r.state].cls)}
           title="The access-list rule that disconnects a client of this network whose signal stays weak">
@@ -170,9 +178,13 @@ const widthLabel = (w: SiteWifiWidth) => `${w} MHz`;
  * the radios its SSIDs are on, and what helps clients move between APs
  * without a controller.
  */
-function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: SiteWifiRadioView; canWrite: boolean }) {
+function RadioSettings({ siteId, radio, networks, canWrite }: { siteId: number; radio: SiteWifiRadioView; networks: SiteWifiNetworkView[]; canWrite: boolean }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<SiteWifiRadioView>(radio);
+  // A network moved to the other band since it was chosen isn't in the select any more.
+  const onBand = (id: number | null, band: '2ghz' | '5ghz') => (networksOnBand(networks, band).some((n) => n.id === id) ? id : null);
+  const [form, setForm] = useState<SiteWifiRadioView>({
+    ...radio, primary_2ghz: onBand(radio.primary_2ghz, '2ghz'), primary_5ghz: onBand(radio.primary_5ghz, '5ghz'),
+  });
   const [failure, setFailure] = useState('');
   const changed = JSON.stringify(form) !== JSON.stringify(radio);
   const save = useMutation({
@@ -190,6 +202,19 @@ function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: Sit
         }}>
         <option value="">Leave as it is</option>
         {options.map((w) => <option key={w} value={w}>{widthLabel(w)}{w === '20' ? ' (best for older devices)' : ''}</option>)}
+      </select>
+    </div>
+  );
+  const own = (label: '2.4 GHz' | '5 GHz', key: 'primary_2ghz' | 'primary_5ghz') => (
+    <div>
+      <label className="label" htmlFor={key}>{label} radios&rsquo; own SSID</label>
+      <select id={key} className="input" value={(key === 'primary_2ghz' ? form.primary_2ghz : form.primary_5ghz) ?? ''} disabled={!canWrite}
+        onChange={(e) => {
+          const v = e.target.value ? Number(e.target.value) : null;
+          setForm((f) => (key === 'primary_2ghz' ? { ...f, primary_2ghz: v } : { ...f, primary_5ghz: v }));
+        }}>
+        <option value="">Leave as it is</option>
+        {networksOnBand(networks, key === 'primary_2ghz' ? '2ghz' : '5ghz').map((n) => <option key={n.id} value={n.id}>{n.ssid}</option>)}
       </select>
     </div>
   );
@@ -225,6 +250,19 @@ function RadioSettings({ siteId, radio, canWrite }: { siteId: number; radio: Sit
             </span>
           </label>
         </div>
+      </div>
+
+      <div className="px-4 pb-1 pt-2 border-t border-gray-200 dark:border-slate-700">
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Radios&rsquo; Own SSID</h3>
+        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
+          Each radio has one SSID of its own, often the factory one, and this site&rsquo;s networks go beside it. Choose a network to put it
+          on the radio itself instead, so the old SSID goes off the air. Devices on the old SSID drop. MTM keeps what each radio had and
+          puts it back if you change your mind. One AP can be left out in its row below.
+        </p>
+      </div>
+      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+        {own('2.4 GHz', 'primary_2ghz')}
+        {own('5 GHz', 'primary_5ghz')}
       </div>
 
       <div className="px-4 pb-1 pt-2 border-t border-gray-200 dark:border-slate-700">
@@ -347,9 +385,25 @@ export default function SiteWifiPage() {
     onSuccess: () => { setDeleting(null); qc.invalidateQueries({ queryKey: ['site-wifi'] }); },
   });
 
+  const keepOwn = useMutation({
+    mutationFn: ({ id, keep }: { id: number; keep: boolean }) => siteWifiApi.keepPrimary(id, keep),
+    onSuccess: () => { setFailure(null); qc.invalidateQueries({ queryKey: ['site-wifi', siteId, 'aps'] }); },
+    onError: (e, v) => setFailure({ id: v.id, text: `${nameOf(v.id)}: ${errMsg(e)}` }),
+  });
+
   const all = aps.data ?? [];
   const pending = all.filter((a) => !a.error && !a.blocked && (a.steps?.length ?? 0) > 0);
   const nameOf = (id: number) => all.find((a) => a.id === id)?.name ?? `device ${id}`;
+
+  const swaps = ssidSwaps(pending);
+  const ownSsidChosen = list.data?.radio.primary_2ghz != null || list.data?.radio.primary_5ghz != null;
+  /** Replacing a radio's own SSID drops everyone on it for good, so it asks first. */
+  const start = (ids: number[]) => {
+    const lines = ssidSwaps(pending.filter((a) => ids.includes(a.id)));
+    if (lines.length && !confirm(`Replace ${lines.length === 1 ? 'this SSID' : `these ${lines.length} SSIDs`}?\n\n${lines.join('\n')}\n\n`
+      + 'Devices on the old SSID drop, and can’t come back unless they know the new one.')) return;
+    void run(ids);
+  };
 
   /** Apply to each AP in turn; stop at the first that fails or needs a decision. */
   const run = async (ids: number[], confirmFirst = false) => {
@@ -435,7 +489,7 @@ export default function SiteWifiPage() {
       </div>
 
       {list.data && siteId != null && (
-        <RadioSettings key={`${siteId}-${JSON.stringify(list.data.radio)}`} siteId={siteId} radio={list.data.radio} canWrite={canWrite} />
+        <RadioSettings key={`${siteId}-${JSON.stringify(list.data.radio)}`} siteId={siteId} radio={list.data.radio} networks={networks} canWrite={canWrite} />
       )}
       </div>
 
@@ -448,7 +502,7 @@ export default function SiteWifiPage() {
             </button>
             {canWrite && pending.length > 0 && (
               <button className="btn-primary text-sm inline-flex items-center gap-1.5" disabled={running != null || aps.isFetching}
-                onClick={() => run(pending.map((a) => a.id))}>
+                onClick={() => start(pending.map((a) => a.id))}>
                 {running != null && <Loader2 className="w-4 h-4 animate-spin" />}
                 Apply to {pending.length === 1 ? pending[0].name : `${pending.length} access points`}
               </button>
@@ -461,6 +515,12 @@ export default function SiteWifiPage() {
             Apply changes each AP&rsquo;s SSIDs, its radios&rsquo; width and channels and its weak-signal rules if the radio settings say so, and,
             for a network with a VLAN, its bridge VLAN table (open an AP to see exactly what).
             APs are changed one at a time under Change Guard: one that stops answering is put back, and the rest wait.
+          </p>
+        )}
+        {canWrite && swaps.length > 0 && (
+          <p className="px-4 pt-2 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            {swaps.length === 1 ? 'One radio changes its own SSID' : `${swaps.length} radios change their own SSID`}. Devices on the old SSID drop, and can&rsquo;t come back unless they know the new one.
           </p>
         )}
         {failure && <p className="px-4 pt-3 text-sm text-red-600 dark:text-red-400">{failure.text}</p>}
@@ -506,6 +566,7 @@ export default function SiteWifiPage() {
                       {a.radio_changes?.filter((w) => w.state === 'blocked').map((w) => (
                         <p key={`w-${w.radio}-${w.setting}`} className="text-xs text-red-600 dark:text-red-400">{w.note}</p>
                       ))}
+                      {a.primary?.filter((p) => p.state === 'blocked').map((p) => <p key={`p-${p.radio}`} className="text-xs text-red-600 dark:text-red-400">{p.note}</p>)}
                       {a.cells?.filter((c) => c.state === 'blocked').map((c) => (
                         <p key={`${c.networkId}-${c.radio}`} className="text-xs text-red-600 dark:text-red-400">
                           {networks.find((x) => x.id === c.networkId)?.ssid} on {c.radio}: {c.notes.join(' ')}
@@ -515,9 +576,16 @@ export default function SiteWifiPage() {
                         <ol className="list-decimal ml-5 text-xs text-gray-600 dark:text-slate-300 space-y-0.5">{a.steps!.map((s, j) => <li key={j}>{s}</li>)}</ol>
                       )}
                       {done[a.id] && <p className="text-xs text-green-600 dark:text-green-400">{done[a.id]}</p>}
+                      {canWrite && (ownSsidChosen || a.keep_primary) && (
+                        <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300">
+                          <input type="checkbox" checked={!!a.keep_primary} disabled={running != null || keepOwn.isPending || aps.isFetching}
+                            onChange={(e) => keepOwn.mutate({ id: a.id, keep: e.target.checked })} />
+                          Keep this access point&rsquo;s own SSIDs on its radios
+                        </label>
+                      )}
                       {canWrite && n > 0 && !a.blocked && (
                         <div className="flex items-center gap-2 flex-wrap">
-                          <button className="btn-primary text-xs inline-flex items-center gap-1.5" disabled={running != null} onClick={() => run([a.id])}>
+                          <button className="btn-primary text-xs inline-flex items-center gap-1.5" disabled={running != null} onClick={() => start([a.id])}>
                             {running === a.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Apply to {a.name}
                           </button>
                           <ReviewChangesButton className="text-xs" deviceName={a.name} disabled={running != null} request={() => siteWifiApi.apply(a.id)} />

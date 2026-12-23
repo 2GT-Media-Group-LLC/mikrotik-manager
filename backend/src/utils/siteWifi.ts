@@ -26,6 +26,7 @@ import type { PlannedChange } from '../services/changeGuard/analyzeChange';
 import { capsmanPassphraseError, capsmanSsidError } from './capsmanSetup';
 import { expandVlanIds } from './vlan';
 import { legacyProfileParams } from '../services/mikrotik/legacySecurity';
+import { PRIMARY_KEYS, wifiSetting, type SiteWifiOriginal } from './siteWifiPrimary';
 
 type Row = Record<string, string>;
 
@@ -61,10 +62,17 @@ export interface SiteWifiRadioSettings {
    * looks empty has no 5 GHz clients, so they're left out unless chosen.
    */
   allowUnii4: boolean;
+  /**
+   * The network that goes on the radio itself in each band, replacing the SSID
+   * it has (#705). null, the default: the radio's own SSID is left alone and
+   * every network gets a virtual one.
+   */
+  primary2ghz: number | null;
+  primary5ghz: number | null;
 }
 export const NO_RADIO_SETTINGS: SiteWifiRadioSettings = {
   width2ghz: null, width5ghz: null, bandSteering: false, roamSignal: null, channels2ghz: null, avoidDfs: false,
-  fastRoaming: false, allowUnii4: false,
+  fastRoaming: false, allowUnii4: false, primary2ghz: null, primary5ghz: null,
 };
 /** The first 5.9 GHz (UNII-4) channel, 169: most clients can't use it or any above it. */
 export const UNII4_FROM = 5845;
@@ -110,11 +118,34 @@ export interface SiteWifiLive {
   securityProfiles: Row[];
   /** /interface/wifi/access-list/print (wifi only). */
   accessList?: Row[];
+  /** wifi only: the profiles its interfaces may take settings from. */
+  configurations?: Row[];
+  datapaths?: Row[];
+  securities?: Row[];
+  /** The clients on it now. */
+  registrations?: Row[];
+  /**
+   * For a takeover of a radio's own SSID (#705), read only when the plan has
+   * one: the interfaces the manager's own connection rides on (null: couldn't
+   * be told), and other managed devices connected to a radio's own SSID.
+   */
+  management?: { ports: string[] } | null;
+  managedPeers?: { radio: string; name: string }[];
 }
+
+/** The site's choices for this AP that aren't on it: its opt-out, and what its radios had before. */
+export interface SiteWifiPrimaryInput {
+  /** This AP keeps its radios' own SSIDs, whatever the site chose. */
+  keep: boolean;
+  /** By radio; null: there is a record, but it can't be read. */
+  originals: Record<string, SiteWifiOriginal | null>;
+}
+export const NO_PRIMARY: SiteWifiPrimaryInput = { keep: false, originals: {} };
 
 export interface SiteWifiStep { command: string; params: Row; description: string }
 
-export type CellState = 'ok' | 'add' | 'update' | 'adopt' | 'blocked';
+/** replace: it goes on the radio itself, instead of the SSID there (#705). */
+export type CellState = 'ok' | 'add' | 'update' | 'adopt' | 'replace' | 'blocked';
 
 /** One network on one radio of the AP. */
 export interface SiteWifiCell {
@@ -140,6 +171,18 @@ export interface SiteWifiRadioChange {
   note: string | null;
 }
 
+/** A radio's own SSID: taken over for one of the site's networks, or put back as it was (#705). */
+export interface SiteWifiPrimaryChange {
+  radio: string;
+  band: '2ghz' | '5ghz';
+  action: 'take' | 'restore';
+  /** The SSID it broadcasts now, and the one it gets. */
+  from: string;
+  to: string;
+  state: 'ok' | 'update' | 'blocked';
+  note: string | null;
+}
+
 export interface SiteWifiPlan {
   bridge: string | null;
   filtering: boolean;
@@ -152,6 +195,13 @@ export interface SiteWifiPlan {
   radioChanges: SiteWifiRadioChange[];
   /** The weak-signal rules (roamSignal), one per network on this AP. */
   roamRules: { networkId: number; ssid: string; state: 'ok' | 'add' | 'update' }[];
+  primary: SiteWifiPrimaryChange[];
+  /** What to record before writing: radios being taken over, as they are now. Holds passwords. */
+  record: Record<string, SiteWifiOriginal>;
+  /** Radios whose record goes once the change stands. */
+  forget: string[];
+  /** It changes a radio's own SSID: plan again with `management` and `managedPeers` read. */
+  needsPath: boolean;
   steps: SiteWifiStep[];
   /** What to read before applying: bridge VLAN changes, SSIDs taken over. */
   cautions: string[];
@@ -251,9 +301,16 @@ export function parseSiteWifiRadioSettings(body: unknown): { settings: SiteWifiR
   }
   const c2 = b.channels_2ghz;
   if (c2 !== undefined && c2 !== null && c2 !== '' && c2 !== 'spread') return { error: 'The 2.4 GHz channels are "spread", or empty to leave them.' };
+  const primary = (v: unknown): number | null | undefined => {
+    if (v === undefined || v === null || v === '') return null;
+    return Number.isInteger(v) && (v as number) > 0 ? v as number : undefined;
+  };
+  const p2 = primary(b.primary_2ghz);
+  const p5 = primary(b.primary_5ghz);
+  if (p2 === undefined || p5 === undefined) return { error: 'The network for the radio\'s own SSID is one of the site\'s networks, or empty to leave the radios\' own SSIDs alone.' };
   return {
     settings: {
-      width2ghz: w2, width5ghz: w5,
+      width2ghz: w2, width5ghz: w5, primary2ghz: p2, primary5ghz: p5,
       bandSteering: b.band_steering === true, roamSignal,
       channels2ghz: c2 === 'spread' ? 'spread' : null,
       avoidDfs: b.avoid_dfs === true,
@@ -376,12 +433,12 @@ function radioWidths(bands: string | undefined): Set<string> {
  * spread gives neighbours different channels.
  */
 export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, install: string,
-  radioSettings: SiteWifiRadioSettings = NO_RADIO_SETTINGS, apIndex = 0): SiteWifiPlan {
+  radioSettings: SiteWifiRadioSettings = NO_RADIO_SETTINGS, apIndex = 0, primaryInput: SiteWifiPrimaryInput = NO_PRIMARY): SiteWifiPlan {
   const radios = radiosOf(live);
   const bridge = chooseBridge(live, radios);
   const bridgeRow = live.bridges.find((b) => b['name'] === bridge);
   const filtering = bridgeRow?.['vlan-filtering'] === 'true';
-  const empty: SiteWifiPlan = { bridge, filtering, blocked: null, cells: [], removals: [], radioChanges: [], roamRules: [], steps: [], cautions: [], change: { kind: 'batch', changes: [] } };
+  const empty: SiteWifiPlan = { bridge, filtering, blocked: null, cells: [], removals: [], radioChanges: [], roamRules: [], primary: [], record: {}, forget: [], needsPath: false, steps: [], cautions: [], change: { kind: 'batch', changes: [] } };
   if (radios.length === 0) return { ...empty, blocked: 'No radios of its own.' };
   if (!bridge) {
     return { ...empty, blocked: live.bridges.length === 0
@@ -469,14 +526,22 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     }
     let row = rows.find((r) => r.vlanIds === String(vlan));
     if (!row) {
-      const shared = rows.find((r) => expandVlanIds(r.vlanIds).includes(vlan));
-      if (shared) return `VLAN ${vlan} shares a row with other VLANs on ${bridge} (${shared.vlanIds}). Split it under VLANs first.`;
-      if (trunks.length === 0) return `No port of ${bridge} is tagged in any VLAN yet, so MTM can't tell which is the uplink. Tag VLAN ${vlan} on it first.`;
+      const problem = vlanRowProblem(vlan);
+      if (problem) return problem;
       row = { id: null, vlanIds: String(vlan), tagged: [...trunks], untagged: [], was: '' };
       rows.push(row);
     }
     row.tagged = row.tagged.filter((p) => p !== iface);
     if (!row.untagged.includes(iface)) row.untagged.push(iface);
+    return null;
+  };
+
+  /** Why the bridge can't have a row of its own for a VLAN. */
+  const vlanRowProblem = (vlan: number): string | null => {
+    if (rows.some((r) => r.vlanIds === String(vlan))) return null;
+    const shared = rows.find((r) => expandVlanIds(r.vlanIds).includes(vlan));
+    if (shared) return `VLAN ${vlan} shares a row with other VLANs on ${bridge} (${shared.vlanIds}). Split it under VLANs first.`;
+    if (trunks.length === 0) return `No port of ${bridge} is tagged in any VLAN yet, so MTM can't tell which is the uplink. Tag VLAN ${vlan} on it first.`;
     return null;
   };
 
@@ -491,6 +556,161 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
   const probeDelay = (n: SiteWifiNetwork, band: '2ghz' | '5ghz') => radioSettings.bandSteering && n.band === 'both' && band === '2ghz';
   if (!wifi && radioSettings.bandSteering) cautions.push('Legacy wireless has no band steering: left off here.');
 
+  // The radios' own SSIDs (#705): which network each radio carries itself, and
+  // which radios get back what they had. Settled first, as every network's
+  // place on the radio depends on it.
+  const profiles = { configurations: live.configurations ?? [], datapaths: live.datapaths ?? [], securities: live.securities ?? [] };
+  const setting = (row: Row, wifiKey: string, legacyKey: string): string =>
+    (wifi ? wifiSetting(row, wifiKey, profiles) : new Map(Object.entries(row)).get(legacyKey) ?? '');
+  const ssidNow = (row: Row) => setting(row, 'configuration.ssid', 'ssid');
+  /** The VLAN the SSID tags by itself, if any. */
+  const ownVlan = (row: Row): string => {
+    if (!wifi && row['vlan-mode'] !== 'use-tag' && row['vlan-mode'] !== 'use-service-tag') return '';
+    const v = setting(row, 'datapath.vlan-id', 'vlan-id');
+    return v === 'none' || v === '0' ? '' : v;
+  };
+  const isOpen = (row: Row): boolean => {
+    if (!wifi) return (live.securityProfiles.find((p) => p['name'] === row['security-profile'])?.['mode'] ?? 'none') === 'none';
+    return listOf(setting(row, 'security.authentication-types', '')).every((t) => t === 'owe');
+  };
+  const staticRows = live.bridgeVlans.filter((r) => r['bridge'] === bridge && r['dynamic'] !== 'true');
+  const originalOf = (row: Row): SiteWifiOriginal => {
+    const has = new Map(Object.entries(row));
+    const port = portOf(row['name']);
+    return {
+      pkg: live.pkg, ssid: ssidNow(row), open: isOpen(row),
+      iface: Object.fromEntries(PRIMARY_KEYS[live.pkg].map((k) => [k, has.get(k) ?? null])),
+      port: port && port['dynamic'] !== 'true' ? { pvid: port['pvid'] ?? null, frameTypes: port['frame-types'] ?? null } : null,
+      tagged: staticRows.filter((r) => listOf(r['tagged']).includes(row['name'])).map((r) => r['vlan-ids'] ?? ''),
+      untagged: staticRows.filter((r) => listOf(r['untagged']).includes(row['name'])).map((r) => r['vlan-ids'] ?? ''),
+    };
+  };
+  const clientsOn = (radio: string) => (live.registrations ?? []).filter((r) => r['interface'] === radio).length;
+  const clientsText = (radio: string) => { const n = clientsOn(radio); return n ? ` (${n} on it now)` : ''; };
+  /** Why the SSID of a radio itself can't be changed by the site, in either direction. */
+  const radioProblem = (radio: Radio): string | null => {
+    const on = live.interfaces.filter((i) => i['name'] === radio.name || i['master-interface'] === radio.name);
+    if (radio.capsman) return `${radio.name} is provisioned by CAPsMAN.`;
+    const station = on.find((i) => /^station/.test((wifi ? setting(i, 'configuration.mode', '') : i['mode']) ?? ''));
+    if (station) return `${station['name']} is a station (an uplink)${station['name'] === radio.name ? '' : ` on ${radio.name}`}, so the radio follows another access point.`;
+    if (!wifi && row(radio)['wds-mode'] && row(radio)['wds-mode'] !== 'disabled') return `${radio.name} uses WDS (${row(radio)['wds-mode']}), so other access points may connect through its SSID.`;
+    if (live.management === null) return 'MTM couldn\'t tell which way it reaches this access point, so it leaves the radio\'s own SSID alone.';
+    const names = new Set(on.map((i) => i['name']));
+    if (live.management?.ports.some((p) => names.has(p))) return `MTM reaches this access point through ${radio.name}, so changing its SSID would cut it off.`;
+    const peers = (live.managedPeers ?? []).filter((p) => p.radio === radio.name).map((p) => p.name);
+    if (peers.length) return `${[...new Set(peers)].join(', ')} ${peers.length === 1 ? 'is' : 'are'} connected through ${radio.name}'s SSID and would be cut off.`;
+    return null;
+  };
+  const row = (radio: Radio): Row => live.interfaces.find((i) => i['name'] === radio.name)!;
+  /** Why network `n` can't take the place of the SSID on a radio. */
+  const takeProblem = (radio: Radio, n: SiteWifiNetwork): string | null => {
+    const r = row(radio);
+    const base = radioProblem(radio);
+    if (base) return base;
+    if (foreign(r)) return `${radio.name} already broadcasts ${ssidNow(r)} for another MikroMan.`;
+    const theirs = live.interfaces.find((i) => i['master-interface'] === radio.name && foreign(i) && ssidOf(live, i) === n.ssid);
+    if (theirs) return `${theirs['name']} already broadcasts ${n.ssid} for another MikroMan.`;
+    const mode = wifi ? setting(r, 'configuration.mode', '') : r['mode'] ?? '';
+    if (!(wifi ? ['', 'ap'] : ['', 'ap-bridge', 'bridge']).includes(mode)) return `${radio.name} is in ${mode} mode, not an ordinary access point.`;
+    const port = portOf(radio.name);
+    if (!port) return `${radio.name} isn't in a bridge, so something else may be using it. Put it in ${bridge} first.`;
+    if (port['bridge'] !== bridge) return `${radio.name} is in ${port['bridge']}, not ${bridge}.`;
+    if (port['dynamic'] === 'true' && filtering && (n.vlanId || (port['pvid'] ?? '1') !== '1')) return `${radio.name} joins its bridge through its own settings (a dynamic port), which MTM doesn't change.`;
+    const vlan = vlanProblem(n) ?? (n.vlanId && filtering ? vlanRowProblem(n.vlanId) : null);
+    if (vlan) return vlan;
+    if (!wifi && n.security === 'wpa3') return 'Legacy wireless has no WPA3.';
+    // A password the account can't read would be lost for good.
+    if (wifi && !r['security.passphrase'] && listOf(r['security.authentication-types']).some((t) => /psk/.test(t))
+      && !setting(r, 'security.passphrase', '')) {
+      return `MTM can't read ${radio.name}'s password, so it couldn't put it back later. Its login needs the sensitive policy.`;
+    }
+    return null;
+  };
+
+  const primary: SiteWifiPrimaryChange[] = [];
+  const record: SiteWifiPlan['record'] = {};
+  const forget: string[] = [];
+  let needsPath = false;
+  /** The network each radio carries itself. */
+  const assigned = new Map<string, SiteWifiNetwork>();
+  /** Radios going back to what they had. */
+  const restoring = new Map<string, SiteWifiOriginal>();
+  for (const radio of radios) {
+    const r = row(radio);
+    const hasRecord = Object.keys(primaryInput.originals).includes(radio.name);
+    // Ours by this install's own tag only: it is what makes a record apply.
+    const taken = tagOf(r)?.install === install;
+    if (hasRecord && !taken) forget.push(radio.name);
+    if (radio.band !== '2ghz' && radio.band !== '5ghz') continue;
+    const band = radio.band;
+    const rec = hasRecord && taken ? new Map(Object.entries(primaryInput.originals)).get(radio.name) : undefined;
+    const here = networks.filter((n) => n.band === 'both' || n.band === band);
+    const chosenId = band === '2ghz' ? radioSettings.primary2ghz : radioSettings.primary5ghz;
+    const chosen = primaryInput.keep || chosenId === null ? undefined : here.find((n) => n.id === chosenId);
+    // Nothing chosen, but what it had is one of the site's networks now: that
+    // one stays on the radio, rather than twice on the air.
+    const want = chosen ?? (rec ? here.find((n) => n.ssid === rec.ssid) : undefined);
+    const from = ssidNow(r);
+    if (want) {
+      const entry: SiteWifiPrimaryChange = { radio: radio.name, band, action: 'take', from, to: want.ssid, state: 'ok', note: null };
+      primary.push(entry);
+      if (!(taken && ownedId(r) === want.id)) {
+        const replaces = from !== want.ssid;
+        entry.state = 'update';
+        if (replaces) {
+          needsPath = true;
+          const problem = takeProblem(radio, want);
+          if (problem) {
+            entry.state = 'blocked';
+            entry.note = `${radio.name} keeps ${from || 'its own SSID'}: ${problem}`;
+            continue;
+          }
+        }
+        if (!rec) {
+          record[radio.name] = originalOf(r);
+          const stale = forget.indexOf(radio.name);
+          if (stale >= 0) forget.splice(stale, 1);
+        }
+      }
+      assigned.set(radio.name, want);
+      continue;
+    }
+    if (!hasRecord || !taken) continue;
+    needsPath = true;
+    const entry: SiteWifiPrimaryChange = { radio: radio.name, band, action: 'restore', from, to: rec?.ssid ?? '', state: 'update', note: null };
+    primary.push(entry);
+    const byHand = 'Set it by hand and clear its comment.';
+    const problem = !rec ? `what it had before can't be read. ${byHand}`
+      : rec.pkg !== live.pkg ? `it had another Wi-Fi package when that was recorded. ${byHand}`
+        : !wifi && !live.securityProfiles.some((p) => p['name'] === rec.iface['security-profile'])
+          ? `its security profile ${rec.iface['security-profile'] ?? ''} is gone. ${byHand}`
+          : radioProblem(radio);
+    if (problem) {
+      entry.state = 'blocked';
+      entry.note = `${radio.name} keeps ${from}: ${problem}`;
+    } else restoring.set(radio.name, rec!);
+  }
+
+  const removals: SiteWifiPlan['removals'] = [];
+  const removedNames = new Set<string>();
+  /** Take a virtual SSID off the AP: out of its VLAN rows and bridge, then gone. */
+  const removeIface = (i: Row, why: string) => {
+    removals.push({ iface: i['name'], ssid: ssidOf(live, i), radio: i['master-interface'] });
+    removedNames.add(i['name']);
+    for (const r of rows) {
+      r.tagged = r.tagged.filter((p) => p !== i['name']);
+      r.untagged = r.untagged.filter((p) => p !== i['name']);
+    }
+    const port = portOf(i['name']);
+    if (port && port['dynamic'] !== 'true') removeSteps.push({ command: '/interface/bridge/port/remove', params: { '.id': port['.id'] }, description: `Take ${i['name']} out of ${port['bridge']}` });
+    lateSteps.push({ command: `${menu}/remove`, params: { '.id': i['.id'] ?? i['name'] }, description: `Remove ${i['name']} (SSID ${ssidOf(live, i)}${why})` });
+    changes.push({ kind: 'interface.disable', name: i['name'], disabled: true });
+  };
+  /** The virtual SSIDs of a network its radio now carries itself. */
+  const doubles = (radio: string, n: SiteWifiNetwork) => live.interfaces.filter((i) => i['master-interface'] === radio
+    && (ownedId(i) === n.id || (!tagOf(i) && ssidOf(live, i) === n.ssid)));
+  for (const [radio, n] of assigned) counts.set(radio, (counts.get(radio) ?? 0) - doubles(radio, n).length);
+
   const kept = new Set<string>();
   /** Legacy SSIDs this plan moves to another security profile. */
   const profileMoves = new Map<string, string>();
@@ -498,14 +718,20 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     const want = radios.filter((r) => (r.band === '2ghz' || r.band === '5ghz') && (n.band === 'both' || n.band === r.band));
     for (const radio of want) {
       const band = radio.band as '2ghz' | '5ghz';
-      const on = live.interfaces.filter((i) => i['name'] === radio.name || i['master-interface'] === radio.name);
+      // On the radio itself, or, where another network has that place or the
+      // radio gets its own SSID back, on a virtual one only.
+      const isPrimary = assigned.get(radio.name) === n;
+      const spoken = assigned.has(radio.name) || restoring.has(radio.name);
+      const on = live.interfaces.filter((i) => (i['name'] === radio.name && !spoken) || i['master-interface'] === radio.name);
       const mine = on.find((i) => ownedId(i) === n.id);
-      const found = mine ?? on.find((i) => !tagOf(i) && ssidOf(live, i) === n.ssid);
+      const found = isPrimary ? live.interfaces.find((i) => i['name'] === radio.name) : mine ?? on.find((i) => !tagOf(i) && ssidOf(live, i) === n.ssid);
       // The same SSID run by another MikroMan: not taken over, and not doubled.
       const theirs = found ? undefined : on.find((i) => foreign(i) && ssidOf(live, i) === n.ssid);
       const cell: SiteWifiCell = { networkId: n.id, radio: radio.name, band, state: 'ok', iface: (found ?? theirs)?.['name'] ?? null, notes: [] };
       cells.push(cell);
       if (found) kept.add(found['name']);
+      const extra = isPrimary ? doubles(radio.name, n) : [];
+      for (const i of extra) kept.add(i['name']);
       const blocked = (why: string) => { cell.state = 'blocked'; cell.notes = [why]; };
       if (theirs) {
         blocked(`${theirs['name']} already broadcasts ${n.ssid} for another MikroMan (its comment is ${theirs['comment']}). Remove it there, or clear that comment to let this one take it over.`);
@@ -559,7 +785,11 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       const iface = found['name'];
       const diffs: string[] = [];
       const set: Row = {};
-      if (ssidOf(live, found) !== n.ssid) { diffs.push(`SSID ${ssidOf(live, found) || '(none)'} → ${n.ssid}`); set[wifi ? 'configuration.ssid' : 'ssid'] = n.ssid; }
+      /** Being put on the radio itself now, rather than there already. */
+      const taking = isPrimary && !(tagOf(found)?.install === install && ownedId(found) === n.id);
+      const before = isPrimary ? ssidNow(found) : '';
+      const replaces = taking && before !== n.ssid;
+      if (ssidOf(live, found) !== n.ssid) { diffs.push(`SSID ${ssidOf(live, found) || before || '(none)'} → ${n.ssid}`); set[wifi ? 'configuration.ssid' : 'ssid'] = n.ssid; }
       if (wifi) {
         if ((found['security.passphrase'] ?? '') !== n.passphrase) { diffs.push('password'); set['security.passphrase'] = n.passphrase; }
         if (!sameSet(listOf(found['security.authentication-types']), authFor(n))) {
@@ -601,7 +831,16 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       } else {
         diffs.push(...ensureProfile(n));
       }
-      if (found['disabled'] === 'true') { diffs.push('was disabled'); set['disabled'] = 'no'; }
+      // A radio somebody switched off stays off (the note above says so).
+      if (found['disabled'] === 'true' && !isPrimary) { diffs.push('was disabled'); set['disabled'] = 'no'; }
+      if (taking && (wifi ? !!found['configuration'] || isOn(found['configuration.hide-ssid']) : isOn(found['hide-ssid']))) {
+        if (isOn(setting(found, 'configuration.hide-ssid', 'hide-ssid'))) diffs.push('hidden → shown');
+        set[wifi ? 'configuration.hide-ssid' : 'hide-ssid'] = 'no';
+      }
+      if (isPrimary && ownVlan(found) && (!n.vlanId || filtering)) {
+        diffs.push(`VLAN tag ${ownVlan(found)} → none`);
+        if (wifi) set['datapath.vlan-id'] = 'none'; else set['vlan-mode'] = 'no-tag';
+      }
       const port = portOf(iface);
       if (port?.['dynamic'] === 'true' && (port['bridge'] !== bridge || (n.vlanId && filtering))) {
         blocked(`${iface} joins its bridge through its own settings (a dynamic port), which MTM doesn't change.`); continue;
@@ -613,6 +852,16 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
         const problem = joinVlan(iface, n.vlanId);
         if (problem) { blocked(problem); continue; }
         vlanRowChanged = JSON.stringify(rows.map(rowKey)) !== before;
+      }
+      // A radio left on another VLAN joins the bridge's own network, as a new SSID would.
+      const leaves = isPrimary && !n.vlanId && filtering && !!port && port['dynamic'] !== 'true';
+      if (leaves) {
+        for (const r of rows) {
+          if (r.vlanIds === '1' || (!r.untagged.includes(iface) && !r.tagged.includes(iface))) continue;
+          r.untagged = r.untagged.filter((p) => p !== iface);
+          r.tagged = r.tagged.filter((p) => p !== iface);
+          vlanRowChanged = true;
+        }
       }
       if (n.vlanId && !filtering) {
         if (wifi && (found['datapath.vlan-id'] ?? '') !== String(n.vlanId)) {
@@ -630,22 +879,26 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
         const portSet: Row = {};
         if (port['bridge'] !== bridge) { diffs.push(`bridge ${port['bridge']} → ${bridge}`); portSet['bridge'] = bridge; }
         if (n.vlanId && filtering && port['pvid'] !== String(n.vlanId)) { diffs.push(`VLAN ${port['pvid'] ?? '1'} → ${n.vlanId}`); portSet['pvid'] = String(n.vlanId); }
+        if (leaves && (port['pvid'] ?? '1') !== '1') { diffs.push(`VLAN ${port['pvid']} → none`); portSet['pvid'] = '1'; changes.push({ kind: 'port.vlan', port: iface, pvid: 1, tagged: [], untagged: [] }); }
+        if (isPrimary && port['frame-types'] === 'admit-only-vlan-tagged') { diffs.push('tagged frames only → all'); portSet['frame-types'] = 'admit-all'; }
         if (Object.keys(portSet).length) {
           portSteps.push({ command: '/interface/bridge/port/set', params: { '.id': port['.id'], ...portSet }, description: `Set ${iface}'s bridge port: ${Object.entries(portSet).map(([k, v]) => `${k} ${v}`).join(', ')}` });
         }
       }
-      if (vlanRowChanged && !diffs.some((d) => d.startsWith('VLAN'))) diffs.push(`VLAN ${n.vlanId} untagged in the bridge VLAN table`);
+      if (vlanRowChanged && !diffs.some((d) => d.startsWith('VLAN'))) diffs.push(n.vlanId ? `VLAN ${n.vlanId} untagged in the bridge VLAN table` : 'taken out of the bridge VLAN table');
       if (n.vlanId && filtering && diffs.length) changes.push({ kind: 'port.vlan', port: iface, pvid: n.vlanId, tagged: [], untagged: [n.vlanId] });
       // Untagged: taken over. Ours under an old tag: the tag brought up to date.
+      for (const i of extra) { kept.delete(i['name']); removeIface(i, `: ${radio.name} carries it itself now`); }
       const adopt = !tagOf(found);
       const retag = !adopt && tagOf(found)?.install !== install;
-      if (adopt || retag) set['comment'] = siteWifiTag(install, n.id);
-      if (diffs.length === 0 && !adopt && !retag) continue;
-      cell.state = adopt ? 'adopt' : 'update';
+      if (adopt || retag || taking) set['comment'] = siteWifiTag(install, n.id);
+      if (diffs.length === 0 && !adopt && !retag && !taking) continue;
+      cell.state = replaces ? 'replace' : adopt ? 'adopt' : 'update';
       cell.notes = [...cell.notes, ...diffs, ...(retag && diffs.length === 0 ? ['Site Wi-Fi tag brought up to date'] : [])];
-      if (adopt) cautions.push(`${iface}${radio.name === iface ? ' (the radio itself)' : ` on ${radio.name}`} already broadcasts ${ssidOf(live, found) || n.ssid}: MTM takes it over${diffs.length ? ` and changes ${diffs.join(', ')}` : ''}.`);
+      if (replaces) cautions.push(`${iface} (the radio itself) stops broadcasting ${before || 'its own SSID'} and broadcasts ${n.ssid} instead. Every device on ${before || 'it'}${clientsText(iface)} drops, and can't come back unless it knows ${n.ssid}.`);
+      else if (adopt) cautions.push(`${iface}${radio.name === iface ? ' (the radio itself)' : ` on ${radio.name}`} already broadcasts ${ssidOf(live, found) || n.ssid}: MTM takes it over${diffs.length ? ` and changes ${diffs.join(', ')}` : ''}.`);
       if (Object.keys(set).length) {
-        ifaceSteps.push({ command: `${menu}/set`, params: { '.id': found['.id'] ?? iface, ...set }, description: `${adopt ? 'Take over' : 'Change'} ${iface} (${n.ssid})${diffs.length ? `: ${diffs.join(', ')}` : ''}` });
+        ifaceSteps.push({ command: `${menu}/set`, params: { '.id': found['.id'] ?? iface, ...set }, description: `${replaces ? 'Replace the SSID of' : adopt ? 'Take over' : 'Change'} ${iface} (${n.ssid})${diffs.length ? `: ${diffs.join(', ')}` : ''}` });
         changes.push({ kind: 'path-object.change', name: iface, what: `Changing SSID ${n.ssid}` });
       }
     }
@@ -653,10 +906,8 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
 
   // This install's SSIDs nobody wants now: removed. A radio's own SSID can't
   // be. Another MikroMan's are left alone, and said so.
-  const removals: SiteWifiPlan['removals'] = [];
-  const removedNames = new Set<string>();
   for (const i of live.interfaces) {
-    if (kept.has(i['name'])) continue;
+    if (kept.has(i['name']) || removedNames.has(i['name']) || restoring.has(i['name'])) continue;
     if (foreign(i)) {
       const t = tagOf(i)!;
       cautions.push(t.install
@@ -670,16 +921,50 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       cautions.push(`${i['name']} keeps ${ssidOf(live, i)}: MTM doesn't remove a radio's own SSID.`);
       continue;
     }
-    removals.push({ iface: i['name'], ssid: ssidOf(live, i), radio: i['master-interface'] });
-    removedNames.add(i['name']);
-    for (const r of rows) {
-      r.tagged = r.tagged.filter((p) => p !== i['name']);
-      r.untagged = r.untagged.filter((p) => p !== i['name']);
+    removeIface(i, ids.has(id) ? '' : ', no longer in the site\'s list');
+  }
+
+  // Radios going back to the SSID they had before the site took them over.
+  for (const [name, rec] of restoring) {
+    const r = live.interfaces.find((i) => i['name'] === name)!;
+    const has = new Map(Object.entries(r));
+    const back = new Map(Object.entries(rec.iface));
+    const now = ssidNow(r);
+    const set = new Map<string, string>();
+    const unset: string[] = [];
+    const ros = (v: string) => (v === 'true' ? 'yes' : v === 'false' ? 'no' : v);
+    for (const k of PRIMARY_KEYS[live.pkg]) {
+      const was = back.get(k) ?? null;
+      const is = has.get(k) ?? null;
+      if ((was ?? '') === (is ?? '')) continue;
+      if (was === null && wifi && k !== 'comment') unset.push(k);
+      else if (was !== null || k === 'comment') set.set(k, ros(was ?? ''));
     }
-    const port = portOf(i['name']);
-    if (port && port['dynamic'] !== 'true') removeSteps.push({ command: '/interface/bridge/port/remove', params: { '.id': port['.id'] }, description: `Take ${i['name']} out of ${port['bridge']}` });
-    lateSteps.push({ command: `${menu}/remove`, params: { '.id': i['.id'] ?? i['name'] }, description: `Remove ${i['name']} (SSID ${ssidOf(live, i)}${ids.has(id) ? '' : ', no longer in the site\'s list'})` });
-    changes.push({ kind: 'interface.disable', name: i['name'], disabled: true });
+    if (set.size) {
+      ifaceSteps.push({ command: `${menu}/set`, params: { '.id': r['.id'] ?? name, ...Object.fromEntries(set) },
+        description: `Give ${name} its own settings back: SSID ${now} → ${rec.ssid || '(none)'}, with the security it had` });
+    }
+    for (const k of unset) ifaceSteps.push({ command: '/interface/wifi/unset', params: { numbers: r['.id'] ?? name, 'value-name': k }, description: `Clear ${k} on ${name}, as it was` });
+    if (!wifi && rec.iface['security-profile']) profileMoves.set(name, rec.iface['security-profile']);
+    const port = portOf(name);
+    if (rec.port && port && port['dynamic'] !== 'true') {
+      const portSet: Row = {};
+      if (rec.port.pvid && rec.port.pvid !== port['pvid']) portSet['pvid'] = rec.port.pvid;
+      if (rec.port.frameTypes && rec.port.frameTypes !== port['frame-types']) portSet['frame-types'] = rec.port.frameTypes;
+      if (Object.keys(portSet).length) {
+        portSteps.push({ command: '/interface/bridge/port/set', params: { '.id': port['.id'], ...portSet }, description: `Set ${name}'s bridge port back: ${Object.entries(portSet).map(([k, v]) => `${k} ${v}`).join(', ')}` });
+        if (portSet['pvid']) changes.push({ kind: 'port.vlan', port: name, pvid: Number(portSet['pvid']), tagged: [], untagged: [] });
+      }
+      for (const v of rows) {
+        const put = (list: string[], on: boolean) => (on ? (list.includes(name) ? list : [...list, name]) : list.filter((p) => p !== name));
+        v.tagged = put(v.tagged, rec.tagged.includes(v.vlanIds));
+        v.untagged = put(v.untagged, rec.untagged.includes(v.vlanIds));
+      }
+    }
+    forget.push(name);
+    changes.push({ kind: 'path-object.change', name, what: `Giving ${name} its own SSID back` });
+    cautions.push(`${name} (the radio itself) stops broadcasting ${now} and goes back to ${rec.ssid || 'the SSID it had'}, with the security it had. Every device on it${clientsText(name)} drops.`
+      + (rec.open ? ` ${rec.ssid || 'That SSID'} has no password: anyone in reach can join it. Set one, or turn the radio's SSID off, if you don't want that.` : ''));
   }
   if (!wifi) {
     // In use once this plan has run: SSIDs moved to a new profile no longer hold the old one.
@@ -871,5 +1156,5 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
 
   const steps = [...profileSteps, ...stripSteps, ...removeSteps, ...lateSteps.filter((s) => !s.command.includes('security-profiles')),
     ...ifaceSteps, ...portSteps, ...vlanSteps, ...lateSteps.filter((s) => s.command.includes('security-profiles')), ...aclSteps, ...radioSteps];
-  return { bridge, filtering, blocked: null, cells, removals, radioChanges, roamRules, steps, cautions, change: { kind: 'batch', changes } };
+  return { bridge, filtering, blocked: null, cells, removals, radioChanges, roamRules, primary, record, forget, needsPath, steps, cautions, change: { kind: 'batch', changes } };
 }

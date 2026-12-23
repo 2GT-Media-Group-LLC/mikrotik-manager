@@ -2417,6 +2417,28 @@ ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS avoid_dfs BOOLEAN NOT NU
 -- left out unless chosen: most clients can't use them.
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS fast_roaming BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS allow_unii4 BOOLEAN NOT NULL DEFAULT FALSE;
+-- The network that goes on the radio itself in each band, replacing the SSID
+-- it has (#705). NULL, the default, leaves the radios' own SSIDs alone.
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS primary_2ghz_id INTEGER REFERENCES site_wifi_networks(id) ON DELETE SET NULL;
+ALTER TABLE site_wifi_settings ADD COLUMN IF NOT EXISTS primary_5ghz_id INTEGER REFERENCES site_wifi_networks(id) ON DELETE SET NULL;
+-- One access point's own choice: keep its radios' own SSIDs whatever the site says.
+CREATE TABLE IF NOT EXISTS site_wifi_aps (
+  device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  keep_primary BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- What a radio had before a site network replaced its SSID, its password
+-- included, to put back later (utils/siteWifiPrimary).
+CREATE TABLE IF NOT EXISTS site_wifi_originals (
+  id SERIAL PRIMARY KEY,
+  device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  radio TEXT NOT NULL,
+  settings_encrypted TEXT NOT NULL,
+  recorded_by TEXT,
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (device_id, radio)
+);
 
 -- VPN users as clients (Discussion #486): client_type 'vpn', keyed
 -- vpn-<hash> instead of a MAC; what the VPN server says about the session.

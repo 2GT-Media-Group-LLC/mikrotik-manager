@@ -4759,6 +4759,14 @@ export interface SiteWifiRadioView {
   fast_roaming: boolean;
   /** 5 GHz radios may use the 5.9 GHz channels (169-177); off unless chosen. */
   allow_unii4: boolean;
+  /** The network on the radios themselves in each band, replacing the SSID they have (#705); null: none. */
+  primary_2ghz: number | null;
+  primary_5ghz: number | null;
+}
+/** A radio's own SSID, taken over for one of the site's networks or put back as it was. */
+export interface SiteWifiPrimaryView {
+  radio: string; band: '2ghz' | '5ghz'; action: 'take' | 'restore'; from: string; to: string;
+  state: 'ok' | 'update' | 'blocked'; note: string | null;
 }
 export interface SiteWifiRadioChangeView {
   radio: string; band: '2ghz' | '5ghz'; setting: 'width' | 'channel' | 'dfs' | 'frequency'; current: string; want: string;
@@ -4772,7 +4780,7 @@ export interface SiteWifiNetworkView {
 export interface SiteWifiRequest { site_id?: number; ssid: string; passphrase: string; band: SiteWifiBand; vlan_id: number | null; security: SiteWifiSecurity }
 export interface SiteWifiCellView {
   networkId: number; radio: string; band: '2ghz' | '5ghz';
-  state: 'ok' | 'add' | 'update' | 'adopt' | 'blocked';
+  state: 'ok' | 'add' | 'update' | 'adopt' | 'replace' | 'blocked';
   iface: string | null; notes: string[];
 }
 export interface SiteWifiApView {
@@ -4785,6 +4793,9 @@ export interface SiteWifiApView {
   removals?: { iface: string; ssid: string; radio: string }[];
   radio_changes?: SiteWifiRadioChangeView[];
   roam_rules?: { networkId: number; ssid: string; state: 'ok' | 'add' | 'update' }[];
+  /** This AP keeps its radios' own SSIDs, whatever the site chose. */
+  keep_primary?: boolean;
+  primary?: SiteWifiPrimaryView[];
   steps?: string[]; cautions?: string[];
 }
 export const siteWifiApi = {
@@ -4793,6 +4804,7 @@ export const siteWifiApi = {
   create: (body: SiteWifiRequest) => api.post<{ id: number }>('/site-wifi', body),
   update: (id: number, body: SiteWifiRequest) => api.put(`/site-wifi/${id}`, body),
   remove: (id: number) => api.delete(`/site-wifi/${id}`),
+  keepPrimary: (deviceId: number, keep: boolean) => api.put('/site-wifi/ap', { keep_primary: keep }, { params: { deviceId } }),
   aps: (siteId: number) => api.get<{ aps: SiteWifiApView[] }>('/site-wifi/aps', { params: { site_id: siteId }, timeout: 120_000 }),
   apply: (deviceId: number, confirmLockout = false) =>
     api.post<{ message: string; steps?: string[]; warnings?: string[] }>('/site-wifi/apply',

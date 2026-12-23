@@ -98,6 +98,9 @@ suite('platform backup round trip against Postgres', () => {
     await db.query(`INSERT INTO unifi_consoles (site_id, url, unifi_site_id, key_encrypted) VALUES ($1, 'https://192.0.2.5', 'default', $2)`,
       [ids.site, crypto.encrypt('unifi-key-secret')]);
     await db.query(`INSERT INTO site_wifi_networks (site_id, ssid, passphrase_encrypted) VALUES ($1, 'Office', $2)`, [ids.site, crypto.encrypt('wifi-pass-secret')]);
+    await db.query(`INSERT INTO site_wifi_settings (site_id, primary_2ghz_id) SELECT site_id, id FROM site_wifi_networks WHERE site_id = $1`, [ids.site]);
+    await db.query(`INSERT INTO site_wifi_aps (device_id, keep_primary) VALUES ($1, true)`, [ids.dev]);
+    await db.query(`INSERT INTO site_wifi_originals (device_id, radio, settings_encrypted) VALUES ($1, 'wifi1', $2)`, [ids.dev, crypto.encrypt('radio-original-secret')]);
     await db.query(`INSERT INTO ipam_subnets (site_id, cidr, name) VALUES ($1, '198.51.100.0/24', 'servers')`, [ids.site]);
     const lastRun = await one<{ id: number }>(`INSERT INTO command_runs (name, command, status) VALUES ('nightly', '/system identity print', 'completed') RETURNING id`);
     await db.query(`INSERT INTO command_schedules (name, command, kind, last_run_id) VALUES ('nightly', '/system identity print', 'once', $1)`, [lastRun!.id]);
@@ -216,7 +219,7 @@ suite('platform backup round trip against Postgres', () => {
     const res = await engine.restoreFromFile(file, PASS, 'config', VERSION);
     expect(res.unreadable).toBe(0);
     for (const t of ['wan_failover', 'geo_address_lists', 'geo_address_list_devices', 'shared_address_lists', 'shared_address_list_entries', 'shared_address_list_devices', 'port_tags', 'port_tag_assignments',
-      'client_ip_sources', 'unifi_consoles', 'site_wifi_networks', 'ipam_subnets', 'command_schedules']) {
+      'client_ip_sources', 'unifi_consoles', 'site_wifi_networks', 'site_wifi_settings', 'site_wifi_aps', 'site_wifi_originals', 'ipam_subnets', 'command_schedules']) {
       expect([t, await count(t)]).toEqual([t, 1]);
     }
     // History stays out: the schedule comes back without its last run.
@@ -228,6 +231,7 @@ suite('platform backup round trip against Postgres', () => {
       ['SELECT community_encrypted AS v FROM client_ip_sources', 'snmp-community-secret'],
       ['SELECT key_encrypted AS v FROM unifi_consoles', 'unifi-key-secret'],
       ['SELECT passphrase_encrypted AS v FROM site_wifi_networks', 'wifi-pass-secret'],
+      ['SELECT settings_encrypted AS v FROM site_wifi_originals', 'radio-original-secret'],
     ]) {
       const v = (await one<{ v: string }>(sql))!.v;
       expect(crypto.decrypt(v)).toBe(secret);

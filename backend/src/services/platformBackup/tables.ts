@@ -68,8 +68,11 @@ export const CONFIG_TABLES = [
   'shared_address_lists',
   'shared_address_list_entries',
   'shared_address_list_devices',
-  'site_wifi_settings',
   'site_wifi_networks',
+  // Points at the networks its radios carry themselves.
+  'site_wifi_settings',
+  'site_wifi_aps',
+  'site_wifi_originals',
   'site_vlans',
   'firewall_zone_configs',
   'wan_failover',

@@ -54,6 +54,7 @@ const COLUMNS: Array<{ table: string; id: string; column: string; label: string 
   { table: 'credential_presets', id: 'id', column: 'ssh_key_passphrase_encrypted', label: 'Credential preset SSH key passphrases' },
   { table: 'firmware_mirrors', id: 'id', column: 'password_encrypted', label: 'Package mirror logins' },
   { table: 'site_wifi_networks', id: 'id', column: 'passphrase_encrypted', label: 'Site Wi-Fi passphrases' },
+  { table: 'site_wifi_originals', id: 'id', column: 'settings_encrypted', label: 'Radio settings from before Site Wi-Fi' },
 ];
 
 /** WireGuard private keys made for a tunnel end not set up yet: encrypted values inside JSON. */

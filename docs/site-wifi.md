@@ -62,6 +62,58 @@ them would leave it none. Turning the box off later leaves the radios as they ar
 
 The width and channel settings for one radio go in one write, so its clients drop only once.
 
+## The radios' own SSID
+
+Every radio has one SSID of its own, set on the radio interface itself: on a new or reset AP, the
+factory one. The site's networks go beside it as virtual SSIDs, so the factory SSID stays on the
+air. Under **Radios' Own SSID**, choose a network per band to put it on the radio itself instead.
+**Leave as it is**, the default, doesn't touch it.
+
+With a network chosen, applying does this on each AP:
+
+- The radio stops broadcasting the SSID it had and broadcasts the chosen network, with its
+  password, security and VLAN. **Devices on the old SSID drop**, and can't come back unless they
+  know the new one. The AP's row names both SSIDs and how many devices are on the old one, and
+  applying asks first.
+- If the network was there as a virtual SSID, that one is removed, so it isn't on the air twice.
+  The other networks stay virtual.
+- What the radio had (SSID, password, security, VLAN and bridge port settings) is recorded before
+  anything is written. The record is encrypted, like the passwords MikroMan keeps for your devices,
+  and is part of its [backups](platform-backup.md).
+- A radio that is switched off stays off.
+
+### Putting it back
+
+The next apply gives a radio its recorded settings back when:
+
+- the band goes back to **Leave as it is**,
+- the network is taken off the list, or moved to the other band only,
+- you tick **Keep this access point's own SSIDs on its radios** in the AP's row, which leaves that
+  AP out, or
+- the AP moves to a site that hasn't chosen a network for its radios.
+
+If the network is still on the list, it goes back beside the radio's own SSID as a virtual one. The
+factory SSID of many APs has no password: the AP's row says so before you put one of those back on
+the air. If the SSID the radio had is now one of the site's networks itself, that network goes on
+the radio instead.
+
+A radio you change by hand afterwards is yours: clear its Site Wi-Fi comment
+(`mtm-site-wifi:...`) and MTM won't write the old settings over it. Deleting an AP from MikroMan
+deletes its record too, so put its SSID back first if you want it.
+
+### When it can't
+
+MTM leaves the radio's own SSID alone, says why in the AP's row, and puts the network beside it as a
+virtual SSID, when:
+
+- a CAPsMAN controller provisions the radio, or a station (an uplink to another AP) or WDS runs
+  on it,
+- MTM reaches the AP through that radio, or can't tell which way it reaches it,
+- another device MTM manages is connected through that SSID, such as an AP with a wireless uplink,
+- the radio isn't in the AP's bridge, or carries another MikroMan's SSID, or
+- its password can't be read, so it couldn't be put back. The AP's login needs the `sensitive`
+  policy.
+
 ## Roaming
 
 Without a controller, APs can't hand a client to each other. RouterOS does fast roaming
@@ -121,9 +173,11 @@ do, per network and radio:
 | adds | A new SSID goes on that radio. |
 | changes | MTM's own SSID differs (password, security, VLAN) and is brought in line. |
 | takes over | The radio already broadcasts that SSID, made some other way. MTM takes it over and changes what differs. |
+| replaces SSID | The network goes on the radio itself, instead of [the SSID there](#the-radios-own-ssid). |
 | can't | Not possible on this AP; open it to see why. |
 
 With a channel width set, each radio also shows a **width** chip: **ok**, **changes**, or **can't**.
+An **own SSID** chip says a radio gets its own SSID back (**put back**), or can't give it up (**can't**).
 
 Open an AP to see the exact list of changes, and anything to read first. **Apply to** one AP, or
 **Apply to N access points** to go through all of them. Each AP is changed on its own under
@@ -133,8 +187,8 @@ rest wait. **Review changes** shows the writes for one AP without making them.
 MTM marks the SSIDs it makes with the comment `mtm-site-wifi:<install>:<id>`: a mark of its own,
 made once per MikroMan, and the network's number. Removing a network from the list and
 applying removes those SSIDs from the APs. A radio's own SSID (the radio interface itself, not a
-virtual AP) is never removed, and SSIDs MTM didn't make are left alone unless one has the same
-name as a network on the list.
+virtual AP) is never removed, only replaced when you [choose to](#the-radios-own-ssid), and SSIDs
+MTM didn't make are left alone unless one has the same name as a network on the list.
 
 ### More than one MikroMan
 
