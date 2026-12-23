@@ -91,7 +91,7 @@ function ListModal({ list, devices, onClose }: { list: SharedList | null; device
   const mustPreview = form.device_ids.length > 0 && !preview.data;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true">
       <div className="card w-full max-w-3xl mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-5 border-b border-[var(--line)]">
           <h2 className="text-lg font-semibold text-ink">{list ? `Edit ${list.name}` : 'New Shared List'}</h2>
