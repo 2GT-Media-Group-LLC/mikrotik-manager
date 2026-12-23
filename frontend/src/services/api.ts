@@ -1654,6 +1654,9 @@ export const jumpHostsApi = {
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
 export interface ClientDetail extends Client {
+  /** The radio it's on (#706): the channel's frequency, or the band when that isn't known. */
+  radio_frequency?: number | null;
+  radio_band?: string | null;
   device_type?: string;
   ssid?: string;
   vlan_name?: string;

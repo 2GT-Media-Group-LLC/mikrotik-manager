@@ -8,6 +8,13 @@ export function bandOfFreq(mhz: number): PlanBand {
   return mhz < 2500 ? '2.4' : mhz < 5925 ? '5' : '6';
 }
 
+/** "5 GHz" for the radio a client is on: from its frequency, else RouterOS's band ("5ghz-a/n/ac"). */
+export function radioBand(frequency?: number | null, band?: string | null): string | null {
+  if (frequency) return `${bandOfFreq(frequency)} GHz`;
+  const m = /^([256])ghz/i.exec(band ?? '');
+  return m ? `${m[1] === '2' ? '2.4' : m[1]} GHz` : null;
+}
+
 /** Centre frequency of a channel number in a band. */
 export function channelCentre(band: PlanBand, ch: number): number {
   // Channel 14 is the odd one: 12 MHz past 13, not 5.

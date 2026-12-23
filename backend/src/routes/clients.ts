@@ -418,6 +418,7 @@ router.get('/:mac', async (req, res) => {
      SELECT c.*, d.name as device_name, d.device_type,
             ${CLIENT_MAC_COLUMNS}, ${CLIENT_NAMES_COLUMNS},
             COALESCE(c.capsman_ssid, wi.ssid) as ssid,
+            wi.frequency AS radio_frequency, wi.band AS radio_band,
             v.name as vlan_name
      FROM ${CLIENT_SIGHTINGS} c
      JOIN devices d ON d.id = c.device_id

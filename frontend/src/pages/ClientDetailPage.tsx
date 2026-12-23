@@ -24,6 +24,7 @@ import DevicePicker from '../components/common/DevicePicker';
 import { apiErrorMessage } from '../utils/apiError';
 import type { Device } from '../types';
 import { limitDeviceFor } from '../utils/clientLimit';
+import { radioBand } from '../utils/channelPlan';
 import FastTrackNote from '../components/common/FastTrackNote';
 import { CATEGORY_META, SELECTABLE_CATEGORIES } from '../utils/clientCategories';
 import type { ClientDetail } from '../services/api';
@@ -723,6 +724,10 @@ function ClientDetailsCard({ client, canWrite }: { client: ClientDetail; canWrit
 
         {client.ssid && (
           <DetailRow label="SSID">{client.ssid}</DetailRow>
+        )}
+
+        {client.client_type === 'wireless' && radioBand(client.radio_frequency, client.radio_band) && (
+          <DetailRow label="Band">{radioBand(client.radio_frequency, client.radio_band)}</DetailRow>
         )}
 
         <DetailRow label="Last Seen">

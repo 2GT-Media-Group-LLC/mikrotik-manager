@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandOfFreq, coveredChannels, isDfs, planBlocks, planChannels, planWidths } from './channelPlan';
+import { radioBand, bandOfFreq, coveredChannels, isDfs, planBlocks, planChannels, planWidths } from './channelPlan';
 
 describe('channel plan', () => {
   it('knows the band from the frequency', () => {
@@ -43,5 +43,14 @@ describe('channel plan', () => {
     expect(planBlocks('6', planChannels('6', []), 160)[1][0]).toBe(33);
     expect(planWidths('2.4', [40])).toEqual([20, 40]);
     expect(planWidths('5', [80])).toEqual([20, 40, 80, 160]);
+  });
+});
+
+describe('radioBand', () => {
+  it('names a client\'s band from the channel, else the setting', () => {
+    expect(radioBand(5180, '5ghz-a/n/ac')).toBe('5 GHz');
+    expect(radioBand(2437)).toBe('2.4 GHz');
+    expect(radioBand(null, '2ghz-b/g/n')).toBe('2.4 GHz');
+    expect(radioBand(null, null)).toBeNull();
   });
 });
