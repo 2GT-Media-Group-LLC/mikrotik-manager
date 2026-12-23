@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.41
+
+- **Security: the bandwidth test now checks both devices.** On an install with several sites, an
+  operator or admin of one site could run a bandwidth test against a device in another site. That
+  briefly changed the other device's bandwidth server settings, and could show them its RouterOS
+  login. The test now needs access to both devices. Installs where every account can see every site
+  aren't affected. Thanks to Ugur Celik (ucsurf) for reporting it privately.
+
+If you give accounts access to single sites, please update.
+
+Updating changes nothing in the database.
+
 ## 1.1.40
 
 - Updated `axios`, the package the web interface makes its requests with, which had a known flaw. It
