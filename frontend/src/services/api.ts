@@ -2613,6 +2613,8 @@ export interface ZonesData {
   config: ZoneConfig | null;
   applied_at: string | null;
   applied_by: string | null;
+  /** Its zones from before it was removed and added again (#713). */
+  kept?: { zones: string[]; applied_at: string | null; removed_at: string; matches: boolean } | null;
   eligible: boolean;
   foreign_rules: number;
   lists: { name: string; members: { interface: string; dynamic: boolean }[] }[];
@@ -2650,6 +2652,8 @@ export const zonesApi = {
     api.put<{ message: string; added: number; removed: number; kept: number }>(`/devices/${id}/firewall/zones`,
       { ...body, ...(confirmLockout ? { confirm_lockout: true } : {}) }),
   turnOff: (id: number) => api.delete<{ message: string }>(`/devices/${id}/firewall/zones`),
+  /** Take back the zones the device had when it was removed (#713). Writes nothing to it. */
+  restore: (id: number) => api.post<{ message: string }>(`/devices/${id}/firewall/zones/restore`),
 };
 
 // ─── Routing Protocols (per-device) ───────────────────────────────────────────

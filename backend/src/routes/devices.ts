@@ -1654,6 +1654,14 @@ function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null
   return { input, errors, warnings, desired, desired6 };
 }
 
+/** The zones this device had when it was last removed from the manager (#713), while it has no setup of its own that is on. */
+interface KeptZones { config: ZoneConfig; desired: CompiledRule[]; desired_v6: CompiledRule[] | null; applied_at: string | null; removed_at: string }
+const keptZones = (device: DeviceRow, row: ZoneRow | null | undefined) => {
+  const serial = (device as unknown as { serial_number?: string | null }).serial_number;
+  return row?.enabled || !serial ? Promise.resolve(null)
+    : queryOne<KeptZones>(`SELECT config, desired, desired_v6, applied_at, removed_at FROM firewall_zone_kept WHERE serial_number = $1`, [serial]);
+};
+
 // GET /api/devices/:id/firewall/zones — the zone setup, what the device has
 // to build it from, and whether the device still matches the last apply.
 router.get('/:id/firewall/zones', async (req, res) => {
@@ -1666,6 +1674,7 @@ router.get('/:id/firewall/zones', async (req, res) => {
     const live = await c.getZoneContext();
     const managerIp = await managerAddressOf(c, deviceRow);
     const elig = zoneEligibility(live.filter);
+    const kept = await keptZones(deviceRow, row);
     // Firewall Logs' zone columns (#415) follow what the device has now.
     if (row?.enabled && row.config?.zones) {
       await query(`UPDATE firewall_zone_configs SET interface_zones = $2 WHERE device_id = $1`,
@@ -1676,6 +1685,11 @@ router.get('/:id/firewall/zones', async (req, res) => {
       config: row?.config ?? null,
       applied_at: row?.applied_at ?? null,
       applied_by: row?.applied_by ?? null,
+      // Its zones from before it was removed and added again (#713), and whether the device still matches them.
+      kept: kept ? {
+        zones: kept.config.zones, applied_at: kept.applied_at, removed_at: kept.removed_at,
+        matches: !zoneDrift(live.filter, kept.desired) && !(kept.desired_v6 && live.filter6 && zoneDrift(live.filter6, kept.desired_v6)),
+      } : null,
       eligible: elig.ok,
       foreign_rules: elig.foreign,
       lists: zoneLists(live).map((name) => ({
@@ -1849,6 +1863,25 @@ router.put('/:id/firewall/zones', requireWrite, async (req, res) => {
       added: rules.add.length, removed: rules.remove.length, kept: rules.keep,
     };
   });
+});
+
+// POST /api/devices/:id/firewall/zones/restore — take back the zones the device
+// had when it was last removed (#713). Nothing is written to the device: what
+// has changed on it since shows as a change from the zones, as any hand edit does.
+router.post('/:id/firewall/zones/restore', requireWrite, async (req, res) => {
+  const deviceRow = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [req.params.id]);
+  if (!deviceRow) return res.status(404).json({ error: 'Device not found' });
+  const taken = await query<{ device_id: number }>(
+    `INSERT INTO firewall_zone_configs (device_id, config, desired, desired_v6, interface_zones, enabled, applied_at, applied_by, updated_at)
+     SELECT d.id, k.config, k.desired, k.desired_v6, k.interface_zones, TRUE, k.applied_at, k.applied_by, NOW()
+       FROM devices d JOIN firewall_zone_kept k ON k.serial_number = d.serial_number WHERE d.id = $1
+     ON CONFLICT (device_id) DO UPDATE SET config = EXCLUDED.config, desired = EXCLUDED.desired, desired_v6 = EXCLUDED.desired_v6,
+       interface_zones = EXCLUDED.interface_zones, enabled = TRUE, applied_at = EXCLUDED.applied_at, applied_by = EXCLUDED.applied_by, updated_at = NOW()
+       WHERE NOT firewall_zone_configs.enabled
+     RETURNING device_id`, [req.params.id]);
+  if (!taken.length) return res.status(409).json({ error: 'There are no saved zones for this device, or its zones are already on.' });
+  await query(`DELETE FROM firewall_zone_kept k USING devices d WHERE d.id = $1 AND k.serial_number = d.serial_number`, [req.params.id]);
+  return res.json({ message: 'Zones are on again. Nothing on the device was changed.' });
 });
 
 // DELETE /api/devices/:id/firewall/zones — stop managing the firewall with

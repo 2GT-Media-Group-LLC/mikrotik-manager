@@ -75,6 +75,7 @@ export const CONFIG_TABLES = [
   'site_wifi_originals',
   'site_vlans',
   'firewall_zone_configs',
+  'firewall_zone_kept',
   'wan_failover',
   'wireguard_tunnels',
   'ipsec_tunnels',

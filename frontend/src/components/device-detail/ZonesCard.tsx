@@ -70,6 +70,7 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
   });
   const apply = () => applyMut.mutate(false, { onError: guard.onError(() => applyMut.mutate(true, { onError: fail }), fail) });
   const offMut = useMutation({ mutationFn: () => zonesApi.turnOff(deviceId), onSuccess: (res) => done(res.data.message), onError: fail });
+  const restoreMut = useMutation({ mutationFn: () => zonesApi.restore(deviceId), onSuccess: (res) => done(res.data.message), onError: fail });
 
   if (isLoading) return null;
   if (error || !data) return null;
@@ -98,6 +99,21 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
             MTM writes the whole filter table from that, and keeps it that way.
           </p>
           {message && <p className="text-xs text-green-600 dark:text-green-400">{message}</p>}
+          {failure && <p className="text-xs text-red-600 dark:text-red-400">{failure}</p>}
+          {data.kept && (
+            <div className="p-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 text-xs text-gray-700 dark:text-slate-200 space-y-2">
+              <p>
+                This device had zones when it was removed on {formatDateTime(data.kept.removed_at)}: {data.kept.zones.join(', ')}.{' '}
+                {data.kept.matches ? 'Its firewall still matches them.'
+                  : 'Its firewall has changed since. You’ll see what’s different before anything is written.'}
+              </p>
+              {canWrite && (
+                <button className="btn-primary text-xs py-1.5" disabled={restoreMut.isPending} onClick={() => restoreMut.mutate()}>
+                  {restoreMut.isPending ? 'Restoring…' : 'Use these zones again'}
+                </button>
+              )}
+            </div>
+          )}
           {data.eligible ? (
             canWrite && <button className="btn-secondary text-xs py-1.5" onClick={() => { setSetup(true); setMessage(''); }}>Set up zones</button>
           ) : (

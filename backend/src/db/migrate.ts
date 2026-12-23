@@ -1057,6 +1057,21 @@ ALTER TABLE firewall_zone_configs ADD COLUMN IF NOT EXISTS interface_zones JSONB
 -- The IPv6 filter table the last apply wrote, when the zones cover IPv6 too (#565).
 ALTER TABLE firewall_zone_configs ADD COLUMN IF NOT EXISTS desired_v6 JSONB;
 
+-- The zone setup of a device that was removed (#713), by its serial number, so
+-- the device can have it back when it's added again: its rules are still on it,
+-- and nothing on a device says which zones made them. Kept for a year.
+CREATE TABLE IF NOT EXISTS firewall_zone_kept (
+  serial_number   VARCHAR(64) PRIMARY KEY,
+  device_name     VARCHAR(255),
+  config          JSONB NOT NULL,
+  desired         JSONB NOT NULL,
+  desired_v6      JSONB,
+  interface_zones JSONB,
+  applied_at      TIMESTAMPTZ,
+  applied_by      VARCHAR(50),
+  removed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS device_ssh_keys (
   device_id        INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
   key_type         VARCHAR(24) NOT NULL DEFAULT 'ed25519',
