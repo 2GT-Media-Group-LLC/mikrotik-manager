@@ -7,6 +7,13 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- Updated `axios`, the package the web interface makes its requests with, which had a known flaw. It
+  only affects a setup the manager doesn't use, so nothing here was exposed.
+
+Updating changes nothing in the database.
+
 ## 1.1.39
 
 - **A Wi-Fi client keeps its history after it goes offline**
