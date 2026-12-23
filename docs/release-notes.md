@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.79
 
 - **Shared Address Lists** ([#709](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/709), thanks ebs-10). Keep one address list, such as your trusted
   management addresses, under **Security → Shared Address Lists**, and it's written to the routers
