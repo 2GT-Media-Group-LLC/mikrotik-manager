@@ -398,6 +398,17 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
       byDevice.get(at)!.push(c);
     }
     for (const [dev, list] of byDevice) {
+      // By VLAN (#296): one chip per VLAN, each opening to its clients, so a
+      // guest VLAN with hundreds of phones doesn't bury the few that matter.
+      // A device whose clients are all in one VLAN (or none known) opens flat,
+      // with the VLAN named on the count itself (#703).
+      const byVlan = new Map<string, TopologyClient[]>();
+      for (const c of list) {
+        const k = c.vlan ?? 'No VLAN';
+        if (!byVlan.has(k)) byVlan.set(k, []);
+        byVlan.get(k)!.push(c);
+      }
+      const onlyVlan = input.groupClientsByVlan && byVlan.size === 1 ? list[0].vlan ?? undefined : undefined;
       // The count chip always stays: open, its clients hang from it as one
       // block, so they never mix with the device's real children in a row.
       const group = nodeId.clientGroup(dev);
@@ -405,7 +416,7 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
       ensure(group); connect(dev, group);
       clientNodes.push({
         id: group, kind: 'clientGroup', x: 0, y: 0,
-        data: { deviceId: dev, count: list.length, wireless: list.filter((c) => c.wireless).length, expanded: open },
+        data: { deviceId: dev, count: list.length, wireless: list.filter((c) => c.wireless).length, expanded: open, ...(onlyVlan ? { label: onlyVlan } : {}) },
       });
       clientEdges.push({ id: `cgedge-${dev}`, kind: 'client', source: dev, target: group, parallel: 0 });
       clientChips.push(dev);
@@ -418,15 +429,6 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
           clientEdges.push({ id: `cedge-${c.mac}`, kind: 'client', source: parent, target: id, parallel: 0, label: c.interface ?? undefined });
         }
       };
-      // By VLAN (#296): one chip per VLAN, each opening to its clients, so a
-      // guest VLAN with hundreds of phones doesn't bury the few that matter.
-      // A device whose clients are all in one VLAN (or none known) opens flat.
-      const byVlan = new Map<string, TopologyClient[]>();
-      for (const c of list) {
-        const k = c.vlan ?? 'No VLAN';
-        if (!byVlan.has(k)) byVlan.set(k, []);
-        byVlan.get(k)!.push(c);
-      }
       const vlanChips = input.groupClientsByVlan && byVlan.size >= 2;
       const order = [...byVlan.keys()].sort((a, b) => (a === 'No VLAN' ? 1 : b === 'No VLAN' ? -1 : a.localeCompare(b, undefined, { numeric: true })));
       if (vlanChips) for (const label of order) clientChips.push(`${group}:vlan:${label}`);

@@ -142,6 +142,16 @@ describe('buildTopologyGraph', () => {
       expect(Math.abs(chip.y - 6048)).toBeLessThan(1000);
     });
 
+    it('names the VLAN on the count when all its clients are in one (#703)', () => {
+      const one = (over: Record<string, unknown>, vlan: string | null) => buildTopologyGraph(withClients({
+        expandedClients: new Set(), ...over,
+        clients: [{ mac: 'A', name: 'pi', ip: null, deviceId: 2, interface: 'ether2', wireless: false, portKnown: true, behindNeighbour: false, vlan }],
+      })).nodes.find((n) => n.id === 'clients-2')!.data.label;
+      expect(one({ groupClientsByVlan: true }, 'VLAN 10 · servers')).toBe('VLAN 10 · servers');
+      expect(one({ groupClientsByVlan: false }, 'VLAN 10 · servers')).toBeUndefined();
+      expect(one({ groupClientsByVlan: true }, null)).toBeUndefined();
+    });
+
     it('lists every client chip for opening them all', () => {
       expect(buildTopologyGraph(withClients({ expandedClients: new Set() }))).toMatchObject({ clientChips: ['2'], clientCount: 2 });
       const byVlan = buildTopologyGraph(withClients({ expandedClients: new Set(), groupClientsByVlan: true }));

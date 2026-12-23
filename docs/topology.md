@@ -340,8 +340,8 @@ Tick **By VLAN** to open a chip into one chip per VLAN first, each with its coun
 to see their clients (#296). A guest VLAN with hundreds of phones then stays folded while the few
 clients on management or camera VLANs are a click away. A VLAN is named after the VLAN interface
 the client was seen on, or shown as "VLAN 1212" with the device's name for that VLAN when it has
-one. A device whose clients are all in one VLAN opens straight to them. The setting is remembered
-in your browser.
+one. A device whose clients are all in one VLAN opens straight to them, with the VLAN named on its
+chip (#703). The setting is remembered in your browser.
 
 A client is usually seen by several devices at once: the router in ARP, every switch on the way
 to it, and the access point it's associated with. It is drawn where it actually connects:
