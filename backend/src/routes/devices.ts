@@ -2894,6 +2894,8 @@ router.put('/:id/address-lists/:entryId', requireWrite, async (req, res) => {
   if (!family) return;
   const params: Record<string, string> = {};
   for (const k of ['list', 'address', 'comment'] as const) if (req.body[k] !== undefined) params[k] = String(req.body[k]);
+  if (params.list?.trim() === '' || params.address?.trim() === '') return res.status(400).json({ error: 'list and address are required' });
+  if (req.body.timeout) params.timeout = String(req.body.timeout);
   if (req.body.disabled !== undefined) params.disabled = req.body.disabled ? 'yes' : 'no';
   const entryId = req.params.entryId;
   const meta = family === 'ipv6'

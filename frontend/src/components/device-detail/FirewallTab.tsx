@@ -417,6 +417,9 @@ function AddressListsCard({ deviceId, deviceName, family }: { deviceId: number; 
   const [adding, setAdding] = useState(false);
   const [list, setList] = useState(''); const [address, setAddress] = useState(''); const [comment, setComment] = useState('');
   const [err, setErr] = useState('');
+  // Editing an entry in place (#709).
+  const [edit, setEdit] = useState<{ id: string; list: string; address: string; comment: string; timeout: string } | null>(null);
+  const [editErr, setEditErr] = useState('');
 
   const { data: entries = [] } = useQuery({
     queryKey: fwKey('address-lists', deviceId, family),
@@ -443,6 +446,30 @@ function AddressListsCard({ deviceId, deviceName, family }: { deviceId: number; 
       devicesApi.updateAddressListEntry(deviceId, id, { disabled, ...(confirm ? { confirm_lockout: true } : {}) }, family),
     onSuccess: (res) => { invalidate(); setErr(''); guard.onSuccess(res); },
   });
+  const editMut = useMutation({
+    mutationFn: ({ id, data, confirm }: { id: string; data: Record<string, unknown>; confirm?: boolean }) =>
+      devicesApi.updateAddressListEntry(deviceId, id, { ...data, ...(confirm ? { confirm_lockout: true } : {}) }, family),
+    onSuccess: (res) => { invalidate(); setEdit(null); setEditErr(''); guard.onSuccess(res); },
+  });
+  /** What the edit form changes about the entry; only that is sent. */
+  const editChanges = (): Record<string, unknown> => {
+    const cur = edit && entries.find((x) => x['.id'] === edit.id);
+    if (!edit || !cur) return {};
+    const next = { list: edit.list.trim(), address: edit.address.trim(), comment: edit.comment.trim() };
+    return {
+      ...Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== (cur[k] ?? ''))),
+      // Counts down on the router, so it's only sent when a new one is given.
+      ...(edit.timeout.trim() ? { timeout: edit.timeout.trim() } : {}),
+    };
+  };
+  const editReady = !!edit && !!edit.list.trim() && !!edit.address.trim() && Object.keys(editChanges()).length > 0;
+  const saveEdit = () => {
+    if (!edit || !editReady) return;
+    const { id } = edit;
+    const data = editChanges();
+    const failEdit = (e: unknown) => setEditErr(errMsg(e));
+    editMut.mutate({ id, data }, { onError: guard.onError(() => editMut.mutate({ id, data, confirm: true }, { onError: failEdit }), failEdit) });
+  };
   const add = () => addMut.mutate(false, { onError: guard.onError(() => addMut.mutate(true, { onError: fail }), fail) });
   const remove = (id: string) => delMut.mutate({ id }, { onError: guard.onError(() => delMut.mutate({ id, confirm: true }, { onError: fail }), fail) });
   const toggle = (id: string, disabled: boolean) =>
@@ -459,7 +486,7 @@ function AddressListsCard({ deviceId, deviceName, family }: { deviceId: number; 
 
   return (
     <div className="card overflow-hidden">
-      <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={addMut.isPending || delMut.isPending || togMut.isPending} />
+      <GuardedWriteUi state={guard} deviceId={deviceId} deviceName={deviceName} pending={addMut.isPending || delMut.isPending || togMut.isPending || editMut.isPending} />
       <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2 p-4 text-left">
         <div className="w-7 h-7 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg flex items-center justify-center flex-shrink-0">
           <List className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
@@ -484,19 +511,42 @@ function AddressListsCard({ deviceId, deviceName, family }: { deviceId: number; 
                 {(grouped.get(name) ?? []).map(e => {
                   const off = e.disabled === 'true';
                   const busy = togMut.isPending && togMut.variables?.id === e['.id'];
+                  if (edit?.id === e['.id']) {
+                    return (
+                      <form key={e['.id']} className="px-3 py-2 space-y-2 bg-blue-50/50 dark:bg-blue-900/10" onSubmit={(ev) => { ev.preventDefault(); saveEdit(); }}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input className="input text-xs" aria-label="List name" value={edit.list} list="al-edit-names" onChange={(ev) => setEdit({ ...edit, list: ev.target.value })} />
+                          <datalist id="al-edit-names">{listNames.map((n) => <option key={n} value={n} />)}</datalist>
+                          <input className="input font-mono text-xs" aria-label="Address" value={edit.address} autoFocus onChange={(ev) => setEdit({ ...edit, address: ev.target.value })} />
+                          <input className="input text-xs" aria-label="Comment" value={edit.comment} placeholder="comment (optional)" onChange={(ev) => setEdit({ ...edit, comment: ev.target.value })} />
+                          <input className="input text-xs" aria-label="Timeout" value={edit.timeout} title="How long the entry stays. The router also drops entries with a timeout when it restarts."
+                            placeholder={e.timeout ? `${e.timeout} left; a new timeout, e.g. 1d` : 'timeout, e.g. 1d (empty: it stays)'} onChange={(ev) => setEdit({ ...edit, timeout: ev.target.value })} />
+                        </div>
+                        {editErr && <p className="text-xs text-red-500">{editErr}</p>}
+                        <div className="flex justify-end gap-2">
+                          <button type="button" onClick={() => { setEdit(null); setEditErr(''); }} className="btn-secondary text-xs py-1">Cancel</button>
+                          <button type="submit" disabled={!editReady || editMut.isPending} className="btn-primary text-xs py-1">Save</button>
+                          <ReviewChangesButton className="text-xs py-1" deviceName={deviceName} applyLabel="Save" onApply={saveEdit} disabled={!editReady || editMut.isPending}
+                            request={() => devicesApi.updateAddressListEntry(deviceId, edit.id, editChanges(), family)} />
+                        </div>
+                      </form>
+                    );
+                  }
                   return (
                     <div key={e['.id']} className="flex items-center gap-2 px-3 py-1.5 text-xs">
                       <span className={clsx('font-mono', off ? 'text-gray-400 line-through' : 'text-gray-700 dark:text-slate-300')}>{e.address}</span>
                       {e.comment && <span className="text-gray-400 italic truncate">{e.comment}</span>}
                       {off && <span className="text-gray-400 text-[10px] uppercase tracking-wide">disabled</span>}
-                      {e.dynamic === 'true' && <span className="text-amber-500 text-[10px]">dynamic</span>}
-                      {canWrite && e.dynamic !== 'true' && (
+                      {e.dynamic === 'true' && <span className="text-amber-500 text-[10px]">{e.timeout ? `${e.timeout} left` : 'dynamic'}</span>}
+                      {canWrite && (e.dynamic !== 'true' || !!e.timeout) && (
                         <div className="ml-auto flex items-center gap-2">
                           <button onClick={() => toggle(e['.id'], !off)} disabled={busy}
                             title={off ? 'Enable this entry' : 'Disable this entry (it stays in the list)'}
                             className={clsx('disabled:opacity-40', off ? 'text-gray-400 hover:text-green-600' : 'text-green-600 hover:text-gray-500')}>
                             <Power className="w-3.5 h-3.5" />
                           </button>
+                          <button onClick={() => { setEditErr(''); setEdit({ id: e['.id'], list: e.list ?? '', address: e.address ?? '', comment: e.comment ?? '', timeout: '' }); }}
+                            title="Edit this entry" className="text-gray-400 hover:text-blue-600"><Pencil className="w-3.5 h-3.5" /></button>
                           <button onClick={() => remove(e['.id'])} title="Remove this entry" className="text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
                         </div>
                       )}
