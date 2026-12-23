@@ -57,6 +57,8 @@ export interface DevicePlan {
   add: string[]; change: string[]; remove: string[]; others: string[]; blocked: string[];
   /** Why the sync would be refused: it's predicted to cut the manager off. */
   lockout: string | null;
+  /** What Change Guard couldn't rule out: it's written, with the router's own restore armed. */
+  warning: string | null;
 }
 
 /** What a sync would do on one router, read live; nothing is written. */
@@ -64,7 +66,7 @@ export async function planForDevice(
   list: { id: number | null; name: string; family: SharedFamily; replace_others: boolean }, desired: SharedEntry[], deviceId: number,
 ): Promise<DevicePlan> {
   const d = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [deviceId]);
-  const base: DevicePlan = { device_id: deviceId, device_name: d?.name ?? '', error: null, add: [], change: [], remove: [], others: [], blocked: [], lockout: null };
+  const base: DevicePlan = { device_id: deviceId, device_name: d?.name ?? '', error: null, add: [], change: [], remove: [], others: [], blocked: [], lockout: null, warning: null };
   if (!d) return { ...base, error: 'Device not found' };
   const c = new DeviceCollector(d);
   try {
@@ -73,12 +75,14 @@ export async function planForDevice(
       `SELECT owned FROM shared_address_list_devices WHERE list_id = $1 AND device_id = $2`, [list.id, deviceId]))?.owned ?? [];
     const plan = planSharedSync(await readList(c, list), desired, owned, { family: list.family, replaceOthers: list.replace_others });
     let lockout: string | null = null;
+    let warning: string | null = null;
     if (planSize(plan) && list.family === 'ipv4') {
       const device = d as unknown as GuardDevice;
       const v = analyzeChange(await captureSnapshot(device), device, { kind: 'batch', changes: changesOf(list, plan) });
       if (v.severity === 'critical') lockout = v.headline;
+      else if (v.severity !== 'safe') warning = v.violations[0]?.detail ?? v.headline;
     }
-    return { ...base, add: plan.add.map((e) => e.address), change: plan.set.map((s) => s.address), remove: plan.remove.map((r) => r.address), others: plan.others, blocked: plan.blocked, lockout };
+    return { ...base, add: plan.add.map((e) => e.address), change: plan.set.map((s) => s.address), remove: plan.remove.map((r) => r.address), others: plan.others, blocked: plan.blocked, lockout, warning };
   } catch (err) {
     return { ...base, error: (err as Error).message };
   } finally {

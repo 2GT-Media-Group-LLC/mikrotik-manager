@@ -51,6 +51,7 @@ function PlanRow({ p }: { p: SharedListPlan }) {
       ))}
       {p.others.length > 0 && <p className="text-xs text-ink-3 mt-0.5">Left alone: {p.others.length} of its own.</p>}
       {p.blocked.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">Can&rsquo;t add {p.blocked.join(', ')}: already there as dynamic.</p>}
+      {p.warning && <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5 flex gap-1"><AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />{p.warning} It&rsquo;s written, and the router puts itself back if MikroMan can&rsquo;t reach it afterwards.</p>}
       {p.lockout && <p className="text-xs text-red-600 dark:text-red-400 mt-0.5 flex gap-1"><AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />This router will be skipped, because it could cut MikroMan off. {p.lockout}</p>}
     </div>
   );

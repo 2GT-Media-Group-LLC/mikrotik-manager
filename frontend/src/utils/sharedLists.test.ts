@@ -19,7 +19,7 @@ describe('shared address lists', () => {
       .toEqual([{ address: '192.0.2.1', comment: '', disabled: true }]);
   });
   it('says what a sync does', () => {
-    const p = { device_id: 1, device_name: 'r', error: null, lockout: null, add: ['a', 'b'], change: [], remove: ['c'], others: [], blocked: [] };
+    const p = { device_id: 1, device_name: 'r', error: null, lockout: null, warning: null, add: ['a', 'b'], change: [], remove: ['c'], others: [], blocked: [] };
     expect(planText(p)).toBe('2 to add, 1 to remove');
     expect(planText({ ...p, add: [], remove: [] })).toBe('Nothing to change');
   });

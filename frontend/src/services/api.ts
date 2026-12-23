@@ -748,7 +748,7 @@ export interface SharedListInput {
   name: string; family: 'ipv4' | 'ipv6'; replace_others: boolean; notes: string; entries: SharedListEntry[]; device_ids: number[]; remove_entries?: boolean;
 }
 export interface SharedListPlan {
-  device_id: number; device_name: string; error: string | null; lockout: string | null;
+  device_id: number; device_name: string; error: string | null; lockout: string | null; warning: string | null;
   add: string[]; change: string[]; remove: string[]; others: string[]; blocked: string[];
 }
 export const sharedListsApi = {
