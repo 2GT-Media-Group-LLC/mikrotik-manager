@@ -40,7 +40,7 @@ const OWN_CONNECTIONS = new Map([
   ['services/firmwareMirror.ts', 'downloads from mikrotik.com only'],
   ['utils/oui.ts', 'the IEEE vendor list'],
   ['utils/asnDatabase.ts', 'the iptoasn.com IP owner list (#366)'],
-  ['services/dns/DnsLogService.ts', 'AdGuard Home query logs, at the address an admin configured (#366)'],
+  ['services/dns/DnsLogService.ts', 'DNS query logs, at the address an admin configured (#366) or NextDNS\'s own (#710)'],
   ['routes/clients.ts', 'a Wake-on-LAN broadcast, not a connection to a device'],
   ['services/netflow/NetflowCollector.ts', 'listens for flows the devices send'],
 ]);

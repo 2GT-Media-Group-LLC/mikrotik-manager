@@ -12,6 +12,8 @@ export interface QueryLogItem {
   question?: { name?: string; type?: string };
   answer?: Array<{ type?: string; value?: string }> | null;
   reason?: string;
+  /** NextDNS only (#710): which client made it isn't known. Counted for the site, under client ''. */
+  unmatched?: boolean;
 }
 
 export interface NameCount { hour: string; clientIp: string; name: string; allowed: number; blocked: number }
@@ -54,9 +56,9 @@ export function summarise(items: QueryLogItem[], after: number | null): {
     if (!Number.isFinite(t) || (after !== null && t <= after)) continue;
     // Read is read, counted or not: skipped entries mustn't be read again next poll.
     if (newest === null || t > newest) newest = t;
-    const clientIp = typeof it.client === 'string' && net.isIP(it.client) && !isLoopback(it.client) ? it.client : null;
+    const clientIp = it.unmatched ? '' : typeof it.client === 'string' && net.isIP(it.client) && !isLoopback(it.client) ? it.client : null;
     const name = cleanName(it.question?.name);
-    if (!clientIp || !name) continue;
+    if (clientIp === null || !name) continue;
     used++;
     const hour = hourOf(t);
     const k = `${hour}|${clientIp}|${name}`;

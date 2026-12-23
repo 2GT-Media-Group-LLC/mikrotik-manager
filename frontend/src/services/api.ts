@@ -3504,16 +3504,19 @@ export const trafficApi = {
 };
 
 export interface TrafficDnsNames {
-  /** Whether an AdGuard Home source covers the site(s) in view. */
+  /** Whether a DNS log source covers the site(s) in view. */
   configured: boolean;
   allowed: number;
   blocked: number;
   names: { name: string; allowed: number; blocked: number; clients: number }[];
   /** The client's addresses AdGuard Home was searched for, when one client was asked about. */
   client_addresses: string[] | null;
+  /** The site's lookups in this range that no client could be tied to (NextDNS, #710). */
+  unmatched: number;
 }
 export interface TrafficDnsClients {
   configured: boolean;
+  unmatched: number;
   clients: (TrafficTopClient & { client_ip: string; allowed: number; blocked: number; names: number })[];
 }
 
@@ -3521,7 +3524,7 @@ export interface TrafficDnsClients {
 export interface DnsSource {
   id: number;
   name: string;
-  kind: 'adguard' | 'pihole' | 'technitium';
+  kind: 'adguard' | 'pihole' | 'technitium' | 'nextdns';
   site_id: number;
   site_name: string | null;
   url: string;
@@ -3533,10 +3536,14 @@ export interface DnsSource {
   last_polled_at: string | null;
   last_error: string | null;
   queries_counted: string;
+  /** NextDNS (#710): lookups no client could be tied to, why, and the site's public addresses as entered. */
+  queries_unmatched: string;
+  last_note: string | null;
+  public_addresses: string;
 }
 export interface DnsSourceInput {
   name: string;
-  kind: 'adguard' | 'pihole' | 'technitium';
+  kind: 'adguard' | 'pihole' | 'technitium' | 'nextdns';
   site_id: number;
   url: string;
   username: string;
@@ -3544,13 +3551,14 @@ export interface DnsSourceInput {
   password?: string;
   tls_verify: boolean;
   enabled: boolean;
+  public_addresses?: string;
 }
 export const dnsSourcesApi = {
   list: () => api.get<DnsSource[]>('/dns-sources'),
   create: (data: DnsSourceInput) => api.post<{ id: number }>('/dns-sources', data),
   update: (id: number, data: DnsSourceInput) => api.put('/dns-sources/' + id, data),
   remove: (id: number) => api.delete('/dns-sources/' + id),
-  test: (data: Partial<DnsSourceInput> & { id?: number }) => api.post<{ ok: boolean; entries: number }>('/dns-sources/test', data),
+  test: (data: Partial<DnsSourceInput> & { id?: number }) => api.post<{ ok: boolean; entries: number; notes: string[] }>('/dns-sources/test', data),
   poll: (id: number) => api.post<{ ok: boolean; counted: number }>(`/dns-sources/${id}/poll`),
 };
 

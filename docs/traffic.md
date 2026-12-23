@@ -134,7 +134,7 @@ Steam, Microsoft 365, Windows Update and over 50 others (#524). RouterOS can't l
 connection, so this is best effort, from where the traffic went:
 
 1. **The names clients looked up** for the address, from an
-   [AdGuard Home, Pi-hole or Technitium source](#names-looked-up-adguard-home-pi-hole-and-technitium) or the routers'
+   [AdGuard Home, Pi-hole, Technitium or NextDNS source](#names-looked-up-adguard-home-pi-hole-and-technitium) or the routers'
    DNS caches. `rr3---sn-abc.googlevideo.com` is YouTube; `docs.google.com` is Google
    Workspace; the most specific name wins.
 2. **Who owns the address**, for companies whose networks carry only their own service:
@@ -228,7 +228,7 @@ then says when recording began, so the gap doesn't read as missing traffic.
 ### Names looked up (AdGuard Home, Pi-hole and Technitium)
 
 NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-**Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later) or Technitium DNS Server, with
+**Settings → DNS Logs** (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later), Technitium DNS Server, or [NextDNS](#nextdns), with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. **Test** checks
 the address and login first. MikroMan then reads each query log every minute and keeps
@@ -259,6 +259,34 @@ needs the certificate files in `/ssl`; without them the add-on doesn't start at 
 included, so turn **ssl** off (plain HTTP, for a manager on the same network) or add the
 certificates first. The address is then `http://<Home Assistant address>:3001`, and the login is
 a Home Assistant user: a separate one for the manager, without admin rights, is enough.
+
+#### NextDNS
+
+NextDNS (#710) is a cloud service, so there's no address to enter: choose **NextDNS** and give
+the **Profile ID** (on the profile's Setup page in NextDNS) and an **API key** (in the **API**
+section of your NextDNS account page). The key is stored encrypted and sent only to `api.nextdns.io`, over
+HTTPS with its certificate always checked. **Test** also says if the profile keeps no logs or
+leaves out domain names, which can't be counted. If NextDNS limits the requests, MikroMan waits
+before it asks again: 2 minutes at first, up to an hour.
+
+NextDNS sees a whole site as one public address, so it often can't say which client made a
+lookup. MikroMan ties a lookup to a client only when that's certain:
+
+- a [NextDNS app](https://nextdns.io) on the device, or the NextDNS CLI on the network, reported
+  the device's local address, and the lookup came from one of the site's public addresses. The
+  second part matters: a laptop in a café can have the same local address as something at home;
+- the lookup came over IPv6 from an address in the site's own networks, other than a router's.
+
+Every other lookup still counts in the site's names and totals, and the lists say how many
+weren't matched. With only the router pointed at NextDNS, that's all of them: use AdGuard Home,
+Pi-hole or Technitium when you need names per client.
+
+MikroMan takes the site's public addresses from its routers and its SNMP gateway. When neither
+holds one (a router behind the provider's own box), enter it under **The site's public addresses**,
+and change it there when the provider does. An address shared by several customers (CGNAT) can
+match someone else's device, so leave that one out. NextDNS doesn't log the addresses names
+answered with, so like Pi-hole it doesn't name destinations. Lookups show about half a minute
+late, and after a long outage only the last 24 hours are read.
 
 ### Names for addresses
 
@@ -312,7 +340,7 @@ Four settings, under **Settings → Data Retention**:
 | `netflow_retention_days` | 30 | Per-client time series (one-minute detail) |
 | `netflow_daily_retention_days` | 365 | Daily per-client rollups |
 | `retention_destinations_days` | 7 | Where traffic goes: per client, protocol and remote address, by hour |
-| `retention_dns_days` | 7 | Lookup counts and answers from AdGuard Home, Pi-hole and Technitium, and names from routers' DNS caches |
+| `retention_dns_days` | 7 | Lookup counts and answers from AdGuard Home, Pi-hole, Technitium and NextDNS, and names from routers' DNS caches |
 
 Flow records are the bulky ones; the daily rollups are small and are what the longer ranges are
 drawn from. Raising the first is the expensive change.

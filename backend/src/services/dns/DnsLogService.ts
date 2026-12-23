@@ -16,6 +16,7 @@ import { unseal } from '../../utils/sealed';
 import { summarise, type QueryLogItem } from './adguardLog';
 import { fromPihole, type PiholeQuery } from './piholeLog';
 import { fromTechnitium, type TechnitiumEntry } from './technitiumLog';
+import { nextdnsWaitsUntil, readNextdns, testNextdns } from './nextdns';
 import { stripTrailingSlashes } from '../../utils/trailingSlashes';
 
 export const POLL_MS = 60_000;
@@ -26,8 +27,8 @@ const MAX_BODY = 32 * 1024 * 1024;
 /** A first poll reads back this far, at most. */
 const FIRST_POLL_MS = 3_600_000;
 
-export type DnsSourceKind = 'adguard' | 'pihole' | 'technitium';
-export const PRODUCT: Record<DnsSourceKind, string> = { adguard: 'AdGuard Home', pihole: 'Pi-hole', technitium: 'Technitium DNS' };
+export type DnsSourceKind = 'adguard' | 'pihole' | 'technitium' | 'nextdns';
+export const PRODUCT: Record<DnsSourceKind, string> = { adguard: 'AdGuard Home', pihole: 'Pi-hole', technitium: 'Technitium DNS', nextdns: 'NextDNS' };
 
 export interface DnsSourceRow {
   id: number;
@@ -41,14 +42,16 @@ export interface DnsSourceRow {
   enabled: boolean;
   /** pg returns timestamptz as a Date. */
   cursor_at: Date | string | null;
+  /** NextDNS: the site's public addresses an admin entered. */
+  public_addresses?: string;
 }
 
-type SourceLogin = Pick<DnsSourceRow, 'kind' | 'url' | 'username' | 'password' | 'tls_verify'> & { id?: number };
+type SourceLogin = Pick<DnsSourceRow, 'kind' | 'url' | 'username' | 'password' | 'tls_verify' | 'public_addresses'> & { id?: number; site_id?: number };
 
-/** An HTTP request with a JSON answer: its status and parsed body. */
+/** An HTTP request with a JSON answer: its status, parsed body, and Retry-After if it has one. */
 export function requestJson(url: string, opts: {
   method?: 'GET' | 'POST' | 'DELETE'; headers?: Record<string, string>; body?: unknown; tlsVerify: boolean; product: string;
-}): Promise<{ status: number; body: unknown }> {
+}): Promise<{ status: number; body: unknown; retryAfter?: string }> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const payload = opts.body === undefined ? undefined : Buffer.from(JSON.stringify(opts.body));
@@ -72,8 +75,10 @@ export function requestJson(url: string, opts: {
       });
       res.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8');
-        if (!text) { resolve({ status: res.statusCode ?? 0, body: null }); return; }
-        try { resolve({ status: res.statusCode ?? 0, body: JSON.parse(text) }); } catch {
+        const retryAfter = res.headers?.['retry-after'];
+        const more = retryAfter ? { retryAfter } : {};
+        if (!text) { resolve({ status: res.statusCode ?? 0, body: null, ...more }); return; }
+        try { resolve({ status: res.statusCode ?? 0, body: JSON.parse(text), ...more }); } catch {
           reject(new Error(`The answer wasn't JSON. Is this the ${opts.product} address?`));
         }
       });
@@ -251,13 +256,20 @@ async function readTechnitium(src: SourceLogin, since: number, perPage = PAGE, m
   }
 }
 
-/** Read entries newer than `since` from a source of any kind. */
-export function readNewEntries(src: SourceLogin, since: number): Promise<QueryLogItem[]> {
-  return src.kind === 'pihole' ? readPihole(src, since) : src.kind === 'technitium' ? readTechnitium(src, since) : readAdguard(src, since);
+/** Read entries newer than `since` from a source of any kind, with anything its admin should know. */
+export async function readNewEntries(src: SourceLogin, since: number): Promise<{ items: QueryLogItem[]; note: string | null }> {
+  if (src.kind === 'nextdns') return readNextdns(src, since);
+  const items = await (src.kind === 'pihole' ? readPihole(src, since) : src.kind === 'technitium' ? readTechnitium(src, since) : readAdguard(src, since));
+  return { items, note: null };
 }
 
-/** Check an address and login: how many recent entries it answered with. */
-export async function testSource(src: SourceLogin): Promise<number> {
+/** Check an address and login: how many recent entries it answered with, and anything to know about them. */
+export async function testSource(src: SourceLogin): Promise<{ entries: number; notes: string[] }> {
+  if (src.kind === 'nextdns') return testNextdns(src);
+  return { entries: await countRecent(src), notes: [] };
+}
+
+async function countRecent(src: SourceLogin): Promise<number> {
   if (src.kind === 'pihole') {
     const sid = await piholeLogin(src);
     try {
@@ -317,13 +329,17 @@ export function cursorMs(v: Date | string | null | undefined): number | null {
 export async function pollSource(src: DnsSourceRow): Promise<{ used: number }> {
   const since = cursorMs(src.cursor_at) ?? Date.now() - FIRST_POLL_MS;
   try {
-    const items = await readNewEntries(src, since);
+    const { items, note } = await readNewEntries(src, since);
     const { counts, answers, newest, used } = summarise(items, since);
     await store(src.site_id, counts, answers);
+    const unmatched = counts.reduce((n, c) => (c.clientIp === '' ? n + c.allowed + c.blocked : n), 0);
+    // A poll without entries says nothing new, so the last note stays.
     await query(
       `UPDATE dns_sources SET cursor_at = COALESCE($2, cursor_at, NOW()), last_polled_at = NOW(), last_error = NULL,
-              queries_counted = queries_counted + $3 WHERE id = $1`,
-      [src.id, newest !== null ? new Date(newest).toISOString() : null, used]);
+              queries_counted = queries_counted + $3, queries_unmatched = queries_unmatched + $4,
+              last_note = CASE WHEN $6 THEN $5 ELSE last_note END,
+              last_matched_at = CASE WHEN $7 THEN NOW() ELSE last_matched_at END WHERE id = $1`,
+      [src.id, newest !== null ? new Date(newest).toISOString() : null, used, unmatched, note, items.length > 0, used > unmatched]);
     return { used };
   } catch (e) {
     await query(`UPDATE dns_sources SET last_polled_at = NOW(), last_error = $2 WHERE id = $1`,
@@ -354,6 +370,8 @@ class DnsLogService {
     try {
       const sources = await query<DnsSourceRow>(`SELECT * FROM dns_sources WHERE enabled ORDER BY id`).catch(() => []);
       for (const src of sources) {
+        // Turned away for asking too often: its error stays shown until the wait is over.
+        if (src.kind === 'nextdns' && nextdnsWaitsUntil(src.id)) continue;
         await pollSource(src).catch((e) => console.warn(`[DNS] ${src.name}: ${(e as Error).message}`));
       }
     } finally {

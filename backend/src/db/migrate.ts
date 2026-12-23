@@ -2174,6 +2174,12 @@ CREATE TABLE IF NOT EXISTS dns_answers (
 CREATE INDEX IF NOT EXISTS idx_dns_answers_seen ON dns_answers(last_seen);
 -- Pi-hole as well as AdGuard Home (#366).
 ALTER TABLE dns_sources ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'adguard';
+-- NextDNS (#710) sees clients from the internet: the site's public addresses
+-- as entered, the lookups no client could be tied to, and why.
+ALTER TABLE dns_sources ADD COLUMN IF NOT EXISTS public_addresses VARCHAR(1000) NOT NULL DEFAULT '';
+ALTER TABLE dns_sources ADD COLUMN IF NOT EXISTS queries_unmatched BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE dns_sources ADD COLUMN IF NOT EXISTS last_note TEXT;
+ALTER TABLE dns_sources ADD COLUMN IF NOT EXISTS last_matched_at TIMESTAMPTZ;
 -- Routers that answer DNS for their network, and the names their caches hold
 -- (#366): what names addresses wherever the clients' resolver sits.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS dns_resolver BOOLEAN NOT NULL DEFAULT FALSE;

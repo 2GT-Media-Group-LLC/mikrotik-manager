@@ -543,7 +543,7 @@ async function domainsFor(req: Request, w: TimeWindow, remotes: string[], ips?: 
   return namesForAddresses(remotes, { sites: siteList(activeSite(req)), since: hourStart(w), clientIps: ips });
 }
 
-/** Whether an AdGuard Home or Pi-hole source covers any site in view. */
+/** Whether a DNS log source (AdGuard Home, Pi-hole, Technitium, NextDNS) covers any site in view. */
 async function dnsConfigured(req: Request): Promise<boolean> {
   const sites = siteList(activeSite(req));
   const r = await query<{ n: number }>(
@@ -569,20 +569,26 @@ router.get('/dns', async (req, res) => {
   let where = 'hour >= $1';
   if (w.stop) { params.push(w.stop); where += ` AND hour < $${params.length}`; }
   if (sites) { params.push(sites); where += ` AND site_id = ANY($${params.length}::int[])`; }
+  // The site's lookups no client could be tied to: said on a client's list too.
+  const siteWhere = where;
+  const siteParams = [...params];
   if (ips) { params.push(ips); where += ` AND client_ip = ANY($${params.length}::text[])`; }
   try {
     const configured = await dnsConfigured(req);
     const [names, totals] = ips && ips.length === 0 ? [[], [{ allowed: 0, blocked: 0 }]] : await Promise.all([
+      // Lookups with client '' couldn't be tied to one (NextDNS, #710): in the figures, but not a client.
       query<{ name: string; allowed: number; blocked: number; clients: number }>(
-        `SELECT name, SUM(allowed)::int AS allowed, SUM(blocked)::int AS blocked, COUNT(DISTINCT client_ip)::int AS clients
+        `SELECT name, SUM(allowed)::int AS allowed, SUM(blocked)::int AS blocked, COUNT(DISTINCT NULLIF(client_ip, ''))::int AS clients
            FROM dns_name_counts WHERE ${where}
           GROUP BY name ORDER BY SUM(allowed + blocked) DESC LIMIT ${limit}`, params),
       query<{ allowed: number; blocked: number }>(
         `SELECT COALESCE(SUM(allowed), 0)::int AS allowed, COALESCE(SUM(blocked), 0)::int AS blocked
            FROM dns_name_counts WHERE ${where}`, params),
     ]);
+    const unmatched = await query<{ n: number }>(
+      `SELECT COALESCE(SUM(allowed + blocked), 0)::int AS n FROM dns_name_counts WHERE ${siteWhere} AND client_ip = ''`, siteParams);
     res.json({ configured, allowed: totals[0]?.allowed ?? 0, blocked: totals[0]?.blocked ?? 0, names,
-      client_addresses: ips ?? null });
+      client_addresses: ips ?? null, unmatched: unmatched[0]?.n ?? 0 });
   } catch (e) {
     console.error('[Traffic] dns:', (e as Error).message);
     res.status(503).json({ error: 'DNS lookups could not be read right now.' });
@@ -602,8 +608,10 @@ router.get('/dns/clients', async (req, res) => {
   try {
     const rows = await query<{ client_ip: string; site_id: number; allowed: number; blocked: number; names: number }>(
       `SELECT n.client_ip, n.site_id, SUM(n.allowed)::int AS allowed, SUM(n.blocked)::int AS blocked, COUNT(DISTINCT n.name)::int AS names
-         FROM dns_name_counts n WHERE ${where}
+         FROM dns_name_counts n WHERE ${where} AND n.client_ip <> ''
         GROUP BY n.client_ip, n.site_id ORDER BY SUM(n.allowed + n.blocked) DESC LIMIT 100`, params);
+    const unmatched = await query<{ n: number }>(
+      `SELECT COALESCE(SUM(n.allowed + n.blocked), 0)::int AS n FROM dns_name_counts n WHERE ${where} AND n.client_ip = ''`, params);
     // The client behind each address, in the source's site; newest holder first (DHCP reuse).
     const macs = new Map<string, string>();
     if (rows.length) {
@@ -619,7 +627,7 @@ router.get('/dns/clients', async (req, res) => {
       allowed: r.allowed, blocked: r.blocked, names: r.names,
       upload_bytes: 0, download_bytes: 0, total_bytes: 0,
     }));
-    res.json({ configured: await dnsConfigured(req), clients: await withClientNames(req, clients) });
+    res.json({ configured: await dnsConfigured(req), clients: await withClientNames(req, clients), unmatched: unmatched[0]?.n ?? 0 });
   } catch (e) {
     console.error('[Traffic] dns clients:', (e as Error).message);
     res.status(503).json({ error: 'DNS lookups could not be read right now.' });

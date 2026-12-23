@@ -707,7 +707,7 @@ is off unless a fleet admin turns it on (**Enable all** leaves it alone).
 | Documentation link | `2gt-media-group-llc.github.io` | The top-bar documentation button is hidden |
 | [Anonymous usage statistics](telemetry.md) (opt-in, off by default) | `mtm-telemetry.2guystek.tv` | Nothing is sent |
 
-Alert channels (Slack, Discord, Telegram, ntfy, webhooks) and AdGuard Home sources are not listed. They send only
+Alert channels (Slack, Discord, Telegram, ntfy, webhooks) and DNS log sources (AdGuard Home, Pi-hole, Technitium, and NextDNS at `api.nextdns.io`) are not listed. They send only
 when a destination has been configured, so leaving them unconfigured is already the off switch.
 
 The daily RouterOS check is the one that is easy to miss when auditing a firewall: the request
