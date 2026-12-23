@@ -6011,7 +6011,11 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
   let serverClient: RouterOSClient | null = null;
 
   if (target_device_id) {
-    const target = await getToolDevice(String(target_device_id));
+    // The target is written to, and its login goes to the device the test runs
+    // from: the account has to operate it too, not only :id (GHSA-5jc2-p9wg-hm93).
+    const targetId = strictId(target_device_id);
+    const target = targetId !== null && (await devicesDenied(req.user!, [targetId], 'operator')).length === 0
+      ? await getToolDevice(String(targetId)) : null;
     if (!target) return res.status(404).json({ error: 'Target device not found' });
     targetAddress = target.ip_address;
     targetUser = target.api_username;
