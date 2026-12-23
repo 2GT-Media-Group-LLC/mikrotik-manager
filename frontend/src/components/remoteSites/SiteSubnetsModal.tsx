@@ -5,7 +5,7 @@ import { remoteSitesApi, type RemoteSiteSubnetsResponse } from '../../services/a
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import { apiErrorMessage } from '../../utils/apiError';
-import { buildRemoteSiteLanScript } from '../../utils/remoteSiteScript';
+import { buildRemoteSiteLanScript, collectorProblem } from '../../utils/remoteSiteScript';
 import { copyScript } from '../../utils/remoteSiteScriptSave';
 import { checkSubnetsText, otherSites } from '../../utils/remoteSiteSubnets';
 import type { WizardSite } from '../../utils/remoteSiteWizard';
@@ -53,8 +53,22 @@ export default function SiteSubnetsModal({ site, suggested, onClose }: {
     onError: guard.onError(() => save.mutate(true), (e) => setError(apiErrorMessage(e, 'Couldn’t set the subnets'))),
   });
 
-  const script = useMemo(() => buildRemoteSiteLanScript({ hubTunnelAddress: site.hub_tunnel_address, subnets: saved }), [site.hub_tunnel_address, saved]);
-  const showScript = saved.length > 0 || result !== null;
+  // NetFlow back to MikroMan: kept with the site, so the commands stay the same next time.
+  const flowKey = ['remote-site-netflow', site.id];
+  const flow = useQuery({ queryKey: flowKey, queryFn: () => remoteSitesApi.netflow(site.id).then((r) => r.data) });
+  const setFlow = useMutation({
+    mutationFn: (enabled: boolean) => remoteSitesApi.setNetflow(site.id, enabled),
+    onSuccess: (res) => { qc.setQueryData(flowKey, res.data); setFlowTouched(true); setCopy(null); },
+  });
+  const [flowTouched, setFlowTouched] = useState(false);
+  const target = flow.data?.collector ?? null;
+  const flowProblem = target ? collectorProblem(target, { hubTunnelAddress: site.hub_tunnel_address, subnets: saved, hubEndpoint: site.hub_endpoint }) : null;
+  const collector = flow.data?.enabled && target && !flowProblem ? target : null;
+
+  const script = useMemo(() => buildRemoteSiteLanScript({ hubTunnelAddress: site.hub_tunnel_address, subnets: saved, collector }),
+    [site.hub_tunnel_address, saved, collector]);
+  // Not before the choice is known: commands without it would take the way to the collector off.
+  const showScript = flow.data !== undefined && (saved.length > 0 || result !== null || collector !== null || flowTouched);
   const copyIt = async () => {
     const r = await copyScript(script, navigator.clipboard);
     setCopy(r.ok ? { ok: true, message: '' } : { ok: false, message: r.message });
@@ -98,10 +112,30 @@ export default function SiteSubnetsModal({ site, suggested, onClose }: {
             </button>
           </div>
 
+          <div>
+            <p className="label">2. NetFlow to MikroMan (optional)</p>
+            {flow.error ? <Notice tone="bad">{apiErrorMessage(flow.error, 'Couldn’t read the NetFlow setting')}</Notice>
+              : target ? (
+                <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-slate-200">
+                  <input type="checkbox" className="mt-0.5" checked={flow.data?.enabled === true} disabled={setFlow.isPending || (!!flowProblem && !flow.data?.enabled)}
+                    onChange={(e) => setFlow.mutate(e.target.checked)} />
+                  <span>Send NetFlow to MikroMan at <span className="mono">{target.address}</span> through the tunnel</span>
+                </label>
+              ) : <p className={hint}>{flow.isLoading ? 'Loading…' : 'Set the Collector Address under Network Services → NetFlow first.'}</p>}
+            {target && flowProblem && <p className={fieldError}>{flowProblem}</p>}
+            {setFlow.error && <p className={fieldError}>{apiErrorMessage(setFlow.error, 'Couldn’t save that')}</p>}
+            {target && !flowProblem && (
+              <p className={hint}>
+                Without it, the site&apos;s devices have no way to {target.address}. The commands below set it up on the site&apos;s router.
+                If {hub}&apos;s firewall limits what it forwards, it also has to accept UDP {target.port} from the tunnel to {target.address}.
+              </p>
+            )}
+          </div>
+
           {showScript && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="label">2. On {site.name}&apos;s router</span>
+                <span className="label">3. On {site.name}&apos;s router</span>
                 <button type="button" onClick={() => { void copyIt(); }} className="btn-secondary text-xs py-1 px-2 inline-flex items-center gap-1">
                   {copy?.ok ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />} {copy?.ok ? 'Copied' : 'Copy'}
                 </button>
@@ -112,9 +146,11 @@ export default function SiteSubnetsModal({ site, suggested, onClose }: {
               {copy && !copy.ok && <Notice tone="warn" className="mt-2">{copy.message}</Notice>}
               <p className={hint}>
                 {saved.length > 0
-                  ? <>Paste this into the router&apos;s terminal, unless the site&apos;s script was made with these subnets. It lets {hub} reach
+                  ? <>Paste this into the router&apos;s terminal{collector ? '' : ', unless the site’s script was made with these subnets'}. It lets {hub} reach
                     API, API-SSL and SSH in {saved.join(', ')} and nothing else, and makes the devices answer this router whatever their gateway is.</>
-                  : <>Paste this into the router&apos;s terminal to take off the rules an earlier list needed.</>}
+                  : collector ? <>Paste this into the router&apos;s terminal to send NetFlow through the tunnel.</>
+                    : <>Paste this into the router&apos;s terminal to take off what earlier commands added.</>}
+                {collector && saved.length > 0 && <> NetFlow to {collector.address} goes through the tunnel.</>}
               </p>
             </div>
           )}

@@ -1534,6 +1534,12 @@ ALTER TABLE firmware_mirrors ADD COLUMN IF NOT EXISTS disk VARCHAR(64);
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS tx_rate_bps BIGINT;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS rx_rate_bps BIGINT;
 
+-- When this device last had the client registered on its Wi-Fi (#712).
+-- client_type turns to wired when only a bridge or ARP entry is left, so a
+-- client that has gone offline needs this to show where it was.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS wifi_seen_at TIMESTAMPTZ;
+UPDATE clients SET wifi_seen_at = last_seen WHERE wifi_seen_at IS NULL AND client_type = 'wireless';
+
 -- Does the device run User Manager, RouterOS's RADIUS server (#251)? NULL:
 -- not checked yet. Rechecked daily; what it holds is read live, not stored.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS user_manager BOOLEAN;
@@ -1549,12 +1555,6 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS ros_identity VARCHAR(255);
 -- check failed.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS ssh_only BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS api_checked_at TIMESTAMPTZ;
--- When this device last had the client registered on its Wi-Fi (#712).
--- client_type turns to wired when only a bridge or ARP entry is left, so a
--- client that has gone offline needs this to show where it was.
-ALTER TABLE clients ADD COLUMN IF NOT EXISTS wifi_seen_at TIMESTAMPTZ;
-UPDATE clients SET wifi_seen_at = last_seen WHERE wifi_seen_at IS NULL AND client_type = 'wireless';
-
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS api_check_error TEXT;
 
 -- api-ssl on a port other than 8729 (#257): behind NAT, or where 8729 is
@@ -2947,6 +2947,8 @@ END $$;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_at TIMESTAMPTZ;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expired_after_min INTEGER;
 ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS expiry_refused VARCHAR(32);
+-- The site router's commands also route the NetFlow collector to the hub (#711).
+ALTER TABLE remote_sites ADD COLUMN IF NOT EXISTS netflow_via_hub BOOLEAN NOT NULL DEFAULT FALSE;
 -- Tries at taking an expired site's peer off the hub that failed (the hub
 -- couldn't be read, Change Guard refused, put it back or didn't confirm), and
 -- when the next may run: 2, 4, 8... minutes after the last, an hour at most,

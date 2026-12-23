@@ -54,6 +54,8 @@ export interface RemoteSiteRow {
   expired_after_min: number | null;
   /** Why the expiry left its peer alone: peer_changed or management_tunnel; null otherwise. */
   expiry_refused: string | null;
+  /** The commands for its router also send the NetFlow collector through the tunnel (#711). */
+  netflow_via_hub: boolean;
   /** Failed tries at taking its peer off the hub once its time was up; 0 once it expires or connects. */
   expiry_attempts: number;
   /** When the expiry may try again after a failed try; null: as soon as it is due. */
@@ -495,6 +497,30 @@ export async function linkDevice(id: number, deviceId: number, jumpHostId: numbe
       WHERE id = $1 AND device_id IS NULL AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = $2 AND o.id <> $1)
       RETURNING id`, [id, deviceId, jumpHostId])).rows;
   return rows.length > 0;
+}
+
+/**
+ * Link a site to its router when it was added some other way (#711): with Add
+ * Device or Discover, at an address on its own network, through the hub. The
+ * device that holds the site's tunnel address, reached through the hub's jump
+ * host, is the one that dialed. A site being added now is left to that.
+ * Returns the sites it linked.
+ */
+export async function linkAddedRouters(): Promise<number[]> {
+  const found = await query<{ id: number; device_id: number; jump_host_id: number }>(
+    `SELECT DISTINCT ON (r.id) r.id, d.id AS device_id, d.jump_host_id
+       FROM remote_sites r
+       JOIN jump_hosts j ON j.device_id = r.hub_device_id OR j.id = r.jump_host_id
+       JOIN devices d ON d.jump_host_id = j.id AND d.id <> r.hub_device_id
+      WHERE r.device_id IS NULL AND r.expired_at IS NULL AND r.first_connected_at IS NOT NULL
+        AND (r.adding_since IS NULL OR r.adding_since < now() - ${ADDING_LAPSES})
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d.ip_addresses_jsonb) = 'array' THEN d.ip_addresses_jsonb ELSE '[]'::jsonb END) a
+                     WHERE split_part(a->>'address', '/', 1) = split_part(r.tunnel_address, '/', 1))
+        AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = d.id)
+      ORDER BY r.id, d.id`);
+  const linked: number[] = [];
+  for (const f of found) if (await linkDevice(f.id, f.device_id, f.jump_host_id)) linked.push(f.id);
+  return linked;
 }
 
 // ─── The networks behind a site (#711) ───────────────────────────────────────

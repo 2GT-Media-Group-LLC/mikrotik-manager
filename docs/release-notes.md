@@ -3,6 +3,28 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **NetFlow from a remote site** ([#711](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711), thanks ronchan44). The tunnel only let
+  MikroMan reach a site's devices, so NetFlow from there had no way back. Tick **Send NetFlow to
+  MikroMan** under **Subnets**, and the commands for the site's router send that one address through
+  the tunnel. See [NetFlow from the site](remote-sites.md#netflow-from-the-site).
+- **Zones come back with a device** ([#713](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/713), thanks ronchan44). Removing a device
+  threw its zones away while their rules stayed on the router. They're now kept for a year, and the
+  Zones card offers them when you add the device again. This works for devices removed from this
+  version on. See [Removing a device and adding it back](devices.md#removing-a-device-and-adding-it-back).
+- **Fixes:**
+    - A Wi-Fi client keeps its history after it goes offline ([#712](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/712), thanks
+      ebs-10). Once a phone or laptop left, its page often called it a wired client and hid its
+      roaming, signal and traffic. They now stay, and the connection path shows the access point it
+      was last on, marked as its last one. For a client that was already offline when you updated,
+      this may only start once it has been back on Wi-Fi.
+    - A remote site no longer says **Not added yet** when you added its router at its own address
+      instead of from the wizard ([#711](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711), thanks ronchan44). Removing the site then
+      removes that device too, as for any other site.
+
+Updating adds one table and two columns by itself.
+
 ## 1.2.0-beta.79
 
 - **Shared Address Lists** ([#709](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/709), thanks ebs-10). Keep one address list, such as your trusted

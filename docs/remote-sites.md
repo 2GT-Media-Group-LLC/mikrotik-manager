@@ -236,6 +236,32 @@ address in that list. One that uses other ports needs a rule of your own.
 As with the site router itself, anyone who can log in to the hub over SSH can reach those ports
 on the devices in these subnets.
 
+### NetFlow from the site
+
+The tunnel lets the manager reach the site, not the other way round, so NetFlow from the site's
+devices has nowhere to go. To send it through the tunnel, open **Subnets** next to the site, tick
+**Send NetFlow to MikroMan**, and paste the commands on the site's router again. They add:
+
+- **The collector's address**, the **Collector Address** set under
+  [Network Services → NetFlow](network-services.md), to the addresses the hub's peer accepts, and a
+  route to it by `mtm-hub`. Only that one address goes through the tunnel.
+- **A forward firewall rule** so the devices behind the router can send to it, on the collector's
+  UDP port only.
+
+They stop without changing anything if that address is on one of the router's own networks, or is
+the address the router reaches the hub at. On the hub, a firewall that limits what it forwards also
+has to accept that UDP port from the tunnel to the collector. The hub has to be able to reach the
+collector itself.
+
+Then turn on **Export** for the devices on the NetFlow page. If the collector address or port
+changes later, paste the commands again. Untick it and paste them again to take it off.
+
+### A router you added yourself
+
+If you add the site's router with **Add Device** at its own address, such as `192.168.62.1`, instead
+of from the wizard, the site takes it as its router once it has been read: it holds the site's
+tunnel address and is reached through the hub. Removing the site then removes that device too.
+
 ## Several routers at one site
 
 Each router enrolls on its own: run **Connect Remote Site** once per router. Each gets its own

@@ -32,7 +32,7 @@ import { removeDevice } from '../services/deviceRemoval';
 import { logSafe } from '../utils/logSafe';
 import {
   claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, expiredStatus, expiryFailing, findHubJumpHost, forgetRemoteSite, forwardingChange,
-  getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkDevice,
+  getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkAddedRouters, linkDevice,
   listRemoteSites, matchPeer, newJumpHostSite, noteFirstConnection, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
   applySiteRoutes, devicesBehindSites, hubNetworks, planSiteRoutes, readHubPeers, removeSiteRoutes, reserveRemoteSite, siteAllowed, sitesAddresses,
   siteRoutes, siteStatus, siteToSiteTunnel, startAdding, storeSubnets, subnetRefusal,
@@ -214,6 +214,8 @@ const statusBody = (row: RemoteSiteRow, status: SiteStatus, seen: boolean) => ({
 // GET /api/remote-sites — the sites whose hub the account can see; with a
 // site chosen, those with their hub, their site or their device in it.
 router.get('/', async (req, res) => {
+  // A router added by its own address is matched to its site here; a failure only leaves it "Not added yet".
+  await linkAddedRouters().catch((e) => console.warn(`[remote-sites] matching added routers failed: ${logSafe(errText(e))}`));
   const rows = await visibleSites(req);
   const behind = await devicesBehindSites(rows);
   res.json(rows.map((r) => {
@@ -797,6 +799,30 @@ router.put('/:id/subnets', requireWrite, async (req, res) => {
         return { message: `Change Guard is putting ${hub.name} back as it was, so ${row.name}'s subnets stay as they were.`, remote_site: publicRow(row), changed: false };
       },
     });
+});
+
+/** The NetFlow collector the devices are told to send to; null when none is set. */
+async function netflowCollector(): Promise<{ address: string; port: number } | null> {
+  const rows = await query<{ key: string; value: unknown }>(
+    `SELECT key, value FROM app_settings WHERE key IN ('netflow_collector_address', 'netflow_collector_port')`);
+  const of = (k: string) => rows.find((r) => r.key === k)?.value;
+  const address = String(of('netflow_collector_address') ?? '').trim();
+  return address ? { address, port: Number(of('netflow_collector_port')) || 2055 } : null;
+}
+
+// GET and PUT /api/remote-sites/:id/netflow { enabled } — whether the commands
+// for the site's router also send the NetFlow collector through the tunnel
+// (#711), and which collector that is. The choice is only kept, so the
+// commands say the same each time they are shown: nothing is written to the
+// hub, whose peer already takes the site's own addresses.
+router.get('/:id/netflow', async (req, res) => {
+  res.json({ enabled: siteOf.get(req)!.netflow_via_hub === true, collector: await netflowCollector() });
+});
+router.put('/:id/netflow', requireWrite, async (req, res) => {
+  const enabled = (req.body as Record<string, unknown> | undefined)?.enabled;
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
+  await query(`UPDATE remote_sites SET netflow_via_hub = $2 WHERE id = $1`, [siteOf.get(req)!.id, enabled]);
+  return res.json({ enabled, collector: await netflowCollector() });
 });
 
 // DELETE /api/remote-sites/:id — take the site's peer off the hub, under

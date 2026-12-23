@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRemoteSiteLanScript, buildRemoteSiteScript, remoteSiteScriptObjects, remoteSiteServiceObject, type RemoteSiteScriptInput } from './remoteSiteScript';
+import { buildRemoteSiteLanScript, collectorProblem, buildRemoteSiteScript, remoteSiteScriptObjects, remoteSiteServiceObject, type RemoteSiteScriptInput } from './remoteSiteScript';
 
 // Example keys from the WireGuard documentation: valid, and not anyone's.
 const SITE_KEY = 'YAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=';
@@ -630,6 +630,35 @@ describe('the networks behind the router (#711)', () => {
   it('lists what it sets up, the service change still last', () => {
     const o = remoteSiteScriptObjects({ ...base, subnets: LANS });
     expect(o.map((x) => x.menu)).toEqual(['/interface wireguard', '/interface wireguard peers', '/ip address', '/ip firewall filter', '/ip firewall filter', '/ip firewall nat', '/ip service']);
+  });
+
+  it('sends NetFlow to the collector through the tunnel when asked, and only that address', () => {
+    const collector = { address: '203.0.113.40', port: 2055 };
+    const s = buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: LANS, collector });
+    expect(s).toContain('allowed-address="10.255.0.1/32,203.0.113.40/32"');
+    expect(s).toContain('/ip route add dst-address=203.0.113.40/32 gateway="mtm-hub" comment="mtm-remote-site"');
+    expect(s).toContain('dst-address="203.0.113.40" out-interface="mtm-hub" protocol=udp dst-port=2055');
+    // Checked before anything is changed.
+    expect(s.indexOf('current-endpoint-address')).toBeLessThan(s.search(/ (add|set|remove) /));
+    // It works for a site with no subnets, and its rule isn't taken for a stale one.
+    const alone = buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: [], collector });
+    expect(alone).toContain('[:find {"203.0.113.40"}');
+    expect(alone).not.toContain('masquerade" add');
+    // Turned off, the way there goes only where these commands made one.
+    const off = buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: LANS });
+    expect(off).toContain(':if ([:len [/ip route find where comment="mtm-remote-site"]] > 0) do={');
+    for (const script of [s, alone, off]) for (const l of script.split('\n')) if (!l.trim().startsWith('#')) quotedStrings(l);
+  });
+
+  it('says why a collector can\'t go through the tunnel', () => {
+    const site = { hubTunnelAddress: '10.255.0.1/24', subnets: LANS, hubEndpoint: '198.51.100.7' };
+    const why = (address: string) => collectorProblem({ address, port: 2055 }, site);
+    expect(why('203.0.113.40')).toBeNull();
+    expect(why('nas.example.com')).toMatch('IPv4 address');
+    expect(why('198.51.100.7')).toMatch('reaches the hub at');
+    expect(why('10.255.0.9')).toMatch('tunnel subnet');
+    expect(why('192.168.62.7')).toMatch('behind this site');
+    expect(() => buildRemoteSiteLanScript({ hubTunnelAddress: '10.255.0.1/24', subnets: LANS, collector: { address: '192.168.62.7', port: 2055 } })).toThrow('behind this site');
   });
 
   it('gives a connected router the same rules alone, with no key, and takes them off when there are none', () => {

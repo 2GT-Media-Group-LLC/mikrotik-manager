@@ -209,7 +209,10 @@ function checkSubnets(given: string[] | undefined, tunnel: string): string[] {
   return r.subnets;
 }
 
-type LanInput = Pick<Checked, 'iface' | 'hub' | 'ports' | 'comment' | 'subnets'>;
+/** MikroMan's NetFlow collector, sent through the tunnel (#711). */
+export interface CollectorTarget { address: string; port: number }
+
+type LanInput = Pick<Checked, 'iface' | 'hub' | 'ports' | 'comment' | 'subnets'> & { collector?: CollectorTarget | null };
 
 /** Stops the whole script, which is one block, with a quoted message. */
 const stopWith = (message: string, then: string) => `:error ${rosQuote(`MikroMan: ${message} Nothing was changed; ${then}`)}`;
@@ -240,23 +243,18 @@ function lanLines(c: LanInput): string[] {
   const comment = q(c.comment);
   // The firewall shows a /32 as the bare address.
   const nets = c.subnets.map((s) => s.replace(/\/32$/, ''));
-  const list = `{${nets.map(q).join(';')}}`;
-  const stale = (path: string, where: string) => (nets.length
-    ? `:foreach i in=[${path} find where ${where}] do={ :if ([:typeof [:find ${list} [:tostr [${path} get $i dst-address]]]] = "nil") do={ ${path} remove $i } }`
+  const listOf = (dsts: string[]) => `{${dsts.map(q).join(';')}}`;
+  const stale = (path: string, where: string, dsts: string[]) => (dsts.length
+    ? `:foreach i in=[${path} find where ${where}] do={ :if ([:typeof [:find ${listOf(dsts)} [:tostr [${path} get $i dst-address]]]] = "nil") do={ ${path} remove $i } }`
     : `:foreach i in=[${path} find where ${where}] do={ ${path} remove $i }`);
   const fwd = `chain=forward and comment=${comment} and action=accept`;
   const nat = `chain=srcnat and comment=${comment} and action=masquerade`;
   const out = [
     nets.length ? '# Rules this script made for a network no longer listed go' : '# Take off the rules this script made for networks behind this router',
-    stale('/ip firewall filter', fwd),
-    stale('/ip firewall nat', nat),
+    stale('/ip firewall filter', fwd, [...nets, ...(c.collector ? [c.collector.address] : [])]),
+    stale('/ip firewall nat', nat, nets),
   ];
-  if (!nets.length) return out;
-  const match = [`in-interface=${iface}`, 'protocol=tcp', `src-address=${q(c.hub)}`, `dst-port=${q(c.ports.join(','))}`];
-  out.push(
-    '',
-    '# Let the hub reach API, API-SSL and SSH on the devices in those networks, through this router',
-    ...nets.flatMap((n) => findOrAdd('/ip firewall filter', [['chain', 'forward'], ['comment', comment], ['action', 'accept'], ['dst-address', q(n)]], match, [...match, 'disabled=no'])),
+  const above = [
     '# Above the first enabled, static drop or reject rule on the forward chain',
     `:foreach rule in=[/ip firewall filter find where ${fwd}] do={`,
     '  :local drops [/ip firewall filter find where chain=forward and !disabled and !dynamic and (action=drop or action=reject)]',
@@ -265,6 +263,19 @@ function lanLines(c: LanInput): string[] {
     '    :if ([:find $all $rule] > [:find $all ($drops->0)]) do={ /ip firewall filter move $rule destination=($drops->0) }',
     '  }',
     '}',
+  ];
+  if (c.collector) {
+    const flow = [`out-interface=${iface}`, 'protocol=udp', `dst-port=${c.collector.port}`];
+    out.push('', '# Let the devices behind this router send NetFlow to MikroMan',
+      ...findOrAdd('/ip firewall filter', [['chain', 'forward'], ['comment', comment], ['action', 'accept'], ['dst-address', q(c.collector.address)]], flow, [...flow, 'disabled=no']));
+  }
+  if (!nets.length) return c.collector ? [...out, ...above] : out;
+  const match = [`in-interface=${iface}`, 'protocol=tcp', `src-address=${q(c.hub)}`, `dst-port=${q(c.ports.join(','))}`];
+  out.push(
+    '',
+    '# Let the hub reach API, API-SSL and SSH on the devices in those networks, through this router',
+    ...nets.flatMap((n) => findOrAdd('/ip firewall filter', [['chain', 'forward'], ['comment', comment], ['action', 'accept'], ['dst-address', q(n)]], match, [...match, 'disabled=no'])),
+    ...above,
     '',
     "# They answer this router's own address, so it works whatever their gateway is",
     ...nets.flatMap((n) => findOrAdd('/ip firewall nat', [['chain', 'srcnat'], ['comment', comment], ['action', 'masquerade'], ['dst-address', q(n)]],
@@ -284,11 +295,79 @@ function lanLines(c: LanInput): string[] {
   return out;
 }
 
+/** Stops before any change when the collector can't go through the tunnel: it's local here, or it is where the tunnel itself goes. */
+function collectorChecks(c: LanInput & { collector: CollectorTarget }): string[] {
+  const { address } = c.collector;
+  const n = ipv4(address)!;
+  const wider = Array.from({ length: 33 }, (_, bits) => `${ipv4Text((n & maskOf(bits)) >>> 0)}/${bits}`);
+  return [
+    '',
+    `# Stop when ${address} is on a network of this router's own: entry n of the list is it widened to /n`,
+    `:local around {${wider.join(';')}}`,
+    `:foreach other in=[/ip address find where interface!=${rosQuote(c.iface)}] do={`,
+    '  :local addr [:tostr [/ip address get $other address]]',
+    '  :local slash [:find $addr "/"]',
+    '  :local bits [:tonum [:pick $addr ($slash + 1) [:len $addr]]]',
+    `  :if ([:toip [:pick $addr 0 $slash]] in ($around->$bits)) do={ ${stopWith(
+      `${address}, MikroMan's NetFlow collector, is on a network this router has itself.`, 'turn off NetFlow through the tunnel for this site.')} }`,
+    '}',
+    `:foreach p in=[/interface wireguard peers find where interface=${rosQuote(c.iface)} and comment=${rosQuote(c.comment)}] do={`,
+    `  :if ([:tostr [/interface wireguard peers get $p current-endpoint-address]] = ${rosQuote(address)}) do={ ${stopWith(
+      `this router dials the hub at ${address}, so that address can't go through the tunnel too.`, 'turn off NetFlow through the tunnel for this site.')} }`,
+    '}',
+  ];
+}
+
+/**
+ * The way from this router to MikroMan's NetFlow collector (#711): the hub's
+ * peer takes that one address, and a route sends it there. Taken off again
+ * only where these commands made the route: an address someone allowed by hand
+ * stays.
+ */
+function collectorLines(c: LanInput): string[] {
+  const q = rosQuote;
+  const marked = `comment=${q(c.comment)}`;
+  const peers = `[/interface wireguard peers find where interface=${q(c.iface)} and ${marked}]`;
+  if (!c.collector) {
+    return [
+      '# Take off the way to the NetFlow collector, where these commands made one',
+      `:if ([:len [/ip route find where ${marked}]] > 0) do={`,
+      `  /ip route remove [/ip route find where ${marked}]`,
+      `  /interface wireguard peers set ${peers} allowed-address=${q(`${c.hub}/32`)}`,
+      '}',
+    ];
+  }
+  const dst = `${c.collector.address}/32`;
+  return [
+    "# MikroMan's NetFlow collector goes through the tunnel: that address only",
+    `/interface wireguard peers set ${peers} allowed-address=${q(`${c.hub}/32,${dst}`)}`,
+    `:foreach i in=[/ip route find where ${marked}] do={ :if ([:tostr [/ip route get $i dst-address]] != ${q(dst)}) do={ /ip route remove $i } }`,
+    `:if ([:len [/ip route find where ${marked}]] = 0) do={ /ip route add dst-address=${dst} gateway=${q(c.iface)} ${marked} }`,
+    `/ip route set [/ip route find where ${marked}] gateway=${q(c.iface)} disabled=no`,
+  ];
+}
+
 /** What the router needs for the networks behind it, alone: for a site whose script already ran (#711). */
 export interface RemoteSiteLanInput {
   /** The hub's IPv4 address on the tunnel; a prefix, as a site lists it, is ignored. */
   hubTunnelAddress: string;
   subnets: string[];
+  /** Send NetFlow for this collector through the tunnel; none: don't. */
+  collector?: CollectorTarget | null;
+}
+
+/**
+ * Why the collector can't be sent through a site's tunnel, as far as can be
+ * told here; null when it can. The commands check the rest on the router.
+ */
+export function collectorProblem(t: CollectorTarget, site: { hubTunnelAddress: string; subnets: readonly string[]; hubEndpoint?: string | null }): string | null {
+  const n = ipv4(t.address.trim());
+  if (n === null) return 'The NetFlow collector address has to be an IPv4 address for this.';
+  const at = ipv4Text(n);
+  if (site.hubEndpoint?.trim() === at) return `The site reaches the hub at ${at}, so that address can't go through the tunnel too.`;
+  if (subnetsOverlap(`${at}/32`, site.hubTunnelAddress)) return `${at} is in the tunnel subnet already.`;
+  const inside = site.subnets.find((s) => subnetsOverlap(s, `${at}/32`));
+  return inside ? `${at} is in ${inside}, which is behind this site.` : null;
 }
 
 /**
@@ -302,18 +381,28 @@ export function buildRemoteSiteLanScript(input: RemoteSiteLanInput): string {
   const d = REMOTE_SITE_DEFAULTS;
   const r = parseSubnets(input.subnets);
   if (r.error !== null) throw new Error(`Subnets: ${r.error}`);
+  const collector = input.collector ?? null;
+  if (collector) {
+    const problem = collectorProblem(collector, { hubTunnelAddress: input.hubTunnelAddress, subnets: r.subnets });
+    if (problem) throw new Error(problem);
+    checkPort(collector.port, 'NetFlow port');
+  }
   const c: LanInput = {
+    collector: collector && { address: ipv4Text(ipv4(collector.address.trim())!), port: collector.port },
     iface: d.interfaceName, comment: d.comment, hub: ipv4Text(hub), ports: [d.apiPorts.api, d.apiPorts.apiSsl, d.apiPorts.ssh], subnets: r.subnets,
   };
   const body = [
     `:if ([:len [/interface wireguard find where name=${rosQuote(c.iface)} and comment=${rosQuote(c.comment)}]] = 0) do={ ${stopWith(
       `this router has no interface ${c.iface} from the site script.`, "run this on the remote site's router.")} }`,
     ...lanChecks(c),
+    ...(c.collector ? collectorChecks({ ...c, collector: c.collector }) : []),
     '',
     ...lanLines(c),
     '',
-    `:put ${rosQuote(c.subnets.length ? `MikroMan: done. The hub can reach ${c.subnets.join(', ')} through this router.`
-      : 'MikroMan: done. The hub can reach only this router.')}`,
+    ...collectorLines(c),
+    '',
+    `:put ${rosQuote((c.subnets.length ? `MikroMan: done. The hub can reach ${c.subnets.join(', ')} through this router.`
+      : 'MikroMan: done. The hub can reach only this router.') + (c.collector ? ` NetFlow to ${c.collector.address} goes through the tunnel.` : ''))}`,
   ];
   return [
     "# MikroMan: the networks behind this remote site's router. Safe to run twice.",

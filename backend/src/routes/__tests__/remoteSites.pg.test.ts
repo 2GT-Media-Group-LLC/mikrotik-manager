@@ -305,7 +305,7 @@ suite('remote sites against Postgres (#567)', () => {
       const cols = (await db.query<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns WHERE table_name = 'remote_sites'`)).map((c) => c.column_name);
       expect(cols.sort()).toEqual(['adding_since', 'created_at', 'created_by', 'device_id', 'expired_after_min', 'expired_at', 'expiry_attempts',
-        'expiry_next_at', 'expiry_refused', 'first_connected_at', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id', 'jump_host_id', 'lan_subnets', 'name', 'public_key', 'site_id',
+        'expiry_next_at', 'expiry_refused', 'first_connected_at', 'hub_device_id', 'hub_endpoint', 'hub_tunnel_address', 'id', 'jump_host_id', 'lan_subnets', 'name', 'netflow_via_hub', 'public_key', 'site_id',
         'tunnel_address', 'wg_interface']);
       const k = key();
       const insert = (pub: string, addr: string) => db.query(
@@ -1393,6 +1393,35 @@ suite('remote sites against Postgres (#567)', () => {
       await db.query(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, jump_host_id) VALUES ('sw', '192.168.62.5', 'u', 'x', $1)`, [jump]);
       expect((await request(app).get('/api/remote-sites')).body[0]).toMatchObject({ devices_behind: 1, subnets: [LAN] });
       expect((await put(n, [])).body.warnings).toEqual([`1 device is reached at an address in ${LAN}, and won't be any more.`]);
+    });
+
+    it('takes a router added at its own address as the site\'s, by its tunnel address', async () => {
+      const n = (await create({ public_key: siteKey, subnets: [LAN] })).body.remote_site;
+      const jump = (await one<{ id: number }>(`INSERT INTO jump_hosts (name, host, username, password_encrypted, device_id) VALUES ('h', '203.0.113.10', 'u', 'x', $1) RETURNING id`, [id.hub]))!.id;
+      const add = async (name: string, address: string, via: number | null, tunnel: string | null) => (await one<{ id: number }>(
+        `INSERT INTO devices (name, ip_address, api_username, api_password_encrypted, jump_host_id, ip_addresses_jsonb) VALUES ($1, $2, 'u', 'x', $3, $4::jsonb) RETURNING id`,
+        [name, address, via, tunnel && JSON.stringify([{ address: tunnel, interface: 'mtm-hub' }])]))!.id;
+      await add('switch', '192.168.62.5', jump, null);
+      await add('elsewhere', '192.168.62.9', null, n.tunnel_address); // not through the hub
+      const router = await add('gw', '192.168.62.1', jump, n.tunnel_address);
+      const listed = async () => (await request(app).get('/api/remote-sites')).body[0];
+      expect(await listed()).toMatchObject({ has_device: false, devices_behind: 2 }); // it hasn't connected yet
+      await db.query(`UPDATE remote_sites SET first_connected_at = now() WHERE id = $1`, [n.id]);
+      expect(await listed()).toMatchObject({ device_id: router, device_name: 'gw', has_device: true, jump_host_id: jump, devices_behind: 1 });
+    });
+
+    it('keeps whether NetFlow goes through the tunnel, and names the collector', async () => {
+      const n = (await create({ public_key: siteKey })).body.remote_site.id;
+      const url = `/api/remote-sites/${n}/netflow`;
+      await db.query(`UPDATE app_settings SET value = '"203.0.113.40"' WHERE key = 'netflow_collector_address'`);
+      expect((await request(app).get(url)).body).toEqual({ enabled: false, collector: { address: '203.0.113.40', port: 2055 } });
+      expect((await request(app).put(url).send({ enabled: 'yes' })).status).toBe(400);
+      expect((await request(app).put(url).send({ enabled: true })).body.enabled).toBe(true);
+      expect((await request(app).get(url)).body.enabled).toBe(true);
+      await db.query(`UPDATE app_settings SET value = '""' WHERE key = 'netflow_collector_address'`);
+      expect((await request(app).get(url)).body.collector).toBeNull();
+      currentUser = viewer();
+      expect((await request(app).put(url).send({ enabled: false })).status).toBe(403);
     });
 
     it('takes the routes off with an expired site, even when its peer is already gone', async () => {

@@ -4616,6 +4616,8 @@ export interface RemoteSiteStatus {
   suggested_subnets: string[] | null;
 }
 
+export interface RemoteSiteNetflow { enabled: boolean; collector: { address: string; port: number } | null }
+
 /** One site in GET /api/remote-sites/status: its status as its hub's peers were last read, kept for 30 seconds. */
 export interface RemoteSiteStatusEntry {
   id: number;
@@ -4688,6 +4690,9 @@ export const remoteSitesApi = {
   add: (id: number, body: RemoteSiteAddBody) =>
     api.post<RemoteSiteAddResponse>(`/remote-sites/${id}/add`, body, { timeout: 120_000 }),
   /** The networks behind the site, all of them: the hub's peer and routes, under Change Guard (#711). */
+  /** Whether its router's commands send NetFlow through the tunnel, and the collector they'd send to (#711). */
+  netflow: (id: number) => api.get<RemoteSiteNetflow>(`/remote-sites/${id}/netflow`),
+  setNetflow: (id: number, enabled: boolean) => api.put<RemoteSiteNetflow>(`/remote-sites/${id}/netflow`, { enabled }),
   subnets: (id: number, subnets: string[], confirmLockout = false) =>
     api.put<RemoteSiteSubnetsResponse>(`/remote-sites/${id}/subnets`, { subnets, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
   /** Take the site's peer off the hub (Change Guard), then its device and record. */
