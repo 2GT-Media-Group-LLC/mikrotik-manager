@@ -222,6 +222,20 @@ function parseWifiMonitorChannel(channel: string): { frequency: number; width: s
   return { frequency, width };
 }
 
+/**
+ * The legacy package's monitor "channel": "<freq>/<width>[-<extension>]/<phy>(<power>)",
+ * e.g. "2412/20-Ce/gn(17dBm)", "5180/20-Ceee/ac(28dBm)", "5180/20/an". The width is
+ * that of the control channel; each letter of the extension is another 20 MHz.
+ */
+export function parseLegacyMonitorChannel(channel: string): { frequency: number; width: string } | null {
+  const m = /^(\d{4})(?:\.\d+)?(?:\/(\d+)(?:-([A-Za-z]+))?)?/.exec(channel.trim());
+  if (!m) return null;
+  const base = Number(m[2] || 20);
+  const letters = m[3]?.length ?? 0;
+  const width = letters >= 8 ? 160 : letters >= 4 ? 80 : letters >= 2 ? 40 : base;
+  return { frequency: Number(m[1]), width: `${width}mhz` };
+}
+
 export interface DeviceRow {
   id: number;
   name: string;
@@ -3648,7 +3662,7 @@ export class DeviceCollector {
       // New wifi package: the configured channel is usually "auto", so
       // /interface/wifi/print returns no frequency. Pull the live operating
       // channel from monitor for each physical radio; virtual APs inherit their
-      // master's channel. (Legacy "wireless" print already includes frequency.)
+      // master's channel.
       const liveFreq: Record<string, number> = {};
       const liveWidth: Record<string, string> = {};
       if (pkg === 'wifi') {
@@ -3658,6 +3672,20 @@ export class DeviceCollector {
           try {
             const mon = await this.client.execute('/interface/wifi/monitor', { '.id': rname, once: '' });
             const parsed = parseWifiMonitorChannel(mon[0]?.['channel'] || '');
+            if (parsed) { liveFreq[rname] = parsed.frequency; liveWidth[rname] = parsed.width; }
+          } catch { /* ignore per-radio monitor failures */ }
+        }));
+      } else {
+        // The legacy package prints the frequency as set, so a radio on "auto"
+        // has no number there and was left out of Channel Usage (#706). One
+        // still checking for radar, or off the air, reports no channel.
+        const onAuto = wlans.filter(w => w['name'] && !w['master-interface'] && w['disabled'] !== 'true'
+          && !/^\d+$/.test((w['frequency'] || '').trim()));
+        await Promise.all(onAuto.map(async (w) => {
+          const rname = w['name'];
+          try {
+            const mon = await this.client.execute('/interface/wireless/monitor', { numbers: rname, once: '' });
+            const parsed = parseLegacyMonitorChannel(mon[0]?.['channel'] || '');
             if (parsed) { liveFreq[rname] = parsed.frequency; liveWidth[rname] = parsed.width; }
           } catch { /* ignore per-radio monitor failures */ }
         }));

@@ -16,7 +16,7 @@ jest.mock('../../../config/influxdb');
 jest.mock('../../../utils/oui');
 jest.mock('../../../utils/serverArp');
 
-import { DeviceCollector, DeviceRow, upsertClients } from '../DeviceCollector';
+import { DeviceCollector, parseLegacyMonitorChannel, DeviceRow, upsertClients } from '../DeviceCollector';
 import { query } from '../../../config/database';
 import { isPartialApply } from '../../changeGuard/partialApply';
 
@@ -864,6 +864,34 @@ describe('a device without a wireless role is checked again (#365)', () => {
     const update = (query as jest.Mock).mock.calls.find(([sql]) => String(sql).includes('UPDATE devices SET wifi_role'));
     expect(update![0]).toContain('wifi_role_checked_at = NOW()');
     expect(update![1].slice(0, 3)).toEqual([1, 'controller', 'wifi']);
+  });
+
+  it('reads the channel in use of a legacy radio set to auto (#706)', async () => {
+    const c = make({ wifi_role: 'standalone', wifi_role_probe: 4 }, {
+      '/interface/wifi/print': trap, '/caps-man/manager/print': [{ enabled: 'no' }], '/interface/wireless/cap/print': [{ enabled: 'no' }],
+      '/interface/wireless/print': [
+        { name: 'wlan1', frequency: '2437', band: '2ghz-b/g/n', 'channel-width': '20/40mhz-XX', disabled: 'false' },
+        { name: 'wlan2', frequency: 'auto', band: '5ghz-a/n/ac', 'channel-width': '20/40/80mhz-XXXX', disabled: 'false' },
+        { name: 'wlan4', 'master-interface': 'wlan2', disabled: 'false' },
+        { name: 'wlan5', frequency: 'auto', disabled: 'true' },
+      ],
+      '/interface/wireless/monitor': [{ status: 'running-ap', channel: '5180/20-Ceee/ac(28dBm)' }],
+    });
+    await c.collectWirelessInterfaces();
+    const rows = (query as jest.Mock).mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO wireless_interfaces'));
+    expect(Object.fromEntries(rows.map(([, v]) => [v[1], v[5]]))).toEqual({ wlan1: 2437, wlan2: 5180, wlan4: 5180, wlan5: null });
+    const execute = (c as unknown as { client: { execute: jest.Mock } }).client.execute;
+    expect(execute.mock.calls.filter(([cmd]) => cmd === '/interface/wireless/monitor')).toEqual([
+      ['/interface/wireless/monitor', { numbers: 'wlan2', once: '' }],
+    ]);
+  });
+
+  it('parses the legacy monitor channel', () => {
+    expect(parseLegacyMonitorChannel('5180/20-Ceee/ac(28dBm)')).toEqual({ frequency: 5180, width: '80mhz' });
+    expect(parseLegacyMonitorChannel('5500/20-eeeeCeee/ac/DP(27dBm)')).toEqual({ frequency: 5500, width: '160mhz' });
+    expect(parseLegacyMonitorChannel('2412/20-Ce/gn(17dBm)')).toEqual({ frequency: 2412, width: '40mhz' });
+    expect(parseLegacyMonitorChannel('2412/20/gn(17dBm)')).toEqual({ frequency: 2412, width: '20mhz' });
+    expect(parseLegacyMonitorChannel('')).toBeNull();
   });
 
   it('records nothing when the wireless menus time out', async () => {
