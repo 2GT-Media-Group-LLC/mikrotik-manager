@@ -245,8 +245,13 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
     <div className="card p-4 space-y-3">
       <h2 className="text-sm font-semibold text-gray-800 dark:text-white flex items-center gap-2">
         <Activity className="w-4 h-4 text-gray-400" />
-        Connection Path
+        {client.active ? 'Connection Path' : 'Last Connection Path'}
       </h2>
+      {!client.active && !own && (
+        <p className="text-xs text-gray-500 dark:text-slate-400">
+          Offline now. This is where it was{client.last_seen ? ` when it was last seen, ${formatDistanceToNow(new Date(client.last_seen), { addSuffix: true })}` : ' last seen'}.
+        </p>
+      )}
       {own && (
         <p className="text-xs text-gray-500 dark:text-slate-400">
           This is an address of <Link to={`/devices/${own.id}`} className="text-blue-600 dark:text-blue-400 hover:underline">{own.name}</Link> itself,
@@ -1233,6 +1238,8 @@ export default function ClientDetailPage() {
   }
 
   const displayName = client.custom_name || client.hostname || client.mac_address;
+  // Its Wi-Fi history stays when it's offline or seen only by wire now (#712).
+  const onWifi = client.client_type === 'wireless' || !!client.wifi_last_seen;
 
   return (
     <div className="space-y-4">
@@ -1295,7 +1302,7 @@ export default function ClientDetailPage() {
         <ClientDetailsCard client={client} canWrite={canWrite} />
         <div className="flex flex-col gap-4">
           <AppTrafficCard mac={client.mac_address} />
-          {client.client_type === 'wireless' && (
+          {onWifi && (
             <>
               <TrafficCard mac={mac!} />
               <SignalCard mac={mac!} />
@@ -1305,7 +1312,7 @@ export default function ClientDetailPage() {
       </div>
 
       {/* Across the page: its timeline has a lane per access point. */}
-      {client.client_type === 'wireless' && <RoamingCard mac={client.mac_address} />}
+      {onWifi && <RoamingCard mac={client.mac_address} lastOn={client.active ? null : client.wifi_last_seen} />}
     </div>
   );
 }

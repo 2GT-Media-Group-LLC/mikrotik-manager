@@ -202,6 +202,10 @@ Roaming and signal history are the two that answer questions nothing else can: a
 keeps dropping is usually either roaming between two APs that both hear it weakly, or sitting
 at the edge of one.
 
+When a client goes offline, its page keeps its Wi-Fi history: traffic, signal and roaming stay, and
+**Last Connection Path** shows the access point it was last on. The badge at the top says
+**Offline**.
+
 Signal quality bands are −70 / −55 / −45 dBm. A phone typically drops off a network around
 −75 dBm, so anything in the Poor band is at or past the edge of usable. Dedicated
 point-to-point radios are an exception and will read Poor while working perfectly.

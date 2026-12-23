@@ -1654,6 +1654,8 @@ export const jumpHostsApi = {
 
 // ─── Clients ──────────────────────────────────────────────────────────────────
 export interface ClientDetail extends Client {
+  /** When an access point last had it on its Wi-Fi; null when none has (#712). */
+  wifi_last_seen?: string | null;
   /** The radio it's on (#706): the channel's frequency, or the band when that isn't known. */
   radio_frequency?: number | null;
   radio_band?: string | null;

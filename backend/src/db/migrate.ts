@@ -1534,6 +1534,12 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS ros_identity VARCHAR(255);
 -- check failed.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS ssh_only BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS api_checked_at TIMESTAMPTZ;
+-- When this device last had the client registered on its Wi-Fi (#712).
+-- client_type turns to wired when only a bridge or ARP entry is left, so a
+-- client that has gone offline needs this to show where it was.
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS wifi_seen_at TIMESTAMPTZ;
+UPDATE clients SET wifi_seen_at = last_seen WHERE wifi_seen_at IS NULL AND client_type = 'wireless';
+
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS api_check_error TEXT;
 
 -- api-ssl on a port other than 8729 (#257): behind NAT, or where 8729 is

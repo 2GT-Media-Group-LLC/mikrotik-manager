@@ -84,6 +84,13 @@ suite('clients are stored a batch to a statement', () => {
       { mac_address: 'aa:bb:cc:00:00:02', hostname: null, ip_address: '192.0.2.11', vlan_id: null, signal_strength: -61, tx_bytes: '5', active: true },
       { mac_address: 'aa:bb:cc:00:00:03', hostname: 'printer', ip_address: null, vlan_id: null, signal_strength: null, tx_bytes: '0', active: true },
     ]);
+
+    // Its registration went and the bridge still lists it: wired now, but when
+    // it was last on Wi-Fi stays (#712). A wired client never gets one.
+    await collector.upsertClients(d.id, 'batch-test', [['aa:bb:cc:00:00:02', null, null, 'wlan1', null, 0, 0, null, 'wired', null, null]]);
+    const wifi = await db.query<{ client_type: string; wifi: boolean }>(
+      `SELECT client_type, wifi_seen_at IS NOT NULL AS wifi FROM clients WHERE device_id = $1 ORDER BY mac_address`, [d.id]);
+    expect(wifi).toEqual([{ client_type: 'wired', wifi: false }, { client_type: 'wired', wifi: true }, { client_type: 'wired', wifi: false }]);
   });
 
   it("gives a device's new row the name and category the client already has, in its own site only", async () => {

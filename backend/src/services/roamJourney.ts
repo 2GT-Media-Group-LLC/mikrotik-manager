@@ -113,8 +113,9 @@ export async function clientJourney(
     places(deviceIds),
     readings ?? polledSignals(mac, new Set(deviceIds), from, to),
     query<{ online: boolean | null; last_seen: string | null }>(
-      `SELECT bool_or(active) AS online, MAX(last_seen) AS last_seen FROM clients
-        WHERE mac_address = ANY($1::text[]) AND client_type = 'wireless' ${scope ? `AND ${scope}` : ''}`, [[mac, mac.toLowerCase()]]),
+      // A row turns wired when only a bridge entry is left; when it was last on Wi-Fi stays (#712).
+      `SELECT bool_or(active AND client_type = 'wireless') AS online, MAX(COALESCE(wifi_seen_at, last_seen)) AS last_seen FROM clients
+        WHERE mac_address = ANY($1::text[]) AND (client_type = 'wireless' OR wifi_seen_at IS NOT NULL) ${scope ? `AND ${scope}` : ''}`, [[mac, mac.toLowerCase()]]),
   ]);
   const online = now[0]?.online === true;
   return {

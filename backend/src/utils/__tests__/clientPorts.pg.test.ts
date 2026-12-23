@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Client } from 'pg';
-import { INFRA_PORTS_CTE, CLIENT_PORT_RANK, CLIENT_SIGHTING_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_COLUMNS, CLIENT_NAMES_JOIN, UPSTREAM_LINK_ORDER } from '../clientPorts';
+import { INFRA_PORTS_CTE, CLIENT_PORT_RANK, CLIENT_SIGHTING_ORDER, CLIENT_PAGE_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_COLUMNS, CLIENT_NAMES_JOIN, UPSTREAM_LINK_ORDER } from '../clientPorts';
 
 const PG = process.env.PG_E2E_URL;
 const suite = PG ? describe : describe.skip;
@@ -331,6 +331,34 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     expect(by['02:00:00:00:01:01'].mac_last_seen.getTime()).toBeGreaterThan(by['02:00:00:00:01:01'].last_seen.getTime());
     expect(by['02:00:00:00:01:02'].device_id).toBe(id.rtr);
     expect(by['02:00:00:00:01:03'].mac_active).toBe(false);
+  });
+
+  it("shows an offline Wi-Fi client where its access point last had it (#712)", async () => {
+    const seen = (d: string, mac: string, iface: string, ageMin: number, active: boolean, wifiAgeMin: number | null) => db.query(
+      `INSERT INTO clients (device_id, mac_address, interface_name, active, client_type, last_seen, wifi_seen_at)
+       VALUES ($1, $2, $3, $4, 'wired', NOW() - make_interval(mins => $5), NOW() - make_interval(mins => $6))`,
+      [id[d], mac, iface, active, ageMin, wifiAgeMin]);
+    // Gone: the access point's row turned wired by its bridge, the router's ARP lasted longest.
+    await seen('asw', '02:00:00:00:71:01', 'wifi1', 20, false, 25);
+    await seen('rtr', '02:00:00:00:71:01', 'ether9', 5, false, null);
+    // Roamed before it went: the last access point.
+    await seen('csw', '02:00:00:00:71:02', 'wifi1', 20, false, 50);
+    await seen('asw', '02:00:00:00:71:02', 'wifi1', 30, false, 30);
+    // Online by wire now, on Wi-Fi an hour ago.
+    await seen('asw', '02:00:00:00:71:03', 'wifi1', 60, false, 60);
+    await seen('rtr', '02:00:00:00:71:03', 'ether9', 0, true, null);
+    // Offline, but on Wi-Fi only days before it was last seen by wire.
+    await seen('asw', '02:00:00:00:71:04', 'wifi1', 4 * 1440, false, 4 * 1440);
+    await seen('rtr', '02:00:00:00:71:04', 'ether9', 5, false, null);
+
+    const rows = await db.query<{ mac_address: string; device_id: number }>(
+      `WITH ${INFRA_PORTS_CTE}
+       SELECT DISTINCT ON (c.mac_address) c.mac_address, c.device_id, ${CLIENT_MAC_COLUMNS}
+         FROM clients c
+        WHERE c.mac_address LIKE '02:00:00:00:71:%'
+       WINDOW mac AS (PARTITION BY c.mac_address)
+        ORDER BY c.mac_address, ${CLIENT_PAGE_ORDER}`);
+    expect(rows.map((r) => r.device_id)).toEqual([id.asw, id.asw, id.rtr, id.rtr]);
   });
 
   it('treats the port a linked managed neighbour is learned on as an uplink (#646)', async () => {

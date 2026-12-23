@@ -199,7 +199,11 @@ function Journey({ journey, mac, range }: { journey: RoamJourney; mac: string; r
  * How a wireless client moved between access points, read from their logs:
  * roaming happens between polls, so nothing else records it.
  */
-export default function RoamingCard({ mac }: { mac: string }) {
+export default function RoamingCard({ mac, lastOn }: {
+  mac: string;
+  /** When an offline client was last on Wi-Fi: older than the time shown, an empty card says so (#712). */
+  lastOn?: string | null;
+}) {
   const { formatDateTime } = useDateTimeFormat();
   const [range, setRange] = useRememberedRange<(typeof RANGES)[number]>('roaming', '24h', RANGES);
   const { data, isLoading, error, isPlaceholderData } = useQuery({
@@ -223,8 +227,9 @@ export default function RoamingCard({ mac }: { mac: string }) {
         : isLoading ? <div className="py-6 text-center text-xs text-ink-3">Reading access point logs…</div>
           : !data || data.journey.stays.length === 0 ? (
             <p className="py-6 text-center text-xs text-ink-3">
-              Nothing about this client in the access points&apos; logs for this time. It may have stayed on one access point throughout,
-              or the access point doesn&apos;t log wireless connections.
+              {lastOn ? <>Nothing in the access points&apos; logs for this time. It&apos;s offline, and was last on Wi-Fi {formatDateTime(lastOn)}: choose a time that goes back that far.</>
+                : <>Nothing about this client in the access points&apos; logs for this time. It may have stayed on one access point throughout,
+                  or the access point doesn&apos;t log wireless connections.</>}
             </p>
           ) : (
             <div className={clsx(isPlaceholderData && 'opacity-60')}>

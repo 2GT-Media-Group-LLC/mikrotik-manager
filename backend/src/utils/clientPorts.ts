@@ -182,6 +182,18 @@ export const CLIENT_SIGHTING_ORDER =
   `${CLIENT_PORT_RANK} ASC, ${LEADS_UP} ASC, ${TREE_DEPTH} DESC, c.active DESC, c.last_seen DESC NULLS LAST`;
 
 /**
+ * CLIENT_SIGHTING_ORDER for one client's own page (#712): once it's offline,
+ * the access point it was last on comes first. A router's ARP or a switch's
+ * host entry lasts longer than the registration, so the page of a phone that
+ * had left called it wired and lost its roaming history. Only when the Wi-Fi
+ * sighting is within a day of the last of any kind. Needs the `mac` window.
+ */
+export const CLIENT_PAGE_ORDER =
+  `CASE WHEN NOT bool_or(COALESCE(c.active, FALSE)) OVER mac
+          AND c.wifi_seen_at > MAX(c.last_seen) OVER mac - INTERVAL '24 hours' THEN c.wifi_seen_at END DESC NULLS LAST, `
+  + CLIENT_SIGHTING_ORDER;
+
+/**
  * Columns from all of a MAC's sightings, for a query that shows one row per
  * client: online when any device sees it live, last seen when any last did.
  * Needs `WINDOW mac AS (PARTITION BY c.mac_address)` in the query.

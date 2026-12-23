@@ -333,6 +333,9 @@ const CLIENT_UPSERT_SET = `
     rx_bytes=EXCLUDED.rx_bytes,
     signal_strength=EXCLUDED.signal_strength,
     client_type=EXCLUDED.client_type,
+    -- Kept when a bridge or ARP entry outlives the registration, which makes the
+    -- row "wired" just before the client goes offline (#712).
+    wifi_seen_at=CASE WHEN EXCLUDED.client_type = 'wireless' THEN NOW() ELSE clients.wifi_seen_at END,
     tx_rate_bps=EXCLUDED.tx_rate_bps,
     rx_rate_bps=EXCLUDED.rx_rate_bps,
     active=TRUE,
@@ -376,8 +379,9 @@ export async function upsertClients(deviceId: number, deviceName: string, rows: 
     try {
       const res = await query<{ mac_address: string; inserted: boolean }>(
         `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, vlan_id, tx_bytes, rx_bytes,
-                              signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen, ip_seen_at)
-         SELECT $1, u.*, TRUE, NOW(), NOW(), CASE WHEN NULLIF(u.ip, '') IS NOT NULL THEN NOW() END
+                              signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen, ip_seen_at, wifi_seen_at)
+         SELECT $1, u.*, TRUE, NOW(), NOW(), CASE WHEN NULLIF(u.ip, '') IS NOT NULL THEN NOW() END,
+                CASE WHEN u.kind = 'wireless' THEN NOW() END
            FROM unnest($2::varchar[], $3::varchar[], $4::varchar[], $5::varchar[], $6::int[], $7::bigint[], $8::bigint[],
                        $9::int[], $10::varchar[], $11::bigint[], $12::bigint[])
                 AS u(mac, hostname, ip, iface, vlan, tx, rx, signal, kind, tx_rate, rx_rate)
@@ -396,8 +400,9 @@ export async function upsertClients(deviceId: number, deviceName: string, rows: 
         try {
           const one = await query<{ mac_address: string; inserted: boolean }>(
             `INSERT INTO clients (device_id, mac_address, hostname, ip_address, interface_name, vlan_id, tx_bytes, rx_bytes,
-                                  signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen, ip_seen_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW(),CASE WHEN NULLIF($4::varchar, '') IS NOT NULL THEN NOW() END)
+                                  signal_strength, client_type, tx_rate_bps, rx_rate_bps, active, last_seen, first_seen, ip_seen_at, wifi_seen_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,NOW(),NOW(),CASE WHEN NULLIF($4::varchar, '') IS NOT NULL THEN NOW() END,
+                     CASE WHEN $10::varchar = 'wireless' THEN NOW() END)
             ${CLIENT_UPSERT_SET}
              RETURNING mac_address, (xmax = 0) AS inserted`,
             [deviceId, ...row],
