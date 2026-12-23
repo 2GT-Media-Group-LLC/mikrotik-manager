@@ -903,6 +903,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../geo-lists/" class="md-nav__link">
         
   
@@ -1208,6 +1236,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#devices-behind-the-router" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Devices behind the router
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Devices behind the router">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#on-the-hub" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the hub
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#on-the-site-router" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the site router
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#several-routers-at-one-site" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1234,6 +1301,17 @@
     <span class="md-ellipsis">
       
         Alerts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-sees-remote-sites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who sees remote sites
       
     </span>
   </a>
@@ -2180,6 +2258,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#devices-behind-the-router" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Devices behind the router
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Devices behind the router">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#on-the-hub" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the hub
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#on-the-site-router" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        On the site router
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#several-routers-at-one-site" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2206,6 +2323,17 @@
     <span class="md-ellipsis">
       
         Alerts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-sees-remote-sites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who sees remote sites
       
     </span>
   </a>
@@ -2329,8 +2457,8 @@ only thing that listens, and you give it one for sites before you start.</p>
 <li>A <strong>jump host</strong> manages the devices behind the router too, each at its real address. It needs
   a way in to that router, which is what a site behind NAT doesn't have.</li>
 <li>A <strong>remote site</strong> is a jump host the site builds for itself: it dials out, so it works wherever
-  the router can reach the internet. For now it manages the site router only, not the devices
-  behind it (<a href="#limits">Limits</a>).</li>
+  the router can reach the internet. It manages the site router, and the devices behind it in the
+  networks you name (<a href="#devices-behind-the-router">Devices behind the router</a>).</li>
 <li><strong>Back To Home</strong> is MikroTik's own remote-access VPN, through MikroTik's relay or directly.
   The manager turns it on and manages its users, but doesn't reach devices through it: a device
   is reached directly or through a jump host.</li>
@@ -2382,14 +2510,18 @@ hub.</p>
   public host name or address instead; the form warns when the one in use is private. Leave the
   port out: sites dial the interface's listen port.</li>
 <li><strong>Subnet for sites</strong>, only when the interface has several IPv4 addresses.</li>
+<li><strong>Subnets behind the router</strong>, optional, such as <code>192.168.62.0/24</code>: networks whose devices you
+  want to manage too (<a href="#devices-behind-the-router">Devices behind the router</a>). You can also set
+  them later.</li>
 <li><strong>Add the router to site</strong>, only when you can add devices to several sites: the
   <a href="../sites/">site</a> the router will join.</li>
 </ul>
 <p>The site's WireGuard key pair is made here, in your browser. Only its public key is sent to the
 manager.</p>
 <p><strong>Add the site</strong> adds a peer on the hub under Change Guard (<strong>Review changes</strong> shows it first):
-the site's public key, its tunnel address as <code>/32</code> as the only allowed address, the comment
-<code>mtm-remote-site:</code> and a number, and no endpoint. The site gets the next free address in the
+the site's public key, its tunnel address as <code>/32</code> and any subnets behind it as the allowed
+addresses, the comment <code>mtm-remote-site:</code> and a number, and no endpoint. Each subnet also gets a
+route on the hub. The site gets the next free address in the
 subnet. If Change Guard puts the hub back, the site isn't kept, and the next try uses a new key.</p>
 <h3 id="3-script">3. Script<a class="headerlink" href="#3-script" title="Permanent link">&para;</a></h3>
 <p>The wizard shows one script to paste into the site router's terminal. It holds the site router's
@@ -2447,6 +2579,8 @@ again by that comment. On the site router it makes:</p>
   drop or reject rule on the input chain, and moved back there when it's run again.</li>
 <li><strong>The hub's tunnel address in <code>/ip service</code></strong> for API, API-SSL and SSH, only where a service is
   already limited to some addresses. A service open to any address stays open.</li>
+<li><strong>With subnets behind the router</strong>, a forward firewall rule and a source NAT rule for each
+  (<a href="#on-the-site-router">what they do</a>).</li>
 </ul>
 <p>It never turns on a disabled service: it prints a warning instead, and leaves enabling it to you.</p>
 <p><strong>It's safe to run twice.</strong> Each item is looked up first and added only when it's missing, then
@@ -2455,12 +2589,57 @@ another public key is removed, so there's one hub peer. Peers, addresses and rul
 are left alone.</p>
 <p><strong>It stops before changing anything</strong> when a name or comment it needs belongs to something it
 didn't make: an interface called <code>mtm-hub</code> that isn't WireGuard or doesn't carry its comment, a
-peer with the hub's key that it didn't add, or an input rule with its comment that isn't an
-accept rule. The message starts with <code>MikroMan:</code> and says what to change.</p>
+peer with the hub's key that it didn't add, or a firewall or NAT rule with its comment that isn't
+one it makes. The message starts with <code>MikroMan:</code> and says what to change.</p>
+<h2 id="devices-behind-the-router">Devices behind the router<a class="headerlink" href="#devices-behind-the-router" title="Permanent link">&para;</a></h2>
+<p>A site can bring the networks behind its router with it, so switches, access points and other
+routers there are managed as well, each at its own address. Nothing extra is needed on those
+devices.</p>
+<p>Name the networks when you connect the site, or later with <strong>Subnets</strong> next to the site under
+<strong>Remote Sites</strong>. Then add the devices as usual, with <strong>Connect via</strong> set to the hub's jump host.
+A device discovery finds behind the site's router, in one of its subnets, starts with that
+choice.</p>
+<p>A subnet must be a private IPv4 network, up to 16 for each site. The hub can only send an address
+one way, so a subnet can't overlap:</p>
+<ul>
+<li>a network the hub is on itself, or one it already has a route to by another way;</li>
+<li>the tunnel subnet;</li>
+<li>the subnets of another site on the same hub, or another peer's on the same WireGuard interface.</li>
+</ul>
+<p><strong>Two sites with the same LAN</strong>, two <code>192.168.88.0/24</code> say, can't both be reached this way
+through one hub. Use another hub for one of them, or give one site another range. Both
+site routers can still be managed: only the devices behind them are affected.</p>
+<h3 id="on-the-hub">On the hub<a class="headerlink" href="#on-the-hub" title="Permanent link">&para;</a></h3>
+<p><strong>Save subnets</strong> runs under Change Guard, and <strong>Review changes</strong> shows it first. It adds the
+networks to the allowed addresses of the site's peer, and a route to each by the WireGuard
+interface, with the site's comment (<code>mtm-remote-site:</code> and a number). An empty list takes both
+off again. Saving the same list again puts back a route that went missing.</p>
+<p>If you already added the network to the peer by hand, the site shows as <strong>Changed</strong>. <strong>Subnets</strong>
+then starts with what you added, and saving takes it in, along with a route you made for it if
+that has no comment. A route with a comment of its own is used but left as yours.</p>
+<h3 id="on-the-site-router">On the site router<a class="headerlink" href="#on-the-site-router" title="Permanent link">&para;</a></h3>
+<p>The site router needs to let the hub through. The site's script does that when the site was made
+with subnets. Otherwise, or after a change, <strong>Subnets</strong> shows the commands to paste into the
+router's terminal. They hold no key, so you can open them again at any time. For each subnet they
+make, with the comment <code>mtm-remote-site</code>:</p>
+<ul>
+<li><strong>A forward firewall rule</strong> accepting API (8728), API-SSL (8729) and SSH (22) from the hub's
+  tunnel address, coming in by <code>mtm-hub</code>, to that subnet only. It goes above the first enabled,
+  static drop or reject rule on the forward chain.</li>
+<li><strong>A source NAT rule</strong> for the same traffic, above your own source NAT rules. The devices see
+  the site router's address in their network and answer it, whatever their gateway is.</li>
+</ul>
+<p>They're safe to run twice, and running them again after a change removes the rules for subnets no
+longer listed. A device whose API or SSH is limited to some addresses needs the site router's
+address in that list. One that uses other ports needs a rule of your own.</p>
+<p>As with the site router itself, anyone who can log in to the hub over SSH can reach those ports
+on the devices in these subnets.</p>
 <h2 id="several-routers-at-one-site">Several routers at one site<a class="headerlink" href="#several-routers-at-one-site" title="Permanent link">&para;</a></h2>
 <p>Each router enrolls on its own: run <strong>Connect Remote Site</strong> once per router. Each gets its own
 script, its own key, its own peer on the hub and its own tunnel address. The routers don't need
-to know about each other, and can share the same LAN ranges.</p>
+to know about each other, and can share the same LAN ranges, as long as only one of them brings
+that range <a href="#devices-behind-the-router">as a subnet</a>. A router in a subnet that another one brings
+doesn't need a site of its own.</p>
 <h2 id="when-the-sites-uplink-changes">When the site's uplink changes<a class="headerlink" href="#when-the-sites-uplink-changes" title="Permanent link">&para;</a></h2>
 <p>WireGuard follows a change of the site's address by itself: a new dynamic address, or a switch
 from the main uplink to LTE and back. The keepalive makes the site say hello every 25 seconds, so
@@ -2473,11 +2652,25 @@ hub (<a href="../jump-hosts/#adding-one">Jump hosts</a>). When the hub goes down
 <strong>Device offline</strong> alert for the hub, saying how many devices are behind it, rather than one per
 site (<a href="../alerting/#devices-behind-one-thats-down">Devices behind one that's down</a>). A site router
 that goes down on its own still alerts.</p>
+<p>A device in a site's <a href="#devices-behind-the-router">subnets</a> has the site's router as its way up,
+unless the topology shows another device above it. So when the site goes down, that's one alert,
+for its router.</p>
 <p>If the hub's jump host already names another router, it's left so, and the wizard says whom to
 ask to change it.</p>
+<h2 id="who-sees-remote-sites">Who sees remote sites<a class="headerlink" href="#who-sees-remote-sites" title="Permanent link">&para;</a></h2>
+<p>Only fleet admins: the <strong>Remote Sites</strong> list, <strong>Connect Remote Site</strong> and the API behind them show
+the hub, the tunnel addresses and how each tunnel stands, which is how the manager itself gets
+in. Site admins, operators and viewers don't see them.</p>
+<p>To let operators and site admins connect sites themselves, a fleet admin turns on <strong>Show remote
+sites to other accounts</strong>, under <strong>Settings → Polling → Remote Sites</strong>. Then everyone who can see
+a site's hub sees the site, and operators and admins on the hub can connect, change and remove
+sites.</p>
+<p>Either way, the devices are shown like any others, to the accounts that can see their site. That
+includes the site router's address, which is its tunnel address, and the hub's own pages and
+<strong>Events</strong> for those who can see the hub.</p>
 <h2 id="states">States<a class="headerlink" href="#states" title="Permanent link">&para;</a></h2>
 <p><strong>Remote Sites</strong>, below the device table on the Devices page, lists each site with its hub,
-tunnel address, device and state. The states come in one request for all sites, once a minute
+tunnel address, subnets, device and state. The states come in one request for all sites, once a minute
 while the list is on screen; the manager reads each hub's peers once for all its sites and keeps
 that for 30 seconds.</p>
 <ul>
@@ -2489,7 +2682,9 @@ that for 30 seconds.</p>
   is added, <strong>Resume</strong> opens the wizard with <strong>Add the router</strong> ready.</li>
 <li><strong>Changed</strong>: the hub still has a peer with the site's key, but its interface, allowed address
   or comment has been changed there. The manager leaves it alone, and the site can't be added or
-  removed until you put the peer back or remove it on the hub (<strong>Network Services → WireGuard</strong>).</li>
+  removed until you put the peer back or remove it on the hub (<strong>Network Services → WireGuard</strong>).
+  When it only allows more networks than the site has, or fewer, <strong>Subnets</strong> can set it right
+  (<a href="#devices-behind-the-router">Devices behind the router</a>).</li>
 <li><strong>Missing</strong>: the hub has no peer with the site's key any more. Remove the site and connect it
   again.</li>
 <li><strong>Expired</strong>: the site didn't connect in time, so the manager took its peer off the hub
@@ -2498,7 +2693,8 @@ that for 30 seconds.</p>
 <h2 id="expiry">Expiry<a class="headerlink" href="#expiry" title="Permanent link">&para;</a></h2>
 <p>The script has the site's private key in it, and it works as long as the hub has the site's
 peer. So a site that never connects doesn't keep a way in open: if the hub hasn't had a
-handshake from it 30 minutes after it was made, the manager takes its peer off the hub, through
+handshake from it 30 minutes after it was made, the manager takes its peer, and the routes to its
+subnets, off the hub, through
 Change Guard as removing a site does, and the site shows as <strong>Expired</strong>. An old copy of the
 script then can't connect any more.</p>
 <ul>
@@ -2538,7 +2734,7 @@ script then can't connect any more.</p>
 </ul>
 <h2 id="removing-a-site">Removing a site<a class="headerlink" href="#removing-a-site" title="Permanent link">&para;</a></h2>
 <p>Remove a site with the bin under <strong>Remote Sites</strong>, or <strong>Remove and start over</strong> in the wizard.
-It takes the site's peer off the hub under Change Guard (<strong>Review changes</strong> shows it first), and
+It takes the site's peer, and the routes to its subnets, off the hub under Change Guard (<strong>Review changes</strong> shows it first), and
 once that stands, removes the site's device and the site. Once the router is added, it needs
 operator or admin on its device.</p>
 <ul>
@@ -2548,8 +2744,10 @@ operator or admin on its device.</p>
 <li>An <a href="#expiry">expired</a> site is just forgotten: its peer came off the hub when it expired, so
   there's nothing to review.</li>
 <li>If Change Guard puts the hub back, the peer, the site and its device stay.</li>
+<li>Devices in its subnets stay in MikroMan, but can't be reached any more. The dialog says how many
+  there are.</li>
 </ul>
-<p>The site router keeps the interface, address and firewall rule the script made (comment
+<p>The site router keeps the interface, address and firewall rules the script made (comment
 <code>mtm-remote-site</code>): remove them there if it won't connect again. It also keeps the hub's tunnel
 address on the API, API-SSL and SSH allowed lists in <code>/ip service</code>, where the script added it:
 removing the site doesn't undo that on the router, and the remove dialog says so. Take it out
@@ -2585,16 +2783,26 @@ the manager refuses and points to removing the sites, so their peers come off th
 <li><strong>The hub isn't a jump host for devices in this site yet</strong>: the hub's jump host isn't one the
   router's site can use. Turn on SSH forwarding in the hub step, which sets one up.</li>
 </ul>
+<p><strong>A device behind the site doesn't answer.</strong></p>
+<ul>
+<li>Run the commands from <strong>Subnets</strong> on the site router, and check that the router itself can
+  reach the device.</li>
+<li><strong>Connect via</strong> must be the hub's jump host.</li>
+<li>The device's API or SSH must allow the site router's address in that network, and use the
+  standard ports.</li>
+<li>Save the subnets again: it puts back a route that was removed from the hub.</li>
+</ul>
 <p><strong>The hub's SSH host key isn't pinned.</strong> A jump host made from the hub's login uses the SSH host
 key pinned for the hub. When there is none, it trusts the first key it's shown, and the wizard
 warns. Check that key under <strong>Security &amp; Access → Credentials → Jump Hosts</strong>
 (<a href="../jump-hosts/#host-keys">Host keys</a>).</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>The site router only, for now.</strong> Devices behind a site router can't be managed through the
-  hub: sites often reuse the same private ranges (two <code>192.168.88.0/24</code> LANs, say), so the hub
-  can't route to them, and reaching them through the site router would need one jump host after
-  another, which <a href="../jump-hosts/#limits">jump hosts</a> don't do yet.</li>
+<li><strong>One site per network on a hub.</strong> Sites that reuse the same private range (two
+  <code>192.168.88.0/24</code> LANs, say) can't both have the devices behind them managed through one hub
+  (<a href="#devices-behind-the-router">Devices behind the router</a>).</li>
+<li>Devices behind a site are reached over the API and SSH only. A device read over SNMP isn't, as
+  a jump host only carries TCP.</li>
 <li>A hub can't itself be reached through a jump host.</li>
 <li>IPv4 tunnel addresses only.</li>
 <li>The site's key isn't rotated: to change it, remove the site and connect it again.</li>

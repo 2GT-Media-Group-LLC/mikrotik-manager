@@ -1000,6 +1000,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../geo-lists/" class="md-nav__link">
         
   
@@ -2136,7 +2164,7 @@ Steam, Microsoft 365, Windows Update and over 50 others (#524). RouterOS can't l
 connection, so this is best effort, from where the traffic went:</p>
 <ol>
 <li><strong>The names clients looked up</strong> for the address, from an
-   <a href="#names-looked-up-adguard-home-pi-hole-and-technitium">AdGuard Home, Pi-hole or Technitium source</a> or the routers'
+   <a href="#names-looked-up-adguard-home-pi-hole-and-technitium">AdGuard Home, Pi-hole, Technitium or NextDNS source</a> or the routers'
    DNS caches. <code>rr3---sn-abc.googlevideo.com</code> is YouTube; <code>docs.google.com</code> is Google
    Workspace; the most specific name wins.</li>
 <li><strong>Who owns the address</strong>, for companies whose networks carry only their own service:
@@ -2210,7 +2238,7 @@ the upgrade that added them, so for a while a 24-hour view holds only the hours 
 then says when recording began, so the gap doesn't read as missing traffic.</p>
 <h3 id="names-looked-up-adguard-home-pi-hole-and-technitium">Names looked up (AdGuard Home, Pi-hole and Technitium)<a class="headerlink" href="#names-looked-up-adguard-home-pi-hole-and-technitium" title="Permanent link">&para;</a></h3>
 <p>NetFlow carries addresses, not names. Add the servers that answer a site's DNS under
-<strong>Settings → DNS Logs</strong> (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later) or Technitium DNS Server, with
+<strong>Settings → DNS Logs</strong> (fleet admins; fleet operators see it read-only): AdGuard Home, Pi-hole (version 6 or later), Technitium DNS Server, or <a href="#nextdns">NextDNS</a>, with
 the site whose clients use it, its web address and login. Add every one of them: two resolvers
 sharing the load each see their own part of the lookups, and the counts add up. <strong>Test</strong> checks
 the address and login first. MikroMan then reads each query log every minute and keeps
@@ -2237,6 +2265,30 @@ needs the certificate files in <code>/ssl</code>; without them the add-on doesn'
 included, so turn <strong>ssl</strong> off (plain HTTP, for a manager on the same network) or add the
 certificates first. The address is then <code>http://&lt;Home Assistant address&gt;:3001</code>, and the login is
 a Home Assistant user: a separate one for the manager, without admin rights, is enough.</p>
+<h4 id="nextdns">NextDNS<a class="headerlink" href="#nextdns" title="Permanent link">&para;</a></h4>
+<p>NextDNS (#710) is a cloud service, so there's no address to enter: choose <strong>NextDNS</strong> and give
+the <strong>Profile ID</strong> (on the profile's Setup page in NextDNS) and an <strong>API key</strong> (in the <strong>API</strong>
+section of your NextDNS account page). The key is stored encrypted and sent only to <code>api.nextdns.io</code>, over
+HTTPS with its certificate always checked. <strong>Test</strong> also says if the profile keeps no logs or
+leaves out domain names, which can't be counted. If NextDNS limits the requests, MikroMan waits
+before it asks again: 2 minutes at first, up to an hour.</p>
+<p>NextDNS sees a whole site as one public address, so it often can't say which client made a
+lookup. MikroMan ties a lookup to a client only when that's certain:</p>
+<ul>
+<li>a <a href="https://nextdns.io">NextDNS app</a> on the device, or the NextDNS CLI on the network, reported
+  the device's local address, and the lookup came from one of the site's public addresses. The
+  second part matters: a laptop in a café can have the same local address as something at home;</li>
+<li>the lookup came over IPv6 from an address in the site's own networks, other than a router's.</li>
+</ul>
+<p>Every other lookup still counts in the site's names and totals, and the lists say how many
+weren't matched. With only the router pointed at NextDNS, that's all of them: use AdGuard Home,
+Pi-hole or Technitium when you need names per client.</p>
+<p>MikroMan takes the site's public addresses from its routers and its SNMP gateway. When neither
+holds one (a router behind the provider's own box), enter it under <strong>The site's public addresses</strong>,
+and change it there when the provider does. An address shared by several customers (CGNAT) can
+match someone else's device, so leave that one out. NextDNS doesn't log the addresses names
+answered with, so like Pi-hole it doesn't name destinations. Lookups show about half a minute
+late, and after a long outage only the last 24 hours are read.</p>
 <h3 id="names-for-addresses">Names for addresses<a class="headerlink" href="#names-for-addresses" title="Permanent link">&para;</a></h3>
 <p>Destinations, <a href="../firewall-events/">Firewall Logs</a> (with names on) and Sessions show the name
 behind an address, from the best source there is:</p>
@@ -2303,7 +2355,7 @@ its default (#331). That goes for the charts on device, client and port pages to
 <tr>
 <td><code>retention_dns_days</code></td>
 <td>7</td>
-<td>Lookup counts and answers from AdGuard Home, Pi-hole and Technitium, and names from routers' DNS caches</td>
+<td>Lookup counts and answers from AdGuard Home, Pi-hole, Technitium and NextDNS, and names from routers' DNS caches</td>
 </tr>
 </tbody>
 </table>

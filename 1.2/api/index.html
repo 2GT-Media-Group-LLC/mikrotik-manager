@@ -901,6 +901,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../geo-lists/" class="md-nav__link">
         
   
@@ -2355,9 +2383,11 @@ RouterOS API, return 400 with <code>code: "preview_unsupported"</code>.</p>
 <p>A router behind NAT can dial a managed router with a public address, the hub, over WireGuard;
 the hub then becomes the jump host the manager reaches it through, so nothing new listens on
 the internet. The site's key pair is made by the client (the UI makes it in the browser): only
-its public key is sent, and the manager never stores or sends its private key. Phase one
-manages the site router only, not the devices behind it. Writes to the hub run under
+its public key is sent, and the manager never stores or sends its private key. The devices
+in the subnets a site brings are reached through the same hub. Writes to the hub run under
 <a href="../change-guard/">Change Guard</a> and can be previewed with <code>X-Preview-Changes: 1</code>.</p>
+<p>All of these are for fleet admins, and answer anyone else with 403 (<code>remote_sites_admin_only</code>) unless
+the <code>remote_site_shared</code> setting is on. Then the account's role and sites decide, as below.</p>
 <table>
 <thead>
 <tr>
@@ -2368,15 +2398,15 @@ manages the site router only, not the devices behind it. Writes to the hub run u
 <tbody>
 <tr>
 <td><code>GET /api/remote-sites</code></td>
-<td>The sites whose hub you can see: <code>id</code>, <code>name</code>, <code>hub_device_id</code>, <code>hub_name</code>, <code>wg_interface</code>, <code>tunnel_address</code> and <code>hub_tunnel_address</code> (with prefix), <code>hub_endpoint</code>, <code>public_key</code>, <code>site_id</code>, <code>jump_host_id</code>, <code>device_id</code>, <code>device_name</code>, <code>has_device</code>, <code>first_connected_at</code>, <code>expired_at</code>, <code>expiry_refused</code>, <code>expiry_failing</code>, <code>expiry_failing_reason</code> and <code>state</code>. <code>has_device</code> says whether the site router was added as a device; <code>device_id</code> and <code>device_name</code> are null when you can't see the site router's site, even when <code>has_device</code> is true. <code>first_connected_at</code> is when the hub was first seen to have the site's handshake (null until then). <code>expired_at</code> is when the site expired: it didn't connect within <code>remote_site_enroll_minutes</code> (an app setting, default 30; 0 never expires one), so its peer was taken off the hub. <code>expiry_refused</code> is <code>peer_changed</code> or <code>management_tunnel</code> when the expiry left the peer alone (it changed on the hub, or is on the tunnel the manager reaches the hub through), else null; such a site is looked at again an hour later (its peer back as added is taken off, one gone expires it, one still changed or on that tunnel is left for another hour), or straight away for a <code>peer_changed</code> one once a status read finds its peer as it was added. <code>expiry_failing</code> is false while <code>expiry_refused</code> is set; else it is true, with a sentence in <code>expiry_failing_reason</code> (else null), once the site is past its time but its peer couldn't be taken off the hub in 3 tries or more: the hub couldn't be reached, or Change Guard refused, put the hub back or couldn't confirm the removal. It is tried again 2, 4, 8… minutes after each failed try, an hour at most and never before Change Guard's auto-revert of the last try could fire, and the third is recorded as a warning event on the hub, once. A site is marked expired only once Change Guard confirms the removal and its auto-revert can't fire any more, or once the peer is gone anyway. Sites made before <code>first_connected_at</code> existed whose router was added count as connected after the upgrade; the others are looked at as any site, and a site the hub has ever had a handshake from counts as connected. While a site's time isn't up, its hub's peers are looked at at most every 5 minutes (sharing what <code>GET /api/remote-sites/status</code> keeps), so its first connection is recorded with nobody watching. <code>state</code> is <code>expired</code> for an expired site and null otherwise (the other states come from the status endpoints). Honours site scoping (hub, site or device in the site)</td>
+<td>The sites whose hub you can see: <code>id</code>, <code>name</code>, <code>hub_device_id</code>, <code>hub_name</code>, <code>wg_interface</code>, <code>tunnel_address</code> and <code>hub_tunnel_address</code> (with prefix), <code>hub_endpoint</code>, <code>public_key</code>, <code>site_id</code>, <code>jump_host_id</code>, <code>subnets</code> (the networks behind its router), <code>devices_behind</code> (how many devices are reached at an address in them), <code>device_id</code>, <code>device_name</code>, <code>has_device</code>, <code>first_connected_at</code>, <code>expired_at</code>, <code>expiry_refused</code>, <code>expiry_failing</code>, <code>expiry_failing_reason</code> and <code>state</code>. <code>has_device</code> says whether the site router was added as a device; <code>device_id</code> and <code>device_name</code> are null when you can't see the site router's site, even when <code>has_device</code> is true. <code>first_connected_at</code> is when the hub was first seen to have the site's handshake (null until then). <code>expired_at</code> is when the site expired: it didn't connect within <code>remote_site_enroll_minutes</code> (an app setting, default 30; 0 never expires one), so its peer was taken off the hub. <code>expiry_refused</code> is <code>peer_changed</code> or <code>management_tunnel</code> when the expiry left the peer alone (it changed on the hub, or is on the tunnel the manager reaches the hub through), else null; such a site is looked at again an hour later (its peer back as added is taken off, one gone expires it, one still changed or on that tunnel is left for another hour), or straight away for a <code>peer_changed</code> one once a status read finds its peer as it was added. <code>expiry_failing</code> is false while <code>expiry_refused</code> is set; else it is true, with a sentence in <code>expiry_failing_reason</code> (else null), once the site is past its time but its peer couldn't be taken off the hub in 3 tries or more: the hub couldn't be reached, or Change Guard refused, put the hub back or couldn't confirm the removal. It is tried again 2, 4, 8… minutes after each failed try, an hour at most and never before Change Guard's auto-revert of the last try could fire, and the third is recorded as a warning event on the hub, once. A site is marked expired only once Change Guard confirms the removal and its auto-revert can't fire any more, or once the peer is gone anyway. Sites made before <code>first_connected_at</code> existed whose router was added count as connected after the upgrade; the others are looked at as any site, and a site the hub has ever had a handshake from counts as connected. While a site's time isn't up, its hub's peers are looked at at most every 5 minutes (sharing what <code>GET /api/remote-sites/status</code> keeps), so its first connection is recorded with nobody watching. <code>state</code> is <code>expired</code> for an expired site and null otherwise (the other states come from the status endpoints). Honours site scoping (hub, site or device in the site)</td>
 </tr>
 <tr>
 <td><code>GET /api/remote-sites/hubs</code></td>
-<td>Online routers with a WireGuard interface (devices of other types aren't read, unless one is already a site's hub): each interface's <code>name</code>, <code>listen_port</code>, <code>public_key</code> and <code>addresses</code>, plus <code>ssh_forwarding</code>, <code>forwarding_on</code>, <code>jump_host</code> and a <code>problem</code> when it can't be a hub. Read from the routers a few at a time and kept for a minute; <code>?refresh=1</code> reads again, and <code>refreshing: true</code> means a read is still running</td>
+<td>Online routers with a WireGuard interface (devices of other types aren't read, unless one is already a site's hub): each interface's <code>name</code>, <code>listen_port</code>, <code>public_key</code> and <code>addresses</code>, plus <code>networks</code> (the hub's own IPv4 addresses, which a site's subnets can't overlap), <code>ssh_forwarding</code>, <code>forwarding_on</code>, <code>jump_host</code> and a <code>problem</code> when it can't be a hub. Read from the routers a few at a time and kept for a minute; <code>?refresh=1</code> reads again, and <code>refreshing: true</code> means a read is still running</td>
 </tr>
 <tr>
 <td><code>POST /api/remote-sites</code></td>
-<td>Add a site's peer on the hub. Body: <code>hub_device_id</code>, <code>wg_interface</code>, <code>name</code>, <code>public_key</code>, optional <code>site_id</code> (where its router will be added), <code>endpoint</code> (the host name or address sites dial, default the hub's address) and <code>hub_address</code> (when the interface has several IPv4 addresses). The site gets the next free address in the interface's subnet; the peer gets that address <code>/32</code> as its only allowed address, the comment <code>mtm-remote-site:&lt;id&gt;</code>, and no endpoint. An address another site on the interface holds stays taken even when its peer was removed from the hub by hand, until that site is removed. Returns <code>remote_site</code>, <code>script</code> (<code>tunnelAddress</code>, <code>hubPublicKey</code>, <code>hubEndpoint</code>, <code>hubPort</code>, <code>hubTunnelAddress</code>), <code>warnings</code> and <code>guard</code>. If Change Guard puts the hub back, the site isn't kept (<code>remote_site</code> and <code>script</code> are null); <code>undo_failed: true</code>, a top-level field beside <code>guard</code>, means the manager couldn't forget it then</td>
+<td>Add a site's peer on the hub. Body: <code>hub_device_id</code>, <code>wg_interface</code>, <code>name</code>, <code>public_key</code>, optional <code>site_id</code> (where its router will be added), <code>endpoint</code> (the host name or address sites dial, default the hub's address) <code>hub_address</code> (when the interface has several IPv4 addresses) and <code>subnets</code> (private IPv4 networks behind the site's router, such as <code>["192.168.62.0/24"]</code>, up to 16: allowed on the peer too, each with a route on the hub; 409 when one overlaps the hub's networks, the tunnel's or another site's). The site gets the next free address in the interface's subnet; the peer gets that address <code>/32</code> and the subnets as its allowed addresses, the comment <code>mtm-remote-site:&lt;id&gt;</code>, and no endpoint. An address another site on the interface holds stays taken even when its peer was removed from the hub by hand, until that site is removed. Returns <code>remote_site</code>, <code>script</code> (<code>tunnelAddress</code>, <code>hubPublicKey</code>, <code>hubEndpoint</code>, <code>hubPort</code>, <code>hubTunnelAddress</code>), <code>warnings</code> and <code>guard</code>. If Change Guard puts the hub back, the site isn't kept (<code>remote_site</code> and <code>script</code> are null); <code>undo_failed: true</code>, a top-level field beside <code>guard</code>, means the manager couldn't forget it then</td>
 </tr>
 <tr>
 <td><code>POST /api/remote-sites/hubs/:deviceId/forwarding</code></td>
@@ -2388,11 +2418,15 @@ manages the site router only, not the devices behind it. Writes to the hub run u
 </tr>
 <tr>
 <td><code>GET /api/remote-sites/:id/status</code></td>
-<td>The hub's peer for the site, read now: <code>state</code> is <code>waiting</code> (no handshake in the last 3 minutes), <code>connected</code>, <code>changed</code> (the hub has a peer with the site's key, but its interface, allowed address or comment changed: fix or remove it on the hub first), <code>missing</code> (the peer is gone) or <code>expired</code> (it didn't connect in time and the manager took its peer off the hub; the hub isn't read, and <code>reason</code> says how long it waited), with a <code>reason</code>, <code>last_handshake_sec</code>, <code>rx_bytes</code>, <code>tx_bytes</code>, <code>endpoint</code> (where the site called from), <code>has_device</code>, <code>device_id</code> (null, as in the list, when you can't see the site router's site), <code>ready_to_add</code>, and <code>expiry_failing</code> and <code>expiry_failing_reason</code> as in the list. The first time a handshake is seen, the site's <code>first_connected_at</code> is set and an event recorded on the hub (<code>Remote site &lt;name&gt; connected to &lt;hub&gt; from &lt;endpoint&gt;.</code>), once; a site that connected never expires</td>
+<td>The hub's peer for the site, read now: <code>state</code> is <code>waiting</code> (no handshake in the last 3 minutes), <code>connected</code>, <code>changed</code> (the hub has a peer with the site's key, but its interface, allowed address or comment changed: fix or remove it on the hub first), <code>missing</code> (the peer is gone) or <code>expired</code> (it didn't connect in time and the manager took its peer off the hub; the hub isn't read, and <code>reason</code> says how long it waited), with a <code>reason</code>, <code>last_handshake_sec</code>, <code>rx_bytes</code>, <code>tx_bytes</code>, <code>endpoint</code> (where the site called from), <code>has_device</code>, <code>device_id</code> (null, as in the list, when you can't see the site router's site), <code>ready_to_add</code>, <code>suggested_subnets</code> (for a peer <code>changed</code> only in the networks it allows: the subnets to send to set it right; else null), and <code>expiry_failing</code> and <code>expiry_failing_reason</code> as in the list. The first time a handshake is seen, the site's <code>first_connected_at</code> is set and an event recorded on the hub (<code>Remote site &lt;name&gt; connected to &lt;hub&gt; from &lt;endpoint&gt;.</code>), once; a site that connected never expires</td>
 </tr>
 <tr>
 <td><code>POST /api/remote-sites/:id/add</code></td>
 <td>Once connected, add the site router as a device at its tunnel address, through the hub's jump host: one the device's site may use, as in Add Device. Body: the login fields <code>POST /api/devices</code> takes (not its site or <code>force_add</code>). Returns the device, as that does, with <code>remote_site</code> and <code>warnings</code>. A jump host at the hub's address with no router named is set to name the hub, by the same rule as turning on forwarding. While one add of a site runs, another gets <strong>409</strong> <code>code: "already_adding"</code>; once it is added, <strong>409</strong> <code>code: "already_added"</code>; an expired site gets <strong>409</strong> <code>code: "expired"</code>, <code>state: "expired"</code>, without the hub being read. If the site is removed while its router is being added, the device made is taken back and the answer is <strong>404</strong>. When the router's login check through the hub takes more than about 45 seconds (a site firewall dropping the hub, say), the answer is <strong>504</strong> <code>code: "site_unreachable"</code>, saying to check the site's firewall; a device that check still makes afterwards is taken back, and until the check ends (or 5 minutes pass) another add gets <strong>409</strong> <code>code: "already_adding"</code>, saying the site is still being checked from the last try. An <code>api_port</code>, given or from the credential preset, other than 8728 or 8729 is refused with <strong>400</strong>: the site's firewall rule opens only those to the API</td>
+</tr>
+<tr>
+<td><code>PUT /api/remote-sites/:id/subnets</code></td>
+<td>Set the networks behind the site's router. Body: <code>subnets</code>, all of them; an empty list for none. Under Change Guard, sets the allowed addresses of the site's peer on the hub and the routes to them (comment <code>mtm-remote-site:&lt;id&gt;</code>), and takes off the routes no longer wanted. Refused with 409 as for <code>POST /api/remote-sites</code>, for an expired site (<code>expired</code>), and with <code>peer_changed</code> when the peer was changed in any other way, or allows a network that isn't in the list. Returns <code>remote_site</code>, <code>changed</code> (false when the hub already had them, or Change Guard put it back), <code>warnings</code> (devices that won't be reached any more) and <code>guard</code>. The site router's own rules aren't touched</td>
 </tr>
 <tr>
 <td><code>DELETE /api/remote-sites/:id</code></td>

@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta79" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.79
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta78" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1806,6 +1817,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../geo-lists/" class="md-nav__link">
         
   
@@ -2738,6 +2777,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta79" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.79
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta78" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3618,6 +3668,73 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta79">1.2.0-beta.79<a class="headerlink" href="#120-beta79" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Shared Address Lists</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/709">#709</a>, thanks ebs-10). Keep one address list, such as your trusted
+  management addresses, under <strong>Security → Shared Address Lists</strong>, and it's written to the routers
+  you choose. Start from a list a router already has, see what each router would get before saving,
+  and see which are in sync. Entries a router has of its own are left alone unless you say
+  otherwise. See <a href="../shared-lists/">Shared address lists</a>.</li>
+<li><strong>Edit address list entries in place</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/709">#709</a>, thanks ebs-10). The pencil on a device's
+  Firewall tab changes an entry's list, address, comment or timeout.</li>
+<li><strong>Adopt a new device on a network with VLAN filtering</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/702">#702</a>, thanks ebs-10). A new
+  device sends untagged frames, so behind a port that only takes tagged ones it showed up in
+  <strong>Discover</strong> and then couldn't be reached. The Adopt dialog now shows which port it's on and
+  whether it can be reached there. If not, MikroMan can open the port with your OK, adopt the device
+  onto its management VLAN, and put the port back as it was. If it loses contact part-way, the switch
+  or router the new device is plugged into puts the port back by itself within 10 minutes. The
+  management VLAN interface also gets a name in the style that device uses, such as
+  <code>L3_VLAN10_Server</code>, which you can change. See
+  <a href="../adoption/#networks-with-vlan-filtering">Networks with VLAN filtering</a>.</li>
+<li><strong>Site Wi-Fi can replace a radio's own SSID</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/705">#705</a>, thanks ebs-10). Site Wi-Fi put its
+  networks beside the SSID each radio already had, so a factory-default SSID stayed on the air.
+  Under <strong>Radios' Own SSID</strong> you can now choose a network per band to go on the radio itself. Each
+  AP's row shows the old and new SSID before you apply, and devices on the old one drop. MikroMan
+  keeps what the radio had, encrypted, and puts it back if you turn the choice off, remove the
+  network or leave that AP out. It's off unless you choose it. See
+  <a href="../site-wifi/#the-radios-own-ssid">The radios' own SSID</a>.</li>
+<li><strong>Manage the devices behind a remote site's router</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711">#711</a>, thanks ronchan44). Name the
+  networks behind the router when you connect a site, or later with <strong>Subnets</strong> under
+  <strong>Remote Sites</strong>, and the hub sends them through the site's tunnel. Then add the devices at their
+  own addresses through the hub's jump host. The site's script sets up the router's side; for a site
+  that's already connected, <strong>Subnets</strong> shows the commands to paste. If you had added the network to
+  the hub's peer by hand, it can now be taken in. Two sites with the same LAN can't both do this on
+  one hub. See <a href="../remote-sites/#devices-behind-the-router">Devices behind the router</a>.</li>
+<li><strong>Remote sites are shown to fleet admins only</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/707">#707</a>, thanks ronchan44). Site admins,
+  operators and viewers no longer see the list, its hub or tunnel addresses, in the interface or the
+  API. <strong>If your operators connect sites themselves, turn on Settings → Polling → Remote Sites →
+  Show remote sites to other accounts.</strong> See
+  <a href="../remote-sites/#who-sees-remote-sites">Who sees remote sites</a>.</li>
+<li><strong>NextDNS query logs</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/710">#710</a>, thanks gbil). <strong>Settings → DNS Logs</strong> takes a NextDNS profile
+  next to AdGuard Home, Pi-hole and Technitium: give its profile ID and an API key, and Traffic shows
+  the names looked up and which were blocked. NextDNS sees a whole site as one public address, so a
+  lookup is matched to a client only when a NextDNS app or its CLI reports the device's local
+  address, or when it came over IPv6 from the client's own address. The rest count for the site. See
+  <a href="../traffic/#nextdns">NextDNS</a>.</li>
+<li><strong>The Wi-Fi band on a client's page</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/706">#706</a>, thanks ebs-10): 2.4, 5 or 6 GHz.</li>
+<li><strong>Fixes:</strong><ul>
+<li><strong>Change Guard waits for a change to take effect before calling it safe.</strong> RouterOS answers a
+  firewall change up to half a second before it acts on it, and the check that MikroMan can still
+  reach the router could run in that gap. A change that locks MikroMan out could then be kept
+  instead of undone. It now waits a second and a half first, so guarded changes take that much
+  longer.</li>
+<li>Turning on VLAN filtering no longer warns of a lockout when the bridge and uplink are set up
+  correctly (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/704">#704</a>, thanks ebs-10).</li>
+<li>Access points on the older wireless package that choose their own channel were missing from
+  Channel Usage (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/706">#706</a>, thanks ebs-10).</li>
+<li>Adoption refused a factory-reset device that calls itself by its product name, such as <code>hAP</code>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/702">#702</a>, thanks ebs-10).</li>
+<li>With a DHCP server set to add ARP entries for its leases, a device that had gone stayed online,
+  and on the topology map, until its lease ran out (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/703">#703</a>, thanks ebs-10).</li>
+<li>With <strong>By VLAN</strong> on, the topology map names the VLAN of a device whose clients are all in one
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/703">#703</a>, thanks ebs-10).</li>
+</ul>
+</li>
+<li>Updated three packages with known flaws: <code>hono</code>, <code>semver</code> and <code>postcss-selector-parser</code>. The flaw
+  in <code>hono</code> is in a part MikroMan doesn't use, and the other two are only build tools.</li>
+</ul>
+<p>Updating adds the tables for shared lists, Site Wi-Fi and remote site subnets by itself.</p>
 <h2 id="120-beta78">1.2.0-beta.78<a class="headerlink" href="#120-beta78" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Sort the IPAM tables</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">Discussion #85</a>,

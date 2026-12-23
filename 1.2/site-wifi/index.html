@@ -901,6 +901,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../geo-lists/" class="md-nav__link">
         
   
@@ -1432,6 +1460,45 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-radios-own-ssid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The radios' own SSID
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The radios&#39; own SSID">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#putting-it-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Putting it back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-it-cant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When it can't
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1998,6 +2065,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-radios-own-ssid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The radios' own SSID
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The radios&#39; own SSID">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#putting-it-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Putting it back
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#when-it-cant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When it can't
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#roaming" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2161,6 +2267,52 @@ quiet for a minute while it checks the new one. RouterOS still picks the channel
 country allows. A radio set to DFS channels only is left as it is, with a note, since skipping
 them would leave it none. Turning the box off later leaves the radios as they are.</p>
 <p>The width and channel settings for one radio go in one write, so its clients drop only once.</p>
+<h2 id="the-radios-own-ssid">The radios' own SSID<a class="headerlink" href="#the-radios-own-ssid" title="Permanent link">&para;</a></h2>
+<p>Every radio has one SSID of its own, set on the radio interface itself: on a new or reset AP, the
+factory one. The site's networks go beside it as virtual SSIDs, so the factory SSID stays on the
+air. Under <strong>Radios' Own SSID</strong>, choose a network per band to put it on the radio itself instead.
+<strong>Leave as it is</strong>, the default, doesn't touch it.</p>
+<p>With a network chosen, applying does this on each AP:</p>
+<ul>
+<li>The radio stops broadcasting the SSID it had and broadcasts the chosen network, with its
+  password, security and VLAN. <strong>Devices on the old SSID drop</strong>, and can't come back unless they
+  know the new one. The AP's row names both SSIDs and how many devices are on the old one, and
+  applying asks first.</li>
+<li>If the network was there as a virtual SSID, that one is removed, so it isn't on the air twice.
+  The other networks stay virtual.</li>
+<li>What the radio had (SSID, password, security, VLAN and bridge port settings) is recorded before
+  anything is written. The record is encrypted, like the passwords MikroMan keeps for your devices,
+  and is part of its <a href="../platform-backup/">backups</a>.</li>
+<li>A radio that is switched off stays off.</li>
+</ul>
+<h3 id="putting-it-back">Putting it back<a class="headerlink" href="#putting-it-back" title="Permanent link">&para;</a></h3>
+<p>The next apply gives a radio its recorded settings back when:</p>
+<ul>
+<li>the band goes back to <strong>Leave as it is</strong>,</li>
+<li>the network is taken off the list, or moved to the other band only,</li>
+<li>you tick <strong>Keep this access point's own SSIDs on its radios</strong> in the AP's row, which leaves that
+  AP out, or</li>
+<li>the AP moves to a site that hasn't chosen a network for its radios.</li>
+</ul>
+<p>If the network is still on the list, it goes back beside the radio's own SSID as a virtual one. The
+factory SSID of many APs has no password: the AP's row says so before you put one of those back on
+the air. If the SSID the radio had is now one of the site's networks itself, that network goes on
+the radio instead.</p>
+<p>A radio you change by hand afterwards is yours: clear its Site Wi-Fi comment
+(<code>mtm-site-wifi:...</code>) and MTM won't write the old settings over it. Deleting an AP from MikroMan
+deletes its record too, so put its SSID back first if you want it.</p>
+<h3 id="when-it-cant">When it can't<a class="headerlink" href="#when-it-cant" title="Permanent link">&para;</a></h3>
+<p>MTM leaves the radio's own SSID alone, says why in the AP's row, and puts the network beside it as a
+virtual SSID, when:</p>
+<ul>
+<li>a CAPsMAN controller provisions the radio, or a station (an uplink to another AP) or WDS runs
+  on it,</li>
+<li>MTM reaches the AP through that radio, or can't tell which way it reaches it,</li>
+<li>another device MTM manages is connected through that SSID, such as an AP with a wireless uplink,</li>
+<li>the radio isn't in the AP's bridge, or carries another MikroMan's SSID, or</li>
+<li>its password can't be read, so it couldn't be put back. The AP's login needs the <code>sensitive</code>
+  policy.</li>
+</ul>
 <h2 id="roaming">Roaming<a class="headerlink" href="#roaming" title="Permanent link">&para;</a></h2>
 <p>Without a controller, APs can't hand a client to each other. RouterOS does fast roaming
 (802.11r) and the 802.11k/v "move to that AP" hints only between APs one router manages, which
@@ -2257,12 +2409,17 @@ do, per network and radio:</p>
 <td>The radio already broadcasts that SSID, made some other way. MTM takes it over and changes what differs.</td>
 </tr>
 <tr>
+<td>replaces SSID</td>
+<td>The network goes on the radio itself, instead of <a href="#the-radios-own-ssid">the SSID there</a>.</td>
+</tr>
+<tr>
 <td>can't</td>
 <td>Not possible on this AP; open it to see why.</td>
 </tr>
 </tbody>
 </table>
-<p>With a channel width set, each radio also shows a <strong>width</strong> chip: <strong>ok</strong>, <strong>changes</strong>, or <strong>can't</strong>.</p>
+<p>With a channel width set, each radio also shows a <strong>width</strong> chip: <strong>ok</strong>, <strong>changes</strong>, or <strong>can't</strong>.
+An <strong>own SSID</strong> chip says a radio gets its own SSID back (<strong>put back</strong>), or can't give it up (<strong>can't</strong>).</p>
 <p>Open an AP to see the exact list of changes, and anything to read first. <strong>Apply to</strong> one AP, or
 <strong>Apply to N access points</strong> to go through all of them. Each AP is changed on its own under
 <a href="../change-guard/">Change Guard</a>: an AP that stops answering after its change is put back, and the
@@ -2270,8 +2427,8 @@ rest wait. <strong>Review changes</strong> shows the writes for one AP without m
 <p>MTM marks the SSIDs it makes with the comment <code>mtm-site-wifi:&lt;install&gt;:&lt;id&gt;</code>: a mark of its own,
 made once per MikroMan, and the network's number. Removing a network from the list and
 applying removes those SSIDs from the APs. A radio's own SSID (the radio interface itself, not a
-virtual AP) is never removed, and SSIDs MTM didn't make are left alone unless one has the same
-name as a network on the list.</p>
+virtual AP) is never removed, only replaced when you <a href="#the-radios-own-ssid">choose to</a>, and SSIDs
+MTM didn't make are left alone unless one has the same name as a network on the list.</p>
 <h3 id="more-than-one-mikroman">More than one MikroMan<a class="headerlink" href="#more-than-one-mikroman" title="Permanent link">&para;</a></h3>
 <p>Two MikroMans can reach the same access points: a test install next to the real one, say.
 Each looks after only the SSIDs with its own mark. Another one's SSIDs are never changed, taken

@@ -903,6 +903,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../geo-lists/" class="md-nav__link">
         
   
@@ -2107,7 +2135,7 @@ connection to it and asks it to open each connection onward to the devices behin
 devices are managed like any other, by their real addresses, with nothing to run on the Docker
 host.</p>
 <p>A router behind NAT that nothing can reach can dial a hub over WireGuard instead
-(<a href="../remote-sites/">Remote sites</a>). <a href="../remote-sites/#which-way-to-reach-a-remote-router">Which way to reach a remote router</a>
+(<a href="../remote-sites/">Remote sites</a>), and bring the devices behind it along. <a href="../remote-sites/#which-way-to-reach-a-remote-router">Which way to reach a remote router</a>
 compares that, a jump host and Back To Home.</p>
 <p>Everything the manager does with a device goes through its jump host: the RouterOS API and
 API-SSL, backups and config export, bulk commands, packet capture, SSH keys, certificates and the
@@ -2245,7 +2273,9 @@ host, that check goes through it too.</p>
 back the routes it holds, including jump hosts deleted since it was taken.</p>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <ul>
-<li>One jump host per device: no chains of jump hosts.</li>
+<li>One jump host per device: no chains of jump hosts. Devices behind a
+  <a href="../remote-sites/#devices-behind-the-router">remote site</a> don't need one: the hub is their jump
+  host, and routes to them through the site.</li>
 <li>No SOCKS or HTTP proxies, and no agent forwarding.</li>
 <li>The address a device's page copies for WinBox is still the device's own, which WinBox on your
   computer usually can't reach.</li>

@@ -744,6 +744,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#networks-with-vlan-filtering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Networks with VLAN filtering
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Networks with VLAN filtering">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#preparing-a-port-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preparing a port by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-it-does" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1018,6 +1046,34 @@
     
   
     Client isolation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shared-lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared address lists
   
 
     
@@ -2003,6 +2059,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#networks-with-vlan-filtering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Networks with VLAN filtering
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Networks with VLAN filtering">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#preparing-a-port-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preparing a port by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-it-does" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2102,7 +2186,7 @@ service.</p>
 </thead>
 <tbody>
 <tr>
-<td>On <code>192.168.88.1</code> <strong>and</strong> identity is <code>MikroTik</code></td>
+<td>On <code>192.168.88.1</code> <strong>and</strong> identity is <code>MikroTik</code> or just the product's name (<code>hAP</code>)</td>
 <td>Brand-new device</td>
 </tr>
 <tr>
@@ -2138,7 +2222,10 @@ anything else. If either step fails, adoption stops there. The device is registe
 password.</p>
 <p><strong>A managed device on the same broadcast domain.</strong> The manager has no path to a factory device,
 but a neighbour does. One is borrowed for about a minute. Any device that can see the new one
-is offered; pick whichever you would rather touch.</p>
+is offered, with the port it sees the new one on; pick whichever you would rather touch.</p>
+<p><strong>A LAN port on the new device, if it's a home router.</strong> On models such as the hAP, <code>ether1</code> is
+the WAN port: discovery is off there and the factory firewall drops everything that comes in.
+Connect it by any other port. Switches and most access points have no such port.</p>
 <h2 id="addressing">Addressing<a class="headerlink" href="#addressing" title="Permanent link">&para;</a></h2>
 <p>You choose how the device is addressed. None of it is inferred, because a wrong prefix or
 gateway strands the device on both networks at once.</p>
@@ -2160,7 +2247,11 @@ gateway strands the device on both networks at once.</p>
 </tr>
 <tr>
 <td><strong>Management VLAN</strong></td>
-<td>Either option, on a tagged VLAN. A <code>bridge-vlanN</code> sub-interface is created to carry the address, and put in the same interface lists as the bridge (LAN, on the factory config), so the factory firewall lets management in on it</td>
+<td>Either option, on a tagged VLAN. A sub-interface is created to carry the address, and put in the same interface lists as the bridge (LAN, on the factory config), so the factory firewall lets management in on it</td>
+</tr>
+<tr>
+<td><strong>VLAN interface name</strong></td>
+<td>With a management VLAN. Suggested from the borrowed device: its own name for that VLAN (<code>L3_VLAN10_Server</code>), or one built the way most of its others are (<code>L3_VLAN20</code>). Otherwise <code>bridge-vlanN</code>. Change it if you like</td>
 </tr>
 </tbody>
 </table>
@@ -2174,10 +2265,56 @@ host. Adoption stops rather than handing a switch an address something else is u
 management VLAN the uplink does not actually carry means verification fails and the device
 is left exactly as reachable as it was — still adoptable, not stranded.</p>
 </div>
+<h2 id="networks-with-vlan-filtering">Networks with VLAN filtering<a class="headerlink" href="#networks-with-vlan-filtering" title="Permanent link">&para;</a></h2>
+<p>A new device sends untagged frames. On a bridge with VLAN filtering, a trunk that only takes
+tagged frames shows the new device in <strong>Discover</strong> (discovery isn't filtered) but drops
+everything else it sends. The same goes for an access port in a VLAN the borrowed device has no
+interface in.</p>
+<p>The dialog checks this when you pick the managed device, and says which port the new one is on
+and whether it can be reached through it. When it can't, tick <strong>Open <em>port</em> on <em>device</em> for this
+adoption</strong> and MikroMan opens the port for the length of the adoption:</p>
+<ol>
+<li>It arms <a href="../change-guard/">Change Guard</a> on the borrowed device, set to put the port back after
+   10 minutes. If MikroMan stops or loses contact part-way, the device does it by itself, without
+   a reboot</li>
+<li>It adds a temporary VLAN with an ID nothing on the device uses, only between that port and the
+   device itself, and puts the port's untagged frames in it. The new device can't reach the rest
+   of the network this way, and nor can its factory DHCP server. The port keeps its tagged VLANs</li>
+<li>It adopts the new device as usual, then connects to it on its tagged management VLAN</li>
+<li>It puts the port back as it was, reads it again to be sure, and connects to the new device
+   once more. Only then is the factory address removed</li>
+</ol>
+<p>The port is put back when the adoption fails, too. This needs a management VLAN that the port
+already carries tagged, since that's all that reaches the new device afterwards, and the borrowed
+device needs RouterOS 7 with Change Guard on.</p>
+<p>MikroMan won't open a port when:</p>
+<ul>
+<li>it reaches the borrowed device through that port, or can't tell which port it uses</li>
+<li>another known device is connected through the same port</li>
+<li>the borrowed device already has an address in <code>192.168.88.0/24</code></li>
+</ul>
+<p>Pick another managed device then, or prepare a port by hand.</p>
+<h3 id="preparing-a-port-by-hand">Preparing a port by hand<a class="headerlink" href="#preparing-a-port-by-hand" title="Permanent link">&para;</a></h3>
+<p>These commands do the same on a switch or router with a bridge called <code>bridge</code>, for a new device
+on <code>ether5</code> that will be managed on VLAN 10. Use a VLAN ID you don't have yet instead of <code>4000</code>,
+and a port other than the one you manage the device through. Turn on Safe Mode first.</p>
+<div class="highlight"><pre><span></span><code>/interface bridge port print detail where interface=ether5
+/interface vlan add name=adopt-temp interface=bridge vlan-id=4000
+/interface bridge vlan add bridge=bridge vlan-ids=4000 tagged=bridge untagged=ether5
+/interface bridge port set [find interface=ether5] pvid=4000 frame-types=admit-all
+</code></pre></div>
+<p>Note the port's <code>pvid</code> and <code>frame-types</code> from the first command. VLAN 10 must stay tagged on
+<code>ether5</code>. Then adopt the device in MikroMan, with 10 as its <strong>Management VLAN</strong>. Once it's in the
+device list, put the port back with the values you noted:</p>
+<div class="highlight"><pre><span></span><code>/interface bridge port set [find interface=ether5] pvid=1 frame-types=admit-only-vlan-tagged
+/interface bridge vlan remove [find vlan-ids=4000]
+/interface vlan remove adopt-temp
+</code></pre></div>
+<p>Check that the new device still shows as online.</p>
 <h2 id="what-it-does">What it does<a class="headerlink" href="#what-it-does" title="Permanent link">&para;</a></h2>
 <ol>
 <li>Borrows the chosen neighbour and gives it a temporary address in the target's subnet, on
-   the interface it sees the device on. The temporary address is first checked to be unused</li>
+   the interface it reaches the device through. The temporary address is first checked to be unused</li>
 <li>Confirms the device answers, and authenticates with the password you supplied</li>
 <li>Confirms the device answering is the one you picked, by its MAC address</li>
 <li>Confirms the device really is factory-default. If it can't read enough to tell, it stops</li>
@@ -2195,7 +2332,8 @@ is left exactly as reachable as it was — still adoptable, not stranded.</p>
 <p>Removing the factory address is recommended and on by default: two un-adopted devices both
 answering on <code>192.168.88.1</code> would collide.</p>
 <h2 id="the-borrowed-device">The borrowed device<a class="headerlink" href="#the-borrowed-device" title="Permanent link">&para;</a></h2>
-<p>It gets one temporary IP address, and that is all. It is removed on every path out of the
+<p>It gets one temporary IP address, and that is all, unless you let it
+<a href="#networks-with-vlan-filtering">open the port</a>. The address is removed on every path out of the
 operation, including failures and refusals. Anything temporary is tagged, so leftovers can be
 swept should the process ever be killed mid-flight. An operator or admin with fleet-wide access
 can click <strong>Clean up adoption</strong> beside <strong>Discovered Devices</strong> on the Devices page: it reads every
@@ -2251,14 +2389,22 @@ travels the same way, once.</p>
 <td>Configured, but unreachable — usually a wrong gateway or a VLAN the uplink does not carry. The factory address is still in place</td>
 </tr>
 <tr>
+<td>"can't be reached through <em>device</em>"</td>
+<td>The port the new device is on drops its untagged frames. See <a href="#networks-with-vlan-filtering">Networks with VLAN filtering</a></td>
+</tr>
+<tr>
+<td>"couldn't be put back"</td>
+<td>MikroMan lost contact with the borrowed device while its port was open. The device puts the port back by itself within 10 minutes of the start</td>
+</tr>
+<tr>
 <td>Device not listed</td>
-<td>Only MikroTik neighbours can be adopted. Run <strong>Discover</strong> and confirm a managed device can see it</td>
+<td>Only MikroTik neighbours can be adopted. Run <strong>Discover</strong> and confirm a managed device can see it. On a home router, use a port other than <code>ether1</code>. If the managed device only runs discovery on some interfaces (<code>/ip neighbor discovery-settings</code>), the port has to be one of them</td>
 </tr>
 </tbody>
 </table>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h2>
-<p>It does not configure anything beyond addressing and identity — no VLANs, no ports, no
-firewall rules, beyond putting a management VLAN in the bridge's interface lists. Use <a href="../commands/#templates">templates</a> and <a href="../commands/">bulk commands</a> once the
+<p>It does not configure anything on the new device beyond addressing and identity — no VLANs, no
+ports, no firewall rules, beyond putting a management VLAN in the bridge's interface lists. Use <a href="../commands/#templates">templates</a> and <a href="../commands/">bulk commands</a> once the
 device is under management.</p>
 
 
