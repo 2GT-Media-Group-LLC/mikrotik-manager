@@ -7,6 +7,27 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **No false lockout warning when turning on VLAN filtering**
+  ([#704](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/704), thanks ebs-10). While filtering is off, RouterOS lists each VLAN's active
+  ports as empty, and Change Guard took that to mean the bridge and the uplink weren't in the
+  management VLAN. It now goes by the ports you've configured, and still warns when one is missing.
+- **Older access points set to choose their own channel show up in Channel Usage**
+  ([#706](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/706), thanks ebs-10). On the older wireless package, a radio with its frequency set
+  to `auto` was left out. The channel it's using is now read from the radio.
+- **Adoption accepts a reset device named after its product**
+  ([#702](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/702), thanks ebs-10). A factory-reset hAP ac calls itself `hAP`, not `MikroTik`,
+  so adoption refused it until it was renamed.
+- **A device that's gone no longer stays online until its DHCP lease ends**
+  ([#703](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/703), thanks ebs-10). This happened when the DHCP server is set to add ARP entries
+  for its leases. A laptop's unplugged USB adapter could stay online, and on the topology map, for
+  up to a day. It now goes offline once it's clearly late renewing its lease.
+- Updated three packages with known flaws: `hono`, `semver` and `postcss-selector-parser`. The
+  flaw in `hono` is in a part the manager doesn't use, and the other two are only build tools.
+
+Updating changes nothing in the database.
+
 ## 1.1.37
 
 - **The Clients page loads on sites with many VLANs**
