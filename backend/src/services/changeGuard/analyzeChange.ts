@@ -11,7 +11,7 @@ import { planVlanWrite, planAccessRemovals, planTaggedRemovals } from '../../uti
 import net from 'net';
 import { addressAllowed } from '../../utils/ipServices';
 import { evaluate, INVARIANTS, type InvariantStatus } from './invariants';
-import { resolveManagementPath, expandVlanIds, type DeviceSnapshot, type ManagementPath, type RosRow } from './pathModel';
+import { resolveManagementPath, expandVlanIds, filteringOff, vlanMembership, type DeviceSnapshot, type ManagementPath, type RosRow } from './pathModel';
 import type { GuardDevice } from './ChangeGuard';
 
 export type PlannedChange =
@@ -183,16 +183,60 @@ function setMembership(row: RosRow, tagged: string[], untagged: string[], ctx?: 
 }
 
 /**
+ * On a bridge with VLAN filtering off, RouterOS prints every row's `current-*`
+ * empty. Give those rows what is configured, which is what turning filtering on
+ * puts into effect: read as they were, the bridge and the uplink looked like
+ * members of nothing, and a correct setup was predicted to lock out (#704).
+ */
+function useConfiguredWhereOff(s: DeviceSnapshot): void {
+  for (const row of s.bridgeVlans) {
+    if (!row['bridge'] || isDynamic(row) || !filteringOff(s, row['bridge'])) continue;
+    const u = effectiveMembers(s, row['bridge'], csv(row['untagged']), [], []);
+    const t = effectiveMembers(s, row['bridge'], csv(row['tagged']), [], []).filter((p) => !u.includes(p));
+    row['current-tagged'] = join(t);
+    row['current-untagged'] = join(u);
+  }
+}
+
+/**
+ * The untagged members RouterOS adds by itself when filtering goes on: each
+ * port, in the VLAN of its PVID, unless it only admits tagged frames. The
+ * bridge's own PVID is left out on purpose, so management resting on that
+ * alone is still warned about. A bridge with no rows at all is left to the
+ * invariants (pvidCarries).
+ */
+function addPvidRows(s: DeviceSnapshot, bridge: string): void {
+  if (!s.bridgeVlans.some((r) => r['bridge'] === bridge)) return;
+  const byVid = new Map<number, string[]>();
+  for (const row of s.bridgePorts) {
+    if (row['bridge'] !== bridge || rowDisabled(row)) continue;
+    const name = row['interface'];
+    if (!name || (row['frame-types'] ?? 'admit-all') === 'admit-only-vlan-tagged') continue;
+    const vid = parseInt(row['pvid'] || '1', 10);
+    const m = vlanMembership(s, bridge, vid);
+    if (isNaN(vid) || m.untagged.includes(name) || m.tagged.includes(name)) continue;
+    byVid.set(vid, [...(byVid.get(vid) ?? []), name]);
+  }
+  for (const [vid, names] of byVid) {
+    s.bridgeVlans.push({ bridge, 'vlan-ids': String(vid), dynamic: 'true', tagged: '', untagged: '',
+      'current-tagged': '', 'current-untagged': join(names) });
+  }
+}
+
+/**
  * Apply a planned change to a copy of the snapshot. Only the fields the invariants
  * read need to be accurate — this is a reachability model, not a RouterOS emulator.
  */
 export function simulate(snap: DeviceSnapshot, change: PlannedChange): DeviceSnapshot {
   const s = clone(snap);
+  useConfiguredWhereOff(s);
 
   switch (change.kind) {
     case 'bridge.vlan-filtering': {
       const b = s.bridges.find((x) => x['name'] === change.bridge);
+      const wasOff = !!b && filteringOff(s, change.bridge);
       if (b) b['vlan-filtering'] = change.enabled ? 'true' : 'false';
+      if (wasOff && change.enabled) addPvidRows(s, change.bridge);
       break;
     }
 

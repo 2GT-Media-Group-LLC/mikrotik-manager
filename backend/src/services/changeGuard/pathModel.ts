@@ -306,11 +306,21 @@ const isTrue = (v: string | undefined): boolean => v === 'true' || v === 'yes';
 const csv = (v: string | undefined): string[] =>
   (v || '').split(',').map((s) => s.trim()).filter(Boolean);
 
+/** The bridge is known, and its VLAN filtering is off. */
+export function filteringOff(snap: DeviceSnapshot, bridge: string): boolean {
+  const row = snap.bridges.find((b) => b['name'] === bridge);
+  return !!row && !isTrue(row['vlan-filtering']);
+}
+
 /**
  * Effective membership for a VLAN on a bridge. RouterOS exposes `current-tagged`
  * / `current-untagged`, which include dynamically-added ports (notably the PVID-
  * derived untagged entries); those reflect what the switch is really enforcing, so
  * they win over the statically configured lists when present.
+ *
+ * With VLAN filtering off the switch enforces nothing, and RouterOS prints
+ * `current-*` empty (or, on 7.25, what they last were), so there the configured
+ * lists are the membership (#704).
  */
 export function vlanMembership(
   snap: DeviceSnapshot,
@@ -329,13 +339,14 @@ export function vlanMembership(
   const taggedStatic = new Set<string>();
   const untaggedStatic = new Set<string>();
   let found = false;
+  const off = filteringOff(snap, bridge);
 
   for (const row of snap.bridgeVlans) {
     if (row['bridge'] !== bridge) continue;
     if (!expandVlanIds(row['vlan-ids']).includes(vlanId)) continue;
     found = true;
-    const t = row['current-tagged'] !== undefined ? row['current-tagged'] : row['tagged'];
-    const u = row['current-untagged'] !== undefined ? row['current-untagged'] : row['untagged'];
+    const t = !off && row['current-tagged'] !== undefined ? row['current-tagged'] : row['tagged'];
+    const u = !off && row['current-untagged'] !== undefined ? row['current-untagged'] : row['untagged'];
     const isDynamic = isTrue(row['dynamic']);
     for (const p of csv(t)) { tagged.add(p); if (!isDynamic) taggedStatic.add(p); }
     for (const p of csv(u)) { untagged.add(p); if (!isDynamic) untaggedStatic.add(p); }
@@ -715,7 +726,9 @@ export function resolveManagementPath(snap: DeviceSnapshot, device: GuardDevice)
     const portRow = snap.bridgePorts.find((p) => p['interface'] === ingressPort && p['bridge'] === bridge);
     const pvid = parseInt(portRow?.['pvid'] || '', 10);
     const m = vlanMembership(snap, bridge, mgmtVlanId);
-    if (pvid === mgmtVlanId && m.untagged.includes(ingressPort) && !m.tagged.includes(ingressPort)) ingressTagged = false;
+    // With filtering off no row lists a port for its PVID alone; RouterOS adds it when filtering goes on.
+    const untagged = m.untagged.includes(ingressPort) || filteringOff(snap, bridge);
+    if (pvid === mgmtVlanId && untagged && !m.tagged.includes(ingressPort)) ingressTagged = false;
   }
 
   // 4. Is management carried by a bond: the ingress port, the interface holding

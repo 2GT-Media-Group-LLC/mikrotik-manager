@@ -281,6 +281,60 @@ describe('analyzeChange — real-hardware shapes', () => {
   });
 });
 
+// #704: with filtering off RouterOS prints current-* empty, whatever is configured.
+describe('analyzeChange — enabling vlan-filtering on a tagged management VLAN (#704)', () => {
+  const snapshot = (over: { tagged?: string; untagged?: string; port?: Record<string, string>; rows?: Record<string, string>[] } = {}) => baseSnapshot({
+    addresses: [{ '.id': '*1', address: '192.168.0.40/24', interface: 'vlan10', 'actual-interface': 'vlan10', disabled: 'false' }],
+    vlanInterfaces: [{ name: 'vlan10', interface: 'bridge', 'vlan-id': '10', disabled: 'false' }],
+    interfaces: [
+      { name: 'bridge', type: 'bridge', disabled: 'false' },
+      { name: 'vlan10', type: 'vlan', disabled: 'false' },
+      { name: 'ether1', type: 'ether', disabled: 'false' },
+      { name: 'ether2', type: 'ether', disabled: 'false' },
+    ],
+    bridges: [{ name: 'bridge', 'vlan-filtering': 'false' }],
+    bridgePorts: [
+      { interface: 'ether1', bridge: 'bridge', pvid: '1', disabled: 'false', 'frame-types': 'admit-all', ...over.port },
+      { interface: 'ether2', bridge: 'bridge', pvid: '1', disabled: 'false' },
+    ],
+    bridgeVlans: over.rows ?? [
+      { bridge: 'bridge', 'vlan-ids': '10', dynamic: 'false', tagged: over.tagged ?? 'bridge,ether1', untagged: over.untagged ?? '',
+        'current-tagged': '', 'current-untagged': '' },
+    ],
+    routes: [{ '.id': '*A', 'dst-address': '0.0.0.0/0', gateway: '192.168.0.1', active: 'true' }],
+    arp: [{ address: '192.168.0.1', 'mac-address': 'B4:FB:E4:0B:0B:8A', interface: 'vlan10' }],
+    bridgeHosts: [{ 'mac-address': 'B4:FB:E4:0B:0B:8A', 'on-interface': 'ether1', local: 'false' }],
+  });
+  const enable = (snap: ReturnType<typeof snapshot>) =>
+    analyzeChange(snap, device, { kind: 'bridge.vlan-filtering', bridge: 'bridge', enabled: true });
+
+  it('is safe when the bridge and the uplink are configured as tagged members', () => {
+    const v = enable(snapshot());
+    expect(v.path.taggedManagement).toBe(true);
+    expect(v.path.ingressPort).toBe('ether1');
+    expect(v.violations).toEqual([]);
+  });
+
+  it('still warns when the bridge is not tagged', () => {
+    expect(enable(snapshot({ tagged: 'ether1' })).violations.map((x) => x.id)).toContain('vlan-iface-tagged');
+  });
+
+  it('still warns when the uplink is not tagged', () => {
+    expect(enable(snapshot({ tagged: 'bridge,ether2' })).violations.length).toBeGreaterThan(0);
+  });
+
+  it('is not fooled by members left over from when filtering was on', () => {
+    const v = enable(snapshot({ rows: [{ bridge: 'bridge', 'vlan-ids': '10', dynamic: 'false', tagged: 'ether1', untagged: '',
+      'current-tagged': 'bridge,ether1', 'current-untagged': '' }] }));
+    expect(v.violations.map((x) => x.id)).toContain('vlan-iface-tagged');
+  });
+
+  it('is safe when management arrives untagged on an access port in the VLAN', () => {
+    expect(enable(snapshot({ tagged: 'bridge', port: { pvid: '10' } })).violations).toEqual([]);
+    expect(enable(snapshot({ tagged: 'bridge', untagged: 'ether1', port: { pvid: '10' } })).violations).toEqual([]);
+  });
+});
+
 describe('analyzeChange — enabling vlan-filtering', () => {
   it('is safe when the bridge is already an untagged member of the management VLAN', () => {
     const snap = baseSnapshot({ bridges: [{ name: 'bridge', 'vlan-filtering': 'false', pvid: '1' }] });
