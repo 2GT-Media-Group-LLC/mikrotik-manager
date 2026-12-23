@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.80
 
 - **NetFlow from a remote site** ([#711](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711), thanks ronchan44). The tunnel only let
   MikroMan reach a site's devices, so NetFlow from there had no way back. Tick **Send NetFlow to
