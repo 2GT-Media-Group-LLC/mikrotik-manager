@@ -133,7 +133,7 @@ import { readRevocation } from '../../utils/certRecord';
 import { managerAddressFromActive, stripOwnSessionNoise } from '../../utils/logNoise';
 import { ALL_MODULES, type PollModules } from '../../utils/pollModules';
 import { planVlanWrite, frameTypesFor, planTaggedRemovals, planAccessRemovals } from '../../utils/bridgeVlanPlan';
-import { arpSighting, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
+import { arpSighting, overdueLeases, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
 import { pickArp, pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
 import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortMove';
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
@@ -1813,11 +1813,12 @@ export class DeviceCollector {
       const arpStale = new Set<string>();
       const arpFailed = new Set<string>(); // MACs confirmed offline by this device's ARP
       const arpSightings: Record<string, string>[] = [];
+      const overdue = overdueLeases(dhcpLeases);
       for (const arp of arpEntries) {
         const mac = (arp['mac-address'] || '').toLowerCase();
         if (!mac) continue;
         if (arp['BCAST'] === 'true') continue;
-        const seen = arpSighting(arp);
+        const seen = arpSighting(arp, overdue);
         if (seen === 'none') {
           if (arp['status'] === 'failed') arpFailed.add(mac);
           continue;
