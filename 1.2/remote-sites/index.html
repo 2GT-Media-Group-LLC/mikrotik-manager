@@ -1269,6 +1269,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#netflow-from-the-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NetFlow from the site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-router-you-added-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A router you added yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2291,6 +2313,28 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#netflow-from-the-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        NetFlow from the site
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-router-you-added-yourself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A router you added yourself
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2634,6 +2678,27 @@ longer listed. A device whose API or SSH is limited to some addresses needs the 
 address in that list. One that uses other ports needs a rule of your own.</p>
 <p>As with the site router itself, anyone who can log in to the hub over SSH can reach those ports
 on the devices in these subnets.</p>
+<h3 id="netflow-from-the-site">NetFlow from the site<a class="headerlink" href="#netflow-from-the-site" title="Permanent link">&para;</a></h3>
+<p>The tunnel lets the manager reach the site, not the other way round, so NetFlow from the site's
+devices has nowhere to go. To send it through the tunnel, open <strong>Subnets</strong> next to the site, tick
+<strong>Send NetFlow to MikroMan</strong>, and paste the commands on the site's router again. They add:</p>
+<ul>
+<li><strong>The collector's address</strong>, the <strong>Collector Address</strong> set under
+  <a href="../network-services/">Network Services → NetFlow</a>, to the addresses the hub's peer accepts, and a
+  route to it by <code>mtm-hub</code>. Only that one address goes through the tunnel.</li>
+<li><strong>A forward firewall rule</strong> so the devices behind the router can send to it, on the collector's
+  UDP port only.</li>
+</ul>
+<p>They stop without changing anything if that address is on one of the router's own networks, or is
+the address the router reaches the hub at. On the hub, a firewall that limits what it forwards also
+has to accept that UDP port from the tunnel to the collector. The hub has to be able to reach the
+collector itself.</p>
+<p>Then turn on <strong>Export</strong> for the devices on the NetFlow page. If the collector address or port
+changes later, paste the commands again. Untick it and paste them again to take it off.</p>
+<h3 id="a-router-you-added-yourself">A router you added yourself<a class="headerlink" href="#a-router-you-added-yourself" title="Permanent link">&para;</a></h3>
+<p>If you add the site's router with <strong>Add Device</strong> at its own address, such as <code>192.168.62.1</code>, instead
+of from the wizard, the site takes it as its router once it has been read: it holds the site's
+tunnel address and is reached through the hub. Removing the site then removes that device too.</p>
 <h2 id="several-routers-at-one-site">Several routers at one site<a class="headerlink" href="#several-routers-at-one-site" title="Permanent link">&para;</a></h2>
 <p>Each router enrolls on its own: run <strong>Connect Remote Site</strong> once per router. Each gets its own
 script, its own key, its own peer on the hub and its own tunnel address. The routers don't need

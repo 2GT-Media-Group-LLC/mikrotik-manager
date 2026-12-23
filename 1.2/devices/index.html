@@ -3467,6 +3467,12 @@ says so and <strong>Apply</strong> moves it to the top, so the hotspot's rules c
 RouterOS places the hotspot's rules again when the hotspot server restarts.</p>
 <p><strong>Turn zones off</strong> stops managing the table. Nothing on the device changes: the rules stay as
 ordinary rules you can edit. Turning zones on again starts from the same matrix.</p>
+<h3 id="removing-a-device-and-adding-it-back">Removing a device and adding it back<a class="headerlink" href="#removing-a-device-and-adding-it-back" title="Permanent link">&para;</a></h3>
+<p>Zones are kept by MikroMan: a router only has the rules they made. When you remove a device with
+zones on, MikroMan keeps its zones for a year, by serial number. Add the device again and its Zones
+card offers <strong>Use these zones again</strong>. That changes nothing on the router. If its firewall has
+changed since, the card lists what's different, and nothing is written until you click <strong>Apply</strong>.</p>
+<p>A device without a serial number, and one removed while its zones were off, has nothing kept.</p>
 <h2 id="ports-and-the-faceplate">Ports and the faceplate<a class="headerlink" href="#ports-and-the-faceplate" title="Permanent link">&para;</a></h2>
 <p>The faceplate mirrors the physical front panel — copper staggered odd above even as the
 hardware is, SFP cages and QSFP breakout lanes grouped separately. Bridges and bonds aren't on

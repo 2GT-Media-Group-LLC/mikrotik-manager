@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta80" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.80
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta79" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2777,6 +2788,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta80" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.80
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta79" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3668,6 +3690,29 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta80">1.2.0-beta.80<a class="headerlink" href="#120-beta80" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>NetFlow from a remote site</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711">#711</a>, thanks ronchan44). The tunnel only let
+  MikroMan reach a site's devices, so NetFlow from there had no way back. Tick <strong>Send NetFlow to
+  MikroMan</strong> under <strong>Subnets</strong>, and the commands for the site's router send that one address through
+  the tunnel. See <a href="../remote-sites/#netflow-from-the-site">NetFlow from the site</a>.</li>
+<li><strong>Zones come back with a device</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/713">#713</a>, thanks ronchan44). Removing a device
+  threw its zones away while their rules stayed on the router. They're now kept for a year, and the
+  Zones card offers them when you add the device again. This works for devices removed from this
+  version on. See <a href="../devices/#removing-a-device-and-adding-it-back">Removing a device and adding it back</a>.</li>
+<li><strong>Fixes:</strong><ul>
+<li>A Wi-Fi client keeps its history after it goes offline (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/712">#712</a>, thanks
+  ebs-10). Once a phone or laptop left, its page often called it a wired client and hid its
+  roaming, signal and traffic. They now stay, and the connection path shows the access point it
+  was last on, marked as its last one. For a client that was already offline when you updated,
+  this may only start once it has been back on Wi-Fi.</li>
+<li>A remote site no longer says <strong>Not added yet</strong> when you added its router at its own address
+  instead of from the wizard (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/711">#711</a>, thanks ronchan44). Removing the site then
+  removes that device too, as for any other site.</li>
+</ul>
+</li>
+</ul>
+<p>Updating adds one table and two columns by itself.</p>
 <h2 id="120-beta79">1.2.0-beta.79<a class="headerlink" href="#120-beta79" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Shared Address Lists</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/709">#709</a>, thanks ebs-10). Keep one address list, such as your trusted
