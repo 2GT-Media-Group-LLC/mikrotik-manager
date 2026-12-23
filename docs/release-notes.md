@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.38
 
 - **Change Guard waits for a change to take effect before calling it safe.** RouterOS answers a
   firewall change up to half a second before it acts on it, and the check that the manager can still
