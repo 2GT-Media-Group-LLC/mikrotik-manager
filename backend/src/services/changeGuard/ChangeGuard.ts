@@ -114,6 +114,8 @@ export interface GuardOutcome<T> {
 
 const DEFAULT_TIMEOUT_SEC = 120;
 const VERIFY_ATTEMPTS = 4;
+/** The wait between a change and the reachability check, well past what RouterOS needs to apply one. */
+export const guardTiming = { settleMs: 1_500 };
 const VERIFY_CONNECT_TIMEOUT_MS = 8_000;
 const LOCK_TTL_SEC = 600;
 /**
@@ -625,6 +627,11 @@ export async function withSafeApply<T>(
     const secondsUntilFire = () => (fireAt.getTime() - Date.now()) / 1000;
 
     // ── Verify ─────────────────────────────────────────────────────────────
+    // RouterOS answers a write before the change is in force: a firewall rule or
+    // address-list entry took up to 0.45 s to act on 7.25, and a fresh login in
+    // that gap still works. Checked at once, a change that locks the manager
+    // out was confirmed and its revert removed.
+    await new Promise((r) => setTimeout(r, guardTiming.settleMs));
     const reachable = await verifyReachable(device);
     phase('verify');
     if (!reachable) {

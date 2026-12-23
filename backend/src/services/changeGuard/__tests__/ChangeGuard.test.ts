@@ -6,7 +6,7 @@ jest.mock('../../../utils/crypto', () => ({ decrypt: () => 'pw' }));
 jest.mock('../../mikrotik/RouterOSClient');
 jest.mock('../preChangeBackup', () => ({ backupBeforeChange: jest.fn().mockResolvedValue('skipped') }));
 
-import { withSafeApply, probeCapability, GuardRequiredError, type GuardDevice } from '../ChangeGuard';
+import { withSafeApply, guardTiming, probeCapability, GuardRequiredError, type GuardDevice } from '../ChangeGuard';
 import { PartialApplyError, PartialApplyRevertError } from '../partialApply';
 import { RouterOSClient } from '../../mikrotik/RouterOSClient';
 import { query, queryOne } from '../../../config/database';
@@ -118,6 +118,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   unreachableAfterApply = false;
   schedulerReadFailsAfterApply = false;
+  guardTiming.settleMs = 0;
   installClientMock();
   // Settings lookup + any INSERT/UPDATE bookkeeping
   mockedQuery.mockResolvedValue([]);
@@ -212,6 +213,18 @@ describe('withSafeApply', () => {
     expect(deviceFiles).toHaveLength(1);
     // Generous budget: this exercises the real retry-with-backoff before giving up.
   }, 30_000);
+
+  it('gives the change time to take effect before checking', async () => {
+    // RouterOS answers first and applies after: a check made at once still gets in.
+    guardTiming.settleMs = 60;
+    const outcome = await withSafeApply(device, { kind: 'test', summary: 's' }, async () => {
+      applyDone = true;
+      setTimeout(() => { unreachableAfterApply = true; }, 20);
+      return 'ok';
+    });
+    expect(outcome).toMatchObject({ confirmed: false, autoReverting: true });
+    expect(deviceSchedulers).toHaveLength(1);
+  }, 20_000);
 
   it('disarms and rethrows when the change itself fails, so the device is not rebooted for nothing', async () => {
     await expect(
