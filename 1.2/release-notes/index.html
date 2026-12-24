@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta83" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.83
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta82" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2810,6 +2821,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta83" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.83
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta82" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3734,6 +3756,22 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta83">1.2.0-beta.83<a class="headerlink" href="#120-beta83" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A country or AS list no longer fills up a small router</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/715">#715</a>, thanks ronchan44 and
+  ebs-10). These lists are saved in the router's storage, and a large country could use up what a
+  hAP ac² has free. MikroMan now checks the free storage and memory first. If the list doesn't fit,
+  it writes nothing and says why. The dialog shows about how much storage a list takes. See
+  <a href="../geo-lists/#room-on-the-router">Room on the router</a>.</li>
+<li><strong>A tidier sidebar</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/716">#716</a>, by hawkinslabdev). Only the page you're on is highlighted, sub-links
+  line up without their small icons, and your browser remembers whether you collapsed the sidebar.
+  The device count shows a status icon and leaves out disabled devices.</li>
+<li><strong>A cleaner login page</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/717">#717</a>, by hawkinslabdev). The circuit lines no longer run behind the
+  text, faint text is readable, and pasting a two-factor code with a space in it works. The
+  background stands still if your system asks for reduced motion.</li>
+</ul>
+<p>Updating changes nothing in the database. A list already on a router stays there: to free the
+storage, take the router off the list.</p>
 <h2 id="120-beta82">1.2.0-beta.82<a class="headerlink" href="#120-beta82" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Security: the bandwidth test no longer uses a device's saved login.</strong> A test between two devices
