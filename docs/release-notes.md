@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.82
 
 - **Security: the bandwidth test no longer uses a device's saved login.** A test between two devices
   sent the target's RouterOS login to the device the test ran from. It now signs in with a
