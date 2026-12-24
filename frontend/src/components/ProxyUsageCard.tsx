@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useRememberedRange } from '../hooks/useRememberedRange';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { proxyApi } from '../services/api';
+import SegmentedControl from './dashboard/SegmentedControl';
 
 type By = 'client' | 'user' | 'destination' | 'denied';
 
@@ -20,7 +21,6 @@ const formatBytes = (b: number) =>
     : b >= 1e3 ? `${(b / 1e3).toFixed(0)} KB` : `${b} B`;
 
 export default function ProxyUsageCard() {
-  const navigate = useNavigate();
   const [by, setBy] = useState<By>('client');
   const [range, setRange] = useRememberedRange<(typeof RANGES)[number]>('proxy-usage', '24h', RANGES);
   const [instance, setInstance] = useState('');
@@ -54,17 +54,12 @@ export default function ProxyUsageCard() {
   ).values());
 
   return (
-    <div className="card" style={{ padding: '16px 18px' }}>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>Proxy Usage</div>
+    <section className="card px-5 pb-5 pt-3">
+      <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 className="text-[13px] font-semibold text-ink">Proxy Usage</h2>
         <div className="flex flex-wrap items-center gap-3">
           {instances.length > 1 && (
-            <select
-              value={instance}
-              onChange={e => setInstance(e.target.value)}
-              className="mono text-[11px] rounded"
-              style={{ background: 'var(--surface-3)', color: 'var(--ink-2)', border: 'none', padding: '2px 6px' }}
-            >
+            <select value={instance} onChange={e => setInstance(e.target.value)} aria-label="Proxy" className="input w-auto py-1 text-xs">
               <option value="">All proxies</option>
               {instances.map(s => (
                 <option key={`${s.source}|${s.proxy_port}`} value={`${s.source}|${s.proxy_port ?? ''}`}>
@@ -73,79 +68,41 @@ export default function ProxyUsageCard() {
               ))}
             </select>
           )}
-          <div className="flex gap-1">
-            {TABS.map(t => (
-              <button
-                key={t.id}
-                onClick={() => setBy(t.id)}
-                className="text-[11px] rounded px-2 py-[2px]"
-                style={{
-                  background: by === t.id ? (t.id === 'denied' ? 'var(--warn)' : 'var(--accent)') : 'var(--surface-3)',
-                  color: by === t.id ? '#fff' : 'var(--ink-3)',
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-1">
-            {RANGES.map(r => (
-              <button
-                key={r}
-                onClick={() => setRange(r)}
-                className="mono text-[11px] rounded px-2 py-[2px]"
-                style={{
-                  background: range === r ? 'var(--surface-3)' : 'transparent',
-                  color: range === r ? 'var(--ink)' : 'var(--ink-4)',
-                }}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl label="Group by" options={TABS.map(t => ({ value: t.id, label: t.label }))} value={by} onChange={setBy} />
+          <SegmentedControl label="Time range" options={RANGES.map(r => ({ value: r, label: r }))} value={range} onChange={setRange} />
         </div>
       </div>
 
       {rows.length > 0 ? (
-        <div className="space-y-[1px]">
-          {rows.map((r, i) => (
-            <div
-              key={r.key}
-              className="grid items-center gap-[10px]"
-              style={{ gridTemplateColumns: '16px 1fr 70px 80px 90px', padding: '5px 0', cursor: 'pointer' }}
-              onClick={() => navigate(`/events?search=${encodeURIComponent(r.key)}`)}
-              title={`Search events for ${r.key}`}
-            >
-              <span className="mono text-[10px] num-tab text-right" style={{ color: 'var(--ink-4)' }}>
-                {String(i + 1).padStart(2, '0')}
-              </span>
-              <div className="min-w-0">
-                <div className="mono text-[11.5px] truncate mb-[3px]" style={{ color: 'var(--ink)' }}>{r.key}</div>
-                <div className="rounded-full overflow-hidden" style={{ height: 3, background: 'var(--surface-3)' }}>
-                  <div className="h-full rounded-full" style={{
+        <ol className="-mx-2">
+          {rows.map(r => (
+            <li key={r.key}>
+              <Link to={`/events?search=${encodeURIComponent(r.key)}`} title={`Search events for ${r.key}`}
+                className="block rounded-md px-2 py-2 hover:bg-surface-2 focus-visible:-outline-offset-2">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-4 text-[13px]">
+                  <span className="min-w-0 truncate text-ink">{r.key}</span>
+                  <span className="flex flex-wrap gap-x-4 text-xs text-ink-3 num-tab">
+                    <span className="text-ink-2">{r.requests.toLocaleString()} requests</span>
+                    {!isDenied && <span>{formatBytes(r.bytes_in + r.bytes_out)}</span>}
+                    <span>{r.distinct_peers} {peersLabel}</span>
+                    <span>{formatDistanceToNow(new Date(r.last_seen), { addSuffix: true })}</span>
+                  </span>
+                </span>
+                <span className="mt-1.5 block h-2" aria-hidden="true">
+                  <span className="block h-full min-w-0.5 rounded-r" style={{
                     width: `${(r.requests / max) * 100}%`,
                     background: isDenied ? 'var(--warn)' : 'var(--accent)',
                   }} />
-                </div>
-              </div>
-              <span className="mono num-tab text-right text-[11px]" style={{ color: 'var(--ink-2)' }}>
-                {r.requests.toLocaleString()} req
-              </span>
-              <span className="mono num-tab text-right text-[11px]" style={{ color: 'var(--ink-3)' }}>
-                {isDenied ? '' : formatBytes(r.bytes_in + r.bytes_out)}
-              </span>
-              <span className="text-right text-[10.5px]" style={{ color: 'var(--ink-4)' }}
-                title={`${r.distinct_peers} ${peersLabel}`}>
-                {formatDistanceToNow(new Date(r.last_seen), { addSuffix: true })}
-              </span>
-            </div>
+                </span>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ol>
       ) : (
-        <div className="flex items-center justify-center text-[12px]" style={{ height: 80, color: 'var(--ink-4)' }}>
+        <div className="flex min-h-20 items-center justify-center text-[13px] text-ink-3">
           {isLoading ? 'Loading…' : 'No proxy activity in this range'}
         </div>
       )}
-    </div>
+    </section>
   );
 }

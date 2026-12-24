@@ -410,7 +410,7 @@ powered devices, or anything else that drops out normally. Such a device:
 - sends no offline alert when it drops out
 - alerts once if it stays offline longer than its limit (24 hours by default; 0 means never),
   and then sends a recovery alert when it returns
-- isn't listed in the dashboard's **Things to Handle** while offline, nor for its outages that
+- isn't listed in the dashboard's **Needs attention** while offline, nor for its outages that
   week, until it has been offline longer than its limit (never with 0)
 - isn't counted in the dashboard's **Availability 30d**; hovering it says how many devices
   were left out. Before 1.1.32 and 1.2.0-beta.69, both still counted them
