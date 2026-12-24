@@ -317,8 +317,10 @@ export class BackupService {
   async restoreBackup(backupId: number, opts: {
     userId?: number | null; sections?: RscSectionKey[]; skipExisting?: boolean;
   } = {}): Promise<RestoreOutcome> {
-    const rows = await query<GuardDevice & SshExecDevice & { file_path: string; encrypted: boolean; backup_filename: string; backup_format: string }>(
-      `SELECT d.*, b.file_path, b.encrypted, b.filename AS backup_filename, b.format AS backup_format
+    const rows = await query<GuardDevice & SshExecDevice & BackupDevice & {
+      file_path: string; encrypted: boolean; contains_secrets: boolean; backup_filename: string; backup_format: string; ros_version?: string | null;
+    }>(
+      `SELECT d.*, b.file_path, b.encrypted, b.contains_secrets, b.filename AS backup_filename, b.format AS backup_format
          FROM backups b JOIN devices d ON d.id = b.device_id
         WHERE b.id = $1`, [backupId]);
     const row = rows[0];
@@ -327,7 +329,15 @@ export class BackupService {
 
     let content = BackupService.readContent(row);
     if (opts.sections) content = filterSections(content, opts.sections);
-    const wrapped = opts.skipExisting ? wrapForSkip(content, supportsOnError((row as { ros_version?: string | null }).ros_version)) : null;
+    let wrapped: ReturnType<typeof wrapForSkip> | null = null;
+    if (opts.skipExisting) {
+      // What the device has now, exported the way the backup was: with its
+      // passwords and keys only if the backup holds them.
+      const current = await this.exportConfig(row, { includeSecrets: row.contains_secrets }).catch((e: Error) => {
+        throw new Error(`Nothing was changed: the current configuration couldn't be read to compare with the backup (${e.message})`, { cause: e });
+      });
+      wrapped = wrapForSkip(content, supportsOnError(row.ros_version), current.text);
+    }
 
     try {
       const outcome = await withSafeApply(

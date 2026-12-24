@@ -11,7 +11,9 @@
  *     tab, frontend/src/utils/rscSections.ts; keep the two in step);
  *   - skip what exists: every command runs on its own, so one that fails is
  *     skipped and reported, and the rest still runs. What's missing is added;
- *     what exists keeps its current settings.
+ *     what exists keeps its current settings. RouterOS only refuses a second
+ *     copy in menus with a unique name, so an `add` identical to one in the
+ *     device's current export is left out here.
  */
 
 export type RscSectionKey =
@@ -104,7 +106,7 @@ export function supportsOnError(version: string | null | undefined): boolean {
 }
 
 const SKIP_TAG = 'mtm-skip';
-/** What a skipped add reports when an identical entry is already there. */
+/** What an add left out reports: the device has an identical entry. */
 export const ALREADY = 'already there with the same settings';
 
 /** A command spanning lines, as one line: the continuations joined. */
@@ -115,41 +117,110 @@ function oneLine(block: string[]): string {
   }).join('');
 }
 
-/**
- * Wrap every command so a failure skips it and says so, instead of stopping
- * the import. A command spanning lines (a trailing backslash) is wrapped
- * whole. Menu paths, comments and blank lines are left as they are.
- */
-export function wrapForSkip(text: string, onError: boolean): { script: string; commands: Map<number, string> } {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
+/** Split `add` arguments at the spaces outside quotes. A backslash escapes the next character. */
+function splitArgs(args: string): string[] {
   const out: string[] = [];
-  const commands = new Map<number, string>();
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < args.length; i++) {
+    const c = args[i];
+    if (c === '\\') { cur += c + (args[++i] ?? ''); continue; }
+    if (c === '"') quoted = !quoted;
+    if (c === ' ' && !quoted) { if (cur) out.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * An export leaves defaults out, except in the routing menus, which write
+ * whatever was given when the entry was made: the same route is exported with
+ * or without `distance=1`. Measured on RouterOS 7.25.3, IPv4 and IPv6.
+ */
+const ROUTE_DEFAULTS = new Set([
+  'disabled=no', 'distance=1', 'scope=30', 'target-scope=10', 'routing-table=main', 'check-gateway=none', 'pref-src=""',
+]);
+
+function isWrittenDefault(menu: string, arg: string): boolean {
+  if (menu === '/ip route' || menu === '/ipv6 route') return ROUTE_DEFAULTS.has(arg);
+  return menu.startsWith('/routing ') && arg === 'disabled=no';
+}
+
+/** An `add` in its menu, the same whatever order its properties are in. Null for any other command. */
+function addKey(menu: string, command: string): string | null {
+  const args = /^add(?:\s+(.*))?$/s.exec(command);
+  if (!args) return null;
+  return JSON.stringify([menu, ...splitArgs(args[1] ?? '').filter((a) => !isWrittenDefault(menu, a)).sort()]);
+}
+
+type RscPart =
+  | { kind: 'other'; line: string }
+  | { kind: 'command'; line: number; menu: string; block: string[] };
+
+/** An export as its commands, each with its line, menu and continuation lines, and the lines between them. */
+function* rscParts(text: string): Generator<RscPart> {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  let menu = '';
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
     const t = line.trim();
-    if (t === '' || t.startsWith('#') || BLOCK_START.test(line)) { out.push(line); i++; continue; }
+    const path = BLOCK_START.test(line);
+    if (path) menu = t;
+    if (t === '' || t.startsWith('#') || path) { yield { kind: 'other', line }; i++; continue; }
     const start = i;
     while (i < lines.length - 1 && /\\\s*$/.test(lines[i])) i++;
-    const block = lines.slice(start, i + 1);
-    const n = start + 1;
+    yield { kind: 'command', line: start + 1, menu, block: lines.slice(start, i + 1) };
+    i++;
+  }
+}
+
+/** How many of each `add` an export has. */
+function countAdds(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const part of rscParts(text)) {
+    if (part.kind !== 'command') continue;
+    const key = addKey(part.menu, oneLine(part.block));
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Wrap every command so a failure skips it and says so, instead of stopping
+ * the import. A command spanning lines (a trailing backslash) is wrapped
+ * whole. Menu paths, comments and blank lines are left as they are.
+ *
+ * `current` is the device's export as it is now. Menus with no unique name
+ * (firewall rules, routes, policies) take a second copy without complaint, so
+ * an add that's in it too is reported instead of run, once per copy there.
+ * Exports are compared because RouterOS can't be asked: `find action=drop
+ * chain=input` also matches a rule that drops only some of the input chain,
+ * and one that's disabled.
+ */
+export function wrapForSkip(text: string, onError: boolean, current: string): { script: string; commands: Map<number, string> } {
+  const existing = countAdds(current);
+  const out: string[] = [];
+  const commands = new Map<number, string>();
+  for (const part of rscParts(text)) {
+    if (part.kind === 'other') { out.push(part.line); continue; }
+    const { line: n, menu, block } = part;
     const flat = block.map((l) => l.trim().replace(/\\$/, '').trim()).join(' ');
     commands.set(n, flat.slice(0, 160));
-    // An add first looks for an entry with the same properties: menus with no
-    // unique name (firewall rules, routes, policies) take a second copy
-    // without complaint. When RouterOS can't search on a property, the add
-    // runs as it would have.
-    const args = /^add\s+(.*)$/s.exec(oneLine(block));
+    const key = addKey(menu, oneLine(block));
+    const copies = key ? existing.get(key) ?? 0 : 0;
+    if (key && copies > 0) {
+      existing.set(key, copies - 1);
+      // Blank lines stand in for the rest, so RouterOS's line numbers stay the backup's.
+      out.push(`:put "${SKIP_TAG} ${n} ${ALREADY}"`, ...block.slice(1).map(() => ''));
+      continue;
+    }
     const open = onError ? ':onerror mtmErr in={ ' : ':do { ';
     const close = onError ? ` } do={ :put ("${SKIP_TAG} ${n} " . $mtmErr) }` : ` } on-error={ :put "${SKIP_TAG} ${n}" }`;
-    const guard = args
-      ? `:local mtmN 0; :do { :set mtmN [:len [find ${args[1]}]] } on-error={}; `
-        + `:if ($mtmN > 0) do={ :put "${SKIP_TAG} ${n} ${ALREADY}" } else={ `
-      : '';
-    const wrapped = [open + guard + block[0].trimStart(), ...block.slice(1)];
-    wrapped[wrapped.length - 1] += (args ? ' }' : '') + close;
+    const wrapped = [open + block[0].trimStart(), ...block.slice(1)];
+    wrapped[wrapped.length - 1] += close;
     out.push(...wrapped);
-    i++;
   }
   return { script: out.join('\n'), commands };
 }
