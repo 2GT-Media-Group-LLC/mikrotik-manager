@@ -154,7 +154,7 @@ export default function LoginPage() {
         <div className="rounded-[14px] border border-line bg-surface shadow-xl shadow-black/10 dark:shadow-black/50">
           <div className="px-5 sm:px-7 py-7">
             <h2 className="text-lg font-semibold leading-snug text-ink">
-              {totpToken ? 'Enter your code' : 'Sign in'}
+              {totpToken ? 'Enter Your Code' : 'Sign In'}
             </h2>
             {!totpToken && showDefaultHint && passwordLogin && (
               <p className="mt-1 text-sm text-ink-2">

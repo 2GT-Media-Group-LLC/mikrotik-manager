@@ -10,6 +10,12 @@
   hAP ac² has free. MikroMan now checks the free storage and memory first. If the list doesn't fit,
   it writes nothing and says why. The dialog shows about how much storage a list takes. See
   [Room on the router](geo-lists.md#room-on-the-router).
+- **A tidier sidebar** ([#716](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/716), by hawkinslabdev). Only the page you're on is highlighted, sub-links
+  line up without their small icons, and your browser remembers whether you collapsed the sidebar.
+  The device count shows a status icon and leaves out disabled devices.
+- **A cleaner login page** ([#717](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/717), by hawkinslabdev). The circuit lines no longer run behind the
+  text, faint text is readable, and pasting a two-factor code with a space in it works. The
+  background stands still if your system asks for reduced motion.
 
 Updating changes nothing in the database. A list already on a router stays there: to free the
 storage, take the router off the list.
