@@ -3,6 +3,18 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Security: the bandwidth test no longer uses a device's saved login.** A test between two devices
+  sent the target's RouterOS login to the device the test ran from. It now signs in with a
+  temporary user that can only run the test and is removed afterwards. If the target's saved login
+  isn't allowed to add users (it lacks the `policy` permission), the test says so; see
+  [The RouterOS login the manager uses](devices.md#the-routeros-login-the-manager-uses).
+- A bandwidth test that can't connect or sign in to the target now shows an error, not a result of
+  0 Mbps.
+
+Updating changes nothing in the database.
+
 ## 1.2.0-beta.81
 
 - **Security: the bandwidth test now checks both devices.** On an install with several sites, an
