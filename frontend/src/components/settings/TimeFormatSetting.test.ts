@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { TimeFormatPreferences } from '../../types/timeFormat';
 import { timeFormatQueryKey } from '../../hooks/useTimeFormatPreferences';
+import { createDateTimeFormat } from '../../utils/dateTimeFormat';
 import TimeFormatSetting from './TimeFormatSetting';
 
 const state = vi.hoisted(() => ({ user: { id: 7, role: 'viewer', siteRoles: undefined as Record<string, string> | undefined } }));
@@ -44,7 +45,9 @@ describe('time format settings card', () => {
   });
   it('lets an account override the global hour cycle', () => {
     const html = render({ preference: '12h', system_default: '24h' });
-    expect(html).toContain('02:30 PM');
+    // The card follows the runtime's locale, and not every locale writes PM.
+    expect(html).toContain(createDateTimeFormat('12h').formatClockTime(14, 30));
+    expect(html).not.toContain('14:30');
   });
   it('keeps cached personal preferences separate between accounts', () => {
     state.user.id = 8;
