@@ -2,7 +2,7 @@
 
 This guide covers the v1.2 sidebar. The site switcher is at the top. The sections
 below it share one scrollable menu. **Settings** and the online device count sit
-at the bottom.
+at the bottom. Disabled devices are left out of the count.
 
 ## Sidebar sections
 
@@ -70,7 +70,8 @@ to back up or restore MikroMan itself.
 ## Desktop and mobile
 
 On desktop, **Collapse sidebar**, beside **Settings**, switches to an icon rail.
-Choose **Expand sidebar** to see labels and expand groups again.
+Choose **Expand sidebar** to see labels and expand groups again. This browser
+remembers your choice.
 
 On mobile, use **Open menu** in the top bar. The site switcher and footer stay in
 view while the links scroll. Choose a page, tap **Close menu**, or press
