@@ -77,6 +77,10 @@ and report what they found.
   version of its choosing, including `latest`, and signed as ours
   ([GHSA-pqxc-8r9j-p5pg](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-pqxc-8r9j-p5pg)).
   Fixed in the publishing workflow on 2026-11-13; no published image was affected.
+- **Ugur Celik ([@ucsurf](https://github.com/ucsurf))** found that a site-limited operator could
+  run a bandwidth test against another site's device and capture its RouterOS login
+  ([GHSA-5jc2-p9wg-hm93](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-5jc2-p9wg-hm93)).
+  Fixed in 1.1.41.
 
 ## Security Considerations for Self-Hosted Deployments
 
