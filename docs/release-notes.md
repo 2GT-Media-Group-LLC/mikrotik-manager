@@ -3,6 +3,17 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **A country or AS list no longer fills up a small router** ([#715](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/715), thanks ronchan44 and
+  ebs-10). These lists are saved in the router's storage, and a large country could use up what a
+  hAP ac² has free. MikroMan now checks the free storage and memory first. If the list doesn't fit,
+  it writes nothing and says why. The dialog shows about how much storage a list takes. See
+  [Room on the router](geo-lists.md#room-on-the-router).
+
+Updating changes nothing in the database. A list already on a router stays there: to free the
+storage, take the router off the list.
+
 ## 1.2.0-beta.82
 
 - **Security: the bandwidth test no longer uses a device's saved login.** A test between two devices

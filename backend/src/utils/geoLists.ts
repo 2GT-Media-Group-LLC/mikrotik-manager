@@ -149,6 +149,41 @@ export function planListSync(current: Record<string, string>[], desired: string[
   return { add: desired.filter((d) => !have.has(entryKey(d))), remove, relabel };
 }
 
+/**
+ * What one entry takes on a router (#715). Measured on RouterOS 7.25.3 with
+ * 10,000 entries: 90 bytes of storage for IPv4 and 100 for IPv6 with the plain
+ * marker, a byte more for each character of the comment, and about 250 bytes
+ * of memory. An RB4011 used half that storage, so this errs on the safe side.
+ */
+export const entryStorageBytes = (comment: string = LIST_MARKER): number => 95 + comment.length;
+const ENTRY_MEMORY_BYTES = 250;
+const KiB = 1024;
+const MiB = 1024 * KiB;
+
+const size = (n: number) => (n >= MiB ? `${(n / MiB).toFixed(1)} MB` : `${Math.round(n / KiB)} KB`);
+
+/**
+ * Why a router has no room for what a sync would add, or null. Its storage
+ * holds the whole configuration: once that's full, RouterOS can't save or even
+ * delete anything, so some is always left free. `resource` is
+ * /system/resource; a value the router doesn't report isn't held against it.
+ */
+export function listRoomProblem(
+  resource: Record<string, string> | undefined, change: { add: number; remove: number; relabel: number }, comment: string = LIST_MARKER,
+): string | null {
+  const grow = change.add - change.remove;
+  // What a removal gives back is counted low, for the same reason.
+  const storage = change.add * entryStorageBytes(comment) + change.relabel * Math.max(0, comment.length - LIST_MARKER.length)
+    - change.remove * (entryStorageBytes() / 2);
+  const short = (what: string, free: number, total: number, need: number, reserve: number): string | null =>
+    (!Number.isFinite(free) || !(total > 0) || need <= 0 || free >= need + reserve ? null
+      : `It has ${size(free)} of ${what} free. This needs about ${size(need)}, and ${size(reserve)} has to stay free.`);
+  const n = (k: string) => Number.parseInt(resource?.[k] ?? '', 10);
+  const hdd = n('total-hdd-space');
+  return short('storage', n('free-hdd-space'), hdd, storage, Math.max(512 * KiB, hdd * 0.02))
+    ?? short('memory', n('free-memory'), n('total-memory'), grow * ENTRY_MEMORY_BYTES, 16 * MiB);
+}
+
 /** Whether an address falls in any of the entries (CIDRs or single addresses), for the lockout check. */
 export function inEntries(ip: string, entries: string[]): boolean {
   const toBig = (s: string): { n: bigint; bits: 32 | 128 } | null => {

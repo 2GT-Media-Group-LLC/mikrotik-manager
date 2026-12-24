@@ -728,7 +728,7 @@ export const geoListsApi = {
   countries: () => api.get<{ loaded: boolean; countries: { code: string; ranges: number }[] }>('/geo-lists/countries'),
   asn: (q: string) => api.get<{ networks: { asn: number; org: string; country: string }[] }>('/geo-lists/asn', { params: { q } }),
   preview: (kind: string, codes: string[], family: string) =>
-    api.get<{ v4: number; v6: number; sample: string[]; max: number }>('/geo-lists/preview', { params: { kind, codes: codes.join(','), family } }),
+    api.get<{ v4: number; v6: number; sample: string[]; max: number; storage_bytes: number }>('/geo-lists/preview', { params: { kind, codes: codes.join(','), family } }),
   create: (body: GeoListInput) => api.post<{ id: number }>('/geo-lists', body),
   update: (id: number, body: GeoListInput) => api.put(`/geo-lists/${id}`, body),
   sync: (id: number, deviceId?: number) => api.post(`/geo-lists/${id}/sync`, deviceId != null ? { device_id: deviceId } : {}),

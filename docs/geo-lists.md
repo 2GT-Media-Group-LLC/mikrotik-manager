@@ -22,6 +22,18 @@ around 18,000 entries, the United States over 100,000). A router keeps them in m
 configuration, so a very large list belongs on a CCR or RB5009, not a small home router. More than
 200,000 entries in one list is refused.
 
+### Room on the router
+
+Each entry takes about 100 bytes of the router's storage, so 10,000 entries need about 1 MB. The
+notes are part of every entry: keep them short on a small router. Before writing, MikroMan reads
+the router's free storage and memory (#715). If the list doesn't fit, nothing is written and the
+device shows how much is free and how much the list needs. At least 512 KB of storage and 16 MB of
+memory are always left free, because a router with full storage can't save any changes, not even
+deletions.
+
+A router with 16 MB of storage, such as a hAP ac², often has less than 1 MB free, which is room
+for a list of a few thousand entries at most.
+
 ## Writing it
 
 **Create and Sync** writes the list to each chosen device in the background, one entry at a time

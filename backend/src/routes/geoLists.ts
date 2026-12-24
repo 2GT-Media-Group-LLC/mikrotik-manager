@@ -5,7 +5,7 @@ import { query, queryOne } from '../config/database';
 import { siteList } from '../utils/siteScope';
 import { strictIdList } from '../utils/siteAccess';
 import { currentAsnTable, asnStatus } from '../utils/asnDatabase';
-import { listNameError, parseCodes, desiredEntries, MAX_ENTRIES, type ListKind, type ListFamily } from '../utils/geoLists';
+import { listNameError, parseCodes, desiredEntries, entryStorageBytes, MAX_ENTRIES, type ListKind, type ListFamily } from '../utils/geoLists';
 import { startListSync } from '../services/geoLists';
 
 /**
@@ -99,7 +99,8 @@ router.get('/preview', (req, res) => {
   const t = currentAsnTable();
   if (!t) return res.status(503).json({ error: 'The IP-to-ASN database isn\'t loaded yet.' });
   const d = desiredEntries(t, kind, codes.codes, family);
-  res.json({ v4: d.v4.length, v6: d.v6.length, sample: [...d.v4.slice(0, 5), ...d.v6.slice(0, 3)], max: MAX_ENTRIES });
+  res.json({ v4: d.v4.length, v6: d.v6.length, sample: [...d.v4.slice(0, 5), ...d.v6.slice(0, 3)], max: MAX_ENTRIES,
+    storage_bytes: (d.v4.length + d.v6.length) * entryStorageBytes() });
 });
 
 function parseBody(b: Record<string, unknown>): { name: string; kind: ListKind; codes: string[]; family: ListFamily; notes: string | null; deviceIds: number[] } | string {

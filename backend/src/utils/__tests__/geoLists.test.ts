@@ -1,6 +1,6 @@
 import { parseAsnTsv } from '../asnDatabase';
 import {
-  listNameError, parseCodes, selectionRanges, rangeToCidrs, desiredEntries, planListSync, entryKey, inEntries, LIST_MARKER, entryComment, isOurEntry,
+  listNameError, parseCodes, selectionRanges, rangeToCidrs, desiredEntries, planListSync, entryKey, inEntries, LIST_MARKER, entryComment, isOurEntry, listRoomProblem,
 } from '../geoLists';
 
 const tsv = [
@@ -42,6 +42,29 @@ describe('country and AS address lists (#594)', () => {
     expect(desiredEntries(t, 'country', ['NL'], 'both')).toEqual({ v4: ['2.56.0.0/29', '2.56.0.8/31', '5.0.0.0/24'], v6: ['2001:db8::/32'] });
     expect(desiredEntries(t, 'country', ['NL'], 'ipv4').v6).toEqual([]);
     expect(desiredEntries(t, 'country', ['NL'], 'ipv6').v4).toEqual([]);
+  });
+
+  it('refuses a list the router has no room for (#715)', () => {
+    const MB = 1024 * 1024;
+    // A hAP ac2: 16 MB of storage, most of it RouterOS.
+    const hap = { 'free-hdd-space': String(800 * 1024), 'total-hdd-space': String(16 * MB), 'free-memory': String(50 * MB), 'total-memory': String(128 * MB) };
+    const add = (n: number, remove = 0, relabel = 0) => ({ add: n, remove, relabel });
+    expect(listRoomProblem(hap, add(10_000))).toMatch(/^It has 800 KB of storage free\. This needs about 996 KB, and 512 KB has to stay free\.$/);
+    expect(listRoomProblem(hap, add(2_000))).toBeNull();
+    // Nearly full: a few more are refused too, but taking entries off never is.
+    const full = { ...hap, 'free-hdd-space': '16384' };
+    expect(listRoomProblem(full, add(5))).toMatch(/16 KB of storage/);
+    expect(listRoomProblem({ ...hap, 'free-hdd-space': '0' }, add(5))).toMatch(/0 KB of storage/);
+    expect(listRoomProblem(full, add(5, 500))).toBeNull();
+    // Longer notes grow every entry already there.
+    expect(listRoomProblem(hap, add(0, 0, 10_000), 'mtm-geo: ' + 'n'.repeat(90))).toMatch(/storage/);
+    // Room to store it, but not to load it.
+    const roomy = { ...hap, 'free-hdd-space': String(90 * MB), 'total-hdd-space': String(128 * MB), 'free-memory': String(30 * MB) };
+    expect(listRoomProblem(roomy, add(100_000))).toMatch(/^It has 30\.0 MB of memory free\. This needs about 23\.8 MB/);
+    expect(listRoomProblem(roomy, add(18_000))).toBeNull();
+    // Not reported: not held against it.
+    expect(listRoomProblem({}, add(100_000))).toBeNull();
+    expect(listRoomProblem(undefined, add(100_000))).toBeNull();
   });
 
   it('adds what is missing and removes only its own extras', () => {

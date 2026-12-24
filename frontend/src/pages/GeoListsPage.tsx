@@ -7,6 +7,7 @@ import { useSiteStore } from '../store/siteStore';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { apiErrorMessage } from '../utils/apiError';
 import DevicePicker from '../components/devices/DevicePicker';
+import { formatBytes } from '../utils/formatBytes';
 
 /**
  * Country and AS address lists (#594): a RouterOS address-list MikroTik
@@ -152,6 +153,7 @@ function ListModal({ list, devices, onClose }: { list: GeoList | null; devices: 
                 <>
                   <span className="font-medium">{total.toLocaleString()} entries</span>
                   {form.family === 'both' && ` (${preview.data.v4.toLocaleString()} IPv4, ${preview.data.v6.toLocaleString()} IPv6)`}
+                  <span className="block text-xs text-ink-3 mt-1">Takes about {formatBytes(preview.data.storage_bytes)} of storage on each router. One without room for it is left as it is, and says so.</span>
                   {total > 20_000 && <span className="block text-xs text-amber-700 dark:text-amber-400 mt-1">A big list: the first write takes a while (about a minute per 3,000 entries) and uses router memory. Fine on a CCR or RB5009; think twice on a small router.</span>}
                 </>
               ) : preview.error ? apiErrorMessage(preview.error) : null}

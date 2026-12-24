@@ -18,7 +18,7 @@ import { RouterOSClient } from './mikrotik/RouterOSClient';
 import { currentAsnTable, specialKind } from '../utils/asnDatabase';
 import { managerAddressesFor } from '../utils/managerAddresses';
 import {
-  desiredEntries, planListSync, inEntries, entryKey, entryComment, MAX_ENTRIES, type ListKind, type ListFamily,
+  desiredEntries, planListSync, inEntries, entryKey, entryComment, listRoomProblem, MAX_ENTRIES, type ListKind, type ListFamily,
 } from '../utils/geoLists';
 
 export interface GeoListRow { id: number; name: string; kind: ListKind; codes: string[]; family: ListFamily; notes: string | null }
@@ -111,6 +111,14 @@ export async function syncListOnDevice(listId: number, deviceId: number, remove 
             throw new Error(`MikroMan reaches ${d.name} from ${ip}, which this change would move ${inEntries(ip, after) ? 'into' : 'out of'} ${list.name}, and a firewall rule uses that list. Nothing was changed: it could cut MikroMan off. Add ${ip} to an exception before the rule, or reach the router another way.`);
           }
         }
+      }
+
+      // Room for it, before anything is written (#715).
+      const count = (k: 'add' | 'remove' | 'relabel') => plans.v4[k].length + plans.v6[k].length;
+      if (count('add') || count('relabel')) {
+        const [resource] = await c.execute('/system/resource/print');
+        const problem = listRoomProblem(resource, { add: count('add'), remove: count('remove'), relabel: count('relabel') }, comment);
+        if (problem) throw new Error(`${d.name} doesn't have room for this list. ${problem} Nothing was changed. Choose fewer countries or networks, or take this router off the list.`);
       }
 
       const total = plans.v4.add.length + plans.v4.remove.length + plans.v4.relabel.length
