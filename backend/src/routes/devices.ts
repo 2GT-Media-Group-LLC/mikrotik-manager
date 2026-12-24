@@ -5271,11 +5271,11 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
       try {
         await serverClient.connect();
         await removeTestLogin(serverClient).catch((err) =>
-          console.warn(`[btest] couldn't remove the temporary user from device ${targetId}: ${logSafe((err as Error).message)}`));
+          console.warn(`[btest] couldn't remove the temporary user from device ${logSafe(targetId)}: ${logSafe((err as Error).message)}`));
         if (serverPrior) await serverClient.execute('/tool/bandwidth-server/set', serverPrior);
       } catch (err) {
         // Best-effort — don't mask the original error
-        console.warn(`[btest] couldn't put device ${targetId} back after the test: ${logSafe((err as Error).message)}`);
+        console.warn(`[btest] couldn't put device ${logSafe(targetId)} back after the test: ${logSafe((err as Error).message)}`);
       } finally {
         serverClient.disconnect();
       }
