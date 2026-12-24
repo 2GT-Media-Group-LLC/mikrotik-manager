@@ -162,15 +162,14 @@ export default function CircuitBackground({ theme = 'dark' }: Props) {
     if (!ctx) return;
 
     let lastTime = performance.now();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const resize = () => {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
       init(canvas.width, canvas.height);
+      start();
     };
-
-    resize();
-    window.addEventListener('resize', resize);
 
     // ── Draw helpers ──────────────────────────────────────────────────────────
 
@@ -255,12 +254,16 @@ export default function CircuitBackground({ theme = 'dark' }: Props) {
       ctx.fillRect(0, 0, w, h);
 
       drawTraces(traces);
+      // Reduced motion: the board stands still, so this one frame is enough.
+      if (reducedMotion.matches) return;
 
       for (const pulse of pulses) {
         pulse.t += pulse.speed * dt;
         while (pulse.t >= 1) {
           pulse.t -= 1;
           pulse.segIdx = (pulse.segIdx + 1) % pulse.trace.segs.length;
+          // Back at the start: without this the trail streaks across the board.
+          if (pulse.segIdx === 0) pulse.trail = [];
         }
 
         const seg = pulse.trace.segs[pulse.segIdx];
@@ -274,10 +277,18 @@ export default function CircuitBackground({ theme = 'dark' }: Props) {
       stateRef.current.raf = requestAnimationFrame(animate);
     };
 
-    stateRef.current.raf = requestAnimationFrame(animate);
+    const start = () => {
+      cancelAnimationFrame(stateRef.current.raf);
+      stateRef.current.raf = requestAnimationFrame(animate);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    reducedMotion.addEventListener('change', start);
 
     return () => {
       window.removeEventListener('resize', resize);
+      reducedMotion.removeEventListener('change', start);
       cancelAnimationFrame(stateRef.current.raf);
     };
   }, [init, palette]);
