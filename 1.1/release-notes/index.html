@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1141" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.41
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1140" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3042,6 +3053,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1141" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.41
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1140" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4591,6 +4613,16 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1141">1.1.41<a class="headerlink" href="#1141" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Security: the bandwidth test now checks both devices.</strong> On an install with several sites, an
+  operator or admin of one site could run a bandwidth test against a device in another site. That
+  briefly changed the other device's bandwidth server settings, and could show them its RouterOS
+  login. The test now needs access to both devices. Installs where every account can see every site
+  aren't affected. Thanks to Ugur Celik (ucsurf) for reporting it privately.</li>
+</ul>
+<p>If you give accounts access to single sites, please update.</p>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1140">1.1.40<a class="headerlink" href="#1140" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Updated <code>axios</code>, the package the web interface makes its requests with, which had a known flaw. It
