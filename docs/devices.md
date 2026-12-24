@@ -1143,7 +1143,7 @@ the device sits.
 | IP Scan | ARP sweep of a subnet |
 | Wake-on-LAN | Magic packet sent from the device |
 | Packet capture | 5–60s sniff, downloaded as `.pcap`. Requires SSH |
-| Bandwidth test | Between two managed devices; the target's test server is enabled and disabled for you |
+| Bandwidth test | Between two managed devices; the target's test server is enabled and disabled for you, and the test signs in with a temporary user (`mtm-bandwidth-test`) that is removed afterwards. Adding it needs the [`policy` permission](#the-routeros-login-the-manager-uses) |
 | Torch | Live traffic on one interface, flow by flow, refreshed every second (below) |
 
 ### Torch

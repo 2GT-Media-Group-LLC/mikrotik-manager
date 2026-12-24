@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **Security: the bandwidth test no longer uses a device's saved login.** A test between two devices
+  sent the target's RouterOS login to the device the test ran from. It now signs in with a
+  temporary user that can only run the test and is removed afterwards. If the target's saved login
+  isn't allowed to add users (it lacks the `policy` permission), the test says so; see
+  [The RouterOS login the manager uses](devices.md#the-routeros-login-the-manager-uses).
+- A bandwidth test that can't connect or sign in to the target now shows an error, not a result of
+  0 Mbps.
+
+Updating changes nothing in the database.
+
 ## 1.1.41
 
 - **Security: the bandwidth test now checks both devices.** On an install with several sites, an

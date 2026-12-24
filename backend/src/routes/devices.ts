@@ -22,6 +22,7 @@ import { requireAuth, requireWrite, requireAdmin, requireSiteAdmin, isSiteScoped
 import { maskSecretsForReadOnly } from '../utils/redactSecrets';
 import { encrypt, decrypt } from '../utils/crypto';
 import { RouterOSClient, isNoSuchCommand } from '../services/mikrotik/RouterOSClient';
+import { addTestLogin, removeTestLogin } from '../services/bandwidthTestLogin';
 import { usesApiTls, managementService, parseApiTls, checkPort } from '../utils/apiTls';
 import { planBridgePortMove, addressesOnPorts, bridgeDeleteRefusal } from '../utils/bridgePortMove';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
@@ -5152,7 +5153,9 @@ router.post('/:id/tools/capture', requireWrite, async (req, res) => {
 
 // POST /api/devices/:id/tools/btest — bandwidth test via RouterOS
 // If target_device_id is provided: automatically enable/disable btest server on the target device.
+// The test sends the target's login to :id, so the target gets a temporary one for it.
 // If only address is provided: manual mode — user must ensure the btest server is already running.
+const btestTargets = new Set<number>();
 router.post('/:id/tools/btest', requireWrite, async (req, res) => {
   const { target_device_id, address, direction = 'both', duration = 5, protocol = 'tcp' } = req.body as {
     target_device_id?: number; address?: string; direction?: string; duration?: number; protocol?: string;
@@ -5167,22 +5170,22 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
 
   // Resolve target: either a managed device (auto server management) or a manual IP
   let targetAddress = address ?? '';
-  let targetUser: string | undefined;
-  let targetPassword: string | undefined;
+  let targetId: number | null = null;
+  let targetLogin: { user: string; password: string } | null = null;
+  let targetUsername: string | undefined;
   let serverClient: RouterOSClient | null = null;
 
   if (target_device_id) {
-    // The target is written to, and its login goes to the device the test runs
-    // from: the account has to operate it too, not only :id (GHSA-5jc2-p9wg-hm93).
-    const targetId = strictId(target_device_id);
+    // The target is written to: the account has to operate it too, not only
+    // :id (GHSA-5jc2-p9wg-hm93).
+    targetId = strictId(target_device_id);
     const target = targetId !== null && (await devicesDenied(req.user!, [targetId], 'operator')).length === 0
       ? await getToolDevice(String(targetId)) : null;
     if (!target) return res.status(404).json({ error: 'Target device not found' });
     targetAddress = target.ip_address;
-    targetUser = target.api_username;
-    targetPassword = decrypt(target.api_password_encrypted);
+    targetUsername = target.api_username;
     serverClient = new RouterOSClient(
-      target.ip_address, target.api_port, target.api_username, targetPassword, 15_000, 20_000, usesApiTls(target),
+      target.ip_address, target.api_port, target.api_username, decrypt(target.api_password_encrypted), 15_000, 20_000, usesApiTls(target),
       routeOf(target),
     );
   }
@@ -5196,7 +5199,17 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
     routeOf(device),
   );
 
+  // A second test would remove the first one's login, and read the server as it
+  // is during the test as the state to go back to.
+  if (targetId !== null) {
+    if (btestTargets.has(targetId)) {
+      return res.status(409).json({ error: 'A bandwidth test against this device is already running. Try again when it has finished.' });
+    }
+    btestTargets.add(targetId);
+  }
+
   let serverPrior: { enabled: string; authenticate: string } | null = null;
+  let loginTouched = false;
   try {
     // Enable bandwidth-test server on target device before running test. Its
     // prior state is recorded first and put back afterwards (outside review
@@ -5204,6 +5217,8 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
     if (serverClient) {
       try {
         await serverClient.connect();
+        loginTouched = true;
+        targetLogin = await addTestLogin(serverClient);
         const [prior] = await serverClient.execute('/tool/bandwidth-server/print');
         serverPrior = {
           enabled: prior?.['enabled'] === 'true' || prior?.['enabled'] === 'yes' ? 'yes' : 'no',
@@ -5222,12 +5237,17 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
       duration: String(testSec),
       protocol: ['tcp', 'udp'].includes(protocol) ? protocol : 'tcp',
     };
-    // When testing against a managed device, authenticate with its RouterOS credentials
-    if (targetUser) btestParams['user'] = targetUser;
-    if (targetPassword) btestParams['password'] = targetPassword;
+    if (targetLogin) Object.assign(btestParams, targetLogin);
 
     const rows = await client.executeStreaming('/tool/bandwidth-test', btestParams, (testSec + 15) * 1000);
     client.disconnect();
+
+    // These end without an error, so they used to read as a result of 0 Mbps.
+    const failed = ({
+      'authentication failed': 'The target device refused the login for the bandwidth test.',
+      'can not connect': 'The device couldn\'t connect to the target. Check that a firewall between them, or on the target, allows port 2000.',
+    } as Record<string, string>)[rows.at(-1)?.['status'] ?? ''];
+    if (failed) return res.status(502).json({ error: failed });
 
     const lastRow = rows.filter((r) => r['tx-total-average'] !== undefined || r['rx-total-average'] !== undefined).at(-1);
     const toMbps = (v: string | undefined) => v ? Math.round(parseInt(v) / 1_000_000) : 0;
@@ -5242,21 +5262,25 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
       raw: lastRow ?? rows.at(-1) ?? null,
     });
   } catch (err) {
-    return res.status(500).json({ error: (err as Error).message });
+    return res.status(500).json({ error: (targetLogin ? null : permissionProblem(err, targetUsername)) ?? (err as Error).message });
   } finally {
     client.disconnect();
-    // Put the target's btest server back as it was (success or failure).
-    // Nothing to restore if its state was never read: nothing was changed.
-    if (serverClient && serverPrior) {
+    // Take the login off the target and put its btest server back as it was
+    // (success or failure). Nothing was changed if it was never reached.
+    if (serverClient && loginTouched) {
       try {
         await serverClient.connect();
-        await serverClient.execute('/tool/bandwidth-server/set', serverPrior);
-      } catch {
+        await removeTestLogin(serverClient).catch((err) =>
+          console.warn(`[btest] couldn't remove the temporary user from device ${targetId}: ${logSafe((err as Error).message)}`));
+        if (serverPrior) await serverClient.execute('/tool/bandwidth-server/set', serverPrior);
+      } catch (err) {
         // Best-effort — don't mask the original error
+        console.warn(`[btest] couldn't put device ${targetId} back after the test: ${logSafe((err as Error).message)}`);
       } finally {
         serverClient.disconnect();
       }
     }
+    if (targetId !== null) btestTargets.delete(targetId);
   }
 });
 
