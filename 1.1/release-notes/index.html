@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1142" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.42
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1141" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3053,6 +3064,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1142" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.42
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1141" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4613,6 +4635,17 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1142">1.1.42<a class="headerlink" href="#1142" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Security: the bandwidth test no longer uses a device's saved login.</strong> A test between two devices
+  sent the target's RouterOS login to the device the test ran from. It now signs in with a
+  temporary user that can only run the test and is removed afterwards. If the target's saved login
+  isn't allowed to add users (it lacks the <code>policy</code> permission), the test says so; see
+  <a href="../devices/#the-routeros-login-the-manager-uses">The RouterOS login the manager uses</a>.</li>
+<li>A bandwidth test that can't connect or sign in to the target now shows an error, not a result of
+  0 Mbps.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1141">1.1.41<a class="headerlink" href="#1141" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Security: the bandwidth test now checks both devices.</strong> On an install with several sites, an
