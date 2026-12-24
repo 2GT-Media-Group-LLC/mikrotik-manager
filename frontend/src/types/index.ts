@@ -81,7 +81,7 @@ export interface TimedChange {
   finished_at: string | null;
 }
 
-export type DeviceStatus = 'online' | 'offline' | 'unknown';
+export type DeviceStatus = 'online' | 'offline' | 'unknown' | 'disabled';
 export type DeviceType = 'router' | 'switch' | 'wireless_ap' | 'wisp' | 'other';
 
 export interface Device {

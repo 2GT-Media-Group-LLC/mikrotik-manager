@@ -2,16 +2,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import Sidebar from './Sidebar';
 
-function renderSidebar(route: string) {
+afterEach(() => vi.unstubAllGlobals());
+
+const mixedFleet = [
+  { device_type: 'router', status: 'online' },
+  { device_type: 'switch', status: 'offline' },
+  { device_type: 'wireless_ap', status: 'online' },
+];
+
+function renderSidebar(route: string, devices: { device_type: string; status: string }[] = mixedFleet) {
   const client = new QueryClient();
-  client.setQueryData(['devices'], [
-    { device_type: 'router', status: 'online' },
-    { device_type: 'switch', status: 'offline' },
-    { device_type: 'wireless_ap', status: 'online' },
-  ]);
+  client.setQueryData(['devices'], devices);
   return renderToStaticMarkup(createElement(
     QueryClientProvider,
     { client },
@@ -49,4 +53,29 @@ it('opens Security for its related pages and marks only the current sub-link', (
   expect(html).toMatch(/aria-label="Collapse Security" aria-expanded="true"/);
   expect(html).toMatch(/<a\b[^>]*aria-current="page"[^>]*href="\/firewall-events"/);
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+});
+
+it('stays collapsed when this browser remembers it', () => {
+  vi.stubGlobal('localStorage', { getItem: () => 'true' });
+  expect(renderSidebar('/dashboard')).toContain('data-collapsed="true"');
+});
+
+it('starts expanded when browser storage is blocked', () => {
+  vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied'); } });
+  expect(renderSidebar('/dashboard')).toContain('data-collapsed="false"');
+});
+
+it.each([
+  ['circle-check', '2 of 2 devices online', ['online', 'online', 'disabled']],
+  ['triangle-alert', '1 of 3 devices online', ['online', 'offline', 'unknown']],
+  ['circle-x', '0 of 2 devices online', ['offline', 'unknown']],
+  ['circle-dashed', '1 of 2 devices online', ['online', 'unknown']],
+])('shows %s for "%s"', (icon, label, statuses) => {
+  const html = renderSidebar('/dashboard', statuses.map(status => ({ device_type: 'router', status })));
+  expect(html).toContain(`lucide-${icon}`);
+  expect(html).toContain(label);
+});
+
+it('hides the device count when no device is polled', () => {
+  expect(renderSidebar('/dashboard', [{ device_type: 'router', status: 'disabled' }])).not.toContain('online<');
 });

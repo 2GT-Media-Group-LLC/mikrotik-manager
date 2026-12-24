@@ -4,15 +4,15 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useIsFleetAdmin } from '../../hooks/useCanWrite';
 import {
-  LayoutDashboard, Router, Users, Bell, GitBranch, HardDrive, ShieldCheck, ArrowRightLeft,
-  Settings, Network, PanelLeftClose, PanelLeftOpen, Layers, ChevronDown, SlidersHorizontal, X, Wifi,
-  Server, Globe, Clock, Shield, FileText, Activity, BarChart3, Ticket, ArrowUpCircle, Radio,
-  LayoutGrid, TerminalSquare, KeyRound, UserCheck, CalendarClock,
-  Route, Cable, Link2, HardDriveDownload, Home, LifeBuoy, ShieldOff, Globe2, ListChecks, type LucideIcon,
+  LayoutDashboard, Router, Users, Bell, GitBranch, HardDrive, ShieldCheck, Settings, Network,
+  PanelLeftClose, PanelLeftOpen, ChevronDown, X, Wifi, Globe, Shield, FileText, Activity,
+  ArrowUpCircle, CircleCheck, CircleDashed, CircleX, TriangleAlert, TerminalSquare, KeyRound, UserCheck, CalendarClock, LifeBuoy,
+  type LucideIcon,
 } from 'lucide-react';
 import clsx from 'clsx';
 import SiteSelector from './SiteSelector';
 import './Sidebar.css';
+import type { Device } from '../../types';
 import { APP_VERSION } from '../../version';
 import { devicesApi, mlagApi, gatewaysApi, unifiApi } from '../../services/api';
 
@@ -34,35 +34,35 @@ const siteItems = [
 // Under Security, which opens the security overview itself: the firewall's
 // own logs and the connections it passed. Events is just device logs now.
 const securitySubItems = [
-  { to: '/firewall-events', icon: ShieldCheck,    label: 'Firewall Logs' },
-  { to: '/sessions',        icon: ArrowRightLeft, label: 'Sessions' },
-  { to: '/client-isolation', icon: ShieldOff,     label: 'Client Isolation' },
-  { to: '/shared-lists',     icon: ListChecks,    label: 'Shared Address Lists' },
-  { to: '/geo-lists',        icon: Globe2,        label: 'Country & AS Lists' },
+  { to: '/firewall-events', label: 'Firewall Logs' },
+  { to: '/sessions',        label: 'Sessions' },
+  { to: '/client-isolation', label: 'Client Isolation' },
+  { to: '/shared-lists',     label: 'Shared Address Lists' },
+  { to: '/geo-lists',        label: 'Country & AS Lists' },
 ];
 
 const wirelessSubItems = [
-  { to: '/wireless',          icon: Wifi,              label: 'Overview' },
-  { to: '/wireless/settings', icon: SlidersHorizontal, label: 'Radios & SSIDs' },
-  { to: '/wireless/site',     icon: Network,           label: 'Site Wi-Fi' },
-  { to: '/wireless/guest',    icon: Ticket,            label: 'Guest WiFi' },
+  { to: '/wireless',          label: 'Overview' },
+  { to: '/wireless/settings', label: 'Radios & SSIDs' },
+  { to: '/wireless/site',     label: 'Site Wi-Fi' },
+  { to: '/wireless/guest',    label: 'Guest WiFi' },
 ];
 
 const networkServicesSubItems = [
-  { to: '/network-services',            icon: Network,   label: 'Overview' },
-  { to: '/network-services/dhcp',       icon: Server,    label: 'DHCP' },
-  { to: '/network-services/vlans',      icon: Layers,    label: 'Site VLANs' },
-  { to: '/network-services/dns',        icon: Globe,     label: 'DNS' },
-  { to: '/network-services/ntp',        icon: Clock,     label: 'NTP' },
-  { to: '/network-services/wireguard',  icon: Shield,    label: 'WireGuard' },
-  { to: '/network-services/back-to-home', icon: Home,    label: 'Back To Home' },
-  { to: '/network-services/routing',    icon: Route,     label: 'Routing' },
-  { to: '/network-services/tunnels',    icon: Cable,     label: 'Tunnels & PPP' },
-  { to: '/network-services/mlag',       icon: Link2,     label: 'MLAG' },
-  { to: '/network-services/netinstall', icon: HardDriveDownload, label: 'Netinstall' },
-  { to: '/network-services/syslog',     icon: FileText,  label: 'Logging' },
-  { to: '/network-services/netflow',    icon: BarChart3, label: 'NetFlow' },
-  { to: '/network-services/discovery',  icon: Radio,     label: 'Discovery & SNMP' },
+  { to: '/network-services',            label: 'Overview' },
+  { to: '/network-services/dhcp',       label: 'DHCP' },
+  { to: '/network-services/vlans',      label: 'Site VLANs' },
+  { to: '/network-services/dns',        label: 'DNS' },
+  { to: '/network-services/ntp',        label: 'NTP' },
+  { to: '/network-services/wireguard',  label: 'WireGuard' },
+  { to: '/network-services/back-to-home', label: 'Back To Home' },
+  { to: '/network-services/routing',    label: 'Routing' },
+  { to: '/network-services/tunnels',    label: 'Tunnels & PPP' },
+  { to: '/network-services/mlag',       label: 'MLAG' },
+  { to: '/network-services/netinstall', label: 'Netinstall' },
+  { to: '/network-services/syslog',     label: 'Logging' },
+  { to: '/network-services/netflow',    label: 'NetFlow' },
+  { to: '/network-services/discovery',  label: 'Discovery & SNMP' },
 ];
 
 const operationsItems = [
@@ -89,8 +89,32 @@ interface NavEntry {
 const focusClass = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent';
 const navRowClass = `flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] leading-5 motion-safe:transition-colors md:min-h-8 ${focusClass}`;
 const activeNavClass = 'bg-accent-soft font-semibold text-ink [&>svg]:text-accent';
+// With no icon to tint, the current sub-link's text carries the accent.
+const activeSubClass = 'bg-accent-soft font-semibold text-blue-700 dark:text-blue-300';
 const inactiveNavClass = 'font-medium text-ink-2 hover:bg-surface-3 hover:text-ink';
+// Sub-link text lines up with its parent's label, past the guide line.
+const subRowClass = 'px-[9px]';
+// The open group a page belongs to: marked, but only the page itself is filled.
+const parentNavClass = 'font-semibold text-ink hover:bg-surface-3 [&>svg:first-child]:text-accent';
 const iconButtonClass = `flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-3 hover:text-ink md:size-8 ${focusClass}`;
+
+const COLLAPSED_KEY = 'sidebar-collapsed';
+
+function savedCollapsed(): boolean {
+  try { return localStorage.getItem(COLLAPSED_KEY) === 'true'; } catch { return false; }
+}
+
+/** The footer's fleet status. Disabled devices aren't polled, so they don't count. */
+function fleetStatus(devices: Device[]) {
+  const polled = devices.filter(d => d.status !== 'disabled');
+  const online = polled.filter(d => d.status === 'online').length;
+  const anyOffline = polled.some(d => d.status === 'offline');
+  const [Icon, color] = online === polled.length ? [CircleCheck, 'text-good'] as const
+    : !anyOffline ? [CircleDashed, 'text-ink-3'] as const
+      : online === 0 ? [CircleX, 'text-bad'] as const
+        : [TriangleAlert, 'text-warn'] as const;
+  return { total: polled.length, Icon, color, label: `${online} of ${polled.length} ${polled.length === 1 ? 'device' : 'devices'} online` };
+}
 
 function wrapDrawerTab(event: KeyboardEvent<HTMLElement>) {
   const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href], button, input'))
@@ -111,12 +135,15 @@ function NavItem({
   label,
   isCollapsed = false,
   groupActive = false,
+  groupOpen = false,
   nested = false,
   onClick,
   end,
-}: NavEntry & {
+}: Omit<NavEntry, 'icon'> & {
+  icon?: LucideIcon;
   isCollapsed?: boolean;
   groupActive?: boolean;
+  groupOpen?: boolean;
   nested?: boolean;
   onClick: () => void;
   end?: boolean;
@@ -132,12 +159,12 @@ function NavItem({
         clsx(
           navRowClass,
           isCollapsed && 'md:justify-center md:px-0',
-          nested && 'text-xs',
-          isActive || groupActive ? activeNavClass : inactiveNavClass,
+          nested && subRowClass,
+          isActive && nested ? activeSubClass : isActive || (groupActive && !groupOpen) ? activeNavClass : groupActive ? parentNavClass : inactiveNavClass,
         )
       }
     >
-      <Icon aria-hidden="true" className={clsx('shrink-0', nested ? 'size-3.5' : 'size-4')} />
+      {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
       <span className={clsx(isCollapsed && 'md:sr-only')}>{label}</span>
     </NavLink>
   );
@@ -181,7 +208,7 @@ function NavGroup({
       className={clsx('size-3.5 shrink-0 motion-safe:transition-transform', !isOpen && '-rotate-90')}
     />
   );
-  const groupClass = isActive ? 'font-semibold text-ink' : inactiveNavClass;
+  const groupClass = !isActive ? inactiveNavClass : isOpen ? parentNavClass : activeNavClass;
 
   return (
     <div>
@@ -193,9 +220,9 @@ function NavGroup({
       <div className={clsx(isCollapsed && 'md:hidden')}>
         {/* For Security, the label opens the overview and the chevron controls the sub-links. */}
         {onHeadingClick ? (
-          <div className={clsx('flex items-center rounded-lg', isActive && 'bg-surface-3')}>
+          <div className="flex items-center">
             <div className="min-w-0 flex-1">
-              <NavItem to={to} icon={Icon} label={label} onClick={onHeadingClick} end />
+              <NavItem to={to} icon={Icon} label={label} groupActive={isActive} groupOpen={isOpen} onClick={onHeadingClick} end />
             </div>
             <button
               type="button"
@@ -214,7 +241,7 @@ function NavGroup({
             onClick={onToggle}
             aria-expanded={isOpen}
             aria-controls={panelId}
-            className={clsx(navRowClass, 'w-full', groupClass, isActive && 'bg-surface-3')}
+            className={clsx(navRowClass, 'w-full', groupClass)}
           >
             <Icon aria-hidden="true" className="size-4 shrink-0" />
             <span className="flex-1">{label}</span>
@@ -230,7 +257,7 @@ function NavGroup({
 }
 
 export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: SidebarProps) {
-  const [isCollapsed, setCollapsed] = useState(false);
+  const [isCollapsed, setCollapsed] = useState(savedCollapsed);
   const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -274,7 +301,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   // Gateways only where an SNMP or UniFi gateway is set up.
   const gatewayCount = snmpRoles.filter((r) => r === 'gateway').length;
 
-  const onlineCount = devices.filter(d => d.status === 'online').length;
+  const fleet = fleetStatus(devices);
 
   // Collapsible groups: until the user touches the chevron (pref === null) a
   // group is open exactly when its section is active; after that the manual
@@ -305,26 +332,30 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
   const sidebarToggleLabel = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const SidebarToggleIcon = isCollapsed ? PanelLeftOpen : PanelLeftClose;
 
+  const toggleCollapsed = () => {
+    setCollapsed(!isCollapsed);
+    try { localStorage.setItem(COLLAPSED_KEY, String(!isCollapsed)); } catch { /* private mode */ }
+  };
+
   const handleNavClick = () => {
     onMobileClose();
   };
 
   // Devices sub-links deep-link into the type-filtered device list.
-  const typeLink = (type: string | null, icon: LucideIcon, label: string) => ({
-    to: type ? `/devices?type=${type}` : '/devices', icon, label,
+  const typeLink = (type: string | null, label: string) => ({
+    to: type ? `/devices?type=${type}` : '/devices', label,
     active: location.pathname === '/devices' && currentDeviceType === type,
   });
   const deviceTypeLinks = [
-    typeLink(null, LayoutGrid, 'All Devices'),
-    ...(hasRouters ? [typeLink('RTR', Router, 'Routers')] : []),
-    ...(hasSwitches ? [typeLink('SW', Layers, 'Switches')] : []),
-    ...(hasWireless ? [typeLink('AP', Wifi, 'Wireless APs')] : []),
+    typeLink(null, 'All Devices'),
+    ...(hasRouters ? [typeLink('RTR', 'Routers')] : []),
+    ...(hasSwitches ? [typeLink('SW', 'Switches')] : []),
+    ...(hasWireless ? [typeLink('AP', 'Wireless APs')] : []),
     // Other makes' routers and firewalls read over SNMP (#607), where any are set up.
-    ...(gatewayCount > 0 || currentDeviceType === 'GW' ? [typeLink('GW', Server, 'Gateways')] : []),
+    ...(gatewayCount > 0 || currentDeviceType === 'GW' ? [typeLink('GW', 'Gateways')] : []),
   ];
   // With a single device type and no gateways the sub-links add nothing over the plain entry.
   const showDevicesGroup = deviceTypeLinks.length > 2 || deviceTypeLinks.some((l) => l.to === '/devices?type=GW');
-  const onlineLabel = `${onlineCount} of ${devices.length} ${devices.length === 1 ? 'device' : 'devices'} online`;
 
   return (
     <div
@@ -346,9 +377,9 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
       )}
     >
       {/* Brand block */}
-      <div className={clsx('flex h-16 shrink-0 items-center gap-2.5 px-3', isCollapsed && 'md:justify-center md:px-0')}>
+      <div className={clsx('flex h-16 shrink-0 items-center gap-2.5 px-3 md:h-[54px] md:border-b md:border-line', isCollapsed && 'md:justify-center md:px-0')}>
         {/* The MikroMan mark: the same dark tile in both themes, as the brand guide shows it */}
-        <img src="/logo.svg" alt="" className="size-9 shrink-0" />
+        <img src="/logo.svg" alt="" className="size-9 shrink-0 md:size-7" />
         <div className={clsx('min-w-0', isCollapsed && 'md:sr-only')}>
           <div className="whitespace-nowrap text-sm font-bold leading-5 tracking-tight text-ink">MikroMan</div>
           <div className="whitespace-nowrap text-[11px] leading-4 text-ink-3">{APP_VERSION}</div>
@@ -365,7 +396,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
       </div>
 
       {/* Site selector — under the brand block, deliberately separate from it */}
-      <div className={clsx('relative z-10 shrink-0 px-3', isCollapsed && 'md:px-2')}>
+      <div className={clsx('relative z-10 shrink-0 px-3 md:pt-3', isCollapsed && 'md:px-2')}>
         <SiteSelector isCollapsed={isCollapsed} onNavigate={handleNavClick} />
       </div>
 
@@ -394,16 +425,15 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
               onToggle={() => setDevicesOpenPref(!devicesOpen)}
               onNavigate={handleNavClick}
             >
-              {deviceTypeLinks.map(({ to, icon: Icon, label, active: isActive }) => {
+              {deviceTypeLinks.map(({ to, label, active: isActive }) => {
                 return (
                   <Link
                     key={label}
                     to={to}
                     onClick={handleNavClick}
                     aria-current={isActive ? 'page' : undefined}
-                    className={clsx(navRowClass, 'text-xs', isActive ? activeNavClass : inactiveNavClass)}
+                    className={clsx(navRowClass, subRowClass, isActive ? activeSubClass : inactiveNavClass)}
                   >
-                    <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                     {label}
                   </Link>
                 );
@@ -488,16 +518,13 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
       </nav>
 
       <div className={clsx('shrink-0 border-t border-line px-3 py-2', isCollapsed && 'md:px-2')}>
-        {devices.length > 0 && (
-          <div title={isCollapsed ? onlineLabel : undefined} className={clsx(
-            'flex min-h-7 items-center gap-2 px-2.5 text-xs tabular-nums text-ink-3',
+        {fleet.total > 0 && (
+          <div title={isCollapsed ? fleet.label : undefined} className={clsx(
+            'flex min-h-7 items-center gap-2.5 px-2.5 text-xs tabular-nums text-ink-3',
             isCollapsed && 'md:justify-center md:px-0',
           )}>
-            <span
-              aria-hidden="true"
-              className={clsx('size-2 shrink-0 rounded-full', onlineCount === devices.length ? 'bg-good' : 'bg-warn')}
-            />
-            <span className={clsx(isCollapsed && 'md:sr-only')}>{onlineLabel}</span>
+            <fleet.Icon aria-hidden="true" className={clsx('size-4 shrink-0', fleet.color)} />
+            <span className={clsx(isCollapsed && 'md:sr-only')}>{fleet.label}</span>
           </div>
         )}
 
@@ -507,7 +534,7 @@ export default function Sidebar({ mobileOnly, mobileOpen, onMobileClose }: Sideb
           </div>
           <button
             type="button"
-            onClick={() => setCollapsed(c => !c)}
+            onClick={toggleCollapsed}
             aria-label={sidebarToggleLabel}
             aria-controls="app-sidebar"
             aria-expanded={!isCollapsed}
