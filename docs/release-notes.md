@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.83
 
 - **A country or AS list no longer fills up a small router** ([#715](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/715), thanks ronchan44 and
   ebs-10). These lists are saved in the router's storage, and a large country could use up what a
