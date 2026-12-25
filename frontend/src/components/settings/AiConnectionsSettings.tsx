@@ -91,7 +91,7 @@ function AiForm({ initial }: { initial: AiSettingsView }) {
   const set = <K extends keyof AiSettingsView>(k: K, v: AiSettingsView[K]) => { setForm((f) => ({ ...f, [k]: v })); setJustSaved(false); };
 
   const dirty = !!secret || FIELDS.some((k) => form[k] !== saved[k]);
-  const problem = aiSettingsProblem(form, secret);
+  const problem = aiSettingsProblem(form, secret, saved.oauth_issuer);
   const base = endpointBase(form.public_url, window.location.origin);
   const oauth = form.mcp_auth === 'oauth';
 

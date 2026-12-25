@@ -73,6 +73,8 @@ connector never makes accounts or matches them by email. Configure your provider
    introspection. `sub` must match the person's SSO identity. If `iss` is returned it
    must match the issuer exactly. Revoking a token must make introspection say inactive.
 
+Changing the issuer asks for the client secret again.
+
 **Test provider** checks that the issuer can be discovered and offers an HTTPS
 introspection endpoint. Providers that can't issue this audience and scope, or can't
 introspect access tokens, aren't supported. Setting up SSO alone doesn't create the

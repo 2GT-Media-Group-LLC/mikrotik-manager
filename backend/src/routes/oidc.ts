@@ -19,7 +19,7 @@ import { sessionResponse } from '../utils/sessionResponse';
 import { requireAuth, requireAdmin, requireSettingsRead } from '../middleware/auth';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 import {
-  loadOidcConfig, saveOidcConfig, maskedConfig, oidcEnvVariables, envManagedChange, APP_ROLES, type AppRole, type OidcConfig,
+  loadOidcConfig, saveOidcConfig, maskedConfig, issuerMoved, oidcEnvVariables, envManagedChange, APP_ROLES, type AppRole, type OidcConfig,
 } from '../services/oidc/oidcConfig';
 import {
   beginLogin, completeLogin, resetOidcClientCache, bindingHash, discoverProvider, oidcErrorMessage,
@@ -236,6 +236,15 @@ router.put('/config', requireAuth, requireAdmin, async (req, res) => {
           : "You're signed in through SSO with this provider, so switching to another one would lock you out. Make this change from a local admin account.",
       });
     }
+  }
+
+  // The saved secret belongs to the provider it was entered for.
+  const secretVariable = oidcEnvVariables().client_secret;
+  if (secretVariable && issuerMoved(body.issuer_url, current.issuer_url)) {
+    return res.status(409).json({ error: `The client secret is set by the ${secretVariable} environment variable, so set the issuer there too, with OIDC_ISSUER_URL.` });
+  }
+  if (body.client_secret === undefined && current.client_secret_encrypted && issuerMoved(body.issuer_url, current.issuer_url)) {
+    return res.status(400).json({ error: 'The issuer changed, so enter the client secret again.' });
   }
 
   // client_secret handling: undefined = keep, '' = clear, string = set.

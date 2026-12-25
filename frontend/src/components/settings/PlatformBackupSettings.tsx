@@ -6,6 +6,7 @@ import {
   XCircle, Upload, Cloud, Server, Mail, Clock, Loader2, Eye, EyeOff,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { destinationMoved } from '../../utils/destinationMoved';
 import { formatDistanceToNow } from 'date-fns';
 import {
   platformBackupApi, alertsApi,
@@ -186,7 +187,7 @@ function ScheduleCard({ schedule, min, destinations, onSaved }: { schedule: Plat
 
 // ─── Destinations ───────────────────────────────────────────────────────────
 
-type DestForm = { id?: number; type: 's3' | 'sftp' | 'email'; name: string; enabled: boolean; keep: number; config: Record<string, string | boolean>; secrets: Record<string, string> };
+type DestForm = { id?: number; type: 's3' | 'sftp' | 'email'; name: string; enabled: boolean; keep: number; config: Record<string, string | boolean>; secrets: Record<string, string>; hasSecret?: boolean };
 
 function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState<DestForm>(initial);
@@ -208,7 +209,10 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
     onSuccess: () => onSaved(),
     onError: (e) => setErr(errText(e)),
   });
-  const secretHint = editing ? 'Leave empty to keep the saved one' : undefined;
+  // The saved login belongs to the server it was entered for.
+  const moved = editing && !!initial.hasSecret && destinationMoved(f.type, initial.config, f.config);
+  const retype = moved && !(f.type === 's3' ? f.secrets.secretAccessKey : f.secrets.password || f.secrets.privateKey);
+  const secretHint = moved ? 'Enter it again' : editing ? 'Leave empty to keep the saved one' : undefined;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
       <div className="card w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
@@ -269,7 +273,7 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
             {cfg('hostKey') && (
               <p className="text-xs text-ink-3">
                 Host key saved: <span className="font-mono break-all">{cfg('hostKey')}</span>. Uploads are refused if the server presents a different one.{' '}
-                <button type="button" className="text-blue-500 hover:underline" onClick={() => setCfg('hostKey', '')}>Forget it</button> if the server really changed; the next test saves the new one.
+                <button type="button" className="text-blue-500 hover:underline" onClick={() => setCfg('hostKey', '')}>Forget it</button> if the server really changed, and enter the password or key again; the next test saves the new one.
               </p>
             )}
           </>)}
@@ -286,10 +290,15 @@ function DestinationModal({ initial, onClose, onSaved }: { initial: DestForm; on
           <label className="flex items-center gap-2 text-sm text-ink-2">
             <input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Enabled
           </label>
+          {retype && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              {f.type === 's3' ? 'The endpoint changed, so enter the secret key again.' : 'The server or its host key changed, so enter the password or private key again.'}
+            </p>
+          )}
           {err && <Note ok={false} text={err} onClose={() => setErr('')} />}
           <div className="flex justify-end gap-2 pt-1">
             <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
-            <button onClick={() => save.mutate()} disabled={save.isPending || !f.name.trim()} className="btn-primary text-sm flex items-center gap-2">
+            <button onClick={() => save.mutate()} disabled={save.isPending || !f.name.trim() || retype} className="btn-primary text-sm flex items-center gap-2">
               {save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save
             </button>
           </div>
@@ -335,7 +344,7 @@ function DestinationsCard({ destinations, onChange }: { destinations: PlatformBa
                   {test.isPending && test.variables === d.id ? <Loader2 className="w-3 h-3 animate-spin inline" /> : 'Test'}
                 </button>
                 <button className="p-1.5 text-gray-400 hover:text-blue-500" title="Edit"
-                  onClick={() => setModal({ id: d.id, type: d.type, name: d.name, enabled: d.enabled, keep: d.keep, config: d.config as Record<string, string | boolean>, secrets: {} })}>
+                  onClick={() => setModal({ id: d.id, type: d.type, name: d.name, enabled: d.enabled, keep: d.keep, config: d.config as Record<string, string | boolean>, secrets: {}, hasSecret: d.secrets_set.length > 0 })}>
                   <Pencil className="w-3.5 h-3.5" /></button>
                 <button className="p-1.5 text-gray-400 hover:text-red-500" title="Delete"
                   onClick={() => { if (confirm(`Delete destination ${d.name}? Backups already there stay there.`)) remove.mutate(d.id); }}>

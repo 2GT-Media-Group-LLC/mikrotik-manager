@@ -20,7 +20,8 @@ Create an OIDC/OAuth **web application** and note:
 
 - **Issuer URL** — the base that serves `/.well-known/openid-configuration`
 - **Client ID**
-- **Client Secret** — optional; public clients with no secret work via PKCE
+- **Client Secret** — optional; public clients with no secret work via PKCE. Changing the issuer
+  asks for it again, so a saved secret is never sent to another provider
 
 Set the redirect / callback URI to:
 

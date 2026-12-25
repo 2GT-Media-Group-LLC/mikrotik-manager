@@ -3,6 +3,28 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Security: an operator could read passwords in a restore's result.** With **Include passwords and
+  keys in backups** on, only admins may read such a backup, but operators may restore it. With
+  **Skip what already exists**, the result listed the skipped commands as they are in the backup,
+  passwords included. Everyone but admins now sees which entry was skipped, without its values.
+  Thanks to ajnadox for reporting it privately.
+- **Security: a saved login no longer follows a changed address.** An admin with access to the whole
+  fleet could point a backup destination at another server, leave the password empty and press
+  **Test**, and the saved password was sent there. A site's admin could do the same with an SNMP
+  device's community or keys. The single sign-on and AI Connections client secrets had the same gap
+  when the issuer changed. All of these now ask for the password, key or secret again. Thanks to
+  ajnadox for reporting the first two privately.
+- **A restore no longer leaves out a rule that only looks like one on the device**
+  ([#722](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/722), by ajnadox). With **Skip what already exists**, a deleted "drop everything" firewall
+  rule counted as present if a narrower drop rule was there, so it stayed missing and the restore
+  said it was done. MikroMan now compares whole entries with a fresh export of the device. If you
+  restored this way on an earlier beta, check your firewall rules.
+- The DHCP lease tables can be sorted by any column (from Stanley in Discussion #85).
+
+Updating changes nothing in the database, and logins already saved keep working.
+
 ## 1.2.0-beta.84
 
 - **Taking an offline router off a country or AS list now works.** The removal failed, and the

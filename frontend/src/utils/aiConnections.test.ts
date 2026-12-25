@@ -23,6 +23,13 @@ describe('aiSettingsProblem', () => {
     expect(aiSettingsProblem({ ...base, mcp_auth: 'token', public_url: 'https://manager.example/mtm' }, '')).toMatch(/nothing after/);
     expect(aiSettingsProblem({ ...base, mcp_auth: 'token', public_url: 'http://manager.example' }, '')).toMatch(/https/);
   });
+  it('wants the secret again for another issuer, not for the same one with a slash', () => {
+    const saved = base.oauth_issuer;
+    expect(aiSettingsProblem({ ...base, oauth_issuer: 'https://other.example' }, '', saved)).toMatch(/issuer changed/);
+    expect(aiSettingsProblem({ ...base, mcp_auth: 'token', oauth_issuer: 'https://other.example' }, '', saved)).toMatch(/issuer changed/);
+    expect(aiSettingsProblem({ ...base, oauth_issuer: 'https://other.example' }, 'typed', saved)).toBeNull();
+    expect(aiSettingsProblem({ ...base, oauth_issuer: `${saved}/` }, '', saved)).toBeNull();
+  });
   it('needs nothing for tokens, or with MCP off', () => {
     expect(aiSettingsProblem({ ...base, mcp_auth: 'token', public_url: '', oauth_issuer: '' }, '')).toBeNull();
     expect(aiSettingsProblem({ ...base, mcp_enabled: false, oauth_issuer: '' }, '')).toBeNull();
