@@ -2074,6 +2074,10 @@ once; a large country takes minutes the first time. After that only the differen
 <li><strong>Delete</strong> takes the entries off every device first, then forgets the list. With one site
   picked at the top, it takes the list off that site's routers only, and the list stays on the
   others' (#639); pick <strong>All sites</strong> to delete it everywhere.</li>
+<li>A device that's <strong>offline</strong> when you take it off a list, or delete the list, shows <strong>Will be removed
+  when it's back online</strong>. MikroMan looks every five minutes and takes the entries off once it can
+  reach the device. A list being deleted stays on the page until then. To keep the list on the
+  device after all, tick it again under <strong>Edit</strong>.</li>
 </ul>
 <p>The lists only hold addresses. Add the rule that uses one yourself, under <strong>Firewall</strong> on the
 device: for example <code>chain=input src-address-list=!geo-allow dst-port=443 action=drop</code>.</p>

@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta84" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.84
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta83" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2821,6 +2832,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-beta84" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-beta.84
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-beta83" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3756,6 +3778,18 @@
 <h1 id="mikroman-12-beta">MikroMan 1.2 (beta)<a class="headerlink" href="#mikroman-12-beta" title="Permanent link">&para;</a></h1>
 <p>1.2 is in beta on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-beta84">1.2.0-beta.84<a class="headerlink" href="#120-beta84" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Taking an offline router off a country or AS list now works.</strong> The removal failed, and the
+  list was written back once the router returned. Deleting a list with an offline router on it
+  never finished. MikroMan now remembers the removal, shows <strong>Will be removed when it's back
+  online</strong>, and does it within about five minutes of reaching the router.</li>
+<li>Changing a country or AS list, or taking a router off it, while it's still being written is no
+  longer ignored, and a router whose last write failed is tried again within six hours, not up to a
+  week.</li>
+</ul>
+<p>Updating changes nothing in the database. If you took a router off a list on an earlier beta while it
+was offline and it's still on the list, take it off again.</p>
 <h2 id="120-beta83">1.2.0-beta.83<a class="headerlink" href="#120-beta83" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A country or AS list no longer fills up a small router</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/715">#715</a>, thanks ronchan44 and
