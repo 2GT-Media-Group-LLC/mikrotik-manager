@@ -81,6 +81,15 @@ and report what they found.
   run a bandwidth test against another site's device and capture its RouterOS login
   ([GHSA-5jc2-p9wg-hm93](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-5jc2-p9wg-hm93)).
   Fixed in 1.1.41.
+- **[@ajnadox](https://github.com/ajnadox)** found that a backup destination's saved password was sent to a new
+  server when its address was changed without typing the password again
+  ([GHSA-rxv5-77xc-mrw3](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-rxv5-77xc-mrw3)).
+  Fixed in 1.1.43 and 1.2.0-beta.85. In the 1.2 beta they also found that an SNMP device's
+  community or keys were sent the same way
+  ([GHSA-m5g5-3wjx-254g](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-m5g5-3wjx-254g)),
+  and that a restore's result showed operators the passwords in a backup only admins may read
+  ([GHSA-cwj6-m6m4-mgjf](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-cwj6-m6m4-mgjf)).
+  Fixed in 1.2.0-beta.85.
 
 ## Security Considerations for Self-Hosted Deployments
 

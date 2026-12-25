@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.85
 
 - **Security: an operator could read passwords in a restore's result.** With **Include passwords and
   keys in backups** on, only admins may read such a backup, but operators may restore it. With
