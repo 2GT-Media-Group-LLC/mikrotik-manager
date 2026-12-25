@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import ReviewChangesButton from '../components/common/ReviewChangesButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -16,6 +16,9 @@ import DevicePicker from '../components/common/DevicePicker';
 import { shortList } from '../utils/deviceCards';
 import { FilterSegment } from '../components/common/FilterBar';
 import { leaseConflict } from '../utils/dhcpLeaseEdit';
+import { LEASE_COLUMNS, sortLeases } from '../utils/leaseSort';
+import { useRememberedSort } from '../hooks/useRememberedSort';
+import SortHeaderCell from '../components/common/SortHeaderCell';
 
 type NS = Record<string, string>;
 
@@ -510,6 +513,8 @@ function PoolTable({ pools, protocol, canWrite, onDelete }: PoolTableProps) {
 // ─── LeaseTable ──────────────────────────────────────────────────────────────
 
 interface LeaseTableProps {
+  /** The table's name, for the sort remembered in this browser. */
+  table: string;
   leases: NS[];
   canWrite: boolean;
   onDelete: (id: string) => void;
@@ -523,21 +528,24 @@ interface LeaseTableProps {
 
 const LEASE_PREVIEW = 100;
 
-function LeaseTable({ leases, canWrite, onDelete, onEdit, onMakeStatic, makingStatic }: LeaseTableProps) {
+function LeaseTable({ table, leases, canWrite, onDelete, onEdit, onMakeStatic, makingStatic }: LeaseTableProps) {
   // A busy server can hold thousands of leases: the first 100 show, the rest on
   // request, now that the card is always open (#211).
   const [showAll, setShowAll] = useState(false);
+  const { sort, sortBy } = useRememberedSort(table, LEASE_COLUMNS);
+  // Before the cut, so the first 100 are the first of all of them.
+  const sorted = useMemo(() => (sort ? sortLeases(leases, sort) : leases), [leases, sort]);
   if (leases.length === 0) return <div className="px-5 py-6 text-sm text-gray-400 dark:text-slate-500 text-center">No leases.</div>;
-  const shown = showAll ? leases : leases.slice(0, LEASE_PREVIEW);
+  const shown = showAll ? sorted : sorted.slice(0, LEASE_PREVIEW);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/40">
-            <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">MAC / DUID</th>
-            <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Address</th>
-            <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Hostname</th>
-            <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Type</th>
+            <SortHeaderCell label="MAC / DUID" column="client" sort={sort} onSort={sortBy} />
+            <SortHeaderCell label="Address" column="address" sort={sort} onSort={sortBy} />
+            <SortHeaderCell label="Hostname" column="hostname" sort={sort} onSort={sortBy} />
+            <SortHeaderCell label="Type" column="type" sort={sort} onSort={sortBy} />
             {canWrite && <th className="px-4 py-2.5 text-right text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Actions</th>}
           </tr>
         </thead>
@@ -815,7 +823,7 @@ export default function NetworkServicesDHCPPage() {
               <LeaseViewSwitch leases={leasesV4} value={leaseView} onChange={setLeaseView} />
               {canWrite && <button onClick={() => setLeaseForm({ protocol: 'ipv4' })} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
             </div>}>
-            <LeaseTable leases={pickLeases(leasesV4, leaseView)} canWrite={canWrite}
+            <LeaseTable table="dhcp-leases-v4" leases={pickLeases(leasesV4, leaseView)} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })}
               onEdit={(lease) => setLeaseForm({ protocol: 'ipv4', existing: lease })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv4' })} makingStatic={makingStatic} />
@@ -850,7 +858,7 @@ export default function NetworkServicesDHCPPage() {
               <LeaseViewSwitch leases={leasesV6} value={leaseView} onChange={setLeaseView} />
               {canWrite && <button onClick={() => setLeaseForm({ protocol: 'ipv6' })} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
             </div>}>
-            <LeaseTable leases={pickLeases(leasesV6, leaseView)} canWrite={canWrite}
+            <LeaseTable table="dhcp-leases-v6" leases={pickLeases(leasesV6, leaseView)} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })}
               onEdit={(lease) => setLeaseForm({ protocol: 'ipv6', existing: lease })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv6' })} makingStatic={makingStatic} />

@@ -22,7 +22,8 @@ they could affect reachability.
 Servers, address pools and leases, per device. A lease list shows the first 100; **Show all**
 lists the rest.
 
-- **IPv4 Leases** lists a device's leases. **All**, **Static** and **Dynamic** at the top of
+- **IPv4 Leases** lists a device's leases. Click a column's header to sort by it;
+  this browser remembers it. **All**, **Static** and **Dynamic** at the top of
   the list (with how many of each) pick which ones it shows, and this browser remembers the
   choice; the IPv6 bindings follow it too. Add a reservation with **Static**, remove one with
   its delete button (it asks first). Each dynamic lease has **Make static**, which turns it

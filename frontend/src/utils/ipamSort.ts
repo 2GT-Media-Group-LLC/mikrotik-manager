@@ -36,7 +36,7 @@ export function addressKey(cidr: string | null | undefined): string | null {
 const text = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /** `exact`: an address key, compared as it is and not as a reader would ("numeric" order splits hex up). */
-type Value = string | number | { exact: string } | null | undefined;
+export type Value = string | number | { exact: string } | null | undefined;
 const exact = (cidr: string | null | undefined): Value => { const k = addressKey(cidr); return k && { exact: k }; };
 const plain = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function compare(a: Value, b: Value): number {
@@ -46,7 +46,7 @@ function compare(a: Value, b: Value): number {
 }
 
 /** Rows by a column: blanks last whichever way it's sorted, ties in address order. */
-function sortRows<T>(rows: T[], value: (row: T) => Value, address: (row: T) => string, dir: SortDir): T[] {
+export function sortRows<T>(rows: T[], value: (row: T) => Value, address: (row: T) => string, dir: SortDir): T[] {
   const sign = dir === 'asc' ? 1 : -1;
   return rows
     .map((row) => ({ row, v: value(row), a: addressKey(address(row)) ?? '' }))
