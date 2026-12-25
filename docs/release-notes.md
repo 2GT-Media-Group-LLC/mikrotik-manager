@@ -3,7 +3,7 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-beta.84
 
 - **Taking an offline router off a country or AS list now works.** The removal failed, and the
   list was written back once the router returned. Deleting a list with an offline router on it
