@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.43
 
 - **Security: a saved login no longer follows a changed address.** An admin with access to the whole
   fleet could point a backup destination at another server, leave the password empty and press

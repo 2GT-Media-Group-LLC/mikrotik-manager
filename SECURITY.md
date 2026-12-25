@@ -81,6 +81,10 @@ and report what they found.
   run a bandwidth test against another site's device and capture its RouterOS login
   ([GHSA-5jc2-p9wg-hm93](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-5jc2-p9wg-hm93)).
   Fixed in 1.1.41.
+- **[@ajnadox](https://github.com/ajnadox)** found that a backup destination's saved password was sent to a new
+  server when its address was changed without typing the password again
+  ([GHSA-rxv5-77xc-mrw3](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-rxv5-77xc-mrw3)).
+  Fixed in 1.1.43.
 
 ## Security Considerations for Self-Hosted Deployments
 
