@@ -92,7 +92,8 @@ Once saved, it is read every five minutes. It fills only clients that have no ad
 address it filled before (so it follows a DHCP change). An address a MikroTik reports always
 wins, and replaces one from the gateway. Only clients in that site are filled. A client's page
 marks an address from the gateway **from the gateway**. The community and SNMPv3 keys are stored
-encrypted and never shown again. Site admins manage their own site's sources.
+encrypted and never shown again, and changing the address or port asks for them again. Site admins
+manage their own site's sources.
 
 When many of a site's online clients have no IP and the site has no source, the Clients page
 says where to add one (you can dismiss it for that site).

@@ -57,7 +57,9 @@ Enable it and save. A **Sign in with SSO** button appears on the login page.
 ## Settings from the environment
 
 Any of the settings above can come from an environment variable on the backend instead of
-the UI. Set only the ones you want; the rest stay in the UI.
+the UI. Set only the ones you want; the rest stay in the UI. If you set the client secret this way, set
+the issuer this way too: it can't be changed in the UI then, as that would send the secret to
+another provider.
 
 | Variable | Field in the UI | Format | Example |
 |---|---|---|---|

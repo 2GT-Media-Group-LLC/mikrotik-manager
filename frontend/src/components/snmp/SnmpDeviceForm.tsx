@@ -83,7 +83,14 @@ export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCance
   });
 
   const v3 = form.version === 'v3';
-  const canSave = form.site_id > 0 && form.address.trim() !== ''
+  // Saved secrets belong to the address they were entered for.
+  const moved = !!stored && form.address.trim() !== ''
+    && (form.address.trim().toLowerCase() !== stored.address.toLowerCase() || (form.port ?? 161) !== stored.port);
+  const again = (has: boolean | undefined, typed: string | null | undefined) => moved && !!has && !typed;
+  const retype = v3
+    ? again(stored?.has_auth_key, form.v3_auth_key) || again(stored?.has_priv_key, form.v3_priv_key)
+    : again(stored?.has_community, form.community);
+  const canSave = !retype && form.site_id > 0 && form.address.trim() !== ''
     && (v3 ? !!form.v3_user?.trim() : !!form.community || !!stored?.has_community);
   const role = SNMP_ROLES.find((r) => r.role === form.role) ?? SNMP_ROLES[0];
   const label = 'text-xs text-gray-600 dark:text-slate-300';
@@ -143,7 +150,7 @@ export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCance
         {!v3 ? (
           <label className={label}>Community
             <input className="input mt-0.5" type="password" autoComplete="new-password" value={form.community ?? ''}
-              onChange={(e) => set({ community: e.target.value })} placeholder={stored?.has_community ? 'Set (leave blank to keep)' : ''} />
+              onChange={(e) => set({ community: e.target.value })} placeholder={stored?.has_community ? (moved ? 'Enter it again' : 'Set (leave blank to keep)') : ''} />
           </label>
         ) : (
           <>
@@ -158,7 +165,7 @@ export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCance
               </label>
               <label className={label}>Key
                 <input className="input mt-0.5" type="password" autoComplete="new-password" value={form.v3_auth_key ?? ''}
-                  onChange={(e) => set({ v3_auth_key: e.target.value })} placeholder={stored?.has_auth_key ? 'Set' : 'None'} />
+                  onChange={(e) => set({ v3_auth_key: e.target.value })} placeholder={stored?.has_auth_key ? (moved ? 'Enter it again' : 'Set') : 'None'} />
               </label>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -169,7 +176,7 @@ export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCance
               </label>
               <label className={label}>Key
                 <input className="input mt-0.5" type="password" autoComplete="new-password" value={form.v3_priv_key ?? ''}
-                  onChange={(e) => set({ v3_priv_key: e.target.value })} placeholder={stored?.has_priv_key ? 'Set' : 'None'} />
+                  onChange={(e) => set({ v3_priv_key: e.target.value })} placeholder={stored?.has_priv_key ? (moved ? 'Enter it again' : 'Set') : 'None'} />
               </label>
             </div>
           </>
@@ -178,6 +185,11 @@ export default function SnmpDeviceForm({ sites, stored, initial, onDone, onCance
       <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300">
         <input type="checkbox" checked={form.enabled !== false} onChange={(e) => set({ enabled: e.target.checked })} /> Read it every five minutes
       </label>
+      {retype && (
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          {v3 ? 'The address changed, so enter the SNMPv3 keys again.' : 'The address changed, so enter the community again.'}
+        </p>
+      )}
       {test && <p className="text-xs text-green-700 dark:text-green-400">{test}</p>}
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">

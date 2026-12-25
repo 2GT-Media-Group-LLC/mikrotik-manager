@@ -43,8 +43,9 @@ function visibleSites(req: Request): number[] | null {
 type Parsed = { site_id: number; name: string | null; role: SnmpRole; enabled: boolean; config: SourceConfig };
 
 /**
- * The form, checked. A secret left out keeps the stored one (`stored`);
- * an empty string removes it.
+ * The form, checked. A secret left out keeps the stored one (`stored`),
+ * unless the address or port changed, so a saved one is never sent somewhere
+ * it wasn't saved for; an empty string removes it.
  */
 function parse(body: Record<string, unknown>, stored?: SourceRow): Parsed | { error: string } {
   const site_id = Number(body.site_id ?? stored?.site_id);
@@ -60,14 +61,18 @@ function parse(body: Record<string, unknown>, stored?: SourceRow): Parsed | { er
   const role = (body.role ?? stored?.role ?? 'gateway') as SnmpRole;
   if (!SNMP_ROLES.includes(role)) return { error: 'Role must be gateway, switch, ap or other.' };
   const keep = stored ? configOf(stored) : null;
+  const moved = !!stored && (address.toLowerCase() !== stored.address.trim().toLowerCase() || port !== stored.port);
+  let again = false;
   const secret = (key: 'community' | 'v3_auth_key' | 'v3_priv_key'): string | null => {
     const v = body[key];
+    if (v === undefined && moved && keep?.[key]) { again = true; return null; }
     if (v === undefined) return keep?.[key] ?? null;
     return typeof v === 'string' && v !== '' ? v : null;
   };
   const config: SourceConfig = { address, port, version };
   if (version === 'v2c') {
     config.community = secret('community');
+    if (again) return { error: 'The address changed, so enter the SNMP community again.' };
     if (!config.community) return { error: 'Enter the SNMP community.' };
     if (config.community.length > 128) return { error: 'The community is too long.' };
   } else {
@@ -79,6 +84,7 @@ function parse(body: Record<string, unknown>, stored?: SourceRow): Parsed | { er
     if (!PRIV_PROTOCOLS.includes(config.v3_priv_protocol)) return { error: 'Unknown privacy protocol.' };
     config.v3_auth_key = secret('v3_auth_key');
     config.v3_priv_key = secret('v3_priv_key');
+    if (again) return { error: 'The address changed, so enter the SNMPv3 keys again.' };
     if (config.v3_priv_key && !config.v3_auth_key) return { error: 'Privacy needs an authentication key too.' };
     for (const k of [config.v3_auth_key, config.v3_priv_key]) {
       if (k && (k.length < 8 || k.length > 128)) return { error: 'SNMPv3 keys are 8 to 128 characters.' };
