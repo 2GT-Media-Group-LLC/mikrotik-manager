@@ -1908,6 +1908,7 @@ connector never makes accounts or matches them by email. Configure your provider
    introspection. <code>sub</code> must match the person's SSO identity. If <code>iss</code> is returned it
    must match the issuer exactly. Revoking a token must make introspection say inactive.</li>
 </ol>
+<p>Changing the issuer asks for the client secret again.</p>
 <p><strong>Test provider</strong> checks that the issuer can be discovered and offers an HTTPS
 introspection endpoint. Providers that can't issue this audience and scope, or can't
 introspect access tokens, aren't supported. Setting up SSO alone doesn't create the
