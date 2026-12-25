@@ -287,8 +287,10 @@ round that (#560, #561):
   the same in every setting. One that was changed or disabled since the backup stays, and the
   backup's is added next to it, at the end of its list, so check the order of firewall rules
   afterwards. The result says how many commands ran and lists the ones skipped, with RouterOS's
-  reason on 7.13 and later (`already have interface list with such name`). Unticked, the
-  restore stops at the first command that fails, as before.
+  reason on 7.13 and later (`already have interface list with such name`). If the backup
+  holds passwords and keys, only an admin sees the skipped commands in full; others see which entry
+  it was, without its values. Unticked, the restore stops at the first command that fails, as
+  before.
 
 The result tells you exactly what happened:
 

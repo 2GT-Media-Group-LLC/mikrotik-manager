@@ -64,6 +64,16 @@ describe('restore skipping what exists', () => {
     expect(ssh.mock.calls[0][1]).toContain('in={ add action=drop chain=input }');
   });
 
+  it('hides the values of a backup with passwords from anyone but an admin', async () => {
+    const { svc, ssh } = setUp();
+    jest.spyOn(svc, 'exportConfig').mockResolvedValue({ text: '', containsSecrets: true });
+    jest.spyOn(BackupService, 'readContent').mockReturnValue('/ppp secret\nadd name=vpn password=LabFake');
+    await svc.restoreBackup(1, { skipExisting: true });
+    await svc.restoreBackup(1, { skipExisting: true, mayReadSecrets: true });
+    const listed = ssh.mock.calls.map((c) => [...(c as unknown as [unknown, unknown, Map<number, string>])[2].values()]);
+    expect(listed).toEqual([['/ppp secret add name=vpn (other values hidden)'], ['add name=vpn password=LabFake']]);
+  });
+
   it("changes nothing when the current configuration can't be read", async () => {
     const { svc, ssh } = setUp();
     jest.spyOn(svc, 'exportConfig').mockRejectedValue(new Error('over SSH: timed out'));

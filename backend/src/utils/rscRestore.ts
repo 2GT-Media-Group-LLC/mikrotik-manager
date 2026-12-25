@@ -154,6 +154,26 @@ function addKey(menu: string, command: string): string | null {
   return JSON.stringify([menu, ...splitArgs(args[1] ?? '').filter((a) => !isWrittenDefault(menu, a)).sort()]);
 }
 
+/** Properties that say which entry a command is about, and never hold a secret. */
+const HARMLESS = new Set([
+  'name', 'default-name', 'interface', 'bridge', 'list', 'chain', 'action', 'protocol', 'address', 'src-address', 'dst-address',
+  'src-port', 'dst-port', 'gateway', 'network', 'vlan-id', 'vlan-ids', 'mac-address', 'server', 'disabled',
+]);
+
+/**
+ * A command for someone who may not read the backup it's from: its menu, what
+ * it does and the values known to be harmless. Everything else is left out
+ * rather than looked at, so a property nobody thought of stays hidden.
+ */
+export function withoutValues(menu: string, command: string): string {
+  const [verb = '', ...args] = splitArgs(command);
+  // An SNMP community's name is the community.
+  const shown = menu === '/snmp community' ? []
+    : args.filter((a) => /^[a-z-]+=/.test(a) && HARMLESS.has(a.slice(0, a.indexOf('='))));
+  return [menu, /^[a-z-]+$/.test(verb) ? verb : '', ...shown].filter(Boolean).join(' ').slice(0, 160)
+    + (shown.length < args.length ? ' (other values hidden)' : '');
+}
+
 type RscPart =
   | { kind: 'other'; line: string }
   | { kind: 'command'; line: number; menu: string; block: string[] };
@@ -198,8 +218,11 @@ function countAdds(text: string): Map<string, number> {
  * Exports are compared because RouterOS can't be asked: `find action=drop
  * chain=input` also matches a rule that drops only some of the input chain,
  * and one that's disabled.
+ *
+ * `hideValues`: `commands`, which the result lists, holds no value that could
+ * be a secret.
  */
-export function wrapForSkip(text: string, onError: boolean, current: string): { script: string; commands: Map<number, string> } {
+export function wrapForSkip(text: string, onError: boolean, current: string, hideValues = false): { script: string; commands: Map<number, string> } {
   const existing = countAdds(current);
   const out: string[] = [];
   const commands = new Map<number, string>();
@@ -207,7 +230,7 @@ export function wrapForSkip(text: string, onError: boolean, current: string): { 
     if (part.kind === 'other') { out.push(part.line); continue; }
     const { line: n, menu, block } = part;
     const flat = block.map((l) => l.trim().replace(/\\$/, '').trim()).join(' ');
-    commands.set(n, flat.slice(0, 160));
+    commands.set(n, hideValues ? withoutValues(menu, oneLine(block)) : flat.slice(0, 160));
     const key = addKey(menu, oneLine(block));
     const copies = key ? existing.get(key) ?? 0 : 0;
     if (key && copies > 0) {

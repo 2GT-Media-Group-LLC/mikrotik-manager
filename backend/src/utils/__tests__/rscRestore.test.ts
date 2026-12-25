@@ -93,6 +93,30 @@ describe('skip what exists (#561)', () => {
     expect(lines).toHaveLength(EXPORT.split('\n').length);
   });
 
+  it('lists no value that could be a secret when the reader may not see the backup', () => {
+    const backup = [
+      '/ppp secret', 'add name=labvpn password=LabFake1 service=l2tp',
+      '/snmp community', 'set [ find default=yes ] name=LabFake2',
+      '/interface wireguard', 'add listen-port=51820 name=wg1 private-key="LabFake3= x"',
+      '/system script', 'add name="a \\" password=LabFake4" source=":put \\"LabFake5 name=LabFake6\\""',
+      '/ip ipsec identity', 'add peer=p1 secret=\\', '    LabFake7 name=x',
+      '/ip service', 'set LabFake8 disabled=yes',
+      '/interface list', 'add name=WAN',
+    ].join('\n');
+    const { commands, script } = wrapForSkip(backup, true, '', true);
+    expect([...commands.values()]).toEqual([
+      '/ppp secret add name=labvpn (other values hidden)',
+      '/snmp community set (other values hidden)',
+      '/interface wireguard add name=wg1 (other values hidden)',
+      '/system script add name="a \\" password=LabFake4" (other values hidden)',
+      '/ip ipsec identity add name=x (other values hidden)',
+      '/ip service set disabled=yes (other values hidden)',
+      '/interface list add name=WAN',
+    ]);
+    // What runs on the device is still whole.
+    expect(script).toContain('password=LabFake1');
+  });
+
   it('on RouterOS before 7.13, :do on-error without the reason', () => {
     const { script } = wrapForSkip('/system identity\nset name=x', false, '');
     expect(script).toBe('/system identity\n:do { set name=x } on-error={ :put "mtm-skip 2" }');

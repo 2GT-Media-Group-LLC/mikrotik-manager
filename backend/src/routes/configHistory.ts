@@ -160,7 +160,7 @@ router.post('/:deviceId/:id/rollback', requireWrite, async (req, res) => {
   if ('error' in opts) return res.status(400).json({ error: opts.error });
 
   try {
-    const outcome = await backupService.restoreBackup(snap.backup_id, { userId: req.user?.userId ?? null, ...opts });
+    const outcome = await backupService.restoreBackup(snap.backup_id, { ...opts, userId: req.user?.userId ?? null, mayReadSecrets: req.user?.role === 'admin' });
     const message = describeRestore(outcome);
     // Only a complete (or self-reverting) restore is a success; the UI shows the
     // message either way, and a partial one says exactly where it stopped.

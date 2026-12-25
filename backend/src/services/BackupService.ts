@@ -316,6 +316,8 @@ export class BackupService {
    */
   async restoreBackup(backupId: number, opts: {
     userId?: number | null; sections?: RscSectionKey[]; skipExisting?: boolean;
+    /** The caller may read a backup that holds passwords (an admin), so may see its commands in the result. */
+    mayReadSecrets?: boolean;
   } = {}): Promise<RestoreOutcome> {
     const rows = await query<GuardDevice & SshExecDevice & BackupDevice & {
       file_path: string; encrypted: boolean; contains_secrets: boolean; backup_filename: string; backup_format: string; ros_version?: string | null;
@@ -336,7 +338,7 @@ export class BackupService {
       const current = await this.exportConfig(row, { includeSecrets: row.contains_secrets }).catch((e: Error) => {
         throw new Error(`Nothing was changed: the current configuration couldn't be read to compare with the backup (${e.message})`, { cause: e });
       });
-      wrapped = wrapForSkip(content, supportsOnError(row.ros_version), current.text);
+      wrapped = wrapForSkip(content, supportsOnError(row.ros_version), current.text, row.contains_secrets && !opts.mayReadSecrets);
     }
 
     try {

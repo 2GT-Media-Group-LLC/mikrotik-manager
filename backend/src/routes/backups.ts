@@ -280,7 +280,7 @@ router.post('/:id/restore', requireWrite, async (req, res) => {
   if ('error' in opts) return res.status(400).json({ error: opts.error });
 
   try {
-    const outcome = await backupService.restoreBackup(parseInt(req.params.id), { userId: req.user?.userId ?? null, ...opts });
+    const outcome = await backupService.restoreBackup(parseInt(req.params.id), { ...opts, userId: req.user?.userId ?? null, mayReadSecrets: isAdmin(req) });
     const message = describeRestore(outcome);
     // Only a complete (or self-reverting) restore is a success; the UI shows the
     // message either way, and a partial one says exactly where it stopped.
