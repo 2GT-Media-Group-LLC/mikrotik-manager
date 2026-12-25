@@ -7,6 +7,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **Security: a saved login no longer follows a changed address.** An admin with access to the whole
+  fleet could point a backup destination at another server, leave the password empty and press
+  **Test**, and the saved password was sent there. The single sign-on and AI Connections client
+  secrets had the same gap when the issuer changed. All three now ask for the password, key or
+  secret again. Thanks to ajnadox for reporting the backup destination privately.
+
+Updating changes nothing in the database, and logins already saved keep working.
+
 ## 1.1.42
 
 - **Security: the bandwidth test no longer uses a device's saved login.** A test between two devices

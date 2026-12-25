@@ -40,6 +40,10 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [saved, setSaved] = useState(false);
 
+  // The saved secret belongs to the provider it was entered for.
+  const bare = (v: string) => v.trim().replace(/\/+$/, '');
+  const retype = initial.has_secret && !secret && !!bare(form.issuer_url) && bare(form.issuer_url) !== bare(initial.issuer_url);
+
   const save = useMutation({
     meta: { inlineError: true },
     mutationFn: () => {
@@ -112,7 +116,8 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
           </div>
           <div>
             <label className="label">Client Secret {form.has_secret && <span className="text-green-600 dark:text-green-400">(configured)</span>}</label>
-            <input className="input w-full" type="password" value={secret} placeholder={form.has_secret ? '•••••••• (leave blank to keep)' : 'none — public client'} onChange={(e) => setSecret(e.target.value)} />
+            <input className="input w-full" type="password" value={secret} placeholder={retype ? 'Enter it again' : form.has_secret ? '•••••••• (leave blank to keep)' : 'none — public client'} onChange={(e) => setSecret(e.target.value)} />
+            {retype && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">The issuer changed, so enter the client secret again.</p>}
           </div>
           <div>
             <label className="label">Scopes</label>
@@ -198,7 +203,7 @@ function OidcForm({ initial }: { initial: OidcConfigView }) {
         </div>
 
         <div className="flex items-center gap-3 pt-2 border-t border-gray-100 dark:border-slate-700/50">
-          <button className="btn-primary flex items-center gap-1.5" disabled={save.isPending} onClick={() => save.mutate()}>
+          <button className="btn-primary flex items-center gap-1.5" disabled={save.isPending || retype} onClick={() => save.mutate()}>
             {save.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}Save
           </button>
           {saved && <span className="text-xs text-green-600 dark:text-green-400">Saved</span>}

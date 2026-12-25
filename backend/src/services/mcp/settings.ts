@@ -85,6 +85,12 @@ export async function saveAiSettings(patch: Partial<AiSettings>, newSecret?: str
     (merged as unknown as Record<string, unknown>)[key] = typeof value === 'string' ? value.trim() : value;
   }
   merged.public_url = stripTrailingSlashes(merged.public_url);
+  // The saved secret belongs to the provider it was entered for: checking a
+  // token would send it to the new one.
+  if (newSecret === undefined && current.oauth_client_secret_encrypted && merged.oauth_issuer
+      && stripTrailingSlashes(merged.oauth_issuer) !== stripTrailingSlashes(current.oauth_issuer)) {
+    return { error: 'The OAuth issuer changed, so enter the client secret again.' };
+  }
   if (newSecret !== undefined) merged.oauth_client_secret_encrypted = newSecret ? encrypt(newSecret) : null;
   const problem = settingsProblem(merged);
   if (problem) return { error: problem };

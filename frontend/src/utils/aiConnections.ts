@@ -20,10 +20,14 @@ function isHttps(value: string): boolean {
  * Why Settings → AI Connections can't be saved as it stands, or null. The
  * same rules the server applies (services/mcp/settings.ts), checked first.
  */
-export function aiSettingsProblem(form: AiSettingsView, typedSecret: string): string | null {
+export function aiSettingsProblem(form: AiSettingsView, typedSecret: string, savedIssuer?: string): string | null {
   const url = form.public_url.trim().replace(/\/+$/, '');
   if (url && !isPublicOrigin(url)) {
     return 'The public address must be an https:// address with nothing after the host name, e.g. https://manager.example.';
+  }
+  const bare = (v: string) => v.trim().replace(/\/+$/, '');
+  if (savedIssuer !== undefined && form.has_oauth_secret && !typedSecret && bare(form.oauth_issuer) && bare(form.oauth_issuer) !== bare(savedIssuer)) {
+    return 'The OAuth issuer changed, so enter the client secret again.';
   }
   if (!form.enabled || !form.mcp_enabled || form.mcp_auth !== 'oauth') return null;
   if (!url) return 'OAuth needs the public address the AI tool reaches the manager at.';

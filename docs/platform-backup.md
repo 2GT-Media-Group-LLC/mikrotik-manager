@@ -71,12 +71,15 @@ small file to prove the settings work.
 | Type | Settings | Notes |
 |---|---|---|
 | **S3-compatible** | Endpoint, region, bucket, optional folder, access key, secret key | AWS S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO. Turn on **path-style addressing** for MinIO and most self-hosted storage |
-| **SFTP** | Host, port, username, folder, password or private key | The server's host key is saved the first time it connects, and uploads are refused if it changes. If the server really changed, edit the destination, click **Forget it** next to the saved key, and test again |
+| **SFTP** | Host, port, username, folder, password or private key | The server's host key is saved the first time it connects, and uploads are refused if it changes. If the server really changed, edit the destination, click **Forget it** next to the saved key, enter the password or private key again, and test |
 | **Email** | An email alert channel to send with, and recipients | Uses that channel's SMTP server, with TLS certificates checked. Backups over 20 MB are refused, so use email for configuration backups and S3 or SFTP for the database |
 
 For S3, the access key needs permission to put, list and delete objects in the bucket.
 Old backups are only removed from files named `mtm-backup-…`, so a shared bucket or folder
 is safe.
+
+A saved login belongs to the server it was entered for. Changing the endpoint, host, port or saved
+host key asks for the password or key again.
 
 ## Restoring
 

@@ -19,6 +19,7 @@ import {
 import { readHeader, unlock, WrongPassphraseError, type BackupContents } from '../services/platformBackup/format';
 import { versionNotNewer } from '../services/platformBackup/engine';
 import { compareWithFile } from '../services/platformBackup/compare';
+import { destinationMoved } from '../utils/destinationMoved';
 import { LOCAL_DIR, UPLOAD_DIR, ensureLocalDir, testDestination, type DestinationType } from '../services/platformBackup/destinations';
 
 const router = Router();
@@ -302,9 +303,17 @@ router.put('/destinations/:id', async (req, res) => {
   if (!cur) return fail(res, 404, 'Not found');
   const d = destinationInput({ ...req.body, type: undefined }, true);
   if ('error' in d) return fail(res, 400, d.error);
-  // A secret left empty keeps the saved one; changing the host forgets its pinned key.
-  const secrets = { ...cur.secrets, ...Object.fromEntries(Object.entries(d.secrets ?? {}).filter(([, v]) => v !== '')) };
+  // A secret left empty keeps the saved one, but only for the server it was
+  // saved for: anywhere else gets what's typed now, and nothing saved.
+  const typed = Object.fromEntries(Object.entries(d.secrets ?? {}).filter(([, v]) => v !== ''));
   const config = { ...cur.config, ...(d.config ?? {}) };
+  const moved = destinationMoved(cur.type, cur.config, config);
+  if (moved && Object.keys(cur.secrets).length && !(cur.type === 's3' ? typed.secretAccessKey : typed.password || typed.privateKey)) {
+    return fail(res, 400, cur.type === 's3' ? 'The endpoint changed, so enter the secret key again.'
+      : 'The server or its host key changed, so enter the password or private key again.');
+  }
+  const secrets = moved ? typed : { ...cur.secrets, ...typed };
+  // Changing the host forgets its pinned key.
   if (cur.type === 'sftp' && d.config && (d.config.host !== undefined && d.config.host !== cur.config.host)) config.hostKey = null;
   await query(
     `UPDATE platform_backup_destinations SET name = $2, enabled = $3, keep = $4, config = $5, secret_encrypted = $6, updated_at = NOW() WHERE id = $1`,

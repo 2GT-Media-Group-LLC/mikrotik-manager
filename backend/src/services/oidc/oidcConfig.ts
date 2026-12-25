@@ -7,6 +7,7 @@
  */
 import { query, queryOne } from '../../config/database';
 import { encrypt, decrypt } from '../../utils/crypto';
+import { stripTrailingSlashes } from '../../utils/trailingSlashes';
 
 export const OIDC_SETTINGS_KEY = 'oidc_config';
 
@@ -80,6 +81,17 @@ export async function saveOidcConfig(
     [OIDC_SETTINGS_KEY, JSON.stringify(merged)]
   );
   return merged;
+}
+
+/**
+ * Whether an issuer is another provider than `current`, which the saved client
+ * secret would be sent to at the next sign-in. A trailing slash is the same one,
+ * and no issuer at all is nowhere to send it.
+ */
+export function issuerMoved(next: unknown, current: string): boolean {
+  if (next === undefined) return false;
+  const to = stripTrailingSlashes(String(next ?? '').trim());
+  return to !== '' && to !== stripTrailingSlashes(current.trim());
 }
 
 export function getClientSecret(config: OidcConfig): string | null {

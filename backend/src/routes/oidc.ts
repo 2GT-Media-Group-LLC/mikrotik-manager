@@ -18,7 +18,7 @@ import { sessionResponse } from '../utils/sessionResponse';
 import { requireAuth, requireAdmin, requireSettingsRead } from '../middleware/auth';
 import { rateLimitRedis } from '../middleware/rateLimitRedis';
 import {
-  loadOidcConfig, saveOidcConfig, maskedConfig, APP_ROLES, type AppRole, type OidcConfig,
+  loadOidcConfig, saveOidcConfig, maskedConfig, issuerMoved, APP_ROLES, type AppRole, type OidcConfig,
 } from '../services/oidc/oidcConfig';
 import {
   beginLogin, completeLogin, resetOidcClientCache, bindingHash, discoverProvider, oidcErrorMessage,
@@ -168,6 +168,7 @@ router.get('/config', requireAuth, requireSettingsRead, async (req, res) => {
 // ─── Admin: update config ───────────────────────────────────────────────────────
 router.put('/config', requireAuth, requireAdmin, async (req, res) => {
   const body = req.body as Partial<OidcConfig> & { client_secret?: string };
+  const current = await loadOidcConfig();
 
   const validRole = (r: unknown): r is AppRole => APP_ROLES.includes(r as AppRole);
   if (body.default_role !== undefined) {
@@ -200,7 +201,6 @@ router.put('/config', requireAuth, requireAdmin, async (req, res) => {
     [req.user!.userId]
   );
   if (me && me.auth_provider === 'oidc' && !me.has_password) {
-    const current = await loadOidcConfig();
     const disabling = body.enabled === false && current.enabled;
     // Trailing slashes trimmed by a loop: a regex here ran in polynomial time
     // on a crafted run of slashes (CodeQL #114).
@@ -219,6 +219,11 @@ router.put('/config', requireAuth, requireAdmin, async (req, res) => {
           : "You're signed in through SSO with this provider, so switching to another one would lock you out. Make this change from a local admin account.",
       });
     }
+  }
+
+  // The saved secret belongs to the provider it was entered for.
+  if (body.client_secret === undefined && current.client_secret_encrypted && issuerMoved(body.issuer_url, current.issuer_url)) {
+    return res.status(400).json({ error: 'The issuer changed, so enter the client secret again.' });
   }
 
   // client_secret handling: undefined = keep, '' = clear, string = set.
