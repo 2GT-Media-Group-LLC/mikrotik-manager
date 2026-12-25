@@ -2547,9 +2547,14 @@ round that (#560, #561):</p>
 <li><strong>Skip what already exists</strong> (ticked by default): every command runs on its own, so one that
   fails is skipped and the rest still runs. What's missing is added; what's already there
   keeps its current settings, so it adds back what was deleted rather than undoing every
-  change. The result says how many commands ran and lists the ones skipped, with RouterOS's
-  reason on 7.13 and later (<code>already have interface list with such name</code>). Unticked, the
-  restore stops at the first command that fails, as before.</li>
+  change. The device is exported first to compare: a rule or route counts as there only when it's
+  the same in every setting. One that was changed or disabled since the backup stays, and the
+  backup's is added next to it, at the end of its list, so check the order of firewall rules
+  afterwards. The result says how many commands ran and lists the ones skipped, with RouterOS's
+  reason on 7.13 and later (<code>already have interface list with such name</code>). If the backup
+  holds passwords and keys, only an admin sees the skipped commands in full; others see which entry
+  it was, without its values. Unticked, the restore stops at the first command that fails, as
+  before.</li>
 </ul>
 <p>The result tells you exactly what happened:</p>
 <table>

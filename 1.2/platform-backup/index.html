@@ -2228,7 +2228,7 @@ small file to prove the settings work.</p>
 <tr>
 <td><strong>SFTP</strong></td>
 <td>Host, port, username, folder, password or private key</td>
-<td>The server's host key is saved the first time it connects, and uploads are refused if it changes. If the server really changed, edit the destination, click <strong>Forget it</strong> next to the saved key, and test again</td>
+<td>The server's host key is saved the first time it connects, and uploads are refused if it changes. If the server really changed, edit the destination, click <strong>Forget it</strong> next to the saved key, enter the password or private key again, and test</td>
 </tr>
 <tr>
 <td><strong>Email</strong></td>
@@ -2240,6 +2240,8 @@ small file to prove the settings work.</p>
 <p>For S3, the access key needs permission to put, list and delete objects in the bucket.
 Old backups are only removed from files named <code>mtm-backup-…</code>, so a shared bucket or folder
 is safe.</p>
+<p>A saved login belongs to the server it was entered for. Changing the endpoint, host, port or saved
+host key asks for the password or key again.</p>
 <h2 id="restoring">Restoring<a class="headerlink" href="#restoring" title="Permanent link">&para;</a></h2>
 <p>Restore a backup from the list, or click <strong>Restore from a file…</strong> to upload one (for
 example on a new server). Enter the passphrase, click <strong>Check passphrase</strong>, choose what to

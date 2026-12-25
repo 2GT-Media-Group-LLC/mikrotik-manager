@@ -2089,7 +2089,8 @@ variable, so the setup can live in Git with the rest of your deployment. See
 <ul>
 <li><strong>Issuer URL</strong> — the base that serves <code>/.well-known/openid-configuration</code></li>
 <li><strong>Client ID</strong></li>
-<li><strong>Client Secret</strong> — optional; public clients with no secret work via PKCE</li>
+<li><strong>Client Secret</strong> — optional; public clients with no secret work via PKCE. Changing the issuer
+  asks for it again, so a saved secret is never sent to another provider</li>
 </ul>
 <p>Set the redirect / callback URI to:</p>
 <div class="highlight"><pre><span></span><code>https://&lt;your-host&gt;/api/auth/oidc/callback
@@ -2163,7 +2164,9 @@ typing.</p>
 <p>Enable it and save. A <strong>Sign in with SSO</strong> button appears on the login page.</p>
 <h2 id="settings-from-the-environment">Settings from the environment<a class="headerlink" href="#settings-from-the-environment" title="Permanent link">&para;</a></h2>
 <p>Any of the settings above can come from an environment variable on the backend instead of
-the UI. Set only the ones you want; the rest stay in the UI.</p>
+the UI. Set only the ones you want; the rest stay in the UI. If you set the client secret this way, set
+the issuer this way too: it can't be changed in the UI then, as that would send the secret to
+another provider.</p>
 <table>
 <thead>
 <tr>
