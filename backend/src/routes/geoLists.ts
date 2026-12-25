@@ -160,10 +160,11 @@ router.put('/:id', requireWrite, async (req, res) => {
   // the top, or a site-scoped account): the list's routers outside it stay as
   // they are, rather than being taken off because they weren't sent.
   const sites = siteList(activeSite(req));
-  const current = await query<{ device_id: number; site_id: number | null }>(
-    `SELECT g.device_id, d.site_id FROM geo_address_list_devices g JOIN devices d ON d.id = g.device_id WHERE g.list_id = $1`, [id]);
+  const current = await query<{ device_id: number; site_id: number | null; state: string }>(
+    `SELECT g.device_id, g.state, d.site_id FROM geo_address_list_devices g JOIN devices d ON d.id = g.device_id WHERE g.list_id = $1`, [id]);
   const inView = (r: { site_id: number | null }) => !sites || (r.site_id != null && sites.includes(r.site_id));
-  const before = current.filter(inView).map((r) => r.device_id);
+  // One waiting to be taken off (it was offline) isn't on the list any more: ticking it puts it back.
+  const before = current.filter((r) => inView(r) && r.state !== 'removing').map((r) => r.device_id);
   const kept = current.filter((r) => !inView(r)).map((r) => r.device_id);
   const changed = [...p.deviceIds.filter((x) => !before.includes(x) && !kept.includes(x)), ...before.filter((x) => !p.deviceIds.includes(x))];
   // What's in the list goes to every router it's on, so changing it needs
@@ -183,7 +184,9 @@ router.put('/:id', requireWrite, async (req, res) => {
     await query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)
                  ON CONFLICT (list_id, device_id) DO UPDATE SET state = CASE WHEN geo_address_list_devices.state = 'removing' THEN 'pending' ELSE geo_address_list_devices.state END`, [id, d]);
   }
-  await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND NOT (device_id = ANY($2::int[]))`, [id, [...p.deviceIds, ...kept]]);
+  // Pending even where a write is under way with the old contents: it's written again after.
+  if (defChanged) await query(`UPDATE geo_address_list_devices SET state = 'pending' WHERE list_id = $1 AND state <> 'removing'`, [id]);
+  await query(`UPDATE geo_address_list_devices SET state = 'removing', error = NULL WHERE list_id = $1 AND NOT (device_id = ANY($2::int[])) AND state <> 'removing'`, [id, [...p.deviceIds, ...kept]]);
   // Only the routers this edit touched: with the list as it was, the others have nothing new.
   if (defChanged) startListSync(id);
   else if (changed.length) startListSync(id, changed);
@@ -218,7 +221,7 @@ router.delete('/:id', requireWrite, async (req, res) => {
     if (!inView.length) {
       return res.status(409).json({ error: `${cur.name} has no routers in this site. Pick All sites at the top to delete it.` });
     }
-    await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1 AND device_id = ANY($2::int[])`, [id, inView]);
+    await query(`UPDATE geo_address_list_devices SET state = 'removing', error = NULL WHERE list_id = $1 AND device_id = ANY($2::int[])`, [id, inView]);
     startListSync(id, inView);
     return res.status(202).json({
       message: `Taking ${cur.name} off this site's routers. It stays on ${outside} router${outside === 1 ? '' : 's'} in other sites: pick All sites at the top to delete it everywhere.`,
@@ -231,7 +234,7 @@ router.delete('/:id', requireWrite, async (req, res) => {
   const row = await queryOne(`UPDATE geo_address_lists SET deleting = TRUE WHERE id = $1 RETURNING id`, [id]);
   if (!row) return res.status(404).json({ error: 'List not found' });
   if (!ids.length) { await query(`DELETE FROM geo_address_lists WHERE id = $1`, [id]); return res.status(204).end(); }
-  await query(`UPDATE geo_address_list_devices SET state = 'removing' WHERE list_id = $1`, [id]);
+  await query(`UPDATE geo_address_list_devices SET state = 'removing', error = NULL WHERE list_id = $1`, [id]);
   startListSync(id);
   res.status(202).json({ message: 'Removing its entries from its routers' });
 });

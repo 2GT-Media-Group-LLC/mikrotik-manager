@@ -3,6 +3,19 @@
 1.2 is in beta on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Taking an offline router off a country or AS list now works.** The removal failed, and the
+  list was written back once the router returned. Deleting a list with an offline router on it
+  never finished. MikroMan now remembers the removal, shows **Will be removed when it's back
+  online**, and does it within about five minutes of reaching the router.
+- Changing a country or AS list, or taking a router off it, while it's still being written is no
+  longer ignored, and a router whose last write failed is tried again within six hours, not up to a
+  week.
+
+Updating changes nothing in the database. If you took a router off a list on an earlier beta while it
+was offline and it's still on the list, take it off again.
+
 ## 1.2.0-beta.83
 
 - **A country or AS list no longer fills up a small router** ([#715](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/715), thanks ronchan44 and

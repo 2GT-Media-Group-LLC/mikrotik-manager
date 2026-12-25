@@ -21,8 +21,20 @@ const regionName = (() => {
 
 const FAMILY_LABEL = { ipv4: 'IPv4', ipv6: 'IPv6', both: 'IPv4 and IPv6' } as const;
 
+/** Being taken off, but the last try failed: tried again every few minutes. */
+const waitsToGo = (g: GeoListDevice) => g.state === 'removing' && !!g.error;
+
 function DeviceStatus({ g }: { g: GeoListDevice }) {
   const { formatDateTime } = useDateTimeFormat();
+  if (waitsToGo(g)) {
+    return (
+      <span className="text-xs text-amber-700 dark:text-amber-400" title={g.error ?? undefined}>
+        {g.device_status === 'online'
+          ? `Not removed yet, trying again every few minutes. ${g.error}`
+          : 'Will be removed when it\u2019s back online'}
+      </span>
+    );
+  }
   if (g.state === 'running' || g.state === 'removing') {
     return (
       <span className="text-xs text-blue-600 inline-flex items-center gap-1">
@@ -192,13 +204,17 @@ export default function GeoListsPage() {
     queryKey: ['geo-lists'],
     queryFn: () => geoListsApi.list().then((r) => r.data),
   });
-  const busy = useMemo(() => (data?.devices ?? []).some((g) => g.state === 'running' || g.state === 'removing' || g.state === 'pending') || (data?.lists ?? []).some((l) => l.deleting), [data]);
-  // Poll while something is being written.
+  // Poll while something is being written, slowly while a removal waits for its router.
+  const pollMs = useMemo(() => {
+    const devs = data?.devices ?? [];
+    if (devs.some((g) => (g.state === 'running' || g.state === 'removing' || g.state === 'pending') && !waitsToGo(g))) return 3000;
+    return devs.some(waitsToGo) || (data?.lists ?? []).some((l) => l.deleting) ? 30_000 : 0;
+  }, [data]);
   useEffect(() => {
-    if (!busy) return;
-    const t = window.setInterval(() => { void qc.invalidateQueries({ queryKey: ['geo-lists'] }); }, 3000);
+    if (!pollMs) return;
+    const t = window.setInterval(() => { void qc.invalidateQueries({ queryKey: ['geo-lists'] }); }, pollMs);
     return () => window.clearInterval(t);
-  }, [busy, qc]);
+  }, [pollMs, qc]);
   const sync = useMutation({ mutationFn: (a: { id: number; device?: number }) => geoListsApi.sync(a.id, a.device), onSuccess: () => qc.invalidateQueries({ queryKey: ['geo-lists'] }) });
   // With one site picked, a delete takes the list off that site's routers only (#639): say so.
   const [notice, setNotice] = useState<string | null>(null);
@@ -282,7 +298,7 @@ export default function GeoListsPage() {
                 <div key={g.device_id} className="flex items-center gap-3 px-3 py-2">
                   <span className="text-sm text-ink flex-1">{g.device_name}</span>
                   <DeviceStatus g={g} />
-                  {canWrite && g.state === 'failed' && (
+                  {canWrite && (g.state === 'failed' || waitsToGo(g)) && (
                     <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => sync.mutate({ id: l.id, device: g.device_id })}>Try again</button>
                   )}
                 </div>
@@ -294,7 +310,7 @@ export default function GeoListsPage() {
 
       {editing && (
         <ListModal list={editing === 'new' ? null : editing}
-          devices={editing === 'new' ? [] : devicesOf(editing.id).map((g) => g.device_id)}
+          devices={editing === 'new' ? [] : devicesOf(editing.id).filter((g) => g.state !== 'removing').map((g) => g.device_id)}
           onClose={() => setEditing(null)} />
       )}
     </div>
