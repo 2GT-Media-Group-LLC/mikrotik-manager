@@ -4,6 +4,7 @@ import type { DeviceRow } from '../mikrotik/DeviceCollector';
 
 const pgUrl = process.env.PG_E2E_URL;
 const suite = pgUrl ? describe : describe.skip;
+jest.setTimeout(120_000);
 
 suite('force-added serial reconciliation (PostgreSQL)', () => {
   const database = `mtm_e2e_force_serial_${randomBytes(6).toString('hex')}`;
@@ -27,7 +28,7 @@ suite('force-added serial reconciliation (PostgreSQL)', () => {
     resolve = (await import('../unknownDeviceSerial')).resolveUnknownDeviceSerial;
     siteId = (await db.query<{ id: number }>('SELECT id FROM sites WHERE is_default'))[0].id;
     otherSiteId = (await db.query<{ id: number }>("INSERT INTO sites (name) VALUES ('Other site') RETURNING id"))[0].id;
-  }, 120_000);
+  });
 
   afterAll(async () => {
     await db?.pool.end();
