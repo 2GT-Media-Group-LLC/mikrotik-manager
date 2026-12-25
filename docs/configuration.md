@@ -28,7 +28,7 @@ Set in `.env` at the project root. Changing any of these requires a container re
 | `BIND_ADDRESS` | *every interface* | Host address the web UI is published on. See [Network exposure](#network-exposure). |
 | `NETFLOW_BIND_ADDRESS` | *every interface* | Host address the NetFlow collector (UDP 2055) is published on. |
 | `TLS_MODE` | `https` | `proxy` serves HTTP and HTTPS. `http` serves HTTP only. See [Behind a reverse proxy](#behind-a-reverse-proxy). |
-| `BACKEND_UPSTREAM` | `backend:3001` | Internal backend address as `host:port` or `[IPv6]:port`. Unset or empty uses the default. |
+| `BACKEND_UPSTREAM` | `backend:3001` | Internal backend address as `host:port` or `[IPv6]:port`. Unset or empty uses the default. A name in DNS is looked up again as it runs, so the backend can get a new address without restarting nginx. |
 | `TRUSTED_PROXIES` | *none* | Your reverse proxy's address or range, so the client address it forwards is believed. |
 
 > Never commit `.env`. It is already listed in `.gitignore`.

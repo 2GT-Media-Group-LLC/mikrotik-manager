@@ -1,10 +1,31 @@
 #!/bin/sh
 set -e
 
-# Quote the address as one nginx argument and let nginx parse it.
-BACKEND_UPSTREAM=$(printf '%s\n' "${BACKEND_UPSTREAM:-backend:3001}" | sed 's/[\\"]/\\&/g')
+# nginx looks a name up once, at start, so a backend recreated with a new address
+# left it answering 502 until its own restart. With "resolve" it keeps asking the
+# DNS server, but knows neither /etc/hosts nor search domains, so that's only used
+# for a name that DNS server has as written. Docker's own says an answer is good
+# for 10 minutes, hence "valid".
+upstream_server() {
+    host=${1%:*}
+    # Quote the address as one nginx argument and let nginx parse it.
+    server=$(printf '%s\n' "$1" | sed 's/[\\"]/\\&/g')
+    case "$host" in
+        *[!0-9A-Za-z._-]*) ;;
+        *[A-Za-z]*)
+            if ! awk -v h="$host" '{ sub(/#.*/, ""); for (i = 2; i <= NF; i++) if (tolower($i) == tolower(h)) f = 1 } END { exit !f }' /etc/hosts; then
+                for ns in $(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf); do
+                    timeout 5 nslookup "${host%.}." "$ns" >/dev/null 2>&1 || continue
+                    case "$ns" in *%*) continue ;; *:*) ns="[$ns]" ;; esac
+                    printf 'zone mtm_backend 64k;\nresolver %s valid=10s;\nserver "%s" resolve;\n' "$ns" "$server"
+                    return
+                done
+            fi ;;
+    esac
+    printf 'server "%s";\n' "$server"
+}
 mkdir -p /var/cache/nginx
-printf 'server "%s";\n' "$BACKEND_UPSTREAM" > /var/cache/nginx/backend-upstream.conf
+upstream_server "${BACKEND_UPSTREAM:-backend:3001}" > /var/cache/nginx/backend-upstream.conf
 
 # TLS_MODE (#256): "https" redirects HTTP to HTTPS, "proxy" serves both
 # HTTP and HTTPS, and "http" serves HTTP only.
