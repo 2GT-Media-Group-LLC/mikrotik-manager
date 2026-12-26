@@ -169,7 +169,8 @@ export function parseZtNetwork(body: unknown, existing?: { name: string; mode: Z
   const openFirewall = b.openFirewall !== false;
 
   if (mode === 'central') {
-    const networkId = typeof b.networkId === 'string' ? b.networkId.trim().toLowerCase() : '';
+    // An existing network keeps its ID: another one is another network, for every router in it.
+    const networkId = existing?.network_id ?? (typeof b.networkId === 'string' ? b.networkId.trim().toLowerCase() : '');
     if (!NETWORK_ID.test(networkId)) return { error: 'Enter the 16-character network ID from ZeroTier Central.' };
     if (!memberIds.length) return { error: 'Choose at least one router to join.' };
     return { input: { name, mode, networkId, controllerId: null, subnet: '', openFirewall, members: memberIds.map((deviceId) => ({ deviceId, name: '', ip: '', lans: [] })) } };
@@ -255,6 +256,20 @@ export function planZtMember(name: string, input: ZtNetworkInput | null, live: Z
     steps.push({ command: '/ip/firewall/filter/remove', params: { '.id': rule['.id'] }, description: `Remove the firewall rule for ${iface}` });
   }
   return { steps, warnings };
+}
+
+/**
+ * Why this router can't be set up: it has something of the network's name that
+ * MikroMan didn't make. It would be changed now, and deleted by Remove later,
+ * with everything on it. `known`: MikroMan has this router down as set up.
+ */
+export function ztNameTaken(name: string, live: ZtLive, role: { controller: boolean; known: boolean }): string | null {
+  if (role.known) return null;
+  const iface = ztInterface(name);
+  const mine = live.interfaces?.find((i) => i.name === iface && !yes(i.dynamic));
+  if (mine && mine.comment !== ztComment(name)) return `It already has a ZeroTier interface ${iface} that MikroMan didn't make. Choose another name for the network, or rename that interface first.`;
+  if (role.controller && live.controllers?.some((c) => c.name === name)) return `It already hosts a ZeroTier network named ${name} that MikroMan didn't make. Choose another name.`;
+  return null;
 }
 
 /**

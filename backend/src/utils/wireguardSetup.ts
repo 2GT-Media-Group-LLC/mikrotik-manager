@@ -314,10 +314,16 @@ function wanted(input: WgTunnelInput, end: WgEndKey, live: WgLive, keys: { own: 
  * owns, routes and firewall first.
  */
 export function planWgEnd(name: string, input: WgTunnelInput | null, end: WgEndKey, live: WgLive,
-  keys: { own: string | null; farPublic: string | null } = { own: null, farPublic: null }): WgEndPlan {
+  keys: { own: string | null; farPublic: string | null } = { own: null, farPublic: null },
+  /** MikroMan has this end down as set up, so the interface is ours whatever its comment says now. */
+  known = false): WgEndPlan {
   const warnings: string[] = [];
   const problems: string[] = [];
   const want = input ? wanted(input, end, live, keys, warnings, problems) : [];
+  // Found by name alone, somebody's own interface was changed by the setup and
+  // deleted by Remove, with its private key and its peers.
+  const foreign = !known && live.interfaces.some((r) => r.name === wgInterface(name) && r.comment !== wgComment(name));
+  if (foreign) problems.push(`${input ? `${input[end].name} already` : 'It'} has a WireGuard interface ${wgInterface(name)} that MikroMan didn't make. Choose another name for the tunnel, or rename that interface first.`);
 
   const removals: WgStep[] = [];
   const adds: WgStep[] = [];
@@ -326,7 +332,7 @@ export function planWgEnd(name: string, input: WgTunnelInput | null, end: WgEndK
     const rows = (live[m.live] as Row[] | null) ?? [];
     const have = new Map<string, Row>();
     for (const r of rows) {
-      const k = ownKey(menu, r, name);
+      const k = menu === 'iface' && foreign ? null : ownKey(menu, r, name);
       if (k !== null && !have.has(k)) have.set(k, r);
       else if (k !== null) removals.push({ command: `${m.path}/remove`, params: { '.id': r['.id'] }, description: `Remove the duplicate ${m.label(r)}` });
     }

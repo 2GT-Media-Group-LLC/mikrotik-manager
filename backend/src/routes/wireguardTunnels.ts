@@ -173,7 +173,7 @@ router.post('/plan', requireWrite, async (req, res) => {
     const farLive = lives[other(e)];
     const farPublic = (farLive && livePublicKey(input.name, farLive)) || existing?.public_keys?.[other(e)] || KEY_LATER;
     const own = livePublicKey(input.name, lives[e]!) ? null : KEY_LATER;
-    ends[e] = { device_id: id, name: input[e].name, ...planWgEnd(input.name, input, e, lives[e]!, { own, farPublic }) };
+    ends[e] = { device_id: id, name: input[e].name, ...planWgEnd(input.name, input, e, lives[e]!, { own, farPublic }, !!existing?.configured?.[e]) };
   }
   // A router MikroMan reaches at an address in its own tunnel networks
   // goes first: once the other end routes them into the tunnel, MTM at that
@@ -274,7 +274,7 @@ router.post('/apply', requireWrite, async (req, res) => {
     pending[far] = encrypt(k.privateKey);
   }
 
-  const plan = planWgEnd(input.name, input, end, live, { own, farPublic: pub[far]! });
+  const plan = planWgEnd(input.name, input, end, live, { own, farPublic: pub[far]! }, !!existing?.configured?.[end]);
   if (plan.problems.length) return res.status(400).json({ error: plan.problems.join(' '), problems: plan.problems });
   const via = await carriesManager(d, input.name);
   const keys = { public: pub, pending };
@@ -327,7 +327,7 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   if (via) return res.status(409).json({ error: `${t.name} can't be removed: MikroMan reaches ${d.name} through it.` });
   if (lockReason(t)) return res.status(409).json({ error: `${t.name} is locked and can't be removed. ${lockAdvice(t)}` });
   let plan: WgEndPlan;
-  try { plan = planWgEnd(t.name, null, end, await readEnd(d, t.name, [])); } catch (err) {
+  try { plan = planWgEnd(t.name, null, end, await readEnd(d, t.name, []), undefined, !!t.configured[end]); } catch (err) {
     return res.status(502).json({ error: `Couldn't read ${d.name}: ${errText(err)}` });
   }
   const finish = async () => {

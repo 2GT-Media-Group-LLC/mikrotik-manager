@@ -156,4 +156,14 @@ describe('wireguardSetup (#626)', () => {
     expect(wgTunnelWarnings(input()).join(' ')).toMatch(/Branch has no address.*Hub accepts it on UDP 13231/);
     expect(wgTunnelWarnings(input({ a: { ...body().a, address: '192.168.1.4' } })).join(' ')).toMatch(/private address/);
   });
+
+  it("leaves somebody's own interface of the same name alone", () => {
+    const theirs = { ...empty(), interfaces: [{ '.id': '*9', name: 'wg-branch-2', 'listen-port': '51820', comment: 'office VPN', 'public-key': 'x' }] };
+    const setup = planWgEnd('branch-2', input(), 'a', theirs, keys);
+    expect(setup.problems).toEqual([expect.stringMatching(/already has a WireGuard interface wg-branch-2 that MikroMan didn't make/)]);
+    expect(planWgEnd('branch-2', null, 'a', theirs).steps).toEqual([]);
+    // Set up here, and its comment changed since: still this tunnel's.
+    expect(planWgEnd('branch-2', input(), 'a', theirs, keys, true).problems).toEqual([]);
+    expect(planWgEnd('branch-2', null, 'a', theirs, undefined, true).steps.map((s) => s.command)).toEqual(['/interface/wireguard/remove']);
+  });
 });

@@ -1,4 +1,4 @@
-import { assignAddresses, ipRange, parseZtNetwork, planZtController, planZtMember, ztAddress, ztReadiness, ztRoutes, type ZtLive } from '../zerotierSetup';
+import { assignAddresses, ipRange, parseZtNetwork, planZtController, planZtMember, ztNameTaken, ztAddress, ztReadiness, ztRoutes, type ZtLive } from '../zerotierSetup';
 
 const MiB = 1024 * 1024;
 const live = (over: Partial<ZtLive> = {}): ZtLive => ({
@@ -111,5 +111,18 @@ describe('zerotierSetup', () => {
     // The phone stays. Removing the network: every member entry, then the network.
     expect(planZtController('sites', null, has, {}).steps.map((s) => s.command)).toEqual([
       '/zerotier/controller/member/remove', '/zerotier/controller/member/remove', '/zerotier/controller/member/remove', '/zerotier/controller/remove']);
+  });
+
+  it("doesn't take over an interface or network somebody else made", () => {
+    const theirs = live({ interfaces: [{ '.id': '*1', name: 'zt-sites', network: '1111111111111111', comment: '' }], controllers: [] });
+    expect(ztNameTaken('sites', theirs, { controller: false, known: false })).toMatch(/interface zt-sites that MikroMan didn't make/);
+    expect(ztNameTaken('sites', theirs, { controller: false, known: true })).toBeNull();
+    expect(ztNameTaken('other', theirs, { controller: true, known: false })).toBeNull();
+    expect(ztNameTaken('sites', live({ interfaces: [], controllers: [{ '.id': '*2', name: 'sites' }] }), { controller: true, known: false })).toMatch(/already hosts/);
+  });
+
+  it('keeps an existing network on its own ID', () => {
+    const r = parseZtNetwork({ networkId: 'aaaaaaaaaaaaaaaa', members: [{ deviceId: 5 }] }, { name: 'cloud', mode: 'central', network_id: '1111111111111111', members: [] });
+    expect(r).toMatchObject({ input: { networkId: '1111111111111111' } });
   });
 });
