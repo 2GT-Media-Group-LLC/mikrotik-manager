@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { signToken, signRawToken, signDisplayToken, verifyToken, requireAuth, requireAdmin, requireWrite, AuthPayload } from '../auth';
+import { signToken, signRawToken, signDisplayToken, verifyToken, requireAuth, requireAdmin, requireWrite, requestUserId, AuthPayload } from '../auth';
 import { validateSession } from '../../utils/sessionState';
 
 // The account check hits the database; each test says what the account looks like.
@@ -44,6 +44,26 @@ describe('signToken / verifyToken', () => {
     const token = signToken(TEST_PAYLOAD);
     const tampered = token.slice(0, -4) + 'xxxx';
     expect(() => verifyToken(tampered)).toThrow();
+  });
+});
+
+// ── requestUserId ───────────────────────────────────────────────────────────
+
+describe('requestUserId', () => {
+  it('names the account of a session that still stands', async () => {
+    mockValidate.mockResolvedValue(TEST_PAYLOAD);
+    expect(await requestUserId(mockReq(`Bearer ${signToken(TEST_PAYLOAD)}`))).toBe(1);
+  });
+
+  it('names nobody without a session, or with one that is forged, ended or not checkable', async () => {
+    expect(await requestUserId(mockReq())).toBeUndefined();
+    mockValidate.mockResolvedValue(TEST_PAYLOAD);
+    expect(await requestUserId(mockReq(`Bearer ${jwt.sign(TEST_PAYLOAD, 'someone-else')}`))).toBeUndefined();
+    const token = `Bearer ${signToken(TEST_PAYLOAD)}`;
+    mockValidate.mockResolvedValue(null);
+    expect(await requestUserId(mockReq(token))).toBeUndefined();
+    mockValidate.mockRejectedValue(new Error('database down'));
+    expect(await requestUserId(mockReq(token))).toBeUndefined();
   });
 });
 

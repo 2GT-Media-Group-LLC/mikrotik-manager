@@ -102,14 +102,16 @@ export function rateLimitRedis(options: {
   keyPrefix: string;
   /** When true, applies to all HTTP methods instead of only mutating ones. */
   allMethods?: boolean;
+  /** For a limiter that runs before requireAuth, which sets req.user: who is asking. */
+  userOf?: (req: Pick<Request, 'headers'>) => Promise<number | undefined>;
 }): Middleware {
-  const { windowSec, max, keyPrefix, allMethods = false } = options;
+  const { windowSec, max, keyPrefix, allMethods = false, userOf } = options;
   return async <P>(req: Request<P>, res: Response, next: NextFunction): Promise<void> => {
     if (!allMethods && !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       next();
       return;
     }
-    const uid = req.user?.userId;
+    const uid = req.user?.userId ?? await userOf?.(req);
     const key = `rl:${keyPrefix}:${uid != null ? `u:${uid}` : `ip:${req.ip || 'unknown'}`}`;
     if (await limited(res, key, windowSec, max, 'Too many requests. Please try again later.', 'rateLimitRedis')) return;
     next();
