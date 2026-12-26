@@ -262,7 +262,7 @@ router.get('/insights', async (req, res) => {
       attention.push({
         sev: 'info', category: 'updates',
         title: `RouterBOOT upgrade available for ${d.name}`,
-        body: `Firmware ${d.firmware_version}${d.upgrade_firmware_version ? ` → ${d.upgrade_firmware_version}` : ''}.`,
+        body: `Running ${d.firmware_version}${d.upgrade_firmware_version ? `, ${d.upgrade_firmware_version} available` : ''}.`,
         action: 'Review upgrade', path: `/devices/${d.id}?tab=firmware`,
       });
     }
@@ -292,7 +292,7 @@ router.get('/insights', async (req, res) => {
       attention.push({
         sev: 'warn', category: 'capacity',
         title: `${d.name} CPU is high (${Math.round(r.cpu)}%)`,
-        body: 'Sustained high CPU can drop management responsiveness and routing throughput.',
+        body: 'High CPU slows routing and management.',
         action: 'View device', path: `/devices/${d.id}`,
       });
     }
@@ -300,7 +300,7 @@ router.get('/insights', async (req, res) => {
       attention.push({
         sev: 'warn', category: 'capacity',
         title: `${d.name} memory is high (${memPct}%)`,
-        body: 'Low free memory risks instability; check for leaks or oversized tables.',
+        body: 'Check for memory leaks and large tables.',
         action: 'View device', path: `/devices/${d.id}`,
       });
     }
@@ -328,7 +328,7 @@ router.get('/insights', async (req, res) => {
     attention.push({
       sev: 'info', category: 'reliability',
       title: `${o.name} had ${o.outages} outage${Number(o.outages) !== 1 ? 's' : ''} this week`,
-      body: 'Recent connectivity flapping — worth checking power, uplink, or PoE.',
+      body: 'Check power, uplink and PoE.',
       action: 'View device', path: `/devices/${o.device_id}`,
       resetOutagesDeviceId: o.device_id,
     });
@@ -394,7 +394,7 @@ router.get('/insights', async (req, res) => {
     attention.push({
       sev: 'warn', category: 'wifi',
       title: `${weakCount} wireless client${weakCount !== 1 ? 's' : ''} on weak signal`,
-      body: 'Clients connected below −75 dBm — likely coverage gaps or far-roaming devices.',
+      body: 'Signal is below −75 dBm. Check access point coverage.',
       action: 'Open Wireless', path: '/wireless',
     });
   }
@@ -412,7 +412,7 @@ router.get('/insights', async (req, res) => {
       sev: 'warn', category: 'wifi',
       title: `Co-channel overlap on ${count} channel${count !== 1 ? 's' : ''}`,
       body: `Multiple radios share channel${chans.length !== 1 ? 's' : ''}${chans.length ? ` ${chans.join(', ')}` : ''}`
-        + `${where.length ? ` (${where.join(', ')})` : ''}. Overlapping cells reduce airtime — re-plan channels.`,
+        + `${where.length ? ` (${where.join(', ')})` : ''}. Shared channels reduce airtime. Change the channel plan.`,
       action: 'Open Wireless', path: '/wireless',
     });
   }
@@ -426,7 +426,7 @@ router.get('/insights', async (req, res) => {
     attention.push({
       sev: 'warn', category: 'wifi',
       title: `High TX retries on ${r.device_name} (${r.interface})`,
-      body: `${r.pct.toFixed(0)}% transmit retries — interference or weak clients on this radio.`,
+      body: `${r.pct.toFixed(0)}% transmit retries. Check for interference and weak clients.`,
       action: 'Open Wireless', path: '/wireless',
     });
   }
@@ -437,7 +437,7 @@ router.get('/insights', async (req, res) => {
     attention.push({
       sev: 'info', category: 'events',
       title: `${errCount} error-level event${errCount !== 1 ? 's' : ''} in the last 24h`,
-      body: 'Recent error logs across the fleet may need a look.',
+      body: 'Review the errors in Events.',
       action: 'Open Events', path: '/events',
     });
   }
@@ -526,7 +526,7 @@ router.get('/insights', async (req, res) => {
         body: verdict.state === 'expired'
           ? 'Anything relying on it is already failing, and will keep failing until it is replaced.'
           : `Expires ${new Date(c.invalid_after).toISOString().slice(0, 10)}. `
-            + 'Renewing before it lapses avoids the outage rather than explaining it.',
+            + 'Renew it before this date.',
         action: 'View device', path: `/devices/${c.device_id}`,
       });
     }
@@ -573,9 +573,7 @@ router.get('/insights', async (req, res) => {
         title: `Spanning-tree root ${rootId}${named ? ` (probably ${named})` : ''} is not a managed device`,
         body:
           `${devices.join(', ')} ${devices.length === 1 ? 'follows' : 'follow'} a root bridge ` +
-          `that no device here owns. Layer-2 decisions for that segment — which links forward ` +
-          `and which are blocked — are being made by equipment this tool cannot see. Adding it ` +
-          `would complete the topology.`,
+          `that is not in MikroMan. Add it to complete the topology.`,
         action: 'Open Topology', path: '/topology',
       });
     }

@@ -8,7 +8,6 @@ describe('fleetStatus', () => {
     for (const absent of [undefined, null]) {
       const s = fleetStatus(absent);
       expect(s.kind).toBe('loading');
-      expect(s.headline).not.toMatch(/undefined|NaN/);
       expect(s.sentence).not.toMatch(/undefined|NaN/);
     }
   });
@@ -23,18 +22,18 @@ describe('fleetStatus', () => {
   it('distinguishes an empty site from a healthy one', () => {
     const empty = fleetStatus({ total: 0, online: 0, offline: 0 });
     expect(empty.kind).toBe('empty');
-    expect(empty.sentence).toBe('No devices in this site yet.');
+    expect(empty.sentence).toBe('No devices yet');
 
     const healthy = fleetStatus({ total: 3, online: 3, offline: 0 });
     expect(healthy.kind).toBe('healthy');
     expect(healthy.tone).toBe('good');
   });
 
-  it('counts and pluralises unreachable devices', () => {
-    expect(fleetStatus({ total: 4, online: 3, offline: 1 }).headline)
-      .toBe('1 device unreachable');
+  it('counts and pluralises offline devices', () => {
+    expect(fleetStatus({ total: 4, online: 3, offline: 1 }).sentence)
+      .toBe('1 device offline');
     expect(fleetStatus({ total: 4, online: 2, offline: 2 }).sentence)
-      .toBe('2 devices unreachable.');
+      .toBe('2 devices offline');
     expect(fleetStatus({ total: 4, online: 2, offline: 2 }).tone).toBe('warn');
   });
 
@@ -47,17 +46,17 @@ describe('fleetStatus', () => {
     ];
     for (const c of cases) {
       const s = fleetStatus(c);
-      expect(`${s.headline} ${s.sentence}`).not.toMatch(/undefined|NaN|null/);
+      expect(s.sentence).not.toMatch(/undefined|NaN|null/);
     }
   });
 
-  it('reports hardware-degraded devices, alone or alongside unreachable ones (#168)', () => {
-    expect(fleetStatus({ total: 4, online: 4, offline: 0, degraded: 1 }).headline).toBe('1 device degraded');
-    expect(fleetStatus({ total: 4, online: 3, offline: 1, degraded: 2 }).headline).toBe('1 device unreachable · 2 degraded');
+  it('reports hardware-degraded devices, alone or alongside offline ones (#168)', () => {
+    expect(fleetStatus({ total: 4, online: 4, offline: 0, degraded: 1 }).sentence).toBe('1 device degraded');
+    expect(fleetStatus({ total: 4, online: 3, offline: 1, degraded: 2 }).sentence).toBe('1 device offline, 2 degraded');
     expect(fleetStatus({ total: 4, online: 4, offline: 0, degraded: 1 }).tone).toBe('warn');
   });
 
-  it('does not count expected dropouts as unreachable', () => {
+  it('does not count expected dropouts as offline', () => {
     expect(fleetStatus({ total: 4, online: 3, offline: 0, intermittent_offline: 1 }).kind).toBe('healthy');
   });
 });
