@@ -6,6 +6,7 @@ import TopBar from './TopBar';
 import SecurityBanners from '../SecurityBanners';
 import TelemetryPrompt from '../TelemetryPrompt';
 import UpdatedBanner from '../UpdatedBanner';
+import { UpgradeBanner } from '../UpgradeNotice';
 import { QuickMaintenanceBanner } from './QuickMaintenance';
 import { useAccessRefresh } from '../../hooks/useAccessRefresh';
 import { useDisplayRenew } from '../../hooks/useDisplayRenew';
@@ -60,6 +61,7 @@ export default function AppLayout() {
         <div className="contents print:hidden">
           <TopBar menuButtonRef={menuButton} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
           <UpdatedBanner />
+          <UpgradeBanner />
           <QuickMaintenanceBanner />
           <SecurityBanners />
           <TelemetryPrompt />

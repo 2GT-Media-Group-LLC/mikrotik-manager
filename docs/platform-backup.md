@@ -47,6 +47,62 @@ destinations to copy it to, and click **Back up now**. The backup runs in the ba
 and appears in the list when it's finished. Download it from the list with the download
 button.
 
+## Before an update
+
+From 1.2, MikroMan backs up its own configuration when it's updated to a new minor version (1.1 to
+1.2, 1.2 to 1.3), before anything in the database changes. Nothing needs to be turned on. A
+fleet admin sees a notice afterwards, and the backup shows as **Before update** in the list under
+**Settings → Server Backup**. The last three are kept, apart from the schedule's count.
+
+It's a safety net, not a replacement for your own backups:
+
+- It holds the **configuration**, not history such as events, clients and outages. To keep
+  those too, make a **Configuration + database** backup before you update.
+- It's **kept on this server only**. Download it from the notice.
+- It **never stops an update**. If it can't be made, because the disk is full, say, MikroMan starts
+  anyway, and the notice says why.
+
+Its passphrase is the first of these that applies:
+
+| When | The passphrase is |
+|---|---|
+| A passphrase is saved for the schedule | That one |
+| `ENCRYPTION_KEY` is set in `.env` | Your `ENCRYPTION_KEY` |
+| Neither | One MikroMan makes. The notice shows it, and so does the key button next to the backup in the list. It's also in the `app_data` volume, in `upgrade-backups/` |
+
+### Going back after an update
+
+The database only moves forwards, so going back to the version before means starting that
+version with an empty database and restoring the backup. **What was added or changed since the
+update is lost, and so is history**, unless you made a **Configuration + database** backup
+beforehand and restore that instead.
+
+1. Get the backup and its passphrase, from **Settings → Server Backup**. If MikroMan doesn't start,
+   copy them out of its container instead:
+
+    ```bash
+    docker compose cp backend:/app/backups/platform ./mikroman-backups
+    docker compose cp backend:/app/data/upgrade-backups ./mikroman-passphrases
+    ```
+
+    The second folder is only there when MikroMan made the passphrase.
+
+2. Empty the database. This deletes what the newer version has, so check the backup from step 1
+   first:
+
+    ```bash
+    docker compose stop nginx backend
+    docker compose exec postgres dropdb -U mikrotik mikrotik_manager
+    docker compose exec postgres createdb -U mikrotik mikrotik_manager
+    ```
+
+3. Start the older version. With the published images, set it in `.env`, `MTM_TAG=1.1.44` say, and run
+   `docker compose up -d`. From a git checkout, `git checkout v1.1.44` and
+   `docker compose up -d --build backend nginx`.
+4. Sign in as `admin` / `admin` and choose a password. The restore replaces this account.
+5. Under **Settings → Server Backup**, click **Restore from a file…**, choose the backup, enter its
+   passphrase, and restore the configuration.
+
 ## The schedule
 
 Turn on **Back up automatically** and choose:

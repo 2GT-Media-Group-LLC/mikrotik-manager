@@ -4191,7 +4191,7 @@ export interface ClientAddressListView {
 export type PlatformBackupContents = 'config' | 'config+database';
 export interface PlatformBackupHeader { format: number; app_version: string; created_at: string; contents: PlatformBackupContents }
 export interface PlatformBackupRow {
-  id: number; file_name: string; contents: PlatformBackupContents; trigger: 'manual' | 'scheduled' | 'pre-restore';
+  id: number; file_name: string; contents: PlatformBackupContents; trigger: 'manual' | 'scheduled' | 'pre-restore' | 'upgrade'; made_passphrase?: boolean;
   status: 'running' | 'success' | 'failed'; size_bytes: number | null; app_version: string | null; error: string | null;
   destinations: { id: number; name: string; type: string; ok: boolean; error?: string; pruned?: number }[];
   created_at: string; finished_at: string | null; created_by: string | null;
@@ -4224,7 +4224,16 @@ export interface PlatformBackupOverview {
   destinations: PlatformBackupDestination[]; backups: PlatformBackupRow[]; restore: PlatformRestoreState;
 }
 const LONG = { timeout: 0 };
+/** What happened at the last update to a new minor version. */
+export interface UpgradeNotice {
+  from: string; to: string; ok: boolean; at: string; backup_id: number | null; size?: number; error?: string;
+  passphrase?: 'saved' | 'encryption-key' | 'file';
+}
+
 export const platformBackupApi = {
+  upgradeNotice: () => api.get<{ notice: UpgradeNotice | null }>('/platform-backup/upgrade'),
+  dismissUpgradeNotice: () => api.post('/platform-backup/upgrade/dismiss'),
+  madePassphrase: (id: number) => api.post<{ passphrase: string }>(`/platform-backup/backups/${id}/passphrase`),
   overview: () => api.get<PlatformBackupOverview>('/platform-backup'),
   saveSchedule: (data: Partial<PlatformBackupSchedule> & { passphrase?: string }) => api.put<PlatformBackupSchedule>('/platform-backup/schedule', data),
   backupNow: (data: { contents: PlatformBackupContents; passphrase?: string; use_saved_passphrase?: boolean; destination_ids?: number[] }) =>

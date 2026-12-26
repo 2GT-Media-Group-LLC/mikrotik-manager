@@ -1709,6 +1709,11 @@ CREATE TABLE IF NOT EXISTS platform_backups (
   finished_at  TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_platform_backups_created ON platform_backups (created_at DESC);
+-- The version that last ran on this database, so an update to a new minor
+-- version is known as one and backed up first, and what an admin is told
+-- about that backup until they dismiss it (services/platformBackup/upgrade).
+ALTER TABLE platform_backup_settings ADD COLUMN IF NOT EXISTS installed_version VARCHAR(40);
+ALTER TABLE platform_backup_settings ADD COLUMN IF NOT EXISTS upgrade_notice JSONB;
 
 -- Where a poll's time went (#301): opening or reusing the API session, and the work.
 ALTER TABLE device_poll_stats ADD COLUMN IF NOT EXISTS last_connect_ms INTEGER;

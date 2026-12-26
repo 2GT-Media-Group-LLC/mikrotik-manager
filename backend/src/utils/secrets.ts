@@ -107,7 +107,8 @@ function dedupeKeys(materials: string[]): Buffer[] {
   return out;
 }
 
-function secretsDir(): string {
+/** The app_data volume: what must survive an update but stay out of the database. */
+export function secretsDir(): string {
   return process.env.SECRETS_DIR || '/app/data';
 }
 
@@ -307,6 +308,12 @@ export function confirmEncryptionKey(unreadableStoredValues: number): { saved: b
   r.info.persisted = ok;
   r.info.ephemeral = !ok;
   return { saved: ok, lost: false };
+}
+
+/** The encryption key set in the environment, which is never written to disk; null when MikroMan keeps its own. */
+export function envEncryptionKey(): string | null {
+  const r = ensure();
+  return r.info.encSource === 'env' ? r.encMaterial : null;
 }
 
 /** True when stored credentials exist that no known key can decrypt. */

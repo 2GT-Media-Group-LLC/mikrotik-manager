@@ -108,7 +108,8 @@ import routingRoutes from './routes/routing';
 import platformBackupRoutes from './routes/platformBackup';
 import deviceCertsRoutes from './routes/deviceCerts';
 import { verifyManagedCertificate, adoptCaCertificate } from './services/deviceCa';
-import { isRestoring } from './services/platformBackup/service';
+import { APP_VERSION, isRestoring } from './services/platformBackup/service';
+import { backupBeforeUpgrade, recordUpgradeBackup } from './services/platformBackup/upgrade';
 import cveRoutes from './routes/cves';
 import mcpRoutes, { mcpMetadataRoutes } from './routes/mcp';
 import reviewRoutes from './routes/review';
@@ -681,8 +682,11 @@ async function start(): Promise<void> {
     return;
   }
 
+  // An update to a new minor version is backed up before the database changes.
+  const upgrade = await backupBeforeUpgrade(APP_VERSION);
   // Run migrations
   await runMigrations();
+  await recordUpgradeBackup(APP_VERSION, upgrade).catch((e) => console.warn('[upgrade] recording the update:', (e as Error).message));
   await ensureDefaultRules().catch((e) => console.warn('[startup] default alert rules:', (e as Error).message));
   await convertConfigTemplates().catch((e) => console.warn('[startup] config template conversion:', (e as Error).message));
 

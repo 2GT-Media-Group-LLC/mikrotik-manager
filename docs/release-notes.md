@@ -3,6 +3,21 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **MikroMan backs up its configuration before an update to a new version.** The first start after
+  moving from 1.1 to 1.2, and from 1.2 to 1.3 later, saves a backup before the database changes, and
+  tells a fleet admin where it is and how to open it. It's kept on the server, so download it. See
+  [Before an update](platform-backup.md#before-an-update).
+- **A platform backup that fails part-way no longer causes other errors.** On a full disk, for
+  example, one of MikroMan's database connections was left unable to write, so some changes failed until
+  a restart.
+
+If you're already on a 1.2 beta or release candidate, this update isn't one to a new version, so no
+backup is made.
+
+Updating adds two columns to the platform backup settings.
+
 ## 1.2.0-rc.2
 
 Fixes from a security review of our own before 1.2.0, four from ajnadox, and two reports. Please

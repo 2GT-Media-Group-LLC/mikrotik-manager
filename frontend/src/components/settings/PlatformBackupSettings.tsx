@@ -3,7 +3,7 @@ import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Download, RotateCcw, Trash2, Plus, Pencil, Check, X, RefreshCw, AlertTriangle, CheckCircle2,
-  XCircle, Upload, Cloud, Server, Mail, Clock, Loader2, Eye, EyeOff,
+  XCircle, Upload, Cloud, Server, Mail, Clock, Loader2, Eye, EyeOff, KeyRound,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { destinationMoved } from '../../utils/destinationMoved';
@@ -14,6 +14,7 @@ import {
   type PlatformBackupSchedule, type PlatformRestoreState, type PlatformBackupCompare, type PlatformBackupTableDiff,
 } from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
+import { UpgradeCard } from '../UpgradeNotice';
 
 const errText = (e: unknown) => (e as { response?: { data?: { error?: string } } })?.response?.data?.error || (e as Error)?.message || 'That didn’t work';
 const mb = (n: number | null) => (n == null ? '—' : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -553,6 +554,10 @@ export default function PlatformBackupSettings() {
       window.location.href = r.data.url;
     } catch (e) { setNote({ ok: false, text: errText(e) }); }
   };
+  const showPassphrase = async (b: PlatformBackupRow) => {
+    try { setNote({ ok: true, text: `The passphrase of ${b.file_name} is ${(await platformBackupApi.madePassphrase(b.id)).data.passphrase}` }); }
+    catch (e) { setNote({ ok: false, text: errText(e) }); }
+  };
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     setUpload(0);
@@ -578,6 +583,7 @@ export default function PlatformBackupSettings() {
     <div className="settings-group">
       {note && <div className="settings-section"><Note ok={note.ok} text={note.text} onClose={() => setNote(null)} /></div>}
 
+      <UpgradeCard onDownload={(id) => { const b = data.backups.find((x) => x.id === id); if (b) void download(b); else setNote({ ok: false, text: 'That backup is no longer on this server.' }); }} />
       <BackupNowCard hasSaved={data.schedule.has_passphrase} min={data.min_passphrase} destinations={data.destinations}
         onDone={(m) => { setNote({ ok: true, text: m }); refresh(); }} />
       <ScheduleCard schedule={data.schedule} min={data.min_passphrase} destinations={data.destinations}
@@ -606,7 +612,7 @@ export default function PlatformBackupSettings() {
                   <tr key={b.id}>
                     <td className="px-3 py-2" title={b.file_name}>{formatDateTime(b.created_at)}<div className="text-xs text-gray-400">{b.app_version}{b.created_by ? ` · ${b.created_by}` : ''}</div></td>
                     <td className="px-3 py-2">{CONTENTS_LABEL[b.contents]}</td>
-                    <td className="px-3 py-2 capitalize">{b.trigger.replace('-', ' ')}</td>
+                    <td className="px-3 py-2 capitalize">{b.trigger === 'upgrade' ? 'Before update' : b.trigger.replace('-', ' ')}</td>
                     <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">{mb(b.size_bytes)}</td>
                     <td className="px-3 py-2">
                       {b.status === 'running' && <span className="flex items-center gap-1 text-blue-600"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Running</span>}
@@ -625,6 +631,9 @@ export default function PlatformBackupSettings() {
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-right">
                       {b.status === 'success' && (<>
+                        {b.made_passphrase && (
+                          <button className="p-1.5 text-gray-400 hover:text-blue-500" title="Show the passphrase MikroMan made for it" onClick={() => void showPassphrase(b)}><KeyRound className="w-3.5 h-3.5" /></button>
+                        )}
                         <button className="p-1.5 text-gray-400 hover:text-blue-500" title="Download" onClick={() => void download(b)}><Download className="w-3.5 h-3.5" /></button>
                         <button className="p-1.5 text-gray-400 hover:text-orange-500" title="Restore"
                           onClick={() => setRestoreFrom({ backup_id: b.id, label: b.file_name, header: { format: 1, app_version: b.app_version ?? '', created_at: b.created_at, contents: b.contents } })}>

@@ -12,6 +12,7 @@ import { cronMatches } from '../../utils/cron';
 import { logSafe } from '../../utils/logSafe';
 import { alertService } from '../AlertService';
 import { exportRecords, restoreFromFile, versionNotNewer, type RestoreMode, type RestoreResult } from './engine';
+import { forgetPassphrase } from './upgrade';
 import { writeBackup, readHeader, type BackupContents, type BackupHeader } from './format';
 import {
   LOCAL_DIR, UPLOAD_DIR, FILE_PREFIX, ensureLocalDir, sendTo, pruneAt,
@@ -24,7 +25,7 @@ export const APP_VERSION = (() => {
 })();
 
 export const MIN_PASSPHRASE = 12;
-/** Pre-restore backups are kept apart from the schedule's count. */
+/** Backups made before a restore, or before an update, are kept apart from the schedule's count. */
 const KEEP_PRE_RESTORE = 3;
 
 // ─── State ──────────────────────────────────────────────────────────────────
@@ -112,7 +113,7 @@ export function sealSecrets(secrets: Record<string, string>): string | null {
 
 // ─── Making a backup ────────────────────────────────────────────────────────
 
-export type Trigger = 'manual' | 'scheduled' | 'pre-restore';
+export type Trigger = 'manual' | 'scheduled' | 'pre-restore' | 'upgrade';
 
 function fileNameFor(contents: BackupContents, trigger: Trigger): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '').replace('T', '-');
@@ -196,19 +197,20 @@ export async function runBackup(opts: {
   return outcome;
 }
 
-/** Keep the newest `keep` scheduled/manual backups on this server, and the last few pre-restore ones. */
+/** Keep the newest `keep` scheduled/manual backups on this server, and the last few made before a restore and before an update. */
 export async function pruneLocal(keep?: number): Promise<void> {
   const k = keep ?? (await getSchedule()).keep;
   const drop = await query<{ id: number; file_name: string }>(
     `SELECT id, file_name FROM (
-       SELECT id, file_name, row_number() OVER (PARTITION BY (trigger = 'pre-restore') ORDER BY created_at DESC) AS n,
+       SELECT id, file_name, row_number() OVER (PARTITION BY CASE WHEN trigger IN ('pre-restore', 'upgrade') THEN trigger END ORDER BY created_at DESC) AS n,
               trigger FROM platform_backups WHERE status = 'success'
-     ) x WHERE (trigger <> 'pre-restore' AND n > $1) OR (trigger = 'pre-restore' AND n > $2)`, [Math.max(1, k), KEEP_PRE_RESTORE]);
+     ) x WHERE n > CASE WHEN trigger IN ('pre-restore', 'upgrade') THEN $2::int ELSE $1::int END`, [Math.max(1, k), KEEP_PRE_RESTORE]);
   for (const b of drop) await deleteLocal(b.id, b.file_name);
 }
 
 export async function deleteLocal(id: number, fileName: string): Promise<void> {
   await fs.promises.unlink(path.join(LOCAL_DIR, path.basename(fileName))).catch(() => {});
+  await forgetPassphrase(fileName);
   await query(`DELETE FROM platform_backups WHERE id = $1`, [id]);
 }
 

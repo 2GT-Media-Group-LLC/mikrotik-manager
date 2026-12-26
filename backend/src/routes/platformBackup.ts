@@ -19,6 +19,7 @@ import {
 import { readHeader, unlock, WrongPassphraseError, type BackupContents } from '../services/platformBackup/format';
 import { versionNotNewer } from '../services/platformBackup/engine';
 import { compareWithFile } from '../services/platformBackup/compare';
+import { dismissUpgradeNotice, readPassphrase, upgradeNotice } from '../services/platformBackup/upgrade';
 import { destinationMoved } from '../utils/destinationMoved';
 import { LOCAL_DIR, UPLOAD_DIR, ensureLocalDir, testDestination, type DestinationType } from '../services/platformBackup/destinations';
 
@@ -70,6 +71,24 @@ router.get('/download/:token', async (req, res) => {
 
 router.use(requireAuth, settingsReadAdminWrite);
 
+// ─── The backup made before an update ───────────────────────────────────────
+
+// GET /upgrade — what happened at the last update to a new version, until dismissed.
+router.get('/upgrade', async (_req, res) => { res.json({ notice: await upgradeNotice() }); });
+
+router.post('/upgrade/dismiss', async (_req, res) => { await dismissUpgradeNotice(); res.json({ message: 'Dismissed' }); });
+
+// POST /backups/:id/passphrase — the passphrase MikroMan made for a backup
+// before an update. A POST, so only an admin may, and it's in the audit log.
+router.post('/backups/:id/passphrase', async (req, res) => {
+  const id = Number(req.params.id);
+  const b = Number.isSafeInteger(id) ? await queryOne<{ file_name: string }>(`SELECT file_name FROM platform_backups WHERE id = $1 AND trigger = 'upgrade'`, [id]) : null;
+  const passphrase = b ? readPassphrase(b.file_name) : null;
+  if (!passphrase) return fail(res, 404, 'MikroMan has no passphrase of its own for this backup.');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ passphrase });
+});
+
 // ─── Overview ───────────────────────────────────────────────────────────────
 
 router.get('/', async (_req, res) => {
@@ -80,11 +99,13 @@ router.get('/', async (_req, res) => {
     id: d.id, type: d.type, name: d.name, enabled: d.enabled, keep: d.keep, config: d.config,
     secrets_set: Object.keys(d.secrets),
   }));
-  const backups = await query(
+  const backups = (await query<{ trigger: string; file_name: string }>(
     `SELECT b.id, b.file_name, b.contents, b.trigger, b.status, b.size_bytes, b.app_version, b.error, b.destinations,
             b.created_at, b.finished_at, u.username AS created_by
        FROM platform_backups b LEFT JOIN users u ON u.id = b.created_by
-      ORDER BY b.created_at DESC LIMIT 200`);
+      ORDER BY b.created_at DESC LIMIT 200`))
+    // Whether MikroMan made its passphrase, and can show it to an admin.
+    .map((b) => ({ ...b, made_passphrase: b.trigger === 'upgrade' && readPassphrase(b.file_name) !== null }));
   const st = restoreStatus();
   res.json({ app_version: APP_VERSION, min_passphrase: MIN_PASSPHRASE, schedule, destinations, backups, restore: st });
 });
