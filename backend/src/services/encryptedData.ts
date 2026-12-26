@@ -15,6 +15,7 @@ import { SEALED_PREFIX, isSealed, seal, sealedCiphertext } from '../utils/sealed
 import * as fs from 'fs';
 import { query } from '../config/database';
 import { encrypt, decrypt, ciphertextKeyState } from '../utils/crypto';
+import { AI_SETTINGS_KEY } from './mcp/settings';
 
 export interface LocationStatus {
   location: string;
@@ -67,7 +68,17 @@ async function wireguardPendingKeys(): Promise<Array<{ id: number; keys: Record<
   }));
 }
 
-const OIDC_KEY = 'oidc_config';
+/** Settings whose value is an object with one encrypted field. */
+const SETTINGS: Array<{ key: string; field: string; label: string }> = [
+  { key: 'oidc_config', field: 'client_secret_encrypted', label: 'SSO client secret' },
+  { key: AI_SETTINGS_KEY, field: 'oauth_client_secret_encrypted', label: 'AI Connections client secret' },
+];
+
+/** Columns of sealed values (utils/sealed.ts), which may also hold plaintext from before they were sealed. */
+const SEALED_COLUMNS: Array<{ table: string; column: string; label: string }> = [
+  { table: 'webhooks', column: 'secret', label: 'Webhook signing secrets' },
+  { table: 'dns_sources', column: 'password', label: 'DNS server passwords' },
+];
 
 type Row = { id: number; value: string };
 
@@ -76,10 +87,10 @@ async function columnRows(c: (typeof COLUMNS)[number]): Promise<Row[]> {
   return query<Row>(`SELECT ${c.id} AS id, ${c.column} AS value FROM ${c.table} WHERE ${c.column} IS NOT NULL AND ${c.column} <> ''`);
 }
 
-async function oidcSecret(): Promise<{ config: Record<string, unknown>; value: string } | null> {
-  const rows = await query<{ value: Record<string, unknown> }>(`SELECT value FROM app_settings WHERE key = $1`, [OIDC_KEY]);
+async function settingSecret(s: (typeof SETTINGS)[number]): Promise<{ config: Record<string, unknown>; value: string } | null> {
+  const rows = await query<{ value: Record<string, unknown> }>(`SELECT value FROM app_settings WHERE key = $1`, [s.key]);
   const config = rows[0]?.value;
-  const value = config?.['client_secret_encrypted'];
+  const value = config?.[s.field];
   return typeof value === 'string' && value ? { config, value } : null;
 }
 
@@ -101,6 +112,16 @@ function sealedFields(type: string, config: Record<string, unknown>): Array<[str
 
 async function webhookSecrets(): Promise<Array<{ id: number; secret: string }>> {
   return query<{ id: number; secret: string }>(`SELECT id, secret FROM webhooks WHERE secret IS NOT NULL AND secret <> ''`);
+}
+
+/** The sealed values of one column, as ciphertext; plaintext ones are left out. */
+async function sealedRows(c: (typeof SEALED_COLUMNS)[number]): Promise<Row[]> {
+  // Identifiers come from the fixed list above, never from a request.
+  const rows = await query<Row>(`SELECT id, ${c.column} AS value FROM ${c.table} WHERE ${c.column} IS NOT NULL AND ${c.column} <> ''`);
+  return rows.flatMap((r) => {
+    const value = sealedCiphertext(r.value);
+    return value ? [{ id: r.id, value }] : [];
+  });
 }
 
 /**
@@ -147,12 +168,13 @@ export async function encryptionStatus(includeFiles = true): Promise<LocationSta
     const rows = await columnRows(c);
     out.push(tally(c.label, rows.map((r) => ciphertextKeyState(r.value))));
   }
-  const oidc = await oidcSecret();
-  if (oidc) out.push(tally('SSO client secret', [ciphertextKeyState(oidc.value)]));
+  for (const st of SETTINGS) {
+    const saved = await settingSecret(st);
+    if (saved) out.push(tally(st.label, [ciphertextKeyState(saved.value)]));
+  }
   const channelStates = (await alertChannels()).flatMap((ch) => sealedFields(ch.type, ch.config).map(([, c]) => ciphertextKeyState(c)));
   out.push(tally('Alert channel secrets', channelStates));
-  const hookStates = (await webhookSecrets()).map((w) => sealedCiphertext(w.secret)).filter((c): c is string => !!c).map(ciphertextKeyState);
-  out.push(tally('Webhook signing secrets', hookStates));
+  for (const c of SEALED_COLUMNS) out.push(tally(c.label, (await sealedRows(c)).map((r) => ciphertextKeyState(r.value))));
   out.push(tally('WireGuard keys waiting for a tunnel end', (await wireguardPendingKeys()).flatMap((t) => Object.values(t.keys).map(ciphertextKeyState))));
   if (includeFiles) {
     const states: Array<'current' | 'old' | 'none'> = [];
@@ -188,15 +210,15 @@ export async function reencryptAll(): Promise<ReencryptResult> {
     }
   }
 
-  const oidc = await oidcSecret();
-  if (oidc) {
-    const state = ciphertextKeyState(oidc.value);
-    if (state === 'none') unreadable++;
-    else if (state === 'old') {
-      const config = { ...oidc.config, client_secret_encrypted: encrypt(decrypt(oidc.value)) };
-      await query(`UPDATE app_settings SET value = $1, updated_at = NOW() WHERE key = $2`, [config, OIDC_KEY]);
-      rewritten++;
-    }
+  for (const st of SETTINGS) {
+    const saved = await settingSecret(st);
+    if (!saved) continue;
+    const state = ciphertextKeyState(saved.value);
+    if (state === 'none') { unreadable++; continue; }
+    if (state === 'current') continue;
+    const config = { ...saved.config, [st.field]: encrypt(decrypt(saved.value)) };
+    await query(`UPDATE app_settings SET value = $1, updated_at = NOW() WHERE key = $2`, [config, st.key]);
+    rewritten++;
   }
 
   for (const ch of await alertChannels()) {
@@ -214,14 +236,14 @@ export async function reencryptAll(): Promise<ReencryptResult> {
     }
   }
 
-  for (const w of await webhookSecrets()) {
-    const c = sealedCiphertext(w.secret);
-    if (!c) continue;
-    const state = ciphertextKeyState(c);
-    if (state === 'none') { unreadable++; continue; }
-    if (state === 'current') continue;
-    await query(`UPDATE webhooks SET secret = $1 WHERE id = $2`, [SEALED_PREFIX + encrypt(decrypt(c)), w.id]);
-    rewritten++;
+  for (const c of SEALED_COLUMNS) {
+    for (const row of await sealedRows(c)) {
+      const state = ciphertextKeyState(row.value);
+      if (state === 'none') { unreadable++; continue; }
+      if (state === 'current') continue;
+      await query(`UPDATE ${c.table} SET ${c.column} = $1 WHERE id = $2`, [SEALED_PREFIX + encrypt(decrypt(row.value)), row.id]);
+      rewritten++;
+    }
   }
 
   for (const t of await wireguardPendingKeys()) {
