@@ -116,6 +116,16 @@ suite('platform backup round trip against Postgres', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('leaves no connection in its read-only transaction when it stops half-way', async () => {
+    for (let i = 0; i < 3; i++) {
+      const records = engine.exportRecords('config', VERSION);
+      await records.next(); await records.next(); await records.next();
+      await records.return(undefined);
+    }
+    const inside = await Promise.all(Array.from({ length: 10 }, () => db.query<{ transaction_read_only: string }>('SHOW transaction_read_only')));
+    expect(new Set(inside.map((r) => r[0].transaction_read_only))).toEqual(new Set(['off']));
+  });
+
   it('compares identical straight after the backup', async () => {
     const r = await compare.compareWithFile(file, PASS);
     expect(r.identical).toBe(true);

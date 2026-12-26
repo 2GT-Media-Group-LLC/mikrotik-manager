@@ -82,6 +82,7 @@ async function tablesFor(client: PoolClient, contents: BackupContents): Promise<
 /** The payload records of a backup, streamed from one consistent snapshot. */
 export async function* exportRecords(contents: BackupContents, appVersion: string): AsyncGenerator<BackupRecord> {
   const client = await pool.connect();
+  let open = true;
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const tables = await tablesFor(client, contents);
@@ -104,10 +105,12 @@ export async function* exportRecords(contents: BackupContents, appVersion: strin
     }
     yield { type: 'end' };
     await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
+    open = false;
   } finally {
+    // Also when whoever reads this stops half-way (a full disk): no error
+    // comes through here then, and the connection went back to the pool inside
+    // its read-only transaction, where whatever used it next failed to write.
+    if (open) await client.query('ROLLBACK').catch(() => {});
     client.release();
   }
 }
