@@ -157,7 +157,9 @@ async function finish(
 
 /**
  * Change back now, on a connected switch: the entry goes first, so it can't
- * fire as well, then the same steps as its script, as API writes.
+ * fire as well, then the same steps as its script, as API writes. Recorded
+ * separately (finishChangeBack), once Change Guard knows it stands: a switch
+ * that restores itself has the entry back too, and it was no longer watched.
  */
 export async function changeBackNow(c: DeviceCollector, row: TimedChangeRow, by: string): Promise<{ ok: boolean; message: string }> {
   await removeEntry(c, row.scheduler_name ?? schedulerNameFor(row.id));
@@ -168,9 +170,11 @@ export async function changeBackNow(c: DeviceCollector, row: TimedChangeRow, by:
   const message = left.length
     ? `Changed back now by ${by}, but not all of it: ${left.join('; ')}.`
     : `Changed back now by ${by}.`;
-  await finish(row, left.length ? 'failed' : 'done', message, CHANGE_BACK_FROM);
   return { ok: !left.length, message };
 }
+
+export const finishChangeBack = (row: TimedChangeRow, r: { ok: boolean; message: string }) =>
+  finish(row, r.ok ? 'done' : 'failed', r.message, CHANGE_BACK_FROM);
 
 export async function reschedule(c: DeviceCollector, row: TimedChangeRow, at: Date): Promise<string | null> {
   const name = row.scheduler_name ?? schedulerNameFor(row.id);

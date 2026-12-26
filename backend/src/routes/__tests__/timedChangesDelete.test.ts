@@ -12,8 +12,9 @@ jest.mock('../../utils/siteAccess', () => ({
 }));
 jest.mock('../../services/mikrotik/DeviceCollector', () => ({ DeviceCollector: jest.fn() }));
 jest.mock('../../services/changeGuard/guardedRoute', () => ({ withGuardedChange: jest.fn() }));
+jest.mock('../../services/changeGuard/deviceLock', () => ({ tryDeviceLock: jest.fn() }));
 jest.mock('../../services/TimedChangeService', () => ({
-  parseRevertAt: jest.fn(), reschedule: jest.fn(), cancel: jest.fn(), changeBackNow: jest.fn(), plannedChangeBack: jest.fn(),
+  parseRevertAt: jest.fn(), reschedule: jest.fn(), cancel: jest.fn(), changeBackNow: jest.fn(), finishChangeBack: jest.fn(), plannedChangeBack: jest.fn(),
   CHANGE_BACK_FROM: ['scheduled', 'missed', 'removed'],
 }));
 
@@ -23,6 +24,9 @@ import routes from '../timedChanges';
 import { query, queryOne } from '../../config/database';
 import { roleOnDevice } from '../../utils/siteAccess';
 import { DeviceCollector } from '../../services/mikrotik/DeviceCollector';
+import { withGuardedChange } from '../../services/changeGuard/guardedRoute';
+import { tryDeviceLock } from '../../services/changeGuard/deviceLock';
+import { cancel, finishChangeBack } from '../../services/TimedChangeService';
 
 // #700: finished timed changes can be removed from the history, never a
 // scheduled one, never by a viewer, and without touching the switch.
@@ -94,5 +98,44 @@ describe('POST /api/timed-changes/clear-finished', () => {
     expect(select[1]).toEqual([['done', 'failed', 'missed', 'cancelled', 'removed'], 30]);
     const bad = await request(app()).post('/api/timed-changes/clear-finished').set('x-test-user', admin).send({ deviceId: 'x' });
     expect(bad.status).toBe(400);
+  });
+});
+
+// Recorded as done while the switch was putting itself back, entry and all,
+// the timed change ran later with nobody watching it.
+describe('POST /api/timed-changes/:id/change-back', () => {
+  const result = { ok: true, message: 'Changed back now by test.' };
+  const answer = async (outcome: { stands: boolean; reverting: boolean }) => {
+    jest.mocked(withGuardedChange).mockImplementation((async (...a: unknown[]) => {
+      const [, , res, , , , opts] = a as [unknown, unknown, { json: (b: unknown) => void }, unknown, unknown, unknown, { commit: (o: unknown, r: unknown) => Promise<object | undefined> }];
+      res.json({ ...result, ...await opts.commit(outcome, result) });
+    }) as never);
+    return (await request(app()).post('/api/timed-changes/2/change-back').set('x-test-user', admin)).body;
+  };
+
+  it('is recorded once it stands', async () => {
+    expect(await answer({ stands: true, reverting: false })).toEqual(result);
+    expect(finishChangeBack).toHaveBeenCalledWith(rows[2], result);
+  });
+
+  it.each([['restoring itself', { stands: false, reverting: true }], ['maybe restoring itself', { stands: false, reverting: false }]])(
+    'is not while the switch is %s', async (_what, outcome) => {
+      expect(await answer(outcome)).toMatchObject({ ok: false, message: expect.stringMatching(/stays as it was/) });
+      expect(finishChangeBack).not.toHaveBeenCalled();
+    });
+});
+
+describe('POST /api/timed-changes/:id/cancel', () => {
+  it('waits for another change on the switch, whose undo would put the entry back', async () => {
+    const release = jest.fn();
+    jest.mocked(DeviceCollector).mockImplementation(() => ({ connect: jest.fn(), disconnect: jest.fn() }) as never);
+    jest.mocked(queryOne).mockImplementation((async (sql: string) => (sql.includes('FROM devices') ? { id: 30 } : rows[2])) as never);
+    jest.mocked(tryDeviceLock).mockResolvedValueOnce(null).mockResolvedValueOnce(release);
+    const post = () => request(app()).post('/api/timed-changes/2/cancel').set('x-test-user', admin);
+    expect((await post()).status).toBe(409);
+    expect(cancel).not.toHaveBeenCalled();
+    expect((await post()).status).toBe(200);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });

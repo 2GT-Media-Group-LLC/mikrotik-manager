@@ -11,8 +11,9 @@ import { siteScopeByDevice } from '../utils/siteScope';
 import { roleOnDevice, roleAtLeast, strictId } from '../utils/siteAccess';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { tryDeviceLock } from '../services/changeGuard/deviceLock';
 import {
-  parseRevertAt, reschedule, cancel, changeBackNow, plannedChangeBack, CHANGE_BACK_FROM, type TimedChangeRow,
+  parseRevertAt, reschedule, cancel, changeBackNow, finishChangeBack, plannedChangeBack, CHANGE_BACK_FROM, type TimedChangeRow,
 } from '../services/TimedChangeService';
 
 const router = Router();
@@ -59,6 +60,9 @@ async function writable(req: Request, res: Response, statuses: readonly string[]
 async function onDevice<T>(row: TimedChangeRow, res: Response, fn: (c: DeviceCollector) => Promise<T>): Promise<T | undefined> {
   const device = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [row.device_id]);
   if (!device) { res.status(404).json({ error: 'Device not found' }); return undefined; }
+  // Not while a protected change is open on the switch: its undo would put the entry back.
+  const unlock = await tryDeviceLock(row.device_id);
+  if (!unlock) { res.status(409).json({ error: 'Another change is in progress on this switch. Try again in a few minutes.' }); return undefined; }
   const c = new DeviceCollector(device);
   try {
     await c.connect();
@@ -68,6 +72,7 @@ async function onDevice<T>(row: TimedChangeRow, res: Response, fn: (c: DeviceCol
     return undefined;
   } finally {
     try { c.disconnect(); } catch { /* gone */ }
+    unlock();
   }
 }
 
@@ -97,8 +102,14 @@ router.post('/:id/change-back', async (req, res) => {
   if (!row) return;
   await withGuardedChange(row.device_id, req, res,
     { kind: 'port.vlan', summary: `Change ${row.port} back now (timed change ${row.id})`, change: plannedChangeBack(row) },
-    (c) => changeBackNow(c, row, req.user!.username),
-    async (c) => { await c.collectVlans(); });
+    (c) => c.asOneChange(() => changeBackNow(c, row, req.user!.username)),
+    async (c) => { await c.collectVlans(); },
+    {
+      commit: async ({ stands }, result) => {
+        if (stands && result) { await finishChangeBack(row, result); return undefined; }
+        return { ok: false, message: `${row.port} may not have changed back: the switch is, or may be, restoring itself. The timed change stays as it was. Look at the port in a few minutes.` };
+      },
+    });
 });
 
 /**
