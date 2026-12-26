@@ -7,6 +7,14 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **A platform backup that fails part-way no longer causes other errors.** On a full disk, for
+  example, one of the manager's database connections was left unable to write, so some changes failed
+  until a restart.
+
+Updating changes nothing in the database.
+
 ## 1.1.44
 
 A round of fixes from a security review of our own, and three from ajnadox. Please update,
