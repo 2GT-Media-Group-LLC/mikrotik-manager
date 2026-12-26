@@ -250,11 +250,12 @@ Before 0.30.0 presets were fleet-wide only and lived under Settings.
 included, with the preset's. The manager logs in with it first, and nothing is saved if that
 fails.
 
-**Changing a device's address.** Anyone but a fleet admin has to enter the device's API password
-(or pick a preset) to move it to another address, and the saved passwords stay behind: after the
-move the device has only the passwords entered with it, and SSH uses the API password unless an
-SSH password was entered too. So moving a device can't send its saved passwords to a host
-someone else runs. A fleet admin may move a device with its saved passwords. Before 1.0.1 any API
+**Changing a device's address or ports.** Anyone but a fleet admin has to enter the device's API
+password (or pick a preset) to move it to another address, API port or SSH port, or to turn API-SSL
+off, and the saved passwords stay behind: after the move the device has only the passwords entered
+with it, and SSH uses the API password unless an SSH password was entered too (changing only the API
+port leaves the SSH login alone). So moving a device can't send its saved passwords to a host
+someone else runs, not even one behind a forwarded port. A fleet admin may move a device with its saved passwords. Before 1.0.1 any API
 password was accepted and the saved SSH password went to the new address.
 
 ### Changing the login for many devices

@@ -7,6 +7,46 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+A round of fixes from a security review of our own, and three from ajnadox. Please update,
+especially if you give people operator or viewer accounts.
+
+- **Security: a saved password no longer follows a device to another port.** An operator could
+  change a device's API or SSH port without its password, and the saved one was sent there. With a
+  port forward on the router, that could be a machine of their own. Changing a port, or turning
+  API-SSL off, now asks for the password, as changing the address already did. A fleet admin can
+  still do it with the saved one.
+- **Security: a long command can't stall the manager.** Any signed-in account, viewers included,
+  could send a very long command preview and hold up the whole server while it was checked. The
+  check is quick now, and a command is limited to 100,000 characters.
+- **A new encryption key now covers every saved secret.** DNS server passwords and the AI
+  Connections client secret stayed under the old key, while the settings page said the old one could
+  be retired. They now move with the rest. If you retired a key before this version, open those two
+  settings and enter the secrets again.
+- **A quick firewall preset no longer skips its final drop rule**
+  ([#724](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/724), by ajnadox). If the router had a drop rule that
+  only worked at some hours, or only for some packets, the preset counted it as already there and
+  left the router open the rest of the time. If you used **Input Basics** or another preset on a
+  router that already had rules, check that it ends with a full drop.
+- **A cut-off backup or restore is reported as one.** If the connection closed in the middle of an
+  export, the half that had arrived was saved as a good backup. If it closed during a restore, the
+  manager said nothing was changed and cancelled the automatic undo.
+- **A DNS server that stops in the middle of an answer** no longer stops the reading of all of them
+  until a restart.
+- **The Clients page is much faster with many devices** ([#723](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/723), by ajnadox). With 300
+  devices it could take over 20 seconds or fail.
+- **The limit on changes is counted per user** ([#728](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/728), by ajnadox). Everyone behind one
+  address used to share 120 changes a minute.
+- **Guest Wi-Fi setup** checks the gateway and pool addresses before it changes anything, and is
+  undone if a later step fails. Before, it could leave the guest SSID up without its login page.
+- The **Sessions** page names a client as its own site knows it, not by the name it has in another
+  site.
+- A bandwidth test that can't clean up its temporary user right away now tries again.
+- Long repeating maintenance windows no longer slow the manager down.
+
+Updating changes nothing in the database.
+
 ## 1.1.43
 
 - **Security: a saved login no longer follows a changed address.** An admin with access to the whole
