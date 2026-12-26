@@ -16,11 +16,14 @@ import { unseal } from '../../utils/sealed';
 import { summarise, type QueryLogItem } from './adguardLog';
 import { fromPihole, type PiholeQuery } from './piholeLog';
 import { stripTrailingSlashes } from '../../utils/trailingSlashes';
+import { alwaysSettles } from '../../utils/httpAnswer';
 
 export const POLL_MS = 60_000;
 const PAGE = 1000;
 const MAX_PAGES = 20;
 const TIMEOUT_MS = 15_000;
+/** The longest one request may take in all, however slowly the answer comes in. */
+const MAX_ANSWER_MS = 60_000;
 const MAX_BODY = 32 * 1024 * 1024;
 /** A first poll reads back this far, at most. */
 const FIRST_POLL_MS = 3_600_000;
@@ -66,7 +69,7 @@ export function requestJson(url: string, opts: {
       let size = 0;
       res.on('data', (c: Buffer) => {
         size += c.length;
-        if (size > MAX_BODY) { req.destroy(new Error('The answer was too large')); return; }
+        if (size > MAX_BODY) { reject(new Error('The answer was too large')); req.destroy(); return; }
         chunks.push(c);
       });
       res.on('end', () => {
@@ -79,8 +82,8 @@ export function requestJson(url: string, opts: {
     };
     // Named in full, so the guard on outbound connections (jumpHostRoutes.test) sees both.
     const req = u.protocol === 'https:' ? https.request(u, reqOpts, onResponse) : http.request(u, reqOpts, onResponse);
-    req.on('timeout', () => req.destroy(new Error('No answer within 15 seconds')));
-    req.on('error', reject);
+    alwaysSettles(req, reject, MAX_ANSWER_MS);
+    req.on('timeout', () => { reject(new Error('No answer within 15 seconds')); req.destroy(); });
     if (payload) req.write(payload);
     req.end();
   });

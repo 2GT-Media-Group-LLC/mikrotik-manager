@@ -9,6 +9,7 @@ import { openConfig } from '../utils/alertChannelSecrets';
 import { resolveAlertTarget } from '../utils/alertTarget';
 import { isDeviceInMaintenance } from '../routes/maintenanceWindows';
 import { stripTrailingSlashes } from '../utils/trailingSlashes';
+import { alwaysSettles } from '../utils/httpAnswer';
 
 export type AlertEventType =
   | 'device_offline'
@@ -513,8 +514,8 @@ export class AlertService {
         });
       });
 
-      req.on('timeout', () => req.destroy(new Error('No answer within 10 seconds')));
-      req.on('error', reject);
+      alwaysSettles(req, reject, 30_000);
+      req.on('timeout', () => { reject(new Error('No answer within 10 seconds')); req.destroy(); });
       req.write(body);
       req.end();
     });

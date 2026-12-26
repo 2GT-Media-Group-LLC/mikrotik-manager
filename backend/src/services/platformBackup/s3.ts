@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as https from 'https';
 import * as http from 'http';
 import { stripTrailingSlashes } from '../../utils/trailingSlashes';
+import { alwaysSettles } from '../../utils/httpAnswer';
 
 export interface S3Config {
   /** e.g. https://s3.us-east-1.amazonaws.com, https://s3.us-west-004.backblazeb2.com */
@@ -91,8 +92,8 @@ async function request(
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
     });
-    req.on('timeout', () => req.destroy(new Error('S3 request timed out')));
-    req.on('error', reject);
+    alwaysSettles(req, reject);
+    req.on('timeout', () => { reject(new Error('S3 request timed out')); req.destroy(); });
     const body = opts.body;
     if (Buffer.isBuffer(body)) req.end(body);
     else if (body) (body as fs.ReadStream).pipe(req);
