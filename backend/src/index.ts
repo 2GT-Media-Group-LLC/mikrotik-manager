@@ -38,7 +38,7 @@ import commandTemplatesRoutes from './routes/commandTemplates';
 import commandSecretsRoutes from './routes/commandSecrets';
 import { convertConfigTemplates } from './services/convertConfigTemplates';
 import { netflowCollector } from './services/netflow/NetflowCollector';
-import { verifyToken, highestRole, type AuthPayload } from './middleware/auth';
+import { verifyToken, highestRole, requestUserId, type AuthPayload } from './middleware/auth';
 import { roleOnDevice } from './utils/siteAccess';
 import { attachTorch, TORCH_ROLES } from './services/torch';
 import { validateSession, onAccessChange } from './utils/sessionState';
@@ -525,9 +525,9 @@ if (process.env.NODE_ENV !== 'test') {
 }
 app.use(auditMiddleware);
 
-// Global backstop rate limit on mutating API requests (per user, falling back to
-// per IP before auth runs). Endpoints with stricter needs add their own limiter.
-app.use('/api', rateLimitRedis({ windowSec: 60, max: 120, keyPrefix: 'api-global' }));
+// Global backstop rate limit on mutating API requests: per user, or per IP when
+// nobody is signed in. Endpoints with stricter needs add their own limiter.
+app.use('/api', rateLimitRedis({ windowSec: 60, max: 120, keyPrefix: 'api-global', userOf: requestUserId }));
 // Resolve the active site once, before any route reads it (issue #130).
 app.use('/api', siteContext);
 // "Review changes" (#255): an edit request with X-Preview-Changes runs without applying.

@@ -178,6 +178,23 @@ async function authenticateApiToken(token: string): Promise<AuthPayload | null> 
   };
 }
 
+/**
+ * Who is making this request, checked as requireAuth does, for what runs
+ * before a route's requireAuth. Undefined when nobody is signed in, or when it
+ * can't be told.
+ */
+export async function requestUserId(req: Pick<Request, 'headers'>): Promise<number | undefined> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) return undefined;
+  const token = authHeader.slice(7);
+  try {
+    const user = token.startsWith('mtm_') ? await authenticateApiToken(token) : await validateSession(verifyToken(token));
+    return user?.userId;
+  } catch {
+    return undefined;
+  }
+}
+
 export function requireAuth<P = ParamsDictionary>(req: Request<P>, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {

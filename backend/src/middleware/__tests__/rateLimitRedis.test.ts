@@ -37,6 +37,14 @@ describe('rateLimitRedis', () => {
     expect(r.headers.get('Retry-After')).toBe('13');
   });
 
+  it('counts each user on their own when it runs before requireAuth', async () => {
+    mockEval.mockResolvedValue([1, 60_000]);
+    const early = rateLimitRedis({ windowSec: 60, max: 2, keyPrefix: 't', userOf: async (r) => (r.headers.authorization ? 7 : undefined) });
+    await early({ ...req, headers: { authorization: 'Bearer x' } } as Request, res(), jest.fn());
+    await early({ ...req, headers: {} } as Request, res(), jest.fn());
+    expect(mockEval.mock.calls.map((c) => c[2])).toEqual(['rl:t:u:7', 'rl:t:ip:10.0.0.9']);
+  });
+
   it('falls back to memory when Redis fails', async () => {
     mockEval.mockRejectedValue(new Error("Stream isn't writeable"));
     const fallbackReq = { method: 'POST', ip: '10.0.0.77' } as Request;
