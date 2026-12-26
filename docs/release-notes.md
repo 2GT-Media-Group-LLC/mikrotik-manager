@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.44
 
 A round of fixes from a security review of our own, and three from ajnadox. Please update,
 especially if you give people operator or viewer accounts.
