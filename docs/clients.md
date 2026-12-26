@@ -36,7 +36,8 @@ port it arrives at. Names wrap in full and link to the device.
 Each step is spanning tree's answer where it has one, the same one the
 [topology map](topology.md#spanning-tree) uses: the switch at the other end of the device's root
 port, managed or not. An unmanaged switch is shown by the name discovery heard, marked
-**not managed**, and the path ends there. A device that is the root bridge is the top of its
+**not managed**, and the path ends there. One you read over [SNMP](gateways.md) or through a UniFi
+console is named and linked as that device instead (#729). A device that is the root bridge is the top of its
 tree, so from there the path only goes up a tier, to a router above a switch or a switch above
 an access point, never back down into the tree. An access point whose bridge hears no BPDUs
 calls itself root, and still goes up to its switch.

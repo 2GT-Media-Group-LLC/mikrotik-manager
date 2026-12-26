@@ -154,9 +154,19 @@ qualifies. Where spanning tree proves a cable that discovery left out (a switch 
 or MNDP on a busy port), it's drawn as an **stp** link. RouterOS 6 devices get one too: they name the far
 end's bridge `designated-bridge` where RouterOS 7 says `designated-bridge-id` (D507).
 
+The same goes for an [SNMP device](gateways.md) that runs spanning tree, such as a SwOS switch
+(#729). Each device whose root port names it is joined to it there. The device above it is joined
+too, when the switch's cost to the root is exactly that device's plus the cost of the port it's heard
+on, since any switch in between would add its own. For that, a device in the same site has to hear
+the switch over neighbour discovery, and at least one managed device has to hang below it. Where
+spanning tree doesn't settle it, no link is drawn: draw it by hand. A link you've already drawn by hand
+isn't doubled.
+
 Where STP says the root belongs to equipment outside the fleet, the top device of that part of
 the map says so, with the root's bridge id, and with a name ("probably 2GT-NW-CORE") when a
-neighbour discovery saw has a MAC address that fits it.
+neighbour discovery saw has a MAC address that fits it. If the
+root is a managed device in the same site that nothing on the map links to this part, it's named
+instead.
 
 When several bridges claim to be root (an access point running a bridge of its own, say), the one
 the other switches point at wins, and it is marked with a ★.

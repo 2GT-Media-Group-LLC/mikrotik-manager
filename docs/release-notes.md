@@ -13,6 +13,15 @@
   example, one of MikroMan's database connections was left unable to write, so some changes failed until
   a restart.
 
+- **SNMP switches get their links on the topology map** (#729, reported by davorlevanic). A SwOS switch
+  heard on a port together with other devices was left on its own. Where spanning tree proves the
+  cable, it's now drawn. A link you drew by hand stays, and isn't doubled. See
+  [Spanning tree](topology.md#spanning-tree).
+- **A client's connection path names SNMP and UniFi devices** instead of calling them "not managed", and
+  links to their pages (#729).
+- **The map no longer says the spanning-tree root is outside the managed fleet when it's a managed
+  device.** It names the device, and says that no link leads there (#729).
+
 If you're already on a 1.2 beta or release candidate, this update isn't one to a new version, so no
 backup is made.
 

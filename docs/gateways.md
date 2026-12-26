@@ -86,8 +86,10 @@ by their make (every Grandstream AP says "Grandstream") are known by address alo
 
 An SNMP device discovery doesn't put on the map is still drawn, on its own, with its role's icon
 (#607). Discovery leaves out a neighbour it can't place: one a router hears on a VLAN or bridge
-together with many others, say, since it can't tell which port that neighbour is cabled to. Drag
-the device into place and draw its links by hand. An SNMP device that's also managed as a MikroTik
+together with many others, say, since it can't tell which port that neighbour is cabled to. For a
+switch that runs spanning tree, its links are drawn where
+[spanning tree proves them](topology.md#spanning-tree) (#729). Otherwise, drag the device into place
+and draw its links by hand. An SNMP device that's also managed as a MikroTik
 device isn't drawn twice.
 
 ## Firewall API (OPNsense and pfSense)
