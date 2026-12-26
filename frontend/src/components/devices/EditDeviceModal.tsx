@@ -6,6 +6,7 @@ import { presetsForSite } from '../../hooks/useSitePresets';
 import PollOverridesCard from '../common/PollOverridesCard';
 import { useAuthStore } from '../../store/authStore';
 import { parsePort } from '../../utils/parsePort';
+import { deviceMoves, MOVE_NEEDS_PASSWORD } from '../../utils/deviceMove';
 import { API_SSL_PORT, portFieldError } from '../../utils/apiTls';
 import { isValidDeviceAddress, classifyAddress, addressFieldValue, sameAddress } from '../../utils/deviceAddress';
 import type { Device, DeviceType, IpAddress } from '../../types';
@@ -98,10 +99,13 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
   };
 
   const addressTrimmed = form.ip_address.trim();
-  // The server only sends the saved password to the address it was saved for;
-  // anyone but an admin moving a device has to type it again.
-  const isAdmin = useAuthStore((st) => st.user?.role === 'admin');
-  const passwordNeededForMove = !isAdmin && addressTrimmed !== '' && addressTrimmed !== device.ip_address && !form.api_password;
+  // The server only sends the saved password where it was saved for: anyone but
+  // a fleet admin changing the address, the route, a port, or turning API-SSL
+  // off has to type it again.
+  const fleetAdmin = useAuthStore((st) => st.user?.role === 'admin' && !st.user?.siteRoles);
+  const passwordNeededForMove = !fleetAdmin && !selectedPreset && !form.api_password && deviceMoves(device, {
+    address: addressTrimmed, apiPort: form.api_port, sshPort: form.ssh_port, apiSsl, jumpHostId,
+  });
   const addressInvalid = addressTrimmed.length > 0 && !isValidDeviceAddress(addressTrimmed);
   const showPlaintextWarning =
     addressTrimmed.length > 0 && !addressInvalid &&
@@ -152,6 +156,10 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
     const portError = portFieldError(form.api_port, 'API port') ?? portFieldError(form.ssh_port, 'SSH port');
     if (portError) {
       setError(portError);
+      return;
+    }
+    if (passwordNeededForMove) {
+      setError(MOVE_NEEDS_PASSWORD);
       return;
     }
     setLoading(true);
@@ -403,7 +411,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
               <div className="col-span-2">
                 <label className="label">
                   {passwordNeededForMove
-                    ? 'Password (needed to change the address)'
+                    ? 'Password (needed for this change) *'
                     : 'New Password (leave blank to keep existing)'}
                 </label>
                 <input
@@ -414,6 +422,7 @@ export default function EditDeviceModal({ device, onClose, onSuccess }: Props) {
                   autoComplete="new-password"
                   placeholder="••••••••"
                 />
+                {passwordNeededForMove && <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1">{MOVE_NEEDS_PASSWORD}</p>}
               </div>
               )}
             </div>

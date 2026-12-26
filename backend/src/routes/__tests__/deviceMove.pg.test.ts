@@ -164,6 +164,37 @@ suite('moving a device keeps its saved passwords at the old address (GHSA-63v6-w
     expect(apiLogins).toEqual([]);
   });
 
+  // The same address on another port can be another host: a port forwarded by a NAT rule.
+  it.each([
+    ['the API port', { api_port: 9999, api_tls: true }], ['API-SSL off', { api_tls: false }],
+    ['the port, in the clear', { api_port: 9999, api_tls: false }], ['the SSH port', { ssh_port: 2222 }],
+  ])('an operator must enter a password to change %s', async (_what, body) => {
+    currentUser = operator();
+    for (const key of ['dev', 'sshOnly']) {
+      const res = await request(app).put(`/api/devices/${id[key]}`).send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('password_required_for_address_change');
+    }
+    expect(apiLogins).toEqual([]);
+    expect(sshLogins).toEqual([]);
+  });
+
+  it('a new API port keeps the saved SSH password, a new SSH port does not', async () => {
+    currentUser = operator();
+    expect((await request(app).put(`/api/devices/${id.dev}`).send({ api_port: 9999, api_password: 'typed' })).status).toBe(200);
+    expect(apiLogins).toEqual([{ host: '192.0.2.1', password: 'typed' }]);
+    expect(await sshPassword(id.dev)).toBe('SSH-SECRET');
+    expect((await request(app).put(`/api/devices/${id.dev}`).send({ ssh_port: 2222, api_password: 'typed' })).status).toBe(200);
+    expect(await sshPassword(id.dev)).toBeNull();
+  });
+
+  it('sending the ports as they are, or turning API-SSL on, is not a move', async () => {
+    currentUser = operator();
+    expect((await request(app).put(`/api/devices/${id.dev}`).send({ api_port: 8729, ssh_port: 22, api_tls: true, notes: 'x' })).status).toBe(200);
+    await db.query(`UPDATE devices SET api_tls = FALSE WHERE id = $1`, [id.dev]);
+    expect((await request(app).put(`/api/devices/${id.dev}`).send({ api_tls: true })).status).toBe(200);
+  });
+
   it("an operator's move sends only the entered password, and drops the saved SSH one", async () => {
     currentUser = operator();
     const res = await request(app).put(`/api/devices/${id.dev}`).send({ ip_address: '10.0.0.66', api_password: 'typed' });
