@@ -232,6 +232,15 @@ suite('session log (#415)', () => {
     });
   });
 
+  it("names the client as its own site knows it, not another site's name for the same laptop", async () => {
+    await db.query(
+      `INSERT INTO clients (device_id, mac_address, hostname, ip_address, last_seen)
+       VALUES ($1, 'aa:bb:cc:00:00:01', 'laptop-a', '10.0.0.5', NOW() - INTERVAL '1 day'), ($2, 'aa:bb:cc:00:00:01', 'laptop-b', '10.1.0.5', NOW())`,
+      [id.devA, id.devB]);
+    const res = await request(app).get('/api/sessions');
+    expect(res.body.sessions.find((x: { id: number }) => x.id === id.sA)).toMatchObject({ client_name: 'laptop-a' });
+  });
+
   it("shows a site-scoped account only its sites' sessions", async () => {
     currentUser = { userId: 1, username: 'op', role: 'operator', siteRoles: { [id.A]: 'operator' } };
     const res = await request(app).get('/api/sessions');
