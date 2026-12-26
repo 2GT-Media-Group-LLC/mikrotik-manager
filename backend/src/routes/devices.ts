@@ -873,10 +873,16 @@ router.put('/:id', requireWrite, async (req, res) => {
   // prevent. So a non-admin moving a device must supply the password; admins
   // already hold full control and may reuse the stored one.
   // Fleet admins only: this sends the saved password to the new address (P1-6, P1-7).
-  const restrictedMove = !!(ipChanged || routeChanged) && (req.user?.role !== 'admin' || isSiteScoped(req.user));
+  // A port is part of the address: another port can be forwarded to another
+  // host, and no pinned certificate or host key covers it. Turning API-SSL off
+  // counts too, since the password would then cross the network in the clear.
+  const mayMoveSaved = req.user?.role === 'admin' && !isSiteScoped(req.user);
+  const sshPortChanged = ssh_port !== (existing.ssh_port ?? 22);
+  const tlsTurnedOff = tlsChanged && usesApiTls(existing);
+  const restrictedMove = !!(ipChanged || routeChanged || portChanged || sshPortChanged || tlsTurnedOff) && !mayMoveSaved;
   if (restrictedMove && !api_password && !presetReplacesApiCreds) {
     return res.status(400).json({
-      error: "Enter the device's API password to change its address. The saved password is only sent to the address it was saved for.",
+      error: "Enter the device's API password to change its address or ports, or to turn API-SSL off. The saved password is only sent where it was saved for.",
       code: 'password_required_for_address_change',
     });
   }
@@ -886,13 +892,13 @@ router.put('/:id', requireWrite, async (req, res) => {
   // the new address, at once for an SSH-only device and at the next backup or
   // terminal session otherwise (GHSA-63v6-w7qf-349f). After such a move the
   // device has only the passwords given now; SSH uses the API one unless an
-  // SSH password was given too.
-  const keepSavedSshPassword = !restrictedMove;
+  // SSH password was given too. Moving only the API port leaves SSH where it was.
+  const keepSavedSshPassword = !(restrictedMove && (ipChanged || routeChanged || sshPortChanged));
 
   // Added over SSH only (#174): there is no API to log in to yet, so a new
   // address or SSH login is checked over SSH instead.
   const sshLoginChanged = (typeof ssh_username === 'string' && ssh_username !== '' && ssh_username !== existing.ssh_username)
-    || !!ssh_password || ssh_port !== (existing.ssh_port ?? 22);
+    || !!ssh_password || sshPortChanged;
   if (existing.ssh_only && (ipChanged || routeChanged || sshLoginChanged || presetReplacesApiCreds)) {
     try {
       await readSshInfo({
