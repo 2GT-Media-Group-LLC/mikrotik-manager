@@ -228,7 +228,9 @@ export class CommandRunner {
       // stops at the first wave.
       const outcome = await withSafeApply(device, {
         kind: 'command.bulk',
-        summary: `Bulk command: ${run.command.slice(0, 80)}`,
+        // By number, not by text: this ends up in the note of the backup saved
+        // before the change, which viewers see, and a command can hold a password.
+        summary: `Bulk command run #${run.id}`,
         requireProtection: true,
       }, execute);
 

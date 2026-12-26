@@ -2965,6 +2965,10 @@ UPDATE app_settings SET key = 'remote_site_enroll_minutes'
   WHERE key = 'remote_site_enrol_minutes'
     AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'remote_site_enroll_minutes');
 DELETE FROM app_settings WHERE key = 'remote_site_enrol_minutes';
+-- The note on a backup saved before a bulk command held the command's text,
+-- passwords included, for everyone who may see backups. Now it names the run.
+UPDATE backups SET notes = 'Before change: Bulk command' WHERE notes LIKE 'Before change: Bulk command: %';
+UPDATE device_change_guards SET change_summary = 'Bulk command' WHERE change_summary LIKE 'Bulk command: %';
 `;
 
 const DEFAULT_SETTINGS = [
