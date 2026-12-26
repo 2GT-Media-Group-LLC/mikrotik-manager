@@ -10,6 +10,7 @@ import { query, queryOne } from '../config/database';
 import { logSafe } from '../utils/logSafe';
 import { managedOverIpv4 } from '../utils/firewallFamily';
 import { DeviceCollector, type DeviceRow } from './mikrotik/DeviceCollector';
+import { RouterOSTrapError } from './mikrotik/RouterOSClient';
 import { captureSnapshot } from './changeGuard/pathModel';
 import { analyzeChange, type PlannedChange } from './changeGuard/analyzeChange';
 import { withSafeApply, GuardRequiredError, type GuardDevice } from './changeGuard/ChangeGuard';
@@ -124,6 +125,10 @@ async function syncOnce(listId: number, deviceId: number): Promise<void> {
     try {
       await c.connect();
       plan = planSharedSync(await readList(c, list), desired, row.owned, { family: list.family, replaceOthers: list.replace_others });
+      // Noted before they're written: if the router refuses one after others
+      // landed, those are still this list's, and come off with it later. Not
+      // undone through Change Guard, whose restore can reboot the router.
+      if (plan.add.length) await setState(listId, deviceId, { owned: [...new Set([...row.owned, ...plan.add.map((e) => e.address)])] });
       if (planSize(plan)) await writePlan(c, d, list, plan);
     } finally {
       c.disconnect();
@@ -142,7 +147,8 @@ async function syncOnce(listId: number, deviceId: number): Promise<void> {
     await settle(listId, deviceId, 'done');
     if (planSize(plan)) console.log(`[shared-lists] ${logSafe(list.name)} on ${logSafe(d.name)}: ${plan.add.length} added, ${plan.set.length} changed, ${plan.remove.length} removed`);
   } catch (err) {
-    const waits = err instanceof Refused || err instanceof GuardRequiredError || err instanceof PartialApplyRevertError;
+    // One the router refused would be refused again every five minutes: it waits for an edit or Sync.
+    const waits = err instanceof Refused || err instanceof GuardRequiredError || err instanceof PartialApplyRevertError || err instanceof RouterOSTrapError;
     await setState(listId, deviceId, { error: ((err as Error).message || 'Failed').slice(0, 500), checked_at: new Date() }).catch(() => {});
     // One being taken off stays marked so; the next sweep tries again.
     if (!removing) await settle(listId, deviceId, waits ? 'refused' : 'failed').catch(() => {});
