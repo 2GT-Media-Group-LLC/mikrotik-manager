@@ -140,10 +140,16 @@ export function classifyPlanned(input: PlannedInput): Map<number, PlannedReason>
         : undefined;
     if (above !== undefined) {
       const b = busy.get(above)!;
-      const name = input.devices.get(above)?.name ?? `device #${above}`;
+      const up = input.devices.get(above);
+      const name = up?.name ?? `device #${above}`;
+      // A remote site's router is behind its hub, in another site. The reason is
+      // kept with the outage and shown to anyone who may see this device, so
+      // it doesn't name a device they may not.
+      const elsewhere = (up?.site_id ?? null) !== (dev?.site_id ?? null);
       candidates.push({
-        kind: 'upstream', until: b.until, windowId: null, byDeviceId: above,
-        reason: chain.length > 0
+        kind: 'upstream', until: b.until, windowId: null, byDeviceId: elsewhere ? null : above,
+        reason: elsewhere ? `MikroMan's ${busyWord(b)} of the router it connects through`
+          : chain.length > 0
           ? `MikroMan's ${busyWord(b)} of ${name}, which it is behind`
           : `MikroMan's ${busyWord(b)} of ${name}, in the same site`,
       });

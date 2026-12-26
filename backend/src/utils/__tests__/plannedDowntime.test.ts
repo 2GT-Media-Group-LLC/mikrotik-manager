@@ -54,7 +54,8 @@ describe('classifyPlanned', () => {
     const devices = new Map([[10, dev('core', 3)], [11, dev('access', 3, 10)], [12, dev('ap', 5, 11)]]);
     const r = classifyPlanned(input({ deviceIds: [11, 12], devices, inRollout: new Set([10]) }));
     expect(r.get(11)).toMatchObject({ kind: 'upstream', byDeviceId: 10, reason: "MikroMan's upgrade of core, which it is behind" });
-    expect(r.get(12)).toMatchObject({ kind: 'upstream', byDeviceId: 10 });
+    // In another site, so not named: whoever sees this device may not see that one.
+    expect(r.get(12)).toMatchObject({ kind: 'upstream', byDeviceId: null, reason: "MikroMan's upgrade of the router it connects through" });
   });
 
   it('with a way up known, a device in the same site but not behind it stays unplanned', () => {
