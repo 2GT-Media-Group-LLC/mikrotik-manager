@@ -1,7 +1,19 @@
-# MikroMan 1.2 (beta)
+# MikroMan 1.2 (release candidate)
 
-1.2 is in beta on the `dev` branch and the `:beta` images
+1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
+
+## Next release
+
+The first release candidate for 1.2. From here on 1.2 only gets fixes, and new features go into
+1.3. 1.2.0 is planned for January 2, 2027.
+
+It's the same as 1.2.0-beta.85 apart from the version number and these notes. If you're on the
+betas, update as usual: release candidates use the same `:beta` images.
+
+If something doesn't work, please
+[open an issue](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues) this week, so it
+can be fixed before 1.2.0.
 
 ## 1.2.0-beta.85
 

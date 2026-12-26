@@ -26,6 +26,9 @@ Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT
 So a new feature targets `dev`, and a fix for something broken in the stable release targets
 `main` (we copy it to `dev`). Not sure which? Use `dev` and we'll move it if needed.
 
+**1.2 is in feature freeze:** until 1.2.0 is out (planned for January 2, 2027), `dev` only takes
+fixes. Pull requests with new features are still welcome, and wait for 1.3.
+
 For anything bigger than a small fix, such as a new page, a change to the database or something
 that writes to devices, please open an issue or discussion first so we can agree on the approach
 before you spend time on it.
