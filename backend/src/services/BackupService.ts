@@ -14,9 +14,11 @@ import { parseImportOutput, type ImportResult } from '../utils/importResult';
 import { filterSections, wrapForSkip, extractSkips, supportsOnError, type RscSectionKey, type SkippedLine } from '../utils/rscRestore';
 import { sshHostCheck, explainSshError } from './sshHostCheck';
 import { deviceValues } from './pollSettings';
+import { logSafe } from '../utils/logSafe';
 import { sshRoute } from './jumpHosts';
 import { binaryBackupPassword, fetchBinaryBackup } from './binaryBackup';
 import type { BackupFormat } from '../utils/pollOverrides';
+import { readToEnd } from './sshOutput';
 
 const BACKUPS_DIR = process.env.BACKUPS_DIR || '/app/backups';
 
@@ -414,7 +416,6 @@ export class BackupService {
     // only after EXPORT_IDLE_MS with no output, or EXPORT_MAX_MS overall.
     return new Promise((resolve, reject) => {
       const conn = new SSHClient();
-      const chunks: Buffer[] = [];
       let settled = false;
       const fail = (err: Error) => {
         if (settled) return;
@@ -437,24 +438,14 @@ export class BackupService {
         stillAlive();
         conn.exec(command, (err, stream) => {
           if (err) return fail(err);
-
-          stream.on('data', (data: Buffer) => {
-            chunks.push(data);
-            stillAlive();
-          });
-
-          stream.stderr.on('data', (data: Buffer) => {
-            console.warn('SSH stderr:', data.toString());
-          });
-
-          stream.on('close', () => {
+          readToEnd(conn, stream, { onData: stillAlive, onStderr: (text) => console.warn('SSH stderr:', logSafe(text)) }).then((text) => {
             if (settled) return;
             settled = true;
             clearTimeout(idle);
             clearTimeout(overall);
             conn.end();
-            resolve(Buffer.concat(chunks).toString());
-          });
+            resolve(text);
+          }, (e) => fail(e as Error));
         });
       });
 
@@ -499,11 +490,7 @@ export class BackupService {
       const exec = (cmd: string): Promise<string> => new Promise((res, rej) => {
         conn.exec(cmd, (err, stream) => {
           if (err) return rej(err);
-          let out = '';
-          stream.on('data', (d: Buffer) => { out += d.toString(); });
-          stream.stderr.on('data', (d: Buffer) => { out += d.toString(); });
-          stream.on('close', () => res(out));
-          stream.on('error', rej);
+          readToEnd(conn, stream).then(res, rej);
         });
       });
 
@@ -517,6 +504,8 @@ export class BackupService {
               try {
                 dispatched = true;
                 const output = await exec(`/import file-name=${remoteFile}`);
+                // RouterOS always prints a verdict. Without one there's no telling how far it got.
+                if (!output.trim()) throw new Error('RouterOS gave no answer to the import');
                 await exec(`/file remove [find name="${remoteFile}"]`).catch(() => '');
                 if (commands) {
                   const { rest, skipped } = extractSkips(output, commands);
