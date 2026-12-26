@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.3
 
 - **MikroMan backs up its configuration before an update to a new version.** The first start after
   moving from 1.1 to 1.2, and from 1.2 to 1.3 later, saves a backup before the database changes, and
