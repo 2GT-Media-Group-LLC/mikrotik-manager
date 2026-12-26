@@ -9,7 +9,7 @@ import {
   conntrackActive, conntrackFields, dropRules, dropRates, chainField, coreLoads, temperatures, CONNTRACK_SPLIT_LIMIT, NEW_CONN_COMMENT,
   type DropSample,
 } from '../../utils/deviceGraphs';
-import { PartialApplyError, stepFailure } from '../changeGuard/partialApply';
+import { isAmbiguousWriteError, PartialApplyError, stepFailure } from '../changeGuard/partialApply';
 import { createHash } from 'crypto';
 import { ApiNotEnabledError } from '../../utils/sshOnly';
 import { lease, dropSessions, type Lease, type SessionLane } from './sessionPool';
@@ -5193,6 +5193,35 @@ export class DeviceCollector {
     const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
     const net = (addr & mask) >>> 0;
     return [net >>> 24, (net >>> 16) & 255, (net >>> 8) & 255, net & 255].join('.');
+  }
+
+  /**
+   * Run a write that takes several steps as one change: once anything has
+   * landed, or may have, a failure is a partial one, so Change Guard keeps its
+   * undo armed instead of leaving the device with half of it.
+   */
+  async asOneChange<T>(fn: () => Promise<T>): Promise<T> {
+    const client = this.client;
+    const execute = client.execute;
+    const isRead = (cmd: string) => /\/(print|get|monitor|monitor-traffic|check-for-updates|getall)$/.test(cmd);
+    let wrote = false;
+    client.execute = (async (cmd: string, ...rest: unknown[]) => {
+      try {
+        const r = await (execute as (...a: unknown[]) => Promise<Record<string, string>[]>).call(client, cmd, ...rest);
+        if (!isRead(cmd)) wrote = true;
+        return r;
+      } catch (err) {
+        if (!isRead(cmd) && isAmbiguousWriteError(err)) wrote = true;
+        throw err;
+      }
+    }) as typeof client.execute;
+    try {
+      return await fn();
+    } catch (err) {
+      throw wrote ? stepFailure(err, true) : err;
+    } finally {
+      client.execute = execute;
+    }
   }
 
   // ─── IP Services (for security-posture audit + hardening) ───────────────────

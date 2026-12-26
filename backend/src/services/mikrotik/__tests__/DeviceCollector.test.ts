@@ -411,6 +411,40 @@ describe('legacy wireless security', () => {
   });
 });
 
+// ── asOneChange ─────────────────────────────────────────────────────────────
+
+describe('asOneChange', () => {
+  const on = (fail: Record<string, Error>) => {
+    const collector = new DeviceCollector(testDevice);
+    (collector as unknown as { client: { execute: unknown } }).client = {
+      execute: jest.fn(async (cmd: string) => { if (fail[cmd]) throw fail[cmd]; return []; }),
+    };
+    return collector;
+  };
+  const trap = Object.create(RouterOSTrapError.prototype, { message: { value: 'bad value' } }) as Error;
+  const run = (c: DeviceCollector, ...cmds: string[]) => c.asOneChange(async () => {
+    for (const cmd of cmds) await (c as unknown as { client: { execute: (x: string) => Promise<unknown> } }).client.execute(cmd);
+    return 'ok';
+  });
+
+  it('marks a refusal after an earlier write as partial, and only then', async () => {
+    await expect(run(on({ '/ip/pool/add': trap }), '/interface/print', '/interface/wifi/add', '/ip/pool/add')).rejects.toMatchObject({ partialApply: true, message: 'bad value' });
+    await expect(run(on({ '/ip/pool/add': trap }), '/interface/print', '/ip/pool/add')).rejects.toBe(trap);
+    await expect(run(on({ '/interface/print': new Error('timed out') }), '/interface/print')).rejects.not.toHaveProperty('partialApply');
+  });
+
+  it('counts a write that timed out, which may have landed', async () => {
+    await expect(run(on({ '/ip/pool/add': new Error('timed out') }), '/ip/pool/add')).rejects.toMatchObject({ partialApply: true });
+  });
+
+  it('gives the result, and leaves the connection as it was', async () => {
+    const c = on({});
+    const before = (c as unknown as { client: { execute: unknown } }).client.execute;
+    expect(await run(c, '/ip/pool/add')).toBe('ok');
+    expect((c as unknown as { client: { execute: unknown } }).client.execute).toBe(before);
+  });
+});
+
 // ── Legacy CAPsMAN (#250) ────────────────────────────────────────────────────
 
 import { legacyFixture } from '../__fixtures__/legacyCapsman';
