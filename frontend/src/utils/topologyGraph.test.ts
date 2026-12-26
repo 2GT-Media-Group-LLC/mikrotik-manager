@@ -214,6 +214,38 @@ describe('buildTopologyGraph', () => {
     expect(noted).toHaveLength(1);
     expect(String(noted[0].data.stpNote)).toContain('0x2000.FF');
   });
+
+  it('names a managed root that no link joins to this part of the map (#729)', () => {
+    const br = (device_id: number, bridge_id: string, root: boolean, site_id = 1) => ({
+      device_id, bridge_name: 'bridge', bridge_id, root_bridge: root, root_bridge_id: root ? bridge_id : '0x4000.FF',
+      root_port: root ? null : 'e1', root_path_cost: root ? 0 : 20, protocol_mode: 'rstp', site_id,
+    });
+    const notes = (rootSite: number) => buildTopologyGraph(base({
+      devices: [dev(1), dev(2), dev(3, 'core')],
+      links: [link(1, 1, 2, 'e1', 'e2')],
+      bridges: [br(1, '0x8000.AA', false), br(2, '0x8000.BB', false), br(3, '0x4000.FF', true, rootSite)],
+    })).nodes.map((n) => n.data.stpNote).filter(Boolean).map(String);
+    expect(notes(1)).toEqual([expect.stringContaining('root is core')]);
+    // The same bridge id in another site is another network's.
+    expect(notes(2)).toEqual([expect.stringContaining('outside the managed fleet')]);
+  });
+
+  it('hangs devices under an SNMP switch the server joined by spanning tree, and that under the router (#729)', () => {
+    const toSwitch = (id: number, from: number, port: string, root_end: 'from' | 'to'): TopologyLink => ({
+      id, from_device_id: from, from_interface: port, external_id: 'ext-snmp5', link_type: 'stp', stp_role: 'root', root_end, discovered_at: '' });
+    const g = buildTopologyGraph(base({
+      devices: [{ ...dev(1), device_type: 'router' }, dev(2), dev(3)],
+      externalNodes: [{ id: 'ext-snmp5', name: 'PoE switch', address: '192.0.2.115', platform: '', mac: '', caps: '' }],
+      snmp: [{ extId: 'ext-snmp5', sourceId: 5, name: 'PoE switch', role: 'switch', ok: true }],
+      links: [toSwitch(-1, 2, 'ether1', 'from'), toSwitch(-2, 3, 'ether1', 'from'), toSwitch(-3, 1, 'ether2', 'to')],
+      upstreams: [2, 3].map((d) => ({ deviceId: d, bridgeName: 'b', upstreamDeviceId: null, confidence: 'external-upstream' as const, rootBridgeId: null, viaLinkId: 1 - d })),
+    }));
+    expect(g.edges).toHaveLength(3);
+    const y = (id: string) => g.nodes.find((n) => n.id === id)!.y;
+    expect(y('1')).toBeLessThan(y('ext-snmp5'));
+    expect(y('ext-snmp5')).toBeLessThan(y('2'));
+    expect(y('2')).toBe(y('3'));
+  });
 });
 
 describe('ends of hand-drawn links', () => {

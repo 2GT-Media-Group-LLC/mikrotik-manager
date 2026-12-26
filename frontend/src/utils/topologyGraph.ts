@@ -483,7 +483,15 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
     }
     // A modem or "the internet" drawn by hand goes above the device it feeds.
     const above = [...(adj.get(root!) || [])].find((n) => UPSTREAM_KINDS.has(manualById.get(n)?.kind ?? ''));
-    if (verdict?.confidence === 'external' && root) {
+    // The root may be managed all the same, on a part of the map no link joins
+    // to this one (#729). Ids repeat between sites, so only in the same site.
+    const sites = new Set(bridges.filter((b) => managed.includes(nodeId.device(b.device_id))).map((b) => b.site_id ?? null));
+    const owner = verdict?.confidence === 'external'
+      ? bridges.find((b) => (b.bridge_id ?? '').toLowerCase() === (verdict!.rootBridgeId ?? '').toLowerCase() && sites.has(b.site_id ?? null)) : undefined;
+    const ownerName = owner && devices.find((d) => d.id === owner.device_id)?.name;
+    if (ownerName && root) {
+      notes.set(root, `Spanning-tree root is ${ownerName}, but no link on the map leads there`);
+    } else if (verdict?.confidence === 'external' && root) {
       const named = input.stpDomains?.find((d) => d.rootBridgeId.toLowerCase() === (verdict!.rootBridgeId ?? '').toLowerCase())?.guessedName;
       notes.set(root, `Spanning-tree root is outside the managed fleet${verdict.rootBridgeId ? ` (${verdict.rootBridgeId}${named ? `, probably ${named}` : ''})` : ''}`);
     }
