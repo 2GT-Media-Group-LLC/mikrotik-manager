@@ -24,15 +24,24 @@ export interface ZonedParts {
 
 const DOW: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
+/** One formatter per zone: making one costs far more than using it. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let f = formatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone, hour12: false,
+      minute: '2-digit', hour: '2-digit', day: '2-digit', month: '2-digit', weekday: 'short',
+    });
+    formatters.set(timeZone, f);
+  }
+  return f;
+}
+
 /** Wall-clock fields of an instant in a given zone. Falls back to UTC if unknown. */
 export function zonedParts(date: Date, timeZone: string): ZonedParts {
   try {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-US', {
-        timeZone, hour12: false,
-        minute: '2-digit', hour: '2-digit', day: '2-digit', month: '2-digit', weekday: 'short',
-      }).formatToParts(date).map((p) => [p.type, p.value])
-    );
+    const parts = Object.fromEntries(formatterFor(timeZone).formatToParts(date).map((p) => [p.type, p.value]));
     return {
       minute: Number(parts.minute),
       // Some environments render midnight as hour "24".
@@ -77,10 +86,30 @@ export function matchField(field: string, val: number): boolean {
 export function cronMatches(cron: string, at: Date, timeZone = 'UTC'): boolean {
   const parts = cron.trim().split(/\s+/);
   if (parts.length < 5) return false;
-  const [minuteField, hourField, domField, monthField, dowField] = parts;
   const now = zonedParts(at, timeZone);
+  return matchField(parts[0], now.minute) && hourMatches(parts, now);
+}
 
-  if (!matchField(minuteField, now.minute)) return false;
+/**
+ * The last minute at or before `from` that the expression matches, no earlier
+ * than `floor`, or null. An hour that can't match is skipped whole: looking at
+ * every minute of a week took a quarter of a second for one window.
+ */
+export function lastMatch(cron: string, from: Date, floor: number, timeZone = 'UTC'): Date | null {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length < 5) return null;
+  let at = Math.floor(from.getTime() / 60_000) * 60_000;
+  while (at >= floor) {
+    const now = zonedParts(new Date(at), timeZone);
+    if (!hourMatches(parts, now)) { at -= (now.minute + 1) * 60_000; continue; }
+    if (matchField(parts[0], now.minute)) return new Date(at);
+    at -= 60_000;
+  }
+  return null;
+}
+
+/** Every field but the minute. */
+function hourMatches([, hourField, domField, monthField, dowField]: string[], now: ZonedParts): boolean {
   if (!matchField(hourField, now.hour)) return false;
   if (!matchField(monthField, now.month)) return false;
 

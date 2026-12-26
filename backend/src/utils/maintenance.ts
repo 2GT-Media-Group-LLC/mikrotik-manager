@@ -1,4 +1,4 @@
-import { cronMatches } from './cron';
+import { lastMatch } from './cron';
 
 /**
  * Whether a maintenance window covers a device right now (P2-26).
@@ -57,14 +57,9 @@ export function coveringOccurrence(
   if (t < start) return null;
   const durationMin = Math.min(Math.ceil((end - start) / 60_000), MAX_OCCURRENCE_MIN);
   const thisMinute = Math.floor(t / 60_000) * 60_000;
-  for (let i = 0; i <= durationMin; i++) {
-    const at = thisMinute - i * 60_000;
-    if (at < start - 60_000) break;
-    if (cronMatches(cron, new Date(at), timeZone) && t <= at + (end - start)) {
-      return { start: new Date(at), end: new Date(at + (end - start)) };
-    }
-  }
-  return null;
+  // Only the latest start matters: an earlier one ended before it would.
+  const at = lastMatch(cron, now, Math.max(thisMinute - durationMin * 60_000, start - 60_000), timeZone)?.getTime();
+  return at !== undefined && t <= at + (end - start) ? { start: new Date(at), end: new Date(at + (end - start)) } : null;
 }
 
 export function windowCovers(
