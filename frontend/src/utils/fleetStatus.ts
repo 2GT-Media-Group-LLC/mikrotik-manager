@@ -27,22 +27,19 @@ export type FleetStatusKind = 'loading' | 'empty' | 'healthy' | 'degraded';
 
 export interface FleetStatus {
   kind: FleetStatusKind;
-  /** Compact label for the summary header. */
-  headline: string;
-  /** Sentence form for the operations hero. */
+  /** The line both dashboard views open with. */
   sentence: string;
   tone: 'neutral' | 'good' | 'warn';
 }
 
 export function fleetStatus(devices?: FleetSummaryDevices | null): FleetStatus {
   if (!devices) {
-    return { kind: 'loading', headline: 'Checking…', sentence: 'Checking…', tone: 'neutral' };
+    return { kind: 'loading', sentence: 'Checking…', tone: 'neutral' };
   }
   if (devices.total === 0) {
     return {
       kind: 'empty',
-      headline: 'No devices yet',
-      sentence: 'No devices in this site yet.',
+      sentence: 'No devices yet',
       tone: 'neutral',
     };
   }
@@ -52,19 +49,17 @@ export function fleetStatus(devices?: FleetSummaryDevices | null): FleetStatus {
   if (n === 0 && d === 0) {
     return {
       kind: 'healthy',
-      headline: 'All systems nominal',
-      sentence: "Everything's running.",
+      sentence: "Everything's running",
       tone: 'good',
     };
   }
   const parts = [
-    n > 0 ? `${n} ${plural(n)} unreachable` : null,
+    n > 0 ? `${n} ${plural(n)} offline` : null,
     d > 0 ? `${d} ${n > 0 ? '' : `${plural(d)} `}degraded` : null,
   ].filter(Boolean).map((p) => (p as string).replace(/\s+/g, ' ').trim());
   return {
     kind: 'degraded',
-    headline: parts.join(' · '),
-    sentence: `${parts.join(', ')}.`,
+    sentence: parts.join(', '),
     tone: 'warn',
   };
 }

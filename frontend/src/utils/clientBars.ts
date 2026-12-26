@@ -45,3 +45,48 @@ export function barLabel(minutes: number): string {
   if (minutes < 1440) return `${minutes / 60}-hour`;
   return `${minutes / 1440}-day`;
 }
+
+const DAY = 86_400_000;
+
+export interface TrendPoint { ts: number; value: number | null; low: number | null; before: number | null }
+
+/**
+ * The Connected Clients line: each slot's peak, beside the peak 24 hours
+ * earlier. A stretch without polls gets an empty point, so the line breaks
+ * there instead of drawing clients nobody counted.
+ */
+export function clientTrend(points: ClientPoint[], earlier: ClientPoint[], minutes: number): TrendPoint[] {
+  const before = new Map(clientBars(earlier, minutes).map((b) => [b.ts + DAY, b.value]));
+  const gap = Math.max(2 * minutes, 30) * 60_000;
+  const trend: TrendPoint[] = [];
+  for (const bar of clientBars(points, minutes)) {
+    const last = trend[trend.length - 1];
+    if (last && bar.ts - last.ts > gap) trend.push({ ts: last.ts + minutes * 60_000, value: null, low: null, before: null });
+    trend.push({ ...bar, before: before.get(bar.ts) ?? null });
+  }
+  return trend;
+}
+
+const TICK_MINUTES = new Map([['1h', 10], ['6h', 60], ['24h', 240], ['7d', 1440]]);
+
+/** Round local times for the axis: 16:00, 20:00, and midnights on the week. */
+export function timeTicks(from: number, to: number, range: string): number[] {
+  const step = TICK_MINUTES.get(range) ?? 240;
+  const at = new Date(from);
+  at.setHours(0, 0, 0, 0);
+  const ticks: number[] = [];
+  for (; at.getTime() <= to; at.setMinutes(at.getMinutes() + step)) {
+    if (at.getTime() >= from) ticks.push(at.getTime());
+  }
+  return ticks;
+}
+
+/** Whole, round steps from zero to just above the highest count. */
+export function countTicks(max: number): number[] {
+  const rough = Math.max(1, (max * 1.1) / 4);
+  const unit = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((m) => m * unit).find((s) => s >= rough) ?? rough;
+  const ticks = [0];
+  while (ticks[ticks.length - 1] < max * 1.1) ticks.push(ticks.length * step);
+  return ticks;
+}

@@ -207,7 +207,7 @@ Scoped to the selected site:
 - Wireless (APs, CAPsMAN, RF channels and signals)
 - Backups, Firmware, Bulk commands
 
-Also scoped: the Operations feed (Things to Handle, Recent Activity, capacity), Config
+Also scoped: the Operations feed (Needs attention, Recent Activity, capacity), Config
 Health findings, anomaly detection, the Connected Clients chart, and traffic analytics.
 
 Dismissing an insight hides it in the view it was dismissed in: one site, or all sites. A
@@ -310,10 +310,14 @@ its total is the fleet total**, and the chart reads the fleet-wide series with a
 history. Single-site installs therefore lose nothing. Once you genuinely split the fleet,
 each site's chart builds its own history from that point.
 
-The number beside the chart is the clients connected now. Each bar is the most clients
-connected at once in its slot of time: 5 minutes on the 1h view, 10 on 6h, 30 on 24h and 3
-hours on 7d (the caption names it). Hovering a bar also shows the slot's low. Because a bar is
-a peak, the newest one can sit a little above the number when clients have just left.
+**Clients**, above the chart, is the clients connected now. Each point on the line is the
+most clients connected at once in its slot of time: 5 minutes on the 1h view, 10 on 6h, 30 on
+24h and 3 hours on 7d (hover **Clients** beside the chart to see which). Hovering the line also
+shows the slot's low. Because a point is a peak, the newest one can sit a little above the
+number when clients have just left.
+
+The grey line is the same time 24 hours earlier, on every view but 7d. The line breaks where
+nothing was polled for more than half an hour, or for more than two slots.
 
 ## A note on client counts
 
