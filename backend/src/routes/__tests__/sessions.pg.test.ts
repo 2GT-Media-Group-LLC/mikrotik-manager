@@ -211,6 +211,20 @@ suite('session log (#415)', () => {
       expect((await request(app).get('/api/sessions')).status).toBe(200);
     });
 
+    it('leaves connections for everything else: an account runs three at a time', async () => {
+      currentUser = fleetAdmin();
+      let running: Promise<{ status: number }>[] = [];
+      await locked(async () => {
+        running = Array.from({ length: 3 }, () => request(app).get('/api/sessions').then((r) => r));
+        expect(await until(6)).toBe(6);
+        const res = await request(app).get('/api/sessions');
+        expect([res.status, res.body.code]).toEqual([429, 'too_many_searches']);
+        expect((await db.query('SELECT 1 AS ok'))).toEqual([{ ok: 1 }]);
+      });
+      expect((await Promise.all(running)).map((r) => r.status)).toEqual([200, 200, 200]);
+      expect((await request(app).get('/api/sessions')).status).toBe(200);
+    });
+
     it('is cancelled when the browser goes away, and leaves the pool usable', async () => {
       currentUser = fleetAdmin();
       const server = app.listen(0);

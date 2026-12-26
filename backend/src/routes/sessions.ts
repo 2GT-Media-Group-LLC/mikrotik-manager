@@ -139,6 +139,11 @@ export function sessionFilters(req: Request): Parsed {
 
 type SessionRow = Record<string, unknown> & { total_count?: never; device_id: number | null; server_addr: string };
 
+/** Searches running now, by account. */
+const searching = new Map<number, number>();
+const SEARCHES_PER_USER = 3;
+const SEARCHES_AT_ONCE = 6;
+
 // GET /api/sessions — newest first
 router.get('/', async (req, res) => {
   const f = sessionFilters(req);
@@ -160,6 +165,18 @@ router.get('/', async (req, res) => {
     (await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [SESSION_SEARCH_LIMIT_KEY]))?.value);
   const gone = new AbortController();
   res.on('close', () => { if (!res.writableEnded) gone.abort(); });
+  // Each search holds two of the pool's connections for as long as it runs, so
+  // a handful at once left none for signing in and polling.
+  const who = req.user!.userId;
+  const mine = searching.get(who) ?? 0;
+  if (mine >= SEARCHES_PER_USER || [...searching.values()].reduce((a, b) => a + b, 0) >= SEARCHES_AT_ONCE) {
+    return res.status(429).json({
+      error: mine >= SEARCHES_PER_USER ? 'Your earlier searches are still running. Wait for one to finish, then try again.'
+        : 'Several searches are running already. Try again in a moment.',
+      code: 'too_many_searches',
+    });
+  }
+  searching.set(who, mine + 1);
   let rows: SessionRow[];
   let count: { n: number } | null;
   try {
@@ -197,6 +214,9 @@ router.get('/', async (req, res) => {
       error: `The search took longer than ${limitSec} seconds and was stopped. Try a shorter time range, or add an address, port or device. An admin can allow more time under Settings → General.`,
       code: 'query_timeout',
     });
+  } finally {
+    const left = (searching.get(who) ?? 1) - 1;
+    if (left > 0) searching.set(who, left); else searching.delete(who);
   }
   const total = count?.n ?? 0;
   // The server's name, from what a lookup in the device's site answered with
