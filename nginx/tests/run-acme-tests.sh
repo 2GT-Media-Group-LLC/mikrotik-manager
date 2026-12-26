@@ -2,7 +2,8 @@
 # Runs acme-status.sh in each of its modes, in the nginx image's own base (read
 # from nginx/Dockerfile, so a base bump is tested as shipped), then checks the
 # entrypoint starts on a read-only root filesystem, as docker-compose.yml runs
-# it. Used by CI and scripts/ci-preflight.sh. Needs Docker and network access.
+# it, and that the backend can move to a new address. Used by CI and
+# scripts/ci-preflight.sh. Needs Docker and network access.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 BASE=$(sed -n 's/^FROM \(nginx:alpine@sha256:[0-9a-f]*\).*/\1/p' "$ROOT/nginx/Dockerfile")
@@ -65,3 +66,5 @@ for tls in https proxy http; do
     printf '%s\n' "$out" | grep -Fq "server \"$upstream\";"
     echo "Read-only nginx configuration passed for TLS_MODE=$tls."
 done
+
+sh "$ROOT/nginx/tests/backend-address.sh" "$IMAGE"
