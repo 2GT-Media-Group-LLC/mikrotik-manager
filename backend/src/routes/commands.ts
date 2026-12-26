@@ -22,7 +22,7 @@ router.use(requireAuth);
 // Run ids are plain numbers, read the same way by the site check and the handler.
 guardIdParams(router, ['id'], 'Not found');
 
-import { assessCommand } from '../utils/commandRisk';
+import { assessCommand, COMMAND_TOO_LONG, MAX_COMMAND_LENGTH } from '../utils/commandRisk';
 import { spreadsheetSafe } from '../utils/csvSafe';
 import { refuseSecrets } from '../utils/secretAccess';
 import { parseScheduleInput, nextRunAt, describeSchedule, type ScheduleInput } from '../utils/commandSchedule';
@@ -92,7 +92,8 @@ router.post('/preview', async (req, res) => {
   const { command, device_ids, wave_size } = req.body as
     { command?: string; device_ids?: number[]; wave_size?: number };
 
-  if (!command?.trim()) return res.status(400).json({ error: 'command is required' });
+  if (typeof command !== 'string' || !command.trim()) return res.status(400).json({ error: 'command is required' });
+  if (command.length > MAX_COMMAND_LENGTH) return res.status(400).json({ error: COMMAND_TOO_LONG });
   if (!Array.isArray(device_ids) || device_ids.length === 0) {
     return res.status(400).json({ error: 'device_ids array is required' });
   }
@@ -134,7 +135,8 @@ router.post('/runs', requireSiteAdmin, async (req, res) => {
     halt_on_failure?: boolean; use_change_guard?: boolean; start?: boolean; acknowledge_risk?: boolean;
   };
 
-  if (!command?.trim()) return res.status(400).json({ error: 'command is required' });
+  if (typeof command !== 'string' || !command.trim()) return res.status(400).json({ error: 'command is required' });
+  if (command.length > MAX_COMMAND_LENGTH) return res.status(400).json({ error: COMMAND_TOO_LONG });
   if (!Array.isArray(device_ids) || device_ids.length === 0) {
     return res.status(400).json({ error: 'device_ids array is required' });
   }
