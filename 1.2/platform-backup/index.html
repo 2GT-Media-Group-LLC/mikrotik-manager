@@ -1276,6 +1276,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#before-an-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before an update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Before an update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#going-back-after-an-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Going back after an update
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-schedule" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2048,6 +2076,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#before-an-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before an update
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Before an update">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#going-back-after-an-update" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Going back after an update
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-schedule" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2193,6 +2249,73 @@ with nothing changed.</p>
 destinations to copy it to, and click <strong>Back up now</strong>. The backup runs in the background
 and appears in the list when it's finished. Download it from the list with the download
 button.</p>
+<h2 id="before-an-update">Before an update<a class="headerlink" href="#before-an-update" title="Permanent link">&para;</a></h2>
+<p>From 1.2, MikroMan backs up its own configuration when it's updated to a new minor version (1.1 to
+1.2, 1.2 to 1.3), before anything in the database changes. Nothing needs to be turned on. A
+fleet admin sees a notice afterwards, and the backup shows as <strong>Before update</strong> in the list under
+<strong>Settings → Server Backup</strong>. The last three are kept, apart from the schedule's count.</p>
+<p>It's a safety net, not a replacement for your own backups:</p>
+<ul>
+<li>It holds the <strong>configuration</strong>, not history such as events, clients and outages. To keep
+  those too, make a <strong>Configuration + database</strong> backup before you update.</li>
+<li>It's <strong>kept on this server only</strong>. Download it from the notice.</li>
+<li>It <strong>never stops an update</strong>. If it can't be made, because the disk is full, say, MikroMan starts
+  anyway, and the notice says why.</li>
+</ul>
+<p>Its passphrase is the first of these that applies:</p>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>The passphrase is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A passphrase is saved for the schedule</td>
+<td>That one</td>
+</tr>
+<tr>
+<td><code>ENCRYPTION_KEY</code> is set in <code>.env</code></td>
+<td>Your <code>ENCRYPTION_KEY</code></td>
+</tr>
+<tr>
+<td>Neither</td>
+<td>One MikroMan makes. The notice shows it, and so does the key button next to the backup in the list. It's also in the <code>app_data</code> volume, in <code>upgrade-backups/</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="going-back-after-an-update">Going back after an update<a class="headerlink" href="#going-back-after-an-update" title="Permanent link">&para;</a></h3>
+<p>The database only moves forwards, so going back to the version before means starting that
+version with an empty database and restoring the backup. <strong>What was added or changed since the
+update is lost, and so is history</strong>, unless you made a <strong>Configuration + database</strong> backup
+beforehand and restore that instead.</p>
+<ol>
+<li>
+<p>Get the backup and its passphrase, from <strong>Settings → Server Backup</strong>. If MikroMan doesn't start,
+   copy them out of its container instead:</p>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>compose<span class="w"> </span>cp<span class="w"> </span>backend:/app/backups/platform<span class="w"> </span>./mikroman-backups
+docker<span class="w"> </span>compose<span class="w"> </span>cp<span class="w"> </span>backend:/app/data/upgrade-backups<span class="w"> </span>./mikroman-passphrases
+</code></pre></div>
+<p>The second folder is only there when MikroMan made the passphrase.</p>
+</li>
+<li>
+<p>Empty the database. This deletes what the newer version has, so check the backup from step 1
+   first:</p>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>compose<span class="w"> </span>stop<span class="w"> </span>nginx<span class="w"> </span>backend
+docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>postgres<span class="w"> </span>dropdb<span class="w"> </span>-U<span class="w"> </span>mikrotik<span class="w"> </span>mikrotik_manager
+docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>postgres<span class="w"> </span>createdb<span class="w"> </span>-U<span class="w"> </span>mikrotik<span class="w"> </span>mikrotik_manager
+</code></pre></div>
+</li>
+<li>
+<p>Start the older version. With the published images, set it in <code>.env</code>, <code>MTM_TAG=1.1.44</code> say, and run
+   <code>docker compose up -d</code>. From a git checkout, <code>git checkout v1.1.44</code> and
+   <code>docker compose up -d --build backend nginx</code>.</p>
+</li>
+<li>Sign in as <code>admin</code> / <code>admin</code> and choose a password. The restore replaces this account.</li>
+<li>Under <strong>Settings → Server Backup</strong>, click <strong>Restore from a file…</strong>, choose the backup, enter its
+   passphrase, and restore the configuration.</li>
+</ol>
 <h2 id="the-schedule">The schedule<a class="headerlink" href="#the-schedule" title="Permanent link">&para;</a></h2>
 <p>Turn on <strong>Back up automatically</strong> and choose:</p>
 <ul>

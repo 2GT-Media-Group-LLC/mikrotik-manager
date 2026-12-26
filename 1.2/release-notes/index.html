@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2865,6 +2876,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc2" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3844,6 +3866,31 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc3">1.2.0-rc.3<a class="headerlink" href="#120-rc3" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>MikroMan backs up its configuration before an update to a new version.</strong> The first start after
+  moving from 1.1 to 1.2, and from 1.2 to 1.3 later, saves a backup before the database changes, and
+  tells a fleet admin where it is and how to open it. It's kept on the server, so download it. See
+  <a href="../platform-backup/#before-an-update">Before an update</a>.</li>
+<li>
+<p><strong>A platform backup that fails part-way no longer causes other errors.</strong> On a full disk, for
+  example, one of MikroMan's database connections was left unable to write, so some changes failed until
+  a restart.</p>
+</li>
+<li>
+<p><strong>SNMP switches get their links on the topology map</strong> (#729, reported by davorlevanic). A SwOS switch
+  heard on a port together with other devices was left on its own. Where spanning tree proves the
+  cable, it's now drawn. A link you drew by hand stays, and isn't doubled. See
+  <a href="../topology/#spanning-tree">Spanning tree</a>.</p>
+</li>
+<li><strong>A client's connection path names SNMP and UniFi devices</strong> instead of calling them "not managed", and
+  links to their pages (#729).</li>
+<li><strong>The map no longer says the spanning-tree root is outside the managed fleet when it's a managed
+  device.</strong> It names the device, and says that no link leads there (#729).</li>
+</ul>
+<p>If you're already on a 1.2 beta or release candidate, this update isn't one to a new version, so no
+backup is made.</p>
+<p>Updating adds two columns to the platform backup settings.</p>
 <h2 id="120-rc2">1.2.0-rc.2<a class="headerlink" href="#120-rc2" title="Permanent link">&para;</a></h2>
 <p>Fixes from a security review of our own before 1.2.0, four from ajnadox, and two reports. Please
 update, especially if you give people accounts for single sites.</p>
