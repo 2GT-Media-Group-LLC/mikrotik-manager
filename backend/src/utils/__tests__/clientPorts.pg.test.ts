@@ -145,6 +145,18 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     expect(plan).toMatch(/CTE client_names/);
   });
 
+  // Read again for each sighting, they took the Clients page past its time limit with 300 devices.
+  it('reads the ports, links and bridges once, however many sightings there are', async () => {
+    const plan = (await db.query<{ 'QUERY PLAN': string }>(
+      `EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) WITH ${INFRA_PORTS_CTE}
+       SELECT DISTINCT ON (c.mac_address) c.mac_address FROM clients c
+        ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}`,
+    )).map((r) => r['QUERY PLAN']);
+    const reads = plan.filter((l) => /(Scan.* on (infra_ports|topology_links ul|device_bridges))\b/.test(l));
+    expect(reads.length).toBeGreaterThanOrEqual(4);
+    expect(reads.filter((l) => !/loops=1\)|never executed/.test(l))).toEqual([]);
+  });
+
   it('shows a client on the edge port, not on an uplink bond', async () => {
     const p = await picks();
     expect(p['02:00:00:00:00:01']).toBe('asw/ether5');

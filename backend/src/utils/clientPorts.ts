@@ -79,6 +79,11 @@ const BOND_MEMBERS = (alias: string) =>
  * the query, and where it guessed the list to be long (many VLAN interfaces
  * share their device's MAC) it worked the whole list out again for every
  * sighting: a site with three switches and 6,000 clients took over 25 seconds (#697).
+ *
+ * DISTINCT on the ports learned from a neighbour's MAC, so Postgres estimates
+ * the list by its ports and not by the clients behind them. Too long a guess
+ * and CLIENT_PORT_RANK reads the whole list for every sighting instead of
+ * looking it up.
  */
 export const INFRA_PORTS_CTE = `infra_ports AS MATERIALIZED (
   WITH link_ports AS (
@@ -103,7 +108,7 @@ export const INFRA_PORTS_CTE = `infra_ports AS MATERIALIZED (
   -- discovery on their management VLAN interface, so the link reads
   -- "VLAN10 ↔ VLAN10" and names no port; the trunk port then looked like an
   -- access port, and every switch along the chain claimed the clients behind it.
-  SELECT hc.device_id, hc.interface_name
+  SELECT DISTINCT hc.device_id, hc.interface_name
     FROM clients hc
     JOIN interfaces ni ON UPPER(ni.mac_address) = UPPER(hc.mac_address) AND ni.device_id <> hc.device_id
    WHERE hc.interface_name IS NOT NULL AND COALESCE(hc.client_type, '') <> 'wireless'
@@ -128,7 +133,7 @@ export const INFRA_PORTS_CTE = `infra_ports AS MATERIALIZED (
  * bond or peer link). Needs INFRA_PORTS_CTE in the query's WITH clause.
  */
 export const CLIENT_PORT_RANK = `(CASE
-    WHEN EXISTS (SELECT 1 FROM infra_ports ip WHERE ip.device_id = c.device_id AND ip.port = c.interface_name)
+    WHEN (c.device_id, c.interface_name::text) IN (SELECT ip.device_id, ip.port FROM infra_ports ip)
      AND NOT EXISTS (SELECT 1 FROM bridge_vlan_entries bb WHERE bb.device_id = c.device_id AND bb.bridge = c.interface_name)
       THEN 2
     WHEN EXISTS (SELECT 1 FROM bridge_vlan_entries b WHERE b.device_id = c.device_id AND b.port = c.interface_name)
@@ -146,22 +151,32 @@ export const deviceTier = (alias: string) => `CASE ${alias}.device_type WHEN 'ro
  * not below it, so another sighting says better where it is. The tier rule
  * covers a bridge that hears no BPDUs and calls itself root, whose uplink
  * spanning tree doesn't mark.
+ *
+ * The links are looked up with IN, whose list is worked out once. As an EXISTS
+ * on the client's own port it was joined again for every sighting, and
+ * Postgres went through all the devices each time.
  */
 const LEADS_UP = `(EXISTS (SELECT 1 FROM device_bridges sb WHERE sb.device_id = c.device_id
       AND COALESCE(sb.protocol_mode, 'none') <> 'none' AND sb.root_port = c.interface_name)
-    OR EXISTS (SELECT 1 FROM topology_links ul
-                 JOIN devices ud ON ud.id = ul.to_device_id
-                 JOIN devices cd ON cd.id = c.device_id
-                WHERE ul.from_device_id = c.device_id AND ul.from_interface = c.interface_name
-                  AND ${deviceTier('ud')} < ${deviceTier('cd')}))`;
+    OR COALESCE((c.device_id, c.interface_name) IN (
+      SELECT ul.from_device_id, ul.from_interface
+        FROM topology_links ul
+        JOIN devices ud ON ud.id = ul.to_device_id
+        JOIN devices cd ON cd.id = ul.from_device_id
+       WHERE ${deviceTier('ud')} < ${deviceTier('cd')}), FALSE))`;
 
 /**
  * How far down its spanning tree the device sits (its cost to the root). A
  * client seen only on uplinks, behind equipment the manager doesn't manage,
  * is nearest the deepest device that sees it on a port leading down.
+ *
+ * One map of every device's depth, read once: a subquery naming the client's
+ * device runs again for each sighting, and with 300 devices and 60,000
+ * clients that alone took seconds.
  */
-const TREE_DEPTH = `COALESCE((SELECT MAX(sb.root_path_cost) FROM device_bridges sb WHERE sb.device_id = c.device_id
-    AND COALESCE(sb.protocol_mode, 'none') <> 'none'), 0)`;
+const TREE_DEPTH = `COALESCE(((SELECT jsonb_object_agg(t.device_id, t.cost) FROM (
+      SELECT sb.device_id, MAX(sb.root_path_cost) AS cost FROM device_bridges sb
+       WHERE COALESCE(sb.protocol_mode, 'none') <> 'none' GROUP BY sb.device_id) t) ->> c.device_id::text)::int, 0)`;
 
 /**
  * The sighting that says where a client is, best first. Columns of `clients c`.
