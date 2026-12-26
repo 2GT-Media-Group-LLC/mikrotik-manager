@@ -7,6 +7,7 @@ import { randomBytes } from 'crypto';
 import { queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { maskSecretsForReadOnly } from '../utils/redactSecrets';
+import { guestSubnetError } from '../utils/guestSubnet';
 import { DeviceCollector, DeviceRow } from '../services/mikrotik/DeviceCollector';
 import { readCapsman } from '../services/mikrotik/capsmanRead';
 import { guestConfigName, guestFlavor, planCapsmanGuest, planCapsmanGuestRemoval } from '../utils/capsmanGuest';
@@ -143,8 +144,8 @@ router.post('/setup', requireWrite, async (req, res) => {
   if (ssid?.ssid && (ssid.ssid.length < 1 || ssid.ssid.length > 32)) { res.status(400).json({ error: 'SSID must be 1-32 characters' }); return; }
   if (ssid?.passphrase && ssid.passphrase.length < 8) { res.status(400).json({ error: 'Passphrase must be at least 8 characters (or empty for an open network)' }); return; }
   if (vlanId !== undefined && (!Number.isInteger(vlanId) || vlanId < 1 || vlanId > 4094)) { res.status(400).json({ error: 'vlanId must be 1-4094' }); return; }
-  if (!/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(gatewayCidr || '')) { res.status(400).json({ error: 'gatewayCidr must look like 10.5.50.1/24' }); return; }
-  if (!/^\d{1,3}(\.\d{1,3}){3}-\d{1,3}(\.\d{1,3}){3}$/.test(poolRange || '')) { res.status(400).json({ error: 'poolRange must look like 10.5.50.10-10.5.50.254' }); return; }
+  const subnet = guestSubnetError(gatewayCidr, poolRange);
+  if (subnet) { res.status(400).json({ error: subnet.error, field: subnet.field }); return; }
   if (rateLimit && !/^\d+[kMG]?\/\d+[kMG]?$/.test(rateLimit)) { res.status(400).json({ error: 'rateLimit must look like 10M/10M (rx/tx)' }); return; }
 
   const deviceId = requestDeviceId(req);
@@ -167,12 +168,12 @@ router.post('/setup', requireWrite, async (req, res) => {
       timeoutSec: 300,
       change: interfaceName ? { kind: 'path-object.change', name: interfaceName, what: 'Putting a hotspot on it' } : undefined,
     },
-    (c) => c.setupGuestNetwork({
+    (c) => c.asOneChange(() => c.setupGuestNetwork({
       name: name.toLowerCase(), gatewayCidr, poolRange, dnsName, rateLimit,
       interfaceName: interfaceName || undefined,
       ssid: ssid?.ssid ? { ssid: ssid.ssid, passphrase: ssid.passphrase || undefined } : undefined,
       vlanId, masquerade: masquerade !== false,
-    }));
+    })));
 });
 
 // ─── Vouchers (hotspot users) ─────────────────────────────────────────────────

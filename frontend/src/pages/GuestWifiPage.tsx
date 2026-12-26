@@ -10,6 +10,7 @@ import { guestWifiApi, devicesApi, type GuestWifiOverview } from '../services/ap
 import { useCanWrite } from '../hooks/useCanWrite';
 import type { Device } from '../types';
 import DevicePicker from '../components/common/DevicePicker';
+import { guestSubnetError } from '../utils/guestSubnet';
 
 type HS = Record<string, string>;
 
@@ -90,6 +91,7 @@ function SetupWizard({ deviceId, interfaces, isAP, capsman, onDone }: {
   });
   const set = <K extends keyof typeof form>(k: K) => (v: typeof form[K]) => setForm(f => ({ ...f, [k]: v }));
   const [warnings, setWarnings] = useState<string[]>([]);
+  const subnet = guestSubnetError(form.gatewayCidr, form.poolRange);
 
   const mutation = useMutation({
     meta: { inlineError: true },
@@ -220,10 +222,12 @@ function SetupWizard({ deviceId, interfaces, isAP, capsman, onDone }: {
         <div>
           <label className="label">Gateway address (CIDR)</label>
           <input className="input font-mono" value={form.gatewayCidr} onChange={e => set('gatewayCidr')(e.target.value)} placeholder="10.5.50.1/24" />
+          {subnet?.field === 'gatewayCidr' && <p className="text-xs text-red-500 mt-1">{subnet.error}</p>}
         </div>
         <div>
           <label className="label">DHCP pool range</label>
           <input className="input font-mono" value={form.poolRange} onChange={e => set('poolRange')(e.target.value)} placeholder="10.5.50.10-10.5.50.254" />
+          {subnet?.field === 'poolRange' && <p className="text-xs text-red-500 mt-1">{subnet.error}</p>}
         </div>
         <div>
           <label className="label">Guest speed limit (rx/tx)</label>
@@ -256,7 +260,7 @@ function SetupWizard({ deviceId, interfaces, isAP, capsman, onDone }: {
 
       <div className="mt-5 flex justify-end">
         <button className="btn-primary flex items-center gap-2"
-          disabled={mutation.isPending || (mode === 'existing' ? !form.interfaceName : !form.ssid.trim() || (mode === 'capsman' && capsman?.flavor === 'wifi' && !form.vlanId))}
+          disabled={mutation.isPending || subnet !== null || (mode === 'existing' ? !form.interfaceName : !form.ssid.trim() || (mode === 'capsman' && capsman?.flavor === 'wifi' && !form.vlanId))}
           onClick={() => mutation.mutate()}>
           {mutation.isPending ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
           {mutation.isPending ? 'Setting up…' : 'Create Guest Network'}
