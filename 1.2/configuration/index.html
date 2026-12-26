@@ -2667,7 +2667,7 @@
 <tr>
 <td><code>BACKEND_UPSTREAM</code></td>
 <td><code>backend:3001</code></td>
-<td>Internal backend address as <code>host:port</code> or <code>[IPv6]:port</code>. Unset or empty uses the default.</td>
+<td>Internal backend address as <code>host:port</code> or <code>[IPv6]:port</code>. Unset or empty uses the default. A name in DNS is looked up again as it runs, so the backend can get a new address without restarting nginx.</td>
 </tr>
 <tr>
 <td><code>TRUSTED_PROXIES</code></td>

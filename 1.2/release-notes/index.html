@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2854,6 +2865,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3822,6 +3844,83 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc2">1.2.0-rc.2<a class="headerlink" href="#120-rc2" title="Permanent link">&para;</a></h2>
+<p>Fixes from a security review of our own before 1.2.0, four from ajnadox, and two reports. Please
+update, especially if you give people accounts for single sites.</p>
+<p><strong>Fixed: a site's maintenance window counted for every site.</strong> A command scheduled to run <strong>only
+inside a maintenance window</strong> took a window for one site, or <strong>Quick Maintenance</strong> there, as
+covering every device it was meant for. So a reboot or an update could run on other sites outside
+their windows. It now keeps to the site the window is for. If you use such schedules, look at their
+recent runs.</p>
+<p><strong>Security</strong></p>
+<ul>
+<li><strong>A saved password no longer follows a device to another port.</strong> An operator could change a
+  device's API or SSH port without its password, and the saved one was sent there. With a port
+  forward on the router, that could be a machine of their own. Changing a port, or turning API-SSL
+  off, now asks for the password. A fleet admin can still do it with the saved one.</li>
+<li><strong>A long command can't stall MikroMan.</strong> Any signed-in account, viewers included, could send a
+  very long command preview and hold up the whole server while it was checked.</li>
+<li><strong>A bulk command's text is no longer in backup notes.</strong> The backup saved before a bulk command was
+  named after it, so viewers could read the command, and any password in it. The notes already saved
+  are cleaned up. If you ran a bulk command with a password in it on a 1.2 beta, consider changing
+  that password.</li>
+<li><strong>An account for one site stays out of other sites.</strong> A site operator could rewrite a ZeroTier
+  Central network that had another site's routers in it, put a router back on a shared or country
+  list it was being taken off, or change a country list that was on no router yet. The page to block
+  a client, planned downtime and kept firewall zones could name devices of another site.</li>
+<li><strong>A new encryption key now covers every saved secret.</strong> DNS server passwords and the AI
+  Connections client secret stayed under the old key, while the settings page said the old one could
+  be retired. If you retired a key before this version, open those two settings and enter the
+  secrets again.</li>
+</ul>
+<p><strong>Firewall</strong></p>
+<ul>
+<li><strong>A quick firewall preset no longer skips its final drop rule</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/724">#724</a>, by ajnadox).
+  If the router had a drop rule that only worked at some hours, or only for some packets, the preset
+  counted it as already there and left the router open the rest of the time. If you used <strong>Input
+  Basics</strong> or another preset on a router that already had rules, check that it ends with a full drop.</li>
+<li><strong>"Drop invalid" alone no longer counts as an input firewall</strong> on the Security tab
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/726">#726</a>, reported by ajnadox). A router that drops only some traffic now gets a
+  softer finding, so you may see new ones. Mute it where that's on purpose.</li>
+</ul>
+<p><strong>Backups and changes</strong></p>
+<ul>
+<li><strong>A cut-off backup or restore is reported as one.</strong> If the connection closed in the middle of an
+  export, the half that had arrived was saved as a good backup. If it closed during a restore,
+  MikroMan said nothing was changed and cancelled the automatic undo.</li>
+<li>A configuration restore works with more than 1,000 devices when one is behind another, and says
+  what to do when remote sites are in the way.</li>
+<li><strong>Change back now</strong> on a timed change is recorded once Change Guard is done with it.</li>
+<li><strong>Guest Wi-Fi setup</strong> checks the gateway and pool addresses before it changes anything, and is
+  undone if a later step fails. Before, it could leave the guest SSID up without its login page.</li>
+<li>A shared address list the router refuses part of keeps track of what it did add.</li>
+</ul>
+<p><strong>Remote sites and tunnels</strong></p>
+<ul>
+<li>A remote site is removed only once its peer is gone from the hub for good, and not while its router
+  is being added. A router added another way is matched to its site by its WireGuard key.</li>
+<li>Setting up a WireGuard tunnel or ZeroTier network no longer takes over an interface of the same
+  name that somebody else made, or deletes it later.</li>
+<li>The subnet form says why OSPF's addresses can't go over a remote site's tunnel, and what to use
+  instead (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/727">#727</a>, from Ron).</li>
+</ul>
+<p><strong>Speed and reliability</strong></p>
+<ul>
+<li><strong>The Clients page is much faster with many devices</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/723">#723</a>, by ajnadox). With 300
+  devices it could take over 20 seconds or fail.</li>
+<li><strong>No more 502 after the backend is recreated</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/725">#725</a>, by ajnadox). nginx now follows
+  it to its new address.</li>
+<li><strong>The limit on changes is counted per user</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/728">#728</a>, by ajnadox). Everyone behind one
+  address used to share 120 changes a minute.</li>
+<li>A DNS server, UniFi console or firewall that stops in the middle of an answer no longer stops the
+  reading of all of them until a restart.</li>
+<li>An account can run three <strong>Sessions</strong> searches at once, so they can't use up every database
+  connection. Sessions name a client as its own site knows it.</li>
+<li>A bandwidth test that can't clean up its temporary user right away tries again. Long repeating
+  maintenance windows no longer slow MikroMan down.</li>
+</ul>
+<p>Updating cleans up the backup notes mentioned above and adds one column to a table of kept firewall
+zones.</p>
 <h2 id="120-rc1">1.2.0-rc.1<a class="headerlink" href="#120-rc1" title="Permanent link">&para;</a></h2>
 <p>The first release candidate for 1.2. From here on 1.2 only gets fixes, and new features go into
 1.3. 1.2.0 is planned for January 2, 2027.</p>
