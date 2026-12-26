@@ -1690,11 +1690,14 @@ export interface ClientPathHop {
   port: string | null;
   /** Spanning tree named this step, or neighbour discovery's ranking chose it. */
   how: 'stp' | 'discovery';
-  /** The site's SNMP gateway, or the internet past it. */
-  kind?: 'gateway' | 'internet';
+  /** The site's SNMP gateway, the internet past it, or another SNMP or UniFi device. */
+  kind?: 'gateway' | 'internet' | 'snmp' | 'unifi';
+  /** An SNMP or UniFi step: its role, and the id of its page. */
+  role?: SnmpRole;
+  ref?: number;
   /** The internet step: the gateway's WAN interfaces with a public address. */
   wan?: import('../types').GatewayWan[];
-  /** The gateway step: its last SNMP read worked. */
+  /** A gateway, SNMP or UniFi step: its last read worked. */
   ok?: boolean;
 }
 

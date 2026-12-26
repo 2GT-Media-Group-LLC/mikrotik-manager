@@ -28,7 +28,10 @@ import { query } from '../../config/database';
 import { resolveStpUpstreams, type StpBridge, type StpLink, type UpstreamVerdict } from '../../utils/stpUpstream';
 import { UPSTREAM_CANDIDATE, UPSTREAM_IS_TOP, UPSTREAM_LINK_ORDER, deviceTier } from '../../utils/clientPorts';
 import { loadBondMembers } from './bondMembers';
-import { siteGateways, isGatewayNeighbour, type GatewayWan, type SiteGateway } from './siteGateway';
+import { siteGateways, siteSnmpDevices, isGatewayNeighbour, type GatewayWan, type SiteGateway } from './siteGateway';
+import { siteUnifiDevices } from '../unifi';
+import { bridgeMac } from './snmpSwitchLinks';
+import type { SnmpRole } from '../clientIpSources';
 
 export interface PathHop {
   /** The managed device at this step, or null for equipment the manager doesn't manage (or the viewer can't see). */
@@ -45,11 +48,14 @@ export interface PathHop {
   port: string | null;
   /** Spanning tree named this step, or neighbour discovery's ranking chose it. */
   how: 'stp' | 'discovery';
-  /** The site's SNMP gateway, or the internet past it (withGateway). */
-  kind?: 'gateway' | 'internet';
+  /** The site's SNMP gateway, the internet past it (withGateway), or another SNMP or UniFi device (withReadDevices). */
+  kind?: 'gateway' | 'internet' | 'snmp' | 'unifi';
+  /** An SNMP or UniFi step: its role, and the id of its page. */
+  role?: SnmpRole;
+  ref?: number;
   /** The internet step: the gateway's WAN interfaces with a public address. */
   wan?: GatewayWan[];
-  /** The gateway step: its last SNMP read worked. */
+  /** A gateway, SNMP or UniFi step: its last read worked. */
   ok?: boolean;
 }
 
@@ -194,7 +200,13 @@ export async function clientPath(startDeviceId: number, canSee: (siteId: number 
         from_port: portName(rootPortOf(v.bridgeName)), port: portName(back?.from_interface ?? forward?.to_interface), how: 'stp',
       };
     } else if (v?.confidence === 'external-upstream') {
+      // Not heard on this device's own port, but another in the site may have
+      // heard it, by the MAC in its bridge id: that gives its name and address (#729).
+      const mac = bridgeMac(v.designatedBridgeId);
       const via = v.viaLinkId != null ? here.links.find((l) => l.id === v.viaLinkId) : undefined;
+      const heard = via ?? (mac.length === 12
+        ? here.links.find((l) => l.to_device_id == null && (l.neighbor_mac ?? '').toLowerCase().replace(/[^0-9a-f]/g, '') === mac)
+        : undefined);
       const fromPort = portName(rootPortOf(v.bridgeName));
       // Spanning tree's upstream may be managed in another site: the same box
       // when the link on the root port proves it and that box owns the bridge.
@@ -205,8 +217,8 @@ export async function clientPath(startDeviceId: number, canSee: (siteId: number 
       hop = proven && owns
         ? crossSite(proven, via?.neighbor_identity ?? null, via?.neighbor_address ?? null, fromPort, portName(via?.to_interface), 'stp')
         : {
-          device_id: null, name: v.upstreamName || 'Switch not managed here', device_type: null,
-          ip: via?.neighbor_address ?? null, managed: false, from_port: fromPort, port: portName(via?.to_interface), how: 'stp',
+          device_id: null, name: v.upstreamName || heard?.neighbor_identity?.trim() || 'Switch not managed here', device_type: null,
+          ip: heard?.neighbor_address ?? null, managed: false, from_port: fromPort, port: portName(via?.to_interface), how: 'stp',
         };
     } else {
       // No spanning-tree answer: discovery's ranking, a tier up only from a root bridge.
@@ -291,4 +303,23 @@ export async function withGateway(startDeviceId: number, hops: PathHop[]): Promi
     if (g) return [...hops, gatewayHop(g, portName(l.from_interface), portName(l.to_interface)), internet(g)];
   }
   return hops;
+}
+
+/**
+ * A step MikroMan reads but doesn't manage, an SNMP device (#607) or one from
+ * a UniFi console, named and linked as what it is rather than "not managed"
+ * (#729). Matched as the map does: by address, or a system name only it has.
+ */
+export async function withReadDevices(startDeviceId: number, hops: PathHop[]): Promise<PathHop[]> {
+  const i = hops.findIndex((h) => h.device_id == null && !h.kind && !h.other_site);
+  if (i < 0) return hops;
+  const below = [...hops.slice(0, i)].reverse().find((h) => h.device_id != null)?.device_id ?? startDeviceId;
+  const site = (await query<{ site_id: number | null }>(`SELECT site_id FROM devices WHERE id = $1`, [below]))[0]?.site_id;
+  if (site == null) return hops;
+  const hop = hops[i];
+  const g = (await siteSnmpDevices([site])).find((x) => isGatewayNeighbour(x, { address: hop.ip, name: hop.name }));
+  const named = (step: PathHop) => hops.map((h, n) => (n === i ? step : h));
+  if (g) return named({ ...hop, kind: 'snmp', name: g.name, ip: g.address, role: g.role, ref: g.sourceId, ok: g.ok });
+  const u = hop.ip ? (await siteUnifiDevices([site])).find((x) => norm(x.ip) === norm(hop.ip)) : undefined;
+  return u ? named({ ...hop, kind: 'unifi', name: u.name, role: u.role, ref: u.id, ok: u.online }) : hops;
 }

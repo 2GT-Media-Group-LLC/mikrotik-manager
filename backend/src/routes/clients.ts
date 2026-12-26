@@ -18,7 +18,7 @@ import { clientJourney, clientSignal, roamLog } from '../services/roamJourney';
 import { fluxString } from '@influxdata/influxdb-client';
 import { counterDeltas } from '../utils/counterDeltas';
 import { INFRA_PORTS_CTE, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, CLIENT_PAGE_ORDER, CLIENT_MAC_COLUMNS, CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_NAMES_COLUMNS, withMacColumns, INFRA_MAC } from '../utils/clientPorts';
-import { clientPath, deviceOwningMac, withGateway, type PathHop } from '../services/topology/clientPath';
+import { clientPath, deviceOwningMac, withGateway, withReadDevices, type PathHop } from '../services/topology/clientPath';
 import { activeBlock, blockClient, blockRefusal, blockTargets, listBlocks, unblockClient } from '../services/clientBlock';
 
 // Effective category: the user's override wins; otherwise the fingerprint.
@@ -465,6 +465,7 @@ router.get('/:mac', async (req, res) => {
   // Then the site's SNMP gateway and the internet, where discovery shows the way.
   const path = await clientPath(start, canSee)
     .then((hops) => withGateway(start, hops).catch(() => hops))
+    .then((hops) => withReadDevices(start, hops).catch(() => hops))
     .catch((e) => {
       console.warn('[Clients] path for %s: %s', logSafe(mac), logSafe((e as Error).message));
       return [] as PathHop[];

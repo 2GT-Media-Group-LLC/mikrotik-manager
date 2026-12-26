@@ -30,6 +30,7 @@ import { CATEGORY_META, SELECTABLE_CATEGORIES } from '../utils/clientCategories'
 import type { ClientDetail } from '../services/api';
 import type { SignalPoint } from '../services/api';
 import clsx from 'clsx';
+import { roleLabel } from '../utils/snmpDevices';
 import { formatRatePair } from '../utils/wifiRate';
 import ClientAddressLists from '../components/clients/ClientAddressLists';
 import ClientLeaseStatus from '../components/clients/ClientLeaseStatus';
@@ -292,6 +293,15 @@ function ConnectionDiagram({ client }: { client: ClientDetail }) {
                   { text: 'SNMP gateway' },
                   ...(h.ip ? [{ text: h.ip, mono: true }] : []),
                   ...(h.ok === false ? [{ text: 'last read failed', bad: true }] : []),
+                ]} />
+            ) : h.kind === 'snmp' || h.kind === 'unifi' ? (
+              <PathNode icon={h.role === 'gateway' ? Shield : deviceIcon(h.role === 'ap' ? 'wireless_ap' : h.role)} tone="up" name={h.name}
+                to={h.ref ? `/${h.kind}-devices/${h.ref}` : undefined}
+                lines={[
+                  ...(h.port ? [{ text: h.port, mono: true }] : []),
+                  { text: `${h.kind === 'unifi' ? 'UniFi' : 'SNMP'} ${h.role === 'other' || !h.role ? 'device' : roleLabel(h.role).toLowerCase()}` },
+                  ...(h.ip ? [{ text: h.ip, mono: true }] : []),
+                  ...(h.ok === false ? [{ text: h.kind === 'unifi' ? 'offline' : 'last read failed', bad: true }] : []),
                 ]} />
             ) : <PathNode icon={!h.managed || h.other_site ? Box : deviceIcon(h.device_type ?? undefined)}
               tone={h.managed && !h.other_site ? 'up' : 'unmanaged'}
