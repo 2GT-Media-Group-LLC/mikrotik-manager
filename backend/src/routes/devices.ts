@@ -6001,6 +6001,31 @@ router.post('/:id/tools/capture', requireWrite, async (req, res) => {
 // The test sends the target's login to :id, so the target gets a temporary one for it.
 // If only address is provided: manual mode — user must ensure the btest server is already running.
 const btestTargets = new Set<number>();
+
+/** A target that can't be reached right after the test is tried again: 30 seconds, 2, 10 and 60 minutes later. */
+const BTEST_RETRY_MS = [30_000, 120_000, 600_000, 3_600_000];
+
+/** Take the test's login off its target, and leave the bandwidth server as it was. Never throws. */
+async function putBtestTargetBack(
+  targetId: number, client: RouterOSClient, prior: { enabled: string; authenticate: string } | null, attempt = 0,
+): Promise<void> {
+  try {
+    await client.connect();
+    await removeTestLogin(client);
+    if (prior) await client.execute('/tool/bandwidth-server/set', prior);
+  } catch (err) {
+    const wait = BTEST_RETRY_MS[attempt];
+    console.warn(`[btest] couldn't put device ${logSafe(targetId)} back after the test${wait ? `; trying again in ${wait / 1000} seconds` : ''}: ${logSafe((err as Error).message)}`);
+    if (wait) {
+      setTimeout(() => {
+        // Another test took over, and cleans up after itself.
+        if (!btestTargets.has(targetId)) void putBtestTargetBack(targetId, client, prior, attempt + 1);
+      }, wait).unref();
+    }
+  } finally {
+    client.disconnect();
+  }
+}
 router.post('/:id/tools/btest', requireWrite, async (req, res) => {
   const { target_device_id, address, direction = 'both', duration = 5, protocol = 'tcp' } = req.body as {
     target_device_id?: number; address?: string; direction?: string; duration?: number; protocol?: string;
@@ -6112,19 +6137,7 @@ router.post('/:id/tools/btest', requireWrite, async (req, res) => {
     client.disconnect();
     // Take the login off the target and put its btest server back as it was
     // (success or failure). Nothing was changed if it was never reached.
-    if (serverClient && loginTouched) {
-      try {
-        await serverClient.connect();
-        await removeTestLogin(serverClient).catch((err) =>
-          console.warn(`[btest] couldn't remove the temporary user from device ${logSafe(targetId)}: ${logSafe((err as Error).message)}`));
-        if (serverPrior) await serverClient.execute('/tool/bandwidth-server/set', serverPrior);
-      } catch (err) {
-        // Best-effort — don't mask the original error
-        console.warn(`[btest] couldn't put device ${logSafe(targetId)} back after the test: ${logSafe((err as Error).message)}`);
-      } finally {
-        serverClient.disconnect();
-      }
-    }
+    if (serverClient && loginTouched && targetId !== null) await putBtestTargetBack(targetId, serverClient, serverPrior);
     if (targetId !== null) btestTargets.delete(targetId);
   }
 });
