@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { reencryptAll, encryptionStatus } from '../encryptedData';
+import { reencryptAll, encryptionStatus, encryptedColumns } from '../encryptedData';
 import { query } from '../../config/database';
 
 jest.mock('../../config/database', () => ({ query: jest.fn() }));
@@ -30,12 +30,12 @@ describe('reencryptAll', () => {
     fs.writeFileSync(backupOld, 'O:backup-body');
     fs.writeFileSync(backupCurrent, 'C:backup-body');
 
-    mockQuery.mockImplementation((async (sql: string) => {
+    mockQuery.mockImplementation((async (sql: string, params?: unknown[]) => {
       if (/FROM devices WHERE api_password_encrypted/.test(sql)) return [{ id: 1, value: 'O:pw1' }, { id: 2, value: 'C:pw2' }];
       if (/FROM devices WHERE ssh_password_encrypted/.test(sql)) return [{ id: 1, value: 'garbage' }];
       if (/FROM credential_presets/.test(sql)) return [];
       if (/FROM device_ssh_keys/.test(sql)) return [{ id: 5, value: 'O:private-key' }];
-      if (/FROM app_settings/.test(sql)) return [{ value: { issuer: 'x', client_secret_encrypted: 'O:oidc' } }];
+      if (/FROM app_settings/.test(sql)) return params?.[0] === 'oidc_config' ? [{ value: { issuer: 'x', client_secret_encrypted: 'O:oidc' } }] : [];
       if (/FROM backups/.test(sql)) return [{ id: 9, file_path: backupOld }, { id: 10, file_path: backupCurrent }];
       return [];
     }) as never);
@@ -80,6 +80,7 @@ describe('alert channel and webhook secrets', () => {
         { id: 1, type: 'telegram', config: { chat_id: '42', bot_token: 'plain-token' } },
         { id: 2, type: 'email', config: { smtp_host: 'mail', smtp_pass: 'enc:O:old-pass' } },
       ];
+      if (/secret AS value FROM webhooks/.test(sql)) return [{ id: 7, value: 'plain-hmac' }, { id: 8, value: 'enc:C:hmac' }];
       if (/FROM webhooks/.test(sql)) return [{ id: 7, secret: 'plain-hmac' }, { id: 8, secret: 'enc:C:hmac' }];
       return [];
     }) as never);
@@ -102,5 +103,40 @@ describe('alert channel and webhook secrets', () => {
     expect(updates()).toEqual(expect.arrayContaining([
       [expect.stringMatching(/UPDATE alert_channels/), [JSON.stringify({ smtp_host: 'mail', smtp_pass: 'enc:C:old-pass' }), 2]],
     ]));
+  });
+});
+
+// These two stayed under the old key, while the page said it could be retired.
+describe('DNS server passwords and the AI Connections secret', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuery.mockImplementation((async (sql: string, params?: unknown[]) => {
+      if (/password AS value FROM dns_sources/.test(sql)) return [{ id: 3, value: 'enc:O:dns' }, { id: 4, value: 'enc:C:dns' }, { id: 5, value: 'plain' }];
+      if (/FROM app_settings/.test(sql) && params?.[0] === 'ai_connections') return [{ value: { enabled: true, oauth_client_secret_encrypted: 'O:ai' } }];
+      return [];
+    }) as never);
+  });
+
+  it('are counted while an older key opens them', async () => {
+    const byName = Object.fromEntries((await encryptionStatus(false)).map((l) => [l.location, l]));
+    expect(byName['DNS server passwords']).toMatchObject({ current: 1, old: 1, unreadable: 0 });
+    expect(byName['AI Connections client secret']).toMatchObject({ old: 1 });
+  });
+
+  it('are moved to the current key', async () => {
+    expect(await reencryptAll()).toEqual({ rewritten: 2, unreadable: 0 });
+    expect(mockQuery.mock.calls.filter((c) => /^UPDATE/.test(String(c[0])))).toEqual([
+      ['UPDATE app_settings SET value = $1, updated_at = NOW() WHERE key = $2', [{ enabled: true, oauth_client_secret_encrypted: 'C:ai' }, 'ai_connections']],
+      ['UPDATE dns_sources SET password = $1 WHERE id = $2', ['enc:C:dns', 3]],
+    ]);
+  });
+
+  // Every column or setting that holds ciphertext has to be on the list: this reads the schema.
+  it('covers every *_encrypted column in the schema', () => {
+    const schema = fs.readFileSync(path.join(__dirname, '../../db/migrate.ts'), 'utf8');
+    const named = new Set([...schema.matchAll(/^\s*(?:ALTER TABLE \w+ ADD COLUMN IF NOT EXISTS )?(\w+_encrypted)\s+TEXT/gm)].map((m) => m[1]));
+    const covered = new Set(encryptedColumns().map((c) => c.column));
+    expect(named.size).toBeGreaterThan(5);
+    expect([...named].filter((c) => !covered.has(c))).toEqual([]);
   });
 });

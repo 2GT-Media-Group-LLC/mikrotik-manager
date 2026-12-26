@@ -21,6 +21,7 @@ import { decrypt } from '../../utils/crypto';
 import { setExtraDecryptionKeys } from '../../utils/secrets';
 import { openConfig } from '../../utils/alertChannelSecrets';
 import { encryptedColumns } from '../encryptedData';
+import { sealedCiphertext } from '../../utils/sealed';
 import { readHeader, readRecords, type BackupContents } from './format';
 import { publicTables, primaryKey, tableColumns, qi } from './engine';
 import { CONFIG_TABLES, NEVER_RESTORED, APP_SETTINGS_STATE_KEYS } from './tables';
@@ -184,6 +185,8 @@ export async function compareWithFile(path: string, passphrase: string): Promise
       const enc = encrypted.get(t) ?? new Set<string>();
       const valueOf = (r: Row, c: string) => {
         if (enc.has(c)) return open(r[c]);
+        const sealed = typeof r[c] === 'string' ? sealedCiphertext(r[c]) : null;
+        if (sealed) return open(sealed);
         if (t === 'alert_channels' && c === 'config' && r['config'] && typeof r['config'] === 'object') {
           try { return openConfig(String(r['type'] ?? ''), r['config'] as Record<string, unknown>); } catch { return r['config']; }
         }
