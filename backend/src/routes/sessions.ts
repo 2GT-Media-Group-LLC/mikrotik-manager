@@ -134,6 +134,8 @@ router.get('/', async (req, res) => {
            LEFT JOIN devices d ON d.id = s.device_id
            LEFT JOIN LATERAL (
              SELECT hostname FROM clients c
+               -- As it is known in this session's own site: a laptop that is in two has a name in each.
+               JOIN devices cd ON cd.id = c.device_id AND cd.site_id IS NOT DISTINCT FROM d.site_id
               WHERE s.client_mac IS NOT NULL AND c.mac_address = s.client_mac AND c.hostname IS NOT NULL AND c.hostname <> ''
               ORDER BY c.last_seen DESC NULLS LAST LIMIT 1
            ) c ON TRUE
