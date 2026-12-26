@@ -112,7 +112,7 @@ export function classifyPlanned(input: PlannedInput): Map<number, PlannedReason>
     // A window the user set up says the most, so it names the reason.
     let win: { w: MaintenanceWindowRow; end: Date } | null = null;
     for (const w of input.windows) {
-      const occ = coveringOccurrence(w, id, input.now, input.timeZone, dev?.site_id ?? null);
+      const occ = coveringOccurrence(w, { id, site_id: dev?.site_id ?? null }, input.now, input.timeZone);
       if (occ && (!win || occ.end > win.end)) win = { w, end: occ.end };
     }
     if (win) {

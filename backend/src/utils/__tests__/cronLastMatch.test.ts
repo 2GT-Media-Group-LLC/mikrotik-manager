@@ -22,9 +22,9 @@ describe('lastMatch', () => {
   });
 
   it('is quick for a week-long window that never comes round', () => {
-    const w = { device_ids: [], start_at: '2020-01-01T00:00:00Z', end_at: '2020-01-08T00:00:00Z', recurring_cron: '0 0 31 2 *', active: true };
+    const w = { device_ids: [], start_at: '2020-01-01T00:00:00Z', end_at: '2020-01-08T00:00:00Z', recurring_cron: '0 0 31 2 *', site_id: null, active: true };
     const t = Date.now();
-    for (let i = 0; i < 50; i++) expect(windowCovers(w, 1, new Date('2026-06-01T12:34:00Z'), 'Europe/Amsterdam')).toBe(false);
+    for (let i = 0; i < 50; i++) expect(windowCovers(w, { id: 1, site_id: null }, new Date('2026-06-01T12:34:00Z'), 'Europe/Amsterdam')).toBe(false);
     expect(Date.now() - t).toBeLessThan(1000);
   });
 });

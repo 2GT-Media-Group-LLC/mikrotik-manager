@@ -1,86 +1,86 @@
 import { coveringOccurrence, parseWeeklyCron, parseWindowInput, weeklyCron, windowCovers, windowScope, type MaintenanceWindowRow } from '../maintenance';
 
 const w = (over: Partial<MaintenanceWindowRow>): MaintenanceWindowRow => ({
-  device_ids: [], start_at: '2026-09-01T02:00:00Z', end_at: '2026-09-01T04:00:00Z',
+  site_id: null, device_ids: [], start_at: '2026-09-01T02:00:00Z', end_at: '2026-09-01T04:00:00Z',
   recurring_cron: null, active: true, ...over,
 });
 const at = (iso: string) => new Date(iso);
 
 describe('windowCovers', () => {
   it('covers every device when no devices are listed (what the UI saved)', () => {
-    expect(windowCovers(w({}), 8, at('2026-09-01T03:00:00Z'))).toBe(true);
-    expect(windowCovers(w({}), 1, at('2026-09-01T03:00:00Z'))).toBe(true);
+    expect(windowCovers(w({}), { id: 8, site_id: null }, at('2026-09-01T03:00:00Z'))).toBe(true);
+    expect(windowCovers(w({}), { id: 1, site_id: null }, at('2026-09-01T03:00:00Z'))).toBe(true);
   });
 
   it('covers only the listed devices when there are some', () => {
-    expect(windowCovers(w({ device_ids: [8] }), 8, at('2026-09-01T03:00:00Z'))).toBe(true);
-    expect(windowCovers(w({ device_ids: [8] }), 1, at('2026-09-01T03:00:00Z'))).toBe(false);
+    expect(windowCovers(w({ device_ids: [8] }), { id: 8, site_id: null }, at('2026-09-01T03:00:00Z'))).toBe(true);
+    expect(windowCovers(w({ device_ids: [8] }), { id: 1, site_id: null }, at('2026-09-01T03:00:00Z'))).toBe(false);
   });
 
   it('respects the one-off span and the active flag', () => {
-    expect(windowCovers(w({}), 8, at('2026-09-01T04:30:00Z'))).toBe(false);
-    expect(windowCovers(w({ active: false }), 8, at('2026-09-01T03:00:00Z'))).toBe(false);
+    expect(windowCovers(w({}), { id: 8, site_id: null }, at('2026-09-01T04:30:00Z'))).toBe(false);
+    expect(windowCovers(w({ active: false }), { id: 8, site_id: null }, at('2026-09-01T03:00:00Z'))).toBe(false);
   });
 
   it('repeats a weekly window on later weeks, for its duration', () => {
     // Sundays 02:00-04:00 UTC; first occurrence Sunday 6 September.
     const weekly = w({ start_at: '2026-09-06T02:00:00Z', end_at: '2026-09-06T04:00:00Z', recurring_cron: '0 2 * * 0' });
-    expect(windowCovers(weekly, 8, at('2026-09-27T03:15:00Z'))).toBe(true);   // three Sundays later
-    expect(windowCovers(weekly, 8, at('2026-09-27T04:30:00Z'))).toBe(false);  // after that occurrence
-    expect(windowCovers(weekly, 8, at('2026-09-28T03:00:00Z'))).toBe(false);  // a Monday
-    expect(windowCovers(weekly, 8, at('2026-08-30T03:00:00Z'))).toBe(false);  // before the first
+    expect(windowCovers(weekly, { id: 8, site_id: null }, at('2026-09-27T03:15:00Z'))).toBe(true);   // three Sundays later
+    expect(windowCovers(weekly, { id: 8, site_id: null }, at('2026-09-27T04:30:00Z'))).toBe(false);  // after that occurrence
+    expect(windowCovers(weekly, { id: 8, site_id: null }, at('2026-09-28T03:00:00Z'))).toBe(false);  // a Monday
+    expect(windowCovers(weekly, { id: 8, site_id: null }, at('2026-08-30T03:00:00Z'))).toBe(false);  // before the first
   });
 
   it('evaluates the repeat in the manager time zone', () => {
     // Daily 02:00 in New York is 06:00 UTC (EDT).
     const daily = w({ start_at: '2026-09-01T06:00:00Z', end_at: '2026-09-01T07:00:00Z', recurring_cron: '0 2 * * *' });
-    expect(windowCovers(daily, 8, at('2026-09-20T06:30:00Z'), 'America/New_York')).toBe(true);
-    expect(windowCovers(daily, 8, at('2026-09-20T02:30:00Z'), 'America/New_York')).toBe(false);
+    expect(windowCovers(daily, { id: 8, site_id: null }, at('2026-09-20T06:30:00Z'), 'America/New_York')).toBe(true);
+    expect(windowCovers(daily, { id: 8, site_id: null }, at('2026-09-20T02:30:00Z'), 'America/New_York')).toBe(false);
   });
 
   it('covers every device of one site for a quick maintenance (D589)', () => {
     const quick = w({ start_at: '2026-09-01T00:00:00Z', end_at: '2026-09-01T02:00:00Z', site_id: 3 });
-    expect(windowCovers(quick, 8, at('2026-09-01T01:00:00Z'), 'UTC', 3)).toBe(true);
-    expect(windowCovers(quick, 8, at('2026-09-01T01:00:00Z'), 'UTC', 4)).toBe(false);
-    expect(windowCovers(quick, 8, at('2026-09-01T01:00:00Z'))).toBe(false);
-    expect(windowCovers(quick, 8, at('2026-09-01T03:00:00Z'), 'UTC', 3)).toBe(false);
+    expect(windowCovers(quick, { id: 8, site_id: 3 }, at('2026-09-01T01:00:00Z'))).toBe(true);
+    expect(windowCovers(quick, { id: 8, site_id: 4 }, at('2026-09-01T01:00:00Z'))).toBe(false);
+    expect(windowCovers(quick, { id: 8, site_id: null }, at('2026-09-01T01:00:00Z'))).toBe(false);
+    expect(windowCovers(quick, { id: 8, site_id: 3 }, at('2026-09-01T03:00:00Z'))).toBe(false);
   });
 });
 
 describe('coveringOccurrence (#674)', () => {
   it('gives the end of a one-off window', () => {
-    expect(coveringOccurrence(w({}), 8, at('2026-09-01T03:00:00Z'))).toEqual({
+    expect(coveringOccurrence(w({}), { id: 8, site_id: null }, at('2026-09-01T03:00:00Z'))).toEqual({
       start: at('2026-09-01T02:00:00Z'), end: at('2026-09-01T04:00:00Z'),
     });
-    expect(coveringOccurrence(w({}), 8, at('2026-09-01T05:00:00Z'))).toBeNull();
+    expect(coveringOccurrence(w({}), { id: 8, site_id: null }, at('2026-09-01T05:00:00Z'))).toBeNull();
   });
 
   it('gives the end of the occurrence of a weekly window that is on now', () => {
     // Tuesdays and Thursdays 01:00 UTC for 90 minutes, from Tuesday 1 September.
     const weekly = w({ start_at: '2026-09-01T01:00:00Z', end_at: '2026-09-01T02:30:00Z', recurring_cron: weeklyCron([2, 4], 1, 0) });
-    expect(coveringOccurrence(weekly, 8, at('2026-09-10T02:00:00Z'))).toEqual({
+    expect(coveringOccurrence(weekly, { id: 8, site_id: null }, at('2026-09-10T02:00:00Z'))).toEqual({
       start: at('2026-09-10T01:00:00Z'), end: at('2026-09-10T02:30:00Z'),
     });
-    expect(coveringOccurrence(weekly, 8, at('2026-09-09T02:00:00Z'))).toBeNull(); // a Wednesday
-    expect(coveringOccurrence(weekly, 8, at('2026-09-10T02:31:00Z'))).toBeNull();
+    expect(coveringOccurrence(weekly, { id: 8, site_id: null }, at('2026-09-09T02:00:00Z'))).toBeNull(); // a Wednesday
+    expect(coveringOccurrence(weekly, { id: 8, site_id: null }, at('2026-09-10T02:31:00Z'))).toBeNull();
   });
 
   it('runs a weekly window across midnight into the next day', () => {
     // Saturdays 23:00 for three hours: on at Sunday 01:00, off by Sunday 02:01.
     const late = w({ start_at: '2026-09-05T23:00:00Z', end_at: '2026-09-06T02:00:00Z', recurring_cron: weeklyCron([6], 23, 0) });
-    expect(windowCovers(late, 8, at('2026-09-13T01:00:00Z'))).toBe(true);
-    expect(coveringOccurrence(late, 8, at('2026-09-13T01:00:00Z'))?.end).toEqual(at('2026-09-13T02:00:00Z'));
-    expect(windowCovers(late, 8, at('2026-09-13T02:01:00Z'))).toBe(false);
+    expect(windowCovers(late, { id: 8, site_id: null }, at('2026-09-13T01:00:00Z'))).toBe(true);
+    expect(coveringOccurrence(late, { id: 8, site_id: null }, at('2026-09-13T01:00:00Z'))?.end).toEqual(at('2026-09-13T02:00:00Z'));
+    expect(windowCovers(late, { id: 8, site_id: null }, at('2026-09-13T02:01:00Z'))).toBe(false);
     // Sunday 23:30 isn't in it: the window starts on Saturdays only.
-    expect(windowCovers(late, 8, at('2026-09-13T23:30:00Z'))).toBe(false);
+    expect(windowCovers(late, { id: 8, site_id: null }, at('2026-09-13T23:30:00Z'))).toBe(false);
   });
 
   it('follows the manager time zone through a daylight saving change', () => {
     // Sundays 03:00 Berlin time for an hour: 01:00 UTC in summer, 02:00 UTC in winter.
     const berlin = w({ start_at: '2026-09-06T01:00:00Z', end_at: '2026-09-06T02:00:00Z', recurring_cron: weeklyCron([0], 3, 0) });
-    expect(windowCovers(berlin, 8, at('2026-09-13T01:30:00Z'), 'Europe/Berlin')).toBe(true);
-    expect(windowCovers(berlin, 8, at('2026-11-01T01:30:00Z'), 'Europe/Berlin')).toBe(false);
-    expect(windowCovers(berlin, 8, at('2026-11-01T02:30:00Z'), 'Europe/Berlin')).toBe(true);
+    expect(windowCovers(berlin, { id: 8, site_id: null }, at('2026-09-13T01:30:00Z'), 'Europe/Berlin')).toBe(true);
+    expect(windowCovers(berlin, { id: 8, site_id: null }, at('2026-11-01T01:30:00Z'), 'Europe/Berlin')).toBe(false);
+    expect(windowCovers(berlin, { id: 8, site_id: null }, at('2026-11-01T02:30:00Z'), 'Europe/Berlin')).toBe(true);
   });
 });
 

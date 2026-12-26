@@ -17,8 +17,11 @@ export interface MaintenanceWindowRow {
   id?: number;
   name?: string;
   device_ids: number[] | null;
-  /** Every device in that site, now and added later (D589, #674). */
-  site_id?: number | null;
+  /**
+   * Every device in that site, now and added later (D589, #674). Not optional:
+   * a query that left it out made a one-site window cover every site.
+   */
+  site_id: number | null;
   start_at: string | Date;
   end_at: string | Date;
   recurring_cron: string | null;
@@ -28,11 +31,14 @@ export interface MaintenanceWindowRow {
 /** Occurrences longer than a week are treated as a week, to bound the search. */
 const MAX_OCCURRENCE_MIN = 7 * 24 * 60;
 
+/** A device as a window sees it: which one, and in which site. */
+export interface WindowDevice { id: number; site_id: number | null }
+
 /** Whether the window is meant for this device at all, whatever the time. */
-export function windowIncludes(w: MaintenanceWindowRow, deviceId: number, deviceSiteId: number | null = null): boolean {
-  if (w.site_id != null && w.site_id !== deviceSiteId) return false;
+export function windowIncludes(w: MaintenanceWindowRow, device: WindowDevice): boolean {
+  if (w.site_id != null && w.site_id !== device.site_id) return false;
   const ids = w.device_ids ?? [];
-  return ids.length === 0 || ids.includes(deviceId);
+  return ids.length === 0 || ids.includes(device.id);
 }
 
 /**
@@ -41,10 +47,9 @@ export function windowIncludes(w: MaintenanceWindowRow, deviceId: number, device
  * occurrence that started most recently and hasn't ended yet.
  */
 export function coveringOccurrence(
-  w: MaintenanceWindowRow, deviceId: number, now: Date = new Date(), timeZone = 'UTC',
-  deviceSiteId: number | null = null,
+  w: MaintenanceWindowRow, device: WindowDevice, now: Date = new Date(), timeZone = 'UTC',
 ): { start: Date; end: Date } | null {
-  if (!w.active || !windowIncludes(w, deviceId, deviceSiteId)) return null;
+  if (!w.active || !windowIncludes(w, device)) return null;
 
   const start = new Date(w.start_at).getTime();
   const end = new Date(w.end_at).getTime();
@@ -63,10 +68,9 @@ export function coveringOccurrence(
 }
 
 export function windowCovers(
-  w: MaintenanceWindowRow, deviceId: number, now: Date = new Date(), timeZone = 'UTC',
-  deviceSiteId: number | null = null,
+  w: MaintenanceWindowRow, device: WindowDevice, now: Date = new Date(), timeZone = 'UTC',
 ): boolean {
-  return coveringOccurrence(w, deviceId, now, timeZone, deviceSiteId) !== null;
+  return coveringOccurrence(w, device, now, timeZone) !== null;
 }
 
 /** What a window covers (#674): one site, chosen devices, or every device. */

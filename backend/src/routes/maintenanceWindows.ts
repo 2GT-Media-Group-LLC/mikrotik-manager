@@ -37,7 +37,7 @@ export async function isDeviceInMaintenance(deviceId: number): Promise<boolean> 
   ]);
   const timeZone = typeof tz[0]?.value === 'string' ? tz[0].value : 'UTC';
   const now = new Date();
-  return windows.some((w) => windowCovers(w, deviceId, now, timeZone, dev[0]?.site_id ?? null));
+  return windows.some((w) => windowCovers(w, { id: deviceId, site_id: dev[0]?.site_id ?? null }, now, timeZone));
 }
 
 /** Quick maintenance lengths the top bar offers, in minutes; null = until turned off. */
@@ -177,7 +177,7 @@ async function appTimeZone(): Promise<string> {
 
 /** The window's occurrence that is on now, whichever device: when it ends, or null. */
 function openUntil(w: MaintenanceWindow, now: Date, timeZone: string): string | null {
-  const occ = coveringOccurrence({ ...w, site_id: null, device_ids: [] }, 0, now, timeZone);
+  const occ = coveringOccurrence({ ...w, site_id: null, device_ids: [] }, { id: 0, site_id: null }, now, timeZone);
   return occ ? occ.end.toISOString() : null;
 }
 
@@ -265,14 +265,6 @@ router.delete('/:id', requireWrite, async (req, res) => {
   if (!canEdit(access, w)) { res.status(403).json({ error: CANT_EDIT }); return; }
   await query(`DELETE FROM maintenance_windows WHERE id = $1`, [w.id]);
   res.json({ ok: true });
-});
-
-// GET /api/maintenance-windows/active — currently active windows (used by AlertService)
-router.get('/active', requireWrite, async (_req, res) => {
-  const rows = await query<MaintenanceWindow>(
-    `SELECT * FROM maintenance_windows WHERE active = true AND NOW() BETWEEN start_at AND end_at`
-  );
-  res.json(rows);
 });
 
 export default router;

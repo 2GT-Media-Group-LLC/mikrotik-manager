@@ -159,6 +159,25 @@ suite('scheduled bulk commands (#359)', () => {
     expect(devices.find((d) => d.device_id === id.b1)).toMatchObject({ status: 'skipped', error: 'Outside a maintenance window' });
   });
 
+  // A window for one site, or Quick Maintenance there, let the command run in every site.
+  it("a window for one site covers that site's devices and no others", async () => {
+    await db.query(`DELETE FROM maintenance_windows`);
+    await db.query(`INSERT INTO maintenance_windows (name, site_id, device_ids, start_at, end_at, quick) VALUES ('site B', $1, '{}', NOW() - INTERVAL '1 hour', NOW() + INTERVAL '1 hour', TRUE)`, [id.B]);
+    const sid = await schedule({ device_ids: [id.a1, id.b1], maintenance_only: true });
+    await scheduler.tick();
+    const [run] = await settled(sid);
+    expect(ran).toEqual(['b1']);
+    const devices = await db.query<{ device_id: number; status: string }>(`SELECT device_id, status FROM command_run_devices WHERE run_id = $1`, [run.id]);
+    expect(devices.find((d) => d.device_id === id.a1)).toMatchObject({ status: 'skipped' });
+
+    ran.length = 0;
+    const onlyA = await schedule({ device_ids: [id.a1], maintenance_only: true });
+    await scheduler.tick();
+    expect((await runsOf(onlyA))[0]).toMatchObject({ status: 'missed', note: expect.stringMatching(/maintenance window/) });
+    expect(ran).toEqual([]);
+    await db.query(`DELETE FROM maintenance_windows`);
+  });
+
   it('runs as its creator: a removed account runs nothing, a site account only reaches its sites', async () => {
     const gone = await schedule({ device_ids: [id.a1], created_by_user_id: null });
     await scheduler.tick();

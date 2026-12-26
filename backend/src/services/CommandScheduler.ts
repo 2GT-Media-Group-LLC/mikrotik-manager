@@ -18,7 +18,7 @@ import { loadSiteRoles } from '../utils/siteRoles';
 import { devicesDenied } from '../utils/siteAccess';
 import { secretNames, missingSecrets } from './commandSecrets';
 import { hasVariables } from '../utils/commandVariables';
-import { windowCovers, type MaintenanceWindowRow } from '../utils/maintenance';
+import { windowCovers, type MaintenanceWindowRow, type WindowDevice } from '../utils/maintenance';
 import { nextRunAt, dueDecision, type ScheduleKind, type SimpleSchedule } from '../utils/commandSchedule';
 import type { AuthPayload } from '../middleware/auth';
 
@@ -157,12 +157,14 @@ class CommandScheduler {
 
     let outside = new Set<number>();
     if (s.maintenance_only) {
-      const [windows, tz] = await Promise.all([
-        query<MaintenanceWindowRow>(`SELECT device_ids, start_at, end_at, recurring_cron, active FROM maintenance_windows WHERE active`),
+      const [windows, devices, tz] = await Promise.all([
+        query<MaintenanceWindowRow>(`SELECT site_id, device_ids, start_at, end_at, recurring_cron, active FROM maintenance_windows WHERE active`),
+        query<WindowDevice>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [ids]),
         appTimeZone(),
       ]);
       const now = new Date();
-      outside = new Set(ids.filter((id) => !windows.some((w) => windowCovers(w, id, now, tz))));
+      const covered = new Set(devices.filter((d) => windows.some((w) => windowCovers(w, d, now, tz))).map((d) => d.id));
+      outside = new Set(ids.filter((id) => !covered.has(id)));
     }
 
     const run = await queryOne<{ id: number }>(
