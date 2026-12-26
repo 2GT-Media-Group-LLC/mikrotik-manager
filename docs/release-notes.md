@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.2
 
 Fixes from a security review of our own before 1.2.0, four from ajnadox, and two reports. Please
 update, especially if you give people accounts for single sites.
