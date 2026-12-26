@@ -27,13 +27,13 @@ export async function removeDevice(id: number | string, run?: Pick<PoolClient, '
     WITH old AS (DELETE FROM firewall_zone_kept WHERE removed_at < NOW() - INTERVAL '1 year'
                AND serial_number NOT IN (SELECT COALESCE(serial_number, '') FROM devices WHERE id = $1)),
     kept AS (
-      INSERT INTO firewall_zone_kept (serial_number, device_name, config, desired, desired_v6, interface_zones, applied_at, applied_by)
-      SELECT d.serial_number, d.name, z.config, z.desired, z.desired_v6, z.interface_zones, z.applied_at, z.applied_by
+      INSERT INTO firewall_zone_kept (serial_number, device_name, config, desired, desired_v6, interface_zones, applied_at, applied_by, site_id)
+      SELECT d.serial_number, d.name, z.config, z.desired, z.desired_v6, z.interface_zones, z.applied_at, z.applied_by, d.site_id
         FROM firewall_zone_configs z JOIN devices d ON d.id = z.device_id
        WHERE d.id = $1 AND z.enabled AND COALESCE(d.serial_number, '') <> ''
       ON CONFLICT (serial_number) DO UPDATE SET device_name = EXCLUDED.device_name, config = EXCLUDED.config, desired = EXCLUDED.desired,
         desired_v6 = EXCLUDED.desired_v6, interface_zones = EXCLUDED.interface_zones, applied_at = EXCLUDED.applied_at,
-        applied_by = EXCLUDED.applied_by, removed_at = NOW())
+        applied_by = EXCLUDED.applied_by, site_id = EXCLUDED.site_id, removed_at = NOW())
     DELETE FROM devices WHERE id = $1 RETURNING id`;
   try {
     const rows = run ? (await run.query(sql, [id])).rows : await query(sql, [id]);

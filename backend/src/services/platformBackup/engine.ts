@@ -276,6 +276,10 @@ export async function restoreFromFile(
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
+    const e = err as { code?: string; constraint?: string };
+    if (e.code === '23503' && e.constraint === 'remote_sites_hub_device_id_fkey') {
+      throw new Error('This backup doesn\'t have a router that remote sites connect through now, so nothing was restored. Remove those remote sites first (Devices → Remote Sites), then restore again.', { cause: err });
+    }
     throw err;
   } finally {
     client.release();

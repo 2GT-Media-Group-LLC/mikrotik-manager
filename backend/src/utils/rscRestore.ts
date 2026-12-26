@@ -257,7 +257,8 @@ export function extractSkips(output: string, commands: Map<number, string>): { r
     if (!m) { rest.push(raw); continue; }
     const line = Number(m[1]);
     // Without the position RouterOS appends: " (/disk/add (parent); line 4)".
-    const error = m[2] ? m[2].replace(/\s*\(\/[^;]*;\s*line \d+\)\s*$/, '').trim().slice(0, 300) || null : null;
+    // Cut first: the device chose how long this is, and the pattern reads a long line many times over.
+    const error = m[2] ? m[2].slice(0, 1000).replace(/\s*\(\/[^;]*;\s*line \d+\)\s*$/, '').trim().slice(0, 300) || null : null;
     skipped.push({ line, command: commands.get(line) ?? '', error });
   }
   return { rest: rest.join('\n'), skipped };

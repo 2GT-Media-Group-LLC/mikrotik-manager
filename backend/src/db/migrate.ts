@@ -1071,6 +1071,9 @@ CREATE TABLE IF NOT EXISTS firewall_zone_kept (
   applied_by      VARCHAR(50),
   removed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- The site the device was in: its zones are offered back only there, or to
+-- someone who sees every site. No reference, so a removed site leaves the row.
+ALTER TABLE firewall_zone_kept ADD COLUMN IF NOT EXISTS site_id INTEGER;
 
 CREATE TABLE IF NOT EXISTS device_ssh_keys (
   device_id        INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
@@ -2133,6 +2136,13 @@ ALTER TABLE devices ADD COLUMN IF NOT EXISTS offline_alert VARCHAR(10);
 -- Alert dependencies (D507): the managed device this one reaches the manager
 -- through, kept from when it was last online.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS upstream_device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL;
+-- Checked at the end of a configuration restore, which brings the devices in
+-- by the thousand: one can be behind another that isn't in yet.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'devices_upstream_device_id_fkey' AND NOT condeferrable) THEN
+    ALTER TABLE devices ALTER CONSTRAINT devices_upstream_device_id_fkey DEFERRABLE INITIALLY IMMEDIATE;
+  END IF;
+END $$;
 -- Where clients' traffic goes (#366 step 2): per hour, client and application,
 -- the remote addresses that carried the most (top 20 a minute; the rest summed
 -- under remote ''). site_id 0 is traffic with no site. Organisation names are

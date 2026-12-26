@@ -133,5 +133,7 @@ function readAll(sftp: SFTPWrapper, file: string): Promise<Buffer> {
     stream.on('data', (d: Buffer) => chunks.push(d));
     stream.on('error', reject);
     stream.on('end', () => resolve(Buffer.concat(chunks)));
+    // Without an end first, the connection went away under it.
+    stream.on('close', () => reject(new Error('the connection closed before the whole backup file was read')));
   });
 }

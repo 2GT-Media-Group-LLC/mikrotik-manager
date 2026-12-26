@@ -134,4 +134,17 @@ suite('zones of a device that was removed (#713)', () => {
     expect((await restore(again)).status).toBe(409);
     expect(await kept()).toHaveLength(1);
   });
+
+  it("isn't offered to an account of another site the router turns up in", async () => {
+    const [a, b] = (await db.query<{ id: number }>(`INSERT INTO sites (name) VALUES ('kept-a'), ('kept-b') RETURNING id`)).map((x) => x.id);
+    const inSite = async (site: number) => { const d = await add('SER1'); await db.query('UPDATE devices SET site_id = $2 WHERE id = $1', [d, site]); return d; };
+    const first = await inSite(a); await zones(first); await removeDevice(first);
+    const moved = await inSite(b);
+    currentUser = { userId: 4, username: 'op', role: 'operator', siteRoles: { [b]: 'operator' } };
+    expect((await restore(moved)).status).toBe(409);
+    expect(await kept()).toHaveLength(1);
+    await db.query('UPDATE devices SET site_id = $2 WHERE id = $1', [moved, a]);
+    currentUser = { userId: 4, username: 'op', role: 'operator', siteRoles: { [a]: 'operator' } };
+    expect((await restore(moved)).status).toBe(200);
+  });
 });

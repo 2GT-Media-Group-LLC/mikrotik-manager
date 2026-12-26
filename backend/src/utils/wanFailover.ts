@@ -445,7 +445,8 @@ export function planWanFailoverRemoval(live: WfLive, cfg: WfInput | null, disabl
   const warnings: string[] = [];
   let restored = 0;
   for (const d of disabled) {
-    const r = live.routes.find((x) => x['.id'] === d.id && isDefault(x))
+    // Not one of ours: after a restore the router can have given its id to another route.
+    const r = live.routes.find((x) => x['.id'] === d.id && isDefault(x) && !isMtm(x))
       ?? live.routes.find((x) => isDefault(x) && inMain(x) && !isMtm(x) && yes(x.disabled) && x.gateway === d.gateway && (x.distance ?? '') === d.distance);
     if (!r) { warnings.push(`The default route via ${d.gateway} that setup switched off is gone, so it can't be switched back on.`); continue; }
     if (yes(r.disabled)) {

@@ -101,6 +101,8 @@ suite('platform backup round trip against Postgres', () => {
     await db.query(`INSERT INTO site_wifi_settings (site_id, primary_2ghz_id) SELECT site_id, id FROM site_wifi_networks WHERE site_id = $1`, [ids.site]);
     await db.query(`INSERT INTO site_wifi_aps (device_id, keep_primary) VALUES ($1, true)`, [ids.dev]);
     await db.query(`INSERT INTO site_wifi_originals (device_id, radio, settings_encrypted) VALUES ($1, 'wifi1', $2)`, [ids.dev, crypto.encrypt('radio-original-secret')]);
+    const { seal } = require('../../../utils/sealed') as typeof import('../../../utils/sealed');
+    await db.query(`INSERT INTO dns_sources (name, site_id, url, username, password) VALUES ('adguard', $1, 'http://192.0.2.53', 'a', $2)`, [ids.site, seal('dns-secret')]);
     await db.query(`INSERT INTO ipam_subnets (site_id, cidr, name) VALUES ($1, '198.51.100.0/24', 'servers')`, [ids.site]);
     const lastRun = await one<{ id: number }>(`INSERT INTO command_runs (name, command, status) VALUES ('nightly', '/system identity print', 'completed') RETURNING id`);
     await db.query(`INSERT INTO command_schedules (name, command, kind, last_run_id) VALUES ('nightly', '/system identity print', 'once', $1)`, [lastRun!.id]);
@@ -203,6 +205,8 @@ suite('platform backup round trip against Postgres', () => {
       expect(crypto.decrypt(row!.api_password_encrypted)).toBe(pw);
       expect(crypto.ciphertextKeyState(row!.api_password_encrypted)).toBe('current');
     }
+    const { unseal } = require('../../../utils/sealed') as typeof import('../../../utils/sealed');
+    expect(unseal((await one<{ password: string }>(`SELECT password FROM dns_sources`))!.password)).toBe('dns-secret');
     // The jump host's login too, and the device still reached through it.
     const jump = await one<{ id: number; password_encrypted: string }>(`SELECT id, password_encrypted FROM jump_hosts WHERE name = 'branch-gw'`);
     expect(crypto.decrypt(jump!.password_encrypted)).toBe('jump-secret');
@@ -237,5 +241,35 @@ suite('platform backup round trip against Postgres', () => {
       expect(crypto.decrypt(v)).toBe(secret);
       expect(crypto.ciphertextKeyState(v)).toBe('current');
     }
+  });
+
+  it('restores a large fleet, where a device can be behind one that comes in later', async () => {
+    const big = path.join(dir, 'big.mtmbackup');
+    await db.query(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) SELECT 'd' || g, '10.9.' || g / 250 || '.' || g % 250, 'a', 'x' FROM generate_series(1, 1100) g`);
+    await db.query(`UPDATE devices SET upstream_device_id = (SELECT MAX(id) FROM devices) WHERE name = 'd1'`);
+    await format.writeBackup(big, PASS, { appVersion: VERSION, contents: 'config' }, engine.exportRecords('config', VERSION));
+    await db.query(`DELETE FROM devices WHERE name LIKE 'd%'`);
+    await engine.restoreFromFile(big, PASS, 'config', VERSION);
+    expect((await one<{ name: string }>(`SELECT u.name FROM devices d JOIN devices u ON u.id = d.upstream_device_id WHERE d.name = 'd1'`))!.name).toBe('d1100');
+  });
+
+  it('says what is in the way when remote sites connect through a router the backup lacks', async () => {
+    const hub = await one<{ id: number }>(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('new-hub', '10.8.0.1', 'a', 'x') RETURNING id`);
+    // A backup from before there were remote sites doesn't mention them.
+    const old = path.join(dir, 'old.mtmbackup');
+    const records = engine.exportRecords('config', VERSION);
+    await db.query(`DELETE FROM devices WHERE id = $1`, [hub!.id]);
+    let skipping = false;
+    await format.writeBackup(old, PASS, { appVersion: VERSION, contents: 'config' }, (async function* () {
+      for await (const r of records as AsyncIterable<{ type: string; name?: string }>) {
+        if (r.type !== 'row') skipping = r.type === 'table' && r.name === 'remote_sites';
+        if (!skipping) yield r;
+      }
+    })() as ReturnType<typeof engine.exportRecords>);
+    await db.query(`INSERT INTO devices (id, name, ip_address, api_username, api_password_encrypted) VALUES ($1, 'new-hub', '10.8.0.1', 'a', 'x')`, [hub!.id]);
+    await db.query(`INSERT INTO remote_sites (name, hub_device_id, wg_interface, tunnel_address, hub_tunnel_address, hub_endpoint, public_key)
+                    VALUES ('branch', $1, 'wg', '10.255.0.2/32', '10.255.0.1/24', '203.0.113.1:13231', 'k')`, [hub!.id]);
+    await expect(engine.restoreFromFile(old, PASS, 'config', VERSION)).rejects.toThrow(/Remove those remote sites first/);
+    expect(await count('remote_sites')).toBe(1);
   });
 });
