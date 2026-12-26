@@ -127,7 +127,8 @@ jest.mock('../../services/changeGuard/guardedRoute', () => {
     ...actual,
     withGuardedChange: async (id: number, _req: unknown, res: { status: (n: number) => { json: (b: unknown) => void }; json: (b: unknown) => void },
       _meta: unknown, fn: (c: unknown) => Promise<Extra>, _afterConfirmed?: unknown,
-      opts: { afterApplied?: (c: unknown) => Promise<Extra>; afterReverting?: (i: { mayHaveFired: boolean }) => Promise<Extra> } = {}) => {
+      opts: { afterApplied?: (c: unknown) => Promise<Extra>; afterReverting?: (i: { mayHaveFired: boolean }) => Promise<Extra>;
+        commit?: (o: { stands: boolean; reverting: boolean }, result: unknown) => Promise<Extra | void> } = {}) => {
       if (mockGuard === 'refuse') { res.status(409).json({ lockout: true, reason: 'Predicted lockout' }); return; }
       const { queryOne } = require('../../config/database');
       const preview = require('../../utils/previewContext').previewContext();
@@ -138,10 +139,12 @@ jest.mock('../../services/changeGuard/guardedRoute', () => {
         if (preview) { res.json(result); return; }
         if (mockGuard === 'revert') {
           const extra = opts.afterReverting ? await opts.afterReverting({ mayHaveFired: false }) : {};
+          Object.assign(extra, (await opts.commit?.({ stands: false, reverting: true }, result)) ?? {});
           res.json({ ...result, ...extra, guard: { protected: true, confirmed: false, auto_reverting: true } });
           return;
         }
         const extra = opts.afterApplied ? await opts.afterApplied(mockCollector(d)) : {};
+        Object.assign(extra, (await opts.commit?.({ stands: mockGuard !== 'uncertain', reverting: false }, result)) ?? {});
         res.json({ ...result, ...extra, guard: { protected: true, confirmed: true } });
       } catch (err) {
         if (actual.GuardedRefusal && err instanceof actual.GuardedRefusal) {
@@ -1149,6 +1152,35 @@ suite('remote sites against Postgres (#567)', () => {
       expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toHaveLength(1);
     });
 
+    it("keeps the site when Change Guard can't say its undo is off: the peer may come back", async () => {
+      mockGuard = 'uncertain';
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.body).toMatchObject({ peer: 'unknown', device_removed: false, message: expect.stringMatching(/may come back.*remove it again/) });
+      expect((await sites()).length).toBe(1);
+    });
+
+    it("isn't removed while its router is being added, nor from under a device it was given meanwhile", async () => {
+      await db.query(`UPDATE remote_sites SET adding_since = now() WHERE id = $1`, [siteId]);
+      const busy = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect([busy.status, busy.body.code]).toEqual([409, 'being_added']);
+      expect(mockWrites).toEqual([]);
+
+      // The add ends while the peer is coming off.
+      await db.query(`UPDATE remote_sites SET adding_since = NULL WHERE id = $1`, [siteId]);
+      let dev = 0;
+      mockGuardMeanwhile = async () => {
+        dev = (await one<{ id: number }>(`INSERT INTO devices (name, ip_address, api_username, api_password_encrypted) VALUES ('rtr', '10.255.0.3', 'a', 'x') RETURNING id`))!.id;
+        await db.query(`UPDATE remote_sites SET device_id = $2 WHERE id = $1`, [siteId, dev]);
+      };
+      const res = await request(app).delete(`/api/remote-sites/${siteId}`);
+      expect(res.body).toMatchObject({ device_removed: false, follow_up_failed: true, message: expect.stringMatching(/added as a device meanwhile/) });
+      expect((await sites()).map((s) => s.device_id)).toEqual([dev]);
+      mockGuardMeanwhile = null;
+      expect((await request(app).delete(`/api/remote-sites/${siteId}`)).body).toMatchObject({ device_removed: true });
+      expect(await sites()).toEqual([]);
+      expect(await db.query(`SELECT id FROM devices WHERE id = $1`, [dev])).toEqual([]);
+    });
+
     it('refuses when the peer changed while Change Guard was starting', async () => {
       mockGuardMeanwhile = async () => { peer().comment = 'now the office'; };
       const res = await request(app).delete(`/api/remote-sites/${siteId}`);
@@ -1404,10 +1436,14 @@ suite('remote sites against Postgres (#567)', () => {
       await add('switch', '192.168.62.5', jump, null);
       await add('elsewhere', '192.168.62.9', null, n.tunnel_address); // not through the hub
       const router = await add('gw', '192.168.62.1', jump, n.tunnel_address);
+      mockRouters.set(router, { ...hubRouter(), interfaces: [{ '.id': '*1', name: 'mtm-hub', 'public-key': siteKey }] });
+      // Somebody's switch that put the address on itself, and has a key of its own.
+      const impostor = await add('impostor', '192.168.62.7', jump, n.tunnel_address);
+      mockRouters.set(impostor, { ...hubRouter(), interfaces: [{ '.id': '*1', name: 'mtm-hub', 'public-key': key() }] });
       const listed = async () => (await request(app).get('/api/remote-sites')).body[0];
-      expect(await listed()).toMatchObject({ has_device: false, devices_behind: 2 }); // it hasn't connected yet
+      expect(await listed()).toMatchObject({ has_device: false, devices_behind: 3 }); // it hasn't connected yet
       await db.query(`UPDATE remote_sites SET first_connected_at = now() WHERE id = $1`, [n.id]);
-      expect(await listed()).toMatchObject({ device_id: router, device_name: 'gw', has_device: true, jump_host_id: jump, devices_behind: 1 });
+      expect(await listed()).toMatchObject({ device_id: router, device_name: 'gw', has_device: true, jump_host_id: jump, devices_behind: 2 });
     });
 
     it('keeps whether NetFlow goes through the tunnel, and names the collector', async () => {

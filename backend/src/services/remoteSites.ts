@@ -453,12 +453,25 @@ export async function dropReservation(id: number): Promise<void> {
   await query(`DELETE FROM remote_sites WHERE id = $1 AND device_id IS NULL`, [id]);
 }
 
-/** Remove a site's record and its device, together; the device as Delete on its page removes one. */
-export async function forgetRemoteSite(row: Pick<RemoteSiteRow, 'id' | 'device_id'>): Promise<void> {
-  await transaction(async (client) => {
+/**
+ * Remove a site's record and its device, together; the device as Delete on its
+ * page removes one. False, removing nothing, when the site has another device
+ * by now than the one the caller checked: deleting only the record would leave
+ * that device behind, on an address the next site is given.
+ */
+export async function forgetRemoteSite(row: Pick<RemoteSiteRow, 'id' | 'device_id'>): Promise<boolean> {
+  return transaction(async (client) => {
+    const now = (await client.query<{ device_id: number | null }>(`SELECT device_id FROM remote_sites WHERE id = $1 FOR UPDATE`, [row.id])).rows[0];
+    if (now && now.device_id !== null && now.device_id !== row.device_id) return false;
     await client.query(`DELETE FROM remote_sites WHERE id = $1`, [row.id]);
     if (row.device_id !== null) await removeDevice(row.device_id, client);
+    return true;
   });
+}
+
+/** Whether a request is adding the site's router as a device right now. */
+export async function beingAdded(id: number): Promise<boolean> {
+  return !!await queryOne(`SELECT 1 FROM remote_sites WHERE id = $1 AND device_id IS NULL AND adding_since >= now() - ${ADDING_LAPSES}`, [id]);
 }
 
 /** How long a request may take to add a site's router before another may start: well past any login check. */
@@ -503,12 +516,14 @@ export async function linkDevice(id: number, deviceId: number, jumpHostId: numbe
  * Link a site to its router when it was added some other way (#711): with Add
  * Device or Discover, at an address on its own network, through the hub. The
  * device that holds the site's tunnel address, reached through the hub's jump
- * host, is the one that dialed. A site being added now is left to that.
- * Returns the sites it linked.
+ * host, is the one that dialed, once it shows the site's WireGuard key: any
+ * device can put an address on itself, and one that took a new site's was
+ * linked as its router. A site being added now is left to that. Returns the
+ * sites it linked.
  */
-export async function linkAddedRouters(): Promise<number[]> {
-  const found = await query<{ id: number; device_id: number; jump_host_id: number }>(
-    `SELECT DISTINCT ON (r.id) r.id, d.id AS device_id, d.jump_host_id
+export async function linkAddedRouters(holdsKey: (deviceId: number, publicKey: string) => Promise<boolean> = deviceHoldsKey): Promise<number[]> {
+  const found = await query<{ id: number; device_id: number; jump_host_id: number; public_key: string }>(
+    `SELECT r.id, d.id AS device_id, d.jump_host_id, r.public_key
        FROM remote_sites r
        JOIN jump_hosts j ON j.device_id = r.hub_device_id OR j.id = r.jump_host_id
        JOIN devices d ON d.jump_host_id = j.id AND d.id <> r.hub_device_id
@@ -519,8 +534,36 @@ export async function linkAddedRouters(): Promise<number[]> {
         AND NOT EXISTS (SELECT 1 FROM remote_sites o WHERE o.device_id = d.id)
       ORDER BY r.id, d.id`);
   const linked: number[] = [];
-  for (const f of found) if (await linkDevice(f.id, f.device_id, f.jump_host_id)) linked.push(f.id);
-  return linked;
+  await Promise.all(found.map(async (f) => {
+    if (await holdsKey(f.device_id, f.public_key) && await linkDevice(f.id, f.device_id, f.jump_host_id)) linked.push(f.id);
+  }));
+  return linked.sort((a, b) => a - b);
+}
+
+/** Devices that didn't show the key, or didn't answer, and when to ask again: the list asks at every refresh. */
+const askedForKey = new Map<string, number>();
+const ASK_AGAIN_MS = 5 * 60_000;
+
+/** Whether one of the device's own WireGuard interfaces has this public key, read from the device. */
+async function deviceHoldsKey(deviceId: number, publicKey: string): Promise<boolean> {
+  const k = `${deviceId}:${publicKey}`;
+  if ((askedForKey.get(k) ?? 0) > Date.now()) return false;
+  const d = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1 AND NOT ssh_only`, [deviceId]);
+  if (!d) return false;
+  // Loaded here: DeviceCollector imports much of the manager, this file too.
+  const { DeviceCollector: Collector } = await import('./mikrotik/DeviceCollector');
+  const c = new Collector(d, { connectTimeoutMs: 5_000, readTimeoutMs: 5_000 });
+  try {
+    await c.connect();
+    if ((await c.getWireGuardInterfaces()).some((i) => i['public-key'] === publicKey)) { askedForKey.delete(k); return true; }
+  } catch (err) {
+    console.warn(`[remote-sites] couldn't ask ${logSafe(d.name)} for its WireGuard key: ${logSafe((err as Error).message)}`);
+  } finally {
+    c.disconnect();
+  }
+  if (askedForKey.size > 1000) askedForKey.clear();
+  askedForKey.set(k, Date.now() + ASK_AGAIN_MS);
+  return false;
 }
 
 // ─── The networks behind a site (#711) ───────────────────────────────────────

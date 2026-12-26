@@ -31,7 +31,7 @@ import { pollerService } from '../services/pollerRef';
 import { removeDevice } from '../services/deviceRemoval';
 import { logSafe } from '../utils/logSafe';
 import {
-  claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, expiredStatus, expiryFailing, findHubJumpHost, forgetRemoteSite, forwardingChange,
+  beingAdded, claimHubJumpHost, createHubJumpHost, doneAdding, dropReservation, expiredStatus, expiryFailing, findHubJumpHost, forgetRemoteSite, forwardingChange,
   getHub, getRemoteSite, hubInterfaces, hubJumpHosts, hubTaken, interfaceAddresses, isWireguardKey, keyRefusal, linkAddedRouters, linkDevice,
   listRemoteSites, matchPeer, newJumpHostSite, noteFirstConnection, parseEndpoint, parseSiteName, peerComment, privateEndpoint, readHub,
   applySiteRoutes, devicesBehindSites, hubNetworks, planSiteRoutes, readHubPeers, removeSiteRoutes, reserveRemoteSite, siteAllowed, sitesAddresses,
@@ -835,9 +835,12 @@ router.delete('/:id', requireWrite, async (req, res) => {
     return res.status(403).json({ error: `You need operator access to ${row.name}'s device to remove the site.` });
   }
   const hub = (await getHub(row.hub_device_id))!;
+  // Its router would be left behind as a device of its own.
+  const addedMeanwhile = { error: `${row.name}'s router is being added as a device. Wait for that to finish, then remove the site.`, code: 'being_added' };
+  if (await beingAdded(row.id)) return res.status(409).json(addedMeanwhile);
   // Its peer was taken off the hub when it expired: only the record is left.
   if (row.expired_at !== null) {
-    await forgetRemoteSite(row);
+    if (!await forgetRemoteSite(row)) return res.status(409).json(addedMeanwhile);
     return res.json({ message: `${row.name} is removed. Its peer was already taken off ${hub.name} when it expired.`, peer: 'expired', device_removed: row.device_id !== null });
   }
   const read = await onHub(hub, res, ` to remove the site's peer`, async (c) => ({ peers: await c.getWireGuardPeers(), routes: await siteRoutes(c, row.id) }));
@@ -851,7 +854,7 @@ router.delete('/:id', requireWrite, async (req, res) => {
   });
   if (m.state === 'changed') return res.status(409).json(changed(m.reason));
   if (m.state === 'missing' && !read.routes.length) {
-    await forgetRemoteSite(row);
+    if (!await forgetRemoteSite(row)) return res.status(409).json(addedMeanwhile);
     return res.json({ message: `${row.name} is removed. ${hub.name} had no peer for it any more.`, peer: 'missing', device_removed: hadDevice });
   }
   const peerId = m.state === 'ok' ? m.peer['.id'] : null;
@@ -877,12 +880,19 @@ router.delete('/:id', requireWrite, async (req, res) => {
     },
     undefined,
     {
-      afterApplied: async () => {
+      // Once the outcome is known: the site is forgotten only when nothing can
+      // bring its peer back, or a removed router could connect again unseen.
+      commit: async ({ stands, reverting }) => {
+        if (reverting) return undefined;
+        if (!stands) {
+          return { message: `${row.name}'s peer was taken off ${hub.name}, but Change Guard couldn't confirm that its undo is off, so the peer may come back. `
+            + `The site is kept: check its status in a few minutes, then remove it again.`, peer: 'unknown', device_removed: false };
+        }
         try {
-          await forgetRemoteSite(row);
-          return {};
+          if (await forgetRemoteSite(row)) return undefined;
+          return { message: `${row.name}'s peer is gone from ${hub.name}, but its router was added as a device meanwhile, so the site is kept. Remove it again to remove both.`, device_removed: false, follow_up_failed: true };
         } catch (err) {
-          return { message: `${row.name}'s peer is gone from ${hub.name}, but the site couldn't be removed here (${errText(err)}). Remove it again.`, device_removed: false };
+          return { message: `${row.name}'s peer is gone from ${hub.name}, but the site couldn't be removed here (${errText(err)}). Remove it again.`, device_removed: false, follow_up_failed: true };
         }
       },
       // The peer comes back with the hub's configuration, so the site and its device stay.
