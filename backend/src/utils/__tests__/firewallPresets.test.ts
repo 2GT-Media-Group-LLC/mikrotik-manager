@@ -32,6 +32,15 @@ describe('quick firewall presets (#330)', () => {
     expect(findEquivalent([{ ...filter[0], 'in-interface': 'ether1' }], { chain: 'input', action: 'accept', 'connection-state': 'established,related,untracked' })).toBeUndefined();
   });
 
+  it.each([['time', '8h-17h,mon'], ['limit', '10,5:packet'], ['tcp-flags', 'syn'], ['src-port', '53'], ['packet-size', '0-100']])(
+    'adds the final drop when the one there only drops some of it, by %s', (matcher, value) => {
+      const drop = { '.id': '*1', chain: 'input', action: 'drop', 'in-interface-list': '!LAN', bytes: '0', packets: '0', log: 'true', 'log-prefix': 'in', invalid: 'false', dynamic: 'false' };
+      const last = (filter: Record<string, string>[]) => planPreset('input-basics', { lan: LAN }, ctx({ filter })).steps[4];
+      expect(last([drop]).skip).toMatch(/Already there/);
+      expect(last([{ ...drop, [matcher]: '' }]).skip).toMatch(/Already there/);
+      expect(last([{ ...drop, [matcher]: value }]).skip).toBeNull();
+    });
+
   it('uses an interface when that is what was chosen', () => {
     const p = planPreset('input-basics', { lan: { kind: 'interface', name: 'bridge' } }, ctx());
     expect(p.steps[p.steps.length - 1].params).toMatchObject({ 'in-interface': '!bridge' });
