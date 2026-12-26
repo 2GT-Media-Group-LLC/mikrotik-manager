@@ -87,6 +87,13 @@ const KEY_FIELDS = ['chain', 'action', 'connection-state', 'connection-nat-state
   'out-interface', 'out-interface-list', 'src-address', 'src-address-list', 'dst-address', 'dst-address-list', 'dst-port',
   'ipsec-policy', 'jump-target', 'address-list'];
 const SET_FIELDS = new Set(['connection-state', 'dst-port']);
+/**
+ * What else RouterOS prints on a rule without narrowing it. Anything not here
+ * or above (time, limit, tcp-flags, src-port and so on) is a matcher no preset
+ * uses, so a rule that has one matches less than the preset's.
+ */
+const OTHER_FIELDS = new Set(['.id', '.nextid', '.about', '.repeated', 'comment', 'disabled', 'dynamic', 'invalid', 'bytes', 'packets',
+  'log', 'log-prefix', 'address-list-timeout', 'hw-offload', 'reject-with', 'passthrough']);
 
 function norm(field: string, v: string | undefined): string {
   const s = (v ?? '').trim().toLowerCase();
@@ -101,7 +108,8 @@ function norm(field: string, v: string | undefined): string {
  */
 export function findEquivalent(rows: Ros[], want: Ros): Ros | undefined {
   return rows.find((r) => !yes(r.disabled) && !yes(r.dynamic)
-    && KEY_FIELDS.every((f) => norm(f, r[f]) === norm(f, want[f])));
+    && KEY_FIELDS.every((f) => norm(f, r[f]) === norm(f, want[f]))
+    && Object.keys(r).every((f) => !r[f] || KEY_FIELDS.includes(f) || OTHER_FIELDS.has(f)));
 }
 
 // ─── Inputs ──────────────────────────────────────────────────────────────────
