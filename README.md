@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.2.0_beta_85-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-1.2.0_rc_1-blue" alt="Version" />
   <img src="https://img.shields.io/badge/license-AGPLv3-blue" alt="License" />
   <a href="https://2gt-media-group-llc.github.io/mikrotik-manager/"><img src="https://img.shields.io/badge/docs-read%20them-2ea44f" alt="Documentation" /></a>
 </p>

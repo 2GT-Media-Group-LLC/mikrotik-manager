@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.1
 
 The first release candidate for 1.2. From here on 1.2 only gets fixes, and new features go into
 1.3. 1.2.0 is planned for January 2, 2027.
