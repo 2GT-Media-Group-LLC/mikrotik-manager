@@ -18,6 +18,7 @@ import { preferredAuth, type KeyStatus } from '../utils/sshKeys';
 import { sshHostCheck, explainSshError } from './sshHostCheck';
 import { sshHostKeyFingerprint } from './identityPins';
 import { sshRoute } from './jumpHosts';
+import { readToEnd } from './sshOutput';
 
 export interface SshExecDevice {
   id: number;
@@ -127,10 +128,9 @@ export async function runSshCommand(
     conn.on('ready', () => {
       conn.exec(command, (err, stream) => {
         if (err) return finish(() => reject(err));
-        let output = '';
-        stream.on('data', (d: Buffer) => { output += d.toString(); });
-        stream.stderr.on('data', (d: Buffer) => { output += d.toString(); });
-        stream.on('close', () => finish(() => resolve({ output: output.trim(), auth: kind })));
+        // A reboot, say, takes the connection with it: whatever it printed is the answer.
+        readToEnd(conn, stream, { cutOffIsFine: true })
+          .then((output) => finish(() => resolve({ output: output.trim(), auth: kind })), (e) => finish(() => reject(e as Error)));
       });
     });
     conn.on('error', (err) => finish(() => reject(explainSshError(err, device.ip_address, port, device.jump_host_id))));
@@ -170,6 +170,6 @@ function withHostKeyHook(
  * halt a rollout that was working.
  */
 export function looksLikeFailure(output: string): boolean {
-  return /(^|\n)\s*(syntax error|bad command name|expected end of command|no such item|failure:|input does not match any value)/i
-    .test(output);
+  return output.split('\n').some((line) =>
+    /^(syntax error|bad command name|expected end of command|no such item|failure:|input does not match any value)/i.test(line.trimStart()));
 }

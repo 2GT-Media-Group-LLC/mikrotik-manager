@@ -53,7 +53,9 @@ export function parseImportOutput(output: string, script: string): ImportResult 
 /** The error message without the position suffixes RouterOS appends. */
 function cleanError(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find((l) => l) ?? text;
+  // Cut first: the device chose how long this is, and the pattern below reads a long line many times over.
   return line
+    .slice(0, 1000)
     .replace(/^Script Error:\s*/i, '')
     .replace(/\s*\([^()]*;\s*line \d+\)/g, '')
     .trim()
