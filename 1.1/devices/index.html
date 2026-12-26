@@ -2926,11 +2926,12 @@ never sent back to the browser.</p>
 <p><strong>Edit Device</strong> offers the same presets (#259): picking one replaces the device's login, SSH login
 included, with the preset's. The manager logs in with it first, and nothing is saved if that
 fails.</p>
-<p><strong>Changing a device's address.</strong> Anyone but a fleet admin has to enter the device's API password
-(or pick a preset) to move it to another address, and the saved passwords stay behind: after the
-move the device has only the passwords entered with it, and SSH uses the API password unless an
-SSH password was entered too. So moving a device can't send its saved passwords to a host
-someone else runs. A fleet admin may move a device with its saved passwords. Before 1.0.1 any API
+<p><strong>Changing a device's address or ports.</strong> Anyone but a fleet admin has to enter the device's API
+password (or pick a preset) to move it to another address, API port or SSH port, or to turn API-SSL
+off, and the saved passwords stay behind: after the move the device has only the passwords entered
+with it, and SSH uses the API password unless an SSH password was entered too (changing only the API
+port leaves the SSH login alone). So moving a device can't send its saved passwords to a host
+someone else runs, not even one behind a forwarded port. A fleet admin may move a device with its saved passwords. Before 1.0.1 any API
 password was accepted and the saved SSH password went to the new address.</p>
 <h3 id="changing-the-login-for-many-devices">Changing the login for many devices<a class="headerlink" href="#changing-the-login-for-many-devices" title="Permanent link">&para;</a></h3>
 <p>Select devices in the device list and choose <strong>Change login…</strong> in the bar above it (#259). Pick a

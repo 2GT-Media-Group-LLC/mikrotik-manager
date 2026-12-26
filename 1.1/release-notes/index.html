@@ -349,6 +349,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1144" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.44
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1143" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3075,6 +3086,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1144" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.44
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1143" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4657,6 +4679,44 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1144">1.1.44<a class="headerlink" href="#1144" title="Permanent link">&para;</a></h2>
+<p>A round of fixes from a security review of our own, and three from ajnadox. Please update,
+especially if you give people operator or viewer accounts.</p>
+<ul>
+<li><strong>Security: a saved password no longer follows a device to another port.</strong> An operator could
+  change a device's API or SSH port without its password, and the saved one was sent there. With a
+  port forward on the router, that could be a machine of their own. Changing a port, or turning
+  API-SSL off, now asks for the password, as changing the address already did. A fleet admin can
+  still do it with the saved one.</li>
+<li><strong>Security: a long command can't stall the manager.</strong> Any signed-in account, viewers included,
+  could send a very long command preview and hold up the whole server while it was checked. The
+  check is quick now, and a command is limited to 100,000 characters.</li>
+<li><strong>A new encryption key now covers every saved secret.</strong> DNS server passwords and the AI
+  Connections client secret stayed under the old key, while the settings page said the old one could
+  be retired. They now move with the rest. If you retired a key before this version, open those two
+  settings and enter the secrets again.</li>
+<li><strong>A quick firewall preset no longer skips its final drop rule</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/724">#724</a>, by ajnadox). If the router had a drop rule that
+  only worked at some hours, or only for some packets, the preset counted it as already there and
+  left the router open the rest of the time. If you used <strong>Input Basics</strong> or another preset on a
+  router that already had rules, check that it ends with a full drop.</li>
+<li><strong>A cut-off backup or restore is reported as one.</strong> If the connection closed in the middle of an
+  export, the half that had arrived was saved as a good backup. If it closed during a restore, the
+  manager said nothing was changed and cancelled the automatic undo.</li>
+<li><strong>A DNS server that stops in the middle of an answer</strong> no longer stops the reading of all of them
+  until a restart.</li>
+<li><strong>The Clients page is much faster with many devices</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/723">#723</a>, by ajnadox). With 300
+  devices it could take over 20 seconds or fail.</li>
+<li><strong>The limit on changes is counted per user</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/728">#728</a>, by ajnadox). Everyone behind one
+  address used to share 120 changes a minute.</li>
+<li><strong>Guest Wi-Fi setup</strong> checks the gateway and pool addresses before it changes anything, and is
+  undone if a later step fails. Before, it could leave the guest SSID up without its login page.</li>
+<li>The <strong>Sessions</strong> page names a client as its own site knows it, not by the name it has in another
+  site.</li>
+<li>A bandwidth test that can't clean up its temporary user right away now tries again.</li>
+<li>Long repeating maintenance windows no longer slow the manager down.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1143">1.1.43<a class="headerlink" href="#1143" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Security: a saved login no longer follows a changed address.</strong> An admin with access to the whole
