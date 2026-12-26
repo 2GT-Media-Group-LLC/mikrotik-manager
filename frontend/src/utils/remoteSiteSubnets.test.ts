@@ -10,7 +10,7 @@ describe('the subnets field (#711)', () => {
   // The same as the server's (backend utils/__tests__/siteSubnets.test.ts).
   it.each([
     ['192.168.62.0', "isn't an IPv4 network"], ['fd00::/64', "isn't an IPv4 network"], ['192.168.62.1/24', 'Did you mean 192.168.62.0/24?'],
-    ['8.8.8.0/24', "isn't a private network"], ['0.0.0.0/0', "isn't a private network"],
+    ['8.8.8.0/24', "isn't a private network"], ['224.0.0.5/32', 'Site-to-site WireGuard'], ['0.0.0.0/0', "isn't a private network"],
     ['192.168.62.0/24 192.168.62.0/24', 'listed twice'], ['192.168.0.0/16 192.168.62.0/24', 'overlap'],
     [Array.from({ length: 17 }, (_, n) => `10.0.${n}.0/24`).join(' '), 'up to 16'],
   ])('refuses %s', (typed, why) => {

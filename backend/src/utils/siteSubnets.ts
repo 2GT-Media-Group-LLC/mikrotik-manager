@@ -44,6 +44,7 @@ export function parseSiteSubnets(v: unknown): { ok: true; subnets: string[] } | 
     if (!c) return { ok: false, error: `"${text.slice(0, 50)}" isn't an IPv4 network, such as 192.168.62.0/24.` };
     const net = cidrText(c);
     if (net !== text) return { ok: false, error: `${text} isn't a network address. Did you mean ${net}?` };
+    if (Number(net.split('.')[0]) >= 224 && Number(net.split('.')[0]) < 240) return { ok: false, error: `${net} is multicast, which this tunnel can't carry: the hub's sites share its interface, and WireGuard sends an address to one of them only. For OSPF, set up a tunnel of its own under Network Services → Tunnels & PPP → Site-to-site WireGuard, with OSPF as its routing.` };
     if (!PRIVATE.some((p) => holds(p, c))) return { ok: false, error: `${net} isn't a private network. Only private networks can be behind a site.` };
     const clash = out.find((o) => subnetsOverlap(o, net));
     if (clash) return { ok: false, error: clash === net ? `${net} is listed twice.` : `${net} and ${clash} overlap.` };

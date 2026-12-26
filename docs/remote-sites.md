@@ -197,13 +197,18 @@ choice.
 A subnet must be a private IPv4 network, up to 16 for each site. The hub can only send an address
 one way, so a subnet can't overlap:
 
-- a network the hub is on itself, or one it already has a route to by another way;
+- a network the hub is on itself, or one it already has a route for by another way;
 - the tunnel subnet;
 - the subnets of another site on the same hub, or another peer's on the same WireGuard interface.
 
 **Two sites with the same LAN**, two `192.168.88.0/24` say, can't both be reached this way
 through one hub. Use another hub for one of them, or give one site another range. Both
 site routers can still be managed: only the devices behind them are affected.
+
+**OSPF over the tunnel** needs a tunnel of its own. All of a hub's sites share one WireGuard
+interface, and WireGuard sends an address, multicast included, to one of them only. Once the site's
+router is added, set up **Network Services → Tunnels & PPP → Site-to-site WireGuard** between it and
+the hub, with OSPF as its routing.
 
 ### On the hub
 

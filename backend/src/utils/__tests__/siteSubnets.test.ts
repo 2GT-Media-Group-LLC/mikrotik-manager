@@ -15,6 +15,7 @@ describe('parseSiteSubnets (#711)', () => {
     [['192.168.62.0/33'], "isn't an IPv4 network"],
     [['192.168.62.1/24'], 'Did you mean 192.168.62.0/24?'],
     [['8.8.8.0/24'], "isn't a private network"],
+    [['224.0.0.5/32'], 'Site-to-site WireGuard'],
     [['0.0.0.0/0'], "isn't a private network"],
     [['192.0.0.0/8'], "isn't a private network"],
     [['192.168.62.0/24', '192.168.62.0/24'], 'listed twice'],
