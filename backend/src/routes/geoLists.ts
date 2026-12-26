@@ -35,7 +35,9 @@ async function writableDevices(req: Request, ids: number[]): Promise<number[] | 
  */
 async function writesEverywhere(req: Request, ids: number[]): Promise<boolean> {
   const roles = req.user?.siteRoles;
-  if (!roles || !ids.length) return true;
+  if (!roles) return true;
+  // A list on no router yet is the fleet's: prepared, and nobody's in particular.
+  if (!ids.length) return false;
   const rows = await query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [ids]);
   return rows.length === ids.length && rows.every((r) => r.site_id != null && (roles[r.site_id] === 'admin' || roles[r.site_id] === 'operator'));
 }
@@ -130,6 +132,7 @@ function definitionChanged(
 router.post('/', requireWrite, async (req, res) => {
   const p = parseBody(req.body ?? {});
   if (typeof p === 'string') return res.status(400).json({ error: p });
+  if (req.user?.siteRoles && !p.deviceIds.length) return res.status(400).json({ error: 'Choose at least one router.' });
   const devs = await writableDevices(req, p.deviceIds);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
   let row: { id: number } | null;
@@ -173,14 +176,15 @@ router.put('/:id', requireWrite, async (req, res) => {
   const affected = defChanged ? [...new Set([...current.map((r) => r.device_id), ...changed])] : changed;
   const devs = await writableDevices(req, changed);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
-  if (defChanged && !(await writesEverywhere(req, affected))) {
+  if (defChanged && !(await writesEverywhere(req, current.length ? affected : []))) {
     return res.status(403).json({
       error: 'This list is also on routers you can\'t change, so what\'s in it can only be changed by someone who manages all of them. You can still add your routers to it or take them off.',
     });
   }
   await query(`UPDATE geo_address_lists SET kind = $2, codes = $3, family = $4, notes = $5, updated_at = NOW() WHERE id = $1`,
     [id, p.kind, p.codes, p.family, p.notes]);
-  for (const d of p.deviceIds) {
+  // Only the routers in view: one outside it that is waiting to be taken off isn't put back.
+  for (const d of p.deviceIds.filter((x) => !kept.includes(x))) {
     await query(`INSERT INTO geo_address_list_devices (list_id, device_id) VALUES ($1, $2)
                  ON CONFLICT (list_id, device_id) DO UPDATE SET state = CASE WHEN geo_address_list_devices.state = 'removing' THEN 'pending' ELSE geo_address_list_devices.state END`, [id, d]);
   }
@@ -229,6 +233,7 @@ router.delete('/:id', requireWrite, async (req, res) => {
     });
   }
   const ids = inView;
+  if (!ids.length && !(await writesEverywhere(req, ids))) return res.status(403).json({ error: 'This list isn\'t on any of your routers, so it can only be deleted by someone who manages the whole fleet.' });
   const devs = await writableDevices(req, ids);
   if (typeof devs === 'string') return res.status(403).json({ error: devs });
   const row = await queryOne(`UPDATE geo_address_lists SET deleting = TRUE WHERE id = $1 RETURNING id`, [id]);

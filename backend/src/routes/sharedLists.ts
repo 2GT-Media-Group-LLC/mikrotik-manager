@@ -168,7 +168,8 @@ router.put('/:id', requireWrite, async (req, res) => {
     return res.status(403).json({ error: 'This list is also on routers you can\'t change, so its entries can only be changed by someone who manages all of them. You can still add your routers to it or take them off.' });
   }
   if (defChanged) await store(id, p);
-  for (const d of p.deviceIds) {
+  // Only the routers in view: one outside it that is waiting to be taken off isn't put back.
+  for (const d of p.deviceIds.filter((x) => !outside.includes(x))) {
     await query(`INSERT INTO shared_address_list_devices (list_id, device_id) VALUES ($1, $2)
                  ON CONFLICT (list_id, device_id) DO UPDATE SET state = CASE WHEN shared_address_list_devices.state = 'removing' OR $3 THEN 'pending' ELSE shared_address_list_devices.state END`, [id, d, defChanged]);
   }

@@ -337,6 +337,7 @@ export async function listBlocks(siteIds: number[] | null): Promise<(ClientBlock
   return query(
     `SELECT b.id, b.mac, b.site_id, b.until, b.reason, b.created_by, b.created_at, b.devices,
             (SELECT COALESCE(c.custom_name, c.hostname) FROM clients c
+               JOIN devices d ON d.id = c.device_id AND d.site_id IS NOT DISTINCT FROM b.site_id
               WHERE LOWER(c.mac_address) = b.mac AND COALESCE(c.custom_name, c.hostname) IS NOT NULL
               ORDER BY c.last_seen DESC NULLS LAST LIMIT 1) AS name
        FROM client_blocks b

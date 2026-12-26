@@ -19,7 +19,7 @@ import { previewContext } from '../utils/previewContext';
 import { cidrText, parseCidr } from '../utils/ipv4Renumber';
 import { isNewerRosVersion } from '../utils/rosVersion';
 import {
-  parseZtNetwork, planZtController, planZtMember, ztAddress, ztInterface, ztReadiness, ZT_INSTANCE,
+  parseZtNetwork, planZtController, planZtMember, ztAddress, ztInterface, ztNameTaken, ztReadiness, ZT_INSTANCE,
   type ZtLive, type ZtMember, type ZtMode, type ZtNetworkInput, type ZtStep,
 } from '../utils/zerotierSetup';
 
@@ -60,6 +60,16 @@ async function parseRequest(req: Request, res: Response): Promise<{ input: ZtNet
   if (req.body?.id !== undefined && req.body?.id !== null && id === null) { res.status(400).json({ error: 'Malformed network id' }); return null; }
   const existing = id === null ? null : await network(id);
   if (id !== null && !existing) { res.status(404).json({ error: 'That network is no longer in MikroMan.' }); return null; }
+  // Changing a network changes it for every router in it, not only the ones
+  // sent along: without this, an operator of one site could rewrite a network
+  // that is mostly another's.
+  if (existing) {
+    const stored = (await query<{ id: number }>(`SELECT id FROM devices WHERE id = ANY($1::int[])`,
+      [[...existing.config.members.map((m) => m.deviceId), ...(existing.controller_device_id ? [existing.controller_device_id] : [])]])).map((d) => d.id);
+    if ((await devicesDenied(req.user!, stored, 'operator')).length) {
+      res.status(403).json({ error: 'This network also has routers you can\'t change, so it can only be edited by someone who manages all of them.' }); return null;
+    }
+  }
   const parsed = parseZtNetwork(req.body, existing ? { name: existing.name, mode: existing.mode, network_id: existing.network_id, members: existing.config.members } : null);
   if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return null; }
   const { input } = parsed;
@@ -204,7 +214,8 @@ router.post('/plan', requireWrite, async (req, res) => {
       const net = input.networkId ?? '(made by the router that hosts it)';
       const member = planZtMember(input.name, { ...input, networkId: net }, live);
       steps.push(...member.steps); warnings.push(...member.warnings);
-      out.push({ device_id: id, name: d.name, role, readiness: r.state, problems: r.state === 'install' ? [] : r.problems, steps: steps.map((s) => s.description), warnings, zt_address: addr });
+      const taken = ztNameTaken(input.name, live, { controller: role === 'controller', known: !!existing?.configured[String(id)] });
+      out.push({ device_id: id, name: d.name, role, readiness: taken ? 'blocked' : r.state, problems: [...(r.state === 'install' ? [] : r.problems), ...(taken ? [taken] : [])], steps: steps.map((s) => s.description), warnings, zt_address: addr });
     } catch (err) {
       out.push({ device_id: id, name: d.name, role, readiness: 'blocked', problems: [`Couldn't read ${d.name}: ${errText(err)}`], steps: [], warnings: [], zt_address: null });
     }
@@ -296,6 +307,9 @@ router.post('/apply', requireWrite, async (req, res) => {
   const r = ztReadiness(live);
   if (r.state !== 'ready') return res.status(409).json({ error: r.state === 'install' ? `Install the zerotier package on ${d.name} first.` : r.problems.join(' ') });
 
+  const taken = ztNameTaken(input.name, live, { controller: isController, known: !!existing?.configured[String(deviceId)] });
+  if (taken) return res.status(409).json({ error: `${d.name}: ${taken}` });
+
   let record: Parameters<typeof saveNetwork>[2] | null = null;
   await withGuardedChange(deviceId, req, res,
     { kind: 'zerotier.network', summary: `ZeroTier ${input.name}: ${isController ? 'host the network' : 'join'} on ${d.name}`, timeoutSec: 180 },
@@ -385,7 +399,8 @@ router.post('/:id/remove', requireWrite, async (req, res) => {
   const isController = net.mode === 'hosted' && net.controller_device_id === deviceId;
   let live: ZtLive;
   try { live = await withDevice(d, (c) => c.readZerotier()); } catch (err) { return res.status(502).json({ error: `Couldn't read ${d.name}: ${errText(err)}` }); }
-  const steps = [
+  const notOurs = ztNameTaken(net.name, live, { controller: isController, known: !!net.configured[String(deviceId)] });
+  const steps = notOurs ? [] : [
     ...planZtMember(net.name, null, live).steps,
     ...(isController ? planZtController(net.name, null, live, {}).steps : []),
   ];

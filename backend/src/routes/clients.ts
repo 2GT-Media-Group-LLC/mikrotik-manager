@@ -355,7 +355,15 @@ router.get('/:mac/block', async (req, res) => {
   const mac = normalizeMac(req.params.mac);
   if (!mac) return res.status(400).json({ error: 'Invalid MAC address' });
   const [block, plan, refusal] = await Promise.all([activeBlock(mac), blockTargets(mac), blockRefusal(mac)]);
-  res.json({ block, targets: plan.targets, notes: plan.notes, refusal });
+  // A laptop seen in two sites is blocked where it is now. Someone who can't
+  // see that site learns only that it's elsewhere, not the names there.
+  const roles = req.user?.siteRoles;
+  const mine = (siteId: number | null) => !roles || (siteId !== null && siteId in roles);
+  const shown = block && mine(block.site_id) ? block : null;
+  if (!mine(plan.siteId)) {
+    return res.json({ block: shown, targets: [], notes: [], refusal: 'This client is in another site now, one you don\'t have access to, so it can\'t be blocked from here.' });
+  }
+  return res.json({ block: shown, targets: plan.targets, notes: plan.notes, refusal });
 });
 
 /** A block's end from the request: `until` (ISO) or `minutes`; neither means until unblocked. */
