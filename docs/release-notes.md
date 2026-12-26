@@ -3,6 +3,87 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+Fixes from a security review of our own before 1.2.0, four from ajnadox, and two reports. Please
+update, especially if you give people accounts for single sites.
+
+**Fixed: a site's maintenance window counted for every site.** A command scheduled to run **only
+inside a maintenance window** took a window for one site, or **Quick Maintenance** there, as
+covering every device it was meant for. So a reboot or an update could run on other sites outside
+their windows. It now keeps to the site the window is for. If you use such schedules, look at their
+recent runs.
+
+**Security**
+
+- **A saved password no longer follows a device to another port.** An operator could change a
+  device's API or SSH port without its password, and the saved one was sent there. With a port
+  forward on the router, that could be a machine of their own. Changing a port, or turning API-SSL
+  off, now asks for the password. A fleet admin can still do it with the saved one.
+- **A long command can't stall MikroMan.** Any signed-in account, viewers included, could send a
+  very long command preview and hold up the whole server while it was checked.
+- **A bulk command's text is no longer in backup notes.** The backup saved before a bulk command was
+  named after it, so viewers could read the command, and any password in it. The notes already saved
+  are cleaned up. If you ran a bulk command with a password in it on a 1.2 beta, consider changing
+  that password.
+- **An account for one site stays out of other sites.** A site operator could rewrite a ZeroTier
+  Central network that had another site's routers in it, put a router back on a shared or country
+  list it was being taken off, or change a country list that was on no router yet. The page to block
+  a client, planned downtime and kept firewall zones could name devices of another site.
+- **A new encryption key now covers every saved secret.** DNS server passwords and the AI
+  Connections client secret stayed under the old key, while the settings page said the old one could
+  be retired. If you retired a key before this version, open those two settings and enter the
+  secrets again.
+
+**Firewall**
+
+- **A quick firewall preset no longer skips its final drop rule** ([#724](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/724), by ajnadox).
+  If the router had a drop rule that only worked at some hours, or only for some packets, the preset
+  counted it as already there and left the router open the rest of the time. If you used **Input
+  Basics** or another preset on a router that already had rules, check that it ends with a full drop.
+- **"Drop invalid" alone no longer counts as an input firewall** on the Security tab
+  ([#726](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/726), reported by ajnadox). A router that drops only some traffic now gets a
+  softer finding, so you may see new ones. Mute it where that's on purpose.
+
+**Backups and changes**
+
+- **A cut-off backup or restore is reported as one.** If the connection closed in the middle of an
+  export, the half that had arrived was saved as a good backup. If it closed during a restore,
+  MikroMan said nothing was changed and cancelled the automatic undo.
+- A configuration restore works with more than 1,000 devices when one is behind another, and says
+  what to do when remote sites are in the way.
+- **Change back now** on a timed change is recorded once Change Guard is done with it.
+- **Guest Wi-Fi setup** checks the gateway and pool addresses before it changes anything, and is
+  undone if a later step fails. Before, it could leave the guest SSID up without its login page.
+- A shared address list the router refuses part of keeps track of what it did add.
+
+**Remote sites and tunnels**
+
+- A remote site is removed only once its peer is gone from the hub for good, and not while its router
+  is being added. A router added another way is matched to its site by its WireGuard key.
+- Setting up a WireGuard tunnel or ZeroTier network no longer takes over an interface of the same
+  name that somebody else made, or deletes it later.
+- The subnet form says why OSPF's addresses can't go over a remote site's tunnel, and what to use
+  instead ([#727](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/727), from Ron).
+
+**Speed and reliability**
+
+- **The Clients page is much faster with many devices** ([#723](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/723), by ajnadox). With 300
+  devices it could take over 20 seconds or fail.
+- **No more 502 after the backend is recreated** ([#725](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/725), by ajnadox). nginx now follows
+  it to its new address.
+- **The limit on changes is counted per user** ([#728](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/728), by ajnadox). Everyone behind one
+  address used to share 120 changes a minute.
+- A DNS server, UniFi console or firewall that stops in the middle of an answer no longer stops the
+  reading of all of them until a restart.
+- An account can run three **Sessions** searches at once, so they can't use up every database
+  connection. Sessions name a client as its own site knows it.
+- A bandwidth test that can't clean up its temporary user right away tries again. Long repeating
+  maintenance windows no longer slow MikroMan down.
+
+Updating cleans up the backup notes mentioned above and adds one column to a table of kept firewall
+zones.
+
 ## 1.2.0-rc.1
 
 The first release candidate for 1.2. From here on 1.2 only gets fixes, and new features go into
