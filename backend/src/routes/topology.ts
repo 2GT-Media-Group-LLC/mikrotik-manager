@@ -12,6 +12,8 @@ import { placeUnifi, unifiNodeId } from '../utils/unifiTopology';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
 import { stpDomains, resolveStpUpstreams } from '../utils/stpUpstream';
 import { deviceWaysUp } from '../services/topology/wayUp';
+import { snmpSwitchLinks } from '../services/topology/snmpSwitchLinks';
+import { rateMbps } from '../utils/linkSpeed';
 import { ospfTopologyLinks, type OspfPeerRow } from '../services/topology/ospfLinks';
 import { tunnelTopologyLinks, type TunnelEndRow, type MtmTunnelRow } from '../services/topology/tunnelLinks';
 import { activeSite, writableScope, targetSite } from '../middleware/site';
@@ -83,6 +85,7 @@ interface BridgeRow {
   protocol_mode: string | null;
   designated_bridge_id: string | null;
   designated_port_id: string | null;
+  designated_cost: number | null;
   site_id?: number | null;
   /** A port of this bridge leads to another managed device. */
   faces_managed?: boolean;
@@ -100,7 +103,7 @@ async function mapGraph(siteId: SiteScope) {
   const brFilter = siteScopeByDevice(siteId, 'db.device_id');
   const [devices, allLinks, deviceMacs, bridges] = await Promise.all([
     query<TopoDevice>(
-      `SELECT id, name, ip_address, model, device_type, status, ros_version, ip_addresses_jsonb, wifi_role
+      `SELECT id, site_id, name, ip_address, model, device_type, status, ros_version, ip_addresses_jsonb, wifi_role
        FROM devices ${devFilter ? `WHERE ${devFilter}` : ''} ORDER BY name ASC`
     ),
     query<LinkRow>(
@@ -140,7 +143,7 @@ async function mapGraph(siteId: SiteScope) {
     // purpose, not one cut off by a link dropping BPDUs (D507).
     query<BridgeRow>(
       `SELECT db.device_id, db.bridge_name, db.bridge_id, db.root_bridge, db.root_bridge_id,
-              db.root_port, db.root_path_cost, db.protocol_mode, db.designated_bridge_id, db.designated_port_id,
+              db.root_port, db.root_path_cost, db.protocol_mode, db.designated_bridge_id, db.designated_port_id, db.designated_cost,
               (SELECT site_id FROM devices WHERE id = db.device_id) AS site_id,
               (EXISTS (
                  SELECT 1 FROM topology_links tl
@@ -357,6 +360,48 @@ router.get('/', async (req, res) => {
     if (g.role === 'gateway') internet.push({ extId, sourceId: g.sourceId, gateway: g.name, ok: g.ok, wan: g.wan });
   }
 
+  // Cables to an SNMP switch that spanning tree proves and discovery couldn't
+  // place (#729), unless one is already drawn, by discovery or by hand.
+  const switchLinks: typeof graph.links = [];
+  {
+    const switches = snmp.flatMap((e) => {
+      const g = snmpDevices.find((x) => x.sourceId === e.sourceId);
+      return g ? [{ extId: e.extId, siteId: g.siteId, name: g.name, address: g.address, addresses: g.ownAddresses }] : [];
+    });
+    const siteOf = new Map(devices.map((d) => [d.id, d.site_id as number | null]));
+    const rates = switches.length && upstreams.some((u) => u.confidence === 'external-upstream')
+      ? new Map((await query<{ device_id: number; name: string; link_rate: string }>(
+        `SELECT device_id, name, link_rate FROM interfaces WHERE link_rate IS NOT NULL AND device_id = ANY($1::int[])`, [devices.map((d) => d.id)])
+        .catch(() => [])).map((r) => [`${r.device_id} ${r.name}`, rateMbps(r.link_rate)]))
+      : new Map<string, number | null>();
+    const proven = snmpSwitchLinks({
+      switches, bridges, verdicts: upstreams, links: allLinks,
+      siteOf: (id) => siteOf.get(id), rateOf: (id, port) => rates.get(`${id} ${port}`) ?? null,
+    });
+    const nodeOf = new Map(externalNodes.map((n) => [n.id, n]));
+    for (const p of proven) {
+      const node = nodeOf.get(p.extId);
+      const sw = switches.find((x) => x.extId === p.extId)!;
+      const drawn = graph.links.some((l) => l.from_device_id === p.deviceId && l.to_device_id == null && node
+        && ((!!l.neighbor_mac && l.neighbor_mac === node.mac) || (!!l.neighbor_address && l.neighbor_address === node.address)))
+        || handLinks.some((h) => [[h.a, h.b], [h.b, h.a]].some(([x, y]) =>
+          x.kind === 'device' && Number(x.ref) === p.deviceId && y.kind === 'external' && String(y.ref) === p.extId));
+      if (drawn) continue;
+      // Ids below 2 and 3 million are OSPF's and tunnels' (ospfLinks, tunnelLinks).
+      const id = -(4_000_000 + switchLinks.length);
+      switchLinks.push({
+        id, from_device_id: p.deviceId, from_interface: p.port, to_device_id: null, to_interface: null, external_id: p.extId,
+        neighbor_address: sw.address, neighbor_identity: sw.name, neighbor_platform: null, neighbor_mac: null,
+        stp_role: 'root', root_end: p.rootEnd, stp_state: 'forwarding', bridge_name: p.bridgeName,
+        neighbor_caps: null, link_type: 'stp', discovered_by: null,
+        from_device_name: devices.find((d) => d.id === p.deviceId)?.name ?? null, to_device_name: null,
+      });
+      // The device below hangs under the switch on the map.
+      const up = p.rootEnd === 'from' ? upstreams.find((u) => u.deviceId === p.deviceId && u.bridgeName === p.bridgeName) : undefined;
+      if (up) { up.viaLinkId = id; up.upstreamName = sw.name; }
+    }
+  }
+
   // UniFi devices (1.2): a neighbour discovery heard, an SNMP device's node,
   // or a node of their own; each linked to the UniFi device it uplinks to.
   const unifiDevices = await siteUnifiDevices(siteList(siteId)).catch(() => []);
@@ -408,7 +453,7 @@ router.get('/', async (req, res) => {
     upstreams,
     waysUp,
     stpDomains: stpDomains(bridges, allLinks),
-    links: [...graph.links, ...stpLinks, ...ospf.links, ...tunnelLinks],
+    links: [...graph.links, ...stpLinks, ...switchLinks, ...ospf.links, ...tunnelLinks],
     externalNodes,
     internet,
     snmp,
