@@ -92,7 +92,7 @@ const SET_FIELDS = new Set(['connection-state', 'dst-port']);
  * or above (time, limit, tcp-flags, src-port and so on) is a matcher no preset
  * uses, so a rule that has one matches less than the preset's.
  */
-const OTHER_FIELDS = new Set(['.id', '.nextid', '.about', '.repeated', 'comment', 'disabled', 'dynamic', 'invalid', 'bytes', 'packets',
+export const OTHER_FIELDS = new Set(['.id', '.nextid', '.about', '.repeated', 'comment', 'disabled', 'dynamic', 'invalid', 'bytes', 'packets',
   'log', 'log-prefix', 'address-list-timeout', 'hw-offload', 'reject-with', 'passthrough']);
 
 function norm(field: string, v: string | undefined): string {

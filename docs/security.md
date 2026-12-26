@@ -16,9 +16,14 @@ Each device's checks are read in the background, a few devices at a time, and ke
 so a fixed finding clears straight away. **RouterOS update available** and **RouterBOOT upgrade
 pending** come from the manager's own record rather than the cached reading, so they always match
 the Firmware page, including straight after an upgrade (#371). So does **Known RouterOS
-vulnerabilities** ([below](#routeros-vulnerabilities)). The **IPv6 input firewall** check flags a device that has
-a routable IPv6 address but no drop or reject rule on the IPv6 input chain, as the IPv4 check does
-for IPv4 (#312).
+vulnerabilities** ([below](#routeros-vulnerabilities)).
+
+**Input firewall.** A device is flagged when nothing on its input chain, or in a chain it jumps to,
+drops new connections in general: every one, those from an interface or list, or those not from a
+trusted address or list. Rules that drop only invalid packets, a blocklist or certain ports aren't
+enough, and are said more softly (#726). IPv6 has its own check, for a device with a routable IPv6
+address (#312). If a router has no input rules on purpose, say one managed only over its own VRF,
+mute the finding for that device.
 
 ## Encrypted management (API-SSL)
 

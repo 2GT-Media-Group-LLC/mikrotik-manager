@@ -85,7 +85,7 @@ import { removeDevice, RemoteSiteHubError } from '../services/deviceRemoval';
 import { romonSettingFor, romonChecks, romonSetParams } from '../services/romon';
 import { updateChecks, cveChecks, markAndScore, type PostureCheck } from '../utils/postureScore';
 import { cveMatchesByDevice } from '../services/cveFeed';
-import { missingIpv6InputFirewall } from '../utils/ipv6InputFirewall';
+import { inputDrops, missingIpv6InputFirewall } from '../utils/ipv6InputFirewall';
 import { siteSnmpDevices, isGatewayNeighbour } from '../services/topology/siteGateway';
 
 /** Postgres interval text to milliseconds, for the few windows we offer. */
@@ -3524,22 +3524,28 @@ export async function securityPosture(c: DeviceCollector, device: PostureDevice)
     // Input-chain firewall: a real concern on routers; switches/APs commonly
     // (and legitimately) rely on an upstream router's firewall, so it's only
     // informational there rather than a high-severity hit.
-    const hasInputDrop = fwRules.some(r => (r['chain'] === 'input') && ['drop', 'reject'].includes(r['action'] ?? '') && r['disabled'] !== 'true');
-    if (!hasInputDrop) {
+    const drops = inputDrops(fwRules);
+    // Dropping only invalid packets, a blacklist or some ports is less than a
+    // firewall but more than none, so it is said more softly (#726).
+    const someOnly = (v6: string) => (isRouter
+      ? `The ${v6}input chain drops only some traffic, such as invalid packets, a blocklist or certain ports, so the router's own services are still open${v6 ? ' over IPv6' : ''} to everything else. Add a rule that drops what isn't allowed, or mute this if it's on purpose.`
+      : `The ${v6}input chain drops only some traffic. If this device relies on an upstream router's firewall, that is fine.`);
+    if (drops !== 'general') {
       checks.push({
-        id: 'no-input-firewall', severity: isRouter ? 'high' : 'low', fix: 'firewall-quick',
-        title: 'No input-chain firewall rule',
-        detail: isRouter
+        id: 'no-input-firewall', severity: !isRouter ? 'low' : drops === 'some' ? 'medium' : 'high', fix: 'firewall-quick',
+        title: drops === 'some' ? 'The input firewall drops only some traffic' : 'No input-chain firewall rule',
+        detail: drops === 'some' ? someOnly('') : isRouter
           ? 'This router has no enabled drop/reject rule on the input chain, leaving its own services exposed. Add a baseline input firewall.'
           : 'No input-chain firewall on this device. Switches/APs often rely on an upstream router firewall — confirm that is the case.',
       });
     }
 
-    if (missingIpv6InputFirewall(v6Addresses, v6Rules)) {
+    const drops6 = missingIpv6InputFirewall(v6Addresses, v6Rules);
+    if (drops6) {
       checks.push({
-        id: 'no-input-firewall-v6', severity: isRouter ? 'high' : 'low', fix: 'firewall-quick',
-        title: 'No IPv6 input-chain firewall rule',
-        detail: isRouter
+        id: 'no-input-firewall-v6', severity: !isRouter ? 'low' : drops6 === 'some' ? 'medium' : 'high', fix: 'firewall-quick',
+        title: drops6 === 'some' ? 'The IPv6 input firewall drops only some traffic' : 'No IPv6 input-chain firewall rule',
+        detail: drops6 === 'some' ? someOnly('IPv6 ') : isRouter
           ? 'This router has a routable IPv6 address but no enabled drop/reject rule on the IPv6 input chain, so its own services are open over IPv6 whatever the IPv4 firewall says. Add a baseline IPv6 input firewall (/ipv6/firewall/filter).'
           : 'This device has a routable IPv6 address and no IPv6 input-chain firewall. If it relies on an upstream router, confirm that router filters IPv6 too.',
       });
