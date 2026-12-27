@@ -1,7 +1,210 @@
-# MikroMan 1.2 (release candidate)
+# MikroMan 1.2
 
-1.2 is a release candidate, on the `dev` branch and the `:beta` images
-([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
+Released on Saturday 2 January 2027, after 85 betas and 3 release candidates, and now the stable line
+on `main` and the `:latest` images ([release channels](configuration.md#release-channels)). Updates on
+1.2.x only fix things.
+
+1.1 ended with 1.1.45: it gets no more updates, security fixes included, so update to 1.2
+([Upgrading from 1.1](#upgrading-from-11)).
+
+## 1.2.0
+
+**MikroTik Manager is now MikroMan.** It's the same project, still free, with a new name and logo. The
+image names, the database, your settings and what's on your devices all stay as they were. The
+[announcement](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/658) says why.
+
+### Upgrading from 1.1
+
+1. **Make a backup and download it.** Under **Settings → Backup & Restore**, make a **Configuration +
+   database** [platform backup](platform-backup.md). MikroMan also backs up its configuration by
+   itself before this update, but that one leaves out history such as events, clients and outages, and
+   it stays on the server.
+2. **Update.** Keep your `.env`.
+
+    With the published images, get the new compose file, then pull and start:
+
+    ```bash
+    curl -fsSLO https://raw.githubusercontent.com/2GT-Media-Group-LLC/mikrotik-manager/main/docker-compose.ghcr.yml
+    docker compose -f docker-compose.ghcr.yml pull
+    docker compose -f docker-compose.ghcr.yml up -d
+    ```
+
+    From a git checkout:
+
+    ```bash
+    git pull
+    docker compose up -d --build backend nginx
+    ```
+
+    If you run extra poll workers, use [these commands](scaling.md#more-workers) instead, or the
+    workers stay on 1.1.
+
+3. **Sign in.** A notice says where the automatic backup is and which passphrase opens it. Download the
+   backup, and keep the passphrase somewhere else.
+
+The database updates itself on the first start. On a test install with 150 devices and 1.5 million
+events that took a few seconds. PostgreSQL, Redis and
+InfluxDB stay on the versions they had. If a page looks wrong afterwards, reload it.
+
+Going back to 1.1 means restoring a backup, because the database only moves forwards. See
+[Going back after an update](platform-backup.md#going-back-after-an-update).
+
+On a 1.2 beta or release candidate, update as usual. To follow stable from here, remove
+`MTM_TAG=beta` from `.env`, or run `git checkout main`, before you update.
+
+### What's new
+
+**Sites and remote access**
+
+- **[Connect Remote Site](remote-sites.md)** brings in a router behind NAT, CGNAT or LTE. Paste one script
+  into it and it dials a hub router over WireGuard. The devices behind it, and their NetFlow, can
+  come too.
+- **[Site Wi-Fi](site-wifi.md)** keeps one list of SSIDs per site and writes it to every access point,
+  with no controller.
+- **[Site VLANs](site-vlans.md)** keeps one list of VLANs per site, shows which devices have each one,
+  and adds them where they're missing.
+- **[Floor plans](sites.md#floor-plans)** put your devices on a drawing or satellite view of the
+  building.
+
+**More than MikroTik**
+
+- **[SNMP devices](gateways.md)**: other makes of router, switch and access point, and SwOS switches,
+  join your Devices with their own pages, graphs and alerts.
+- **[UniFi consoles](unifi.md)**: add one with an API key, and its devices and clients appear beside
+  your MikroTik ones.
+- **[OPNsense and pfSense](gateways.md#firewall-api-opnsense-and-pfsense)** fill in client addresses
+  and names.
+
+**Addresses, clients and traffic**
+
+- **[IPAM](ipam.md)**: every subnet, what's using it, the next free address, reservations and conflicts,
+  for IPv4 and IPv6.
+- **[Traffic by application](traffic.md#applications)** names the services behind the traffic, such as
+  YouTube, Zoom or Steam.
+- **[VPN and PPPoE users](clients.md#vpn-users)** are listed as clients, with their own traffic.
+- **[Roaming](clients.md#roaming)**: a timeline of a wireless client's moves between access points, and
+  how well each one went.
+- **Block a client** from its page, for a time or until you unblock it.
+- NextDNS and Technitium join AdGuard Home and Pi-hole as
+  [sources for the names clients look up](traffic.md#names-looked-up-adguard-home-pi-hole-and-technitium).
+
+**Routing and tunnels**
+
+- Wizards for **[site-to-site IPsec](network-services.md#site-to-site-ipsec)** and
+  **[WireGuard](network-services.md#site-to-site-wireguard)**, with a diagram of each tunnel, plus
+  ZeroTier networks and Back To Home.
+- **[WAN failover](wan-failover.md)** between two uplinks, with alerts and a history.
+- **[Routing](network-services.md#routing)**: OSPF, BGP, BFD, VRFs and route filters can be edited, and
+  IS-IS is shown.
+
+**Security**
+
+- **[Shared address lists](shared-lists.md)** and
+  **[country and AS lists](geo-lists.md)** are kept up to date on the routers you choose.
+- **[Ban after failed logins](devices.md#ban-after-failed-logins)** works like fail2ban, on one device, a
+  site or all of them.
+- **[Client isolation](client-isolation.md)** by port tag or VLAN, across every switch.
+- [Zones](devices.md#zones) cover IPv6 too, and their rules can use address lists.
+
+**Switches and changes**
+
+- **[Port colors](devices.md#port-colors)** by VLAN, tag, bridge or 802.1X on the faceplate, and the
+  [faceplates of several switches](devices.md#several-switches-at-once) on one page.
+- **[Timed changes](devices.md#timed-changes)**: a port's VLAN change that puts itself back at a set time,
+  even if MikroMan is down.
+- **[Queue Tree](devices.md#queue-tree)** on the Bandwidth tab, and
+  [802.1X on many ports at once](devices.md#8021x).
+- **[A backup before each change](change-guard.md#a-backup-to-go-back-to-later)**, so a change that turns
+  out wrong later can still be undone.
+- [Restore only part of a backup](backups.md#restoring), and keep
+  [RouterOS's own binary backups](backups.md#binary-backups) too.
+
+**Alerts and the topology map**
+
+- [Alert channels](alerting.md#channels-per-site) can be limited to chosen sites and alert types.
+- A device [behind one that's down](alerting.md#devices-behind-one-thats-down) no longer alerts on its own.
+- **[Pause alerts](alerting.md#quick-maintenance)** for a site while you work on it, and
+  [planned downtime](alerting.md#planned-downtime) no longer counts against availability.
+- The [topology map](topology.md) shows tunnels, the internet above your gateway and devices of other
+  makes. Accounts that see [only the map](topology.md#topology-viewer-accounts) suit a wall screen or a
+  customer.
+
+**Running MikroMan**
+
+- **[Kubernetes](kubernetes.md)**, with a Helm chart.
+- [Single sign-on settings](sso-oidc.md#settings-from-the-environment) can come from the environment.
+- [Displays](configuration.md#displays-tv-and-wall-screens): sign in a TV with a code instead of a
+  password.
+- [Backups of its own configuration](platform-backup.md#before-an-update) before an update to a new
+  version.
+
+The sections for each beta, further down, have the rest.
+
+### Changes you may notice
+
+- **The menu and Settings are rearranged.** Pages are grouped under **Monitor**, **Inventory**,
+  **Connectivity**, **Security & Access** and **Operations**. In Settings, **Backup & Restore** is now
+  **Server Backup** and **Dark Site Mode** is **Local-Only Mode**. [Finding pages](navigation.md) lists
+  where everything went.
+- **It asks a question once.** A fleet admin is asked whether to share
+  [anonymous usage statistics](telemetry.md). It's off, and nothing is sent, unless you say yes.
+- **You may see more clients.** VPN and PPPoE users used to be counted as unattributed traffic.
+- **Tables are tighter.** **Settings → Appearance → Row spacing → Comfortable** brings the old
+  spacing back.
+- **Configuration snapshots follow changes.** One is taken after a device logs a change, and at least
+  once a day, instead of every hour. **Only after a logged change**, under **Settings → Change Control →
+  Configuration Snapshots**, turns that off.
+- **Outages in a maintenance window don't count.** Neither do ones from a reboot or upgrade MikroMan
+  did. Outages from before the update still count.
+
+### Thank you
+
+Most of 1.2 started with someone asking for it, testing it, or sending the code. Thank you to:
+
+- [@ronchan44](https://github.com/ronchan44) (Ron): the IPsec, WireGuard and ZeroTier tunnels and their
+  diagrams, OSPF, BGP, BFD, VRFs and route filters, guest Wi-Fi through CAPsMAN, what's behind a remote
+  site, and testing nearly every beta.
+- [@ebs-10](https://github.com/ebs-10): Site VLANs, shared address lists, binary backups, adoption on
+  networks with VLAN filtering, replacing a radio's own SSID, Sessions filters, multicast and LAN
+  traffic, and a long list of careful bug reports.
+- [@cybr4nx](https://github.com/cybr4nx): port colors, faceplates for several switches, client isolation,
+  addresses from OPNsense and pfSense, and printing.
+- [@hawkinslabdev](https://github.com/hawkinslabdev): the new menu, Settings and sign-in page, the account
+  menu, dark maps, traffic by application, the Export tab, the New client alert and making leases static.
+- [@ninjoan](https://github.com/ninjoan) (Joan): Connect Remote Site, and single sign-on settings from the
+  environment.
+- [@ajnadox](https://github.com/ajnadox): private security reports, and fixes for the firewall presets,
+  restores, the Clients page and more.
+- [@judahrand](https://github.com/judahrand): Kubernetes, the Helm chart, and running behind your own HTTPS
+  proxy.
+- [@Chillwifi-dev](https://github.com/Chillwifi-dev): pausing alerts, channels per site and alert type,
+  alerts that know what's behind what, topology viewers, and PPPoE subscribers as clients.
+- [@trackersoft](https://github.com/trackersoft) (Stanley): notes on country lists, sortable IPAM and lease
+  tables, Channel Usage, and IPsec on routers with very long lists.
+- [@rem5411](https://github.com/rem5411): WAN failover, variables in command templates, and the case for
+  remote sites.
+- [@ddavehauser](https://github.com/ddavehauser): planned downtime, 802.1X on many ports, and VLANs with
+  MVRP.
+- [@revellion](https://github.com/revellion): IS-IS, zones on IPv6, Technitium, and GRE tunnels through NAT.
+- [@azizfayziev](https://github.com/azizfayziev) (aziz) and
+  [@FlavioPosto](https://github.com/FlavioPosto): SNMP devices, with Grandstream and Huawei support.
+- [@pglusenko](https://github.com/pglusenko): restoring part of a backup, and SSH with your own key.
+- [@FingerlessGlov3s](https://github.com/FingerlessGlov3s): country and AS lists.
+- [@adelomer12](https://github.com/adelomer12): Queue Tree.
+- [@gbil](https://github.com/gbil): NextDNS.
+- [@Lithiuhm](https://github.com/Lithiuhm): Back To Home.
+- [@eskyuu](https://github.com/eskyuu): searching and picking devices by site on the Firmware page.
+- [@eableson](https://github.com/eableson): the MLAG configuration checks.
+- [@davidcoulson](https://github.com/davidcoulson): the backup before each change.
+- [@glassynet](https://github.com/glassynet): interface lists in firewall and NAT rules.
+- [@twsteve](https://github.com/twsteve): testing releases on a package mirror.
+- [@godlessmind](https://github.com/godlessmind): VPN users as clients.
+- [@prpr19xx](https://github.com/prpr19xx): fewer logins for configuration snapshots.
+- [@davorlevanic](https://github.com/davorlevanic): links to SwOS switches on the topology map.
+- [@Vaso73](https://github.com/Vaso73): one line for a cable reported two ways.
+- Ugur Celik (ucsurf), for reporting a security problem privately.
+
+And to everyone who opened an issue, answered a question or simply ran a beta.
 
 ## 1.2.0-rc.16
 
@@ -1934,8 +2137,8 @@ Groundwork for running the manager on Kubernetes and behind your own HTTPS proxy
 # MikroTik Manager 1.1
 
 Released on Monday 30 November 2026, after 75 betas and 19 release candidates (1.1.0-rc.1 to
-rc.19), and now the stable line on `main` and the `:latest` images
-([release channels](configuration.md#release-channels)). Updates on 1.1.x only fix things.
+rc.19). 1.1 ended with 1.1.45 when 1.2.0 was released on 2 January 2027: it gets no more updates,
+security fixes included ([Upgrading from 1.1](#upgrading-from-11)).
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
