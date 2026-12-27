@@ -7,6 +7,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.2.0_rc_16-blue" alt="Version" />
   <img src="https://img.shields.io/badge/license-AGPLv3-blue" alt="License" />
+  <a href="https://mikroman.io/"><img src="https://img.shields.io/badge/website-mikroman.io-1f8fff" alt="Website" /></a>
   <a href="https://2gt-media-group-llc.github.io/mikrotik-manager/"><img src="https://img.shields.io/badge/docs-read%20them-2ea44f" alt="Documentation" /></a>
 </p>
 
@@ -19,7 +20,7 @@ MikroTik hardware is great, but managing it has always been a challenge. MikroMa
 It's free, it's open source, and it runs in Docker on your own hardware. It works with RouterOS 6
 and 7.
 
-**[Install it](#install)** · **[Read the docs](https://2gt-media-group-llc.github.io/mikrotik-manager/)** · **[Ask a question](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions)**
+**[Install it](#install)** · **[Visit mikroman.io](https://mikroman.io/)** · **[Read the docs](https://2gt-media-group-llc.github.io/mikrotik-manager/)** · **[Ask a question](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions)**
 
 ## What makes it different
 
@@ -100,6 +101,9 @@ This project is what it is because of the people around the world who contribute
 an idea through, use [Discussions](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions).
 Want to write some code? Start with [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, please
 follow [SECURITY.md](SECURITY.md) instead of opening an issue.
+
+MikroMan is free, with every feature. If you run it for your business and want quicker help, or just want to
+support the project, see the [support plans](https://mikroman.io/support/).
 
 ## Built with AI
 
