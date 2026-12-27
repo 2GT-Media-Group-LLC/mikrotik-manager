@@ -2143,11 +2143,11 @@ legacy package lists nothing under <code>/interface/wifi</code>.</p>
 enable, disable and remove SSIDs, with WPA2 and WPA3 profiles. An SSID can be deployed across
 many access points in one action rather than configured per device.</p>
 <p>Each new SSID is a virtual one on a radio: pick the radio for one access point. For several,
-choose which radios (every radio, 2.4 GHz or 5 GHz) and MTM puts the SSID on each matching radio
+choose which radios (every radio, 2.4 GHz or 5 GHz) and MikroMan puts the SSID on each matching radio
 of every AP, skipping radios CAPsMAN provisions and radios in station mode.</p>
 <p>Band, frequency, channel width, power and country belong to the radio, not the SSID: every SSID
 on a radio shares them. RouterOS lets you set them on a virtual SSID and ignores them there, so
-MTM offers them only when you edit the radio itself (on Radios &amp; SSIDs, or <strong>Configure</strong> on the
+MikroMan offers them only when you edit the radio itself (on Radios &amp; SSIDs, or <strong>Configure</strong> on the
 device's <strong>Radios</strong> tab). There each list holds only values that package accepts, and on the
 wifi package only what that radio's hardware can do:</p>
 <table>
@@ -2187,7 +2187,7 @@ wifi package only what that radio's hardware can do:</p>
 <tr>
 <td>Country</td>
 <td><code>United States</code></td>
-<td><code>united states</code> (MTM fixes the case for you)</td>
+<td><code>united states</code> (MikroMan fixes the case for you)</td>
 </tr>
 </tbody>
 </table>

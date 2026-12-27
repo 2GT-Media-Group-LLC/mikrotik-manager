@@ -3397,7 +3397,7 @@ and how many rules it adds, removes and keeps. <strong>Show the rules</strong> l
 <ul>
 <li><strong>Input</strong> (traffic to the router): accept established, related and untracked; drop invalid;
   accept what the router sends itself (in on <code>lo</code> on RouterOS 7, so a CAPsMAN's own CAP isn't
-  dropped; to <code>127.0.0.1</code> on RouterOS 6); accept the manager's own address, when MTM can see it on
+  dropped; to <code>127.0.0.1</code> on RouterOS 6); accept the manager's own address, when MikroMan can see it on
   the device; a jump per zone that can reach the router, to <code>&lt;zone&gt;-to-router</code>; then drop the rest.</li>
 <li><strong>Forward</strong> (traffic between zones): FastTrack established and related (optional, with hardware
   offload on RouterOS 7); accept established, related and untracked; drop invalid; an accept per
@@ -3409,7 +3409,7 @@ set <strong>The manager can reach</strong> to <strong>only the API, API-SSL and 
 manager connects to: the API for everything it reads and changes, and SSH for the terminal,
 SSH-only devices and keys. It doesn't ping devices or poll them over SNMP. The ports are the ones
 set in <strong>IP &gt; Services</strong>, so an SSH server moved to 2222 is the port allowed. The choice only
-appears when MTM can see its own address on the device.</p>
+appears when MikroMan can see its own address on the device.</p>
 <p>The two final drops log by default with the prefixes <code>zone drop in</code> and <code>zone drop fwd</code>, tagged so
 <a href="../firewall-events/#which-rule-logged-it">Firewall Logs</a> links each line to its rule. Untick <strong>Log
 what's dropped</strong> to leave them quiet. The returns and the final drops aren't shown in the matrix.</p>
@@ -3458,7 +3458,7 @@ MikroTik's defaults, as for IPv4. The IPv6 rules differ where IPv6 needs them to
 <p>Drift is reported for each table separately (<strong>IPv6 firewall differs from its zones</strong> in Config
 Health). Unticking IPv6 stops managing that table; its rules stay as they are and can be edited by
 hand again.</p>
-<p>If the table is changed outside MTM (in WinBox, say), the Zones card says what differs, and
+<p>If the table is changed outside MikroMan (in WinBox, say), the Zones card says what differs, and
 <a href="../change-guard/#config-health">Config Health</a> reports <strong>Firewall differs from its zones</strong>.
 <strong>Apply</strong> puts the rules back.</p>
 <p>A hotspot (such as <a href="../wireless/#guest-wifi">Guest WiFi</a>) adds a disabled rule commented

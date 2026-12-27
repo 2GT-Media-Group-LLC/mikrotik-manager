@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.4
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc3" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2876,6 +2887,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.4
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc3" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3866,6 +3888,14 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc4">1.2.0-rc.4<a class="headerlink" href="#120-rc4" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The Dashboard no longer counts muted findings.</strong> Its Security Posture card left them out of the
+  score but still counted them as high-severity findings (#726, reported by ronchan44).</li>
+<li><strong>The last messages that said MTM now say MikroMan</strong>, mostly on the Site Wi-Fi page. Names MikroMan
+  writes on a device, such as <code>mtm-</code> comments, haven't changed.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-rc3">1.2.0-rc.3<a class="headerlink" href="#120-rc3" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>MikroMan backs up its configuration before an update to a new version.</strong> The first start after
@@ -4462,7 +4492,7 @@ read by a slow poll after the update.</p>
 <h2 id="120-beta63">1.2.0-beta.63<a class="headerlink" href="#120-beta63" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>WAN failover</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/654">#654</a>, thanks rem5411). Under a router's Routing → <strong>WAN Failover</strong>,
-  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MTM writes the
+  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MikroMan writes the
   recursive default route with check-gateway, the backup route, the masquerade and the WAN list,
   with Review changes and Change Guard. The device page and the device list show which uplink is
   in use, with a short history, and new alerts fire on failover and recovery. See
@@ -4478,11 +4508,11 @@ read by a slow poll after the update.</p>
   destinations start from this version. See <a href="../traffic/#local-destinations">Local destinations</a>.</li>
 <li><strong>802.1X fallback VLANs can follow the port's PVID</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/656">#656</a>, thanks ddavehauser). The
   reject, server-down and guest VLANs can be set to the port's PVID, and change with it when the
-  PVID is changed in MTM. The port colors show the VLAN 802.1X put a device in.</li>
+  PVID is changed in MikroMan. The port colors show the VLAN 802.1X put a device in.</li>
 <li><strong>WireGuard responder peers</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/651">#651</a>, thanks ronchan44). A <strong>Responder</strong> checkbox on the
   peer form makes the router wait for that peer instead of dialing it.</li>
 <li><strong>Forget an IPsec tunnel end that can't be reached</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/652">#652</a>, thanks ronchan44). When a
-  removal fails because a device can't be read, MTM offers to stop tracking the tunnel there
+  removal fails because a device can't be read, MikroMan offers to stop tracking the tunnel there
   without touching the device.</li>
 <li><strong>Docs: keeping logs for longer</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/650">#650</a>, thanks ebs-10), with syslog-flow as an example.
   See <a href="../network-services/#keeping-logs-for-longer">Keeping logs for longer</a>.</li>
@@ -4958,11 +4988,11 @@ read by a slow poll after the update.</p>
 <li><strong>Country and AS address lists</strong>
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/594">#594</a>, thanks
   FingerlessGlov3s). Fill a RouterOS address list with every range of the countries or AS numbers
-  you pick, kept current weekly, for use in firewall rules. MTM refuses a list that could lock it
+  you pick, kept current weekly, for use in firewall rules. MikroMan refuses a list that could lock it
   out. See <a href="../geo-lists/">Country and AS lists</a>.</li>
 <li><strong>SSH with a key you already have</strong>
   (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/562">#562</a>, thanks pglusenko).
-  Paste a private key and its passphrase on a device, or on a credential preset to share it. MTM
+  Paste a private key and its passphrase on a device, or on a credential preset to share it. MikroMan
   checks it before saving and stores it encrypted. See
   <a href="../ssh-keys/#a-key-you-already-have">SSH keys</a>.</li>
 <li><strong>Quick maintenance</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589">Discussion #589</a>,
@@ -4972,12 +5002,12 @@ read by a slow poll after the update.</p>
 </ul>
 <h2 id="120-beta36">1.2.0-beta.36<a class="headerlink" href="#120-beta36" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>IPAM</strong>, under <strong>Inventory</strong>. Every IPv4 subnet MTM can see, from managed routers' own
+<li><strong>IPAM</strong>, under <strong>Inventory</strong>. Every IPv4 subnet MikroMan can see, from managed routers' own
   addresses, from any router or firewall that answers standard SNMP (a client IP source), or
   added by hand. Each subnet shows its VLAN, gateway, DHCP pools, usage, free ranges and the next
   free address, and lists every address in use: the gateway, managed devices and clients.
-  Static DHCP leases on managed routers are kept as reservations, and MTM flags one that changes
-  or disappears on the router. You can reserve addresses in MTM too, and create the static lease
+  Static DHCP leases on managed routers are kept as reservations, and MikroMan flags one that changes
+  or disappears on the router. You can reserve addresses in MikroMan too, and create the static lease
   on the router from the same dialog. It also flags addresses used by two devices, overlapping
   subnets and nearly full DHCP pools, and groups client addresses outside any subnet so each group
   can become one. See <a href="../ipam/">IPAM</a>.</li>
@@ -5252,7 +5282,7 @@ read by a slow poll after the update.</p>
 <li><strong>IPv6 Quick Rules:</strong> Management access and Brute-force protection now work on IPv6.</li>
 <li><strong>IPv6 login bans:</strong> Ban after failed logins bans IPv6 addresses too, on the IPv6 <code>mtm-banned</code> list.</li>
 <li><strong>Static IPv6 routes</strong> can be added and removed on the Routing tab.</li>
-<li>Zones no longer write the manager's IPv6 address into an IPv4 rule when MTM reaches a device
+<li>Zones no longer write the manager's IPv6 address into an IPv4 rule when MikroMan reaches a device
   over IPv6.</li>
 <li>The Dashboard's Locations map is taller.</li>
 </ul>
@@ -5625,6 +5655,12 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1146">1.1.46<a class="headerlink" href="#1146" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The Dashboard no longer counts muted findings.</strong> Its Security Posture card left them out of the
+  score but still counted them as high-severity findings (#726, reported by ronchan44).</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1145">1.1.45<a class="headerlink" href="#1145" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A platform backup that fails part-way no longer causes other errors.</strong> On a full disk, for

@@ -2250,13 +2250,13 @@ controller, <a href="../capsman/">CAPsMAN</a> is still there.</p>
 <p><strong>Channel width</strong> is set per band: 2.4 GHz (20 or 20/40 MHz) and 5 GHz (20, 20/40, 20/40/80 or
 20/40/80/160 MHz). <strong>Leave as it is</strong>, the default, doesn't touch the radios.</p>
 <p>Width belongs to the radio, not to an SSID: every SSID on a radio shares its channel. RouterOS
-lets you set a width on a virtual SSID, but ignores it. So MTM sets the width on each AP radio
+lets you set a width on a virtual SSID, but ignores it. So MikroMan sets the width on each AP radio
 that carries one of the site's networks, and it changes every SSID on that radio, including ones
-MTM didn't make. Changing it restarts the radio, so its clients drop for a moment and reconnect.</p>
+MikroMan didn't make. Changing it restarts the radio, so its clients drop for a moment and reconnect.</p>
 <p>Some older devices won't connect, or keep dropping off, on anything wider than 20 MHz. 20 MHz on
 2.4 GHz is also the usual advice where there are other networks nearby.</p>
 <p>A width a radio can't do (160 MHz on many 5 GHz radios) is left as it is, with a note. On legacy
-wireless 80 MHz is the most MTM sets. Like the networks, saving the radio settings changes nothing
+wireless 80 MHz is the most MikroMan sets. Like the networks, saving the radio settings changes nothing
 until you apply.</p>
 <p><strong>2.4 GHz channel.</strong> <strong>Spread the APs over 1, 6 and 11</strong> puts each AP's 2.4 GHz radio on one of the
 three channels that don't overlap, in turn, with the site's APs in name order: the first AP gets 1,
@@ -2299,16 +2299,16 @@ factory SSID of many APs has no password: the AP's row says so before you put on
 the air. If the SSID the radio had is now one of the site's networks itself, that network goes on
 the radio instead.</p>
 <p>A radio you change by hand afterwards is yours: clear its Site Wi-Fi comment
-(<code>mtm-site-wifi:...</code>) and MTM won't write the old settings over it. Deleting an AP from MikroMan
+(<code>mtm-site-wifi:...</code>) and MikroMan won't write the old settings over it. Deleting an AP from MikroMan
 deletes its record too, so put its SSID back first if you want it.</p>
 <h3 id="when-it-cant">When it can't<a class="headerlink" href="#when-it-cant" title="Permanent link">&para;</a></h3>
-<p>MTM leaves the radio's own SSID alone, says why in the AP's row, and puts the network beside it as a
+<p>MikroMan leaves the radio's own SSID alone, says why in the AP's row, and puts the network beside it as a
 virtual SSID, when:</p>
 <ul>
 <li>a CAPsMAN controller provisions the radio, or a station (an uplink to another AP) or WDS runs
   on it,</li>
-<li>MTM reaches the AP through that radio, or can't tell which way it reaches it,</li>
-<li>another device MTM manages is connected through that SSID, such as an AP with a wireless uplink,</li>
+<li>MikroMan reaches the AP through that radio, or can't tell which way it reaches it,</li>
+<li>another device MikroMan manages is connected through that SSID, such as an AP with a wireless uplink,</li>
 <li>the radio isn't in the AP's bridge, or carries another MikroMan's SSID, or</li>
 <li>its password can't be read, so it couldn't be put back. The AP's login needs the <code>sensitive</code>
   policy.</li>
@@ -2340,7 +2340,7 @@ takes under a second. These settings help them do it sooner:</p>
 <p>Both are on the wifi package only. Legacy wireless APs get a note instead.</p>
 <p>The weak-signal rules carry the comment <code>mtm-site-wifi-roam:&lt;install&gt;:&lt;network&gt;</code>. They go at the
 end of the AP's access list, after its own rules, so a rule of yours that matches a client first
-decides for it. A rule you add by hand later goes after MTM's, and the next Apply moves MTM's back
+decides for it. A rule you add by hand later goes after MikroMan's, and the next Apply moves MikroMan's back
 to the end. A network taken off the list, or the setting turned off, removes its rule.</p>
 <p>A good start is <strong>Below -75 dBm</strong> and the 2.4 GHz spread. If clients still cling to a far AP,
 try -70 dBm. Going higher than that can disconnect clients that are only in reach of one AP
@@ -2366,7 +2366,7 @@ Site Wi-Fi doesn't manage too.</p>
 <tr>
 <td><strong>Allow channels 169 to 177</strong> (5.9 GHz)</td>
 <td>5 GHz radios that have these channels (in the US and Canada) get <code>channel.frequency=5180-5825</code>, or <code>5180-5240,5745-5825</code> with radar channels avoided, so RouterOS picks below 5.9 GHz</td>
-<td>The list MTM set is removed, so the radio picks from every channel again</td>
+<td>The list MikroMan set is removed, so the radio picks from every channel again</td>
 </tr>
 </tbody>
 </table>
@@ -2402,11 +2402,11 @@ do, per network and radio:</p>
 </tr>
 <tr>
 <td>changes</td>
-<td>MTM's own SSID differs (password, security, VLAN) and is brought in line.</td>
+<td>MikroMan's own SSID differs (password, security, VLAN) and is brought in line.</td>
 </tr>
 <tr>
 <td>takes over</td>
-<td>The radio already broadcasts that SSID, made some other way. MTM takes it over and changes what differs.</td>
+<td>The radio already broadcasts that SSID, made some other way. MikroMan takes it over and changes what differs.</td>
 </tr>
 <tr>
 <td>replaces SSID</td>
@@ -2424,11 +2424,11 @@ An <strong>own SSID</strong> chip says a radio gets its own SSID back (<strong>p
 <strong>Apply to N access points</strong> to go through all of them. Each AP is changed on its own under
 <a href="../change-guard/">Change Guard</a>: an AP that stops answering after its change is put back, and the
 rest wait. <strong>Review changes</strong> shows the writes for one AP without making them.</p>
-<p>MTM marks the SSIDs it makes with the comment <code>mtm-site-wifi:&lt;install&gt;:&lt;id&gt;</code>: a mark of its own,
+<p>MikroMan marks the SSIDs it makes with the comment <code>mtm-site-wifi:&lt;install&gt;:&lt;id&gt;</code>: a mark of its own,
 made once per MikroMan, and the network's number. Removing a network from the list and
 applying removes those SSIDs from the APs. A radio's own SSID (the radio interface itself, not a
 virtual AP) is never removed, only replaced when you <a href="#the-radios-own-ssid">choose to</a>, and SSIDs
-MTM didn't make are left alone unless one has the same name as a network on the list.</p>
+MikroMan didn't make are left alone unless one has the same name as a network on the list.</p>
 <h3 id="more-than-one-mikroman">More than one MikroMan<a class="headerlink" href="#more-than-one-mikroman" title="Permanent link">&para;</a></h3>
 <p>Two MikroMans can reach the same access points: a test install next to the real one, say.
 Each looks after only the SSIDs with its own mark. Another one's SSIDs are never changed, taken
@@ -2449,24 +2449,24 @@ the install that should own them first. Legacy security profiles are renamed the
 <ul>
 <li><strong>VLAN filtering on</strong> (the usual way to run VLANs on a MikroTik AP): the SSID's bridge port gets
   the VLAN as its PVID, and it's an untagged member of that VLAN in the bridge VLAN table. If the
-  bridge has no row for the VLAN yet, MTM adds one, tagged on the ports already tagged in other
+  bridge has no row for the VLAN yet, MikroMan adds one, tagged on the ports already tagged in other
   VLANs (the uplink). The plan says which. The switch port the AP plugs into must carry that VLAN
   tagged as well.</li>
 <li><strong>VLAN filtering off</strong>, wifi or legacy wireless package: the SSID tags its own traffic
   (<code>datapath.vlan-id</code> on wifi, <code>vlan-mode=use-tag</code> on legacy wireless), and the bridge passes it on
   tagged.</li>
 <li><strong>VLAN filtering off, wifi-qcom-ac package</strong>: that package can't tag a VLAN on an SSID, so
-  the network shows <strong>can't</strong> until VLAN filtering is on. MTM never turns VLAN filtering on by
+  the network shows <strong>can't</strong> until VLAN filtering is on. MikroMan never turns VLAN filtering on by
   itself, because doing it on a live bridge can cut off the AP. Use the <strong>Bridges</strong> tab, which
   checks the ports first.</li>
 </ul>
-<p>MTM also won't put a VLAN into a bridge VLAN row that covers several VLANs (such as <code>20-40</code>).
+<p>MikroMan also won't put a VLAN into a bridge VLAN row that covers several VLANs (such as <code>20-40</code>).
 Split the row on the <strong>VLANs</strong> tab first.</p>
 <h2 id="what-it-needs">What it needs<a class="headerlink" href="#what-it-needs" title="Permanent link">&para;</a></h2>
 <ul>
 <li>The AP is in a site and online.</li>
 <li>Its radios aren't provisioned by a CAPsMAN controller. A CAP's radios show <strong>can't</strong>.</li>
-<li>MTM can tell which bridge the Wi-Fi belongs in: the bridge the radios are in, or the AP's only
+<li>MikroMan can tell which bridge the Wi-Fi belongs in: the bridge the radios are in, or the AP's only
   bridge.</li>
 <li>Room on the radio. The wifi package allows a set number of SSIDs per radio (<code>max-interfaces</code>,
   often 9).</li>
