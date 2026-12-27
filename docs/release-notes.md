@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.46
 
 - **The Dashboard no longer counts muted findings.** Its Security Posture card left them out of the
   score but still counted them as high-severity findings (#726, reported by ronchan44).
