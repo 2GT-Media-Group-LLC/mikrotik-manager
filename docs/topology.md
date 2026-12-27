@@ -158,7 +158,9 @@ The same goes for an [SNMP device](gateways.md) that runs spanning tree, such as
 (#729). Each device whose root port names it is joined to it there. The device above it is joined
 too, when the switch's cost to the root is exactly that device's plus the cost of the port it's heard
 on, since any switch in between would add its own. For that, a device in the same site has to hear
-the switch over neighbour discovery, and at least one managed device has to hang below it. Where
+the switch over neighbour discovery, and at least one managed device has to hang below it. A second
+SNMP switch heard on that same port is behind the first, so the two are joined when its cost is
+exactly one link more. This too needs a managed device below the second switch. Where
 spanning tree doesn't settle it, no link is drawn: draw it by hand. A link you've already drawn by hand
 isn't doubled.
 

@@ -46,6 +46,8 @@ export interface GraphInput {
   snmp?: TopologySnmpDevice[];
   /** A UniFi device to the one it uplinks to, by node id, as its console says (1.2). */
   unifiLinks?: { source: string; target: string }[];
+  /** Two SNMP switches cabled together, as spanning tree proves (#729): from the one nearer the root. */
+  switchTrunks?: { source: string; target: string }[];
   links: TopologyLink[];
   bridges: BridgeInfo[];
   upstreams: StpUpstream[];
@@ -281,6 +283,14 @@ export function buildTopologyGraph(input: GraphInput): GraphOutput {
       const id = `unifi-${u.source}-${u.target}`;
       if (!ends.has(u.source) || !ends.has(u.target) || hidden.has(id) || drawn.has([u.source, u.target].sort().join('|'))) continue;
       cables.push({ id, kind: 'discovered', source: u.source, target: u.target, label: 'UniFi uplink' });
+      drawn.add([u.source, u.target].sort().join('|'));
+    }
+    // One SNMP switch behind another (#729), with no port known at either end.
+    // The id is a cable's, so a site's own operators can hide it too.
+    for (const t of input.switchTrunks ?? []) {
+      const id = `cable:${[t.source, t.target].sort().map((e) => `${e}@`).join('|')}`;
+      if (!ends.has(t.source) || !ends.has(t.target) || hidden.has(id) || drawn.has([t.source, t.target].sort().join('|'))) continue;
+      cables.push({ id, kind: 'discovered', source: t.source, target: t.target, role: 'root', rootPortAt: 'target' });
     }
   }
 

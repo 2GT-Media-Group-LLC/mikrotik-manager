@@ -2476,6 +2476,8 @@ export const topologyApi = {
       snmp?: import('../types').TopologySnmpDevice[];
       /** UniFi devices to the UniFi device each uplinks to, by node id (1.2). */
       unifiLinks?: { source: string; target: string }[];
+      /** SNMP switches cabled to each other, from the one nearer the root (#729). */
+      switchTrunks?: { source: string; target: string }[];
       /** What each bridge reports about the spanning tree (#131). */
       bridges: import('../utils/stpRoot').BridgeInfo[];
       /** Each device's upstream as resolved from spanning tree, server-side. */

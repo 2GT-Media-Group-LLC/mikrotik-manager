@@ -21,17 +21,17 @@ const sw = (o: Partial<SnmpMapSwitch> = {}): SnmpMapSwitch => ({
   extId: 'ext-snmp5', siteId: 1, name: 'poe-switch', address: '192.0.2.115', addresses: new Set(['192.0.2.115']), ...o,
 });
 
-function run(o: { bridges?: ReturnType<typeof bridge>[]; links?: Sighting[]; switches?: SnmpMapSwitch[]; rate?: number | null; sites?: Record<number, number> } = {}) {
+function solve(o: { bridges?: ReturnType<typeof bridge>[]; links?: Sighting[]; switches?: SnmpMapSwitch[]; rate?: number | null; sites?: Record<number, number> } = {}) {
   const bridges = o.bridges ?? [router, bridge(HEX), bridge(CAP), wap];
   // The router hears the switch and both devices behind it on one port; the wAP hears it through the router.
   const links = o.links ?? [heard(ROUTER, 'ether2'), behind(HEX), behind(CAP), heard(WAP, 'ether1')];
-  const out = snmpSwitchLinks({
+  return snmpSwitchLinks({
     switches: o.switches ?? [sw()], bridges, links,
     verdicts: resolveStpUpstreams(bridges, links.map((l) => ({ ...l, from_device_id: l.from_device_id }))),
     siteOf: (id) => o.sites?.[id] ?? 1, rateOf: () => (o.rate === undefined ? 1000 : o.rate),
   });
-  return out.map((l) => `${l.deviceId}:${l.port}>${l.extId}:${l.rootEnd}`);
 }
+const run = (o: Parameters<typeof solve>[0] = {}) => solve(o).links.map((l) => `${l.deviceId}:${l.port}>${l.extId}:${l.rootEnd}`);
 const BELOW = [`${HEX}:ether1>ext-snmp5:from`, `${CAP}:ether1>ext-snmp5:from`];
 
 describe('cables to an SNMP switch', () => {
@@ -82,5 +82,57 @@ describe('cables to an SNMP switch', () => {
 
   it('knows both of spanning tree’s cost tables', () => {
     expect([100, 1000, 2500, 10000].map(linkCosts)).toEqual([[200000, 19], [20000, 4], [8000], [2000, 2]]);
+  });
+});
+
+describe('one SNMP switch behind another', () => {
+  // The kitchen switch hangs off the PoE switch, and an access point off it; the router hears both on ether2.
+  const MAC2 = '02:98:3E:20:E0:17';
+  const AP = 5;
+  const kitchen = sw({ extId: 'ext-snmp6', name: 'kitchen', address: '192.0.2.116', addresses: new Set(['192.0.2.116']) });
+  const below2 = (o: Parameters<typeof bridge>[1] = {}) => bridge(AP, { designated_bridge_id: `0x6000.${MAC2}`, designated_cost: 40000, root_path_cost: 60000, ...o });
+  const heard2 = (from: number, port: string, o: Partial<Sighting> = {}) => heard(from, port, { neighbor_address: '192.0.2.116', neighbor_mac: MAC2, ...o });
+  const trunks = (o: { ap?: ReturnType<typeof bridge>; links?: Sighting[]; switches?: SnmpMapSwitch[]; bridges?: ReturnType<typeof bridge>[]; rate?: number | null } = {}) => solve({
+    switches: o.switches ?? [sw(), kitchen], bridges: o.bridges ?? [router, bridge(HEX), wap, o.ap ?? below2()], rate: o.rate,
+    links: o.links ?? [heard(ROUTER, 'ether2'), heard2(ROUTER, 'ether2'), behind(HEX), behind(AP), heard(WAP, 'ether1'), heard2(WAP, 'ether1')],
+  }).trunks;
+  const JOINED = [{ source: 'ext-snmp5', target: 'ext-snmp6' }];
+
+  it('joins the two when the second is one link further from the root on the same port (#729)', () => {
+    expect(trunks()).toEqual(JOINED);
+    expect(trunks({ switches: [kitchen, sw()] })).toEqual(JOINED);
+  });
+
+  it('draws nothing when another switch is in between, or could be', () => {
+    expect(trunks({ ap: below2({ designated_cost: 60000 }) })).toEqual([]);
+    // 4,000: two links at 10 G with something between them, or one at 5 G.
+    expect(trunks({ ap: below2({ designated_cost: 24000 }) })).toEqual([]);
+  });
+
+  it('draws nothing when the first switch’s own place above isn’t proven', () => {
+    expect(trunks({ rate: null })).toEqual([]);
+  });
+
+  it('draws nothing when the second is heard on another port, or not at all', () => {
+    expect(trunks({ links: [heard(ROUTER, 'ether2'), heard2(ROUTER, 'ether3'), behind(HEX)] })).toEqual([]);
+    expect(trunks({ links: [heard(ROUTER, 'ether2'), behind(HEX)] })).toEqual([]);
+  });
+
+  it('draws nothing for a switch with no managed device below it', () => {
+    expect(trunks({ bridges: [router, bridge(HEX), wap] })).toEqual([]);
+  });
+
+  it('draws nothing across trees or sites', () => {
+    expect(trunks({ ap: below2({ root_bridge_id: '0x1000.02:00:00:00:00:99' }) })).toEqual([]);
+    expect(trunks({ switches: [sw(), { ...kitchen, siteId: 2 }] })).toEqual([]);
+  });
+
+  it('goes no deeper, where two switches can cost the same', () => {
+    const MAC3 = '02:9D:AD:19:F7:2A';
+    const third = sw({ extId: 'ext-snmp7', address: '192.0.2.117', addresses: new Set(['192.0.2.117']) });
+    const out = trunks({ switches: [sw(), kitchen, third],
+      bridges: [router, bridge(HEX), below2(), bridge(6, { designated_bridge_id: `0x7000.${MAC3}`, designated_cost: 60000, root_path_cost: 80000 })],
+      links: [heard(ROUTER, 'ether2'), heard2(ROUTER, 'ether2'), heard(ROUTER, 'ether2', { neighbor_address: '192.0.2.117', neighbor_mac: MAC3 })] });
+    expect(out).toEqual(JOINED);
   });
 });

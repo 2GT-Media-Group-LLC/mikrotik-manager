@@ -12,7 +12,7 @@ import { placeUnifi, unifiNodeId } from '../utils/unifiTopology';
 import { keyInReach, topologyKeyEnds, type MapReach } from '../utils/topologyKeys';
 import { stpDomains, resolveStpUpstreams } from '../utils/stpUpstream';
 import { deviceWaysUp } from '../services/topology/wayUp';
-import { snmpSwitchLinks } from '../services/topology/snmpSwitchLinks';
+import { snmpSwitchLinks, type SwitchTrunk } from '../services/topology/snmpSwitchLinks';
 import { rateMbps } from '../utils/linkSpeed';
 import { ospfTopologyLinks, type OspfPeerRow } from '../services/topology/ospfLinks';
 import { tunnelTopologyLinks, type TunnelEndRow, type MtmTunnelRow } from '../services/topology/tunnelLinks';
@@ -363,6 +363,7 @@ router.get('/', async (req, res) => {
   // Cables to an SNMP switch that spanning tree proves and discovery couldn't
   // place (#729), unless one is already drawn, by discovery or by hand.
   const switchLinks: typeof graph.links = [];
+  let switchTrunks: SwitchTrunk[];
   {
     const switches = snmp.flatMap((e) => {
       const g = snmpDevices.find((x) => x.sourceId === e.sourceId);
@@ -379,7 +380,10 @@ router.get('/', async (req, res) => {
       siteOf: (id) => siteOf.get(id), rateOf: (id, port) => rates.get(`${id} ${port}`) ?? null,
     });
     const nodeOf = new Map(externalNodes.map((n) => [n.id, n]));
-    for (const p of proven) {
+    // One SNMP switch behind another, unless that cable is drawn by hand.
+    switchTrunks = proven.trunks.filter((t) => !handLinks.some((h) => h.a.kind === 'external' && h.b.kind === 'external'
+      && [[h.a, h.b], [h.b, h.a]].some(([x, y]) => String(x.ref) === t.source && String(y.ref) === t.target)));
+    for (const p of proven.links) {
       const node = nodeOf.get(p.extId);
       const sw = switches.find((x) => x.extId === p.extId)!;
       const drawn = graph.links.some((l) => l.from_device_id === p.deviceId && l.to_device_id == null && node
@@ -458,6 +462,7 @@ router.get('/', async (req, res) => {
     internet,
     snmp,
     unifiLinks: placement.links,
+    switchTrunks,
     segConns: graph.segConns,
     ambiguous: graph.ambiguous,
     nodes,

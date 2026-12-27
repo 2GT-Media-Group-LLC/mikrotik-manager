@@ -3,6 +3,15 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **The topology map joins two SNMP switches** when spanning tree proves the cable between them. Before,
+  the second one was left on its own, and the devices below it said that no link led to the
+  spanning-tree root (#729, reported by davorlevanic). See
+  [Spanning tree](topology.md#spanning-tree).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.4
 
 - **The Dashboard no longer counts muted findings.** Its Security Posture card left them out of the

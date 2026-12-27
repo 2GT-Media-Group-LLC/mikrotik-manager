@@ -118,6 +118,25 @@ suite('an SNMP switch between managed devices', () => {
     expect(up).toMatchObject({ upstreamName: 'PoE switch', viaLinkId: toSwitch(m).find((l: Link) => l.from_device_id === id.hex)!.id });
   });
 
+  it('joins a second SNMP switch behind it, unless that link is drawn by hand', async () => {
+    const MAC2 = '02:98:3E:20:E0:17';
+    const second = await one(
+      `INSERT INTO client_ip_sources (site_id, name, address, version, role) VALUES ($1, 'Kitchen', '192.0.2.116', 'v2c', 'switch') RETURNING id`, [id.site]);
+    await db.query(`INSERT INTO topology_links (from_device_id, from_interface, neighbor_identity, neighbor_address, neighbor_mac, neighbor_platform, link_type)
+                    VALUES ($1, 'ether2', 'kitchen', '192.0.2.116', $2, 'MikroTik', 'mndp')`, [id.router, MAC2]);
+    await db.query(`UPDATE device_bridges SET designated_bridge_id = $2, designated_cost = 40000, root_path_cost = 60000 WHERE device_id = $1`, [id.cap, `0x6000.${MAC2}`]);
+    try {
+      expect((await map()).switchTrunks).toEqual([{ source: `ext-snmp${id.sw}`, target: `ext-snmp${second}` }]);
+      await db.query(`INSERT INTO topology_hand_links (site_id, a_external, b_external) VALUES ($1, $2, $3)`, [id.site, `ext-snmp${second}`, `ext-snmp${id.sw}`]);
+      expect((await map()).switchTrunks).toEqual([]);
+    } finally {
+      await db.query(`DELETE FROM topology_hand_links`);
+      await db.query(`DELETE FROM topology_links WHERE neighbor_mac = $1`, [MAC2]);
+      await db.query(`DELETE FROM client_ip_sources WHERE id = $1`, [second]);
+      await db.query(`UPDATE device_bridges SET designated_bridge_id = $2, designated_cost = 20000, root_path_cost = 40000 WHERE device_id = $1`, [id.cap, `0x5000.${SW_MAC}`]);
+    }
+  });
+
   it('gives every link an id of its own, beside OSPF and tunnel links', async () => {
     await db.query(`INSERT INTO routing_peers (device_id, protocol, peer_key, remote_address, remote_id, local_interface, state, up)
                     VALUES ($1, 'ospf', 'p1', '192.0.2.3', '192.0.2.3', 'vlan1', 'Full', TRUE), ($1, 'ospf', 'p2', '192.0.2.77', '192.0.2.77', 'vlan2', 'Full', TRUE)`, [id.hex]);

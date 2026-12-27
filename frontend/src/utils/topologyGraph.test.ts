@@ -248,6 +248,42 @@ describe('buildTopologyGraph', () => {
   });
 });
 
+describe('one SNMP switch behind another (#729)', () => {
+  const ext = (n: number) => ({ id: `ext-snmp${n}`, name: `sw${n}`, address: `192.0.2.${n}`, platform: '', mac: '', caps: '' });
+  const toSwitch = (id: number, from: number, sw: number, root_end: 'from' | 'to'): TopologyLink => ({
+    id, from_device_id: from, from_interface: 'ether1', external_id: `ext-snmp${sw}`, link_type: 'stp', stp_role: 'root', root_end, discovered_at: '' });
+  const build = (o: Parameters<typeof base>[0] = {}) => buildTopologyGraph(base({
+    devices: [{ ...dev(1, 'gw'), device_type: 'router' }, dev(2)],
+    externalNodes: [ext(5), ext(6)],
+    snmp: [5, 6].map((n) => ({ extId: `ext-snmp${n}`, sourceId: n, name: `sw${n}`, role: 'switch', ok: true })),
+    links: [toSwitch(-1, 1, 5, 'to'), toSwitch(-2, 2, 6, 'from')],
+    bridges: [1, 2].map((d) => ({ device_id: d, bridge_name: 'b', bridge_id: d === 1 ? '0x4000.FF' : '0x8000.BB', root_bridge: d === 1,
+      root_bridge_id: '0x4000.FF', root_port: d === 1 ? null : 'ether1', root_path_cost: d === 1 ? 0 : 60000, protocol_mode: 'rstp', site_id: 1 })),
+    upstreams: [{ deviceId: 2, bridgeName: 'b', upstreamDeviceId: null, confidence: 'external-upstream' as const, rootBridgeId: null, viaLinkId: -2 }],
+    ...o,
+  }));
+  const notes = (g: ReturnType<typeof build>) => g.nodes.map((n) => n.data.stpNote).filter(Boolean);
+
+  it('joins the two parts of the map, in order, and the root warning goes', () => {
+    expect(notes(build())).toHaveLength(1);
+    const g = build({ switchTrunks: [{ source: 'ext-snmp5', target: 'ext-snmp6' }] });
+    expect(notes(g)).toEqual([]);
+    expect(g.edges).toHaveLength(3);
+    const y = (id: string) => g.nodes.find((n) => n.id === id)!.y;
+    expect(y('1')).toBeLessThan(y('ext-snmp5'));
+    expect(y('ext-snmp5')).toBeLessThan(y('ext-snmp6'));
+    expect(y('ext-snmp6')).toBeLessThan(y('2'));
+  });
+
+  it('is one line beside a UniFi uplink, and can be hidden', () => {
+    const switchTrunks = [{ source: 'ext-snmp5', target: 'ext-snmp6' }];
+    expect(build({ switchTrunks, unifiLinks: switchTrunks }).edges).toHaveLength(3);
+    const id = build({ switchTrunks }).edges.find((e) => e.source === 'ext-snmp5' && e.target === 'ext-snmp6')!.id;
+    expect(id).toBe('cable:ext-snmp5@|ext-snmp6@');
+    expect(build({ switchTrunks, hidden: new Set([id]) }).edges).toHaveLength(2);
+  });
+});
+
 describe('ends of hand-drawn links', () => {
   it('maps map nodes to link ends and back', () => {
     expect(endFor('12')).toEqual({ kind: 'device', ref: 12 });

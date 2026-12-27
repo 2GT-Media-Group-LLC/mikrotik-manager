@@ -13,6 +13,11 @@
  *    tree that hears the switch on a port, and whose cost to the root plus
  *    that port's own cost is exactly the switch's, is cabled to it.
  *
+ *  - Behind it: a second SNMP switch heard on that same port is somewhere behind
+ *    the first. Everything there costs at least one more link than the first
+ *    switch, so when the second one's cost is exactly one link more, it's cabled
+ *    to the first. Only that deep: below it, two switches can cost the same.
+ *
  * Anything short of that draws nothing, as before: a link that isn't there is
  * worse than one drawn by hand.
  */
@@ -47,6 +52,13 @@ export interface SwitchLink {
   rootEnd: 'from' | 'to';
 }
 
+/** Two SNMP switches cabled to each other, the lower one's root port at that cable. */
+export interface SwitchTrunk {
+  /** The switch nearer the root. */
+  source: string;
+  target: string;
+}
+
 type Bridge = StpBridge & { designated_cost?: number | null };
 
 const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
@@ -57,6 +69,14 @@ export const bridgeMac = (id: string | null | undefined) => hex(norm(id).split('
 /** What spanning tree charges for a link of this speed: 802.1D-2004's values, and the older short ones. */
 const SHORT_COST: Record<number, number> = { 10: 100, 100: 19, 1000: 4, 10000: 2 };
 export const linkCosts = (mbps: number): number[] => [Math.round(20_000_000 / mbps), ...(SHORT_COST[mbps] ? [SHORT_COST[mbps]] : [])];
+
+/**
+ * Costs that can only be one link: 802.1D-2004's for 10 G, 1 G and 100 M, and
+ * the older 100 M. The others can be two faster links with an unmanaged
+ * switch between them (4 is one at 1 G, or two at 10 G), and an SNMP switch's
+ * port speed isn't known here to tell which.
+ */
+const ONE_LINK_COSTS = new Set([200_000, 20_000, 2_000, 19]);
 
 /** Each switch's MACs, as its site's devices heard them at one of its addresses. */
 export function switchMacs(switches: SnmpMapSwitch[], links: Sighting[], siteOf: (deviceId: number) => number | null | undefined): Map<string, Set<string>> {
@@ -81,16 +101,18 @@ export function snmpSwitchLinks(input: {
   siteOf: (deviceId: number) => number | null | undefined;
   /** A port's link speed, in Mbps, where it's known. */
   rateOf: (deviceId: number, port: string) => number | null;
-}): SwitchLink[] {
+}): { links: SwitchLink[]; trunks: SwitchTrunk[] } {
   const { switches, bridges, verdicts, links, siteOf, rateOf } = input;
   const macs = switchMacs(switches, links, siteOf);
   const out: SwitchLink[] = [];
+  // Each switch's cost and tree where the devices below it agree on them, and the cable above it.
+  const placed: { s: SnmpMapSwitch; cost: number; root: string; above: SwitchLink | null }[] = [];
+  // A MAC two SNMP devices in the site share names neither.
+  const owns = (s: SnmpMapSwitch, mac: string) => macs.get(s.extId)!.has(mac)
+    && !switches.some((o) => o !== s && o.siteId === s.siteId && macs.get(o.extId)!.has(mac));
 
   for (const s of switches) {
-    const mine = macs.get(s.extId)!;
-    // A MAC two SNMP devices in the site share names neither.
-    const isMine = (mac: string) => mine.has(mac)
-      && !switches.some((o) => o !== s && o.siteId === s.siteId && macs.get(o.extId)!.has(mac));
+    const isMine = (mac: string) => owns(s, mac);
 
     const below = verdicts.filter((v) => v.confidence === 'external-upstream' && isMine(bridgeMac(v.designatedBridgeId)))
       .flatMap((v) => bridges.filter((b) => b.device_id === v.deviceId && b.bridge_name === v.bridgeName && siteOf(b.device_id) === s.siteId));
@@ -125,7 +147,21 @@ export function snmpSwitchLinks(input: {
       if (ports.length === 1) above.push({ deviceId: b.device_id, port: ports[0], extId: s.extId, bridgeName: b.bridge_name, rootEnd: 'to' });
     }
     // Two that both fit can't be told apart.
-    if (new Set(above.map((l) => l.deviceId)).size === 1) out.push(above[0]);
+    const only = new Set(above.map((l) => l.deviceId)).size === 1 ? above[0] : null;
+    if (only) out.push(only);
+    placed.push({ s, cost, root, above: only });
   }
-  return out;
+
+  const trunks: SwitchTrunk[] = [];
+  for (const p of placed) {
+    const at = p.above;
+    if (!at) continue;
+    for (const q of placed) {
+      if (q === p || q.s.siteId !== p.s.siteId || q.root !== p.root || !ONE_LINK_COSTS.has(q.cost - p.cost)) continue;
+      const behind = links.some((l) => l.from_device_id === at.deviceId && l.from_interface === at.port && l.to_device_id == null
+        && owns(q.s, hex(l.neighbor_mac)));
+      if (behind) trunks.push({ source: p.s.extId, target: q.s.extId });
+    }
+  }
+  return { links: out, trunks };
 }

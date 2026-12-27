@@ -346,6 +346,7 @@ export default function TopologyPage() {
       internet: data.internet ?? [],
       snmp: data.snmp ?? [],
       unifiLinks: data.unifiLinks ?? [],
+      switchTrunks: data.switchTrunks ?? [],
       links: showTunnels ? data.links || [] : (data.links || []).filter((l) => !isTunnelLink(l)),
       bridges: (data.bridges as BridgeInfo[]) || [],
       upstreams: (data.upstreams as StpUpstream[]) || [],
