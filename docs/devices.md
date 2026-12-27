@@ -852,7 +852,7 @@ Every rule is commented `mtm zone: …`. In order:
 
 - **Input** (traffic to the router): accept established, related and untracked; drop invalid;
   accept what the router sends itself (in on `lo` on RouterOS 7, so a CAPsMAN's own CAP isn't
-  dropped; to `127.0.0.1` on RouterOS 6); accept the manager's own address, when MTM can see it on
+  dropped; to `127.0.0.1` on RouterOS 6); accept the manager's own address, when MikroMan can see it on
   the device; a jump per zone that can reach the router, to `<zone>-to-router`; then drop the rest.
 - **Forward** (traffic between zones): FastTrack established and related (optional, with hardware
   offload on RouterOS 7); accept established, related and untracked; drop invalid; an accept per
@@ -864,7 +864,7 @@ set **The manager can reach** to **only the API, API-SSL and SSH ports**. Those 
 manager connects to: the API for everything it reads and changes, and SSH for the terminal,
 SSH-only devices and keys. It doesn't ping devices or poll them over SNMP. The ports are the ones
 set in **IP > Services**, so an SSH server moved to 2222 is the port allowed. The choice only
-appears when MTM can see its own address on the device.
+appears when MikroMan can see its own address on the device.
 
 The two final drops log by default with the prefixes `zone drop in` and `zone drop fwd`, tagged so
 [Firewall Logs](firewall-events.md#which-rule-logged-it) links each line to its rule. Untick **Log
@@ -925,7 +925,7 @@ Drift is reported for each table separately (**IPv6 firewall differs from its zo
 Health). Unticking IPv6 stops managing that table; its rules stay as they are and can be edited by
 hand again.
 
-If the table is changed outside MTM (in WinBox, say), the Zones card says what differs, and
+If the table is changed outside MikroMan (in WinBox, say), the Zones card says what differs, and
 [Config Health](change-guard.md#config-health) reports **Firewall differs from its zones**.
 **Apply** puts the rules back.
 

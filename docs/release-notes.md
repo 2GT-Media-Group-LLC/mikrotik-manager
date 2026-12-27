@@ -606,7 +606,7 @@ read by a slow poll after the update.
 ## 1.2.0-beta.63
 
 - **WAN failover** ([#654](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/654), thanks rem5411). Under a router's Routing → **WAN Failover**,
-  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MTM writes the
+  pick the main and backup uplinks and one or two addresses beyond the ISP to ping. MikroMan writes the
   recursive default route with check-gateway, the backup route, the masquerade and the WAN list,
   with Review changes and Change Guard. The device page and the device list show which uplink is
   in use, with a short history, and new alerts fire on failover and recovery. See
@@ -622,11 +622,11 @@ read by a slow poll after the update.
   destinations start from this version. See [Local destinations](traffic.md#local-destinations).
 - **802.1X fallback VLANs can follow the port's PVID** ([#656](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/656), thanks ddavehauser). The
   reject, server-down and guest VLANs can be set to the port's PVID, and change with it when the
-  PVID is changed in MTM. The port colors show the VLAN 802.1X put a device in.
+  PVID is changed in MikroMan. The port colors show the VLAN 802.1X put a device in.
 - **WireGuard responder peers** ([#651](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/651), thanks ronchan44). A **Responder** checkbox on the
   peer form makes the router wait for that peer instead of dialing it.
 - **Forget an IPsec tunnel end that can't be reached** ([#652](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/652), thanks ronchan44). When a
-  removal fails because a device can't be read, MTM offers to stop tracking the tunnel there
+  removal fails because a device can't be read, MikroMan offers to stop tracking the tunnel there
   without touching the device.
 - **Docs: keeping logs for longer** ([#650](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/650), thanks ebs-10), with syslog-flow as an example.
   See [Keeping logs for longer](network-services.md#keeping-logs-for-longer).
@@ -1102,11 +1102,11 @@ read by a slow poll after the update.
 - **Country and AS address lists**
   ([#594](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/594), thanks
   FingerlessGlov3s). Fill a RouterOS address list with every range of the countries or AS numbers
-  you pick, kept current weekly, for use in firewall rules. MTM refuses a list that could lock it
+  you pick, kept current weekly, for use in firewall rules. MikroMan refuses a list that could lock it
   out. See [Country and AS lists](geo-lists.md).
 - **SSH with a key you already have**
   ([#562](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/562), thanks pglusenko).
-  Paste a private key and its passphrase on a device, or on a credential preset to share it. MTM
+  Paste a private key and its passphrase on a device, or on a credential preset to share it. MikroMan
   checks it before saving and stores it encrypted. See
   [SSH keys](ssh-keys.md#a-key-you-already-have).
 - **Quick maintenance** ([Discussion #589](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/589),
@@ -1116,12 +1116,12 @@ read by a slow poll after the update.
 
 ## 1.2.0-beta.36
 
-- **IPAM**, under **Inventory**. Every IPv4 subnet MTM can see, from managed routers' own
+- **IPAM**, under **Inventory**. Every IPv4 subnet MikroMan can see, from managed routers' own
   addresses, from any router or firewall that answers standard SNMP (a client IP source), or
   added by hand. Each subnet shows its VLAN, gateway, DHCP pools, usage, free ranges and the next
   free address, and lists every address in use: the gateway, managed devices and clients.
-  Static DHCP leases on managed routers are kept as reservations, and MTM flags one that changes
-  or disappears on the router. You can reserve addresses in MTM too, and create the static lease
+  Static DHCP leases on managed routers are kept as reservations, and MikroMan flags one that changes
+  or disappears on the router. You can reserve addresses in MikroMan too, and create the static lease
   on the router from the same dialog. It also flags addresses used by two devices, overlapping
   subnets and nearly full DHCP pools, and groups client addresses outside any subnet so each group
   can become one. See [IPAM](ipam.md).
@@ -1396,7 +1396,7 @@ read by a slow poll after the update.
 - **IPv6 Quick Rules:** Management access and Brute-force protection now work on IPv6.
 - **IPv6 login bans:** Ban after failed logins bans IPv6 addresses too, on the IPv6 `mtm-banned` list.
 - **Static IPv6 routes** can be added and removed on the Routing tab.
-- Zones no longer write the manager's IPv6 address into an IPv4 rule when MTM reaches a device
+- Zones no longer write the manager's IPv6 address into an IPv4 rule when MikroMan reaches a device
   over IPv6.
 - The Dashboard's Locations map is taller.
 
