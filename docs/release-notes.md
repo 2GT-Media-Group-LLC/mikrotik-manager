@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.5
 
 - **The topology map joins two SNMP switches** when spanning tree proves the cable between them. Before,
   the second one was left on its own, and the devices below it said that no link led to the
