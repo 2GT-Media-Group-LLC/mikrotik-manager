@@ -3,6 +3,11 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **The Dashboard no longer counts muted findings.** Its Security Posture card left them out of the
+  score but still counted them as high-severity findings (#726, reported by ronchan44).
+
 ## 1.2.0-rc.3
 
 - **MikroMan backs up its configuration before an update to a new version.** The first start after
