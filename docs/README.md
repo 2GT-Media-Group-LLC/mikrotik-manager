@@ -6,7 +6,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | Document | Covers |
 |---|---|
 | [Finding pages](navigation.md) | Sidebar sections, device shortcuts, site switching, and mobile navigation |
-| [Release notes](release-notes.md) | What's new in 1.1, upgrading from 1.0, and every release since 1.0 |
+| [Release notes](release-notes.md) | What's new in 1.2, upgrading from 1.1, and every release since 1.0 |
 | [Configuration](configuration.md) | Environment variables, secret management and key rotation |
 | [Kubernetes](kubernetes.md) | Installing with Helm or the manifests in `k8s/`, using your PostgreSQL, Redis and InfluxDB |
 | [Devices](devices.md) | The device list, the tabs on a device, ports and VLANs, and the per-device tools |

@@ -1,4 +1,4 @@
-<h1 align="center">MikroTik Manager</h1>
+<h1 align="center">MikroMan</h1>
 
 <p align="center">
   <strong>Run all your MikroTik gear from one web page, on your own server.</strong>
@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  <img src=".github/images/Dashboard.png" alt="The MikroTik Manager dashboard" width="100%" />
+  <img src=".github/images/Dashboard.png" alt="The MikroMan dashboard" width="100%" />
 </p>
 
-MikroTik hardware is great, but managing it has always been a challenge. MikroTik Manager was built to make managing your gear easier, safer, and more user-friendly. From the start, we've focused on giving you one place to run your routers, switches and access points, like you'd get from the other big network brands.
+MikroTik hardware is great, but managing it has always been a challenge. MikroMan, known until 1.2 as MikroTik Manager, was built to make managing your gear easier, safer, and more user-friendly. From the start, we've focused on giving you one place to run your routers, switches and access points, like you'd get from the other big network brands.
 
 It's free, it's open source, and it runs in Docker on your own hardware. It works with RouterOS 6
 and 7.
@@ -26,8 +26,8 @@ and 7.
 RouterOS applies every command the moment you send it. Get a VLAN or a firewall rule wrong and you can
 cut off the connection you're using, and then someone has to drive out there with a laptop.
 
-So before a risky change, MikroTik Manager has the device save its configuration and set a timer to
-put it back. Then it makes the change and logs in again from scratch. If that works, the timer is
+So before a risky change, MikroMan has the device save its configuration and set a timer to put it
+back. Then it makes the change and logs in again from scratch. If that works, the timer is
 canceled. If it doesn't, the device restores itself and comes back on its own. That's **Change
 Guard**.
 
@@ -111,5 +111,5 @@ code, tests and docs included. The world is changing, and we feel it's important
 [AGPLv3](LICENSE). Use it, change it and share it. If you run a modified version as a service for other
 people, you have to share your changes with them too.
 
-MikroTik Manager isn't affiliated with or endorsed by MikroTik. MikroTik and RouterOS are trademarks of
+MikroMan isn't affiliated with or endorsed by MikroTik. MikroTik and RouterOS are trademarks of
 SIA MikroTīkls. Test changes somewhere safe before you use them on a network people depend on.
