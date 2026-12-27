@@ -443,7 +443,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
   if (!bridge) {
     return { ...empty, blocked: live.bridges.length === 0
       ? 'It has no bridge to put the SSIDs in.'
-      : 'MTM can\'t tell which bridge its Wi-Fi belongs in: put a radio in a bridge first.' };
+      : 'MikroMan can\'t tell which bridge its Wi-Fi belongs in: put a radio in a bridge first.' };
   }
 
   const wifi = live.pkg === 'wifi';
@@ -541,14 +541,14 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     if (rows.some((r) => r.vlanIds === String(vlan))) return null;
     const shared = rows.find((r) => expandVlanIds(r.vlanIds).includes(vlan));
     if (shared) return `VLAN ${vlan} shares a row with other VLANs on ${bridge} (${shared.vlanIds}). Split it under VLANs first.`;
-    if (trunks.length === 0) return `No port of ${bridge} is tagged in any VLAN yet, so MTM can't tell which is the uplink. Tag VLAN ${vlan} on it first.`;
+    if (trunks.length === 0) return `No port of ${bridge} is tagged in any VLAN yet, so MikroMan can't tell which is the uplink. Tag VLAN ${vlan} on it first.`;
     return null;
   };
 
   /** The VLAN a network needs on this AP's bridge, or why it can't have it. */
   const vlanProblem = (n: SiteWifiNetwork): string | null => {
     if (!n.vlanId || filtering) return null;
-    if (live.qcomAc) return `The wifi-qcom-ac package can't tag a VLAN on an SSID, and VLAN filtering is off on ${bridge}. Turn it on (Bridges tab) first; MTM doesn't turn it on by itself.`;
+    if (live.qcomAc) return `The wifi-qcom-ac package can't tag a VLAN on an SSID, and VLAN filtering is off on ${bridge}. Turn it on (Bridges tab) first; MikroMan doesn't turn it on by itself.`;
     return null;
   };
 
@@ -594,9 +594,9 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     const station = on.find((i) => /^station/.test((wifi ? setting(i, 'configuration.mode', '') : i['mode']) ?? ''));
     if (station) return `${station['name']} is a station (an uplink)${station['name'] === radio.name ? '' : ` on ${radio.name}`}, so the radio follows another access point.`;
     if (!wifi && row(radio)['wds-mode'] && row(radio)['wds-mode'] !== 'disabled') return `${radio.name} uses WDS (${row(radio)['wds-mode']}), so other access points may connect through its SSID.`;
-    if (live.management === null) return 'MTM couldn\'t tell which way it reaches this access point, so it leaves the radio\'s own SSID alone.';
+    if (live.management === null) return 'MikroMan couldn\'t tell which way it reaches this access point, so it leaves the radio\'s own SSID alone.';
     const names = new Set(on.map((i) => i['name']));
-    if (live.management?.ports.some((p) => names.has(p))) return `MTM reaches this access point through ${radio.name}, so changing its SSID would cut it off.`;
+    if (live.management?.ports.some((p) => names.has(p))) return `MikroMan reaches this access point through ${radio.name}, so changing its SSID would cut it off.`;
     const peers = (live.managedPeers ?? []).filter((p) => p.radio === radio.name).map((p) => p.name);
     if (peers.length) return `${[...new Set(peers)].join(', ')} ${peers.length === 1 ? 'is' : 'are'} connected through ${radio.name}'s SSID and would be cut off.`;
     return null;
@@ -615,14 +615,14 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     const port = portOf(radio.name);
     if (!port) return `${radio.name} isn't in a bridge, so something else may be using it. Put it in ${bridge} first.`;
     if (port['bridge'] !== bridge) return `${radio.name} is in ${port['bridge']}, not ${bridge}.`;
-    if (port['dynamic'] === 'true' && filtering && (n.vlanId || (port['pvid'] ?? '1') !== '1')) return `${radio.name} joins its bridge through its own settings (a dynamic port), which MTM doesn't change.`;
+    if (port['dynamic'] === 'true' && filtering && (n.vlanId || (port['pvid'] ?? '1') !== '1')) return `${radio.name} joins its bridge through its own settings (a dynamic port), which MikroMan doesn't change.`;
     const vlan = vlanProblem(n) ?? (n.vlanId && filtering ? vlanRowProblem(n.vlanId) : null);
     if (vlan) return vlan;
     if (!wifi && n.security === 'wpa3') return 'Legacy wireless has no WPA3.';
     // A password the account can't read would be lost for good.
     if (wifi && !r['security.passphrase'] && listOf(r['security.authentication-types']).some((t) => /psk/.test(t))
       && !setting(r, 'security.passphrase', '')) {
-      return `MTM can't read ${radio.name}'s password, so it couldn't put it back later. Its login needs the sensitive policy.`;
+      return `MikroMan can't read ${radio.name}'s password, so it couldn't put it back later. Its login needs the sensitive policy.`;
     }
     return null;
   };
@@ -843,7 +843,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       }
       const port = portOf(iface);
       if (port?.['dynamic'] === 'true' && (port['bridge'] !== bridge || (n.vlanId && filtering))) {
-        blocked(`${iface} joins its bridge through its own settings (a dynamic port), which MTM doesn't change.`); continue;
+        blocked(`${iface} joins its bridge through its own settings (a dynamic port), which MikroMan doesn't change.`); continue;
       }
       // The VLAN row first: if it can't be had, nothing else for this SSID is queued.
       let vlanRowChanged = false;
@@ -896,7 +896,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       cell.state = replaces ? 'replace' : adopt ? 'adopt' : 'update';
       cell.notes = [...cell.notes, ...diffs, ...(retag && diffs.length === 0 ? ['Site Wi-Fi tag brought up to date'] : [])];
       if (replaces) cautions.push(`${iface} (the radio itself) stops broadcasting ${before || 'its own SSID'} and broadcasts ${n.ssid} instead. Every device on ${before || 'it'}${clientsText(iface)} drops, and can't come back unless it knows ${n.ssid}.`);
-      else if (adopt) cautions.push(`${iface}${radio.name === iface ? ' (the radio itself)' : ` on ${radio.name}`} already broadcasts ${ssidOf(live, found) || n.ssid}: MTM takes it over${diffs.length ? ` and changes ${diffs.join(', ')}` : ''}.`);
+      else if (adopt) cautions.push(`${iface}${radio.name === iface ? ' (the radio itself)' : ` on ${radio.name}`} already broadcasts ${ssidOf(live, found) || n.ssid}: MikroMan takes it over${diffs.length ? ` and changes ${diffs.join(', ')}` : ''}.`);
       if (Object.keys(set).length) {
         ifaceSteps.push({ command: `${menu}/set`, params: { '.id': found['.id'] ?? iface, ...set }, description: `${replaces ? 'Replace the SSID of' : adopt ? 'Take over' : 'Change'} ${iface} (${n.ssid})${diffs.length ? `: ${diffs.join(', ')}` : ''}` });
         changes.push({ kind: 'path-object.change', name: iface, what: `Changing SSID ${n.ssid}` });
@@ -918,7 +918,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
     const id = ownedId(i);
     if (id === null) continue;
     if (!i['master-interface']) {
-      cautions.push(`${i['name']} keeps ${ssidOf(live, i)}: MTM doesn't remove a radio's own SSID.`);
+      cautions.push(`${i['name']} keeps ${ssidOf(live, i)}: MikroMan doesn't remove a radio's own SSID.`);
       continue;
     }
     removeIface(i, ids.has(id) ? '' : ', no longer in the site\'s list');
@@ -1125,7 +1125,7 @@ export function planSiteWifi(networks: SiteWifiNetwork[], live: SiteWifiLive, in
       }
     }
     if (roamRules.some((r) => r.state === 'add') && others > 0) {
-      cautions.push(`This AP has ${others === 1 ? 'an access-list rule' : `${others} access-list rules`} of its own. MTM's weak-signal rules go after them, so a client one of those matches first isn't disconnected for a weak signal. Rules added by hand later go after MTM's; Apply puts MTM's back at the end.`);
+      cautions.push(`This AP has ${others === 1 ? 'an access-list rule' : `${others} access-list rules`} of its own. MikroMan's weak-signal rules go after them, so a client one of those matches first isn't disconnected for a weak signal. Rules added by hand later go after MikroMan's; Apply puts MikroMan's back at the end.`);
     }
   }
 

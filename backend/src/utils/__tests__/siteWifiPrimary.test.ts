@@ -211,7 +211,7 @@ describe('Site Wi-Fi on the radio itself (#705)', () => {
       return p;
     };
     it('management through the radio, or not known', () => {
-      const p = refused(wifiAp({ management: { ports: ['wifi1'] } }), /MTM reaches this access point through wifi1/);
+      const p = refused(wifiAp({ management: { ports: ['wifi1'] } }), /MikroMan reaches this access point through wifi1/);
       expect(p.cells[0].state).toBe('add');
       refused(wifiAp({ management: null }), /couldn't tell which way/);
     });

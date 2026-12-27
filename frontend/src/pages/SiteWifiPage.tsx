@@ -110,7 +110,7 @@ function NetworkModal({ siteId, network, onClose }: { siteId: number; network?: 
             <input className="input" inputMode="numeric" value={form.vlan} onChange={(e) => set('vlan')(e.target.value)} placeholder="None: the bridge's own network" />
             {field(errors.vlan)}
             <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
-              On an AP whose bridge filters VLANs, MTM adds the VLAN to its bridge, tagged on the ports already carrying VLANs. Elsewhere the SSID tags it itself.
+              On an AP whose bridge filters VLANs, MikroMan adds the VLAN to its bridge, tagged on the ports already carrying VLANs. Elsewhere the SSID tags it itself.
             </p>
           </div>
           {failure && <p className="text-sm text-red-600 dark:text-red-400">{failure}</p>}
@@ -224,7 +224,7 @@ function RadioSettings({ siteId, radio, networks, canWrite }: { siteId: number; 
       <div className="p-4 border-b border-gray-200 dark:border-slate-700">
         <h2 className="font-semibold text-gray-900 dark:text-white">Radio Settings</h2>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
-          Channel width and channel are the radio&rsquo;s, not an SSID&rsquo;s: every SSID on a radio shares them. MTM sets them on each AP radio
+          Channel width and channel are the radio&rsquo;s, not an SSID&rsquo;s: every SSID on a radio shares them. MikroMan sets them on each AP radio
           that carries this site&rsquo;s networks, so they change all the SSIDs on those radios. Older devices often only work on 20 MHz.
         </p>
       </div>
@@ -256,7 +256,7 @@ function RadioSettings({ siteId, radio, networks, canWrite }: { siteId: number; 
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Radios&rsquo; Own SSID</h3>
         <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
           Each radio has one SSID of its own, often the factory one, and this site&rsquo;s networks go beside it. Choose a network to put it
-          on the radio itself instead, so the old SSID goes off the air. Devices on the old SSID drop. MTM keeps what each radio had and
+          on the radio itself instead, so the old SSID goes off the air. Devices on the old SSID drop. MikroMan keeps what each radio had and
           puts it back if you change your mind. One AP can be left out in its row below.
         </p>
       </div>
@@ -430,7 +430,7 @@ export default function SiteWifiPage() {
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Wifi className="w-6 h-6" />Site Wi-Fi</h1>
           <p className="text-sm text-gray-500 dark:text-slate-400 mt-1 max-w-3xl">
             The site&rsquo;s SSIDs, set once and written onto every access point&rsquo;s own radios. Each AP keeps a normal
-            local setup, so Wi-Fi carries on if MTM is down. No controller needed.
+            local setup, so Wi-Fi carries on if MikroMan is down. No controller needed.
           </p>
         </div>
         {current == null && sites.length > 1 && (

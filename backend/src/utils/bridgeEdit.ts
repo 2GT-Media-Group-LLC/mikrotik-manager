@@ -214,7 +214,7 @@ export function bridgeMtuProblem(mtu: string, ports: { name: string; l2mtu: numb
   const raisable = small.filter((p) => !capped.includes(p));
   const parts = [`An MTU of ${n} is more than the bridge's ports can carry.`];
   if (raisable.length) {
-    parts.push(`Raise the MTU of ${portList(raisable, (p) => p.l2mtu)} on the Ports tab first (MTM raises the L2 MTU with it).`);
+    parts.push(`Raise the MTU of ${portList(raisable, (p) => p.l2mtu)} on the Ports tab first (MikroMan raises the L2 MTU with it).`);
   }
   if (capped.length) {
     parts.push(`${portList(capped, (p) => p.maxL2mtu ?? null)} can't go that high (the most ${capped.length === 1 ? 'its' : 'their'} hardware takes), `

@@ -420,7 +420,7 @@ export function planWanFailover(input: WfInput, live: WfLive): WfPlan {
     if (!input.probes.some((p) => r['dst-address'] === `${p}/32`)) steps.push({ command: '/ip/route/remove', params: { '.id': r['.id'] }, description: `Remove the probe route to ${r['dst-address']}` });
   }
   for (const r of ownBackup.slice(1)) steps.push({ command: '/ip/route/remove', params: { '.id': r['.id'] }, description: `Remove a second backup route via ${r.gateway}` });
-  if (covered) for (const r of ownNat) steps.push({ command: '/ip/firewall/nat/remove', params: { '.id': r['.id'] }, description: `Remove MTM's masquerade on ${r['out-interface']}: another rule covers ${input.backupInterface}` });
+  if (covered) for (const r of ownNat) steps.push({ command: '/ip/firewall/nat/remove', params: { '.id': r['.id'] }, description: `Remove MikroMan's masquerade on ${r['out-interface']}: another rule covers ${input.backupInterface}` });
   else for (const r of ownNat.slice(1)) steps.push({ command: '/ip/firewall/nat/remove', params: { '.id': r['.id'] }, description: `Remove a second masquerade rule on ${r['out-interface']}` });
   for (const m of live.members) {
     if (tagged(m, WF_COMMENT.list) && m.list === WAN_LIST && m.interface !== input.mainInterface && m.interface !== input.backupInterface) {

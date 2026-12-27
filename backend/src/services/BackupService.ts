@@ -533,7 +533,7 @@ export class BackupService {
 
 /** Binary backups are loaded on the device by hand (#641); MTM restores .rsc only. */
 export const BINARY_NOT_RESTORABLE =
-  'MTM restores .rsc backups only. Download a binary backup and load it on its device with Files and System > Backup.';
+  'MikroMan restores .rsc backups only. Download a binary backup and load it on its device with Files and System > Backup.';
 
 /** The 180 s SSH import, plus the reachability check and a disarm. */
 const RESTORE_MIN_TIMEOUT_SEC = 360;

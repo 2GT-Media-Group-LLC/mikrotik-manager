@@ -1644,7 +1644,7 @@ function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null
   }
   const empty = input.config.zones.filter((z) => !(input.members[z] ?? []).length && !live.members.some((m) => m.list === z && isYes(m.dynamic)));
   if (empty.length) warnings.push(`${empty.join(', ')} ${empty.length === 1 ? 'has' : 'have'} no interfaces yet.`);
-  if (!managerIp) warnings.push("MTM couldn't see its own address on this device, so there's no rule that always lets it in. Change Guard still checks the change before it sticks.");
+  if (!managerIp) warnings.push("MikroMan couldn't see its own address on this device, so there's no rule that always lets it in. Change Guard still checks the change before it sticks.");
   const hosts = zoneHosts(input.config);
   if (hosts.length) {
     warnings.push(`The router looks up ${hosts.join(', ')} with its own DNS (IP > DNS) and keeps ${hosts.length === 1 ? 'an address list' : 'address lists'} `

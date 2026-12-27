@@ -96,7 +96,7 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
         {open && <>
           <p className="text-xs text-gray-500 dark:text-slate-400">
             Group interfaces into zones (LAN, WAN, DMZ…) and choose what each zone can reach: the other zones and the router itself.
-            MTM writes the whole filter table from that, and keeps it that way.
+            MikroMan writes the whole filter table from that, and keeps it that way.
           </p>
           {message && <p className="text-xs text-green-600 dark:text-green-400">{message}</p>}
           {failure && <p className="text-xs text-red-600 dark:text-red-400">{failure}</p>}

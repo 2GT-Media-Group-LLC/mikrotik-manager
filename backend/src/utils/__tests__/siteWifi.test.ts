@@ -61,7 +61,7 @@ describe('planSiteWifi, VLAN filtering on', () => {
     expect(p.cells.map((c) => [c.iface, c.state])).toEqual([['wifi5', 'adopt'], ['wifi7', 'adopt']]);
     expect(p.steps.map((s) => s.command)).toEqual(['/interface/wifi/set', '/interface/wifi/set']);
     expect(p.steps[0].params).toEqual({ '.id': '*wifi5', 'security.authentication-types': 'wpa2-psk', comment: `mtm-site-wifi:${I}:7` });
-    expect(p.cautions[0]).toMatch(/wifi5 on wifi1 already broadcasts IoT: MTM takes it over and changes security/);
+    expect(p.cautions[0]).toMatch(/wifi5 on wifi1 already broadcasts IoT: MikroMan takes it over and changes security/);
   });
 
   it('is done once applied: its own SSIDs, matching, need nothing', () => {
