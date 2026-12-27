@@ -3,10 +3,14 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.4
 
 - **The Dashboard no longer counts muted findings.** Its Security Posture card left them out of the
   score but still counted them as high-severity findings (#726, reported by ronchan44).
+- **The last messages that said MTM now say MikroMan**, mostly on the Site Wi-Fi page. Names MikroMan
+  writes on a device, such as `mtm-` comments, haven't changed.
+
+Updating changes nothing in the database.
 
 ## 1.2.0-rc.3
 
@@ -1778,6 +1782,13 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.46
+
+- **The Dashboard no longer counts muted findings.** Its Security Posture card left them out of the
+  score but still counted them as high-severity findings (#726, reported by ronchan44).
+
+Updating changes nothing in the database.
 
 ## 1.1.45
 
