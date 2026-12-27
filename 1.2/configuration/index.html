@@ -3226,6 +3226,8 @@ redirects. So when updating:</p>
   then <code>docker compose -f docker-compose.ghcr.yml pull &amp;&amp; docker compose -f docker-compose.ghcr.yml up -d</code>.
   Without <code>-f</code>, Docker Compose looks for <code>docker-compose.yml</code> instead.</li>
 </ul>
+<p>If you run extra poll workers, these commands leave them on the old version: use the ones under
+<a href="../scaling/#more-workers">More workers</a>.</p>
 <p>To check that a setting arrived, ask the container: <code>docker compose exec nginx printenv TLS_MODE</code>.</p>
 <h3 id="the-databases-during-an-update">The databases during an update<a class="headerlink" href="#the-databases-during-an-update" title="Permanent link">&para;</a></h3>
 <p>An update that changes the Postgres, Redis or InfluxDB image restarts that container, and the

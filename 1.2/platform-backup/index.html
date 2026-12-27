@@ -2306,6 +2306,9 @@ docker<span class="w"> </span>compose<span class="w"> </span>cp<span class="w"> 
 docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>postgres<span class="w"> </span>dropdb<span class="w"> </span>-U<span class="w"> </span>mikrotik<span class="w"> </span>mikrotik_manager
 docker<span class="w"> </span>compose<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>postgres<span class="w"> </span>createdb<span class="w"> </span>-U<span class="w"> </span>mikrotik<span class="w"> </span>mikrotik_manager
 </code></pre></div>
+<p>If you run <a href="../scaling/#more-workers">extra poll workers</a>, stop them first with
+<code>docker compose --profile workers stop poller</code>. While they're connected, the database can't be
+removed.</p>
 </li>
 <li>
 <p>Start the older version. With the published images, set it in <code>.env</code>, <code>MTM_TAG=1.1.44</code> say, and run

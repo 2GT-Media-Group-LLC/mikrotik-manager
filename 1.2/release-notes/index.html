@@ -5625,6 +5625,240 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1145">1.1.45<a class="headerlink" href="#1145" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A platform backup that fails part-way no longer causes other errors.</strong> On a full disk, for
+  example, one of the manager's database connections was left unable to write, so some changes failed
+  until a restart.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1144">1.1.44<a class="headerlink" href="#1144" title="Permanent link">&para;</a></h2>
+<p>A round of fixes from a security review of our own, and three from ajnadox. Please update,
+especially if you give people operator or viewer accounts.</p>
+<ul>
+<li><strong>Security: a saved password no longer follows a device to another port.</strong> An operator could
+  change a device's API or SSH port without its password, and the saved one was sent there. With a
+  port forward on the router, that could be a machine of their own. Changing a port, or turning
+  API-SSL off, now asks for the password, as changing the address already did. A fleet admin can
+  still do it with the saved one.</li>
+<li><strong>Security: a long command can't stall the manager.</strong> Any signed-in account, viewers included,
+  could send a very long command preview and hold up the whole server while it was checked. The
+  check is quick now, and a command is limited to 100,000 characters.</li>
+<li><strong>A new encryption key now covers every saved secret.</strong> DNS server passwords and the AI
+  Connections client secret stayed under the old key, while the settings page said the old one could
+  be retired. They now move with the rest. If you retired a key before this version, open those two
+  settings and enter the secrets again.</li>
+<li><strong>A quick firewall preset no longer skips its final drop rule</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/724">#724</a>, by ajnadox). If the router had a drop rule that
+  only worked at some hours, or only for some packets, the preset counted it as already there and
+  left the router open the rest of the time. If you used <strong>Input Basics</strong> or another preset on a
+  router that already had rules, check that it ends with a full drop.</li>
+<li><strong>A cut-off backup or restore is reported as one.</strong> If the connection closed in the middle of an
+  export, the half that had arrived was saved as a good backup. If it closed during a restore, the
+  manager said nothing was changed and cancelled the automatic undo.</li>
+<li><strong>A DNS server that stops in the middle of an answer</strong> no longer stops the reading of all of them
+  until a restart.</li>
+<li><strong>The Clients page is much faster with many devices</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/723">#723</a>, by ajnadox). With 300
+  devices it could take over 20 seconds or fail.</li>
+<li><strong>The limit on changes is counted per user</strong> (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/728">#728</a>, by ajnadox). Everyone behind one
+  address used to share 120 changes a minute.</li>
+<li><strong>Guest Wi-Fi setup</strong> checks the gateway and pool addresses before it changes anything, and is
+  undone if a later step fails. Before, it could leave the guest SSID up without its login page.</li>
+<li>The <strong>Sessions</strong> page names a client as its own site knows it, not by the name it has in another
+  site.</li>
+<li>A bandwidth test that can't clean up its temporary user right away now tries again.</li>
+<li>Long repeating maintenance windows no longer slow the manager down.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1143">1.1.43<a class="headerlink" href="#1143" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Security: a saved login no longer follows a changed address.</strong> An admin with access to the whole
+  fleet could point a backup destination at another server, leave the password empty and press
+  <strong>Test</strong>, and the saved password was sent there. The single sign-on and AI Connections client
+  secrets had the same gap when the issuer changed. All three now ask for the password, key or
+  secret again. Thanks to ajnadox for reporting the backup destination privately.</li>
+</ul>
+<p>Updating changes nothing in the database, and logins already saved keep working.</p>
+<h2 id="1142">1.1.42<a class="headerlink" href="#1142" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Security: the bandwidth test no longer uses a device's saved login.</strong> A test between two devices
+  sent the target's RouterOS login to the device the test ran from. It now signs in with a
+  temporary user that can only run the test and is removed afterwards. If the target's saved login
+  isn't allowed to add users (it lacks the <code>policy</code> permission), the test says so; see
+  <a href="../devices/#the-routeros-login-the-manager-uses">The RouterOS login the manager uses</a>.</li>
+<li>A bandwidth test that can't connect or sign in to the target now shows an error, not a result of
+  0 Mbps.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1141">1.1.41<a class="headerlink" href="#1141" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Security: the bandwidth test now checks both devices.</strong> On an install with several sites, an
+  operator or admin of one site could run a bandwidth test against a device in another site. That
+  briefly changed the other device's bandwidth server settings, and could show them its RouterOS
+  login. The test now needs access to both devices. Installs where every account can see every site
+  aren't affected. Thanks to Ugur Celik (ucsurf) for reporting it privately.</li>
+</ul>
+<p>If you give accounts access to single sites, please update.</p>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1140">1.1.40<a class="headerlink" href="#1140" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Updated <code>axios</code>, the package the web interface makes its requests with, which had a known flaw. It
+  only affects a setup the manager doesn't use, so nothing here was exposed.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1139">1.1.39<a class="headerlink" href="#1139" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A Wi-Fi client keeps its history after it goes offline</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/712">#712</a>, thanks ebs-10). Once a phone or laptop left, its page often called it a
+  wired client and hid its roaming, signal and traffic. They now stay, and the connection path
+  shows the access point it was last on, marked as its last one. For a client that was already
+  offline when you updated, this may only start once it has been back on Wi-Fi.</li>
+</ul>
+<p>Updating adds one column to the clients table.</p>
+<h2 id="1138">1.1.38<a class="headerlink" href="#1138" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Change Guard waits for a change to take effect before calling it safe.</strong> RouterOS answers a
+  firewall change up to half a second before it acts on it, and the check that the manager can still
+  reach the router could run in that gap. A change that locks the manager out could then be kept
+  instead of undone. It now waits a second and a half first, so guarded changes take that much
+  longer.</li>
+<li><strong>No false lockout warning when turning on VLAN filtering</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/704">#704</a>, thanks ebs-10). While filtering is off, RouterOS lists each VLAN's active
+  ports as empty, and Change Guard took that to mean the bridge and the uplink weren't in the
+  management VLAN. It now goes by the ports you've configured, and still warns when one is missing.</li>
+<li><strong>Older access points set to choose their own channel show up in Channel Usage</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/706">#706</a>, thanks ebs-10). On the older wireless package, a radio with its frequency set
+  to <code>auto</code> was left out. The channel it's using is now read from the radio.</li>
+<li><strong>Adoption accepts a reset device named after its product</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/702">#702</a>, thanks ebs-10). A factory-reset hAP ac calls itself <code>hAP</code>, not <code>MikroTik</code>,
+  so adoption refused it until it was renamed.</li>
+<li><strong>A device that's gone no longer stays online until its DHCP lease ends</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/703">#703</a>, thanks ebs-10). This happened when the DHCP server is set to add ARP entries
+  for its leases. A laptop's unplugged USB adapter could stay online, and on the topology map, for
+  up to a day. It now goes offline once it's clearly late renewing its lease.</li>
+<li>Updated three packages with known flaws: <code>hono</code>, <code>semver</code> and <code>postcss-selector-parser</code>. The
+  flaw in <code>hono</code> is in a part the manager doesn't use, and the other two are only build tools.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1137">1.1.37<a class="headerlink" href="#1137" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The Clients page loads on sites with many VLANs</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697">#697</a>, thanks
+  ronchan44). It still stopped after 25 seconds on some sites, even small ones. To place each
+  client, the page needs the list of ports between your devices, and on those sites Postgres
+  worked that list out again for every client. It's now worked out once: a test site with 5
+  switches and 6,000 online clients went from over 25 seconds to under a second. The topology
+  map with clients shown did the same with no time limit, and is fixed too.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1136">1.1.36<a class="headerlink" href="#1136" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Backups of many devices no longer overload a small server.</strong> Scheduled backups started every
+  online device at the same moment, and <strong>Backup all</strong> ran 8 at once. On a Raspberry Pi, or where
+  RADIUS checks each login, SSH logins timed out on devices that back up fine on their own. Both
+  now back up 4 devices at a time, and <strong>Settings → General → Backups at Once</strong> changes
+  it from 1 (one after another) to 20. A device that times out is tried once more after the
+  others. See <a href="../backups/#backing-up-every-device">Backing up every device</a>.</li>
+<li><strong>Backup all shows its progress</strong>, and a run that takes more than 3 minutes no longer shows an
+  error while it's still going.</li>
+</ul>
+<p>Updating adds one setting (<code>backup_concurrency</code>, 4).</p>
+<h2 id="1135">1.1.35<a class="headerlink" href="#1135" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The Clients page loads fast on a large site</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/697">#697</a>, thanks
+  ronchan44). Today's traffic was added to the list in a way that took seconds per thousand
+  clients, past the 30-second limit on a small host, and each refresh started another copy
+  until every core was busy. On a test site with 6,000 online clients the list went from
+  3.5 to under half a second, and a list that takes longer than 25 seconds is stopped with a
+  message.</li>
+<li><strong>A Sessions search that fails says so</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/684">#684</a>, thanks ebs-10).
+  A search that timed out showed "No sessions found", and kept running in the database. It now
+  stops after 25 seconds and shows why.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1134">1.1.34<a class="headerlink" href="#1134" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The dashboard shows the right update command</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/699">#699</a>, thanks
+  ronchan44). It said <code>docker compose pull &amp;&amp; docker compose up -d</code> for every install. That
+  only works if your compose file uses the published images and is named
+  <code>docker-compose.yml</code>. From a git checkout, <code>pull</code> skips backend and nginx because they're
+  built locally, so nothing changed. It now shows both commands:<ul>
+<li>published images:
+  <code>docker compose -f docker-compose.ghcr.yml pull &amp;&amp; docker compose -f docker-compose.ghcr.yml up -d</code></li>
+<li>from source: <code>git pull &amp;&amp; docker compose up -d --build backend nginx</code></li>
+</ul>
+</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1133">1.1.33<a class="headerlink" href="#1133" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Check all for updates now checks RouterBOOT too.</strong> It only looked at RouterOS, so a device
+  whose RouterBOOT was behind didn't show it until something else read the device. The
+  RouterBOOT status is also read again after a RouterOS upgrade.</li>
+<li><strong>A new major RouterOS version needs your OK.</strong> If the update channel offers a device a new
+  major version (RouterOS 7 to 8, for example), a rollout now skips that device unless you tick
+  <strong>Allow major upgrades</strong>, and the Firmware page names the devices it affects. Updating a
+  single device from its Firmware tab asks you to confirm first.</li>
+</ul>
+<p>Updating adds one column to the firmware rollouts table, nothing else.</p>
+<h2 id="1132">1.1.32<a class="headerlink" href="#1132" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A CHR no longer gets the hardware offload warning</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/673">#673</a>, thanks
+  ddavehauser). RouterOS turns hardware offload on for every bridge port by default, even on a
+  device with no switch chip, so Config Health asked a CHR with two bridges to move one to
+  software. The check now runs only on a device with one switch chip.</li>
+<li><strong>Devices that go offline on purpose stay out of the dashboard</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/672">#672</a>, thanks
+  ddavehauser). A device marked as expected to go offline at times no longer shows in Things to
+  Handle or recent outages while it's off, unless it's been off longer than its alert time.
+  Availability over 30 days leaves those devices out, and its tooltip says how many.</li>
+<li><strong>Apply to all sends the Enable SNMP switch as shown</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/667">#667</a>, thanks
+  ronchan44). The form shows the picked device's settings, and only fields you changed were
+  sent, so devices with SNMP off got the contact and location but stayed off. When the devices
+  differ, the switch is now sent too, and the confirmation says how many it changes.</li>
+<li><strong>The DHCP server warning only counts servers in the same site</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/669">#669</a>, thanks ebs-10).
+  With several sites, every site's DHCP servers counted as a second server on your network.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1131">1.1.31<a class="headerlink" href="#1131" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A hand-drawn link on the map can only be deleted in Connect Mode</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/663">#663</a>, thanks ebs-10).
+  Its × showed, and worked, all the time, so a stray click removed it.</li>
+<li><strong>A peer link that's down no longer makes every VLAN look missing on MLAG.</strong> The check read
+  the ports RouterOS lists as active, which leave out a port that's down; it now reads the
+  configured ones. A bond without its LACP partner no longer hides its VLANs either.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1130">1.1.30<a class="headerlink" href="#1130" title="Permanent link">&para;</a></h2>
+<p>Security fixes from a review of 1.2, where they shipped in 1.2.0-beta.65.</p>
+<ul>
+<li><strong>Security fixes:</strong><ul>
+<li>Accounts that can't see command output no longer see the command either, nor a run or
+  schedule name made from it, nor device errors that echo it: a command can hold a password.</li>
+<li>DHCP servers, pools and leases take only known settings, and no script settings.</li>
+<li>Logouts, used 2FA codes and the 2FA lockout are kept in Postgres, so they hold while Redis
+  is down. A sign-in waiting for its 2FA code ends when the password is changed, sessions
+  are ended or 2FA is set up again.</li>
+<li>An open terminal or Torch closes when the account loses access to that device.</li>
+<li>How much a device's reply can fill memory is capped.</li>
+</ul>
+</li>
+<li><strong>Fixes:</strong><ul>
+<li>A CAPsMAN setup that stops half-way keeps the automatic revert armed.</li>
+<li>Configuration backups include command schedules, firewall zones and DNS sources, and a
+  package mirror's login is re-encrypted on restore.</li>
+</ul>
+</li>
+</ul>
+<p>Updating adds one table and three columns, nothing else. Anyone halfway through a 2FA sign-in
+when the server restarts signs in again, and a logout now says so if it couldn't be recorded.</p>
 <h2 id="1129">1.1.29<a class="headerlink" href="#1129" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Clients behind a chain of switches land on the right port</strong>
@@ -6097,13 +6331,6 @@ here; the release candidate and beta entries below have every change, release by
 <li>Device Logs and Firewall events open quickly on large log tables.</li>
 <li>New major versions underneath: Express 5, BullMQ, openid-client 6, recharts 3, zustand 5 and
   TypeScript 6, and property-based fuzz tests on code that reads outside input.</li>
-</ul>
-<p><strong>Kubernetes</strong> (<a href="../kubernetes/">Kubernetes</a>)</p>
-<ul>
-<li>Reference manifests for the frontend and backend Deployments, persistent claims, and an
-  Envoy Gateway route with explicit timeouts.</li>
-<li><code>BACKEND_TRUSTED_PROXIES</code> lets the API believe a Gateway's forwarded client address and
-  scheme. Compose is unchanged: its nginx container still serves the SPA and proxies the API.</li>
 </ul>
 <h3 id="changes-you-may-notice">Changes you may notice<a class="headerlink" href="#changes-you-may-notice" title="Permanent link">&para;</a></h3>
 <ul>

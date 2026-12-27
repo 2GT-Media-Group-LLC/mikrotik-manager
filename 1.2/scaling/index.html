@@ -2510,6 +2510,17 @@ the total. To leave all polling to the workers, set <code>POLLER_ROLE=api</code>
 </tr>
 </tbody>
 </table>
+<p><strong>Name the workers when you update, too.</strong> An update without <code>--profile workers</code> leaves them on the
+old version, running old code against the updated database, and nothing says so. Use the number
+you run, since leaving out <code>--scale</code> goes back to one:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># from a git checkout</span>
+git<span class="w"> </span>pull
+docker<span class="w"> </span>compose<span class="w"> </span>--profile<span class="w"> </span>workers<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build<span class="w"> </span>--scale<span class="w"> </span><span class="nv">poller</span><span class="o">=</span><span class="m">3</span>
+
+<span class="c1"># with the published images</span>
+docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.ghcr.yml<span class="w"> </span>--profile<span class="w"> </span>workers<span class="w"> </span>pull
+docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.ghcr.yml<span class="w"> </span>--profile<span class="w"> </span>workers<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--scale<span class="w"> </span><span class="nv">poller</span><span class="o">=</span><span class="m">3</span>
+</code></pre></div>
 <p>Worth knowing:</p>
 <ul>
 <li>With sessions kept open, they're kept per process, and a device's polls go to whichever worker is free, so with
