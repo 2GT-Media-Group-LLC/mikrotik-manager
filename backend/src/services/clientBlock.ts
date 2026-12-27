@@ -92,7 +92,7 @@ export async function blockRefusal(mac: string): Promise<string | null> {
   const infra = await queryOne<{ n: number }>(
     `SELECT 1 AS n FROM (SELECT $1::text AS mac_address) c WHERE ${INFRA_MAC}`, [mac]).catch(() => null);
   if (infra) {
-    return 'This MAC belongs to network equipment (a managed device, a router or access point its neighbours report, or a '
+    return 'This MAC belongs to network equipment (a managed device, a switch, router or access point, or a '
       + 'VRRP address). Blocking it could cut off everything behind it, the manager included.';
   }
   return null;

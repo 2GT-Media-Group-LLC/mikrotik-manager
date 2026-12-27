@@ -12,7 +12,7 @@ import {
   type DiscoveredNet,
 } from '../utils/ipam';
 import { ipToInt, parseCidr, cidrText } from '../utils/ipv4Renumber';
-import { INFRA_MAC, currentIpOrder } from '../utils/clientPorts';
+import { MANAGED_MAC, OTHER_GEAR_MAC, currentIpOrder } from '../utils/clientPorts';
 
 /**
  * IPAM (Inventory → IPAM): subnets discovered from managed routers and SNMP
@@ -25,7 +25,7 @@ router.use(requireAuth);
 
 type Stored = { id: number; site_id: number | null; cidr: string; name: string | null; vlan_id: number | null; gateway: string | null; notes: string | null; manual: boolean; hidden: boolean };
 type Reservation = { id: number; site_id: number | null; address: string; mac: string | null; name: string | null; note: string | null; source: 'mtm' | 'dhcp'; device_id: number | null; device_name: string | null; dhcp_server: string | null; on_router: boolean | null; router_mac: string | null; router_name: string | null; seen_at: string | null };
-type ClientRow = { site_id: number | null; ip: string; mac: string; hostname: string | null; last_seen: string | null; ip_seen_at: string | null; active: boolean; device_name: string };
+type ClientRow = { site_id: number | null; ip: string; mac: string; hostname: string | null; last_seen: string | null; ip_seen_at: string | null; active: boolean; device_name: string; gear: boolean };
 type Pool = { site_id: number | null; device_id: number; device_name: string; name: string; ranges: string; size: number | null; used: number | null };
 type Neighbor6 = { site_id: number | null; ip: string; mac: string; hostname: string | null; seen_at: string; via: string | null };
 const isV6 = (cidrOrIp: string) => cidrOrIp.includes(':');
@@ -56,11 +56,14 @@ async function load(req: Request) {
     query<ClientRow>(
       `SELECT DISTINCT ON (d.site_id, LOWER(c.mac_address))
               d.site_id, c.ip_address AS ip, c.ip_seen_at, LOWER(c.mac_address) AS mac, COALESCE(NULLIF(c.custom_name, ''), c.hostname) AS hostname,
-              MAX(c.last_seen) OVER w AS last_seen, bool_or(COALESCE(c.active, FALSE)) OVER w AS active, d.name AS device_name
+              MAX(c.last_seen) OVER w AS last_seen, bool_or(COALESCE(c.active, FALSE)) OVER w AS active, d.name AS device_name,
+              ${OTHER_GEAR_MAC} AS gear
          FROM clients c JOIN devices d ON d.id = c.device_id
         WHERE c.ip_address ~ '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' AND (c.active OR c.last_seen > NOW() - INTERVAL '1 day')
-          -- Network gear's own MACs (switch and router ports) aren't clients, as on the Clients page.
-          AND NOT ${INFRA_MAC}
+          -- Managed devices' own MACs (switch and router ports) aren't clients, and those devices'
+          -- addresses are read below. Other network gear isn't a client either, but its address is
+          -- in use: listed as a device (#729).
+          AND NOT ${MANAGED_MAC}
           ${devFilter ? `AND ${devFilter}` : ''}
        WINDOW w AS (PARTITION BY d.site_id, LOWER(c.mac_address))
         ORDER BY d.site_id, LOWER(c.mac_address), ${currentIpOrder('c', 'd')}`),
@@ -140,9 +143,11 @@ function buildSubnets(d: Awaited<ReturnType<typeof load>>): SubnetView[] {
     const same = (siteId: number | null) => siteId === v.site_id;
     if (v.gateway) add(v.gateway);
     const macs = new Set<string>();
-    for (const c of d.clients) if (same(c.site_id) && inSubnet(c.ip, v.cidr)) { macs.add(c.mac); add(c.ip); }
+    const gear = new Set<string>();
+    for (const c of d.clients) if (same(c.site_id) && inSubnet(c.ip, v.cidr)) { if (c.gear) gear.add(c.ip); else macs.add(c.mac); add(c.ip); }
     v.counts.clients = macs.size;
-    for (const x of d.devices) if (same(x.site_id) && x.ip && inSubnet(x.ip, v.cidr)) { v.counts.devices++; add(x.ip); }
+    for (const x of d.devices) if (same(x.site_id) && x.ip && inSubnet(x.ip, v.cidr)) { v.counts.devices++; gear.delete(x.ip); add(x.ip); }
+    v.counts.devices += gear.size;
     for (const r of d.reservations) if (same(r.site_id) && !isV6(r.address) && inSubnet(r.address, v.cidr)) { v.counts.reservations++; add(r.address); }
     const ranges: [number, number][] = [];
     for (const p of d.pools) {
@@ -211,11 +216,16 @@ function isPrivate(cidr: string): boolean {
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
 }
 
-/** Recent, distinct-device pairs for conflict checks: a router's own ports differ only in the last byte. */
+/**
+ * Recent, distinct-device pairs for conflict checks: a router's own ports differ only in the last byte.
+ * Only addresses a client has: network gear can share one on purpose (a redundant pair of firewalls).
+ */
 function conflictRows(clients: ClientRow[]): { ip: string; mac: string }[] {
   const now = Date.now();
-  return clients
-    .filter((c) => inUseNow(c, now))
+  const recent = clients.filter((c) => inUseNow(c, now));
+  const held = new Set(recent.filter((c) => !c.gear).map((c) => `${c.site_id ?? 0}|${c.ip}`));
+  return recent
+    .filter((c) => held.has(`${c.site_id ?? 0}|${c.ip}`))
     .map((c) => ({ ip: `${c.site_id ?? 0}|${c.ip}`, mac: c.mac.split(':').slice(0, 5).join(':') }));
 }
 
@@ -237,7 +247,7 @@ router.get('/subnets', async (req, res) => {
   const subnets6 = buildSubnets6(d);
   const subnets = [...subnets4, ...subnets6];
   const unassigned = [
-    ...unassignedGroups(d.clients.map((c) => ({ siteId: c.site_id, ip: c.ip })), subnets4.map((s) => ({ siteId: s.site_id, cidr: s.cidr }))),
+    ...unassignedGroups(d.clients.filter((c) => !c.gear).map((c) => ({ siteId: c.site_id, ip: c.ip })), subnets4.map((s) => ({ siteId: s.site_id, cidr: s.cidr }))),
     ...unassignedGroups6(d.neighbors6.map((n) => ({ siteId: n.site_id, ip: n.ip })), subnets6.map((s) => ({ siteId: s.site_id, cidr: s.cidr }))),
   ].map((g) => ({ ...g, site_name: g.siteId != null ? d.siteNames.get(g.siteId) ?? null : null }));
   const dups = duplicateAddresses([...conflictRows(d.clients), ...conflictRows6(d.neighbors6)]);
@@ -281,7 +291,7 @@ router.get('/subnet', async (req, res) => {
   if (subnet.gateway) { const g = row(subnet.gateway); g.kind.push('gateway'); g.name = subnet.sources.find((x) => x.source === 'snmp')?.via ?? null; }
   for (const x of d.devices) if (same(x.site_id) && x.ip && inSubnet(x.ip, cidr)) { const r = row(x.ip); if (!r.kind.includes('device')) r.kind.push('device'); r.name ??= x.name; }
   for (const c of d.clients) if (same(c.site_id) && inSubnet(c.ip, cidr)) {
-    const r = row(c.ip); if (!r.kind.includes('client')) r.kind.push('client');
+    const r = row(c.ip); const kind = c.gear ? 'device' : 'client'; if (!r.kind.includes(kind)) r.kind.push(kind);
     r.name ??= c.hostname; if (!r.macs.includes(c.mac)) r.macs.push(c.mac);
     if (c.last_seen && (!r.last_seen || c.last_seen > r.last_seen)) r.last_seen = c.last_seen;
     r.device_name ??= c.device_name;
@@ -294,7 +304,7 @@ router.get('/subnet', async (req, res) => {
   for (const r of list) {
     const now = conflictRows(d.clients.filter((c) => same(c.site_id) && c.ip === r.ip));
     if (new Set(now.map((x) => x.mac)).size > 1) problems.push(`${r.ip} is in use by more than one device right now (${r.macs.join(', ')})`);
-    if (r.in_pool && (r.kind.includes('device') || r.reservation?.source === 'mtm')) problems.push(`${r.ip} is a fixed address inside the DHCP pool`);
+    if (r.in_pool && (d.devices.some((x) => same(x.site_id) && x.ip === r.ip) || r.reservation?.source === 'mtm')) problems.push(`${r.ip} is a fixed address inside the DHCP pool`);
   }
   const [lo, hi] = hostBounds(net);
   res.json({ subnet, addresses: list, free, problems, first: ipToIp(lo), last: ipToIp(hi) });

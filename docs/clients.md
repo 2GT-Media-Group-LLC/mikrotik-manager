@@ -138,7 +138,9 @@ offered; **Limit** and **Address lists**, which work by IP address, are.
 Network devices aren't clients, so the list leaves them out: the MAC addresses of managed
 devices (any interface or radio), VRRP's virtual MACs, and switches, routers and access points
 the manager doesn't manage but that announce themselves over LLDP, CDP or MNDP as a bridge,
-router or WLAN access point (#363). An IP phone that also says it's a bridge, for its PC port,
+router or WLAN access point (#363). So are the [SNMP devices](gateways.md) and [UniFi](unifi.md) devices
+with the role Gateway, Switch or Access point (#729), since a switch running SwOS, for one, doesn't
+announce what it is. One with the role **Other**, such as a server or a printer, stays a client. An IP phone that also says it's a bridge, for its PC port,
 stays a client. The filter bar says how many are hidden, with **show** to bring them back.
 
 Filter by status (online, or all including inactive clients), type (wired or wireless), the

@@ -35,15 +35,15 @@ Open a subnet for:
 - **Free Addresses**: the free ranges outside the DHCP pools, and **Next free**, the first one, to copy
   or reserve.
 - **DHCP**: the pools on managed routers that cover the subnet, and how full they are.
-- The address list: the gateway, managed devices, clients (with the device that saw them and when),
-  and reservations. **In use**, **Reserved** and **Problems** narrow it down.
+- The address list: the gateway, devices (managed ones, and other switches, gateways and access
+  points), clients (with the device that saw them and when), and reservations. **In use**, **Reserved** and **Problems** narrow it down.
 
 Click a column's header to sort by it, here and in the list of subnets, and again to turn the order
 round. **Usage** and **DHCP** start with the fullest. Empty cells stay at the bottom, and the
 browser remembers the choice.
 
-Clients are counted from the last day; network gear's own MAC addresses are left out, as on the
-Clients page. Each client counts once per site, at its current address: the one a device confirmed
+Clients are counted from the last day; network gear isn't a client, as on the Clients page, but its
+address counts as in use. Each client counts once per site, at its current address: the one a device confirmed
 most recently, a router's own (its DHCP lease or ARP table) first. A switch keeps the address it
 was given for a client long after the client has moved to another, and that old address isn't
 counted as in use.

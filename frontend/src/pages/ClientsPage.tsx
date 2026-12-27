@@ -510,7 +510,7 @@ export default function ClientsPage() {
         )}
         {(showInfra || (data?.network_device_macs ?? 0) > 0) && (
           <button onClick={toggleInfra} className="mono text-[11.5px] px-[8px] py-[4px] rounded-[5px]" style={{ color: 'var(--ink-3)' }}
-            title="MAC addresses of your managed MikroTik devices and of VRRP, which other devices learn but aren't clients">
+            title="MAC addresses of your managed devices, of other switches, gateways and access points, and of VRRP, which other devices learn but aren't clients">
             {showInfra
               ? 'hide network devices'
               : `${data?.network_device_macs} network device MAC${data?.network_device_macs === 1 ? '' : 's'} hidden · show`}

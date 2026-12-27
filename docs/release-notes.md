@@ -3,6 +3,17 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Switches, gateways and access points read over SNMP or from a UniFi console aren't listed as
+  clients** any more, in the client list, its counts and the topology map. Before, only a device that announces what
+  it is was left out, and a switch running SwOS doesn't. Devices with the role **Other** stay clients
+  ([clients](clients.md#the-list)). From #729.
+- **IPAM counts the address of a switch, gateway or access point as in use**, listed as a device. Before, one that
+  announced itself was left out, so its address looked free ([IPAM](ipam.md)).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.5
 
 - **The topology map joins two SNMP switches** when spanning tree proves the cable between them. Before,

@@ -372,16 +372,60 @@ export const UPSTREAM_LINK_ORDER = upstreamLinkOrder('d', 'tl', 'ud', true);
  * A sighting whose MAC is a managed device's own (any interface or radio it
  * has) or a VRRP virtual router MAC, 00:00:5e:00:01:xx for IPv4 and
  * 00:00:5e:00:02:xx for IPv6 (RFC 5798). Neither is a client (#363).
- *
- * Nor is an unmanaged switch, router or access point that announces itself
- * over LLDP/CDP/MNDP: a neighbour whose enabled capabilities include bridge,
- * router or wlan-ap. One that also says telephone is kept as a client, since
- * an IP phone with a PC port reports bridge too.
  */
-export const INFRA_MAC = `(LOWER(c.mac_address) LIKE '00:00:5e:00:01:%' OR LOWER(c.mac_address) LIKE '00:00:5e:00:02:%'
+export const MANAGED_MAC = `(LOWER(c.mac_address) LIKE '00:00:5e:00:01:%' OR LOWER(c.mac_address) LIKE '00:00:5e:00:02:%'
   OR UPPER(c.mac_address) IN (SELECT UPPER(i.mac_address) FROM interfaces i WHERE i.mac_address IS NOT NULL
-                               UNION SELECT UPPER(w.mac_address) FROM wireless_interfaces w WHERE w.mac_address IS NOT NULL
-                               UNION SELECT UPPER(t.neighbor_mac) FROM topology_links t
+                               UNION SELECT UPPER(w.mac_address) FROM wireless_interfaces w WHERE w.mac_address IS NOT NULL))`;
+
+/** Roles that make an SNMP or UniFi device network gear. "other" may be a server, a printer or a UPS: still a client. */
+const GEAR_ROLES = `('gateway', 'switch', 'ap')`;
+
+/**
+ * The MACs of SNMP devices that are network gear (#729): a switch running SwOS
+ * doesn't announce that it's one. SNMP isn't asked for the MAC, so it's the one
+ * the site's devices have at the device's own address: a neighbour heard there,
+ * or the client confirmed there last. Not a client that has since had another
+ * address for a day: a switch's row keeps the old one (#628).
+ */
+const SNMP_GEAR_MACS = `
+  WITH snmp_own AS (
+    SELECT s.id, s.site_id, s.address FROM client_ip_sources s WHERE s.enabled AND s.role IN ${GEAR_ROLES}
+    UNION SELECT s.id, s.site_id, host(gn.gateway) FROM client_ip_sources s JOIN gateway_networks gn ON gn.source_id = s.id
+           WHERE s.enabled AND s.role IN ${GEAR_ROLES} AND gn.gateway IS NOT NULL
+  )
+  SELECT UPPER(st.neighbor_mac) FROM snmp_own so
+    JOIN devices sd ON sd.site_id = so.site_id
+    JOIN topology_links st ON st.from_device_id = sd.id AND st.to_device_id IS NULL AND st.neighbor_address = so.address
+   WHERE st.neighbor_mac IS NOT NULL
+  UNION SELECT UPPER(latest.mac_address) FROM (
+    SELECT DISTINCT ON (so.id, so.address) so.id, so.site_id, sc.mac_address, sc.ip_seen_at
+      FROM snmp_own so
+      JOIN devices sd ON sd.site_id = so.site_id
+      JOIN clients sc ON sc.device_id = sd.id AND sc.ip_address = so.address AND sc.ip_seen_at IS NOT NULL
+     ORDER BY so.id, so.address, sc.ip_seen_at DESC
+  ) latest
+   WHERE NOT EXISTS (
+     SELECT 1 FROM clients oc JOIN devices od ON od.id = oc.device_id
+      WHERE oc.mac_address = latest.mac_address AND od.site_id = latest.site_id AND COALESCE(oc.ip_address, '') <> ''
+        AND oc.ip_seen_at > latest.ip_seen_at + INTERVAL '1 day'
+        AND NOT EXISTS (SELECT 1 FROM snmp_own mine WHERE mine.id = latest.id AND mine.address = oc.ip_address))`;
+
+/**
+ * A sighting that's network gear MikroMan doesn't manage as a MikroTik:
+ *
+ *  - A switch, router or access point that announces itself over
+ *    LLDP/CDP/MNDP: a neighbour whose enabled capabilities include bridge,
+ *    router or wlan-ap. One that also says telephone is kept as a client, since
+ *    an IP phone with a PC port reports bridge too.
+ *  - An SNMP device or a UniFi console's device whose role says so (#729).
+ */
+export const OTHER_GEAR_MAC = `(UPPER(c.mac_address) IN (SELECT UPPER(t.neighbor_mac) FROM topology_links t
                                 WHERE t.neighbor_mac IS NOT NULL
                                   AND t.neighbor_caps ~* '(^|,)\\s*(bridge|router|wlan-ap)\\s*(,|$)'
-                                  AND t.neighbor_caps !~* 'telephone'))`;
+                                  AND t.neighbor_caps !~* 'telephone'
+                               UNION SELECT UPPER(u.mac) FROM unifi_devices u JOIN unifi_consoles uc ON uc.id = u.console_id
+                                WHERE uc.enabled AND u.mac IS NOT NULL AND u.role IN ${GEAR_ROLES})
+  OR UPPER(c.mac_address) IN (${SNMP_GEAR_MACS}))`;
+
+/** Network gear, managed or not: not a client. */
+export const INFRA_MAC = `(${MANAGED_MAC} OR ${OTHER_GEAR_MAC})`;
