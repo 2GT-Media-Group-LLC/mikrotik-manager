@@ -30,6 +30,7 @@ import DeviceTypePill from '../components/devices/DeviceTypePill';
 import { byAttention, CARD_ROWS } from '../utils/deviceCards';
 import { filterDevices } from '../utils/devicePicker';
 import { commonPrefix, shortName, sortCapacity, loadColor, loadText, memText, memHint, capacityGrid, CAPACITY_NARROW_PX } from '../utils/capacityCard';
+import { countFindings } from '../utils/securityFindings';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { chartTooltip } from '../components/common/chartTooltip';
 import UpdateCommands from '../components/UpdateCommands';
@@ -867,7 +868,7 @@ function OperationsView({
   // Security rollup derived values
   const scored = (posture ?? []).filter(p => p.score !== null);
   const avgScore = scored.length ? Math.round(scored.reduce((s, p) => s + (p.score ?? 0), 0) / scored.length) : null;
-  const highFindings = (posture ?? []).reduce((s, p) => s + p.checks.filter(c => c.severity === 'high').length, 0);
+  const highFindings = (posture ?? []).reduce((s, p) => s + countFindings(p.checks).high, 0);
   const worstDevices = [...scored].sort((a, b) => (a.score ?? 0) - (b.score ?? 0));
   const scoreColor = (s: number | null) => s == null ? 'var(--ink-3)' : s >= 85 ? 'var(--good)' : s >= 60 ? 'var(--warn)' : 'var(--bad)';
 
