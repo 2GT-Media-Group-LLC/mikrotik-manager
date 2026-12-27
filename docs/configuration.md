@@ -624,6 +624,9 @@ redirects. So when updating:
   then `docker compose -f docker-compose.ghcr.yml pull && docker compose -f docker-compose.ghcr.yml up -d`.
   Without `-f`, Docker Compose looks for `docker-compose.yml` instead.
 
+If you run extra poll workers, these commands leave them on the old version: use the ones under
+[More workers](scaling.md#more-workers).
+
 To check that a setting arrived, ask the container: `docker compose exec nginx printenv TLS_MODE`.
 
 ### The databases during an update

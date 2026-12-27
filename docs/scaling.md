@@ -222,6 +222,20 @@ the total. To leave all polling to the workers, set `POLLER_ROLE=api` on the bac
 | `api` | The API and the schedule; polls go to `poller` containers |
 | `worker` | Poll workers only (what the `poller` service sets) |
 
+**Name the workers when you update, too.** An update without `--profile workers` leaves them on the
+old version, running old code against the updated database, and nothing says so. Use the number
+you run, since leaving out `--scale` goes back to one:
+
+```bash
+# from a git checkout
+git pull
+docker compose --profile workers up -d --build --scale poller=3
+
+# with the published images
+docker compose -f docker-compose.ghcr.yml --profile workers pull
+docker compose -f docker-compose.ghcr.yml --profile workers up -d --scale poller=3
+```
+
 Worth knowing:
 
 - With sessions kept open, they're kept per process, and a device's polls go to whichever worker is free, so with

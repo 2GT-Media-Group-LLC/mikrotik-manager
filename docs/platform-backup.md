@@ -96,6 +96,10 @@ beforehand and restore that instead.
     docker compose exec postgres createdb -U mikrotik mikrotik_manager
     ```
 
+    If you run [extra poll workers](scaling.md#more-workers), stop them first with
+    `docker compose --profile workers stop poller`. While they're connected, the database can't be
+    removed.
+
 3. Start the older version. With the published images, set it in `.env`, `MTM_TAG=1.1.44` say, and run
    `docker compose up -d`. From a git checkout, `git checkout v1.1.44` and
    `docker compose up -d --build backend nginx`.
