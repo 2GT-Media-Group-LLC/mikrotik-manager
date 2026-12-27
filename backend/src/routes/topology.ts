@@ -3,7 +3,7 @@ import { topologyForViewer } from '../utils/topologyViewer';
 import { siblingLinkIds } from '../utils/topologySiblings';
 import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
-import { CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE, currentIpOrder } from '../utils/clientPorts';
+import { CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE, currentIpOrder } from '../utils/clientPorts';
 import { requireAuth, requireWrite, isSiteScoped } from '../middleware/auth';
 import { siteScopeDevices, siteScopeByDevice, siteList, type SiteScope } from '../utils/siteScope';
 import { siteSnmpDevices, isGatewayNeighbour, onePerDevice } from '../services/topology/siteGateway';
@@ -488,13 +488,15 @@ async function topologyClients(siteId: ReturnType<typeof activeSite>) {
       // on its uplink, as the Clients page leaves them out too (#514).
       // `pick` is the Clients page's order of a MAC's sightings, so the map
       // settles a tie the way that page does (#646).
-      `WITH ${INFRA_PORTS_CTE}
+      // A sighting with no VLAN takes the one the site's others agree on (#729).
+      `WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
        SELECT c.mac_address, c.device_id, c.interface_name, c.client_type, c.last_seen,
-              c.hostname, c.custom_name, c.ip_address, c.vendor, c.vlan_id, d.site_id,
+              c.hostname, c.custom_name, c.ip_address, c.vendor, COALESCE(c.vlan_id, cn.vlan_id) AS vlan_id, d.site_id,
               ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address) ORDER BY ${CLIENT_SIGHTING_ORDER}) AS pick,
               ROW_NUMBER() OVER (PARTITION BY UPPER(c.mac_address), COALESCE(d.site_id, 0)
                                  ORDER BY (COALESCE(c.ip_address, '') = ''), ${currentIpOrder('c', 'd')}) AS ip_pick
          FROM ${CLIENT_SIGHTINGS} c JOIN devices d ON d.id = c.device_id
+         LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}
         WHERE c.active AND c.client_type <> 'vpn' AND NOT ${INFRA_MAC} ${scope ? `AND ${scope}` : ''}`
     ),
     // Ports facing a neighbour the manager doesn't manage: the client is behind it.

@@ -29,7 +29,7 @@ describe('GET /api/clients', () => {
   // queries the route makes in all, which other changes to the route can alter.
   const ran = (re: RegExp) => mockedQuery.mock.calls.some(([sql]) => re.test(String(sql)));
   const ROWS = /LIMIT \$\d+ OFFSET \$\d+/;
-  const VLANS = /SELECT DISTINCT deduped\.vlan_id/;
+  const VLANS = /SELECT DISTINCT COALESCE\(deduped\.vlan_id/;
 
   it('answers limit=0 with the total, without the page or the VLAN choices', async () => {
     const res = await request(app).get('/api/clients?active=true&client_type=wireless&limit=0');

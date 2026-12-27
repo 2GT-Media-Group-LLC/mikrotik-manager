@@ -29,6 +29,11 @@ one keeps a client that's already online there for 15 minutes after the router l
 properly, since a printer or a phone on standby that's still there spends most of its time
 `stale`, but it doesn't bring a client online, and it doesn't move **Last seen**.
 
+A client's **VLAN** is the one that same sighting gives. Some switches can't say: a switch chip that
+keeps VLANs in its own table reports none for its clients, and neither does a bridge without VLAN
+filtering. Then it's the VLAN the site's other devices see the client in, usually the router's, as long
+as all of those that see it now agree. If they don't, it stays blank (#729).
+
 On the client's page, **Connection Path** shows the device the client is on and the whole way
 from there to the top of the site, a step at a time, with the port each step leaves by and the
 port it arrives at. Names wrap in full and link to the device.

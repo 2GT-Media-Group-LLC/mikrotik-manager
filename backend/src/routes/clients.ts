@@ -106,6 +106,8 @@ router.get('/:mac/roaming', async (req, res) => {
 // GET /api/clients
 /** Under the browser's 30-second request timeout, so the page hears why. */
 const CLIENT_LIST_TIMEOUT_MS = 25_000;
+/** The VLAN the list shows (withMacColumns): the sorting, filter and choices go by the same one (#729). */
+const VLAN_SHOWN = 'COALESCE(deduped.vlan_id, deduped.mac_vlan_id)';
 
 router.get('/', async (req, res) => {
   const {
@@ -123,7 +125,7 @@ router.get('/', async (req, res) => {
     ip_address: `CASE WHEN deduped.ip_address ~ '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$' THEN deduped.ip_address::inet END`,
     client_type: `deduped.client_type`,
     interface_name: `LOWER(COALESCE(deduped.interface_name, ''))`,
-    vlan_id: `deduped.vlan_id`,
+    vlan_id: VLAN_SHOWN,
     device_name: `LOWER(COALESCE(deduped.device_name, ''))`,
     traffic_today_bytes: `traffic_today_bytes`,
     last_seen: `deduped.mac_last_seen`,
@@ -200,7 +202,7 @@ router.get('/', async (req, res) => {
     filterParams.push(client_type);
   }
   if (vlan_id) {
-    outerFilters.push(`deduped.vlan_id = $${idx++}`);
+    outerFilters.push(`${VLAN_SHOWN} = $${idx++}`);
     filterParams.push(vlan_id);
   }
   // Signal range, so the AP-density chart can hand off the band the user clicked
@@ -264,6 +266,7 @@ router.get('/', async (req, res) => {
   // The page of rows and the VLAN choices are two more deduplications of every
   // sighting, for nothing.
   const countOnly = parseInt(String(limit), 10) === 0;
+  const VLAN_JOIN = `JOIN devices d ON d.id = c.device_id LEFT JOIN client_names cn ON ${CLIENT_NAMES_JOIN('c', 'd')}`;
   // The four reads run side by side, each stopped by Postgres after
   // CLIENT_LIST_TIMEOUT_MS: a query the browser has given up on mustn't run
   // on, or a page that refreshes stacks them up until every core is busy
@@ -277,10 +280,12 @@ router.get('/', async (req, res) => {
     [clients, countResult, vlanRows, infraRows] = await Promise.all([
       countOnly ? Promise.resolve([]) : q<Record<string, unknown>>(sql, [...filterParams, parseInt(String(limit), 10), parseInt(String(offset), 10)]),
       q<{ total: string }>(
-        `WITH ${INFRA_PORTS_CTE}
+        // The other sightings' VLANs are read only when the VLAN filter needs them.
+        `WITH ${INFRA_PORTS_CTE}${vlan_id ? `, ${CLIENT_NAMES_CTE}` : ''}
          SELECT COUNT(*) as total FROM (
-           SELECT DISTINCT ON (c.mac_address) c.client_type, c.vlan_id, c.signal_strength, ${CLIENT_MAC_COLUMNS}
+           SELECT DISTINCT ON (c.mac_address) c.client_type, c.vlan_id, ${vlan_id ? 'cn.vlan_id AS mac_vlan_id, ' : ''}c.signal_strength, ${CLIENT_MAC_COLUMNS}
            FROM ${CLIENT_SIGHTINGS} c
+           ${vlan_id ? VLAN_JOIN : ''}
            ${where}
            WINDOW mac AS (PARTITION BY c.mac_address)
            ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
@@ -292,15 +297,16 @@ router.get('/', async (req, res) => {
       // offers all of them (outside review U14). The VLAN filter itself isn't
       // applied, or choosing one would hide the others.
       countOnly ? Promise.resolve([]) : q<{ vlan_id: number }>(
-        `WITH ${INFRA_PORTS_CTE}
-         SELECT DISTINCT deduped.vlan_id FROM (
-           SELECT DISTINCT ON (c.mac_address) c.vlan_id, ${CLIENT_MAC_COLUMNS}
+        `WITH ${INFRA_PORTS_CTE}, ${CLIENT_NAMES_CTE}
+         SELECT DISTINCT ${VLAN_SHOWN} AS vlan_id FROM (
+           SELECT DISTINCT ON (c.mac_address) c.vlan_id, cn.vlan_id AS mac_vlan_id, ${CLIENT_MAC_COLUMNS}
            FROM ${CLIENT_SIGHTINGS} c
+           ${VLAN_JOIN}
            ${where}
            WINDOW mac AS (PARTITION BY c.mac_address)
            ORDER BY c.mac_address, ${CLIENT_SIGHTING_ORDER}
          ) deduped
-         WHERE deduped.vlan_id IS NOT NULL${onlineFilter ? ` AND ${onlineFilter}` : ''}
+         WHERE ${VLAN_SHOWN} IS NOT NULL${onlineFilter ? ` AND ${onlineFilter}` : ''}
          ORDER BY 1`,
         preParams,
       ).catch((e) => { if (isQueryTimeout(e)) throw e; return []; }),
@@ -437,7 +443,7 @@ router.get('/:mac', async (req, res) => {
      -- reported it (a CAPsMAN controller, #365).
      LEFT JOIN LATERAL (
        SELECT vv.name FROM vlans vv
-        WHERE vv.device_id IN (c.device_id, c.reported_by_device_id) AND vv.vlan_id = c.vlan_id
+        WHERE vv.device_id IN (c.device_id, c.reported_by_device_id) AND vv.vlan_id = COALESCE(c.vlan_id, cn.vlan_id)
         ORDER BY (vv.device_id = c.device_id) DESC
         LIMIT 1
      ) v ON TRUE

@@ -228,7 +228,18 @@ export const currentIpOrder = (c: string, d: string) =>
   `${c}.ip_seen_at DESC NULLS LAST, ${c}.active DESC, ${c}.last_seen DESC NULLS LAST`;
 
 /**
- * `client_names(mac, site_id, hostname, ip_address, ip_source)`: a client's name and
+ * The VLAN a client's sightings in a site agree on (#729), for a sighting that
+ * has none: switch chips with VLANs in their own table report VLAN 0 for every
+ * host, and a bridge without VLAN filtering reports none, while the router
+ * above knows. Live sightings only, or all of them once none is live. Two
+ * different VLANs settle nothing.
+ */
+const AGREED_VLAN = `CASE WHEN bool_or(COALESCE(h.active, FALSE))
+              THEN CASE WHEN COUNT(DISTINCT h.vlan_id) FILTER (WHERE h.active) = 1 THEN MIN(h.vlan_id) FILTER (WHERE h.active) END
+              WHEN COUNT(DISTINCT h.vlan_id) = 1 THEN MIN(h.vlan_id) END`;
+
+/**
+ * `client_names(mac, site_id, hostname, ip_address, ip_source, vlan_id)`: a client's name and
  * address from any of its sightings in a site, for use in a WITH clause (#514).
  * Only the DHCP server, or a device that has the client in ARP, knows them,
  * and the sighting that places a client is often an access point or a switch
@@ -244,7 +255,8 @@ export const CLIENT_NAMES_CTE = `client_names AS MATERIALIZED (
          (array_agg(h.ip_address ORDER BY ${currentIpOrder('h', 'hd')})
             FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_address,
          (array_agg(h.ip_source ORDER BY ${currentIpOrder('h', 'hd')})
-            FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_source
+            FILTER (WHERE COALESCE(h.ip_address, '') <> ''))[1] AS ip_source,
+         ${AGREED_VLAN} AS vlan_id
     FROM clients h JOIN devices hd ON hd.id = h.device_id
    GROUP BY 1, 2
 )`;
@@ -255,7 +267,7 @@ export const CLIENT_NAMES_CTE = `client_names AS MATERIALIZED (
  */
 export const CLIENT_NAMES_JOIN = (alias: string, dev: string) =>
   `cn.mac = LOWER(${alias}.mac_address) AND cn.site_id = COALESCE(${dev}.site_id, 0)`;
-export const CLIENT_NAMES_COLUMNS = `cn.hostname AS mac_hostname, cn.ip_address AS mac_ip_address, cn.ip_source AS mac_ip_source`;
+export const CLIENT_NAMES_COLUMNS = `cn.hostname AS mac_hostname, cn.ip_address AS mac_ip_address, cn.ip_source AS mac_ip_source, cn.vlan_id AS mac_vlan_id`;
 
 /** Put the per-client values over the chosen sighting's, for the response. */
 export function withMacColumns<T extends Record<string, unknown>>(row: T): T {
@@ -271,6 +283,8 @@ export function withMacColumns<T extends Record<string, unknown>>(row: T): T {
     delete out.mac_ip_address;
   }
   delete out.mac_ip_source;
+  // The chosen sighting's own VLAN wins; the one the others agree on fills a blank (#729).
+  if ('mac_vlan_id' in out) { if (out.vlan_id == null && out.mac_vlan_id != null) out.vlan_id = out.mac_vlan_id; delete out.mac_vlan_id; }
   return out as T;
 }
 

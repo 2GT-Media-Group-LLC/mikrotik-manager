@@ -9,6 +9,10 @@
   the second one was left on its own, and the devices below it said that no link led to the
   spanning-tree root (#729, reported by davorlevanic). See
   [Spanning tree](topology.md#spanning-tree).
+- **Clients on a switch that doesn't report VLANs now show one.** When the switch a client is on doesn't
+  know its VLAN, as on a hEX with VLANs in its switch chip, MikroMan uses the one the site's other
+  devices see it in, if they agree. The VLAN filter on the Clients page and the map's VLAN groups
+  use it too (#729).
 
 Updating changes nothing in the database.
 
