@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.5
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2887,6 +2898,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.5
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc4" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3888,6 +3910,18 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc5">1.2.0-rc.5<a class="headerlink" href="#120-rc5" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>The topology map joins two SNMP switches</strong> when spanning tree proves the cable between them. Before,
+  the second one was left on its own, and the devices below it said that no link led to the
+  spanning-tree root (#729, reported by davorlevanic). See
+  <a href="../topology/#spanning-tree">Spanning tree</a>.</li>
+<li><strong>Clients on a switch that doesn't report VLANs now show one.</strong> When the switch a client is on doesn't
+  know its VLAN, as on a hEX with VLANs in its switch chip, MikroMan uses the one the site's other
+  devices see it in, if they agree. The VLAN filter on the Clients page and the map's VLAN groups
+  use it too (#729).</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-rc4">1.2.0-rc.4<a class="headerlink" href="#120-rc4" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The Dashboard no longer counts muted findings.</strong> Its Security Posture card left them out of the
