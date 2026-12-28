@@ -173,7 +173,30 @@ export function classifyPort(port: PortLike): PortIdentity {
   return { kind: 'copper', cageKey: null, lane: null, label: portLabel(basis), basis };
 }
 
-/** Display order: copper, then SFP, then QSFP, then virtual — numeric within each. */
+/**
+ * Where a port's family sits among the SFP ports: SFP, combo, SFP+, then SFP28
+ * and faster. Each family numbers its ports from 1, so without this they mix:
+ * combo1, sfp-sfpplus1, sfp1, combo2, ... on a CRS328-4C-20S-4S+.
+ */
+function familyOrder(basis: string): number {
+  if (/^combo/i.test(basis)) return 0.1;
+  if (/^(sfp-)?sfpplus/i.test(basis)) return 0.2;
+  if (/^sfp\d+-/i.test(basis)) return 0.3;
+  return 0;
+}
+
+/**
+ * What the port table says about a cage with no module, or null when there's
+ * nothing to say. A combo port also has a copper socket, so its empty cage
+ * doesn't mean the port is empty.
+ */
+export function emptyCageNote(port: PortLike & { running?: boolean }): string | null {
+  if (port.sfp_present !== false) return null;
+  if (!/^combo/i.test(portBasis(port))) return 'empty cage';
+  return port.running ? 'copper' : 'no SFP module';
+}
+
+/** Display order: copper, then SFP by family, then QSFP, then virtual — numeric within each. */
 export function portSortKey(port: PortLike): [number, number, string] {
   const id = classifyPort(port);
   const rank: Record<PortKind, number> = {
@@ -185,5 +208,8 @@ export function portSortKey(port: PortLike): [number, number, string] {
   // A breakout lane ("qsfp28-2-1") ends in cage-lane, where the cage comes first.
   const second = (id.kind === 'sfp' || id.kind === 'qsfp') && digits?.[2] !== undefined;
   const major = digits ? Number(second ? digits[2] : digits[1]) : 0;
-  return [rank[id.kind], major, id.basis];
+  // A combo port goes with the SFP families even before its cage is known.
+  const combo = id.kind === 'copper' && /^combo/i.test(id.basis);
+  const base = combo ? rank.sfp : rank[id.kind];
+  return [base === rank.sfp ? base + familyOrder(id.basis) : base, major, id.basis];
 }
