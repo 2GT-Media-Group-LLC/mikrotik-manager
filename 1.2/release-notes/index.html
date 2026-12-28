@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.6
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2898,6 +2909,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.6
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3910,6 +3932,23 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc6">1.2.0-rc.6<a class="headerlink" href="#120-rc6" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Switches, gateways and access points read over SNMP or from a UniFi console aren't listed as
+  clients</strong> any more, in the client list, its counts and the topology map. Before, only a device that announces what
+  it is was left out, and a switch running SwOS doesn't. Devices with the role <strong>Other</strong> stay clients
+  (<a href="../clients/#the-list">clients</a>). From #729.</li>
+<li><strong>IPAM counts the address of a switch, gateway or access point as in use</strong>, listed as a device. Before, one that
+  announced itself was left out, so its address looked free (<a href="../ipam/">IPAM</a>).</li>
+<li><strong>An unplugged client goes offline within about 20 minutes</strong> where the router's DHCP server adds ARP entries
+  for its leases (add-arp). Those entries stay until the lease ends, and a client counted as online for more
+  than half of it, 14 hours of a one-day lease. A device that stays silent for longer than that shows as
+  offline until it's heard again, as it already did on other routers. From #703.</li>
+<li><strong>A client isn't shown on a switch that's off</strong> when another device sees it, and <strong>one moved to another
+  switch shows on the new one</strong> right away. Before, it could stay on the old switch for a day, with the
+  old VLAN (<a href="../clients/#where-the-data-comes-from">clients</a>). From #703.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-rc5">1.2.0-rc.5<a class="headerlink" href="#120-rc5" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The topology map joins two SNMP switches</strong> when spanning tree proves the cable between them. Before,
