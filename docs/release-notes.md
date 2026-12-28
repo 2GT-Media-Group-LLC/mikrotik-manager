@@ -3,6 +3,18 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Save SNMP walk masks more.** The MAC addresses inside spanning tree's bridge IDs stayed readable, though the file
+  said MACs are masked. So did serial numbers and, on a Huawei switch, the list of clients it had learned. **If you've shared a
+  walk saved before this version, delete it and save a new one**
+  ([gateways](gateways.md#deeper-support-for-your-make-and-model)).
+- **Small switches that don't answer SNMP bulk requests**, such as a D-Link DGS-1100, no longer time out with the role
+  **Switch** or in **Save SNMP walk**. MikroMan asks them for one value at a time instead. From #737, reported by gbil.
+- **A device with the role Switch that answers over SNMP but gives no ARP table** is still read for its ports.
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.7
 
 - **A switch's own ports aren't listed as clients.** A SwOS switch sends spanning tree from its ports' MACs, so each
