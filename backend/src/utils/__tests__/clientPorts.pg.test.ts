@@ -345,6 +345,42 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     expect(by['02:00:00:00:01:03'].mac_active).toBe(false);
   });
 
+  it('follows a client to another switch, and off one that lost power (#703)', async () => {
+    const seen = (d: string, n: number, iface: string, ageSec: number, active: boolean) => db.query(
+      `INSERT INTO clients (device_id, mac_address, interface_name, active, client_type, last_seen)
+       VALUES ($1, $2, $3, $4, 'wired', NOW() - make_interval(secs => $5))`, [id[d], `02:00:00:00:03:0${n}`, iface, active, ageSec]);
+    const bridge = (d: string, cost: number) => db.query(
+      `INSERT INTO device_bridges (device_id, bridge_name, protocol_mode, root_port, root_path_cost) VALUES ($1, 'moves', 'rstp', 'ether1', $2)`, [id[d], cost]);
+    for (const [d, p] of [['inband', 'ether1'], ['inband', 'ether3'], ['vlanmgmt', 'ether4'], ['mgmt', 'ether5']]) {
+      await db.query(`INSERT INTO interfaces (device_id, name, type) VALUES ($1, $2, 'ether')`, [id[d], p]);
+    }
+    for (const [d, p] of [['vlanmgmt', 'ether4'], ['mgmt', 'ether5']]) {
+      await db.query(`INSERT INTO bridge_vlan_entries (device_id, bridge, port) VALUES ($1, 'moves', $2)`, [id[d], p]);
+    }
+    await bridge('inband', 20_000); await bridge('vlanmgmt', 60_000);
+    // 1: moved from the deeper switch to one without VLAN filtering, which hears it now.
+    await seen('vlanmgmt', 1, 'ether4', 3 * 3600, false); await seen('inband', 1, 'ether3', 20, true);
+    // 2: a quiet PC another switch only hears on its way up, and the router in ARP.
+    await seen('vlanmgmt', 2, 'ether4', 3 * 3600, false); await seen('inband', 2, 'ether1', 20, true); await seen('rtr', 2, 'vlan10', 20, true);
+    // 3: was on a switch that's off now; the router still has it. 4: gone with that switch.
+    await seen('mgmt', 3, 'ether5', 3 * 3600, false); await seen('rtr', 3, 'vlan10', 20, true);
+    await seen('mgmt', 4, 'ether5', 3 * 3600, false); await seen('rtr', 4, 'vlan10', 2 * 3600, false);
+    await db.query(`UPDATE devices SET status = 'offline' WHERE id = $1`, [id.mgmt]);
+    try {
+      const p = await picks();
+      expect(p['02:00:00:00:03:01']).toBe('inband/ether3');
+      expect(p['02:00:00:00:03:02']).toBe('vlanmgmt/ether4');
+      expect(p['02:00:00:00:03:03']).toBe('rtr/vlan10');
+      expect(p['02:00:00:00:03:04']).toBe('mgmt/ether5');
+    } finally {
+      await db.query(`UPDATE devices SET status = 'unknown' WHERE id = $1`, [id.mgmt]);
+      await db.query(`DELETE FROM clients WHERE mac_address LIKE '02:00:00:00:03:%'`);
+      await db.query(`DELETE FROM device_bridges WHERE bridge_name = 'moves'`);
+      await db.query(`DELETE FROM bridge_vlan_entries WHERE bridge = 'moves'`);
+      await db.query(`DELETE FROM interfaces WHERE device_id IN ($1, $2, $3) AND name IN ('ether1', 'ether3', 'ether4', 'ether5')`, [id.inband, id.vlanmgmt, id.mgmt]);
+    }
+  });
+
   it("shows an offline Wi-Fi client where its access point last had it (#712)", async () => {
     const seen = (d: string, mac: string, iface: string, ageMin: number, active: boolean, wifiAgeMin: number | null) => db.query(
       `INSERT INTO clients (device_id, mac_address, interface_name, active, client_type, last_seen, wifi_seen_at)

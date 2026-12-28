@@ -179,11 +179,31 @@ const TREE_DEPTH = `COALESCE(((SELECT jsonb_object_agg(t.device_id, t.cost) FROM
        WHERE COALESCE(sb.protocol_mode, 'none') <> 'none' GROUP BY sb.device_id) t) ->> c.device_id::text)::int, 0)`;
 
 /**
+ * An old sighting on a device that's off itself, of a client another device
+ * sees now (#703): it isn't there any more. While no device sees it, where it
+ * was last still says the most, as when its whole switch lost power.
+ */
+const LEFT_WITH_DEVICE = `(NOT COALESCE(c.active, FALSE)
+    AND c.device_id IN (SELECT gd.id FROM devices gd WHERE gd.status IN ('offline', 'disabled'))
+    AND EXISTS (SELECT 1 FROM clients la WHERE la.mac_address = c.mac_address AND la.active))`;
+
+/**
+ * Heard now on a port of its own: a physical port or bond that faces no
+ * managed device and doesn't lead up. The client is there, whatever port it
+ * was on earlier today (#703: a laptop moved to another switch stayed on the
+ * old one, where that switch was deeper in the tree).
+ */
+const LIVE_ON_PORT = `COALESCE(c.active AND c.client_type <> 'wireless'
+    AND (c.device_id, c.interface_name::text) IN (SELECT pi.device_id, pi.name::text FROM interfaces pi WHERE pi.type IN ('ether', 'bond'))
+    AND (c.device_id, c.interface_name::text) NOT IN (SELECT ip.device_id, ip.port FROM infra_ports ip WHERE ip.port IS NOT NULL)
+    AND NOT ${LEADS_UP}, FALSE)`;
+
+/**
  * The sighting that says where a client is, best first. Columns of `clients c`.
  *
- * Current sightings (live, or seen in the last day) first. Then a live AP
- * registration, since the AP knows a wireless client best. Then the edge port
- * before an uplink (#363); among uplinks, one leading down before one leading
+ * Current sightings (live, or seen in the last day by a device that isn't off
+ * itself) first. Then a live AP registration, since the AP knows a wireless
+ * client best, then a port that hears it now. Then the edge port before an uplink (#363); among uplinks, one leading down before one leading
  * up, and the device deepest in the tree first. Then live before stale,
  * then the latest.
  *
@@ -193,7 +213,8 @@ const TREE_DEPTH = `COALESCE(((SELECT jsonb_object_agg(t.device_id, t.cost) FROM
  * separate question, answered from all its sightings (CLIENT_MAC_WINDOW).
  */
 export const CLIENT_SIGHTING_ORDER =
-  `(c.active OR c.last_seen > NOW() - INTERVAL '24 hours') DESC, (c.active AND c.client_type = 'wireless') DESC, ` +
+  `(c.active OR (c.last_seen > NOW() - INTERVAL '24 hours' AND NOT ${LEFT_WITH_DEVICE})) DESC, ` +
+  `(c.active AND c.client_type = 'wireless') DESC, ${LIVE_ON_PORT} DESC, ` +
   `${CLIENT_PORT_RANK} ASC, ${LEADS_UP} ASC, ${TREE_DEPTH} DESC, c.active DESC, c.last_seen DESC NULLS LAST`;
 
 /**
