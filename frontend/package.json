@@ -19,7 +19,7 @@
     "axios": "^1.22.0",
     "clsx": "^2.1.0",
     "date-fns": "^4.4.0",
-    "html-to-image": "^1.11.13",
+    "html-to-image": "^2.3.7",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.94.0",
     "qrcode-generator": "^2.0.4",
