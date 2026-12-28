@@ -11,6 +11,7 @@
   ([gateways](gateways.md#deeper-support-for-your-make-and-model)).
 - **Small switches that don't answer SNMP bulk requests**, such as a D-Link DGS-1100, no longer time out with the role
   **Switch** or in **Save SNMP walk**. MikroMan asks them for one value at a time instead. From #737, reported by gbil.
+  Reads of a UniFi gateway are also quicker: it never answered the largest requests either, which cost 10 seconds each time.
 - **A device with the role Switch that answers over SNMP but gives no ARP table** is still read for its ports.
 
 Updating changes nothing in the database.
