@@ -26,6 +26,23 @@ describe('vlanStripTitle (#590)', () => {
   });
 });
 
+describe('speed strip', () => {
+  it('lights a linked port in its speed color, and leaves the others dark', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { PortColorContext, PortColorStrip } = await import('./portColorStrip');
+    const { speedBand } = await import('../../utils/portSpeedColors');
+    const ten = { running: true, link_rate: '10Gbps' };
+    const strip = (link: { running: boolean; link_rate?: string }) => renderToStaticMarkup(createElement(PortColorContext.Provider, {
+      value: { mode: 'speed', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map() },
+    }, createElement(PortColorStrip, { port: 'sfp-sfpplus1', link, width: 40 })));
+    expect(strip(ten)).toContain('Linked at 10Gbps');
+    expect(strip(ten)).toContain(speedBand(ten)!.color);
+    expect(strip({ running: false })).toContain('No link');
+    expect(strip({ running: false })).toContain('var(--surface-3)');
+  });
+});
+
 describe('bridge and 802.1X strips (#631)', () => {
   it('gives a bridge the same color wherever it is', async () => {
     const { bridgeColor } = await import('./portColorStrip');
@@ -39,7 +56,7 @@ describe('bridge and 802.1X strips (#631)', () => {
     const { PortColorContext, PortColorStrip, DOT1X_COLOR, bridgeColor } = await import('./portColorStrip');
     const strip = (mode: 'bridges' | 'dot1x', port: string) => renderToStaticMarkup(createElement(PortColorContext.Provider, {
       value: { mode, tagsByPort: {}, vlansByPort: {}, vlanNames: new Map(), bridgesByPort: { ether1: 'bridge', ether2: null }, dot1xPorts: new Set(['ether1']) },
-    }, createElement(PortColorStrip, { port, width: 40 })));
+    }, createElement(PortColorStrip, { port, link: {}, width: 40 })));
     expect(strip('bridges', 'ether1')).toContain('Bridge bridge');
     expect(strip('bridges', 'ether1')).toContain(bridgeColor('bridge'));
     expect(strip('bridges', 'ether2')).toContain('Not in a bridge');
@@ -56,7 +73,7 @@ describe('bridge and 802.1X strips (#631)', () => {
     expect(bridgeColor('br2', picked)).toBe(defaultBridgeColor('br2'));
     const html = renderToStaticMarkup(createElement(PortColorContext.Provider, {
       value: { mode: 'bridges', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map(), bridgesByPort: { ether1: 'bridge' }, bridgeColors: picked },
-    }, createElement(PortColorStrip, { port: 'ether1', width: 40 })));
+    }, createElement(PortColorStrip, { port: 'ether1', link: {}, width: 40 })));
     expect(html).toContain('#123456');
   });
 });
@@ -68,7 +85,7 @@ describe('the VLAN 802.1X put a port in (#656)', () => {
     const { PortColorContext, PortColorStrip } = await import('./portColorStrip');
     return renderToStaticMarkup(createElement(PortColorContext.Provider, {
       value: { mode, tagsByPort: {}, vlansByPort: { ether2: v }, vlanNames: new Map([[30, 'Staff']]), dot1xPorts: new Set(['ether2']) },
-    }, createElement(PortColorStrip, { port: 'ether2', width: 40 })));
+    }, createElement(PortColorStrip, { port: 'ether2', link: {}, width: 40 })));
   };
 
   it('says where 802.1X put the device, and when that is the PVID', async () => {

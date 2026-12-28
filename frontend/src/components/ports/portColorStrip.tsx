@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { speedBand, speedTitle, type PortSpeed } from '../../utils/portSpeedColors';
 import { vlanColor, type PortVlans, type VlanColors } from '../../utils/portVlanColors';
 
 /**
@@ -7,11 +8,12 @@ import { vlanColor, type PortVlans, type VlanColors } from '../../utils/portVlan
  * Etherlighting. Tags are kept in the manager; nothing here reaches the router.
  */
 export interface StripTag { name: string; color: string }
-export type PortColorMode = 'off' | 'tags' | 'vlans' | 'bridges' | 'dot1x';
+export type PortColorMode = 'off' | 'tags' | 'vlans' | 'bridges' | 'dot1x' | 'speed';
 export const PORT_COLOR_MODES: { mode: PortColorMode; label: string; title: string }[] = [
   { mode: 'off', label: 'Off', title: 'No port colors' },
   { mode: 'tags', label: 'Tags', title: 'Color ports by their tags (Tags… on selected ports)' },
   { mode: 'vlans', label: 'VLANs', title: 'Color ports by their native VLAN, with a tick per tagged VLAN' },
+  { mode: 'speed', label: 'Speed', title: 'Color ports by the speed they are linked at' },
   { mode: 'bridges', label: 'Bridges', title: 'Color ports by the bridge they are in (#631)' },
   { mode: 'dot1x', label: '802.1X', title: 'Light the ports 802.1X authenticates (#631)' },
 ];
@@ -104,8 +106,8 @@ export function vlanStripTitle(v: PortVlans | null, names: Map<number, string> =
   return parts.join(' · ');
 }
 
-/** The strip under one port, or nothing while the device's Port colors are off. */
-export function PortColorStrip({ port, width }: { port: string; width: number }) {
+/** The strip under one port, or nothing while the device's Port colors are off. `link` is its link state and rate, for Speed. */
+export function PortColorStrip({ port, link, width }: { port: string; link: PortSpeed; width: number }) {
   const { mode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, bridgeColors, dot1xPorts } = useContext(PortColorContext);
   if (mode === 'off') return null;
 
@@ -120,6 +122,16 @@ export function PortColorStrip({ port, width }: { port: string; width: number })
     return (
       <div title={title} aria-label={title} style={{ display: 'flex', width, height: 4, flexShrink: 0 }}>
         <span style={{ flex: 1, borderRadius: 2, background: color, boxShadow: on ? glow(color) : undefined }} />
+      </div>
+    );
+  }
+
+  if (mode === 'speed') {
+    const color = speedBand(link)?.color;
+    const title = speedTitle(link);
+    return (
+      <div title={title} aria-label={title} style={{ display: 'flex', width, height: 4, flexShrink: 0 }}>
+        <span style={{ flex: 1, borderRadius: 2, background: color ?? UNTAGGED, boxShadow: color ? glow(color) : undefined }} />
       </div>
     );
   }
