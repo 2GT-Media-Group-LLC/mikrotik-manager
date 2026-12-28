@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.8
 
 - **Save SNMP walk masks more.** The MAC addresses inside spanning tree's bridge IDs stayed readable, though the file
   said MACs are masked. So did serial numbers and, on a Huawei switch, the list of clients it had learned. **If you've shared a
