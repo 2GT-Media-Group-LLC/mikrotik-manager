@@ -11,6 +11,13 @@
   ([clients](clients.md#the-list)). From #729.
 - **IPAM counts the address of a switch, gateway or access point as in use**, listed as a device. Before, one that
   announced itself was left out, so its address looked free ([IPAM](ipam.md)).
+- **An unplugged client goes offline within about 20 minutes** where the router's DHCP server adds ARP entries
+  for its leases (add-arp). Those entries stay until the lease ends, and a client counted as online for more
+  than half of it, 14 hours of a one-day lease. A device that stays silent for longer than that shows as
+  offline until it's heard again, as it already did on other routers. From #703.
+- **A client isn't shown on a switch that's off** when another device sees it, and **one moved to another
+  switch shows on the new one** right away. Before, it could stay on the old switch for a day, with the
+  old VLAN ([clients](clients.md#where-the-data-comes-from)). From #703.
 
 Updating changes nothing in the database.
 

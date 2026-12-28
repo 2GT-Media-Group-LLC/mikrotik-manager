@@ -18,7 +18,10 @@ managed device (an uplink, bond or peer link) comes last (#363).
 
 A sighting from the last day counts for where a client is, even if it has gone quiet: overnight
 a switch forgets an idle PC while the router's ARP table still lists it, and the PC stays on its
-switch port rather than moving to the router. Whether a client is online, and when it was last
+switch port rather than moving to the router. A port that hears the client now comes before any it
+was on earlier, so a laptop moved to another switch shows there. And once a device is offline, the
+clients it had show where another device sees them; a client nothing sees any more stays on the port
+it was last on (#703). Whether a client is online, and when it was last
 seen, come from all of its sightings: online if any device sees it now.
 
 An ARP entry only counts while the router is actually in touch with the client: `reachable`,
@@ -28,6 +31,11 @@ phones online all weekend after they'd left (#363). A `failed` entry never count
 one keeps a client that's already online there for 15 minutes after the router last saw it
 properly, since a printer or a phone on standby that's still there spends most of its time
 `stale`, but it doesn't bring a client online, and it doesn't move **Last seen**.
+
+A DHCP server with **add-arp** on keeps an entry for each lease until the lease ends, whether the
+client is there or not. Where that network is on one of the router's bridges, the entry counts while
+the bridge hears the client. After that, it's treated like a `stale` one: a client nothing has heard
+goes offline about 20 minutes after it goes silent (#703).
 
 A client's **VLAN** is the one that same sighting gives. Some switches can't say: a switch chip that
 keeps VLANs in its own table reports none for its clients, and neither does a bridge without VLAN
