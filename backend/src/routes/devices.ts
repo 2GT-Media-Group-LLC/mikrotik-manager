@@ -17,6 +17,7 @@ import { validateOverrides } from '../utils/pollOverrides';
 import { devicePins, pendingIdentityChanges, trustNewIdentity, IDENTITY_KINDS } from '../services/identityPins';
 import { enableApiSsl, type ApiSslDevice } from '../services/apiSsl';
 import { enableWwwSsl } from '../services/wwwSsl';
+import { plainSignIns } from '../utils/plainWeb';
 import { deviceWriteLock, deviceIdFromPath, detachHeldLock } from '../services/changeGuard/deviceLock';
 import { answerWithTask, answerTaskStatus } from '../services/deviceTasks';
 import { permissionProblem } from '../utils/devicePermission';
@@ -3466,7 +3467,7 @@ export async function securityPosture(c: DeviceCollector, device: PostureDevice)
   const mgmtService = managementService(device);
   const isRouter = device.device_type === 'router';
 
-    const [servicesRaw, fwRules, snmp, romonRow, romonSetting, v6Addresses, v6Rules] = await Promise.all([
+    const [servicesRaw, fwRules, snmp, romonRow, romonSetting, v6Addresses, v6Rules, webserver] = await Promise.all([
       c.getServices().catch(() => [] as Record<string, string>[]),
       c.getFirewallRules().catch(() => [] as Record<string, string>[]),
       c.getSnmpConfig().catch(() => ({} as Record<string, string>)),
@@ -3476,6 +3477,8 @@ export async function securityPosture(c: DeviceCollector, device: PostureDevice)
       // IPv6 has its own filter (#312); null where the menus can't be read.
       c.commandRunner().execute('/ipv6/address/print').catch(() => null),
       c.commandRunner().execute('/ipv6/firewall/filter/print').catch(() => null),
+      // Which parts of the web server answer (#736); null on a RouterOS without the menu.
+      c.commandRunner().execute('/ip/service/webserver/print').then((r) => r[0] ?? null).catch(() => null),
     ]);
 
     // De-duplicate /ip/service rows by name (some devices report duplicates,
@@ -3493,9 +3496,13 @@ export async function securityPosture(c: DeviceCollector, device: PostureDevice)
           title: `Cleartext service "${name}" is enabled`,
           detail: `${name} sends credentials and data unencrypted. Disable it; use SSH/SFTP instead.` });
       } else if (name === 'www') {
+        const plain = plainSignIns(webserver);
+        // Nothing to sign in to: on for certificate renewals, say (#736).
+        if (!plain.webfig && !plain.rest) continue;
+        const what = plain.webfig ? 'WebFig' : 'REST API';
         checks.push({ id: 'service-www', severity: 'medium', serviceId: s['.id'], fix: 'www-ssl',
-          title: 'Unencrypted WebFig (www) is enabled',
-          detail: 'The HTTP WebFig interface is unencrypted. Switch to HTTPS: the manager enables "www-ssl" ' +
+          title: `Unencrypted ${what} (www) is enabled`,
+          detail: `The HTTP ${plain.webfig ? 'WebFig interface' : 'REST API'} is unencrypted. Switch to HTTPS: the manager enables "www-ssl" ` +
             '(with a self-signed certificate if it has none) and turns "www" off only once HTTPS answers.' });
       } else if (name === 'www-ssl' && (!s['certificate'] || s['certificate'] === 'none')) {
         // Enabled without a certificate it can't complete a TLS handshake, so
