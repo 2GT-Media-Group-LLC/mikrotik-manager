@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.6
 
 - **Switches, gateways and access points read over SNMP or from a UniFi console aren't listed as
   clients** any more, in the client list, its counts and the topology map. Before, only a device that announces what
