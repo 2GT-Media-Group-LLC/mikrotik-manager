@@ -140,7 +140,7 @@ import { readRevocation } from '../../utils/certRecord';
 import { managerAddressFromActive, stripOwnSessionNoise } from '../../utils/logNoise';
 import { ALL_MODULES, type PollModules } from '../../utils/pollModules';
 import { planVlanWrite, frameTypesFor, planTaggedRemovals, planAccessRemovals } from '../../utils/bridgeVlanPlan';
-import { arpSighting, overdueLeases, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
+import { arpSighting, isLeaseEntry, overdueLeases, unheardLeaseEntries, ARP_STALE_GRACE_MINUTES } from '../../utils/arpPresence';
 import { pickArp, pickLeases, pickHostEntry, hostEntryKey, type HostEntry } from '../../utils/clientEntryPick';
 import { planBridgePortMove, bridgeDeleteRefusal } from '../../utils/bridgePortMove';
 import { normalizeHealth, evaluateHealth, type HealthVerdict, type HealthIssue } from '../../utils/deviceHealth';
@@ -1985,11 +1985,18 @@ export class DeviceCollector {
       const arpFailed = new Set<string>(); // MACs confirmed offline by this device's ARP
       const arpSightings: Record<string, string>[] = [];
       const overdue = overdueLeases(dhcpLeases);
+      // Lease entries of clients the bridge no longer hears (#703). Which interface is on
+      // which bridge is only read when there's one to look up.
+      const heardMacs = new Set(bridgeHosts.map((h) => (h['mac-address'] || '').toLowerCase()));
+      const vlanParents = bridgeHosts.length && arpEntries.some((a) => isLeaseEntry(a) && !heardMacs.has((a['mac-address'] || '').toLowerCase()))
+        ? await this.client.execute('/interface/vlan/print', { '.proplist': 'name,interface' }).catch(() => [] as Record<string, string>[])
+        : [];
+      const unheard = unheardLeaseEntries(arpEntries, bridgeHosts, vlanParents);
       for (const arp of arpEntries) {
         const mac = (arp['mac-address'] || '').toLowerCase();
         if (!mac) continue;
         if (arp['BCAST'] === 'true') continue;
-        const seen = arpSighting(arp, overdue);
+        const seen = arpSighting(arp, overdue, unheard);
         if (seen === 'none') {
           if (arp['status'] === 'failed') arpFailed.add(mac);
           continue;

@@ -633,6 +633,18 @@ describe('legacy CAPsMAN (#250)', () => {
     const macs = clientRows().map(([, params]) => params[1]);
     expect(macs).toEqual(['aa:bb:cc:00:00:01']);
   });
+
+  it("a DHCP server's own ARP entry doesn't bring a client online once the bridge no longer hears it (#703)", async () => {
+    const entry = (mac: string, address: string) => ({ 'mac-address': mac, address, interface: 'vlan10', status: 'permanent', dhcp: 'true' });
+    const { collector } = on({
+      '/interface/wifi/print': noMenu,
+      '/ip/arp/print': [entry('02:00:00:00:00:01', '192.0.2.11'), entry('02:00:00:00:00:02', '192.0.2.12')],
+      '/interface/bridge/host/print': [{ 'mac-address': '02:00:00:00:00:02', bridge: 'bridge1', 'on-interface': 'ether2', dynamic: 'true' }],
+      '/interface/vlan/print': [{ name: 'vlan10', interface: 'bridge1' }],
+    });
+    await collector.updateClients();
+    expect(clientRows().map(([, params]) => params[1])).toEqual(['02:00:00:00:00:02']);
+  });
 });
 
 // ── Bonds: only a failure after a write is a partial apply ─────────────────────
