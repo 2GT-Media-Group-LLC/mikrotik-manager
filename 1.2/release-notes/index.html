@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.7
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc6" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2909,6 +2920,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.7
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc6" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3932,6 +3954,21 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc7">1.2.0-rc.7<a class="headerlink" href="#120-rc7" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>A switch's own ports aren't listed as clients.</strong> A SwOS switch sends spanning tree from its ports' MACs, so each
+  showed on the topology map as a client with no name or address (<a href="../clients/#the-list">clients</a>). From #729,
+  reported by davorlevanic.</li>
+<li><strong><code>www</code> with WebFig and the REST API off is no longer a finding</strong> on the Security tab. A router that
+  keeps port 80 open just to renew a certificate was marked down for it (<a href="../security/#webfig-over-https">security</a>).
+  From #736, reported by ronchan44.</li>
+<li><strong>The port table keeps each kind of port together</strong>: Ethernet, SFP, combo, SFP+, SFP28, then QSFP. Before, they
+  were mixed by number. A combo port linked on copper says <strong>copper</strong> instead of <strong>empty cage</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/747">#747</a>, by nedetm).</li>
+<li><strong>A router taken off a shared address list just as the list was being written</strong> now has it taken off. The removal
+  could get lost, and the list stayed on the router.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-rc6">1.2.0-rc.6<a class="headerlink" href="#120-rc6" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Switches, gateways and access points read over SNMP or from a UniFi console aren't listed as
@@ -5728,6 +5765,16 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1147">1.1.47<a class="headerlink" href="#1147" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong><code>www</code> with WebFig and the REST API off is no longer a finding</strong> on the Security tab. A router that
+  keeps port 80 open just to renew a certificate was marked down for it (<a href="../security/#webfig-over-https">security</a>).
+  From #736, reported by ronchan44.</li>
+<li><strong>The port table keeps each kind of port together</strong>: Ethernet, SFP, combo, SFP+, SFP28, then QSFP. Before, they
+  were mixed by number. A combo port linked on copper says <strong>copper</strong> instead of <strong>empty cage</strong>
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/747">#747</a>, by nedetm).</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1146">1.1.46<a class="headerlink" href="#1146" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The Dashboard no longer counts muted findings.</strong> Its Security Posture card left them out of the

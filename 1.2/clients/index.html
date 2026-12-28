@@ -2301,7 +2301,8 @@ devices (any interface or radio), VRRP's virtual MACs, and switches, routers and
 the manager doesn't manage but that announce themselves over LLDP, CDP or MNDP as a bridge,
 router or WLAN access point (#363). So are the <a href="../gateways/">SNMP devices</a> and <a href="../unifi/">UniFi</a> devices
 with the role Gateway, Switch or Access point (#729), since a switch running SwOS, for one, doesn't
-announce what it is. One with the role <strong>Other</strong>, such as a server or a printer, stays a client. An IP phone that also says it's a bridge, for its PC port,
+announce what it is. That goes for their ports too: the MACs an SNMP device reports for them, and for a switch, the ones
+just above its own that never had an IP address, which a SwOS switch sends spanning tree from. One with the role <strong>Other</strong>, such as a server or a printer, stays a client. An IP phone that also says it's a bridge, for its PC port,
 stays a client. The filter bar says how many are hidden, with <strong>show</strong> to bring them back.</p>
 <p>Filter by status (online, or all including inactive clients), type (wired or wireless), the
 device a client is connected to, VLAN, or signal range, in the same filter bar as the device

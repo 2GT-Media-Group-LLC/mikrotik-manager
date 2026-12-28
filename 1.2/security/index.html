@@ -2265,6 +2265,10 @@ on the device:</p>
 firewall rule, or <code>www-ssl</code>'s <em>Available From</em> list, that lets port 80 in but not 443.</p>
 <p>The certificate is self-signed, so browsers warn the first time. A certificate from your own
 CA can be assigned to <code>www-ssl</code> on the device instead; a working one is kept from then on.</p>
+<p>If you need <code>www</code> for something else, such as renewing a Let's Encrypt certificate, turn off WebFig and the
+REST API on it instead, in WinBox's <strong>Web Server</strong> window or with
+<code>/ip/service/webserver/set webfig-plain=no rest-plain=no</code>. Nobody can sign in over plain HTTP then, and the finding
+goes away (#736). With only the REST API left on, it's called <em>Unencrypted REST API (www) is enabled</em>.</p>
 <p>A related finding, <em>HTTPS WebFig (www-ssl) has no certificate</em>, appears when <code>www-ssl</code> is
 enabled without one. It can't complete an HTTPS connection like that; the same button fixes
 it.</p>
