@@ -119,7 +119,13 @@ async function syncOnce(listId: number, deviceId: number): Promise<void> {
     if (!list || !d || !row) return;
     removing = row.state === 'removing';
     const desired = removing ? null : await entriesOf(listId);
-    if (!removing) await setState(listId, deviceId, { state: 'running', error: null });
+    if (!removing) {
+      // Marked to come off since it was read: syncSharedList goes round again and takes it off.
+      const mine = await query(
+        `UPDATE shared_address_list_devices SET state = 'running', error = NULL
+          WHERE list_id = $1 AND device_id = $2 AND state <> 'removing' RETURNING device_id`, [listId, deviceId]);
+      if (!mine.length) return;
+    }
     const c = new DeviceCollector(d);
     let plan: SharedPlan;
     try {

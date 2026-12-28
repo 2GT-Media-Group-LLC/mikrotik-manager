@@ -100,4 +100,21 @@ suite('a shared list the router refuses part of', () => {
     expect(onRouter()).toEqual(['192.0.2.20', '198.51.100.9']);
     expect(await state()).toBe('done');
   });
+
+  it('takes the list off a router that is marked for it just as a sync starts', async () => {
+    mockRouter.refuse = '';
+    await entries('192.0.2.10');
+    await svc.syncSharedList(list, device);
+    expect(onRouter()).toContain('192.0.2.10');
+    const real = db.query;
+    const spy = jest.spyOn(db, 'query').mockImplementation(async (sql: string, params?: unknown[]) => {
+      const out = await real(sql, params as never);
+      // The sync has read its row by the time it asks for the entries.
+      if (/FROM shared_address_list_entries/.test(sql)) await real(`UPDATE shared_address_list_devices SET state = 'removing'`);
+      return out as never;
+    });
+    try { await svc.syncSharedList(list, device); } finally { spy.mockRestore(); }
+    expect(onRouter()).toEqual(['198.51.100.9']);
+    expect(await db.query(`SELECT 1 FROM shared_address_list_devices`)).toEqual([]);
+  });
 });
