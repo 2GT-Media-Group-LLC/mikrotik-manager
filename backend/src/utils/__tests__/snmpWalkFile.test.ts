@@ -67,6 +67,38 @@ describe('SNMP walk file', () => {
     expect(body).toContain('.1.3.6.1.4.1.42397.1.1.3.1.1.2.5.119.105.102.105.48 = INTEGER: 1');
   });
 
+  it('masks MACs inside bridge ids and other values, and removes serial numbers (#607)', () => {
+    const mac = [0x04, 0xf4, 0x1c, 0x01, 0x02, 0x03];
+    const other = [0x18, 0xfd, 0x74, 0x0a, 0x0b, 0x0c];
+    const row = (oid: string, value: Buffer | string) => ({ oid, type: 4, value: Buffer.from(value as string) });
+    const out = walkFile([
+      // Before the MAC itself is reached.
+      row('1.3.6.1.2.1.1.1.0', 'switch 04f4-1c01-0203, S/N HX2024A00017, build 2024-1231-0800x'),
+      row('1.3.6.1.2.1.2.2.1.6.1', Buffer.from(mac)),
+      // All six bytes are letters: still a MAC there.
+      row('1.3.6.1.2.1.2.2.1.6.2', 'DL-abc'),
+      row('1.3.6.1.2.1.17.2.5.0', Buffer.from([0x80, 0, ...other])),
+      row('1.3.6.1.2.1.17.2.15.1.8.1', Buffer.from([0x80, 0, ...mac])),
+      row('1.3.6.1.2.1.17.2.15.1.8.2', Buffer.from([0x80, 0, 0, 0, 0, 0, 0, 0])),
+      row('1.3.6.1.2.1.47.1.1.1.1.11.1', 'HX2024A00017'),
+      row('1.3.6.1.2.1.47.1.1.1.1.15.1', 'Smith rack 2'),
+      row('1.3.6.1.2.1.47.1.2.1.1.7.1', Buffer.from([0x80, 0, 0x07, 0xdb, 3, ...mac])),
+      row('1.3.6.1.4.1.9999.1', '04f41c010203'),
+      // A date, not a bridge id.
+      row('1.3.6.1.4.1.9999.2', Buffer.from([0x07, 0xea, 12, 28, 15, 0, 37, 0])),
+    ], meta());
+    const body = out.split('\n').filter((l) => !l.startsWith('#')).join('\n');
+    expect(body).not.toMatch(/F4 1C|FD 74|1c01|f41c|HX2024|Smith|DL-/i);
+    expect(body).toContain('"switch 0200-0000-0001, S/N (serial), build 2024-1231-0800x"');
+    expect(body).toContain('.17.2.5.0 = Hex-STRING: 80 00 02 00 00 00 00 03');
+    expect(body).toContain('.17.2.15.1.8.1 = Hex-STRING: 80 00 02 00 00 00 00 01');
+    expect(body).toContain('.17.2.15.1.8.2 = Hex-STRING: 80 00 00 00 00 00 00 00');
+    expect(body).toContain('= Hex-STRING: 80 00 07 DB 03 02 00 00 00 00 01');
+    expect(body).toContain('.9999.1 = STRING: "020000000001"');
+    expect(body).toContain('.9999.2 = Hex-STRING: 07 EA 0C 1C 0F 00 25 00');
+    expect(isLeftOut('1.3.6.1.4.1.2011.5.25.42.2.1.3.1.4.4.244.28.1.2.3.10')).toBe('1.3.6.1.4.1.2011.5.25.42.2.1');
+  });
+
   it('says when the walk stopped early', () => {
     expect(walkFile([], meta({ complete: false }))).toContain('Stopped early');
   });

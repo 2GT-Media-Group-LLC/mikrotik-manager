@@ -9,10 +9,12 @@
  * are replaced by documentation ones (the same address always gets the same
  * stand-in, so tables still line up), and so are the system name, contact and
  * location, interface descriptions, and the community. Addresses written as
- * text in an index (Grandstream's clients, #607) are masked there too. Names
+ * text in an index (Grandstream's clients, #607) are masked there too, and so
+ * is a MAC inside a longer value, as in spanning tree's bridge ids. Names
  * inside vendor tables (VPN users, say) can't all be told apart from data, so
  * the file says to read it before sharing it; the ones known to be names, as
- * an access point's clients' host names, are removed.
+ * an access point's clients' host names, are removed, and so are serial
+ * numbers and asset tags.
  */
 import { parse6, text6 } from './ipam6';
 import { counter64 } from './snmpGateway';
@@ -32,6 +34,7 @@ const LEFT_OUT = [
   '1.3.6.1.2.1.17.4.3', '1.3.6.1.2.1.17.7.1.2.2', // bridge forwarding tables
   '1.3.6.1.2.1.55', // IPV6-MIB: addresses, routes, neighbours
   '1.3.6.1.2.1.92', // notification log
+  '1.3.6.1.4.1.2011.5.25.42.2.1', // Huawei's own forwarding tables, indexed by clients' MACs
 ];
 
 /** The left-out subtree `oid` is in, or null. */
@@ -46,8 +49,15 @@ export function isLeftOut(oid: string): string | null {
  */
 const REMOVED = [
   /^1\.3\.6\.1\.2\.1\.1\.[456]\.0$/, /^1\.3\.6\.1\.2\.1\.31\.1\.1\.1\.18\./,
+  /^1\.3\.6\.1\.2\.1\.47\.1\.1\.1\.1\.(11|14|15)\./, // ENTITY-MIB: serial number, alias, asset tag
   /^1\.3\.6\.1\.4\.1\.42397\.1\.1\.2\.2\.0$/, /^1\.3\.6\.1\.4\.1\.42397\.1\.1\.3\.3\.1\.8\./,
 ];
+
+/** ENTITY-MIB's serial numbers, which a maker's own tables may repeat. */
+const SERIAL = /^1\.3\.6\.1\.2\.1\.47\.1\.1\.1\.1\.11\./;
+
+/** Always a MAC, even one whose bytes all happen to be letters: ifPhysAddress, dot1dBaseBridgeAddress. */
+const MAC_VALUE = [/^1\.3\.6\.1\.2\.1\.2\.2\.1\.6\./, /^1\.3\.6\.1\.2\.1\.17\.1\.1\.0$/];
 
 /** ASN.1 tags net-snmp gives as the varbind type. */
 const T = { Boolean: 1, Integer: 2, OctetString: 4, Null: 5, OID: 6, IpAddress: 64, Counter: 65, Gauge: 66, TimeTicks: 67, Opaque: 68, Counter64: 70 } as const;
@@ -102,10 +112,35 @@ export class Masker {
     return out;
   }
 
+  /** Another word to replace in text. */
+  word(find: string, put: string): void { this.words.push({ find, put }); }
+
+  /**
+   * Bytes that aren't an address by their length: the MAC in a bridge id (a
+   * priority and a MAC), and any MAC already seen, as in an engine id.
+   */
+  bytes(b: Buffer): Buffer {
+    const out = Buffer.from(b);
+    const put = (at: number) => {
+      const fake = this.mac(hexOf(b.subarray(at, at + 6)).replace(/ /g, ':'));
+      Buffer.from(fake.replace(/:/g, ''), 'hex').copy(out, at);
+    };
+    if (b.length === 8 && !isDate(b)) { put(2); return out; }
+    for (let i = 0; i + 6 <= b.length; i++) {
+      if (!this.macs.has(hexOf(b.subarray(i, i + 6)).replace(/ /g, ':').toLowerCase())) continue;
+      put(i); i += 5;
+    }
+    return out;
+  }
+
   /** Free text: the given words, then MACs, IPv6 and IPv4 addresses in it. */
   text(s: string): string {
     let t = s;
     for (const w of this.words) if (w.find.length >= 4) t = t.split(w.find).join(w.put);
+    // 0011-2233-4455 (Huawei) and 0011.2233.4455 (Cisco), then a MAC with nothing between, where it's one already seen.
+    t = t.replace(/(?<![\w.-])([0-9a-f]{4})([-.])([0-9a-f]{4})\2([0-9a-f]{4})(?![\w-]|\.\w)/gi, (_m, x: string, sep: string, y: string, z: string) =>
+      this.mac(`${x}${y}${z}`.match(/../g)!.join(':')).replace(/:/g, '').match(/.{4}/g)!.join(sep));
+    t = t.replace(/(?<!\w)[0-9a-f]{12}(?!\w)/gi, (m) => (this.macs.has(m.toLowerCase().match(/../g)!.join(':')) ? this.mac(m.match(/../g)!.join(':')).replace(/:/g, '') : m));
     t = t.replace(/(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}\1[0-9a-f]{2}\1[0-9a-f]{2}\1[0-9a-f]{2}\1[0-9a-f]{2}(?![\w:-])/gi, (m) => this.mac(m));
     t = t.replace(/(?<![\w:.])[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?![\w:.])/gi, (m) => {
       // Times (12:30:45) and the like aren't addresses: an IPv6 address has eight groups or a "::".
@@ -157,6 +192,12 @@ export class Masker {
   }
 }
 
+/** SNMP's DateAndTime: year, month, day, hour, minute, second, tenths. */
+const isDate = (b: Buffer) => {
+  const y = b.readUInt16BE(0);
+  return y >= 1970 && y <= 2100 && b[2] >= 1 && b[2] <= 12 && b[3] >= 1 && b[3] <= 31 && b[4] < 24 && b[5] < 60 && b[6] <= 60 && b[7] < 10;
+};
+
 const printable = (b: Buffer) => /^[\x20-\x7e\t\r\n]*\0*$/.test(b.toString('latin1'));
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
 const hexOf = (b: Buffer) => [...b].map((x) => hex2(x).toUpperCase()).join(' ');
@@ -177,7 +218,7 @@ export function formatValue(row: WalkRow, m: Masker): string {
     case T.Opaque: return `Opaque: ${Buffer.isBuffer(v) ? hexOf(v) : String(v)}`;
     case T.OctetString: {
       const b = Buffer.isBuffer(v) ? v : Buffer.from(String(v ?? ''), 'utf8');
-      if (printable(b)) return `STRING: ${quote(m.text(b.toString('latin1').replace(/\0+$/, '')))}`;
+      if (printable(b) && !(b.length === 6 && MAC_VALUE.some((re) => re.test(row.oid)))) return `STRING: ${quote(m.text(b.toString('latin1').replace(/\0+$/, '')))}`;
       // Binary addresses: a MAC (ifPhysAddress and the like), an IPv4 or IPv6 InetAddress.
       if (b.length === 6) return `Hex-STRING: ${m.mac(hexOf(b).replace(/ /g, ':')).toUpperCase().replace(/:/g, ' ')}`;
       if (b.length === 4) return `Hex-STRING: ${hexOf(Buffer.from(m.ip4([...b].join('.')).split('.').map(Number)))}`;
@@ -185,7 +226,7 @@ export function formatValue(row: WalkRow, m: Masker): string {
         const f = parse6(m.ip6([...b].reduce((a, x) => (a << 8n) | BigInt(x), 0n)))!;
         return `Hex-STRING: ${hexOf(Buffer.from(Array.from({ length: 16 }, (_, j) => Number((f >> BigInt((15 - j) * 8)) & 0xffn))))}`;
       }
-      return `Hex-STRING: ${hexOf(b)}`;
+      return `Hex-STRING: ${hexOf(m.bytes(b))}`;
     }
     default: return `${Buffer.isBuffer(v) ? `Hex-STRING: ${hexOf(v)}` : `STRING: ${quote(m.text(String(v)))}`}`;
   }
@@ -206,7 +247,13 @@ export interface WalkFileMeta {
 export function walkFile(rows: WalkRow[], meta: WalkFileMeta): string {
   const m = new Masker(meta.words);
   for (const a of meta.addresses) { if (a.includes(':')) m.ip6(a); else m.ip4(a); }
-  // Values first, so every address is known before the OIDs are looked at.
+  // The device's own MACs and serial numbers first, so they're known wherever else they turn up.
+  for (const r of rows) {
+    if (!Buffer.isBuffer(r.value)) continue;
+    if (r.value.length === 6 && MAC_VALUE.some((re) => re.test(r.oid))) m.mac(hexOf(r.value).replace(/ /g, ':'));
+    if (SERIAL.test(r.oid)) { const sn = r.value.toString('latin1').replace(/\0+$/, '').trim(); if (sn) m.word(sn, '(serial)'); }
+  }
+  // Values next, so every address is known before the OIDs are looked at.
   const values = rows.map((r) => formatValue(r, m));
   const lines = rows.map((r, i) => `.${m.oid(r.oid)} = ${values[i]}`);
   return [
@@ -216,8 +263,9 @@ export function walkFile(rows: WalkRow[], meta: WalkFileMeta): string {
     '# Left out: ARP and neighbour tables, routes, connections, the gateway\'s own address tables, bridge forwarding tables.',
     '# Masked: IP and MAC addresses (each replaced by a documentation address, the same one every time),',
     '#   also where written as text in an index; the system name, contact and location, interface',
-    '#   descriptions, the community, and access points\' names and clients\' host names where known.',
-    '# Not masked: other names in vendor tables, such as VPN user names. Read the file before you share it.',
+    '#   descriptions, serial numbers, the community, and access points\' names and clients\' host names where known.',
+    '# Not masked: port names, and what else a maker\'s own tables hold, such as VPN user names or lists',
+    '#   of clients indexed by their MACs. Read the file before you share it.',
     ...lines,
     '',
   ].join('\n');
