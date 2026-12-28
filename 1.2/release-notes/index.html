@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.8
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2920,6 +2931,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.8
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc7" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3954,6 +3976,18 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc8">1.2.0-rc.8<a class="headerlink" href="#120-rc8" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Save SNMP walk masks more.</strong> The MAC addresses inside spanning tree's bridge IDs stayed readable, though the file
+  said MACs are masked. So did serial numbers and, on a Huawei switch, the list of clients it had learned. <strong>If you've shared a
+  walk saved before this version, delete it and save a new one</strong>
+  (<a href="../gateways/#deeper-support-for-your-make-and-model">gateways</a>).</li>
+<li><strong>Small switches that don't answer SNMP bulk requests</strong>, such as a D-Link DGS-1100, no longer time out with the role
+  <strong>Switch</strong> or in <strong>Save SNMP walk</strong>. MikroMan asks them for one value at a time instead. From #737, reported by gbil.
+  Reads of a UniFi gateway are also quicker: it never answered the largest requests either, which cost 10 seconds each time.</li>
+<li><strong>A device with the role Switch that answers over SNMP but gives no ARP table</strong> is still read for its ports.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-rc7">1.2.0-rc.7<a class="headerlink" href="#120-rc7" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>A switch's own ports aren't listed as clients.</strong> A SwOS switch sends spanning tree from its ports' MACs, so each

@@ -2185,17 +2185,17 @@ publishes them in its own. MikroMan reads the standard ones, and a maker's own d
 support for it has been built (so far, UniFi and Grandstream GWN access points' radios, SSIDs and clients, and a Huawei switch's CPU, memory and temperatures). That gets built one
 make at a time, from what real boxes say. To ask for yours:</p>
 <ol>
-<li>On the device's page, click <strong>Save SNMP walk</strong> (operators and admins). MikroTik
-   Manager reads everything the device publishes over SNMP, which takes up to two minutes, and
+<li>On the device's page, click <strong>Save SNMP walk</strong> (operators and admins).
+   MikroMan reads everything the device publishes over SNMP, which takes up to two minutes, and
    saves it as a text file. Keep the page open meanwhile: the walk carries on in the background,
    so a reverse proxy that gives up sooner doesn't cut it short.</li>
 <li>Read the file. IP and MAC addresses are replaced with documentation addresses (the same one each
    time, so tables still line up), also where a table is indexed by them, and the system name,
-   contact, location, interface descriptions and community are removed, as are an access point's
+   contact, location, interface descriptions, serial numbers and community are removed, as are an access point's
    own name and its clients' host names in the makers' tables known to hold them. ARP and neighbour tables, routes, connections and the device's own
-   address tables are left out altogether. Names inside the maker's own tables, such as SSIDs or
-   VPN user names, can't all be told apart from other data, so look for anything you'd rather not
-   share.</li>
+   address tables are left out altogether. Port names stay in. What's inside the maker's own tables, such as SSIDs,
+   VPN user names or a list of clients by MAC, can't all be told apart from other data, so look for
+   anything you'd rather not share.</li>
 <li>Open an issue on
    <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/new/choose">GitHub</a>, say
    what you'd like to see, and attach the file.</li>
