@@ -7,6 +7,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## 1.1.47
+
+- **`www` with WebFig and the REST API off is no longer a finding** on the Security tab. A router that
+  keeps port 80 open just to renew a certificate was marked down for it ([security](security.md#webfig-over-https)).
+  From #736, reported by ronchan44.
+- **The port table keeps each kind of port together**: Ethernet, SFP, combo, SFP+, SFP28, then QSFP. Before, they
+  were mixed by number. A combo port linked on copper says **copper** instead of **empty cage**
+  ([#747](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/747), by nedetm).
+
+Updating changes nothing in the database.
+
 ## 1.1.46
 
 - **The Dashboard no longer counts muted findings.** Its Security Posture card left them out of the
