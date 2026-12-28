@@ -23,6 +23,7 @@ import {
   HUAWEI_ENTERPRISE, HUAWEI_ENTITY_STATE, HUAWEI_ENTITY_COLUMNS,
   ENT_PHYSICAL, ENT_CLASS_CHASSIS, type GatewayStatus,
 } from '../utils/snmpGateway';
+import { SnmpReader, oidAfter } from './snmpReader';
 import { WALK_ROOTS, isLeftOut, type WalkRow } from '../utils/snmpWalkFile';
 import { enterpriseOf } from '../utils/snmpVendors';
 import { UNIFI_ENTERPRISE, UNIFI_WIFI, UNIFI_SYSTEM, GRANDSTREAM_ENTERPRISE, GWN, GWN_MODEL, grandstreamModel } from '../utils/snmpWireless';
@@ -165,10 +166,11 @@ const PRIV: Record<PrivProtocol, number> = {
   aes256b: snmp.PrivProtocols.aes256b, aes256r: snmp.PrivProtocols.aes256r,
 };
 
-function openSession(c: SourceConfig): snmp.Session {
+function openSession(c: SourceConfig): SnmpReader {
   const options = { port: c.port, retries: 1, timeout: TIMEOUT_MS, transport: (c.address.includes(':') ? 'udp6' : 'udp4') as 'udp6' | 'udp4' };
+  const device = `${c.address.toLowerCase()}:${c.port}`;
   if (c.version === 'v2c') {
-    return snmp.createSession(c.address, c.community ?? '', { ...options, version: snmp.Version2c });
+    return new SnmpReader(snmp.createSession(c.address, c.community ?? '', { ...options, version: snmp.Version2c }), device);
   }
   const level = c.v3_priv_key ? snmp.SecurityLevel.authPriv : c.v3_auth_key ? snmp.SecurityLevel.authNoPriv : snmp.SecurityLevel.noAuthNoPriv;
   const user: snmp.User = {
@@ -177,43 +179,20 @@ function openSession(c: SourceConfig): snmp.Session {
     ...(c.v3_auth_key ? { authProtocol: AUTH[c.v3_auth_protocol ?? 'sha'], authKey: c.v3_auth_key } : {}),
     ...(c.v3_priv_key ? { privProtocol: PRIV[c.v3_priv_protocol ?? 'aes'], privKey: c.v3_priv_key } : {}),
   } as snmp.User;
-  return snmp.createV3Session(c.address, user, options);
+  return new SnmpReader(snmp.createV3Session(c.address, user, options), device);
 }
 
 /** Every row under `oid`; an agent without the table gives none. */
-function walk(session: snmp.Session, oid: string, rows: { oid: string; value: Buffer }[], deadline: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    session.subtree(oid, 50, (varbinds: snmp.Varbind[]) => {
-      for (const vb of varbinds) {
-        if (snmp.isVarbindError(vb)) continue;
-        rows.push({ oid: vb.oid, value: vb.value as Buffer });
-      }
-      // Returning true stops the walk.
-      return rows.length >= MAX_ROWS || Date.now() > deadline;
-    }, (err?: Error | null) => (err ? reject(err) : resolve()));
-  });
-}
+const walk = (session: SnmpReader, oid: string, rows: { oid: string; value: Buffer }[], deadline: number): Promise<void> =>
+  session.walk(oid, rows, deadline, MAX_ROWS);
 
 /**
  * Values by GET. The system group is read this way: a bulk walk of it also
  * takes sysORTable, whose long strings overflow a response on some agents
  * (the EFG's), and the walk then gives nothing at all.
  */
-function getInto(session: snmp.Session, oids: string[], rows: { oid: string; value: Buffer }[]): Promise<void> {
-  return new Promise((resolve) => {
-    session.get(oids, (err: Error | null, vbs?: snmp.Varbind[]) => {
-      if (!err) for (const vb of vbs ?? []) if (!snmp.isVarbindError(vb)) rows.push({ oid: vb.oid, value: vb.value as Buffer });
-      resolve();
-    });
-  });
-}
-
-const oidParts = (oid: string) => oid.split('.').map(Number);
-/** a > b in OID order. */
-function oidAfter(a: string, b: string): boolean {
-  const x = oidParts(a); const y = oidParts(b);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] > y[i];
-  return x.length > y.length;
+async function getInto(session: SnmpReader, oids: string[], rows: { oid: string; value: Buffer }[]): Promise<void> {
+  for (const vb of await session.get(oids)) rows.push({ oid: vb.oid, value: vb.value as Buffer });
 }
 
 /**
@@ -228,18 +207,13 @@ export async function readWalk(c: SourceConfig, budgetMs = 120_000, maxRows = 10
   const deadline = Date.now() + budgetMs;
   const rows: WalkRow[] = [];
   let complete = true;
-  const bulk = (oid: string) => new Promise<snmp.Varbind[]>((resolve, reject) => {
-    session.getBulk([oid], 0, 10, (err: Error | null, vbs?: (snmp.Varbind | snmp.Varbind[])[]) => {
-      if (err) reject(err); else resolve(((vbs?.[0] ?? []) as snmp.Varbind[]));
-    });
-  });
   try {
     for (const root of WALK_ROOTS) {
       let next = root;
       for (;;) {
         if (Date.now() > deadline || rows.length >= maxRows) { complete = false; break; }
         let vbs: snmp.Varbind[];
-        try { vbs = await bulk(next); } catch (e) {
+        try { vbs = await session.next(next, 10); } catch (e) {
           if (rows.length === 0 && root === WALK_ROOTS[0]) throw e;
           complete = false; break;
         }
@@ -523,7 +497,10 @@ export async function runSource(r: SourceRow): Promise<{ found: number; filled: 
     let map = new Map<string, string>();
     let filled = 0;
     if (readsArp(r.role)) {
-      map = await readArp(cfg);
+      try { map = await readArp(cfg); } catch (e) {
+        // A switch is there for its ports. One that answers but gives no ARP table is still read.
+        if (r.role !== 'switch' || !(await readIdentity(cfg).catch(() => null))) throw e;
+      }
       filled = await fillClientIps(r.site_id, map);
       // Its networks for IPAM, IPv4 and IPv6, and its IPv6 neighbours; a
       // gateway that doesn't publish them just has none.

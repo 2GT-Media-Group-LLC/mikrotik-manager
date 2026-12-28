@@ -153,6 +153,9 @@ router.post('/test', async (req, res) => {
     const map = await readArp(p.config);
     res.json({ found: map.size, would_fill: await wouldFill(p.site_id, map) });
   } catch (err) {
+    // As runSource has it: a switch that answers but gives no ARP table is still read.
+    const identity = p.role === 'switch' ? await readIdentity(p.config).catch(() => null) : null;
+    if (identity) return void res.json({ identity });
     res.status(502).json({ error: `Couldn't read the ARP table: ${(err as Error).message}` });
   }
 });
