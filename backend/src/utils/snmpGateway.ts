@@ -94,6 +94,8 @@ export interface GatewayInterface {
   /** Bits a second since the previous read; null on the first read or after a counter reset. */
   rxBps: number | null;
   txBps: number | null;
+  /** The port's own MAC, where it reports one; missing on a read before 1.2.0-rc.7. */
+  mac?: string;
 }
 
 export interface GatewayStatus {
@@ -119,6 +121,9 @@ const num = (v: unknown): number | null => {
   const n = Buffer.isBuffer(v) ? Number(text(v)) : typeof v === 'bigint' ? Number(v) : Number(v);
   return Number.isFinite(n) ? n : null;
 };
+/** ifPhysAddress: six bytes, or empty on a port without one. */
+const macText = (v: unknown): string | undefined =>
+  (Buffer.isBuffer(v) && v.length === 6 && v.some((b) => b !== 0) ? [...v].map((b) => b.toString(16).padStart(2, '0')).join(':').toUpperCase() : undefined);
 /** A Counter64 arrives as a Buffer of up to 8 bytes (net-snmp), or a number. */
 export function counter64(v: unknown): bigint | null {
   if (v == null) return null;
@@ -150,6 +155,7 @@ export function gatewayStatus(rows: Row[], prev: { at: number; interfaces: Gatew
       if (!idx) continue;
       const x = at(idx);
       if (col === '2') x.name ??= text(r.value);
+      if (col === '6') x.mac = macText(r.value);
       if (col === '7') x.disabled = num(r.value) === 2;
       if (col === '8') x.up = num(r.value) === 1;
       if (col === '14') x.inErrors = num(r.value);
@@ -180,6 +186,7 @@ export function gatewayStatus(rows: Row[], prev: { at: number; interfaces: Gatew
         speedMbps: x.speedMbps ?? null, inOctets: x.inOctets ?? null, outOctets: x.outOctets ?? null,
         inErrors: x.inErrors ?? null, outErrors: x.outErrors ?? null,
         rxBps: rate(x.inOctets, old?.inOctets), txBps: rate(x.outOctets, old?.outOctets),
+        ...(x.mac ? { mac: x.mac } : {}),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));

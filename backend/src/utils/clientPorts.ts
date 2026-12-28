@@ -403,33 +403,52 @@ const GEAR_ROLES = `('gateway', 'switch', 'ap')`;
 
 /**
  * The MACs of SNMP devices that are network gear (#729): a switch running SwOS
- * doesn't announce that it's one. SNMP isn't asked for the MAC, so it's the one
- * the site's devices have at the device's own address: a neighbour heard there,
- * or the client confirmed there last. Not a client that has since had another
- * address for a day: a switch's row keeps the old one (#628).
+ * doesn't announce that it's one.
+ *
+ *  - The one the site's devices have at the device's own address: a neighbour
+ *    heard there, or the client confirmed there last. Not a client that has
+ *    since had another address for a day: a switch's row keeps the old one (#628).
+ *  - The ones its ports report over SNMP.
+ *  - For a switch, the ones just above its own, as many as it has ports: SwOS
+ *    sends spanning tree from its ports' MACs, its own plus the port's number.
+ *    Not one that has ever had an address here: that's somebody's device.
  */
 const SNMP_GEAR_MACS = `
   WITH snmp_own AS (
     SELECT s.id, s.site_id, s.address FROM client_ip_sources s WHERE s.enabled AND s.role IN ${GEAR_ROLES}
     UNION SELECT s.id, s.site_id, host(gn.gateway) FROM client_ip_sources s JOIN gateway_networks gn ON gn.source_id = s.id
            WHERE s.enabled AND s.role IN ${GEAR_ROLES} AND gn.gateway IS NOT NULL
-  )
-  SELECT UPPER(st.neighbor_mac) FROM snmp_own so
-    JOIN devices sd ON sd.site_id = so.site_id
-    JOIN topology_links st ON st.from_device_id = sd.id AND st.to_device_id IS NULL AND st.neighbor_address = so.address
-   WHERE st.neighbor_mac IS NOT NULL
-  UNION SELECT UPPER(latest.mac_address) FROM (
-    SELECT DISTINCT ON (so.id, so.address) so.id, so.site_id, sc.mac_address, sc.ip_seen_at
-      FROM snmp_own so
+  ), snmp_macs AS (
+    SELECT so.id, UPPER(st.neighbor_mac) AS mac FROM snmp_own so
       JOIN devices sd ON sd.site_id = so.site_id
-      JOIN clients sc ON sc.device_id = sd.id AND sc.ip_address = so.address AND sc.ip_seen_at IS NOT NULL
-     ORDER BY so.id, so.address, sc.ip_seen_at DESC
-  ) latest
-   WHERE NOT EXISTS (
-     SELECT 1 FROM clients oc JOIN devices od ON od.id = oc.device_id
-      WHERE oc.mac_address = latest.mac_address AND od.site_id = latest.site_id AND COALESCE(oc.ip_address, '') <> ''
-        AND oc.ip_seen_at > latest.ip_seen_at + INTERVAL '1 day'
-        AND NOT EXISTS (SELECT 1 FROM snmp_own mine WHERE mine.id = latest.id AND mine.address = oc.ip_address))`;
+      JOIN topology_links st ON st.from_device_id = sd.id AND st.to_device_id IS NULL AND st.neighbor_address = so.address
+     WHERE st.neighbor_mac IS NOT NULL
+    UNION SELECT latest.id, UPPER(latest.mac_address) FROM (
+      SELECT DISTINCT ON (so.id, so.address) so.id, so.site_id, sc.mac_address, sc.ip_seen_at
+        FROM snmp_own so
+        JOIN devices sd ON sd.site_id = so.site_id
+        JOIN clients sc ON sc.device_id = sd.id AND sc.ip_address = so.address AND sc.ip_seen_at IS NOT NULL
+       ORDER BY so.id, so.address, sc.ip_seen_at DESC
+    ) latest
+     WHERE NOT EXISTS (
+       SELECT 1 FROM clients oc JOIN devices od ON od.id = oc.device_id
+        WHERE oc.mac_address = latest.mac_address AND od.site_id = latest.site_id AND COALESCE(oc.ip_address, '') <> ''
+          AND oc.ip_seen_at > latest.ip_seen_at + INTERVAL '1 day'
+          AND NOT EXISTS (SELECT 1 FROM snmp_own mine WHERE mine.id = latest.id AND mine.address = oc.ip_address))
+  ), snmp_ports AS (
+    SELECT s.id, s.role, gs.status->'interfaces' AS list FROM client_ip_sources s JOIN gateway_status gs ON gs.source_id = s.id
+     WHERE s.enabled AND s.role IN ${GEAR_ROLES} AND jsonb_typeof(gs.status->'interfaces') = 'array'
+  ), snmp_next AS (
+    SELECT UPPER(regexp_replace(lpad(to_hex(
+             CASE WHEN m.mac ~ '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' THEN ('x' || lpad(replace(m.mac, ':', ''), 16, '0'))::bit(64)::bigint END + n
+           ), 12, '0'), '(..)(?!$)', '\\1:', 'g')) AS mac
+      FROM snmp_macs m JOIN snmp_ports p ON p.id = m.id AND p.role = 'switch'
+     CROSS JOIN LATERAL generate_series(1, LEAST(jsonb_array_length(p.list), 64)) n
+  )
+  SELECT mac FROM snmp_macs
+  UNION SELECT UPPER(i->>'mac') FROM snmp_ports p CROSS JOIN LATERAL jsonb_array_elements(p.list) i WHERE i->>'mac' IS NOT NULL
+  UNION SELECT x.mac FROM snmp_next x WHERE x.mac IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM clients ac WHERE UPPER(ac.mac_address) = x.mac AND COALESCE(ac.ip_address, '') <> '')`;
 
 /**
  * A sighting that's network gear MikroMan doesn't manage as a MikroTik:

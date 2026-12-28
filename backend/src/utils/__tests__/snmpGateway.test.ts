@@ -40,6 +40,12 @@ describe('SNMP gateway status', () => {
     expect(s.load).toEqual([0.5, 0.4, 0.3]);
   });
 
+  it('keeps a port’s own MAC, and none where it reports none (#729)', () => {
+    const mac = (value: Buffer) => gatewayStatus([...rows(1, 1), { oid: `${IF_TABLE}.6.3`, value }], null).interfaces[0]!;
+    expect(mac(Buffer.from([2, 0, 0, 0, 0xab, 1])).mac).toBe('02:00:00:00:AB:01');
+    for (const none of [Buffer.alloc(0), Buffer.alloc(6)]) expect(mac(none)).not.toHaveProperty('mac');
+  });
+
   it('gives rates from the previous read, none after a counter reset', () => {
     const first = gatewayStatus(rows(1000, 5000), null, 0);
     const second = gatewayStatus(rows(13500, 105000), { at: 0, interfaces: first.interfaces }, 100_000);

@@ -31,6 +31,8 @@ jest.setTimeout(120_000);
 
 const mac = (n: number) => `02:00:00:00:${String(n).padStart(2, '0')}:01`;
 const [SWOS, FIREWALL, NAS, LAPTOP, HELD, UAP, PC, OLD] = [1, 2, 3, 4, 5, 6, 7, 8].map(mac);
+/** What a switch's own port sends from: its MAC plus the port's number, or one it reports. */
+const [SWOS_PORT, SWOS_PAST, REPORTED] = ['02:00:00:00:01:06', '02:00:00:00:01:08', '02:00:00:00:aa:01'].map((m) => m.toUpperCase());
 
 suite('network gear that isn’t a client (#729)', () => {
   /* eslint-disable @typescript-eslint/no-require-imports */
@@ -77,6 +79,8 @@ suite('network gear that isn’t a client (#729)', () => {
     const client = (dev: number, m: string, ip: string, seen: string) => db.query(
       `INSERT INTO clients (device_id, mac_address, ip_address, ip_seen_at, interface_name, client_type, active, last_seen)
        VALUES ($1, $2, $3, NOW() - $4::interval, 'ether2', 'wired', TRUE, NOW())`, [dev, m, ip, seen]);
+    const bare = (dev: number, m: string) => db.query(
+      `INSERT INTO clients (device_id, mac_address, interface_name, client_type, active, last_seen) VALUES ($1, $2, 'ether1', 'wired', TRUE, NOW())`, [dev, m]);
     const snmp = (address: string, role: string, enabled = true) => one(
       `INSERT INTO client_ip_sources (site_id, name, address, version, role, enabled) VALUES ($1, $2, $3, 'v2c', $4, $5) RETURNING id`,
       [id.site, `${role} ${address}`, address, role, enabled]);
@@ -86,6 +90,11 @@ suite('network gear that isn’t a client (#729)', () => {
     await db.query(`INSERT INTO topology_links (from_device_id, from_interface, neighbor_identity, neighbor_address, neighbor_mac, link_type)
                     VALUES ($1, 'ether2', 'swos', '192.0.2.10', $2, 'mndp')`, [id.router, SWOS]);
     await client(id.router, SWOS, '192.0.2.10', '1 minute');
+    // Its SFP port, number 5 above its own MAC, heard sending spanning tree; and one past its six ports.
+    const swos = await one(`SELECT id FROM client_ip_sources WHERE address = '192.0.2.10'`);
+    const ports = Array.from({ length: 6 }, (_, i) => ({ name: `Port${i + 1}`, ...(i === 0 ? { mac: REPORTED } : {}) }));
+    await db.query(`INSERT INTO gateway_status (source_id, status) VALUES ($1, $2)`, [swos, JSON.stringify({ interfaces: ports })]);
+    await bare(id.sw, SWOS_PORT); await bare(id.sw, REPORTED); await bare(id.sw, SWOS_PAST);
     // A firewall no one hears, listed at another of its own addresses.
     id.fw = await snmp('192.0.2.20', 'gateway');
     await db.query(`INSERT INTO gateway_networks (source_id, cidr, gateway) VALUES ($1, '203.0.113.0/24', '203.0.113.1')`, [id.fw]);
@@ -113,13 +122,20 @@ suite('network gear that isn’t a client (#729)', () => {
   afterAll(async () => { await db?.pool?.end?.(); fs.rmSync(dir, { recursive: true, force: true }); });
 
   it('is left out of the Clients list, and counted as hidden', async () => {
-    expect(await macs()).toEqual([NAS, LAPTOP, HELD, PC, OLD]);
-    expect(await macs('&infra=show')).toEqual([SWOS, FIREWALL, NAS, LAPTOP, HELD, UAP, PC, OLD]);
+    expect(await macs()).toEqual([SWOS_PAST, NAS, LAPTOP, HELD, PC, OLD].sort());
+    expect(await macs('&infra=show')).toEqual([SWOS, SWOS_PORT, SWOS_PAST, REPORTED, FIREWALL, NAS, LAPTOP, HELD, UAP, PC, OLD].sort());
   });
 
   it('is left out of the map’s clients', async () => {
     const map = (await request(app).get('/api/topology?clients=1')).body;
-    expect((map.clients as { mac: string }[]).map((c) => c.mac.toUpperCase()).sort()).toEqual([NAS, LAPTOP, HELD, PC, OLD]);
+    expect((map.clients as { mac: string }[]).map((c) => c.mac.toUpperCase()).sort()).toEqual([SWOS_PAST, NAS, LAPTOP, HELD, PC, OLD].sort());
+  });
+
+  it('keeps a client whose MAC is just above a switch’s but has had an address', async () => {
+    await db.query(`UPDATE clients SET ip_address = '192.0.2.61' WHERE mac_address = $1`, [SWOS_PORT]);
+    expect(await macs()).toContain(SWOS_PORT);
+    await db.query(`UPDATE clients SET ip_address = NULL WHERE mac_address = $1`, [SWOS_PORT]);
+    expect(await macs()).not.toContain(SWOS_PORT);
   });
 
   it('is found by its client row alone when nothing hears it', async () => {
