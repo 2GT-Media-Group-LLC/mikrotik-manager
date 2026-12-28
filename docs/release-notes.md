@@ -3,6 +3,22 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-rc.7
+
+- **A switch's own ports aren't listed as clients.** A SwOS switch sends spanning tree from its ports' MACs, so each
+  showed on the topology map as a client with no name or address ([clients](clients.md#the-list)). From #729,
+  reported by davorlevanic.
+- **`www` with WebFig and the REST API off is no longer a finding** on the Security tab. A router that
+  keeps port 80 open just to renew a certificate was marked down for it ([security](security.md#webfig-over-https)).
+  From #736, reported by ronchan44.
+- **The port table keeps each kind of port together**: Ethernet, SFP, combo, SFP+, SFP28, then QSFP. Before, they
+  were mixed by number. A combo port linked on copper says **copper** instead of **empty cage**
+  ([#747](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/747), by nedetm).
+- **A router taken off a shared address list just as the list was being written** now has it taken off. The removal
+  could get lost, and the list stayed on the router.
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.6
 
 - **Switches, gateways and access points read over SNMP or from a UniFi console aren't listed as
@@ -1813,6 +1829,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.47
+
+- **`www` with WebFig and the REST API off is no longer a finding** on the Security tab. A router that
+  keeps port 80 open just to renew a certificate was marked down for it ([security](security.md#webfig-over-https)).
+  From #736, reported by ronchan44.
+- **The port table keeps each kind of port together**: Ethernet, SFP, combo, SFP+, SFP28, then QSFP. Before, they
+  were mixed by number. A combo port linked on copper says **copper** instead of **empty cage**
+  ([#747](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/747), by nedetm).
+
+Updating changes nothing in the database.
 
 ## 1.1.46
 
