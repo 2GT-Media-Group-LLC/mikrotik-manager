@@ -20,7 +20,7 @@ import FloatingWindow from '../common/FloatingWindow';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import ChangeGuardDialog, { guardOutcomeMessage, LockoutVerdictDialog, lockoutVerdictOf, type GuardResult, type LockoutVerdict } from '../ChangeGuardDialog';
 import type { SwitchPort, Vlan, TrafficPoint, PortMonitorData, PortClient } from '../../types';
-import { classifyPort, portBasis, portSortKey } from '../../utils/portClass';
+import { classifyPort, emptyCageNote, portBasis, portSortKey } from '../../utils/portClass';
 import { parseVlanList, toggleVlan, formatVlanList } from '../../utils/vlanList';
 import { changeErrorText } from '../../utils/changeError';
 import {
@@ -2569,8 +2569,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                           {port.sfp_vendor || port.sfp_type}
                         </div>
                       )}
-                      {port.sfp_present === false && (
-                        <div className="mono text-[10px]" style={{ color: 'var(--ink-4)' }}>empty cage</div>
+                      {emptyCageNote(port) && (
+                        <div className="mono text-[10px]" style={{ color: 'var(--ink-4)' }}>{emptyCageNote(port)}</div>
                       )}
                     </td>
                     <td className="px-4 py-[10px]"><span className="mono num-tab text-[11.5px]" style={{ color: 'var(--ink-3)' }}>{port.mtu || '—'}</span></td>

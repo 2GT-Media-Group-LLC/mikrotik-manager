@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyPort, portBasis, portSortKey } from './portClass';
+import { classifyPort, emptyCageNote, portBasis, portSortKey } from './portClass';
 
 /**
  * Port names below are the real `default-name` values read from the four
@@ -122,9 +122,36 @@ describe('portSortKey', () => {
     expect(portSortKey({ name: 'qsfp28-2-1' })[1]).toBe(2);
   });
 
+  it('keeps each SFP family together: SFP, combo, SFP+, SFP28', () => {
+    const names = ['combo1', 'sfp-sfpplus1', 'sfp1', 'sfp28-1', 'combo2', 'sfp-sfpplus2', 'sfp10', 'sfp2', 'ether1', 'qsfpplus1-1'];
+    for (const sfp_present of [false, undefined]) {
+      const sorted = names.map((name) => ({ name, sfp_present: name === 'ether1' ? undefined : sfp_present })).sort((a, b) => {
+        const ka = portSortKey(a), kb = portSortKey(b);
+        return ka[0] - kb[0] || ka[1] - kb[1] || ka[2].localeCompare(kb[2]);
+      });
+      expect(sorted.map((p) => p.name)).toEqual([
+        'ether1', 'sfp1', 'sfp2', 'sfp10', 'combo1', 'combo2', 'sfp-sfpplus1', 'sfp-sfpplus2', 'sfp28-1', 'qsfpplus1-1',
+      ]);
+    }
+  });
+
   it('sorts a renamed port by its hardware position, not its new name', () => {
     const renamed = { name: 'aaa-first', default_name: 'ether9', type: 'ether' };
     expect(portSortKey(renamed)[1]).toBe(9);
+  });
+});
+
+describe('emptyCageNote', () => {
+  it('names an empty cage, and nothing where there is a module or no cage', () => {
+    expect(emptyCageNote({ name: 'sfp1', sfp_present: false })).toBe('empty cage');
+    expect(emptyCageNote({ name: 'sfp1', sfp_present: true })).toBeNull();
+    expect(emptyCageNote({ name: 'ether1', sfp_present: null })).toBeNull();
+  });
+  it("doesn't call a combo port empty: its copper socket may be in use", () => {
+    expect(emptyCageNote({ name: 'combo1', sfp_present: false, running: true })).toBe('copper');
+    expect(emptyCageNote({ name: 'combo3', sfp_present: false, running: false })).toBe('no SFP module');
+    expect(emptyCageNote({ name: 'uplink', default_name: 'combo1', sfp_present: false, running: true })).toBe('copper');
+    expect(emptyCageNote({ name: 'combo2', sfp_present: true, running: true })).toBeNull();
   });
 });
 
