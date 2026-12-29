@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.10
 
 - **Long-term releases aren't marked for CVEs they already fixed.** MikroTik often fixes the same CVE in both lines,
   but only the newer one was read, so 7.24.8 showed CVEs that 7.24.7 had fixed and was told to go to 7.25.2. Each device
