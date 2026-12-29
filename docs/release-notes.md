@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.50
 
 - **Changes on a slow device no longer show an error while they go through.** Many device changes, such as logging for a
   firewall rule, NAT, VLANs and routes, gave up after 30 seconds, though checking, applying and verifying can take longer.
