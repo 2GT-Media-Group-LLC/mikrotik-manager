@@ -27,6 +27,8 @@ const REDIS_TIMEOUT_MS = 2_000;
 const held = new AsyncLocalStorage<Map<number, string>>();
 /** Locks handed to work that carries on after its request has been answered. */
 const detached = new Set<string>();
+/** Tokens of requests that still hold their device's lock. */
+const live = new Set<string>();
 
 /** The token this request holds for `deviceId`, if it holds that device's lock. */
 export function heldLockToken(deviceId: number): string | undefined {
@@ -44,13 +46,20 @@ function withTimeout<T>(p: Promise<T>): Promise<T> {
   });
 }
 
-/** Put the lock back to `token` after a guarded change inside this request released it. */
+/**
+ * Put the lock back to `token` after a guarded change inside this request
+ * released it. Not once the request has let go of it: nothing would release
+ * it again, and the device would stay busy until the lock lapsed.
+ */
 export async function restoreHeldLock(deviceId: number, token: string): Promise<void> {
+  if (!live.has(token)) return;
   await withTimeout(redis.set(deviceLockKey(deviceId), token, 'EX', WRITE_LOCK_TTL_SEC)).catch(() => {});
 }
 
 /**
- * Express middleware: hold the device's lock for the length of a write request.
+ * Express middleware: hold the device's lock until a write request is answered.
+ * A client that goes away first (a timeout, a closed tab) doesn't end the work:
+ * the handler carries on changing the device, so the lock stays until it answers.
  * `getDeviceId` returns the target device, or null for requests that don't
  * write to one device (they pass straight through).
  */
@@ -87,14 +96,29 @@ export function deviceWriteLock(getDeviceId: (req: Request) => number | null) {
       return;
     }
 
+    live.add(token);
     let released = false;
     const release = (): void => {
       if (released || detached.has(token)) return;
       released = true;
+      live.delete(token);
       withTimeout(redis.eval(RELEASE_IF_OWNER, 1, key, token)).catch(() => {});
     };
     res.on('finish', release);
-    res.on('close', release);
+    // With the client gone, 'finish' never comes: the handler's answer, though
+    // nobody receives it, is what says the work is over. The lock's TTL is the
+    // backstop for a handler that never answers.
+    let clientGone = false;
+    res.on('close', () => {
+      clientGone = true;
+      if (res.writableEnded) release();
+    });
+    const end = res.end;
+    res.end = function (this: Response, ...args: unknown[]) {
+      const r = (end as (...a: unknown[]) => Response).apply(this, args);
+      if (clientGone) release();
+      return r;
+    } as Response['end'];
 
     const store = new Map(held.getStore() ?? []);
     store.set(deviceId, token);
@@ -117,6 +141,7 @@ export function detachHeldLock(deviceId: number): () => void {
     if (done) return;
     done = true;
     detached.delete(token);
+    live.delete(token);
     withTimeout(redis.eval(RELEASE_IF_OWNER, 1, deviceLockKey(deviceId), token)).catch(() => {});
   };
 }
