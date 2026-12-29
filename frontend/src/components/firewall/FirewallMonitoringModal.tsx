@@ -125,15 +125,12 @@ function blockedReason(rule: Rule): string | null {
 }
 
 function errMsg(error: unknown): string {
-  return (
-    error as {
-      response?: {
-        data?: {
-          error?: string;
-        };
-      };
-    }
-  )?.response?.data?.error ?? 'Failed to update firewall monitoring';
+  const e = error as { response?: { data?: { error?: string } } };
+  // No answer at all isn't a failure: the change may have gone through.
+  if (!e?.response) {
+    return 'No answer in time. The change may still be finishing on the device: refresh in a minute, before trying again.';
+  }
+  return e.response.data?.error ?? 'Failed to update firewall monitoring';
 }
 
 export default function FirewallMonitoringModal({
