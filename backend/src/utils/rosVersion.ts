@@ -19,6 +19,7 @@
  * sometimes carry a channel in parentheses. A pre-release sorts *before* the
  * release it leads to: 7.25beta3 is older than 7.25.
  */
+import { parseUpdateStatus } from './updateStatus';
 
 const PRERELEASE_RANK: Record<string, number> = { alpha: 1, beta: 2, rc: 3 };
 
@@ -97,6 +98,7 @@ export function updateAvailable(opts: {
   if (parseRosVersion(installed) && parseRosVersion(latest)) {
     return isNewerRosVersion(latest, installed);
   }
-  // Nothing comparable: fall back to what the device said, if anything.
-  return /\bavailable\b/i.test((status || '').toLowerCase());
+  // Nothing comparable: fall back to what the device said, if anything. Only
+  // its own "New version is available" counts: an error can say "available" too.
+  return parseUpdateStatus(status).state === 'available';
 }
