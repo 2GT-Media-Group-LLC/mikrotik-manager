@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.48
 
 - **A failed update check no longer counts as an available update.** When a device had no latest version to report, any
   error with the word "available" in it, such as "no DNS server available", showed as an update and could send an alert.
