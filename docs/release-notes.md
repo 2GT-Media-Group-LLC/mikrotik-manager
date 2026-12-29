@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.11
 
 - **Changes on a slow device no longer show an error while they go through.** Many device changes, such as logging for a
   firewall rule, NAT, VLANs and routes, gave up after 30 seconds, though checking, applying and verifying can take longer, more so since 1.2
@@ -1875,6 +1875,17 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.50
+
+- **Changes on a slow device no longer show an error while they go through.** Many device changes, such as logging for a
+  firewall rule, NAT, VLANs and routes, gave up after 30 seconds, though checking, applying and verifying can take longer.
+  They now wait up to 4 minutes. From Discussion #85, reported by trackersoft.
+- **A device no longer stays busy after the browser gives up on a change.** Closing the tab or timing out part-way let a second
+  change start beside the first, and could then refuse every change to that device for 10 minutes. The device is now
+  held until the change has finished, then freed.
+
+Updating changes nothing in the database.
 
 ## 1.1.49
 
