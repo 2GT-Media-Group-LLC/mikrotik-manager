@@ -66,6 +66,7 @@
     --port-metal-off-hi: #d3d6da;
     --port-metal-off-lo: #a9adb3;
     --port-jack:         #2a2d33;
+    --port-module:       #c2c8d0;
     --port-frame-off:    #b9b6ad;
 
     /* ── status ── */
@@ -131,6 +132,7 @@
     --port-metal-off-hi: #7a8089;
     --port-metal-off-lo: #3d4249;
     --port-jack:         #0b0c0e;
+    --port-module:       #a3abb6;
     --port-frame-off:    #4a4f57;
 
     /* ── status ── */

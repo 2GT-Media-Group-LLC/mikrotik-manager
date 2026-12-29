@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { glyphKind } from './PortGlyph';
+import { glyphKind, moduleFace, moduleMedia } from './PortGlyph';
 
 describe('glyphKind (#412)', () => {
   it('draws copper as a jack and SFP cages as cages, by factory name', () => {
@@ -25,5 +25,31 @@ describe('glyphKind (#412)', () => {
     expect(glyphKind({ name: 'qsfp56-dd-1-2' })).toBe('lane');
     expect(glyphKind({ name: 'qsfp-1-1', link_rate: '400Gbps' }, true)).toBe('qsfpdd');
     expect(glyphKind({ name: 'qsfp-1-1', link_rate: '100Gbps' }, true)).toBe('qsfp');
+  });
+});
+
+describe('moduleMedia', () => {
+  it('tells fiber from RJ45 by the connector, and leaves the rest open', () => {
+    expect(moduleMedia('LC')).toBe('fiber');
+    expect(moduleMedia('multifiber-parallel-optic-1x12')).toBe('fiber');
+    expect(moduleMedia('RJ45')).toBe('rj45');
+    expect(moduleMedia('copper-pigtail')).toBeNull();
+    expect(moduleMedia('no-separable-connector')).toBeNull();
+    expect(moduleMedia(null)).toBeNull();
+  });
+});
+
+describe('moduleFace', () => {
+  it('draws a module whether or not the port has a link, fiber apart from RJ45', () => {
+    expect(moduleFace({ sfp_present: true, sfp_connector: 'LC' }, 'sfp')).toBe('fiber');
+    expect(moduleFace({ sfp_present: true, sfp_connector: 'RJ45' }, 'sfp')).toBe('rj45');
+    expect(moduleFace({ sfp_present: true, sfp_connector: null }, 'sfp')).toBe('plain');
+    expect(moduleFace({ sfp_present: true }, 'qsfp')).toBe('plain');
+  });
+
+  it('draws nothing for an empty cage, an unknown one, or a copper jack', () => {
+    expect(moduleFace({ sfp_present: false }, 'sfp')).toBeNull();
+    expect(moduleFace({}, 'sfp')).toBeNull();
+    expect(moduleFace({ sfp_present: true, sfp_connector: 'LC' }, 'rj45')).toBeNull();
   });
 });
