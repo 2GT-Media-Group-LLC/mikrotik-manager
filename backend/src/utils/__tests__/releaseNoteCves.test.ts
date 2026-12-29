@@ -20,14 +20,21 @@ describe('parseReleaseNoteCves', () => {
 
 describe('releasePlan', () => {
   it('reads the patch releases up to the latest in the same line', () => {
-    expect(releasePlan('6.49.20', '6.49.23')).toEqual([{ major: 6, minor: 49, fromPatch: 21, toPatch: 23 }]);
+    expect(releasePlan('6.49.20', '6.49.23')).toEqual([
+      { major: 6, minor: 49, fromPatch: 0, toPatch: 20 },
+      { major: 6, minor: 49, fromPatch: 21, toPatch: 23 },
+    ]);
   });
   it('walks intermediate minors to their end, and the latest minor to the latest', () => {
     expect(releasePlan('7.22.3', '7.24.5')).toEqual([
+      { major: 7, minor: 22, fromPatch: 0, toPatch: 3 },
       { major: 7, minor: 22, fromPatch: 4, toPatch: null },
       { major: 7, minor: 23, fromPatch: 0, toPatch: null },
       { major: 7, minor: 24, fromPatch: 0, toPatch: 5 },
     ]);
+  });
+  it('starts a pre-release at its own final release', () => {
+    expect(releasePlan('7.25rc2', '7.25.1')).toEqual([{ major: 7, minor: 25, fromPatch: 0, toPatch: 1 }]);
   });
   it('reads nothing when up to date, newer, or on another major', () => {
     expect(releasePlan('6.49.23', '6.49.23')).toEqual([]);
@@ -63,5 +70,45 @@ describe('releaseNoteFixes', () => {
     expect(releaseNoteFixes('7.24.5', notes).get('CVE-2026-9999')?.fixedIn).toBe('7.24.6');
     expect(releaseNoteFixes('7.24.6', notes).size).toBe(0);
     expect(releaseNoteFixes('7.24.5', notes).has('CVE-2026-84411')).toBe(false);
+  });
+});
+
+// The CVEs MikroTik's 7.24 and 7.25 notes name, as published by 2026-12-07.
+describe('releaseNoteFixes, for a CVE fixed in two lines (#764)', () => {
+  const note = (version: string, ...ids: string[]) => ({ version, cves: ids.map((id) => ({ id, line: `system - improve stability (includes ${ids.join(', ')})` })) });
+  const line724 = [
+    note('7.24.3', 'CVE-2026-67278', 'CVE-2026-16347'),
+    note('7.24.5', 'CVE-2026-103903'),
+    note('7.24.6', 'CVE-2026-98432'),
+    note('7.24.7', 'CVE-2026-63887', 'CVE-2026-64320', 'CVE-2026-68431'),
+    note('7.24.8', 'CVE-2026-99362', 'CVE-2026-99744', 'CVE-2026-139281'),
+  ];
+  const line725 = [
+    note('7.25', 'CVE-2026-31431', 'CVE-2026-67280'),
+    note('7.25.1', 'CVE-2026-98432'),
+    note('7.25.2', 'CVE-2026-63887', 'CVE-2026-64320', 'CVE-2026-68431'),
+    note('7.25.3', 'CVE-2026-99362', 'CVE-2026-99744', 'CVE-2026-139281'),
+  ];
+  const notes = [...line724, ...line725];
+  const found = (v: string, n = notes) => [...releaseNoteFixes(v, n)].map(([id, f]) => `${id} ${f.fixedIn}`).sort();
+
+  it('leaves out what the long-term release already fixed', () => {
+    expect(found('7.24.8')).toEqual(['CVE-2026-31431 7.25', 'CVE-2026-67280 7.25']);
+  });
+  it("names the fix in the device's own line, not the other one", () => {
+    expect(found('7.24.6')).toContain('CVE-2026-63887 7.24.7');
+  });
+  it('still counts a CVE against stable when only long-term had the fix by then', () => {
+    expect(found('7.25.1')).toEqual([
+      'CVE-2026-139281 7.25.3', 'CVE-2026-63887 7.25.2', 'CVE-2026-64320 7.25.2', 'CVE-2026-68431 7.25.2',
+      'CVE-2026-99362 7.25.3', 'CVE-2026-99744 7.25.3',
+    ]);
+  });
+  it('counts nothing against the newest stable, nor an older line\'s fix against a newer line', () => {
+    expect(found('7.25.3')).toEqual([]);
+    expect(found('7.25', line724)).toEqual([]);
+  });
+  it('counts a pre-release as before its own final release', () => {
+    expect(found('7.25rc2')).toContain('CVE-2026-31431 7.25');
   });
 });

@@ -208,10 +208,15 @@ on demand. An NVD API key is optional; set `NVD_API_KEY` to use one.
 **MikroTik's release notes.** NVD can take weeks to list the versions a new CVE affects, and
 until it does, the CVE can't be matched. MikroTik's release notes name the fix straight away,
 for example "system - improve stability (includes CVE-2026-84411)" in 6.49.23. So the manager
-also reads the release notes of each release between a version you run and the newest one
-known for that major version, including releases in between. A CVE a release says it fixes
-counts against every earlier version of the same major version. It shows as **Fixed in** that
-release, with MikroTik's line quoted.
+also reads the release notes of each release from the start of a line you run (7.24, say) to the
+newest one known for that major version. A CVE a release says it fixes counts against earlier
+versions of the same major version. It shows as **Fixed in** that release, with MikroTik's line
+quoted.
+
+MikroTik often fixes the same CVE in the long-term and the stable line, so a device's own line
+decides: 7.24.8 isn't marked for a CVE that 7.24.7 and 7.25.2 both fixed, and 7.25.1 is.
+If only a newer line's notes name the CVE, it counts against your version. MikroTik may have fixed it in
+your line without saying so.
 
 - **Fetching:** release notes never change, so each one is read once.
 - **When NVD has the CVE:** if it has the CVE but doesn't list your version, the match still
