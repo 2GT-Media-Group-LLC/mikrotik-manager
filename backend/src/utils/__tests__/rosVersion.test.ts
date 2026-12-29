@@ -91,6 +91,16 @@ describe('updateAvailable', () => {
     expect(updateAvailable({ installed: '7.24.3', latest: null, status: null })).toBe(false);
   });
 
+  // A switch with no way out to the internet was shown as having an update.
+  it('does not take an error that says "available" for an update', () => {
+    for (const status of [
+      'ERROR: no DNS server available',
+      'no updates available',
+    ]) {
+      expect(updateAvailable({ installed: '7.25.3', latest: '', status })).toBe(false);
+    }
+  });
+
   it('does not treat a pre-release as an upgrade from the release', () => {
     expect(updateAvailable({ installed: '7.25', latest: '7.25beta3' })).toBe(false);
     expect(updateAvailable({ installed: '7.24.3', latest: '7.25beta3' })).toBe(true);
