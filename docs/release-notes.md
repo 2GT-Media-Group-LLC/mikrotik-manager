@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.9
 
 - **A failed update check no longer counts as an available update.** When a device had no latest version to report, any
   error with the word "available" in it, such as "no DNS server available", showed as an update and could send an alert.
@@ -1851,6 +1851,15 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.48
+
+- **A failed update check no longer counts as an available update.** When a device had no latest version to report, any
+  error with the word "available" in it, such as "no DNS server available", showed as an update and could send an alert.
+  It now shows **Not known** ([firmware](firmware.md),
+  [#758](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/758), by nedetm).
+
+Updating changes nothing in the database.
 
 ## 1.1.47
 
