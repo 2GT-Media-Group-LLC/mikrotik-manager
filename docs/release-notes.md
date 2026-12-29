@@ -3,6 +3,15 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **A failed update check no longer counts as an available update.** When a device had no latest version to report, any
+  error with the word "available" in it, such as "no DNS server available", showed as an update and could send an alert.
+  It now shows **Not known** ([firmware](firmware.md),
+  [#758](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/758), by nedetm).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.8
 
 - **Save SNMP walk masks more.** The MAC addresses inside spanning tree's bridge IDs stayed readable, though the file
