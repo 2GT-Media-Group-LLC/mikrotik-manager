@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 import { useAuthStore } from '../store/authStore';
 import { useSiteStore } from '../store/siteStore';
+import { CHANGE_TIMEOUT_MS, NO_TIMEOUT_GIVEN, requestTimeout } from '../utils/requestTimeout';
 import type { AlignmentSnapshot } from '../types/antennaAlignment';
 import type { TimeFormatPreference, TimeFormatPreferences } from '../types/timeFormat';
 import type {
@@ -35,7 +36,8 @@ const REPEAT_PARAMS = { indexes: null };
 
 const api = axios.create({
   baseURL: '/api',
-  timeout: 30000,
+  // Filled in per request below: a change waits longer than a read.
+  timeout: NO_TIMEOUT_GIVEN,
 });
 
 /**
@@ -46,7 +48,7 @@ const api = axios.create({
  * still finishing, and the next change met the device lock (#258). nginx allows
  * the API 300 seconds.
  */
-export const GUARDED = { timeout: 240_000 };
+export const GUARDED = { timeout: CHANGE_TIMEOUT_MS };
 
 // ─── Review changes (#255) ──────────────────────────────────────────────────
 /** One write the preview recorded, with the item it acts on as it is now. */
@@ -116,6 +118,7 @@ api.interceptors.request.use((config) => {
     config.headers['X-Preview-Changes'] = '1';
     previewStamped++;
   }
+  config.timeout = requestTimeout(config);
   const token = useAuthStore.getState().token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   // Active site travels with every request (issue #130). Injecting it here
