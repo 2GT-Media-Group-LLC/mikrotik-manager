@@ -18,9 +18,9 @@ export const PRE_CHANGE_TYPE = 'pre-change';
 /** A restorable backup this recent already covers the device. */
 export const FRESH_MINUTES = 10;
 /**
- * How long the change waits for the export. Most guarded calls from the UI
- * give up after 30 seconds, and the change itself still has to run after
- * this, so a slow export is dropped rather than waited for.
+ * How long the change waits for the export. Somebody is waiting for the change,
+ * which still has to run after this, so a slow export is dropped rather than
+ * waited for.
  */
 export const BUDGET_MS = 20_000;
 /** Pre-change backups kept per device; older ones are deleted as new ones are saved. */
