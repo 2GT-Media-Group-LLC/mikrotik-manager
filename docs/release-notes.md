@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.12
 
 - **The Clients page loads a little faster with very many clients.** Working out which VLAN each client is on no longer
   sorts every place it was seen. With 60,000 clients, the list loaded about 15% faster in our test. The VLANs shown stay the
