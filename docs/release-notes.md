@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.13
 
 - **Accounts limited to some sites no longer see the names of devices in other sites** in four places. User Manager's
   RADIUS clients and package servers leave those devices out, and the warnings before disconnecting a PPP session or a Wi-Fi client
