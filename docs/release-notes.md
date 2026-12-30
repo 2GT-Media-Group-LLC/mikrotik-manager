@@ -3,6 +3,14 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **The Clients page loads a little faster with very many clients.** Working out which VLAN each client is on no longer
+  sorts every place it was seen. With 60,000 clients, the list loaded about 15% faster in our test. The VLANs shown stay the
+  same ([#765](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/765), by ajnadox).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.11
 
 - **Changes on a slow device no longer show an error while they go through.** Many device changes, such as logging for a
