@@ -129,6 +129,18 @@ export async function readRouter(device: DeviceRow, address: string): Promise<Um
   return withCollector(device, async (c) => routerAt(await c.commandRunner().execute('/user-manager/router/print', { detail: '' }), address));
 }
 
+/** A device's RADIUS server at `address`, or undefined. Throws when the device doesn't say. */
+export async function radiusServerAt(c: DeviceCollector, address: string): Promise<Record<string, string> | undefined> {
+  return (await c.commandRunner().execute('/radius/print', { detail: '' })).find((r) => (r['address'] || '') === address);
+}
+
+/** Whether a device's RADIUS server at `address` has `secret`, read now. Throws when it can't be told. */
+export async function hasRadiusSecret(device: DeviceRow, address: string, secret: string): Promise<boolean> {
+  const row = await withCollector(device, (c) => radiusServerAt(c, address));
+  if (row && (!row['secret'] || /^\*+$/.test(row['secret']))) throw new Error('its secret could not be read');
+  return row?.['secret'] === secret;
+}
+
 export interface RouterSecretChange {
   result: 'added' | 'updated';
   /** Put User Manager back as it was: for when the other end didn't take the new secret. */

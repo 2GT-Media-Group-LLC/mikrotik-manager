@@ -20,7 +20,7 @@ const SW = { id: 2, name: 'sw', ip_address: '192.0.2.2' };
 
 // The two devices, as far as this change touches them.
 const um = { routers: [] as Row[], fail: {} as Record<string, { error: Error; written?: boolean }>, down: false };
-const sw = { radius: [] as Row[], fail: null as Error | null, written: false };
+const sw = { radius: [] as Row[], fail: null as Error | null, written: false, down: false, unreadable: false };
 
 const umRun = async (cmd: string, p: Row = {}): Promise<Row[]> => {
   if (cmd === '/user-manager/router/print') return um.routers.map((r) => ({ ...r }));
@@ -42,17 +42,19 @@ const swWrite = (row: Row) => {
 };
 jest.mock('../../services/mikrotik/DeviceCollector', () => ({
   DeviceCollector: jest.fn((d: { id: number }) => ({
-    connect: async () => { if (d.id === 1 && um.down) throw new Error('Connection timeout'); },
+    connect: async () => { if (d.id === 1 ? um.down : sw.down) throw new Error('Connection timeout'); },
     disconnect: () => undefined,
-    commandRunner: () => ({ execute: umRun }),
-    getDot1x: async () => ({ radius: sw.radius.map((r) => ({ ...r })) }),
+    commandRunner: () => ({ execute: d.id === 1 ? umRun : async () => {
+      if (sw.unreadable) throw new Error('Read timeout');
+      return sw.radius.map((r) => ({ ...r }));
+    } }),
     setMenuItem: async (_m: string, _id: string, f: Row) => swWrite(f),
     addMenuItem: async (_m: string, f: Row) => swWrite(f),
   })),
 }));
 
 /** How Change Guard ends the change; the switch is put back when it reverts. */
-let guard: 'stands' | 'unreachable' | 'reverts' = 'stands';
+let guard: 'stands' | 'unreachable' | 'reverts' | 'lost' = 'stands';
 /** A binary restore brings everything back; script mode leaves secrets as they are (scriptRestore.ts). */
 let mode: 'binary' | 'script' = 'binary';
 jest.mock('../../services/changeGuard/guardedRoute', () => {
@@ -78,6 +80,8 @@ jest.mock('../../services/changeGuard/guardedRoute', () => {
         return res.json({ ...result, ...(guard === 'reverts' ? await revert() : {}) });
       } catch (e) {
         if (e instanceof actual.GuardedRefusal) return res.status((e as { status: number }).status).json((e as { body: object }).body);
+        // Out of reach after the write: there is no result, only what afterReverting says.
+        if (guard === 'lost') return res.json(await revert());
         if (isPartialApply(e)) await revert();
         return res.status(500).json({ error: (e as Error).message });
       }
@@ -102,7 +106,7 @@ const trap = (m: string) => new RouterOSTrapError(m);
 beforeEach(() => {
   jest.mocked(queryOne).mockImplementation((async (_s: string, [id]: number[]) => (id === 1 ? UM : id === 2 ? SW : null)) as never);
   Object.assign(um, { routers: [{ '.id': '*5', name: 'sw', address: '192.0.2.2', 'shared-secret': 'old' }], fail: {}, down: false });
-  Object.assign(sw, { radius: [{ '.id': '*1', address: '192.0.2.1', service: 'login', secret: 'old' }], fail: null, written: false });
+  Object.assign(sw, { radius: [{ '.id': '*1', address: '192.0.2.1', service: 'login', secret: 'old' }], fail: null, written: false, down: false, unreadable: false });
   guard = 'stands';
   mode = 'binary';
 });
@@ -134,6 +138,13 @@ describe('a switch that does not take or keep it', () => {
     expect(umSecret()).toBe('old');
   });
 
+  it('writes nothing when its RADIUS servers cannot be read, rather than adding a second one', async () => {
+    sw.unreadable = true;
+    expect((await link()).status).toBe(500);
+    expect(umSecret()).toBe('old');
+    expect(sw.radius).toEqual([expect.objectContaining({ secret: 'old', service: 'login' })]);
+  });
+
   it('puts User Manager back when it refuses', async () => {
     sw.fail = trap('failure: not allowed');
     const res = await link();
@@ -162,6 +173,39 @@ describe('a switch that does not take or keep it', () => {
     expect(res.body.message).toMatch(/both keep the new one/);
     expect(umSecret()).not.toBe('old');
     expect(umSecret()).toBe(sw.radius[0].secret);
+  });
+
+  describe('when it does not confirm the secret and the revert does not cover secrets', () => {
+    beforeEach(() => { mode = 'script'; });
+
+    it.each([[true, 'reverts'], [false, 'reverts'], [true, 'lost'], [false, 'lost']] as const)('asks it which one it has (written: %s, %s)', async (written, how) => {
+      guard = how;
+      Object.assign(sw, { fail: new Error('Read timeout'), written });
+      const res = await link();
+      expect(umSecret()).toBe(sw.radius[0].secret);
+      expect(umSecret() === 'old').toBe(!written);
+      if (how === 'lost') expect(res.body.message).toMatch(written ? /both keep the new one/ : /earlier secret again/);
+    });
+
+    it('says to link them again when it does not answer', async () => {
+      guard = 'lost';
+      Object.assign(sw, { fail: new Error('Read timeout'), down: true });
+      expect((await link()).body).toEqual({ undo_failed: true, message: expect.stringMatching(/couldn’t make sure.*Connection timeout.*Link them again/) });
+    });
+
+    it('does not take asterisks for another secret', async () => {
+      guard = 'lost';
+      sw.radius[0].secret = '*****';
+      sw.fail = new Error('Read timeout');
+      expect((await link()).body).toEqual({ undo_failed: true, message: expect.stringMatching(/its secret could not be read.*Link them again/) });
+    });
+  });
+
+  it('says so when User Manager cannot be put back', async () => {
+    guard = 'reverts';
+    um.routers[0]['shared-secret'] = '*****';
+    const res = await link();
+    expect(res.body).toMatchObject({ undo_failed: true, message: expect.stringMatching(/earlier secret could not be read.*Link them again/) });
   });
 
   it.each(['binary', 'script'] as const)('takes a new entry off User Manager again (%s)', async (m) => {

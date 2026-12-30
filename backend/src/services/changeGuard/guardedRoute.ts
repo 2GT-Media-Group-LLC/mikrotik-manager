@@ -216,8 +216,9 @@ export async function withGuardedChange<T>(
         : { result: outcome.result }),
       ...extra,
       // A change that severed the connection produces no result — the request never
-      // got a reply. Say what is happening rather than returning a bare guard block.
-      ...(outcome.result === undefined && outcome.autoReverting
+      // got a reply. Say what is happening rather than returning a bare guard block,
+      // unless afterReverting said it with what it means for this change.
+      ...(outcome.result === undefined && outcome.autoReverting && extra.message === undefined
         ? { message: 'Contact with the device was lost while applying this change. It is restoring itself and should come back shortly.' }
         : {}),
       guard: {

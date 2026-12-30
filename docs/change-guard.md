@@ -136,7 +136,8 @@ T+3m     device is back, change undone, scheduler and restore point gone
 
 The request returns **HTTP 200** with `guard.auto_reverting: true` and the message
 *"Contact with the device was lost while applying this change. It is restoring itself and
-should come back shortly."* — deliberately not an error.
+should come back shortly."* — deliberately not an error. A change that also touches something
+else, such as User Manager or a remote site's record, says what became of that instead.
 
 This matters. The most dangerous changes sever the very connection carrying them, so the
 API call times out even though the change succeeded on the device. **Reachability, not the

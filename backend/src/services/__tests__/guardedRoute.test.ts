@@ -83,6 +83,13 @@ describe('withGuardedChange', () => {
     expect(res.body).toMatchObject({ undone: true, message: expect.stringMatching(/^Contact with the device was lost/) });
   });
 
+  it('keeps what afterReverting says about a change that took the connection with it', async () => {
+    mockOutcome = () => ({ result: undefined, confirmed: false, autoReverting: true });
+    const res = fakeRes();
+    await withGuardedChange(1, req, res, meta, async () => ({}), undefined, { afterReverting: async () => ({ message: 'put back, link them again' }) });
+    expect(res.body).toMatchObject({ message: 'put back, link them again', guard: { auto_reverting: true } });
+  });
+
   it('runs afterReverting when a part-applied change is left to restore itself', async () => {
     mockOutcome = () => { throw new PartialApplyRevertError('Half done.', null, new Date(0)); };
     const res = fakeRes();

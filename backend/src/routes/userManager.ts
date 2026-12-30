@@ -14,7 +14,7 @@ import { requireAuth, requireWrite, requireSiteAdmin, isSiteScoped } from '../mi
 import { activeSite } from '../middleware/site';
 import { siteScopeDevices } from '../utils/siteScope';
 import { deviceSiteAccess, deviceIdParam, guardIdParams, devicesDenied, strictId } from '../utils/siteAccess';
-import { readUserManager, removeSession, saveUser, removeUser, readRouter, setRouterSecret, type RouterSecretChange, type UmRouterEntry } from '../services/userManager';
+import { readUserManager, removeSession, saveUser, removeUser, readRouter, setRouterSecret, radiusServerAt, hasRadiusSecret, type RouterSecretChange, type UmRouterEntry } from '../services/userManager';
 import { isItemId, parseUmUser } from '../utils/userManager';
 import { isSealed } from '../utils/sealed';
 import { withVlanAttributes, newSharedSecret } from '../utils/dot1xEdit';
@@ -168,11 +168,11 @@ router.post('/:id/link-dot1x', deviceSiteAccess(deviceIdParam), requireSiteAdmin
   const swName = sw.name.trim();
   let written: RouterSecretChange | null = null;
   let hadEntry = false;
+  let confirmed = false; // the switch answered that it took the new secret
   await withGuardedChange(switchId, req, res,
     { kind: 'radius.set', summary: `802.1X authenticates against User Manager on ${umName} (${umAddress})` },
     async (c) => {
-      const radius = (await c.getDot1x()).radius;
-      const there = radius.find((r) => (r['address'] || '') === umAddress);
+      const there = await radiusServerAt(c, umAddress);
       hadEntry = !!there;
       try {
         written = await setRouterSecret(um, existing, swName, nasAddress, secret);
@@ -188,6 +188,7 @@ router.post('/:id/link-dot1x', deviceSiteAccess(deviceIdParam), requireSiteAdmin
         } else {
           await c.addMenuItem('/radius', { address: umAddress, service: 'dot1x', secret, comment: `User Manager on ${umName}` });
         }
+        confirmed = true;
       } catch (e) {
         // Refused: the switch has its old secret. With no answer it may have
         // either, so Change Guard puts it back and afterReverting decides here.
@@ -207,17 +208,23 @@ router.post('/:id/link-dot1x', deviceSiteAccess(deviceIdParam), requireSiteAdmin
     undefined,
     {
       afterReverting: async ({ mayHaveFired, mode }) => {
-        // Script mode leaves secrets alone: a RADIUS server the switch already
-        // had keeps the new one, and so must User Manager.
-        if (hadEntry && mode === 'script') {
-          return { message: `Change Guard is putting ${swName} back as it was, apart from the secret: it and ${umName} both keep the new one.` };
+        if (!written) return {}; // contact was lost before either end was written
+        const reverting = `Change Guard ${mayHaveFired ? 'may have put' : 'is putting'} ${swName} back as it was`;
+        try {
+          // Script mode leaves secrets alone: a RADIUS server the switch already
+          // had keeps the one it has now, and User Manager must have the same.
+          // That is the new one if the switch confirmed it; otherwise ask.
+          if (hadEntry && mode === 'script' && (confirmed || await hasRadiusSecret(sw, umAddress, secret))) {
+            return { message: `${reverting}, apart from the secret: it and ${umName} both keep the new one.` };
+          }
+          await written.undo();
+        } catch (e) {
+          return {
+            undo_failed: true,
+            message: `${reverting}, but MikroMan couldn’t make sure that ${umName} has the same secret (${(e as Error).message}). Link them again once both answer.`,
+          };
         }
-        await written?.undo();
-        return {
-          message: mayHaveFired
-            ? `Change Guard may have put ${swName} back as it was, so ${umName} has its earlier secret again. Link them again.`
-            : `Change Guard is putting ${swName} back as it was, and ${umName} has its earlier secret again.`,
-        };
+        return { message: `${reverting}${mayHaveFired ? `, so ${umName} has its earlier secret again. Link them again.` : `, and ${umName} has its earlier secret again.`}` };
       },
     });
 });
