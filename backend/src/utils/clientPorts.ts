@@ -254,10 +254,13 @@ export const currentIpOrder = (c: string, d: string) =>
  * host, and a bridge without VLAN filtering reports none, while the router
  * above knows. Live sightings only, or all of them once none is live. Two
  * different VLANs settle nothing.
+ *
+ * They agree when the lowest is the highest. COUNT(DISTINCT) says the same, but
+ * sorts for every client: 1.5 seconds more with 60,000 of them.
  */
 const AGREED_VLAN = `CASE WHEN bool_or(COALESCE(h.active, FALSE))
-              THEN CASE WHEN COUNT(DISTINCT h.vlan_id) FILTER (WHERE h.active) = 1 THEN MIN(h.vlan_id) FILTER (WHERE h.active) END
-              WHEN COUNT(DISTINCT h.vlan_id) = 1 THEN MIN(h.vlan_id) END`;
+              THEN CASE WHEN MIN(h.vlan_id) FILTER (WHERE h.active) = MAX(h.vlan_id) FILTER (WHERE h.active) THEN MIN(h.vlan_id) FILTER (WHERE h.active) END
+              WHEN MIN(h.vlan_id) = MAX(h.vlan_id) THEN MIN(h.vlan_id) END`;
 
 /**
  * `client_names(mac, site_id, hostname, ip_address, ip_source, vlan_id)`: a client's name and

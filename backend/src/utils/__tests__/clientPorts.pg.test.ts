@@ -157,6 +157,36 @@ suite('client port and upstream choice against Postgres (#363)', () => {
     expect(reads.filter((l) => !/loops=1\)|never executed/.test(l))).toEqual([]);
   });
 
+  it('fills in the VLAN a client\'s sightings agree on, live ones first (#729)', async () => {
+    const cases: Record<string, { sightings: [string, boolean, number | null][]; vlan: number | null }> = {
+      '02:00:00:00:07:01': { sightings: [['asw', true, null], ['csw', true, 20], ['rtr', true, 20]], vlan: 20 },
+      '02:00:00:00:07:02': { sightings: [['asw', true, 10], ['csw', true, 20]], vlan: null },
+      '02:00:00:00:07:03': { sightings: [['asw', false, 10], ['csw', true, 20]], vlan: 20 },
+      '02:00:00:00:07:04': { sightings: [['asw', false, 10], ['csw', true, null]], vlan: null },
+      '02:00:00:00:07:05': { sightings: [['asw', false, 10], ['csw', false, 10]], vlan: 10 },
+      '02:00:00:00:07:06': { sightings: [['asw', false, 10], ['csw', false, 20]], vlan: null },
+    };
+    try {
+      for (const [mac, c] of Object.entries(cases)) {
+        for (const [device, active, vlan] of c.sightings) {
+          await db.query(`INSERT INTO clients (device_id, mac_address, interface_name, active, vlan_id) VALUES ($1, $2, 'ether9', $3, $4)`,
+            [id[device], mac, active, vlan]);
+        }
+      }
+      const rows = await db.query<{ mac: string; vlan_id: number | null }>(
+        `WITH ${CLIENT_NAMES_CTE} SELECT mac, vlan_id FROM client_names WHERE mac LIKE '02:00:00:00:07:%'`);
+      expect(Object.fromEntries(rows.map((r) => [r.mac, r.vlan_id])))
+        .toEqual(Object.fromEntries(Object.entries(cases).map(([mac, c]) => [mac, c.vlan])));
+    } finally {
+      await db.query(`DELETE FROM clients WHERE mac_address LIKE '02:00:00:00:07:%'`);
+    }
+  });
+
+  // COUNT(DISTINCT) sorts for each client, 1.5 seconds in all with 60,000 of them. The plan doesn't show it.
+  it('works out the names and VLANs without a sort for each client', () => {
+    expect(CLIENT_NAMES_CTE).not.toMatch(/DISTINCT/i);
+  });
+
   it('shows a client on the edge port, not on an uplink bond', async () => {
     const p = await picks();
     expect(p['02:00:00:00:00:01']).toBe('asw/ether5');
