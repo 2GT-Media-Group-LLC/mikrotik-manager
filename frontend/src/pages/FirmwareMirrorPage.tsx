@@ -296,7 +296,7 @@ function MirrorCard({ mirror: m }: { mirror: FirmwareMirror }) {
         <HardDrive className="w-4 h-4 text-gray-400" />
         <div>
           <div className="text-sm font-semibold text-gray-900 dark:text-white">
-            {m.server?.name ?? 'Missing device'} <span className="font-normal text-gray-400 font-mono text-xs">{m.effective_address}</span>
+            {m.server?.name ?? (m.server_elsewhere ? 'A device in another site' : 'Missing device')} <span className="font-normal text-gray-400 font-mono text-xs">{m.effective_address}</span>
           </div>
           <div className="text-xs text-gray-500 dark:text-slate-400">
             {m.site ? `Site: ${m.site.name}` : 'Whole fleet'} · folder <span className="font-mono">{m.path}/</span> · keeps {m.keep_versions} version{m.keep_versions === 1 ? '' : 's'} ·{' '}

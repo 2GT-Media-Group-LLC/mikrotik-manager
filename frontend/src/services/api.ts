@@ -2145,6 +2145,8 @@ export type MirrorChannel = 'stable' | 'long-term' | 'testing';
 export interface FirmwareMirror {
   id: number;
   server: { id: number; name: string; ip_address: string; ros_version: string | null } | null;
+  /** The package server is in a site this account can't see now, so `server` is null. */
+  server_elsewhere?: boolean;
   site: { id: number; name: string } | null;
   folder: string;
   /** Mount point of the disk holding the packages; null: internal storage. */

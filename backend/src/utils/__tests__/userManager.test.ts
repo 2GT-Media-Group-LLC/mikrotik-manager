@@ -40,9 +40,19 @@ describe('User Manager reads (#251)', () => {
   });
 
   it('links authenticating devices to managed ones by address', () => {
-    const m = matchNasToDevices(routers, [{ id: 7, name: 'BonusRoom', addresses: ['10.22.87.11'] }]);
+    const m = matchNasToDevices(routers, [{ id: 7, name: 'BonusRoom', addresses: ['10.22.87.11'] }], {}, () => true);
     expect(m.get('*5')).toEqual({ id: 7, name: 'BonusRoom' });
     expect(m.has('*1')).toBe(false);
+  });
+
+  it('takes the device nearest the server when sites reuse an address, and names none it may not', () => {
+    const at = (id: number, site_id: number, jump_host_id: number | null) => ({ id, name: `d${id}`, site_id, jump_host_id, addresses: ['10.22.87.11'] });
+    const match = (devices: ReturnType<typeof at>[], canSee: (s: number | null) => boolean = () => true) =>
+      matchNasToDevices(routers, devices, { site_id: 1, jump_host_id: null }, canSee).get('*5')?.id;
+    expect(match([at(8, 2, null), at(7, 1, 4)])).toBe(7); // the same site first
+    expect(match([at(8, 2, 5), at(9, 3, null)])).toBe(9); // then one reached the same way
+    expect(match([at(8, 2, 5)])).toBeUndefined(); // behind another jump host: another network
+    expect(match([at(9, 3, null)], (s) => s === 1)).toBeUndefined();
   });
 
   it('only accepts RouterOS item ids', () => {

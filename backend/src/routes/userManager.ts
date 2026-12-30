@@ -13,7 +13,7 @@ import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite, requireSiteAdmin, isSiteScoped } from '../middleware/auth';
 import { activeSite } from '../middleware/site';
 import { siteScopeDevices } from '../utils/siteScope';
-import { deviceSiteAccess, deviceIdParam, guardIdParams, devicesDenied, strictId } from '../utils/siteAccess';
+import { deviceSiteAccess, deviceIdParam, guardIdParams, devicesDenied, roleInSite, strictId } from '../utils/siteAccess';
 import { readUserManager, removeSession, saveUser, removeUser, readRouter, setRouterSecret, radiusServerAt, hasRadiusSecret, type RouterSecretChange, type UmRouterEntry } from '../services/userManager';
 import { isItemId, parseUmUser } from '../utils/userManager';
 import { isSealed } from '../utils/sealed';
@@ -62,7 +62,7 @@ router.get('/:id', deviceSiteAccess(deviceIdParam), async (req, res) => {
   const d = await serverDevice(req, res);
   if (!d) return;
   try {
-    res.json({ device: { id: d.id, name: d.name.trim(), ip_address: d.ip_address }, ...(await readUserManager(d)) });
+    res.json({ device: { id: d.id, name: d.name.trim(), ip_address: d.ip_address }, ...(await readUserManager(d, (site) => roleInSite(req.user!, site) !== null)) });
   } catch (e) {
     res.status(502).json({ error: `Couldn’t read User Manager on ${d.name.trim()}: ${(e as Error).message}` });
   }

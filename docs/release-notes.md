@@ -3,6 +3,22 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Accounts limited to some sites no longer see the names of devices in other sites** in four places. User Manager's
+  RADIUS clients and package servers leave those devices out, and the warnings before disconnecting a PPP session or a Wi-Fi client
+  that is a managed device still appear, without its name. Low severity; it only matters if you use site-limited
+  accounts ([GHSA-cgwm-mqj7-837c](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-cgwm-mqj7-837c),
+  reported by ajnadox).
+- **The right device is named when sites reuse the same addresses.** User Manager's RADIUS clients and the PPP warning now
+  look for a device in the same site first.
+- **Linking a switch's 802.1X to User Manager keeps the same secret on both.** User Manager got the new secret before the
+  switch had answered, so if the switch was offline, or Change Guard put it back, the two no longer matched and its 802.1X logins
+  stopped. User Manager now follows the switch, and the page asks you to link them again when MikroMan can't tell which secret
+  it has ([user manager](user-manager.md), [#766](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/766), by ajnadox).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.12
 
 - **The Clients page loads a little faster with very many clients.** Working out which VLAN each client is on no longer
@@ -1883,6 +1899,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.51
+
+- **Accounts limited to some sites no longer see the names of devices in other sites** in four places. User Manager's
+  RADIUS clients and package servers leave those devices out, and the warnings before disconnecting a PPP session or a Wi-Fi client
+  that is a managed device still appear, without its name. Low severity; it only matters if you use site-limited
+  accounts ([GHSA-cgwm-mqj7-837c](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-cgwm-mqj7-837c),
+  reported by ajnadox).
+- **The right device is named when sites reuse the same addresses.** User Manager's RADIUS clients and the PPP warning now
+  look for a device in the same site first.
+
+Updating changes nothing in the database.
 
 ## 1.1.50
 
