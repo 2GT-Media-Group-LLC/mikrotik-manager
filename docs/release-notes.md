@@ -3,6 +3,19 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-rc.14
+
+1.2.0-rc.13 was never published: new advisories for a library came out before its images were built, so it failed our
+checks. This release brings its changes too, listed below.
+
+- **Nobody can use up the server's memory through the live updates connection.** It opens before MikroMan checks
+  the login, so anyone who could reach the web page could make the server hold on to memory until it ran out. A bug that could
+  crash it is fixed as well. Both were in the `ws` library, updated to 8.23.4
+  ([GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234),
+  [GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr)).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.13
 
 - **Accounts limited to some sites no longer see the names of devices in other sites** in four places. User Manager's
@@ -1899,6 +1912,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.52
+
+1.1.51 was never published: new advisories for a library came out before its images were built, so it failed our
+checks. This release brings its changes too, listed below.
+
+- **Nobody can use up the server's memory through the live updates connection.** It opens before the manager checks
+  the login, so anyone who could reach the web page could make the server hold on to memory until it ran out. A bug that could
+  crash it is fixed as well. Both were in the `ws` library, updated to 8.23.4
+  ([GHSA-rx28-c24h-x234](https://github.com/advisories/GHSA-rx28-c24h-x234),
+  [GHSA-w7p6-25gg-jppr](https://github.com/advisories/GHSA-w7p6-25gg-jppr)).
+
+Updating changes nothing in the database.
 
 ## 1.1.51
 
