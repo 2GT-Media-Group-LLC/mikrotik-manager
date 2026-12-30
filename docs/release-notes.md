@@ -7,6 +7,18 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **Accounts limited to some sites no longer see the names of devices in other sites** in four places. User Manager's
+  RADIUS clients and package servers leave those devices out, and the warnings before disconnecting a PPP session or a Wi-Fi client
+  that is a managed device still appear, without its name. Low severity; it only matters if you use site-limited
+  accounts ([GHSA-cgwm-mqj7-837c](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-cgwm-mqj7-837c),
+  reported by ajnadox).
+- **The right device is named when sites reuse the same addresses.** User Manager's RADIUS clients and the PPP warning now
+  look for a device in the same site first.
+
+Updating changes nothing in the database.
+
 ## 1.1.50
 
 - **Changes on a slow device no longer show an error while they go through.** Many device changes, such as logging for a

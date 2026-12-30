@@ -7,6 +7,8 @@
  * device. Field names are as a CHR on 7.24.5 reports them (#251).
  */
 
+import { nearestDevice, type Placed } from './nearestDevice';
+
 type Row = Record<string, string>;
 
 const pick = (row: Row, keys: string[]): Row => {
@@ -65,19 +67,21 @@ export function splitAttributes(v: string | undefined): [string, string][] {
 }
 
 /**
- * Which managed device each authenticating device (NAS) is, by address.
- * `devices` carries every address a managed device has.
+ * Which managed device each authenticating device (NAS) is, by address, seen
+ * from the User Manager device `from`. `devices` carries every address a
+ * managed device has. One the account can't see is left out rather than named
+ * (GHSA-cgwm-mqj7-837c).
  */
 export function matchNasToDevices(
-  routers: Row[], devices: { id: number; name: string; addresses: string[] }[],
+  routers: Row[], devices: (Placed & { id: number; name: string; addresses: string[] })[],
+  from: Placed, canSee: (siteId: number | null) => boolean,
 ): Map<string, { id: number; name: string }> {
-  const byAddress = new Map<string, { id: number; name: string }>();
-  for (const d of devices) for (const a of d.addresses) if (a && !byAddress.has(a)) byAddress.set(a, { id: d.id, name: d.name });
   const out = new Map<string, { id: number; name: string }>();
   for (const r of routers) {
     const addr = (r['address'] || '').split('/')[0].trim();
-    const hit = byAddress.get(addr);
-    if (hit && r['.id']) out.set(r['.id'], hit);
+    if (!addr || !r['.id']) continue;
+    const hit = nearestDevice(devices.filter((d) => d.addresses.includes(addr)), from);
+    if (hit && canSee(hit.site_id ?? null)) out.set(r['.id'], { id: hit.id, name: hit.name });
   }
   return out;
 }

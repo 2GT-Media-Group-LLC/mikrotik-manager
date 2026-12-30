@@ -8,6 +8,7 @@ import { logSafe } from '../utils/logSafe';
 import { requireAuth, requireAdmin, requireWrite } from '../middleware/auth';
 import { siteList, siteScopeByDevice, siteScopeByNullableDevice } from '../utils/siteScope';
 import { fluxDeviceFilter, roleInSite } from '../utils/siteAccess';
+import { UNSEEN_DEVICE } from '../utils/nearestDevice';
 import { activeSite, writableScope } from '../middleware/site';
 import { PollerService } from '../services/PollerService';
 import { getQueryApi, bucket } from '../config/influxdb';
@@ -610,14 +611,16 @@ router.post('/:mac/disconnect', requireWrite, async (req, res) => {
   }
 
   if (req.body?.confirm_managed !== true) {
-    const managed = await queryOne<{ name: string }>(
-      `SELECT d.name FROM interfaces i JOIN devices d ON d.id = i.device_id WHERE LOWER(i.mac_address) = $1 LIMIT 1`,
+    const managed = await queryOne<{ name: string; site_id: number | null }>(
+      `SELECT d.name, d.site_id FROM interfaces i JOIN devices d ON d.id = i.device_id WHERE LOWER(i.mac_address) = $1 LIMIT 1`,
       [mac]
     );
     if (managed) {
+      // Warned about either way, but named only for an account that can see it (GHSA-cgwm-mqj7-837c).
+      const seen = roleInSite(req.user!, managed.site_id) !== null;
       return res.status(409).json({
-        managed_device: managed.name,
-        error: `This is ${managed.name}, a managed device. Disconnecting it drops it and anything reached through it until it reconnects, possibly including the manager's connection to them.`,
+        managed_device: seen ? managed.name : UNSEEN_DEVICE,
+        error: `This is ${seen ? `${managed.name}, a managed device` : UNSEEN_DEVICE}. Disconnecting it drops it and anything reached through it until it reconnects, possibly including the manager's connection to them.`,
       });
     }
   }

@@ -66,9 +66,16 @@ async function manageableClients(m: MirrorRow, req: Request): Promise<number[]> 
   return rows.filter((r) => canManage(c, r.site_id)).map((r) => r.device_id);
 }
 
+/**
+ * A mirror as the caller may see it. Its server and clients are shown by the
+ * site they're in now: one moved to a site the account can't see is left out,
+ * and so is the last error, which can name the server (GHSA-cgwm-mqj7-837c).
+ */
 async function describe(m: MirrorRow, c: PresetCaller) {
-  const server = await queryOne<{ id: number; name: string; ip_address: string; ros_version: string | null }>(
-    `SELECT id, name, ip_address, ros_version FROM devices WHERE id = $1`, [m.device_id]);
+  const device = await queryOne<{ id: number; name: string; ip_address: string; ros_version: string | null; site_id: number | null }>(
+    `SELECT id, name, ip_address, ros_version, site_id FROM devices WHERE id = $1`, [m.device_id]);
+  const elsewhere = !!device && !canSee(c, device.site_id);
+  const server = elsewhere ? null : device;
   const site = m.site_id == null ? null : await queryOne<{ id: number; name: string }>(`SELECT id, name FROM sites WHERE id = $1`, [m.site_id]);
   const files = await query<{ version: string; package: string; architecture: string; filename: string; size_bytes: string }>(
     `SELECT version, package, architecture, filename, size_bytes FROM firmware_mirror_files WHERE mirror_id = $1 ORDER BY filename`, [m.id]);
@@ -80,12 +87,15 @@ async function describe(m: MirrorRow, c: PresetCaller) {
     v.files.push({ package: f.package, architecture: f.architecture, filename: f.filename, size_bytes: size });
     v.total_bytes += size;
   }
-  const clients = await query<{ device_id: number; name: string; status: string; error: string | null }>(
-    `SELECT c.device_id, d.name, c.status, c.error FROM firmware_mirror_clients c JOIN devices d ON d.id = c.device_id
-      WHERE c.mirror_id = $1 ORDER BY d.name`, [m.id]);
+  const clients = (await query<{ device_id: number; name: string; status: string; error: string | null; site_id: number | null }>(
+    `SELECT c.device_id, d.name, c.status, c.error, d.site_id FROM firmware_mirror_clients c JOIN devices d ON d.id = c.device_id
+      WHERE c.mirror_id = $1 ORDER BY d.name`, [m.id]))
+    .filter((r) => canSee(c, r.site_id))
+    .map(({ site_id: _site, ...r }) => { void _site; return r; });
   return {
     id: m.id,
     server: server ? { id: server.id, name: server.name.trim(), ip_address: server.ip_address, ros_version: server.ros_version } : null,
+    server_elsewhere: elsewhere,
     site,
     folder: m.folder,
     disk: m.disk,
@@ -97,7 +107,7 @@ async function describe(m: MirrorRow, c: PresetCaller) {
     auto_sync: m.auto_sync,
     channel: m.channel,
     status: m.status,
-    last_error: m.last_error,
+    last_error: elsewhere && m.last_error ? 'The package server is in a site you can’t see' : m.last_error,
     last_sync_at: m.last_sync_at,
     free_bytes: m.free_bytes == null ? null : Number(m.free_bytes),
     total_bytes: m.total_bytes == null ? null : Number(m.total_bytes),

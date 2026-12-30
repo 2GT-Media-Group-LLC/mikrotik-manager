@@ -3,7 +3,8 @@ import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { siteScopeByDevice } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
-import { deviceSiteAccess, deviceIdQuery, strictId } from '../utils/siteAccess';
+import { deviceSiteAccess, deviceIdQuery, roleInSite, strictId } from '../utils/siteAccess';
+import { nearestDevice, UNSEEN_DEVICE, type Placed } from '../utils/nearestDevice';
 import { deviceWriteLock, deviceIdFromQuery } from '../services/changeGuard/deviceLock';
 import { withGuardedChange } from '../services/changeGuard/guardedRoute';
 import { DeviceCollector, type DeviceRow } from '../services/mikrotik/DeviceCollector';
@@ -158,11 +159,15 @@ router.post('/ppp/disconnect', requireWrite, async (req, res) => {
   if (!session) return res.json({ message: `${name || 'That session'} has already disconnected` });
   const address = session['address'];
   if (address && req.body?.confirm_managed !== true) {
-    const managed = await queryOne<{ name: string }>(`SELECT name FROM devices WHERE ip_address = $1 LIMIT 1`, [address]);
+    const there = await query<{ name: string; site_id: number | null; jump_host_id: number | null }>(
+      `SELECT name, site_id, jump_host_id FROM devices WHERE ip_address = $1 ORDER BY id`, [address]);
+    const managed = nearestDevice(there, r.device as Placed) ?? there[0];
     if (managed) {
+      // Warned about either way, but named only for an account that can see it (GHSA-cgwm-mqj7-837c).
+      const seen = roleInSite(req.user!, managed.site_id) !== null;
       return res.status(409).json({
-        managed_device: managed.name,
-        error: `This session is ${managed.name}, a managed device (${address}). Disconnecting it drops the manager's connection to it until it dials back in.`,
+        managed_device: seen ? managed.name : UNSEEN_DEVICE,
+        error: `This session is ${seen ? `${managed.name}, a managed device` : UNSEEN_DEVICE} (${address}). Disconnecting it drops the manager's connection to it until it dials back in.`,
       });
     }
   }

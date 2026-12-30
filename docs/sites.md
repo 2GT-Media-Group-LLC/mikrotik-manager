@@ -114,6 +114,8 @@ What a site-limited account gets:
 - **Only its sites.** The site switcher lists only them, and "All my sites" covers all of
   them. Devices, clients, events, backups, topology, search and the rest show nothing from
   other sites. A device in another site answers "not found", so its existence doesn't leak.
+  Where a page has to mention one, such as the warning before disconnecting a session that
+  is a managed device, it says "another managed device" without its name.
   Tags are shared across the fleet, but their device counts include only its sites.
   Traffic analytics shows only its sites' traffic (see [Traffic](traffic.md)).
 - **Edits stay in its sites.** Renaming a client, setting its category or editing its notes

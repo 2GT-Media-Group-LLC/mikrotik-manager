@@ -13,6 +13,7 @@ import {
   pickSettings, pickUsers, pickGroups, pickRouters, pickSessions, matchNasToDevices, SESSION_FIELDS,
 } from '../utils/userManager';
 import { canonicalIp } from './netflow/attribution';
+import type { Placed } from '../utils/nearestDevice';
 
 export const USER_MANAGER_RECHECK_MS = 86_400_000;
 
@@ -48,8 +49,11 @@ export interface UserManagerView {
   sessions: { active: Record<string, string>[]; recent: Record<string, string>[] };
 }
 
-/** Everything the page shows, read from the device now, secrets removed. */
-export async function readUserManager(device: DeviceRow): Promise<UserManagerView> {
+/**
+ * Everything the page shows, read from the device now, secrets removed. Its
+ * RADIUS clients are named only when `canSee` allows the site they're in.
+ */
+export async function readUserManager(device: DeviceRow, canSee: (siteId: number | null) => boolean): Promise<UserManagerView> {
   const raw = await withCollector(device, async (c) => {
     const run = c.commandRunner();
     const [settings, users, groups, routers, sessions] = await Promise.all([
@@ -63,16 +67,18 @@ export async function readUserManager(device: DeviceRow): Promise<UserManagerVie
     return { settings, users, groups, routers, sessions };
   });
 
-  const managed = await query<{ id: number; name: string; ip_address: string; ip_addresses_jsonb: { address?: string }[] | null }>(
-    `SELECT id, name, ip_address, ip_addresses_jsonb FROM devices`);
+  const managed = await query<{ id: number; name: string; site_id: number | null; jump_host_id: number | null; ip_address: string; ip_addresses_jsonb: { address?: string }[] | null }>(
+    `SELECT id, name, site_id, jump_host_id, ip_address, ip_addresses_jsonb FROM devices ORDER BY id`);
   const addresses = managed.map((d) => ({
     id: d.id,
     name: d.name.trim(),
+    site_id: d.site_id,
+    jump_host_id: d.jump_host_id,
     addresses: [d.ip_address, ...(d.ip_addresses_jsonb ?? []).map((a) => (a.address || '').split('/')[0])]
       .filter(Boolean).map((a) => canonicalIp(a)),
   }));
   const routers = pickRouters(raw.routers);
-  const nas = matchNasToDevices(routers, addresses);
+  const nas = matchNasToDevices(routers, addresses, device as Placed, canSee);
   return {
     settings: pickSettings(raw.settings[0]),
     users: pickUsers(raw.users),
