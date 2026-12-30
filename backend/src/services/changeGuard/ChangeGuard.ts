@@ -663,7 +663,7 @@ export async function withSafeApply<T>(
         throw new PartialApplyRevertError(
           `${msg} The change was only partly applied, so the device will restore its previous configuration ` +
           `at about ${at}${mode === 'binary' ? ' and reboot' : ''}.`,
-          applyError, fireAt,
+          applyError, fireAt, mode,
         );
       }
       await setGuardStatus(guardId, 'uncertain',

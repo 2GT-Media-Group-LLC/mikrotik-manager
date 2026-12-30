@@ -66,6 +66,12 @@ switch or router in one step. A new random shared secret is set on both ends:
 - The switch gets a RADIUS server for 802.1X at User Manager's management address (or the one
   you give), or its existing entry there takes the new secret. This runs under Change Guard.
 
+Both ends end up with the same secret when the change fails too. If the switch can't be reached or
+refuses it, User Manager keeps or gets back its earlier one. If Change Guard puts the switch back,
+User Manager follows the switch: a targeted revert leaves the new secret on both, a revert with a
+reboot brings the earlier one back on both. When MikroMan can't tell which secret the switch has, or
+can't put User Manager's back, it says so and asks you to link them again.
+
 Then turn 802.1X on for the switch's ports on its [802.1X tab](devices.md#8021x). Give each
 address as the other end sees it: when the switch reaches User Manager through NAT or another
 interface, enter that address.

@@ -14,11 +14,12 @@ import { requireAuth, requireWrite, requireSiteAdmin, isSiteScoped } from '../mi
 import { activeSite } from '../middleware/site';
 import { siteScopeDevices } from '../utils/siteScope';
 import { deviceSiteAccess, deviceIdParam, guardIdParams, devicesDenied, strictId } from '../utils/siteAccess';
-import { readUserManager, removeSession, saveUser, removeUser, upsertRouter } from '../services/userManager';
+import { readUserManager, removeSession, saveUser, removeUser, readRouter, setRouterSecret, radiusServerAt, hasRadiusSecret, type RouterSecretChange, type UmRouterEntry } from '../services/userManager';
 import { isItemId, parseUmUser } from '../utils/userManager';
 import { isSealed } from '../utils/sealed';
 import { withVlanAttributes, newSharedSecret } from '../utils/dot1xEdit';
-import { withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { GuardedRefusal, withGuardedChange } from '../services/changeGuard/guardedRoute';
+import { isAmbiguousWriteError, isPartialApply, stepFailure } from '../services/changeGuard/partialApply';
 import { randomBytes } from 'crypto';
 import net from 'net';
 import type { DeviceRow } from '../services/mikrotik/DeviceCollector';
@@ -86,10 +87,15 @@ router.post('/:id/sessions/:sid/remove', deviceSiteAccess(deviceIdParam), requir
 // A User Manager user can be what a firewall or switch grants admin on, so
 // writing users is for admins of the server's site.
 
-function sendWriteError(res: Response, d: DeviceRow, e: unknown) {
+function writeError(d: DeviceRow, e: unknown): { status: number; error: string } {
   const msg = (e as Error).message;
-  if (e instanceof RouterOSTrapError) return res.status(400).json({ error: `${d.name.trim()} refused: ${msg}` });
-  return res.status(502).json({ error: `Couldn’t reach ${d.name.trim()}: ${msg}` });
+  if (e instanceof RouterOSTrapError) return { status: 400, error: `${d.name.trim()} refused: ${msg}` };
+  return { status: 502, error: `Couldn’t reach ${d.name.trim()}: ${msg}` };
+}
+
+function sendWriteError(res: Response, d: DeviceRow, e: unknown) {
+  const { status, error } = writeError(d, e);
+  return res.status(status).json({ error });
 }
 
 const userOpts = { isSealed, withVlanAttributes };
@@ -128,6 +134,10 @@ router.delete('/:id/users/:uid', deviceSiteAccess(deviceIdParam), requireSiteAdm
  * address unless given), and the switch gets a RADIUS entry for 802.1X at
  * `um_address` (the server's management address unless given), or its
  * existing one there takes the new secret. The switch side is a guarded change.
+ *
+ * Both ends have the same secret or 802.1X stops working on the switch, so
+ * User Manager's is written inside the guarded change, once the switch answers,
+ * and put back when the switch doesn't take the new one or gets its old one back.
  */
 router.post('/:id/link-dot1x', deviceSiteAccess(deviceIdParam), requireSiteAdmin, async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
@@ -152,27 +162,70 @@ router.post('/:id/link-dot1x', deviceSiteAccess(deviceIdParam), requireSiteAdmin
     return res.status(400).json({ error: 'Give the addresses as IP addresses: one of the devices is managed by name.', field: net.isIP(umAddress) ? 'nas_address' : 'um_address' });
   }
   const secret = newSharedSecret(randomBytes);
-  let umResult: 'added' | 'updated';
-  try {
-    umResult = await upsertRouter(um, sw.name.trim(), nasAddress, secret);
-  } catch (e) {
-    return sendWriteError(res, um, e);
-  }
+  let existing: UmRouterEntry | null;
+  try { existing = await readRouter(um, nasAddress); } catch (e) { return sendWriteError(res, um, e); }
+  const umName = um.name.trim();
+  const swName = sw.name.trim();
+  let written: RouterSecretChange | null = null;
+  let hadEntry = false;
+  let confirmed = false; // the switch answered that it took the new secret
   await withGuardedChange(switchId, req, res,
-    { kind: 'radius.set', summary: `802.1X authenticates against User Manager on ${um.name.trim()} (${umAddress})` },
+    { kind: 'radius.set', summary: `802.1X authenticates against User Manager on ${umName} (${umAddress})` },
     async (c) => {
-      const radius = (await c.getDot1x()).radius;
-      const there = radius.find((r) => (r['address'] || '') === umAddress);
-      if (there?.['.id']) {
-        const services = new Set((there['service'] || '').split(',').filter(Boolean));
-        services.add('dot1x');
-        await c.setMenuItem('/radius', there['.id'], { secret, service: [...services].join(',') });
-      } else {
-        await c.addMenuItem('/radius', { address: umAddress, service: 'dot1x', secret, comment: `User Manager on ${um.name.trim()}` });
+      const there = await radiusServerAt(c, umAddress);
+      hadEntry = !!there;
+      try {
+        written = await setRouterSecret(um, existing, swName, nasAddress, secret);
+      } catch (e) {
+        const { status, error } = writeError(um, e);
+        throw new GuardedRefusal(status, { error });
+      }
+      try {
+        if (there?.['.id']) {
+          const services = new Set((there['service'] || '').split(',').filter(Boolean));
+          services.add('dot1x');
+          await c.setMenuItem('/radius', there['.id'], { secret, service: [...services].join(',') });
+        } else {
+          await c.addMenuItem('/radius', { address: umAddress, service: 'dot1x', secret, comment: `User Manager on ${umName}` });
+        }
+        confirmed = true;
+      } catch (e) {
+        // Refused: the switch has its old secret. With no answer it may have
+        // either, so Change Guard puts it back and afterReverting decides here.
+        const err = stepFailure(e, false, isAmbiguousWriteError(e)
+          ? `${swName} didn’t confirm the new secret (${(e as Error).message}). Link them again once it answers.` : undefined);
+        if (!isPartialApply(err)) {
+          await written.undo().catch((u) => {
+            throw new Error(`${err.message}. ${umName} already has the new secret for ${swName} and couldn’t be put back (${(u as Error).message}): link them again.`);
+          });
+        }
+        throw err;
       }
       return {
-        message: `${sw.name.trim()} now asks User Manager on ${um.name.trim()} for 802.1X (${umResult === 'added' ? 'added to' : 'secret changed in'} its RADIUS clients).`,
+        message: `${swName} now asks User Manager on ${umName} for 802.1X (${written.result === 'added' ? 'added to' : 'secret changed in'} its RADIUS clients).`,
       };
+    },
+    undefined,
+    {
+      afterReverting: async ({ mayHaveFired, mode }) => {
+        if (!written) return {}; // contact was lost before either end was written
+        const reverting = `Change Guard ${mayHaveFired ? 'may have put' : 'is putting'} ${swName} back as it was`;
+        try {
+          // Script mode leaves secrets alone: a RADIUS server the switch already
+          // had keeps the one it has now, and User Manager must have the same.
+          // That is the new one if the switch confirmed it; otherwise ask.
+          if (hadEntry && mode === 'script' && (confirmed || await hasRadiusSecret(sw, umAddress, secret))) {
+            return { message: `${reverting}, apart from the secret: it and ${umName} both keep the new one.` };
+          }
+          await written.undo();
+        } catch (e) {
+          return {
+            undo_failed: true,
+            message: `${reverting}, but MikroMan couldn’t make sure that ${umName} has the same secret (${(e as Error).message}). Link them again once both answer.`,
+          };
+        }
+        return { message: `${reverting}${mayHaveFired ? `, so ${umName} has its earlier secret again. Link them again.` : `, and ${umName} has its earlier secret again.`}` };
+      },
     });
 });
 
