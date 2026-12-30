@@ -11,6 +11,6 @@
     "@jazzer.js/core": "4.0.0"
   },
   "overrides": {
-    "tar": "8.1.6"
+    "tar": "8.2.3"
   }
 }
