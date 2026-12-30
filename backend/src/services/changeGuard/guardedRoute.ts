@@ -63,13 +63,14 @@ export async function withGuardedChange<T>(
      * afterwards, the revert was about to fire, or the change only partly
      * applied), not in a preview: undo what the route recorded for it in the
      * manager. `mayHaveFired`: the revert may or may not have run, so the
-     * change may still stand. Its fields join the response.
+     * change may still stand. `mode`: script mode restores only what its menus
+     * list, which leaves out secrets. Its fields join the response.
      *
      * Either hook failing is logged, and the response still says how the
      * change stands, with `follow_up_failed: true` (afterApplied) or
      * `undo_failed: true` (afterReverting) added.
      */
-    afterReverting?: (info: { mayHaveFired: boolean }) => Promise<Record<string, unknown>>;
+    afterReverting?: (info: { mayHaveFired: boolean; mode?: 'binary' | 'script' }) => Promise<Record<string, unknown>>;
     /**
      * MikroMan's own record of the change, written once the guard's outcome is
      * known rather than inside `fn`, where the device may still put itself
@@ -181,7 +182,7 @@ export async function withGuardedChange<T>(
     // change stands or is being put back either way, and the UI must hear which.
     const { afterApplied, afterReverting } = opts;
     const extra = outcome.autoReverting
-      ? (afterReverting ? await hook(meta.kind, UNDO, () => afterReverting({ mayHaveFired: !!outcome.revertMayHaveFired })) : {})
+      ? (afterReverting ? await hook(meta.kind, UNDO, () => afterReverting({ mayHaveFired: !!outcome.revertMayHaveFired, mode: outcome.mode })) : {})
       : (afterApplied && outcome.result !== undefined ? await hook(meta.kind, FOLLOW_UP, () => afterApplied(collector)) : {});
     if (opts.commit) {
       const stands = !outcome.autoReverting && !outcome.revertMayFireAt;
@@ -237,7 +238,7 @@ export async function withGuardedChange<T>(
     }
     if (err instanceof PartialApplyRevertError) {
       const { afterReverting } = opts;
-      const undone = afterReverting ? await hook(meta.kind, UNDO, () => afterReverting({ mayHaveFired: false })) : {};
+      const undone = afterReverting ? await hook(meta.kind, UNDO, () => afterReverting({ mayHaveFired: false, mode: err.mode })) : {};
       res.status(500).json({
         error: err.message,
         ...(undone.undo_failed ? { undo_failed: true } : {}),

@@ -13,6 +13,7 @@ import {
   pickSettings, pickUsers, pickGroups, pickRouters, pickSessions, matchNasToDevices, SESSION_FIELDS,
 } from '../utils/userManager';
 import { canonicalIp } from './netflow/attribution';
+import { isAmbiguousWriteError } from './changeGuard/partialApply';
 
 export const USER_MANAGER_RECHECK_MS = 86_400_000;
 
@@ -110,20 +111,59 @@ export async function removeUser(device: DeviceRow, id: string): Promise<void> {
 }
 
 /**
- * Make sure User Manager accepts RADIUS requests from `address` with `secret`:
- * the router entry at that address gets the new secret, or one is added.
- * Returns whether it was added.
+ * User Manager's entry for a device that authenticates against it
+ * (/user-manager/router). No `secret` when the login may not read it: without
+ * the sensitive policy RouterOS prints asterisks instead.
  */
-export async function upsertRouter(device: DeviceRow, name: string, address: string, secret: string): Promise<'added' | 'updated'> {
-  return withCollector(device, async (c) => {
+export interface UmRouterEntry { id: string; secret: string | undefined }
+
+const routerAt = (rows: Record<string, string>[], address: string): UmRouterEntry | null => {
+  const r = rows.find((x) => x['.id'] && (x['address'] || '').split('/')[0] === address);
+  if (!r) return null;
+  const secret = r['shared-secret'];
+  return { id: r['.id'], secret: secret && /^\*+$/.test(secret) ? undefined : secret };
+};
+
+/** The entry User Manager has for RADIUS requests from `address`, or null. */
+export async function readRouter(device: DeviceRow, address: string): Promise<UmRouterEntry | null> {
+  return withCollector(device, async (c) => routerAt(await c.commandRunner().execute('/user-manager/router/print', { detail: '' }), address));
+}
+
+export interface RouterSecretChange {
+  result: 'added' | 'updated';
+  /** Put User Manager back as it was: for when the other end didn't take the new secret. */
+  undo: () => Promise<void>;
+}
+
+/**
+ * Make User Manager accept RADIUS requests from `address` with `secret`: the
+ * `existing` entry there (readRouter) gets the new secret, or one is added.
+ */
+export async function setRouterSecret(
+  device: DeviceRow, existing: UmRouterEntry | null, name: string, address: string, secret: string,
+): Promise<RouterSecretChange> {
+  const undo = () => withCollector(device, async (c) => {
     const run = c.commandRunner();
-    const routers = await run.execute('/user-manager/router/print', { detail: '' });
-    const existing = routers.find((r) => (r['address'] || '').split('/')[0] === address);
-    if (existing?.['.id']) {
-      await run.execute('/user-manager/router/set', { numbers: existing['.id'], 'shared-secret': secret });
-      return 'updated';
+    const now = routerAt(await run.execute('/user-manager/router/print', { detail: '' }), address);
+    // Gone, or given another secret meanwhile: not this change's any more.
+    if (!now || (now.secret !== undefined && now.secret !== secret)) return;
+    if (!existing) {
+      await run.execute('/user-manager/router/remove', { numbers: now.id });
+      return;
     }
-    await run.execute('/user-manager/router/add', { name: name.slice(0, 64), address, 'shared-secret': secret });
-    return 'added';
+    if (existing.secret === undefined) throw new Error('its earlier secret could not be read');
+    await run.execute('/user-manager/router/set', { numbers: now.id, 'shared-secret': existing.secret });
   });
+  try {
+    await withCollector(device, async (c) => {
+      const run = c.commandRunner();
+      if (existing) await run.execute('/user-manager/router/set', { numbers: existing.id, 'shared-secret': secret });
+      else await run.execute('/user-manager/router/add', { name: name.slice(0, 64), address, 'shared-secret': secret });
+    });
+  } catch (e) {
+    // No answer doesn't mean it wasn't written.
+    if (isAmbiguousWriteError(e)) await undo().catch(() => undefined);
+    throw e;
+  }
+  return { result: existing ? 'updated' : 'added', undo };
 }

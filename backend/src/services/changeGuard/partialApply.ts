@@ -23,7 +23,7 @@ export function isPartialApply(err: unknown): boolean {
  * report on it (a restore keeps RouterOS's verdict).
  */
 export class PartialApplyRevertError extends Error {
-  constructor(message: string, readonly original: unknown, readonly revertAt: Date) {
+  constructor(message: string, readonly original: unknown, readonly revertAt: Date, readonly mode?: 'binary' | 'script') {
     super(message, { cause: original });
   }
 }
