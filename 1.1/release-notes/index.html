@@ -349,6 +349,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1152" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.52
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1151" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.51
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1150" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3152,6 +3174,28 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#1152" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.52
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1151" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1.51
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#1150" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4811,6 +4855,28 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1152">1.1.52<a class="headerlink" href="#1152" title="Permanent link">&para;</a></h2>
+<p>1.1.51 was never published: new advisories for a library came out before its images were built, so it failed our
+checks. This release brings its changes too, listed below.</p>
+<ul>
+<li><strong>Nobody can use up the server's memory through the live updates connection.</strong> It opens before the manager checks
+  the login, so anyone who could reach the web page could make the server hold on to memory until it ran out. A bug that could
+  crash it is fixed as well. Both were in the <code>ws</code> library, updated to 8.23.4
+  (<a href="https://github.com/advisories/GHSA-rx28-c24h-x234">GHSA-rx28-c24h-x234</a>,
+  <a href="https://github.com/advisories/GHSA-w7p6-25gg-jppr">GHSA-w7p6-25gg-jppr</a>).</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
+<h2 id="1151">1.1.51<a class="headerlink" href="#1151" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Accounts limited to some sites no longer see the names of devices in other sites</strong> in four places. User Manager's
+  RADIUS clients and package servers leave those devices out, and the warnings before disconnecting a PPP session or a Wi-Fi client
+  that is a managed device still appear, without its name. Low severity; it only matters if you use site-limited
+  accounts (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-cgwm-mqj7-837c">GHSA-cgwm-mqj7-837c</a>,
+  reported by ajnadox).</li>
+<li><strong>The right device is named when sites reuse the same addresses.</strong> User Manager's RADIUS clients and the PPP warning now
+  look for a device in the same site first.</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1150">1.1.50<a class="headerlink" href="#1150" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Changes on a slow device no longer show an error while they go through.</strong> Many device changes, such as logging for a
