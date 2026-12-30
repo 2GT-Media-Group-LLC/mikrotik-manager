@@ -7,7 +7,7 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
-## Next release
+## 1.1.51
 
 - **Accounts limited to some sites no longer see the names of devices in other sites** in four places. User Manager's
   RADIUS clients and package servers leave those devices out, and the warnings before disconnecting a PPP session or a Wi-Fi client
