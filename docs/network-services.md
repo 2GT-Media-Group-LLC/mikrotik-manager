@@ -455,6 +455,9 @@ share; **Remove** takes a router out of the network, and on the host deletes the
 everyone. Each router's state shows in the list below, and a ZeroTier network that goes down
 raises the **Tunnel down** alert.
 
+This section manages only the networks you set up in it. One that was already on a router is counted here and
+shown in the list at the bottom of the page with its status, but you change it on the router.
+
 ### PPP users and sessions
 
 **PPP Users and Sessions**, at the top of the page, reads one router live: its PPPoE servers,

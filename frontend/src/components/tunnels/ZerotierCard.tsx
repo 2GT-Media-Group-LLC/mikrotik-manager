@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Loader2, Plus } from 'lucide-react';
 import clsx from 'clsx';
-import { zerotierApi, type ZtNetworkView } from '../../services/api';
+import { tunnelsApi, zerotierApi, type ZtNetworkView } from '../../services/api';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import ZerotierModal from './ZerotierModal';
@@ -50,6 +50,10 @@ export default function ZerotierCard() {
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const { data: networks = [], isLoading } = useQuery({ queryKey: ['zerotier'], queryFn: () => zerotierApi.list().then((r) => r.data), refetchInterval: 60_000 });
+  // Networks set up on the routers themselves (#768): not managed here, but not nothing either.
+  const { data: tunnels = [] } = useQuery({ queryKey: ['tunnels'], queryFn: () => tunnelsApi.list().then((r) => r.data), refetchInterval: 60_000 });
+  const setUpHere = new Set(networks.map((n) => n.network_id));
+  const found = new Set(tunnels.filter((t) => t.kind === 'zerotier' && t.remote_address && !setUpHere.has(t.remote_address)).map((t) => t.remote_address)).size;
   const removing = networks.find((n) => n.id === removingId) ?? null;
 
   const done = (msg: string) => { setMessage(msg); setFailure(''); qc.invalidateQueries({ queryKey: ['zerotier'] }); qc.invalidateQueries({ queryKey: ['tunnels'] }); };
@@ -81,7 +85,7 @@ export default function ZerotierCard() {
       {isLoading ? (
         <div className="p-6 flex justify-center text-gray-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
       ) : networks.length === 0 ? (
-        <p className="p-4 text-sm text-gray-500 dark:text-slate-400">None yet. A ZeroTier network puts routers on one virtual LAN, hosted by one of them or by ZeroTier Central.</p>
+        <p className="p-4 text-sm text-gray-500 dark:text-slate-400">{found > 0 ? 'None set up here yet.' : 'None yet.'} A ZeroTier network puts routers on one virtual LAN, hosted by one of them or by ZeroTier Central.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[40rem]">
@@ -126,6 +130,12 @@ export default function ZerotierCard() {
             </tbody>
           </table>
         </div>
+      )}
+      {!isLoading && found > 0 && (
+        <p className="px-4 py-3 text-sm text-gray-700 dark:text-slate-300 border-t border-gray-200 dark:border-slate-700">
+          {found === 1 ? '1 ZeroTier network was' : `${found} ZeroTier networks were`} set up on your routers, not here. {found === 1 ? 'It’s' : 'They’re'} in
+          the list at the bottom of this page with {found === 1 ? 'its' : 'their'} status. Change {found === 1 ? 'it' : 'them'} on the router.
+        </p>
       )}
       {removing && (
         <div className="border-t border-gray-200 dark:border-slate-700 p-4 space-y-2 bg-red-50/40 dark:bg-red-950/10">
