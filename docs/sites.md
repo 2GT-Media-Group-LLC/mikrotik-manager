@@ -116,6 +116,7 @@ What a site-limited account gets:
   other sites. A device in another site answers "not found", so its existence doesn't leak.
   Where a page has to mention one, such as the warning before disconnecting a session that
   is a managed device, it says "another managed device" without its name.
+  A neighbor or controller that turns out to be another site's device shows as its MAC address.
   Tags are shared across the fleet, but their device counts include only its sites.
   Traffic analytics shows only its sites' traffic (see [Traffic](traffic.md)).
 - **Edits stay in its sites.** Renaming a client, setting its category or editing its notes

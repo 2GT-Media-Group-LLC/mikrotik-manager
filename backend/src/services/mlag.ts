@@ -10,6 +10,7 @@ import { alertService } from './AlertService';
  */
 export async function loadMlagPairs(scope: SiteScope | null): Promise<MlagPair[]> {
   const filter = siteScopeDevices(scope, 'd');
+  const partnerFilter = siteScopeDevices(scope, 'd2');
   const bridges = await query<MlagBridge>(
     `SELECT b.device_id, d.name AS device_name, d.ros_version, b.bridge_name, b.mlag_peer_port, b.mlag_priority,
             b.mlag_heartbeat, b.mlag_init_delay, b.mlag_lacp_fallback, b.mlag_state, b.mlag_role,
@@ -20,10 +21,11 @@ export async function loadMlagPairs(scope: SiteScope | null): Promise<MlagPair[]
   if (bridges.length === 0) return [];
   const ids = [...new Set(bridges.map((b) => b.device_id))];
   const [bonds, links, events] = await Promise.all([
-    // The LACP partner is a managed device when its system ID is one of a device's MACs.
+    // The LACP partner is a managed device when its system ID is one of a device's MACs;
+    // one in a site the request doesn't cover stays a MAC.
     query<MlagBond>(
       `SELECT m.*, (SELECT d2.name FROM interfaces i JOIN devices d2 ON d2.id = i.device_id
-                     WHERE upper(i.mac_address) = m.partner_sys_id LIMIT 1) AS partner_device_name
+                     WHERE upper(i.mac_address) = m.partner_sys_id ${partnerFilter ? `AND ${partnerFilter}` : ''} LIMIT 1) AS partner_device_name
          FROM mlag_bonds m WHERE m.device_id = ANY($1::int[])`, [ids]),
     query<PeerLink>(
       `SELECT from_device_id, from_interface, to_device_id FROM topology_links

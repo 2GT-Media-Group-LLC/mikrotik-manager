@@ -7,6 +7,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
 
+## Next release
+
+- **Accounts limited to some sites no longer see the names of devices in other sites** in four more places: the MLAG page,
+  Wi-Fi channel usage, the dashboard's insights and a device's config health. They now show the MAC address, or say "in
+  another site". Low severity; it only matters if you use site-limited accounts, and your sites share a network or a CAPsMAN
+  controller ([GHSA-xgq8-379q-5c6m](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-xgq8-379q-5c6m), reported by ajnadox).
+
+A device's config health finding about its spanning-tree root is reworded at its next audit. Updating changes nothing in the
+database.
+
 ## 1.1.52
 
 1.1.51 was never published: new advisories for a library came out before its images were built, so it failed our

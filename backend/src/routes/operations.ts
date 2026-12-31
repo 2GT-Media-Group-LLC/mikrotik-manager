@@ -551,9 +551,12 @@ router.get('/insights', async (req, res) => {
       external.get(b.root_bridge_id!)!.push(b.name);
     }
     // Name it where discovery saw it: a neighbour whose MAC fits the root's bridge id (#260).
+    // Only what this view's own devices heard: a name can come from another site's.
+    const heardBy = siteScopeByDevice(siteId, 'from_device_id');
     const seenNeighbours = external.size
       ? await query<{ neighbor_mac: string | null; neighbor_identity: string | null }>(
-        `SELECT DISTINCT neighbor_mac, neighbor_identity FROM topology_links WHERE neighbor_mac IS NOT NULL`).catch(() => [])
+        `SELECT DISTINCT neighbor_mac, neighbor_identity FROM topology_links
+          WHERE neighbor_mac IS NOT NULL ${heardBy ? `AND ${heardBy}` : ''}`).catch(() => [])
       : [];
     for (const [rootId, names] of external) {
       const devices = [...new Set(names)].sort();
