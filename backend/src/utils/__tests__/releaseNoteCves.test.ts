@@ -1,4 +1,4 @@
-import { parseReleaseNoteCves, releasePlan, releaseNoteFixes, releaseName } from '../releaseNoteCves';
+import { parseReleaseNoteCves, releasePlan, releaseNoteFixed, releaseNoteFixes, releaseName } from '../releaseNoteCves';
 
 // download.mikrotik.com/routeros/<version>/CHANGELOG, as published.
 const V64923 = "What's new in 6.49.23 (2026-10-07):\n\n*) system - improve stability (includes CVE-2026-84411);\n";
@@ -110,5 +110,12 @@ describe('releaseNoteFixes, for a CVE fixed in two lines (#764)', () => {
   });
   it('counts a pre-release as before its own final release', () => {
     expect(found('7.25rc2')).toContain('CVE-2026-31431 7.25');
+  });
+
+  it('uses an own-line fix to clear a lingering NVD match despite a newer stable fix', () => {
+    expect(releaseNoteFixed('7.24.8', notes).has('CVE-2026-63887')).toBe(true);
+    expect(releaseNoteFixed('7.24.6', notes).has('CVE-2026-63887')).toBe(false);
+    expect(releaseNoteFixed('7.25.3', notes).has('CVE-2026-63887')).toBe(true);
+    expect(releaseNoteFixed('7.25.1', notes).has('CVE-2026-63887')).toBe(false);
   });
 });

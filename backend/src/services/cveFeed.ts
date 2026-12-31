@@ -5,7 +5,7 @@ import {
   parseNvdResponse, parseKevResponse, affects, fixedIn, severityRank, correctedAway, matchUncertainty,
   type ParsedCve, type VersionRange,
 } from '../utils/cveMatch';
-import { releaseNoteFixes } from '../utils/releaseNoteCves';
+import { releaseNoteFixed, releaseNoteFixes } from '../utils/releaseNoteCves';
 import { refreshReleaseNotes, refreshCveDetails, storedReleaseNotes, storedCveDetails } from './releaseNotes';
 
 /**
@@ -158,8 +158,9 @@ export async function fleetCveReport(siteId: SiteScope | undefined, deviceIds?: 
     const matched = cves.filter((c) => affects(c, version));
     // CVEs a later release of this major version says it fixes (#85).
     const fixes = releaseNoteFixes(version, notes);
+    const alreadyFixed = releaseNoteFixed(version, notes);
     const fromNvd = matched
-      .filter((c) => !correctedAway(c.id, version) || fixes.has(c.id))
+      .filter((c) => !alreadyFixed.has(c.id) && (!correctedAway(c.id, version) || fixes.has(c.id)))
       .map((c) => {
         const note = fixes.get(c.id);
         return {

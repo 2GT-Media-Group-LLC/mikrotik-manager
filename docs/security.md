@@ -207,7 +207,8 @@ versions of the same major version. It shows as **Fixed in** that release, with 
 quoted.
 
 MikroTik often fixes the same CVE in the long-term and the stable line, so a device's own line
-decides: 7.24.8 isn't marked for a CVE that 7.24.7 and 7.25.2 both fixed, and 7.25.1 is.
+decides: 7.24.8 isn't marked for a CVE that 7.24.7 and 7.25.2 both fixed, even if NVD still
+lists 7.24.8 as affected; 7.25.1 is.
 If only a newer line's notes name the CVE, it counts against your version. MikroTik may have fixed it in
 your line without saying so.
 

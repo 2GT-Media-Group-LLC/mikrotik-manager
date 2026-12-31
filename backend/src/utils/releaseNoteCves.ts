@@ -109,3 +109,18 @@ export function releaseNoteFixes(version: string, notes: ReleaseNote[]): Map<str
   }
   return out;
 }
+
+/** CVEs the device's own release line says were fixed by `version`. */
+export function releaseNoteFixed(version: string, notes: ReleaseNote[]): Set<string> {
+  const own = parseRosVersion(version);
+  if (!own) return new Set();
+  const [major, minor = 0] = own.parts;
+  const fixed = new Set<string>();
+  for (const note of notes) {
+    const parts = parseRosVersion(note.version)?.parts;
+    if (!parts || parts[0] !== major || (parts[1] ?? 0) !== minor) continue;
+    if (compareRosVersions(note.version, version) > 0) continue;
+    for (const c of note.cves) fixed.add(c.id);
+  }
+  return fixed;
+}
