@@ -168,6 +168,9 @@ What a site-limited account gets:
   is a managed device, it says "another managed device" without its name.
   A neighbor, access point or controller that turns out to be another site's device shows as its MAC
   address, or as what the network itself calls it.
+  Tunnels are the exception: an IPsec, WireGuard or ZeroTier tunnel set up in MikroMan is listed for everyone
+  who can see one of its routers, with the names of all its routers, their sites (IPsec and WireGuard)
+  and the networks it joins. Only someone who manages all of its routers can edit it.
   Tags are shared across the fleet, but their device counts include only its sites.
   Traffic analytics shows only its sites' traffic (see [Traffic](traffic.md)).
 - **Edits stay in its sites.** Renaming a client, setting its category or editing its notes
