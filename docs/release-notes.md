@@ -3,7 +3,7 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
-## Next release
+## 1.2.0-rc.15
 
 - **Accounts limited to some sites no longer see the names of devices and clients in other sites** in eight more places:
   IS-IS neighbors, the MLAG page, IP address management (two), a client's roaming history, Wi-Fi channel usage, the
