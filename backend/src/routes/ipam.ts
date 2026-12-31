@@ -45,10 +45,11 @@ async function load(req: Request) {
     routerNetworks(devFilter),
     snmpNetworks(sites),
     query<Stored>(`SELECT id, site_id, cidr::text AS cidr, name, vlan_id, host(gateway) AS gateway, notes, manual, hidden FROM ipam_subnets WHERE ${sites ? 'site_id = ANY($1::int[])' : 'TRUE'}`, params),
+    // A router moved to another site leaves its reservations here, without its name.
     query<Reservation>(
-      `SELECT r.id, r.site_id, host(r.address) AS address, r.mac, r.name, r.note, r.source, r.device_id, d.name AS device_name,
+      `SELECT r.id, r.site_id, host(r.address) AS address, r.mac, r.name, r.note, r.source, d.id AS device_id, d.name AS device_name,
               r.dhcp_server, r.on_router, r.router_mac, r.router_name, r.seen_at
-         FROM ipam_reservations r LEFT JOIN devices d ON d.id = r.device_id WHERE ${siteCond('r.site_id')}`, params),
+         FROM ipam_reservations r LEFT JOIN devices d ON d.id = r.device_id AND ${siteCond('d.site_id')} WHERE ${siteCond('r.site_id')}`, params),
     // One address per client and site, its current one (#628): a switch's row
     // keeps an address the client gave up long ago, and counted as well, it
     // made the client a user of every address it ever had. Live and last
@@ -79,13 +80,16 @@ async function load(req: Request) {
       `SELECT d.site_id, d.id, d.name, split_part(a->>'address', '/', 1) AS ip
          FROM devices d CROSS JOIN LATERAL jsonb_array_elements(COALESCE(d.ipv6_addresses_jsonb, '[]'::jsonb)) a
         ${devFilter ? `WHERE ${devFilter}` : ''}`),
-    // One row per address and MAC, the latest sighting, named from the Clients list.
+    // One row per address and MAC, the latest sighting, named from the same site's Clients list.
     query<Neighbor6>(
       `SELECT DISTINCT ON (n.site_id, n.address, n.mac) n.site_id, host(n.address) AS ip, n.mac, n.seen_at,
-              (SELECT COALESCE(NULLIF(c.custom_name, ''), c.hostname) FROM clients c WHERE LOWER(c.mac_address) = n.mac
+              (SELECT COALESCE(NULLIF(c.custom_name, ''), c.hostname) FROM clients c JOIN devices cd ON cd.id = c.device_id
+                WHERE LOWER(c.mac_address) = n.mac AND cd.site_id IS NOT DISTINCT FROM n.site_id
                 ORDER BY c.last_seen DESC NULLS LAST LIMIT 1) AS hostname,
               COALESCE(d.name, s.name, s.address) AS via
-         FROM ipv6_neighbors n LEFT JOIN devices d ON d.id = n.device_id LEFT JOIN client_ip_sources s ON s.id = n.source_id
+         FROM ipv6_neighbors n
+           LEFT JOIN devices d ON d.id = n.device_id AND ${siteCond('d.site_id')}
+           LEFT JOIN client_ip_sources s ON s.id = n.source_id AND ${siteCond('s.site_id')}
         WHERE ${siteCond('n.site_id')}
         ORDER BY n.site_id, n.address, n.mac, n.seen_at DESC`, params),
   ]);

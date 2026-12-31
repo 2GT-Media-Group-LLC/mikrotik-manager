@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query } from '../config/database';
 import { requireAuth } from '../middleware/auth';
-import { siteScopeByDevice } from '../utils/siteScope';
+import { siteScopeByDevice, siteScopeDevices } from '../utils/siteScope';
 import { activeSite } from '../middleware/site';
 
 const router = Router();
@@ -10,7 +10,8 @@ router.use(requireAuth);
 /**
  * GET /api/routing/peers — every BGP peer, OSPF neighbour and IS-IS adjacency
  * the slow polls found (#279, #564), across the fleet or the selected site,
- * down ones first. An IS-IS neighbour that is a managed device is named.
+ * down ones first. An IS-IS neighbour that is a managed device is named, when
+ * it's in a site the request covers.
  * `?deviceId=` narrows it to one device.
  */
 router.get('/peers', async (req, res) => {
@@ -18,6 +19,7 @@ router.get('/peers', async (req, res) => {
   const params: unknown[] = [];
   const scope = siteScopeByDevice(activeSite(req), 'r.device_id');
   if (scope) where.push(scope);
+  const neighborScope = siteScopeDevices(activeSite(req), 'd2');
   const deviceId = Number(req.query.deviceId);
   if (req.query.deviceId !== undefined) {
     if (!Number.isInteger(deviceId)) return res.status(400).json({ error: 'deviceId must be a number' });
@@ -33,6 +35,7 @@ router.get('/peers', async (req, res) => {
        LEFT JOIN LATERAL (
          SELECT d2.id, d2.name FROM interfaces i2 JOIN devices d2 ON d2.id = i2.device_id
           WHERE r.remote_mac IS NOT NULL AND UPPER(i2.mac_address) = r.remote_mac AND d2.id <> r.device_id
+            ${neighborScope ? `AND ${neighborScope}` : ''}
           LIMIT 1
        ) nd ON TRUE
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

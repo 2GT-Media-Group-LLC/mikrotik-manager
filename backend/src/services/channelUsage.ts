@@ -1,6 +1,6 @@
 import { query } from '../config/database';
 import { wirelessDeviceSql, REMOTE_MANAGED_RADIO } from './mikrotik/capsman';
-import { siteScopeByDevice, type SiteScope } from '../utils/siteScope';
+import { siteScopeByDevice, siteScopeDevices, type SiteScope } from '../utils/siteScope';
 import { analyzeSpectrum, summarize, parseChannelSpec, type SpectrumSummary } from '../utils/rfSpectrum';
 
 export interface ChannelLocation {
@@ -50,6 +50,7 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
   radios: ChannelRadio[]; locations: ChannelLocation[];
 }> {
   const siteFilter = siteScopeByDevice(siteId, 'wi.device_id');
+  const controllerFilter = siteScopeDevices(siteId, 'cd');
 
   // Two sources, because a CAPsMAN-managed AP stores no frequency of its own — the
   // controller owns the channel. Reading only wireless_interfaces silently dropped
@@ -59,14 +60,15 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
     device_id: number; device_name: string; name: string; ssid: string | null;
     frequency: number | null; channel_width: string | null;
     registered_clients: number | null;
-    controller_device_id: number | null; controller_name: string | null;
+    controller_id: number | null; controller_elsewhere: boolean; controller_name: string | null;
     capsman_channel: string | null; capsman_peers: number | null;
     virtual_clients: number;
     site_id: number | null; site_name: string | null;
   }>(`
     SELECT wi.device_id, d.name AS device_name, wi.name, wi.ssid,
            wi.frequency, wi.channel_width, wi.registered_clients,
-           COALESCE(cr.controller_device_id, mr.controller_device_id) AS controller_device_id,
+           COALESCE(cr.controller_device_id, mr.controller_device_id) AS controller_id,
+           (cr.id IS NOT NULL AND cd.id IS NULL) AS controller_elsewhere,
            COALESCE(cd.name, CASE WHEN mr.id IS NOT NULL THEN d.name END) AS controller_name,
            COALESCE(cr.current_channel, mr.current_channel) AS capsman_channel,
            COALESCE(cr.registered_peers, mr.registered_peers) AS capsman_peers,
@@ -77,7 +79,8 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
     LEFT JOIN sites s ON s.id = d.site_id
     LEFT JOIN capsman_radios cr ON cr.matched_device_id = wi.device_id
                                AND cr.radio_mac = wi.radio_mac
-    LEFT JOIN devices cd ON cd.id = cr.controller_device_id
+    -- A controller in a site the request doesn't cover is grouped by, not named.
+    LEFT JOIN devices cd ON cd.id = cr.controller_device_id ${controllerFilter ? `AND ${controllerFilter}` : ''}
     -- A controller's copy of the radio of a CAP that isn't a managed device:
     -- the only view of that radio there is, so it stays, under its controller.
     LEFT JOIN LATERAL (
@@ -112,8 +115,11 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
     ORDER BY d.name ASC, wi.name ASC
   `, deviceId ? [deviceId] : []);
 
+  // Controllers in other sites, numbered: their radios are still one location each.
+  const elsewhere = [...new Set(rows.filter((r) => r.controller_elsewhere).map((r) => r.controller_id))];
+
   // Resolve each radio's operating channel, preferring what the controller reports.
-  const resolved = rows.map(({ site_id, site_name, capsman_channel, capsman_peers, virtual_clients, ...r }) => {
+  const resolved = rows.map(({ site_id, site_name, capsman_channel, capsman_peers, virtual_clients, controller_id, controller_elsewhere, ...r }) => {
     const fromController = parseChannelSpec(capsman_channel);
     const frequency = fromController?.frequency ?? r.frequency ?? 0;
     const channel_width = fromController ? `${fromController.widthMhz}mhz` : r.channel_width;
@@ -124,7 +130,9 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
       // The controller's count is the whole radio's; a standalone radio's
       // own row counts only its first SSID, so its other SSIDs are added.
       registered_clients: capsman_peers ?? (r.registered_clients ?? 0) + virtual_clients,
-      location_key: r.controller_device_id != null ? `c:${r.controller_device_id}` : `s:${site_id ?? 'none'}`,
+      controller_device_id: controller_elsewhere ? null : controller_id,
+      location_key: controller_elsewhere ? `x:${elsewhere.indexOf(controller_id) + 1}`
+        : controller_id != null ? `c:${controller_id}` : `s:${site_id ?? 'none'}`,
       site_name,
     };
   }).filter((r) => r.frequency > 0);
@@ -163,9 +171,11 @@ export async function channelUsage(siteId: SiteScope, deviceId: number | null = 
   const locations = [...groups.entries()].map(([key, group]) => ({
     key,
     name: group[0]?.controller_name
-      ?? (standaloneGroups > 1
-        ? `Standalone access points · ${group[0]?.site_name ?? 'No site'}`
-        : 'Standalone access points'),
+      ?? (key.startsWith('x:')
+        ? `Controller in another site${elsewhere.length > 1 ? ` (${key.slice(2)})` : ''}`
+        : standaloneGroups > 1
+          ? `Standalone access points · ${group[0]?.site_name ?? 'No site'}`
+          : 'Standalone access points'),
     controller_device_id: group[0]?.controller_device_id ?? null,
     radios: group.length,
     summary: summarize(analyzeSpectrum(group)),

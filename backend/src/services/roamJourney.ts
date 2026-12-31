@@ -7,7 +7,7 @@ import { fluxDuration, fluxString } from '@influxdata/influxdb-client';
 import { query } from '../config/database';
 import { getQueryApi, bucket } from '../config/influxdb';
 import { logSafe } from '../utils/logSafe';
-import { siteScopeByDevice, siteScopeByNullableDevice, type SiteScope } from '../utils/siteScope';
+import { siteScopeByDevice, siteScopeByNullableDevice, siteScopeDevices, type SiteScope } from '../utils/siteScope';
 import { bandOf, buildJourney, type Journey, type Place } from '../utils/roamJourney';
 import { parseRoamLine, type RoamEvent } from '../utils/roaming';
 import { signalOverTime, trustedReadings, type SignalPoint } from '../utils/signalReadings';
@@ -52,15 +52,20 @@ const bandFromText = (t: string | null): string | null => {
   return m ? (m[1] === '2' ? '2.4' : m[1]!) : null;
 };
 
-/** Where each device's interfaces are: an AP's own, or for a CAPsMAN controller's, the CAP the radio is in. */
-async function places(deviceIds: number[]) {
+/**
+ * Where each device's interfaces are: an AP's own, or for a CAPsMAN
+ * controller's, the CAP the radio is in. A CAP in a site the request doesn't
+ * cover goes by what the controller calls it.
+ */
+async function places(deviceIds: number[], site: SiteScope) {
+  const capScope = siteScopeDevices(site, 'd');
   const [radios, caps] = await Promise.all([
     query<Radio>(
       `SELECT device_id, name, frequency, band, NULLIF(config_json->>'master-interface', '') AS master
          FROM wireless_interfaces WHERE device_id = ANY($1::int[])`, [deviceIds]),
     query<CapRadio>(
-      `SELECT cr.controller_device_id, cr.interface_name, COALESCE(d.name, cr.remote_cap_name) AS cap, cr.matched_device_id AS cap_id, cr.current_channel
-         FROM capsman_radios cr LEFT JOIN devices d ON d.id = cr.matched_device_id
+      `SELECT cr.controller_device_id, cr.interface_name, COALESCE(d.name, cr.remote_cap_name) AS cap, d.id AS cap_id, cr.current_channel
+         FROM capsman_radios cr LEFT JOIN devices d ON d.id = cr.matched_device_id ${capScope ? `AND ${capScope}` : ''}
         WHERE cr.controller_device_id = ANY($1::int[]) AND NOT cr.local`, [deviceIds]),
   ]);
   const radio = new Map(radios.map((r) => [`${r.device_id}|${r.name}`, r]));
@@ -110,7 +115,7 @@ export async function clientJourney(
   const deviceIds = [...new Set(events.map((e) => e.deviceId).filter((d): d is number => d != null))];
   const scope = siteScopeByDevice(site, 'device_id');
   const [place, signals, now] = await Promise.all([
-    places(deviceIds),
+    places(deviceIds, site),
     readings ?? polledSignals(mac, new Set(deviceIds), from, to),
     query<{ online: boolean | null; last_seen: string | null }>(
       // A row turns wired when only a bridge entry is left; when it was last on Wi-Fi stays (#712).

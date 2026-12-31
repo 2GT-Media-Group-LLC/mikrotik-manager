@@ -3,6 +3,20 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## Next release
+
+- **Accounts limited to some sites no longer see the names of devices and clients in other sites** in eight more places:
+  IS-IS neighbors, the MLAG page, IP address management (two), a client's roaming history, Wi-Fi channel usage, the
+  dashboard's insights and a device's config health. They now show the MAC address, the name the network itself uses, or "in
+  another site". Low severity; it only matters if you use site-limited accounts
+  ([GHSA-xgq8-379q-5c6m](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-xgq8-379q-5c6m), reported by ajnadox).
+- **The ZeroTier section says when your routers already have networks of their own.** It said "None yet" next to a router
+  that was on one, because it only listed networks set up in MikroMan. It now counts the others and says where to find them. From
+  [#768](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/768), reported by eableson.
+
+A device's config health finding about its spanning-tree root is reworded at its next audit. Updating changes nothing in the
+database.
+
 ## 1.2.0-rc.14
 
 1.2.0-rc.13 was never published: new advisories for a library came out before its images were built, so it failed our
@@ -1912,6 +1926,16 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.53
+
+- **Accounts limited to some sites no longer see the names of devices in other sites** in four more places: the MLAG page,
+  Wi-Fi channel usage, the dashboard's insights and a device's config health. They now show the MAC address, or say "in
+  another site". Low severity; it only matters if you use site-limited accounts, and your sites share a network or a CAPsMAN
+  controller ([GHSA-xgq8-379q-5c6m](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/security/advisories/GHSA-xgq8-379q-5c6m), reported by ajnadox).
+
+A device's config health finding about its spanning-tree root is reworded at its next audit. Updating changes nothing in the
+database.
 
 ## 1.1.52
 

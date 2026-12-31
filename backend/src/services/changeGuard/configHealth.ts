@@ -730,10 +730,15 @@ export interface StpFleetInput {
   deviceName: string;
   /** Every managed bridge, as spanning tree reports it. */
   fleetBridges: StpBridge[];
+  /**
+   * The devices in this one's site: only they are named. A finding is stored
+   * once and read by everyone who can see the device, which isn't everyone
+   * who can see the rest of its tree.
+   */
   devices: { id: number; name: string; device_type: string | null }[];
   /** Discovered neighbours of this device: port, managed far end if resolved, advertised capabilities. */
   neighbours: { from_interface: string | null; to_device_id: number | null; neighbor_caps: string | null }[];
-  /** Every neighbour sighting, to name a root no managed device owns. */
+  /** What the site's devices heard, to name a root no managed device owns. */
   sightings: StpLink[];
 }
 
@@ -751,7 +756,6 @@ export interface StpFleetInput {
 export function stpFleetRules(snap: DeviceSnapshot, input: StpFleetInput): { findings: ConfigFinding[]; replaces: string[] } {
   const findings: ConfigFinding[] = [];
   const replaces: string[] = [];
-  const name = (id: number) => input.devices.find((d) => d.id === id)?.name.trim() ?? `device ${id}`;
 
   for (const b of snap.bridges) {
     const bridge = b['name'];
@@ -783,7 +787,10 @@ export function stpFleetRules(snap: DeviceSnapshot, input: StpFleetInput): { fin
     if (!d.memberDeviceIds.includes(input.deviceId)) continue;
     const isOwner = d.ownerDeviceId === input.deviceId;
     if (d.defaultPriority && (isOwner || d.ownerDeviceId === null)) {
-      const others = d.memberDeviceIds.filter((id) => id !== input.deviceId).map(name);
+      const members = d.memberDeviceIds.filter((id) => id !== input.deviceId);
+      const named = input.devices.filter((x) => members.includes(x.id)).map((x) => x.name.trim());
+      const elsewhere = members.length - named.length;
+      const others = [...named, ...(elsewhere ? [`${elsewhere} device${elsewhere === 1 ? '' : 's'} in other sites`] : [])];
       findings.push({
         rule: 'stp-root-by-mac',
         fingerprint: `stp-root-by-mac:${d.rootBridgeId.toLowerCase()}`,
@@ -1026,10 +1033,14 @@ export async function runConfigHealth(device: GuardDevice, session?: RouterOSCli
   try {
     const [fleetBridges, devices, neighbours, sightings] = await Promise.all([
       query<StpBridge>(`SELECT device_id, bridge_name, bridge_id, root_bridge, root_bridge_id, root_port, root_path_cost, designated_bridge_id, designated_port_id FROM device_bridges`),
-      query<{ id: number; name: string; device_type: string | null }>(`SELECT id, name, device_type FROM devices`),
+      query<{ id: number; name: string; device_type: string | null }>(
+        `SELECT id, name, device_type FROM devices WHERE site_id IS NOT DISTINCT FROM (SELECT site_id FROM devices WHERE id = $1) ORDER BY id`, [device.id]),
       query<{ from_interface: string | null; to_device_id: number | null; neighbor_caps: string | null }>(
         `SELECT from_interface, to_device_id, neighbor_caps FROM topology_links WHERE from_device_id = $1`, [device.id]),
-      query<StpLink>(`SELECT DISTINCT NULL::int AS from_device_id, NULL::int AS to_device_id, neighbor_mac, neighbor_identity FROM topology_links WHERE neighbor_mac IS NOT NULL`),
+      query<StpLink>(
+        `SELECT DISTINCT NULL::int AS from_device_id, NULL::int AS to_device_id, tl.neighbor_mac, tl.neighbor_identity
+           FROM topology_links tl JOIN devices d ON d.id = tl.from_device_id
+          WHERE tl.neighbor_mac IS NOT NULL AND d.site_id IS NOT DISTINCT FROM (SELECT site_id FROM devices WHERE id = $1)`, [device.id]),
     ]);
     const fleet = stpFleetRules(snap, { deviceId: device.id, deviceName: device.name, fleetBridges, devices, neighbours, sightings });
     findings = [...findings.filter((f) => !fleet.replaces.includes(f.fingerprint)), ...fleet.findings]
