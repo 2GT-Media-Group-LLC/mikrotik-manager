@@ -8,6 +8,7 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Finding pages](navigation.md) | Sidebar sections, device shortcuts, site switching, and mobile navigation |
 | [Release notes](release-notes.md) | What's new in 1.1, upgrading from 1.0, and every release since 1.0 |
 | [Configuration](configuration.md) | Environment variables, secret management and key rotation |
+| [Kubernetes](kubernetes.md) | Installing with Helm or the manifests in `k8s/`, using your PostgreSQL, Redis and InfluxDB |
 | [Devices](devices.md) | The device list, the tabs on a device, ports and VLANs, and the per-device tools |
 | [Clients](clients.md) | Where client data comes from, identification, history, and per-port clients |
 | [IPAM](ipam.md) | Subnets, the addresses in use and free in each, and reservations, IPv4 and IPv6 |
@@ -21,8 +22,10 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Shared address lists](shared-lists.md) | One address list, such as your trusted management addresses, kept in one place and written to several routers |
 | [Country and AS lists](geo-lists.md) | Address lists of countries' or networks' ranges on your routers, for firewall rules |
 | [Wireless](wireless.md) | Radios and SSIDs, RF health, signal bands, rogue APs, guest WiFi |
+| [Site Wi-Fi](site-wifi.md) | One list of SSIDs per site, written as local SSIDs on each access point without CAPsMAN |
 | [Antenna aligner](antenna-aligner.md) | Wireless Systems, live signal from both ends of a PTP link and alignment tone |
 | [Network services](network-services.md) | DHCP, DNS, NTP, WireGuard, routing, tunnels and PPP, MLAG, Netinstall, logging, discovery and SNMP |
+| [Site VLANs](site-vlans.md) | One list of VLAN IDs and names per site, deployed to device bridges with a preview of changes first |
 | [WAN failover](wan-failover.md) | A main uplink with an LTE backup: setup, which uplink is in use, and alerts on each switch |
 | [Adopting devices](adoption.md) | Adding configured devices, and configuring factory-default ones so they can be managed |
 | [Sites](sites.md) | Grouping devices into sites, switching between them, and what each site scopes |
@@ -40,7 +43,9 @@ whether to try it, the [project README](https://github.com/2GT-Media-Group-LLC/m
 | [Firmware rollouts](firmware.md) | Waves, the upgrade pipeline, and what upgrading several at once costs |
 | [Backups](backups.md) | Finding, reading, comparing and deleting configuration backups |
 | [Backing up MikroMan](platform-backup.md) | Backing up the manager itself, schedules, destinations, and restoring |
+| [Support files](support-files.md) | Reading RouterOS support files (`supout.rif`) in your browser without uploading them |
 | [Device certificates](certificates.md) | The manager's own CA, issuing and renewing device certificates, trusting the CA, and the reverse proxy |
+| [Anonymous usage statistics](telemetry.md) | Opt-in anonymous daily report so the developers can see versions in use and install sizes |
 | [Polling and scaling](scaling.md) | Poller health, headroom, tuning, and clearing a backlog |
 | [API and automation](api.md) | Scoped tokens, authentication, and driving the platform from scripts |
 | [AI connections](ai-connections.md) | Read-only fleet review for AI tools, over MCP or OpenAPI, with a token or your identity provider |
