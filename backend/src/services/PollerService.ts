@@ -56,7 +56,7 @@ import { runHealthCheck } from './healthCheck';
 import { checkWanFailover } from './wanFailover';
 import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedulerGate';
 import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
-import { refreshCveFeed } from './cveFeed';
+import { readMissingReleaseNotes, refreshCveFeed } from './cveFeed';
 import { checkCveAlerts } from './cveAlerts';
 import { POLLER_ROLE, PROCESS_ID, EMIT_CHANNEL, HEARTBEAT_PREFIX } from './pollerRole';
 
@@ -761,6 +761,15 @@ export class PollerService {
           // stored list even when the refresh failed (offline, say).
           .finally(() => checkCveAlerts().catch((e) =>
             console.warn('[Poller] CVE alert check failed:', (e as Error).message)));
+      } else if (appSettings['cve_feed_enabled'] !== false) {
+        // A release the fleet has only just moved to, or an update that reads
+        // more notes, shouldn't show fixed CVEs as open for up to a day (PR #769).
+        const notesKey = 'task:release_notes';
+        if (now - await this.getTimestamp(notesKey) > 3_600_000) {
+          await this.setTimestamp(notesKey, now, 3_600_000);
+          readMissingReleaseNotes().catch((e) =>
+            console.warn('[Poller] Release notes not read:', (e as Error).message));
+        }
       }
 
       // NetFlow data retention — runs once per day. Purges old client_traffic
