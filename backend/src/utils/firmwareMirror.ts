@@ -309,7 +309,9 @@ export function suggestDisk(disks: MirrorDisk[]): string | null {
  * downloaded to the top level go to RAM and are installed from there on
  * reboot. Measuring those against the flash's free space refused every
  * upgrade (a CRS309 has about 3 MB free on flash and 450 MB of RAM), so for
- * them it's free memory, keeping a margin for the device itself to run on.
+ * them it's free memory, keeping a margin for the device itself to run on:
+ * 15% of its memory, and never under 16 MB. A floor of 32 MB refused a cAP ac
+ * (128 MB, 42 MB of it free) a 13 MB upgrade.
  */
 export function packageRoom(opts: {
   needBytes: number;
@@ -323,7 +325,7 @@ export function packageRoom(opts: {
     // free-hdd-space 0 or missing reads as unknown, not as full.
     return { ok: !opts.freeHdd || opts.needBytes <= opts.freeHdd, where: 'storage', freeBytes: opts.freeHdd, needBytes: opts.needBytes };
   }
-  const reserve = Math.max(32 * 1048576, Math.round(opts.totalMemory * 0.15));
+  const reserve = Math.max(16 * 1048576, Math.round(opts.totalMemory * 0.15));
   const needBytes = opts.needBytes + reserve;
   return { ok: !opts.freeMemory || needBytes <= opts.freeMemory, where: 'memory', freeBytes: opts.freeMemory, needBytes };
 }

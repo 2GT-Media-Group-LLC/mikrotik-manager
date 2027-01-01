@@ -232,7 +232,7 @@ When any selected device uses a mirror, the rollout bar offers **Packages from: 
 2. Is checked for room for those packages. That's free storage on most devices. A device with
    16 MB of flash (a CRS309 or hAP ac², say) runs from RAM with its flash mounted as `flash`,
    and downloads into RAM, so for it the check is free memory, leaving some for the device to
-   run on.
+   run on: 15% of its memory, and at least 16 MB.
 3. Asks the mirror for them and downloads them through local update.
 4. Is confirmed to have every file, at the size the mirror recorded, before it reboots.
    RouterOS's download runs in the background and can fail without saying so, so the files
