@@ -3,6 +3,19 @@
 1.2 is a release candidate, on the `dev` branch and the `:beta` images
 ([release channels](configuration.md#release-channels)). For stable, stay on 1.1 below.
 
+## 1.2.0-rc.16
+
+- **CVEs already fixed in a device's own release line no longer show as open.** A router on 7.24.8 could still be marked for CVEs
+  that 7.24.6 to 7.24.8 fixed, because MikroMan hadn't read the 7.24 release notes yet, and never did if 7.24.8 was the newest
+  release it knew of. It now always reads the notes for the release line a device runs, within an hour of an update or of the
+  device changing version
+  ([#769](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/769), found by eskyuu).
+- **Small devices can update from the package mirror again.** A device that downloads into memory had to keep 32 MB free
+  besides the packages, which a cAP ac with 128 MB often can't. It's now 15% of the device's memory, and at least 16 MB
+  (Discussion [#85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85), reported by Toryius).
+
+Updating changes nothing in the database.
+
 ## 1.2.0-rc.15
 
 - **Accounts limited to some sites no longer see the names of devices and clients in other sites** in eight more places:
@@ -1926,6 +1939,19 @@ rc.19), and now the stable line on `main` and the `:latest` images
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 ([Upgrading from 1.0](#upgrading-from-10)).
+
+## 1.1.54
+
+- **CVEs already fixed in a device's own release line no longer show as open.** A router on 7.24.8 could still be marked for CVEs
+  that 7.24.6 to 7.24.8 fixed, because the manager hadn't read the 7.24 release notes yet, and never did if 7.24.8 was the newest
+  release it knew of. It now always reads the notes for the release line a device runs, within an hour of an update or of the
+  device changing version
+  ([#769](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/769), found by eskyuu).
+- **Small devices can update from the package mirror again.** A device that downloads into memory had to keep 32 MB free
+  besides the packages, which a cAP ac with 128 MB often can't. It's now 15% of the device's memory, and at least 16 MB
+  (Discussion [#85](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85), reported by Toryius).
+
+Updating changes nothing in the database.
 
 ## 1.1.53
 
