@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.16
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc15" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3008,6 +3019,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#120-rc16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.0-rc.16
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120-rc15" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4130,6 +4152,18 @@
 <h1 id="mikroman-12-release-candidate">MikroMan 1.2 (release candidate)<a class="headerlink" href="#mikroman-12-release-candidate" title="Permanent link">&para;</a></h1>
 <p>1.2 is a release candidate, on the <code>dev</code> branch and the <code>:beta</code> images
 (<a href="../configuration/#release-channels">release channels</a>). For stable, stay on 1.1 below.</p>
+<h2 id="120-rc16">1.2.0-rc.16<a class="headerlink" href="#120-rc16" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>CVEs already fixed in a device's own release line no longer show as open.</strong> A router on 7.24.8 could still be marked for CVEs
+  that 7.24.6 to 7.24.8 fixed, because MikroMan hadn't read the 7.24 release notes yet, and never did if 7.24.8 was the newest
+  release it knew of. It now always reads the notes for the release line a device runs, within an hour of an update or of the
+  device changing version
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/769">#769</a>, found by eskyuu).</li>
+<li><strong>Small devices can update from the package mirror again.</strong> A device that downloads into memory had to keep 32 MB free
+  besides the packages, which a cAP ac with 128 MB often can't. It's now 15% of the device's memory, and at least 16 MB
+  (Discussion <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">#85</a>, reported by Toryius).</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="120-rc15">1.2.0-rc.15<a class="headerlink" href="#120-rc15" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Accounts limited to some sites no longer see the names of devices and clients in other sites</strong> in eight more places:
@@ -6029,6 +6063,18 @@ rc.19), and now the stable line on <code>main</code> and the <code>:latest</code
 (<a href="../configuration/#release-channels">release channels</a>). Updates on 1.1.x only fix things.</p>
 <p>1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1
 (<a href="#upgrading-from-10">Upgrading from 1.0</a>).</p>
+<h2 id="1154">1.1.54<a class="headerlink" href="#1154" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>CVEs already fixed in a device's own release line no longer show as open.</strong> A router on 7.24.8 could still be marked for CVEs
+  that 7.24.6 to 7.24.8 fixed, because the manager hadn't read the 7.24 release notes yet, and never did if 7.24.8 was the newest
+  release it knew of. It now always reads the notes for the release line a device runs, within an hour of an update or of the
+  device changing version
+  (<a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/pull/769">#769</a>, found by eskyuu).</li>
+<li><strong>Small devices can update from the package mirror again.</strong> A device that downloads into memory had to keep 32 MB free
+  besides the packages, which a cAP ac with 128 MB often can't. It's now 15% of the device's memory, and at least 16 MB
+  (Discussion <a href="https://github.com/2GT-Media-Group-LLC/mikrotik-manager/discussions/85">#85</a>, reported by Toryius).</li>
+</ul>
+<p>Updating changes nothing in the database.</p>
 <h2 id="1153">1.1.53<a class="headerlink" href="#1153" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Accounts limited to some sites no longer see the names of devices in other sites</strong> in four more places: the MLAG page,
