@@ -2145,7 +2145,7 @@ can only get the update from the mirror, it says so; upgrade it with a rollout i
 <li>Is checked for room for those packages. That's free storage on most devices. A device with
    16 MB of flash (a CRS309 or hAP ac², say) runs from RAM with its flash mounted as <code>flash</code>,
    and downloads into RAM, so for it the check is free memory, leaving some for the device to
-   run on.</li>
+   run on: 15% of its memory, and at least 16 MB.</li>
 <li>Asks the mirror for them and downloads them through local update.</li>
 <li>Is confirmed to have every file, at the size the mirror recorded, before it reboots.
    RouterOS's download runs in the background and can fail without saying so, so the files
