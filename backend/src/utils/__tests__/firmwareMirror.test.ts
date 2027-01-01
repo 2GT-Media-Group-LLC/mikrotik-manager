@@ -194,6 +194,13 @@ describe('packageRoom (Discussion #85)', () => {
     expect(r).toMatchObject({ ok: true, where: 'memory' });
   });
 
+  it("lets a 128 MB device upgrade with 42 MB free (Manuel's cAP ac)", () => {
+    const r = packageRoom({ needBytes: 13 * MB, freeHdd: 2 * MB, freeMemory: 42 * MB, totalMemory: 128 * MB, ramRoot: true });
+    expect(r).toMatchObject({ ok: true, where: 'memory' });
+    expect(Math.round((r.needBytes - 13 * MB) / MB)).toBe(19);
+    expect(packageRoom({ needBytes: 13 * MB, freeHdd: 2 * MB, freeMemory: 30 * MB, totalMemory: 128 * MB, ramRoot: true }).ok).toBe(false);
+  });
+
   it('keeps a margin of memory for the device to run on', () => {
     // hAP lite class: 32 MB of RAM can't take a 12 MB package and still run.
     expect(packageRoom({ needBytes: 12 * MB, freeHdd: 1 * MB, freeMemory: 14 * MB, totalMemory: 32 * MB, ramRoot: true }))
