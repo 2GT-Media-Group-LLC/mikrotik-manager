@@ -118,9 +118,9 @@ addresses and `CORS_ORIGIN`. Then set the image tags in
 ```yaml
 images:
   - name: ghcr.io/2gt-media-group-llc/mikrotik-manager-frontend
-    newTag: "1.1.0"
+    newTag: "1.2.0"
   - name: ghcr.io/2gt-media-group-llc/mikrotik-manager-backend
-    newTag: "1.1.0"
+    newTag: "1.2.0"
 ```
 
 Finally set the Gateway parent and hostname in `k8s/httproute.yaml`, then apply:

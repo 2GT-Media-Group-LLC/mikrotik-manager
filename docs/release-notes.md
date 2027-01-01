@@ -1,10 +1,10 @@
 # MikroMan 1.2
 
-Released on Saturday 2 January 2027, after 85 betas and 3 release candidates, and now the stable line
+Released on Saturday 2 January 2027, after 85 betas and 15 release candidates, and now the stable line
 on `main` and the `:latest` images ([release channels](configuration.md#release-channels)). Updates on
 1.2.x only fix things.
 
-1.1 ended with 1.1.45: it gets no more updates, security fixes included, so update to 1.2
+1.1 ended with 1.1.54: it gets no more updates, security fixes included, so update to 1.2
 ([Upgrading from 1.1](#upgrading-from-11)).
 
 ## 1.2.0
@@ -202,6 +202,9 @@ Most of 1.2 started with someone asking for it, testing it, or sending the code.
 - [@prpr19xx](https://github.com/prpr19xx): fewer logins for configuration snapshots.
 - [@davorlevanic](https://github.com/davorlevanic): links to SwOS switches on the topology map.
 - [@Vaso73](https://github.com/Vaso73): one line for a cable reported two ways.
+- [@nedetm](https://github.com/nedetm): fixes for the port table and for failed update checks.
+- [@Toryius](https://github.com/Toryius) (Manuel): updates from the package mirror on small devices.
+- [@mahendranathdev](https://github.com/mahendranathdev): the guides missing from the documentation index.
 - Ugur Celik (ucsurf), for reporting a security problem privately.
 
 And to everyone who opened an issue, answered a question or simply ran a beta.
@@ -2137,7 +2140,7 @@ Groundwork for running the manager on Kubernetes and behind your own HTTPS proxy
 # MikroTik Manager 1.1
 
 Released on Monday 30 November 2026, after 75 betas and 19 release candidates (1.1.0-rc.1 to
-rc.19). 1.1 ended with 1.1.45 when 1.2.0 was released on 2 January 2027: it gets no more updates,
+rc.19). 1.1 ended with 1.1.54 when 1.2.0 was released on 2 January 2027: it gets no more updates,
 security fixes included ([Upgrading from 1.1](#upgrading-from-11)).
 
 1.0 ended with 1.0.46: it gets no more updates, security fixes included, so update to 1.1

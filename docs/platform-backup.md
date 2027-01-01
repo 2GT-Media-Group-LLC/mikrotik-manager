@@ -100,8 +100,8 @@ beforehand and restore that instead.
     `docker compose --profile workers stop poller`. While they're connected, the database can't be
     removed.
 
-3. Start the older version. With the published images, set it in `.env`, `MTM_TAG=1.1.44` say, and run
-   `docker compose up -d`. From a git checkout, `git checkout v1.1.44` and
+3. Start the older version. With the published images, set it in `.env`, `MTM_TAG=1.1.54` say, and run
+   `docker compose up -d`. From a git checkout, `git checkout v1.1.54` and
    `docker compose up -d --build backend nginx`.
 4. Sign in as `admin` / `admin` and choose a password. The restore replaces this account.
 5. Under **Settings → Server Backup**, click **Restore from a file…**, choose the backup, enter its
