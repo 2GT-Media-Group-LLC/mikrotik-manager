@@ -6,7 +6,7 @@ import {
   type ParsedCve, type VersionRange,
 } from '../utils/cveMatch';
 import { releaseNoteFixes } from '../utils/releaseNoteCves';
-import { refreshReleaseNotes, refreshCveDetails, storedReleaseNotes, storedCveDetails } from './releaseNotes';
+import { refreshReleaseNotes, refreshCveDetails, ownLineNotesMissing, storedReleaseNotes, storedCveDetails } from './releaseNotes';
 
 /**
  * Known RouterOS vulnerabilities for the versions in the fleet (#175).
@@ -46,6 +46,16 @@ async function feedEnabled(): Promise<boolean> {
     `SELECT key, value FROM app_settings WHERE key = 'cve_feed_enabled'`
   ).catch(() => []);
   return internetAllowed(Object.fromEntries(rows.map((r) => [r.key, r.value])), 'cve_feed_enabled');
+}
+
+/**
+ * Between the daily refreshes: read the release notes a version in the fleet
+ * still needs. Asks MikroTik nothing when they are all stored.
+ */
+export async function readMissingReleaseNotes(): Promise<boolean> {
+  if (!(await feedEnabled()) || !(await ownLineNotesMissing())) return false;
+  await refreshReleaseNotes();
+  return true;
 }
 
 /** Fetch both lists and replace the stored copy. Throws on failure, and records it. */

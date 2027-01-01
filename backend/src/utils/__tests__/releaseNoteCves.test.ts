@@ -36,9 +36,13 @@ describe('releasePlan', () => {
   it('starts a pre-release at its own final release', () => {
     expect(releasePlan('7.25rc2', '7.25.1')).toEqual([{ major: 7, minor: 25, fromPatch: 0, toPatch: 1 }]);
   });
-  it('reads nothing when up to date, newer, or on another major', () => {
-    expect(releasePlan('6.49.23', '6.49.23')).toEqual([]);
-    expect(releasePlan('7.24.5', '7.24.4')).toEqual([]);
+  it('reads only its own line when up to date or newer (PR #769)', () => {
+    expect(releasePlan('7.24.8', '7.24.8')).toEqual([{ major: 7, minor: 24, fromPatch: 0, toPatch: 8 }]);
+    expect(releasePlan('7.24.5', '7.24.4')).toEqual([{ major: 7, minor: 24, fromPatch: 0, toPatch: 5 }]);
+    expect(releasePlan('7.25', '7.25')).toEqual([{ major: 7, minor: 25, fromPatch: 0, toPatch: 0 }]);
+    expect(releasePlan('7.26beta1', '7.26beta1')).toEqual([]);
+  });
+  it('reads nothing on another major', () => {
     expect(releasePlan('6.49.22', '7.24.5')).toEqual([]);
   });
   it('names a .0 release the way MikroTik does', () => {

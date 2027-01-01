@@ -47,7 +47,9 @@ export function releaseName(major: number, minor: number, patch: number): string
  * Releases to read for a device on `current`, up to `latest`, as runs of patch
  * numbers. They include its own line up to the version it runs: MikroTik fixes
  * the same CVE in the long-term and the stable line, and only the long-term
- * notes say a long-term release already has the fix (#764).
+ * notes say a long-term release already has the fix (#764). That part is read
+ * even when nothing newer is known: notes of newer lines may be stored from
+ * before, and would count against it alone (PR #769).
  * `toPatch` null means "until one doesn't exist": patch releases are numbered
  * in order, so the first missing one ends that line. Final releases only.
  */
@@ -58,7 +60,7 @@ const MAX_MINORS = 15;
 export function releasePlan(current: string, latest: string): ProbeRun[] {
   const c = parseRosVersion(current);
   const l = parseRosVersion(latest);
-  if (!c || !l || compareRosVersions(latest, current) <= 0) return [];
+  if (!c || !l) return [];
   const [cMaj, cMin = 0, cPatch = 0] = c.parts;
   const [lMaj, lMin = 0, lPatch = 0] = l.parts;
   if (cMaj !== lMaj) return [];
@@ -66,6 +68,7 @@ export function releasePlan(current: string, latest: string): ProbeRun[] {
   const fromCurrent = c.preRank === Number.MAX_SAFE_INTEGER ? cPatch + 1 : cPatch;
   // Its own run, with an end: a patch number missing below `current` mustn't stop the search above it.
   const runs: ProbeRun[] = fromCurrent > 0 ? [{ major: cMaj, minor: cMin, fromPatch: 0, toPatch: fromCurrent - 1 }] : [];
+  if (compareRosVersions(latest, current) <= 0) return runs;
   if (cMin === lMin) return [...runs, { major: cMaj, minor: cMin, fromPatch: fromCurrent, toPatch: lPatch }];
   runs.push({ major: cMaj, minor: cMin, fromPatch: fromCurrent, toPatch: null });
   for (let m = Math.max(cMin + 1, lMin - MAX_MINORS); m < lMin; m++) {

@@ -211,7 +211,8 @@ decides: 7.24.8 isn't marked for a CVE that 7.24.7 and 7.25.2 both fixed, and 7.
 If only a newer line's notes name the CVE, it counts against your version. MikroTik may have fixed it in
 your line without saying so.
 
-- **Fetching:** release notes never change, so each one is read once.
+- **Fetching:** release notes never change, so each one is read once. Once an hour the manager checks
+  whether a device runs a release whose notes it hasn't read, and reads them then.
 - **When NVD has the CVE:** if it has the CVE but doesn't list your version, the match still
   shows. A *may not apply* match is confirmed when the release notes for your line name the CVE.
 - **Description and rating:** for a CVE that NVD's RouterOS list doesn't have yet, the manager

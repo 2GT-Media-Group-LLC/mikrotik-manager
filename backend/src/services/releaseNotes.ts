@@ -81,8 +81,7 @@ export async function refreshReleaseNotes(): Promise<{ fetched: number; withCves
   const fleetVersions = [...new Set(devices.map((d) => plain(d.ros_version)))];
   for (const v of fleetVersions) {
     const major = parseRosVersion(v)?.parts[0];
-    const newest = major !== undefined ? latest.get(major) : undefined;
-    if (!newest) continue;
+    const newest = (major !== undefined ? latest.get(major) : undefined) ?? v;
     for (const run of releasePlan(v, newest)) {
       const last = run.toPatch ?? run.fromPatch + 60;
       for (let patch = run.fromPatch; patch <= last; patch++) {
@@ -94,6 +93,25 @@ export async function refreshReleaseNotes(): Promise<{ fetched: number; withCves
     }
   }
   return { fetched, withCves: await countWithCves() };
+}
+
+/**
+ * Is a release note missing from the line of a version the fleet runs, up to
+ * that version? So it is after an update that reads more of them, and when a
+ * device moves to a release nothing else runs. Until it's read, a CVE fixed
+ * there can show as open (PR #769).
+ */
+export async function ownLineNotesMissing(): Promise<boolean> {
+  const devices = await query<{ ros_version: string }>(
+    `SELECT DISTINCT ros_version FROM devices WHERE ros_version IS NOT NULL AND ros_version <> ''`
+  );
+  const known = new Set((await query<{ version: string }>(`SELECT version FROM ros_release_notes`)).map((r) => r.version));
+  return devices.map((d) => plain(d.ros_version)).some((v) => releasePlan(v, v).some((run) => {
+    for (let patch = run.fromPatch; patch <= (run.toPatch ?? run.fromPatch); patch++) {
+      if (!known.has(releaseName(run.major, run.minor, patch))) return true;
+    }
+    return false;
+  }));
 }
 
 async function upsertNote(version: string, found: boolean, cves: NoteCve[]): Promise<void> {
