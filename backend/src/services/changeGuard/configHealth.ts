@@ -990,7 +990,7 @@ export function zoneDriftFinding(d: ZoneDrift, family: 'ip' | 'ipv6' = 'ip'): Co
     title: family === 'ipv6' ? 'IPv6 firewall differs from its zones' : 'Firewall differs from its zones',
     detail: `Zones manage this device's ${family === 'ipv6' ? 'IPv6' : 'IPv4'} filter table, but it has changed since the last apply: ${parts.join(', and ')}.`,
     remediation: 'Open the Firewall tab and apply the zones to put the rules back, or turn zones off to keep the hand edits.',
-    docUrl: 'https://2gt-media-group-llc.github.io/mikrotik-manager/1.1/devices/#zones',
+    docUrl: 'https://2gt-media-group-llc.github.io/mikrotik-manager/1.2/devices/#zones',
     objects: [...d.extra, ...d.missing].slice(0, 20),
   };
 }
