@@ -35,6 +35,7 @@ cooldown that prevents a flapping device from flooding your channels.
 | `link_speed_drop` | A port linked below its usual speed, such as a 1G uplink at 100 Mbps, or is running at half duplex (off by default). A port's usual speed is the fastest it has linked at; a port that stays slower for 30 days takes the slower speed as its usual one, so a port moved to a slower device stops alerting by itself. Usually a damaged cable, a bad connector or a PoE injector, while the link stays up. Read with the slow poll and checked every 5 minutes; the cooldown (6 hours by default) applies to each port separately |
 | `scheduled_command_failed` | A [scheduled bulk command](commands.md#schedules) failed on a device, halted, or didn't run: missed while the manager was down, its account removed, or no device in a maintenance window (#359). On by default; each schedule can turn its own off |
 | `timed_change_failed` | A [timed port change](devices.md#timed-changes) didn't change back: the switch was off at the time, the port isn't back as it was, or the scheduler entry was removed from the switch early (#580). On by default |
+| `disk_space_low` | The disk MikroMan is on is at least the threshold full, in percent (default 90; on by default). Checked every 5 minutes. A second alert says when sessions and traffic destinations stop being recorded because it's nearly full. See [When the disk fills up](configuration.md#when-the-disk-fills-up) |
 
 ### When a device counts as offline
 

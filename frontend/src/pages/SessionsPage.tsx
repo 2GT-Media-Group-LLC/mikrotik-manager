@@ -161,6 +161,13 @@ export default function SessionsPage() {
         </div>
       </div>
 
+      {data?.paused && (
+        <p role="alert" className="text-sm text-bad">
+          MikroMan&apos;s disk is nearly full, so new sessions aren&apos;t being recorded. An admin can make room under
+          Settings → Data Retention.
+        </p>
+      )}
+
       <form className="flex items-center gap-3 flex-wrap" onSubmit={(e) => { e.preventDefault(); search(); }}>
         <div className="relative w-full sm:flex-1 sm:min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />

@@ -58,6 +58,7 @@ export const WEBHOOK_EVENTS = [
   'scheduled_command_failed',
   'timed_change_failed',
   'device_cert_renewal_failed',
+  'disk_space_low',
 ] as const;
 export type WebhookEvent = typeof WEBHOOK_EVENTS[number] | 'test';
 

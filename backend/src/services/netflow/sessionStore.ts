@@ -15,9 +15,55 @@ const iso = (ms: number) => new Date(ms).toISOString();
 /** Insert new sessions and add continuations to their rows. Returns the new rows' ids, in order. */
 export async function writeSessions(items: StoredSession[]): Promise<Array<number | undefined>> {
   const ids: Array<number | undefined> = new Array(items.length).fill(undefined);
-  const fresh = items.map((it, i) => ({ it, i })).filter(({ it }) => it.rec.rowId === undefined);
   const more = items.filter((it) => it.rec.rowId !== undefined);
 
+  if (more.length > 0) {
+    const col = <T>(f: (s: StoredSession) => T) => more.map(f);
+    const updated = await query<{ id: string }>(
+      `UPDATE netflow_sessions s SET
+         started_at = LEAST(s.started_at, u.started_at),
+         ended_at = GREATEST(s.ended_at, u.ended_at),
+         bytes_out = s.bytes_out + u.bytes_out,
+         bytes_in = s.bytes_in + u.bytes_in,
+         packets_out = s.packets_out + u.packets_out,
+         packets_in = s.packets_in + u.packets_in,
+         flags_out = u.flags_out,
+         flags_in = u.flags_in,
+         end_reason = u.end_reason,
+         client_nat_addr = COALESCE(s.client_nat_addr, u.client_nat_addr),
+         client_nat_port = COALESCE(s.client_nat_port, u.client_nat_port),
+         server_nat_addr = COALESCE(s.server_nat_addr, u.server_nat_addr),
+         server_nat_port = COALESCE(s.server_nat_port, u.server_nat_port),
+         updated_at = NOW()
+       FROM unnest($1::bigint[], $2::timestamptz[], $3::timestamptz[], $4::bigint[], $5::bigint[],
+                   $6::bigint[], $7::bigint[], $8::smallint[], $9::smallint[], $10::text[],
+                   $11::text[], $12::int[], $13::text[], $14::int[])
+         AS u(id, started_at, ended_at, bytes_out, bytes_in, packets_out, packets_in, flags_out, flags_in,
+              end_reason, client_nat_addr, client_nat_port, server_nat_addr, server_nat_port)
+       WHERE s.id = u.id
+       RETURNING s.id`,
+      [
+        col((s) => s.rec.rowId),
+        col((s) => iso(s.rec.start)),
+        col((s) => iso(s.rec.end)),
+        col((s) => s.rec.bytesOut),
+        col((s) => s.rec.bytesIn),
+        col((s) => s.rec.packetsOut),
+        col((s) => s.rec.packetsIn),
+        col((s) => s.rec.flagsOut),
+        col((s) => s.rec.flagsIn),
+        col((s) => s.rec.reason),
+        col((s) => s.rec.clientNat?.addr ?? null),
+        col((s) => s.rec.clientNat?.port ?? null),
+        col((s) => s.rec.serverNat?.addr ?? null),
+        col((s) => s.rec.serverNat?.port ?? null),
+      ]
+    );
+    const found = new Set(updated.map((r) => Number(r.id)));
+    items.forEach((it, i) => { if (it.rec.rowId !== undefined && found.has(it.rec.rowId)) ids[i] = it.rec.rowId; });
+  }
+  // A long connection whose row is gone (the session log was emptied, #771) gets a new one.
+  const fresh = items.map((it, i) => ({ it, i })).filter(({ i }) => ids[i] === undefined);
   if (fresh.length > 0) {
     // Ids are taken first so each row's id is known without relying on the
     // order RETURNING gives them back in.
@@ -70,48 +116,5 @@ export async function writeSessions(items: StoredSession[]): Promise<Array<numbe
     fresh.forEach(({ i }, n) => { ids[i] = Number(seq[n].id); });
   }
 
-  if (more.length > 0) {
-    const col = <T>(f: (s: StoredSession) => T) => more.map(f);
-    await query(
-      `UPDATE netflow_sessions s SET
-         started_at = LEAST(s.started_at, u.started_at),
-         ended_at = GREATEST(s.ended_at, u.ended_at),
-         bytes_out = s.bytes_out + u.bytes_out,
-         bytes_in = s.bytes_in + u.bytes_in,
-         packets_out = s.packets_out + u.packets_out,
-         packets_in = s.packets_in + u.packets_in,
-         flags_out = u.flags_out,
-         flags_in = u.flags_in,
-         end_reason = u.end_reason,
-         client_nat_addr = COALESCE(s.client_nat_addr, u.client_nat_addr),
-         client_nat_port = COALESCE(s.client_nat_port, u.client_nat_port),
-         server_nat_addr = COALESCE(s.server_nat_addr, u.server_nat_addr),
-         server_nat_port = COALESCE(s.server_nat_port, u.server_nat_port),
-         updated_at = NOW()
-       FROM unnest($1::bigint[], $2::timestamptz[], $3::timestamptz[], $4::bigint[], $5::bigint[],
-                   $6::bigint[], $7::bigint[], $8::smallint[], $9::smallint[], $10::text[],
-                   $11::text[], $12::int[], $13::text[], $14::int[])
-         AS u(id, started_at, ended_at, bytes_out, bytes_in, packets_out, packets_in, flags_out, flags_in,
-              end_reason, client_nat_addr, client_nat_port, server_nat_addr, server_nat_port)
-       WHERE s.id = u.id`,
-      [
-        col((s) => s.rec.rowId),
-        col((s) => iso(s.rec.start)),
-        col((s) => iso(s.rec.end)),
-        col((s) => s.rec.bytesOut),
-        col((s) => s.rec.bytesIn),
-        col((s) => s.rec.packetsOut),
-        col((s) => s.rec.packetsIn),
-        col((s) => s.rec.flagsOut),
-        col((s) => s.rec.flagsIn),
-        col((s) => s.rec.reason),
-        col((s) => s.rec.clientNat?.addr ?? null),
-        col((s) => s.rec.clientNat?.port ?? null),
-        col((s) => s.rec.serverNat?.addr ?? null),
-        col((s) => s.rec.serverNat?.port ?? null),
-      ]
-    );
-    more.forEach((it) => { ids[items.indexOf(it)] = it.rec.rowId; });
-  }
   return ids;
 }

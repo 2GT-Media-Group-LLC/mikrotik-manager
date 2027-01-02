@@ -7,6 +7,20 @@ on `main` and the `:latest` images ([release channels](configuration.md#release-
 1.1 ended with 1.1.54: it gets no more updates, security fixes included, so update to 1.2
 ([Upgrading from 1.1](#upgrading-from-11)).
 
+## Next release
+
+- **Keeps a busy network from filling the disk.** On a network with a lot of connections, the NetFlow
+  session log can grow by tens of gigabytes a day. Three things help now
+  ([When the disk fills up](configuration.md#when-the-disk-fills-up), #771):
+    - **Settings → Data Retention → Storage** shows how full the disk is and which tables are the
+      biggest. **Clear** empties the session log or the traffic destinations and gives the space back
+      right away.
+    - The new **Disk nearly full** alert tells you at 90%. It's on by default.
+    - When the disk is nearly full, MikroMan stops recording sessions and traffic destinations until
+      there's room again, so the database keeps running.
+- **A lower retention takes effect within hours on a big table.** Cleanup stopped after 4 million rows
+  an hour, so going from 3 days of sessions to 1 could take weeks on a busy network.
+
 ## 1.2.0
 
 **MikroTik Manager is now MikroMan.** It's the same project, still free, with a new name and logo. The

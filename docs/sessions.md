@@ -25,6 +25,17 @@ what the router already sends. Operators and admins can turn it on in their site
 A busy router can make many sessions a second, so it starts off. Sessions are kept for **3
 days** (`retention_sessions_days`, under **Settings → Data Retention**).
 
+### How much disk it takes
+
+A session takes about 450 bytes, so a network that makes 100 connections a second needs about 4 GB
+for each day you keep, and one that makes 900 needs about 35 GB. **Settings → Data Retention →
+Storage** shows how full the disk is and how big the session log has become.
+
+Turning Sessions off, or keeping fewer days, stops the log growing but doesn't make it smaller on
+disk: the database keeps the space for new rows. To get the space back, an admin can press **Clear**
+next to **Session log**. That deletes every recorded session, for all sites.
+See [When the disk fills up](configuration.md#when-the-disk-fills-up).
+
 ## How a session is put together
 
 RouterOS sends each direction of a connection as its own flow record. A long connection also

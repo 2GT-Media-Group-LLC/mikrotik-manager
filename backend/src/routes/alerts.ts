@@ -80,6 +80,9 @@ const DEFAULT_RULES = [
   // scheduler entry removed from the switch early. On by default.
   { event_type: 'timed_change_failed', enabled: true, threshold: null, cooldown_min: 60 },
   { event_type: 'device_cert_renewal_failed', enabled: true, threshold: null, cooldown_min: 360 },
+  // The disk MikroMan is on is this full, in percent (#771). On by default: a
+  // full disk stops the database, and with it everything else.
+  { event_type: 'disk_space_low', enabled: true, threshold: 90, cooldown_min: 1440 },
 ];
 
 /**

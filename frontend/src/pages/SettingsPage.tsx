@@ -29,6 +29,7 @@ import {
 } from '../utils/backupSchedule';
 import clsx from 'clsx';
 import FirmwareTimeoutCard from '../components/settings/FirmwareTimeoutCard';
+import StorageCard from '../components/settings/StorageCard';
 import RemoteSiteExpiryCard from '../components/settings/RemoteSiteExpiryCard';
 import PollModulesCard from '../components/settings/PollModulesCard';
 import TagRow from '../components/settings/TagRow';
@@ -595,6 +596,7 @@ export default function SettingsPage() {
     scheduled_command_failed: 'Scheduled command failed: a scheduled bulk command failed on a device, halted, or didn’t run (each schedule can turn this off)',
     timed_change_failed: 'Timed change failed: a port change set to change back at a time didn’t: missed while the switch was off, not back as it was, or its scheduler entry removed early',
     device_cert_renewal_failed: 'Device certificate renewal failed: the manager couldn’t renew a certificate its CA issued to a device',
+    disk_space_low: 'Disk nearly full: the disk MikroMan is on is this full (threshold, %)',
   };
 
   /** A rule's name without its explanation: "Tunnel down", not the whole sentence. */
@@ -1093,6 +1095,7 @@ export default function SettingsPage() {
 
       {activeTab === 'retention' && (
         <div className="settings-group">
+          {settingsReader && <StorageCard isAdmin={isAdmin} />}
           <div className="settings-section">
             {saveFeedback('retention_', 'netflow_')}
             <div className="space-y-3">

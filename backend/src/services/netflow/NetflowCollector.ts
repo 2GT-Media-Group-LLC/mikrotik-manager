@@ -15,6 +15,7 @@ import { FlowAggregator, CLIENT_UNKNOWN, CLIENT_MULTICAST, Direction } from './F
 import { DestinationAggregator } from './DestinationAggregator';
 import { FlowOwners, flowKey, flowOwnerTtl } from './flowOwners';
 import { writeDestinations } from './destinationStore';
+import { recordingPaused } from '../diskSpace';
 import { PacketRateLimiter } from './rateLimiter';
 import { SessionTracker } from './sessions';
 import { writeSessions } from './sessionStore';
@@ -438,6 +439,10 @@ export class NetflowCollector {
       const now = Date.now();
       let recs = this.sessions.drain(now, all);
       if (recs.length === 0) return;
+      if (await recordingPaused()) {
+        this.sessionsDropped += recs.length;
+        return;
+      }
       if (recs.length > MAX_SESSION_WRITES) {
         // More than the database is asked to take at once: the rest are
         // counted, not kept, so memory stays bounded.
@@ -605,7 +610,7 @@ export class NetflowCollector {
 
   private async flush(): Promise<void> {
     const destinations = this.destinations.drain();
-    if (destinations.length > 0) {
+    if (destinations.length > 0 && !(await recordingPaused())) {
       // Lost rather than retried: a missed minute of destinations is a small gap,
       // and holding them would grow memory while the database is down.
       await writeDestinations(destinations, new Date())

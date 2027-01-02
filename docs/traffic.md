@@ -345,6 +345,10 @@ Four settings, under **Settings → Data Retention**:
 Flow records are the bulky ones; the daily rollups are small and are what the longer ranges are
 drawn from. Raising the first is the expensive change.
 
+Where traffic goes can also get big on a busy network, and it's recorded whenever NetFlow is, with
+Sessions on or off. Its size is under **Settings → Data Retention → Storage**, where an admin can
+clear it ([When the disk fills up](configuration.md#when-the-disk-fills-up)).
+
 ## Proxy usage
 
 If a router runs a proxy in a RouterOS container (3proxy, for example) that writes its access

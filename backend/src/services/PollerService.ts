@@ -58,6 +58,7 @@ import { gateTtlSeconds, firstPollDelayMs, type PollLane } from '../utils/schedu
 import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
 import { readMissingReleaseNotes, refreshCveFeed } from './cveFeed';
 import { checkCveAlerts } from './cveAlerts';
+import { checkDiskSpace } from './diskAlert';
 import { POLLER_ROLE, PROCESS_ID, EMIT_CHANNEL, HEARTBEAT_PREFIX } from './pollerRole';
 
 // ─── Tuning ───────────────────────────────────────────────────────────────────
@@ -827,6 +828,13 @@ export class PollerService {
             .catch((e) => console.error('[Poller] History prune error:', e))
             .finally(() => { this.pruningHistory = false; });
         }
+      }
+
+      // The disk MikroMan is on, every five minutes (#771).
+      const diskKey = 'task:disk_space';
+      if (now - await this.getTimestamp(diskKey) > 300_000) {
+        await this.setTimestamp(diskKey, now, 300_000);
+        checkDiskSpace().catch((e) => console.error('[Poller] Disk space check error:', e));
       }
 
       // Platform backups of MikroMan itself — checked every minute; the

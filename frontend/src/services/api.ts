@@ -2860,7 +2860,18 @@ export const settingsApi = {
   deleteUser: (id: number) => api.delete(`/settings/users/${id}`),
   /** End every session the account has, displays included (#581). */
   signOutUser: (id: number) => api.post<{ message: string }>(`/settings/users/${id}/sign-out`),
+  storage: () => api.get<StorageInfo>('/settings/storage'),
+  clearStorage: (what: 'sessions' | 'destinations') => api.post<{ freed: number }>('/settings/storage/clear', { what }),
 };
+
+/** How full the disk is, and the biggest tables in the database (#771). */
+export interface StorageInfo {
+  disk: { total: number; free: number; usedPercent: number } | null;
+  /** Sessions and traffic destinations aren't recorded: the disk is nearly full. */
+  paused: boolean;
+  databaseBytes: number;
+  tables: Array<{ table: string; name: string; bytes: number; rows: number; clear: 'sessions' | 'destinations' | null }>;
+}
 
 export interface CertInfo {
   exists: boolean;
@@ -3418,7 +3429,7 @@ export interface SessionFilters {
   offset?: number;
 }
 
-export interface SessionList { sessions: NetflowSession[]; total: number; totalCapped: boolean }
+export interface SessionList { sessions: NetflowSession[]; total: number; totalCapped: boolean; /** The disk is nearly full, so nothing new is recorded (#771). */ paused?: boolean }
 
 export const sessionsApi = {
   /** The server stops a search after the time set in Settings, 120 seconds at most: wait for its answer (#684). */

@@ -691,6 +691,36 @@ Base images and the database images are pinned by digest, so a tag moved upstrea
 what's built or run until an update is reviewed.
 
 
+## When the disk fills up
+
+A full disk stops the database, and MikroMan with it. **Settings → Data Retention → Storage** shows
+how full the disk is and which tables are the biggest.
+
+- **At 90% full** MikroMan sends the `disk_space_low` [alert](alerting.md). It's on by default, and
+  you can change the percentage under **Settings → Alerting**.
+- **When it's nearly full**, MikroMan stops recording [sessions](sessions.md) and
+  [where traffic goes](traffic.md), the two that can fill a disk. That's with less than 5% of the
+  disk free: 2 GB at least, and 10 GB at most. Everything else carries on, and recording starts
+  again by itself once there's room.
+
+Lowering a retention deletes old rows, but the database keeps their space for new ones, so the disk
+stays as full as it was. **Clear**, next to **Session log** and **Traffic destinations**, deletes
+everything in that table for all sites and gives the space back right away. Devices, settings,
+events, and traffic charts aren't touched. Only fleet admins see it.
+
+If the disk is so full that MikroMan won't start, do the same from the server. For the session log:
+
+```bash
+docker exec -i mikrotik-manager-postgres-1 psql -U mikrotik -d mikrotik_manager -c "truncate netflow_sessions"
+```
+
+Old Docker images take space too. `docker image prune` removes the ones updates left behind. Never
+prune volumes: that's where your data is.
+
+MikroMan looks at the disk its own data volume is on. In the standard install that's the database's
+disk too. If you moved the database to another disk or server, or run on Kubernetes, watch that one
+separately.
+
 ## Local-Only Mode
 
 **Settings → Local-Only Mode** lists every feature that makes a request to the

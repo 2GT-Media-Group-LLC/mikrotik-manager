@@ -18,6 +18,7 @@ import { FIREWALL_LOG_COLORS_KEY, FIREWALL_LOG_SERVICES_KEY, colorsError, servic
 import { BACKUP_FORMATS } from '../utils/pollOverrides';
 import { SATELLITE_SETTING_KEY, satelliteProblem, normalizeSatellite } from '../utils/satelliteImagery';
 import { ENROLL_MINUTES_KEY, enrollMinutesProblem } from '../utils/remoteSiteEnroll';
+import { clearTable, isClearable, isLockTimeout, storageInfo } from '../services/storage';
 import { REMOTE_SITES_SHARED_KEY } from '../utils/remoteSiteAccess';
 
 const router = Router();
@@ -397,6 +398,25 @@ router.post('/encryption/retire', requireAdmin, async (_req, res) => {
   }
   const dropped = retireOldEncryptionKeys();
   return res.json({ message: `Retired ${dropped} older key(s).`, ...(await encryptionOverview()) });
+});
+
+// GET /api/settings/storage: how full the disk is, and what takes the room in the database (#771)
+router.get('/storage', requireSettingsRead, async (_req, res) => {
+  res.json(await storageInfo());
+});
+
+// POST /api/settings/storage/clear { what: 'sessions' | 'destinations' }: empty
+// that history, for every site, and give its space back to the disk.
+router.post('/storage/clear', requireAdmin, async (req, res) => {
+  const what = (req.body as { what?: unknown } | undefined)?.what;
+  if (!isClearable(what)) return res.status(400).json({ error: 'what must be "sessions" or "destinations"' });
+  try {
+    const freed = await clearTable(what);
+    return res.json({ freed });
+  } catch (e) {
+    if (!isLockTimeout(e)) throw e;
+    return res.status(503).json({ error: 'The table is busy. Nothing was deleted: try again in a minute.' });
+  }
 });
 
 // POST /api/settings/users/:id/sign-out — end every session the account has,

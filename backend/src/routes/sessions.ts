@@ -13,6 +13,7 @@ import { siteScopeByNullableDevice } from '../utils/siteScope';
 import { namesForAddresses } from '../utils/addressNames';
 import { END_REASONS } from '../services/netflow/sessions';
 import { SESSION_SEARCH_LIMIT_KEY, sessionSearchLimit } from '../utils/sessionSearchLimit';
+import { recordingPaused } from '../services/diskSpace';
 import { netflowCollector } from '../services/netflow/NetflowCollector';
 
 const router = Router();
@@ -270,6 +271,8 @@ router.get('/', async (req, res) => {
     })),
     total: Math.min(total, SESSIONS_COUNT_CAP),
     totalCapped: total > SESSIONS_COUNT_CAP,
+    // Nothing new is recorded while the disk is nearly full (#771).
+    paused: await recordingPaused(),
   });
 });
 

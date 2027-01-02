@@ -42,7 +42,8 @@ export type AlertEventType =
   | 'platform_backup_failed'
   | 'scheduled_command_failed'
   | 'timed_change_failed'
-  | 'device_cert_renewal_failed';
+  | 'device_cert_renewal_failed'
+  | 'disk_space_low';
 
 export interface AlertContext {
   deviceId?: number;
@@ -112,6 +113,7 @@ const EVENT_LABELS: Record<string, string> = {
   scheduled_command_failed: 'Scheduled Command Failed',
   timed_change_failed: 'Timed Change Failed',
   device_cert_renewal_failed: 'Device Certificate Renewal Failed',
+  disk_space_low:           'Disk Nearly Full',
 };
 
 const EVENT_EMOJI: Record<string, string> = {
@@ -144,6 +146,7 @@ const EVENT_EMOJI: Record<string, string> = {
   scheduled_command_failed: '⏰',
   timed_change_failed: '⏰',
   device_cert_renewal_failed: '🔐',
+  disk_space_low:           '💽',
 };
 
 export class AlertService {

@@ -92,6 +92,7 @@ suite('session log (#415)', () => {
     app = express();
     app.use(express.json());
     app.use('/api/sessions', require('../sessions').default);
+    app.use('/api/settings', require('../settings').default);
 
     id.A = await one(`INSERT INTO sites (name) VALUES ('A') RETURNING id`);
     id.B = await one(`INSERT INTO sites (name) VALUES ('B') RETURNING id`);
@@ -271,5 +272,59 @@ suite('session log (#415)', () => {
     expect((await request(app).put(`/api/sessions/devices/${id.devA}`).send({ enabled: false })).status).toBe(403);
     const flags = await db.query<{ id: number; netflow_sessions: boolean }>(`SELECT id, netflow_sessions FROM devices ORDER BY id`);
     expect(flags).toEqual([{ id: id.devA, netflow_sessions: true }, { id: id.devB, netflow_sessions: false }]);
+  });
+
+  // Last: it empties the table the tests above read (#771).
+  describe('storage', () => {
+    it('lists the biggest tables, and only offers to empty history', async () => {
+      const r = await request(app).get('/api/settings/storage');
+      expect(r.status).toBe(200);
+      expect(r.body.databaseBytes).toBeGreaterThan(0);
+      const clearable = r.body.tables.filter((t: { clear: string | null }) => t.clear).map((t: { table: string }) => t.table).sort();
+      expect(clearable).toEqual(['client_destinations', 'netflow_sessions']);
+    });
+
+    it('refuses other tables, and anyone but a fleet admin', async () => {
+      for (const what of ['devices', 'netflow_sessions', 'constructor', undefined, ['sessions']]) {
+        expect((await request(app).post('/api/settings/storage/clear').send({ what })).status).toBe(400);
+      }
+      for (const user of [{ ...fleetAdmin(), role: 'operator' }, { ...fleetAdmin(), role: 'viewer' }, { ...fleetAdmin(), siteRoles: { [id.A]: 'admin' } }]) {
+        currentUser = user;
+        expect((await request(app).post('/api/settings/storage/clear').send({ what: 'sessions' })).status).toBe(403);
+      }
+      const [{ n }] = await db.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM netflow_sessions`);
+      expect(n).toBeGreaterThan(0);
+    });
+
+    it('says the table is busy, and deletes nothing, when it cannot be locked', async () => {
+      const other = new Client({ connectionString: process.env.DATABASE_URL });
+      await other.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('SELECT 1 FROM netflow_sessions LIMIT 1');
+        const r = await request(app).post('/api/settings/storage/clear').send({ what: 'sessions' });
+        expect(r.status).toBe(503);
+        const [{ n }] = (await other.query(`SELECT COUNT(*)::int AS n FROM netflow_sessions`)).rows;
+        expect(n).toBeGreaterThan(0);
+      } finally { await other.query('ROLLBACK'); await other.end(); }
+    });
+
+    it('empties the session log, gives the space back, and a connection still open gets a new row', async () => {
+      await db.query(`INSERT INTO netflow_sessions (protocol, client_addr, client_port, server_addr, server_port, started_at, ended_at, end_reason)
+        SELECT 6, '192.0.2.10', 1, '198.51.100.1', 443, NOW(), NOW(), 'fin' FROM generate_series(1, 20000)`);
+      const r = await request(app).post('/api/settings/storage/clear').send({ what: 'sessions' });
+      expect(r.status).toBe(200);
+      expect(r.body.freed).toBeGreaterThan(1_000_000);
+      const [{ bytes }] = await db.query<{ bytes: string }>(`SELECT pg_total_relation_size('netflow_sessions') AS bytes`);
+      expect(Number(bytes)).toBeLessThan(100_000);
+
+      const piece = { rec: rec({ rowId: id.sA, start: T0 + 120_000, end: T0 + 180_000 }), deviceId: id.devA, clientMac: null };
+      const [newId] = await store.writeSessions([piece]);
+      expect(newId).toBeGreaterThan(id.sA);
+      const rows = await db.query<{ id: string }>(`SELECT id FROM netflow_sessions`);
+      expect(rows.map((x) => Number(x.id))).toEqual([newId]);
+      expect(await store.writeSessions([{ ...piece, rec: rec({ rowId: newId, end: T0 + 240_000 }) }])).toEqual([newId]);
+      expect(await db.query(`SELECT 1 FROM netflow_sessions`)).toHaveLength(1);
+    });
   });
 });
