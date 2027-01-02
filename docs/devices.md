@@ -971,6 +971,16 @@ Some models have their layout built in, so the faceplate matches the panel witho
 CRS354-48P-4S+2Q+, CRS510-8XS-2XQ, CRS317-1G-16S+, CRS328-24P-4S+, CCR2216-1G-12XS-2XQ and
 CRS518-16XS-2XQ (#288). Other models use the generic layout.
 
+Four models are drawn to scale, like the front of the unit (#762): CRS328-4C-20S-4S+, CRS326-24S+2Q+,
+CRS317-1G-16S+ and CRS310-1G-5S-4S+. The drawing shrinks and grows with the page, so **ports per row**
+and **top row** aren't offered. Each port's link lights are where the unit has them, in the color of
+the link's speed (the same colors as **Speed** under [Port colors](#port-colors)). A light printed
+**1G** or **10G**, and the second light of an SFP+ port, is lit only at that speed. A combo port shows both its
+sockets, `1F` for SFP and `1T` for copper, and the link is on the one in use; clicking either selects the
+port. The serial console is only there to match the unit. If a device's ports don't match the
+drawing, or **Settings → Preferences → Appearance → Faceplate ports** is set to **Tiles**, the usual
+faceplate is used.
+
 Ports are identified by RouterOS's **factory name**, not their display name, so renaming a port
 to something useful does not move it into the wrong group or cost it its label or position.
 Where a port has been renamed, the factory name is shown beneath it.

@@ -11,7 +11,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, bridgeColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
-import { speedLegend } from '../../utils/portSpeedColors';
+import { speedBand, speedLegend } from '../../utils/portSpeedColors';
 import { portKind, type PortKind, type PortVlanMode } from '../../utils/portVlanMode';
 import { PortColorContext, PortColorStrip, PortKindLetter, PORT_COLOR_MODES, PORT_KINDS, PORT_KIND_TITLE, DOT1X_COLOR, dot1xMoved, type StripTag, type PortColorMode } from './portColorStrip';
 import { portVlans, portHorizon, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
@@ -30,6 +30,8 @@ import {
   DENSITY_OPTIONS, parseDensity, densityLabel, type Density, type StaggerBlock,
 } from '../../utils/faceplateLayout';
 import { lookupModelLayout, resolveEvenOnTop, arrangeSfp, stackCages, cageTiles } from '../../utils/faceplateModels';
+import FrontPanel, { type PanelPortView } from './FrontPanel';
+import { frontPanelFor, panelScale, placeOnPanel } from '../../utils/frontPanels';
 import PortGlyph, { glyphKind, moduleFace, moduleMedia, GLYPH_WIDTH, GLYPH_SCALE } from './PortGlyph';
 import { useThemeStore } from '../../store/themeStore';
 import {
@@ -116,6 +118,25 @@ function portErrorLine(e: PortErrorSummary): string {
 /** The bond a faceplate tile belongs to: a member port, or the bond itself. */
 interface TileBond { name: string; color: string; member: boolean }
 
+/** What a port shows wherever it's drawn: its state, the color of a problem, and its tooltip. */
+function portLook(port: SwitchPort, { bond, watts, poe, errors, optic, vlanKind, side, unused }: {
+  bond?: TileBond; watts?: number; poe?: boolean; errors?: PortErrorSummary; optic?: OpticStatus; vlanKind: PortKind | null;
+  /** One socket of a combo port, and whether it's the one not in use. */
+  side?: 'sfp' | 'copper'; unused?: boolean;
+}) {
+  const state = unused && port.running && !port.disabled ? 'down' : portState(port);
+  // Errors outrank the up/down colors: a port can be up and failing (#249).
+  // Optics losing light count the same way (red past the threshold, yellow halfway).
+  const tone = unused ? null : errors?.state === 'alert' || optic?.state === 'alert' ? 'var(--bad)'
+    : errors?.state === 'errors' || optic?.state === 'watch' ? 'var(--warn)' : null;
+  const problems = [errors?.state ? portErrorLine(errors) : '', optic?.state && optic.reason ? `optic: ${optic.reason}` : '']
+    .filter(Boolean).join('; ');
+  const moduleNote = port.sfp_present && side !== 'copper'
+    ? ` · module: ${[port.sfp_vendor, port.sfp_connector].filter(Boolean).join(', ') || port.sfp_type || 'present'}` : '';
+  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${moduleNote}${vlanKind ? ` · ${vlanKind} port` : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
+  return { state, tone, title };
+}
+
 function PortTile({
   port, selected, hovered, bond, watts, poe, errors, optic, wholeCage, label,
   onClick, onMouseEnter, onMouseLeave, onDoubleClick,
@@ -129,22 +150,13 @@ function PortTile({
   onClick: (e: React.MouseEvent) => void;
   onMouseEnter: () => void; onMouseLeave: () => void; onDoubleClick: () => void;
 }) {
-  const state = portState(port);
   const vlanKind = useContext(PortColorContext).kindsByPort?.[port.name] ?? null;
-  // Errors outrank the up/down colors: a port can be up and failing (#249).
-  // Optics losing light count the same way (red past the threshold, yellow halfway).
-  const errTone = errors?.state === 'alert' || optic?.state === 'alert' ? 'var(--bad)'
-    : errors?.state === 'errors' || optic?.state === 'watch' ? 'var(--warn)' : null;
-  const problems = [errors?.state ? portErrorLine(errors) : '', optic?.state && optic.reason ? `optic: ${optic.reason}` : '']
-    .filter(Boolean).join('; ');
+  const { state, tone: errTone, title } = portLook(port, { bond, watts, poe, errors, optic, vlanKind });
   const bg = selected ? 'var(--accent)' : state === 'up' ? 'var(--port-up-bg)' : state === 'down' ? 'var(--port-down-bg)' : 'var(--surface-3)';
   const border = bond && !selected ? bond.color : selected ? 'var(--accent)' : state === 'up' ? 'var(--port-up-border)' : state === 'down' ? 'var(--port-down-border)' : 'var(--line)';
   const textColor = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : state === 'down' ? 'var(--bad)' : 'var(--ink-4)';
   const ledBg = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : 'transparent';
   const portStyle = useThemeStore((s) => s.portStyle);
-  const moduleNote = port.sfp_present
-    ? ` · module: ${[port.sfp_vendor, port.sfp_connector].filter(Boolean).join(', ') || port.sfp_type || 'present'}` : '';
-  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${moduleNote}${vlanKind ? ` · ${vlanKind} port` : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
   // A bond's ports sit in a box shaded in the bond's color, so they read as one link.
   const bondShade = bond && !selected ? `color-mix(in srgb, ${bond.color} 18%, transparent)` : undefined;
   if (portStyle === 'ports') {
@@ -1995,6 +2007,20 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   // nothing to the cages beside it (one ether port on a CRS518).
   const sfpArrangement = arrangeSfp(individualSfpPorts, modelLayout, plateColumns(density, individualSfpPorts.length));
   const cageGroups: StaggerBlock<QsfpCage>[] | null = modelLayout?.qsfpStacked ? stackCages(qsfpCages) : null;
+  // Models with a drawing of their front get that, to scale. The plain tiles keep the rows above.
+  const frontPanel = lean ? frontPanelFor(deviceModel) : undefined;
+  const sockets = placeOnPanel(frontPanel, [...etherPorts, ...individualSfpPorts], qsfpCages);
+  const panelViews = (key: string): PanelPortView[] => (sockets?.get(key) ?? []).map(({ port, side, unused }, _, all) => {
+    const bond = tileBond(port), vlanKind = kindsByPort[port.name] ?? null;
+    const look = portLook(port, { bond, errors: portErrMap[port.name], optic: opticMap[port.name], vlanKind, side, unused });
+    return {
+      port, ...look, kind: vlanKind, bond: bond?.color, speed: look.state === 'up' ? speedBand(port) : null,
+      module: moduleFace(port, side === 'copper' ? 'rj45' : side ?? glyphKind(port, all.length === 1)),
+      selected: selectedPorts.has(port.name), hovered: hoveredPort === port.name,
+      onClick: (e) => togglePort(port.name, e), onDoubleClick: () => { if (canWrite) openEditPanel(port); },
+      onMouseEnter: () => setHoveredPort(port.name), onMouseLeave: () => setHoveredPort(null),
+    };
+  });
   // Bridges and bonds sit in their own box beside the faceplate and wrap to the page.
   const virtualColumns = resolveColumns('auto', rackWidth - 2 * platePadX, portStyle === 'ports' ? PORTS_TILE_PX : TILE_PX);
   const bridgeRows = chunkRows(bridgePorts, virtualColumns);
@@ -2167,11 +2193,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 <span key={l} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
                   {portStyle === 'ports' ? (
                     // Drawn ports: the swatch is a small port frame in that state's colors.
+                    // On a drawn panel a link shows in the lights and the bright name, not in the frame.
                     <span style={{
                       width: 10, height: 10, borderRadius: 3, flexShrink: 0,
-                      border: `1.5px ${l === 'disabled' ? 'dashed' : 'solid'} ${l === 'up' || l === 'selected' ? 'var(--accent)' : 'var(--port-frame-off)'}`,
-                      background: l === 'selected' ? 'color-mix(in srgb, var(--accent) 35%, transparent)' : 'var(--port-metal-off-lo)',
-                      boxShadow: l === 'up' ? '0 0 4px color-mix(in srgb, var(--accent) 60%, transparent)' : undefined,
+                      border: `1.5px ${l === 'disabled' ? 'dashed' : 'solid'} ${l === 'selected' || (l === 'up' && !sockets) ? 'var(--accent)' : 'var(--port-frame-off)'}`,
+                      background: l === 'selected' ? 'color-mix(in srgb, var(--accent) 35%, transparent)' : l === 'up' && sockets ? 'var(--ink-2)' : 'var(--port-metal-off-lo)',
+                      boxShadow: l === 'up' && !sockets ? '0 0 4px color-mix(in srgb, var(--accent) 60%, transparent)' : undefined,
                     }} />
                   ) : (
                     <span style={{ width: 9, height: 9, borderRadius: 2, background: c, opacity: l === 'disabled' ? 0.4 : 1, flexShrink: 0 }} />
@@ -2232,7 +2259,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {t.name}
                 </span>
               ))}
-              {colorMode === 'speed' && speedLegend(physicalPorts).map((b) => (
+              {/* The lights on a drawn panel have their link's speed color, so it's listed with the colors off too. */}
+              {(colorMode === 'speed' || (colorMode === 'off' && sockets)) && speedLegend(physicalPorts).map((b) => (
                 <span key={b.label} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }} title={`${b.count} port${b.count === 1 ? '' : 's'} here`}>
                   <span style={{ width: 12, height: 4, borderRadius: 2, background: b.color, boxShadow: `0 0 5px ${b.color}`, flexShrink: 0 }} />
                   {b.label}
@@ -2256,7 +2284,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   answers the complaint on its own; the fixed densities are for
                   comparing devices at the same scale. Remembered across
                   devices, since it is a preference and not a per-device fact. */}
-              <label className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
+              {!sockets && <label className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}>
                 <LayoutGrid className="w-3 h-3" />
                 <select
                   value={String(density)}
@@ -2273,8 +2301,8 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     <option key={d} value={d}>{densityLabel(d, d)}</option>
                   ))}
                 </select>
-              </label>
-              {staggered && <label className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}
+              </label>}
+              {staggered && !sockets && <label className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }}
                 title="Which ports are on the top row, as on this model's front panel">
                 <select
                   value={evenOnTop ? 'even' : 'odd'}
@@ -2293,7 +2321,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
           {/* Rack unit, with the model printed top right as on the real front
               panel, and the virtual interfaces beside it (below when narrow). */}
           <div style={{ display: 'flex', alignItems: 'stretch', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{
+          {/* Too narrow a page scrolls the panel rather than shrinking its ports past use. */}
+          {frontPanel && sockets ? (
+            <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+              <FrontPanel shape={frontPanel} model={deviceModel ?? ''} viewsOf={panelViews}
+                scale={panelScale(room, frontPanel.width, printing ? 0 : undefined)} />
+            </div>
+          ) : <div style={{
             background: 'linear-gradient(180deg, var(--faceplate-from), var(--faceplate-to))',
             border: '1px solid var(--faceplate-border)', borderRadius: 8, padding: `${platePadY}px ${platePadX}px`,
             boxShadow: 'inset 0 0 0 2px var(--faceplate-inset), inset 0 1px 0 rgba(255,255,255,0.02)',
@@ -2425,7 +2459,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
             {mgmtGroup}
             </div>
             </div>
-          </div>
+          </div>}
           {/* Virtual interfaces (bridges, bonds) are not on the front panel, so
               they sit in their own box beside it rather than among the physical
               ports: only as wide as they need, and drawn lighter, so they don't

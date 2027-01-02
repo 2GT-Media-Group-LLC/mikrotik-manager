@@ -104,7 +104,7 @@ function gbps(rate: string | null | undefined): number | null {
   return m[2].toUpperCase() === 'G' ? n : n / 1000;
 }
 
-interface LaneState { name?: string; running?: boolean; disabled?: boolean; link_rate?: string | null; speed?: string }
+export interface LaneState { name?: string; running?: boolean; disabled?: boolean; link_rate?: string | null; speed?: string }
 
 /**
  * The boxes a cage draws: its one real port, or its breakout lanes.
