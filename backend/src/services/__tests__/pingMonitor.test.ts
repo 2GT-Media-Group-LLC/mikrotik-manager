@@ -84,6 +84,11 @@ describe('the second opinion', () => {
     await probeAll([ask(1, { routerId: 9 }, { via: 'router', address: '192.0.2.1' })], { ping, pingFromRouter: routerPing });
     expect(ping).not.toHaveBeenCalled();
   });
+  it('a router that goes wrong doesn\'t take the other targets with it', async () => {
+    const out = await probeAll([ask(1, { self: false, routerId: 9 }), ask(2)], { ping: fail, pingFromRouter: async () => { throw new Error('Invalid encrypted text format'); } });
+    expect(out.get(1)).toEqual({ result: 'unknown', reason: 'cannot_ping' });
+    expect(out.get(2)).toEqual({ result: 'fail' });
+  });
   it('can\'t tell about a target behind a jump host with no router to ask', async () => {
     const out = await probeAll([ask(1, { self: false })], { ping: fail, pingFromRouter: routerPing });
     expect(out.get(1)).toEqual({ result: 'unknown', reason: 'cannot_ping' });

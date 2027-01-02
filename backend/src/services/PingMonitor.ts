@@ -54,6 +54,9 @@ export interface PingDeps {
 
 export interface Ask { id: number; address: string; vantage: Vantage; state: TargetState }
 
+/** One router or address that goes wrong is that target's Unknown, never the whole round's end. */
+const CANNOT: PingResult = { result: 'unknown', reason: 'cannot_ping' };
+
 /** Ping each address from where it should be. A target a router ran out of time for has no result. */
 export async function probeAll(asks: readonly Ask[], deps: PingDeps): Promise<Map<number, Probe>> {
   const own = new Map<number, PingResult>();
@@ -62,13 +65,14 @@ export async function probeAll(asks: readonly Ask[], deps: PingDeps): Promise<Ma
   const viaRouter = (a: Ask) => a.vantage.routerId !== null && (!a.vantage.self || (same(a) && a.state.via === 'router'));
 
   const fromSelf = async (list: readonly Ask[]) => {
-    await mapWithConcurrency([...list], PING_CONCURRENCY, async (a) => { own.set(a.id, await deps.ping(a.address)); });
+    await mapWithConcurrency([...list], PING_CONCURRENCY, async (a) => { own.set(a.id, await deps.ping(a.address).catch(() => CANNOT)); });
   };
   const fromRouters = async (list: readonly Ask[]) => {
     const groups = new Map<number, Ask[]>();
     for (const a of list) groups.set(a.vantage.routerId!, [...(groups.get(a.vantage.routerId!) ?? []), a]);
     await mapWithConcurrency([...groups], ROUTER_CONCURRENCY, async ([routerId, group]) => {
-      const got = await deps.pingFromRouter(routerId, [...new Set(group.map((a) => a.address))], Date.now() + ROUTER_BUDGET_MS);
+      const got = await deps.pingFromRouter(routerId, [...new Set(group.map((a) => a.address))], Date.now() + ROUTER_BUDGET_MS)
+        .catch(() => new Map(group.map((a) => [a.address, CANNOT])));
       for (const a of group) { const r = got.get(a.address); if (r) routed.set(a.id, r); }
     });
   };

@@ -36,8 +36,10 @@ export async function pingFromRouter(deviceId: number, addresses: readonly strin
   const out = new Map<string, PingResult>();
   const device = await queryOne<DeviceRow>(`SELECT * FROM devices WHERE id = $1`, [deviceId]).catch(() => null);
   if (!device) return new Map(addresses.map((a) => [a, CANNOT]));
-  const collector = new DeviceCollector(device, { connectTimeoutMs: 8_000, readTimeoutMs: 8_000 });
+  let collector: DeviceCollector | null = null;
   try {
+    // Throws for a saved password that can't be read.
+    collector = new DeviceCollector(device, { connectTimeoutMs: 8_000, readTimeoutMs: 8_000 });
     await collector.connect();
     for (const address of addresses) {
       if (Date.now() > deadline) break;
@@ -55,7 +57,7 @@ export async function pingFromRouter(deviceId: number, addresses: readonly strin
     // Not reachable, or the session broke: nothing is known from here.
     for (const a of addresses) if (!out.has(a)) out.set(a, CANNOT);
   } finally {
-    collector.disconnect();
+    collector?.disconnect();
   }
   return out;
 }
