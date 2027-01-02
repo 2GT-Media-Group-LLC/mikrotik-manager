@@ -106,8 +106,8 @@ export default function UpdateChannelCard({ devices, canWrite }: Props) {
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Update Channel</h3>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <label className="text-sm">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <label className="text-sm min-w-0">
           <span className="text-gray-700 dark:text-slate-300">Fleet default</span>
           <select
             className="input mt-1"
@@ -126,9 +126,9 @@ export default function UpdateChannelCard({ devices, canWrite }: Props) {
         </label>
 
         {canWrite && (
-          <div className="text-sm">
+          <div className="text-sm min-w-0">
             <span className="text-gray-700 dark:text-slate-300">Override for a tag or device</span>
-            <div className="flex gap-2 mt-1">
+            <div className="flex flex-wrap sm:flex-nowrap gap-2 mt-1">
               {tags.length > 0 && (
                 <select className="input w-auto" value={targetKind} aria-label="Override for"
                   onChange={(e) => { setTargetKind(e.target.value as 'tag' | 'dev'); setTarget(''); setMessage(''); }}>
@@ -137,13 +137,13 @@ export default function UpdateChannelCard({ devices, canWrite }: Props) {
                 </select>
               )}
               {targetKind === 'tag' && tags.length > 0 ? (
-                <select className="input flex-1 min-w-0" value={target} onChange={(e) => { setTarget(e.target.value); setMessage(''); }}>
+                <select className="input flex-1 min-w-[10rem] sm:min-w-0" value={target} onChange={(e) => { setTarget(e.target.value); setMessage(''); }}>
                   <option value="">Choose a tag…</option>
                   {tags.map((t) => <option key={t.id} value={`tag:${t.id}`}>{t.name} ({t.ids.length})</option>)}
                 </select>
               ) : (
                 <DevicePicker
-                  className="flex-1 min-w-0" devices={devices} placeholder="Choose a device…" aria-label="Device"
+                  className="flex-1 min-w-[10rem] sm:min-w-0" devices={devices} placeholder="Choose a device…" aria-label="Device"
                   value={target.startsWith('dev:') ? Number(target.slice(4)) : null}
                   onChange={(id) => { setTarget(id == null ? '' : `dev:${id}`); setMessage(''); }}
                 />

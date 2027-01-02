@@ -885,8 +885,10 @@ export default function TopologyPage() {
       {graph && graph.orphanCount > 0 && !connectMode && !focus && !viewOnly && (
         <div className="flex items-center gap-2 p-3 rounded-lg bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 text-sm text-orange-700 dark:text-orange-300">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
-          {graph.orphanCount} device{graph.orphanCount !== 1 ? 's have' : ' has'} no discovered connections.
-          Use <strong className="mx-1">Connect Mode</strong> to draw links, or run <strong className="mx-1">Discover</strong> to re-scan.
+          <p>
+            {graph.orphanCount} device{graph.orphanCount !== 1 ? 's have' : ' has'} no discovered connections.
+            Use <strong>Connect Mode</strong> to draw links, or run <strong>Discover</strong> to re-scan.
+          </p>
         </div>
       )}
 
