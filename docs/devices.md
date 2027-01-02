@@ -969,7 +969,9 @@ Where a port has been renamed, the factory name is shown beneath it.
 
 Negotiated link rate and SFP module details — type, connector, vendor part number — are read
 from the device rather than guessed from the port's name, which also distinguishes an empty
-cage from a copper port. A combo port linked on its copper socket says **copper**. The port table lists each
+cage from a copper port. A combo port linked on its copper socket says **copper**. A module is drawn
+in its cage whether or not it has a link: two bores for fiber, a small jack for RJ45. Hover the port
+for its part number. The port table lists each
 kind of port together: Ethernet, SFP, combo, SFP+, SFP28, then QSFP.
 
 A port's **Comment** is its interface comment, or, where that's empty, the comment on its

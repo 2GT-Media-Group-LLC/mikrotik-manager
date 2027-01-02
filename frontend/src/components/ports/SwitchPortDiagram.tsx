@@ -29,7 +29,7 @@ import {
   DENSITY_OPTIONS, parseDensity, densityLabel, type Density, type StaggerBlock,
 } from '../../utils/faceplateLayout';
 import { lookupModelLayout, resolveEvenOnTop, arrangeSfp, stackCages, cageTiles } from '../../utils/faceplateModels';
-import PortGlyph, { glyphKind, GLYPH_WIDTH, GLYPH_SCALE } from './PortGlyph';
+import PortGlyph, { glyphKind, moduleFace, moduleMedia, GLYPH_WIDTH, GLYPH_SCALE } from './PortGlyph';
 import { useThemeStore } from '../../store/themeStore';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -142,7 +142,9 @@ function PortTile({
   const textColor = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : state === 'down' ? 'var(--bad)' : 'var(--ink-4)';
   const ledBg = selected ? '#ffffff' : state === 'up' ? 'var(--good)' : 'transparent';
   const portStyle = useThemeStore((s) => s.portStyle);
-  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
+  const moduleNote = port.sfp_present
+    ? ` · module: ${[port.sfp_vendor, port.sfp_connector].filter(Boolean).join(', ') || port.sfp_type || 'present'}` : '';
+  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${moduleNote}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
   // A bond's ports sit in a box shaded in the bond's color, so they read as one link.
   const bondShade = bond && !selected ? `color-mix(in srgb, ${bond.color} 18%, transparent)` : undefined;
   if (portStyle === 'ports') {
@@ -161,7 +163,7 @@ function PortTile({
           opacity: hovered ? 0.8 : 1, transition: 'opacity 0.1s',
         }}
       >
-        <PortGlyph kind={kind} state={state} tone={errTone} watts={watts} poe={poe} />
+        <PortGlyph kind={kind} state={state} tone={errTone} watts={watts} poe={poe} module={moduleFace(port, kind)} />
         <PortColorStrip port={port.name} link={port} width={Math.round(GLYPH_WIDTH[kind] * GLYPH_SCALE) - 8} />
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
@@ -2574,6 +2576,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                         <div className="mono text-[10px]" style={{ color: 'var(--ink-4)' }}
                              title={[port.sfp_type, port.sfp_connector, port.sfp_vendor].filter(Boolean).join(' · ')}>
                           {port.sfp_vendor || port.sfp_type}
+                          {moduleMedia(port.sfp_connector) && ` · ${moduleMedia(port.sfp_connector) === 'rj45' ? 'RJ45' : 'fiber'}`}
                         </div>
                       )}
                       {emptyCageNote(port) && (

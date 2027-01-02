@@ -158,6 +158,7 @@ import { probeUserManager, USER_MANAGER_RECHECK_MS } from '../userManager';
 import { cachePairs, due as dnsPairsDue, writeCachePairs } from '../dns/dnsCacheStore';
 import { poolSize, usedPerPool } from '../../utils/dhcpPools';
 import { recordOptics } from '../opticLevels';
+import { sfpConnector } from '../../utils/sfpModule';
 import { recordLinkRate } from '../linkSpeed';
 import { routeOf } from '../jumpHosts';
 import { firewallMenu, type FirewallFamily } from '../../utils/firewallFamily';
@@ -1658,7 +1659,7 @@ export class DeviceCollector {
               // Tri-state on purpose: absent means not an SFP cage at all.
               mon && 'sfp-module-present' in mon ? mon['sfp-module-present'] === 'true' : null,
               mon?.['sfp-type'] || null,
-              mon?.['sfp-connector-type'] || null,
+              sfpConnector(mon),
               mon?.['sfp-vendor-part-number'] || null,
               // Duplex for the link speed alert (D85); null where monitor doesn't say.
               mon && 'full-duplex' in mon ? mon['full-duplex'] === 'true' : null,

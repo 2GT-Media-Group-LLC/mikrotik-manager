@@ -39,7 +39,25 @@ export function glyphKind(port: PortLike & { link_rate?: string | null; speed?: 
   return dd ? 'qsfpdd' : 'qsfp';
 }
 
-export default function PortGlyph({ kind, state, tone, watts, poe, powering }: {
+/** What sits in a cage: a fiber module, a copper one with an RJ45 jack, or any other kind, such as a DAC. */
+export type ModuleFace = 'fiber' | 'rj45' | 'plain';
+
+/** Fiber or RJ45 by the module's connector, or null when it's neither or isn't known. */
+export function moduleMedia(connector?: string | null): 'fiber' | 'rj45' | null {
+  if (/^RJ-?45/i.test(connector ?? '')) return 'rj45';
+  return /^(LC|SC|MPO|optical|multi-?fib)/i.test(connector ?? '') ? 'fiber' : null;
+}
+
+/**
+ * The module to draw in a port's cage, link or not, or null for an empty cage,
+ * a copper jack or a port the switch says nothing about.
+ */
+export function moduleFace(port: { sfp_present?: boolean | null; sfp_connector?: string | null }, kind: GlyphKind): ModuleFace | null {
+  if (!port.sfp_present || (kind !== 'sfp' && kind !== 'qsfp' && kind !== 'qsfpdd')) return null;
+  return (kind === 'sfp' && moduleMedia(port.sfp_connector)) || 'plain';
+}
+
+export default function PortGlyph({ kind, state, tone, watts, poe, powering, module }: {
   kind: GlyphKind;
   state: GlyphState;
   /** Errors or low optic light: the frame and the "!" take this color. */
@@ -50,6 +68,8 @@ export default function PortGlyph({ kind, state, tone, watts, poe, powering }: {
   poe?: boolean;
   /** It powers something now, where the draw isn't known (a UniFi port). */
   powering?: boolean;
+  /** The module plugged into the cage, if any. */
+  module?: ModuleFace | null;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const metal = `pm${uid}`, glow = `pg${uid}`;
@@ -72,6 +92,20 @@ export default function PortGlyph({ kind, state, tone, watts, poe, powering }: {
     <rect key={`${y}-${i}`} x={x0 + (i * (x1 - x0)) / (count - 1) - 0.5} y={y} width={1} height={2} rx={0.3} fill={gold} />
   ));
 
+  // A plugged-in module fills the slot, so it reads apart from an empty cage without a link.
+  const plugged = (x: number, y: number, w: number, h: number) => module && <>
+    <rect x={x + 0.8} y={y + 0.8} width={w - 1.6} height={h - 1.6} rx={0.8} fill="var(--port-module)" />
+    {module === 'fiber' && [-1, 1].map((side) => <g key={side}>
+      <rect x={mid + side * 5.2 - 3.6} y={y + 2.8} width={7.2} height={h - 5.6} rx={0.8} fill="var(--port-jack)" />
+      <circle cx={mid + side * 5.2} cy={y + h / 2} r={1.5} fill="#38bdf8" />
+    </g>)}
+    {module === 'rj45' && <>
+      <path d={`M${mid - 6.5} ${y + 3.6} H${mid - 2.8} V${y + 2} H${mid + 2.8} V${y + 3.6} H${mid + 6.5} V${y + h - 1.8} H${mid - 6.5} Z`} fill="var(--port-jack)" />
+      {Array.from({ length: 6 }, (_, i) => <rect key={i} x={mid - 4.9 + i * 1.8} y={y + h - 4.8} width={0.9} height={2.6} fill="#d4a94a" />)}
+    </>}
+    {module === 'plain' && <rect x={x + 4} y={y + 3.4} width={w - 8} height={h - 6.8} rx={0.8} fill="var(--port-jack)" />}
+  </>;
+
   let body: React.ReactNode;
   if (kind === 'rj45') {
     // The jack: its opening with the latch notch on top, and eight contacts.
@@ -90,6 +124,7 @@ export default function PortGlyph({ kind, state, tone, watts, poe, powering }: {
       {shield}
       <rect x={inset} y={11} width={W - 2 * inset} height={12.5} rx={1} fill="var(--port-jack)" />
       {sheen(inset + 1.5, 12.4, W - 2 * inset - 3)}
+      {plugged(inset, 11, W - 2 * inset, 12.5)}
       <rect x={mid - tab / 2} y={24.6} width={tab} height={1.8} rx={0.6} fill={lo} />
       {led(mid, LINK)}
     </>;
@@ -102,6 +137,7 @@ export default function PortGlyph({ kind, state, tone, watts, poe, powering }: {
       {sheen(8.5, 11.8, W - 17)}
       {pads(dd ? 15.2 : 17.5, 12, 11, W - 11)}
       {dd && pads(19.6, 12, 11, W - 11)}
+      {plugged(7, 10.5, W - 14, 13.5)}
       <rect x={mid - 7} y={25} width={14} height={1.8} rx={0.6} fill={lo} />
       {led(8, LINK)}{led(W - 8, 'var(--accent)')}
     </>;
