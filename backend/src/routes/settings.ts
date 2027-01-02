@@ -19,6 +19,7 @@ import { BACKUP_FORMATS } from '../utils/pollOverrides';
 import { SATELLITE_SETTING_KEY, satelliteProblem, normalizeSatellite } from '../utils/satelliteImagery';
 import { ENROLL_MINUTES_KEY, enrollMinutesProblem } from '../utils/remoteSiteEnroll';
 import { clearTable, isClearable, isLockTimeout, storageInfo } from '../services/storage';
+import { serverHealth } from '../services/serverHealth';
 import { REMOTE_SITES_SHARED_KEY } from '../utils/remoteSiteAccess';
 
 const router = Router();
@@ -403,6 +404,11 @@ router.post('/encryption/retire', requireAdmin, async (_req, res) => {
 // GET /api/settings/storage: how full the disk is, and what takes the room in the database (#771)
 router.get('/storage', requireSettingsRead, async (_req, res) => {
   res.json(await storageInfo());
+});
+
+// GET /api/settings/health: CPU, memory, swap and disk over the last hour (#771)
+router.get('/health', requireSettingsRead, (_req, res) => {
+  res.json(serverHealth());
 });
 
 // POST /api/settings/storage/clear { what: 'sessions' | 'destinations' }: empty

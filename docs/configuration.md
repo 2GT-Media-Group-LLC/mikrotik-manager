@@ -703,8 +703,11 @@ how full the disk is and which tables are the biggest.
   disk free: 2 GB at least, and 10 GB at most. Everything else carries on, and recording starts
   again by itself once there's room.
 
-Lowering a retention deletes old rows, but the database keeps their space for new ones, so the disk
-stays as full as it was. **Clear**, next to **Session log** and **Traffic destinations**, deletes
+The session log is kept in one table per day, and a day past its retention is dropped whole. So keeping
+fewer days of sessions gives the space back within the hour ([Sessions](sessions.md#how-much-disk-it-takes)).
+
+For everything else, lowering a retention deletes old rows, but the database keeps their space for new
+ones, so the disk stays as full as it was. **Clear**, next to **Session log** and **Traffic destinations**, deletes
 everything in that table for all sites and gives the space back right away. Devices, settings,
 events, and traffic charts aren't touched. Only fleet admins see it.
 
@@ -714,12 +717,39 @@ If the disk is so full that MikroMan won't start, do the same from the server. F
 docker exec -i mikrotik-manager-postgres-1 psql -U mikrotik -d mikrotik_manager -c "truncate netflow_sessions"
 ```
 
+**Show SQL** under the list shows the query MikroMan reads the table sizes with, to copy and run yourself:
+
+```bash
+docker exec -it mikrotik-manager-postgres-1 psql -U mikrotik -d mikrotik_manager
+```
+
 Old Docker images take space too. `docker image prune` removes the ones updates left behind. Never
 prune volumes: that's where your data is.
 
 MikroMan looks at the disk its own data volume is on. In the standard install that's the database's
 disk too. If you moved the database to another disk or server, or run on Kubernetes, watch that one
 separately.
+
+## MikroMan Health
+
+**Settings → MikroMan Health** shows CPU, memory, swap and disk over the last hour, read every 30
+seconds. The readings are kept in memory, so they start again when MikroMan restarts. Fleet admins
+and operators see it.
+
+What the figures are of matters, because MikroMan runs in containers:
+
+| Shown | Is |
+|---|---|
+| **Server**: CPU, memory, swap | The whole server, with everything on it. Linux shows these the same inside a container as outside. CPU is a percentage of all cores. Memory leaves out file cache that can be dropped |
+| **Server**: disk | The disk MikroMan's data volume is on, as under **Storage** |
+| **MikroMan's Backend** | Only the backend's own container, which polls devices and serves the pages. Memory is counted as `docker stats` does |
+
+With Docker Desktop, OrbStack or WSL, Docker runs in a virtual machine, and the first group is that
+machine's figures, not your computer's. On Kubernetes it's the node the backend runs on. In an LXC
+container it's usually that container's share. The heading says which it is where MikroMan can tell.
+
+The databases and the web server have containers of their own, which MikroMan can't see into. `docker
+stats` lists them all. **Not available** means the system doesn't give that figure.
 
 ## Local-Only Mode
 

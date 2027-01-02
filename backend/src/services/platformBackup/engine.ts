@@ -15,6 +15,7 @@ import type { PoolClient } from 'pg';
 import { pool } from '../../config/database';
 import { allDecryptionKeys, setExtraDecryptionKeys } from '../../utils/secrets';
 import { reencryptAll } from '../encryptedData';
+import { firstKeptDay, lockSessions, renewEmptySessions, stopConversion } from '../netflow/sessionPartitions';
 import { CONFIG_TABLES, NEVER_RESTORED, APP_SETTINGS_STATE_KEYS, CONFIG_SKIPPED_COLUMNS } from './tables';
 import { readHeader, readRecords, type BackupContents, type BackupRecord } from './format';
 
@@ -33,8 +34,9 @@ export function versionNotNewer(a: string, b: string): boolean {
 
 export async function publicTables(client: PoolClient): Promise<string[]> {
   const r = await client.query<{ relname: string }>(
+    // A table kept in partitions (netflow_sessions, #771) is one table here, whatever its partitions are.
     `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname`);
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition ORDER BY c.relname`);
   return r.rows.map((x) => x.relname);
 }
 
@@ -155,6 +157,7 @@ export async function restoreFromFile(
     throw new Error('This backup holds the configuration only, so it can only be restored as configuration.');
   }
 
+  await stopConversion();
   const client = await pool.connect();
   const result: RestoreResult = { mode, tables: 0, rows: 0, reencrypted: 0, unreadable: 0, skippedTables: [] };
   let backupKeys: Buffer[] = [];
@@ -221,6 +224,12 @@ export async function restoreFromFile(
         cols = ((rec.columns as string[]) ?? []).filter((c) => have.has(c) && !skipped.includes(c));
         table = name;
         result.tables++;
+        // A partition for each day the backup can hold, so those days can be
+        // dropped whole. The settings that say how many are in by now.
+        if (mode === 'full' && name === 'netflow_sessions') {
+          await lockSessions(client);
+          await renewEmptySessions(client, await firstKeptDay(client));
+        }
         if (mode === 'config') configRows.set(name, { columns: cols, rows: [] });
         else onProgress(`Restoring ${name}`);
       } else if (rec.type === 'row') {

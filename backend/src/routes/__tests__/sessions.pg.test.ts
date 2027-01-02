@@ -413,6 +413,20 @@ suite('session log (#415)', () => {
       expect(r.body.databaseBytes).toBeGreaterThan(0);
       const clearable = r.body.tables.filter((t: { clear: string | null }) => t.clear).map((t: { table: string }) => t.table).sort();
       expect(clearable).toEqual(['client_destinations', 'netflow_sessions']);
+      // The query it shows is one that runs, and gives what's listed.
+      const shown = await db.query<{ table: string; bytes: string }>(r.body.sql);
+      expect(shown.map((t) => t.table)).toEqual(expect.arrayContaining(r.body.tables.map((t: { table: string }) => t.table)));
+    });
+
+    it('shows the server health to whoever reads the settings, nobody else', async () => {
+      const r = await request(app).get('/api/settings/health');
+      expect([r.status, Array.isArray(r.body.samples)]).toEqual([200, true]);
+      currentUser = { ...fleetAdmin(), role: 'operator' };
+      expect((await request(app).get('/api/settings/health')).status).toBe(200);
+      for (const user of [{ ...fleetAdmin(), role: 'viewer' }, { ...fleetAdmin(), siteRoles: { [id.A]: 'admin' } }]) {
+        currentUser = user;
+        expect((await request(app).get('/api/settings/health')).status).toBe(403);
+      }
     });
 
     it('refuses other tables, and anyone but a fleet admin', async () => {

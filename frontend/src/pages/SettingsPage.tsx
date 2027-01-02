@@ -8,7 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Settings, Users, Key, Plus, Trash2, CheckCircle, AlertCircle, Pencil, X,
   ShieldCheck, ShieldAlert, RefreshCw, Upload, Lock, Bell, Send, ClipboardList, Zap, LogIn,
-  Activity, Moon, Globe, HardDrive, Bot, Flame, Waypoints, Tv, LogOut, Database, ArrowLeft, type LucideIcon } from 'lucide-react';
+  Activity, Moon, Globe, HardDrive, Bot, Flame, Waypoints, Tv, LogOut, Database, ArrowLeft, Gauge, type LucideIcon } from 'lucide-react';
 import { settingsApi, authApi, certApi, alertsApi, auditLogApi, tagsApi } from '../services/api';
 import { docsUrl } from '../version';
 import MaintenanceWindowsCard from '../components/settings/MaintenanceWindowsCard';
@@ -29,6 +29,7 @@ import {
 } from '../utils/backupSchedule';
 import clsx from 'clsx';
 import FirmwareTimeoutCard from '../components/settings/FirmwareTimeoutCard';
+import ServerHealthCard from '../components/settings/ServerHealthCard';
 import StorageCard from '../components/settings/StorageCard';
 import RemoteSiteExpiryCard from '../components/settings/RemoteSiteExpiryCard';
 import PollModulesCard from '../components/settings/PollModulesCard';
@@ -122,6 +123,7 @@ const fleetSettingsGroups: { label: string; sections: SettingsSection[] }[] = [
   {
     label: 'Platform',
     sections: [
+      { key: 'health', label: 'MikroMan Health', icon: Gauge, description: 'See the CPU, memory, swap, and disk of the server MikroMan runs on, over the last hour.' },
       { key: 'defaults', label: 'General', icon: Settings, description: 'Manage installation-wide time settings, encryption, and usage reporting.', requiresSettings: true },
       { key: 'retention', label: 'Data Retention', icon: Database, description: 'Set how long this installation keeps collected data.', requiresSettings: true },
       { key: 'platformbackup', label: 'Server Backup', icon: HardDrive, description: 'Back up or restore MikroMan itself. Device configuration exports and metrics stay separate.' },
@@ -1092,6 +1094,8 @@ export default function SettingsPage() {
           <SatelliteImageryCard canEdit={isAdmin} />
         </div>
       )}
+
+      {activeTab === 'health' && settingsReader && <ServerHealthCard />}
 
       {activeTab === 'retention' && (
         <div className="settings-group">

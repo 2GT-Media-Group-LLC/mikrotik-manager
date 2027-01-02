@@ -2,6 +2,7 @@
 // in one multi-row insert, later pieces of a long connection as one update.
 
 import { query } from '../../config/database';
+import { stopConversion } from './sessionPartitions';
 import type { SessionRecord } from './sessions';
 
 export interface StoredSession {
@@ -12,6 +13,20 @@ export interface StoredSession {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/**
+ * While an old table is being changed over (sessionPartitions), it refuses
+ * sessions that end days from now, as from a wrong clock. Recording comes first.
+ */
+async function write<T>(sql: string, params: unknown[]): Promise<T[]> {
+  try {
+    return await query<T>(sql, params);
+  } catch (e) {
+    if ((e as { code?: string }).code !== '23514') throw e;
+    await stopConversion();
+    return query<T>(sql, params);
+  }
+}
+
 /** Insert new sessions and add continuations to their rows. Returns the new rows' ids, in order. */
 export async function writeSessions(items: StoredSession[]): Promise<Array<number | undefined>> {
   const ids: Array<number | undefined> = new Array(items.length).fill(undefined);
@@ -19,7 +34,7 @@ export async function writeSessions(items: StoredSession[]): Promise<Array<numbe
 
   if (more.length > 0) {
     const col = <T>(f: (s: StoredSession) => T) => more.map(f);
-    const updated = await query<{ id: string }>(
+    const updated = await write<{ id: string }>(
       `UPDATE netflow_sessions s SET
          started_at = LEAST(s.started_at, u.started_at),
          ended_at = GREATEST(s.ended_at, u.ended_at),
@@ -40,7 +55,8 @@ export async function writeSessions(items: StoredSession[]): Promise<Array<numbe
                    $11::text[], $12::int[], $13::text[], $14::int[])
          AS u(id, started_at, ended_at, bytes_out, bytes_in, packets_out, packets_in, flags_out, flags_in,
               end_reason, client_nat_addr, client_nat_port, server_nat_addr, server_nat_port)
-       WHERE s.id = u.id
+       -- The time lets Postgres skip the days before: there's no index on id over all of them.
+       WHERE s.id = u.id AND s.ended_at >= $15::timestamptz
        RETURNING s.id`,
       [
         col((s) => s.rec.rowId),
@@ -57,6 +73,7 @@ export async function writeSessions(items: StoredSession[]): Promise<Array<numbe
         col((s) => s.rec.clientNat?.port ?? null),
         col((s) => s.rec.serverNat?.addr ?? null),
         col((s) => s.rec.serverNat?.port ?? null),
+        more.some((s) => s.rec.rowEnd === undefined) ? '-infinity' : iso(more.reduce((t, s) => Math.min(t, s.rec.rowEnd!), Infinity)),
       ]
     );
     const found = new Set(updated.map((r) => Number(r.id)));
@@ -72,7 +89,7 @@ export async function writeSessions(items: StoredSession[]): Promise<Array<numbe
       [fresh.length]
     );
     const col = <T>(f: (s: StoredSession) => T) => fresh.map(({ it }) => f(it));
-    await query(
+    await write(
       `INSERT INTO netflow_sessions
          (id, device_id, exporter, protocol, client_addr, client_port, server_addr, server_port,
           client_nat_addr, client_nat_port, server_nat_addr, server_nat_port, client_mac, app,

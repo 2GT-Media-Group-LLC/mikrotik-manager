@@ -2882,6 +2882,7 @@ export const settingsApi = {
   /** End every session the account has, displays included (#581). */
   signOutUser: (id: number) => api.post<{ message: string }>(`/settings/users/${id}/sign-out`),
   storage: () => api.get<StorageInfo>('/settings/storage'),
+  serverHealth: () => api.get<ServerHealth>('/settings/health'),
   clearStorage: (what: 'sessions' | 'destinations') => api.post<{ freed: number }>('/settings/storage/clear', { what }),
 };
 
@@ -2891,7 +2892,30 @@ export interface StorageInfo {
   /** Sessions and traffic destinations aren't recorded: the disk is nearly full. */
   paused: boolean;
   databaseBytes: number;
+  /** The session log in a table per day, which gives its space back as days pass; `waiting`: why not yet. */
+  sessions: { byDay: boolean; waiting: 'no-room' | 'working' | null; oldUntil: string | null };
+  /** The query behind `tables`. */
+  sql: string;
   tables: Array<{ table: string; name: string; bytes: number; rows: number; clear: 'sessions' | 'destinations' | null }>;
+}
+
+/** One reading of the machine MikroMan runs on and of its backend (#771). Null: couldn't be read. */
+export interface ServerSample {
+  at: number;
+  cpu: number | null;
+  memory: { used: number; total: number } | null;
+  swap: { used: number; total: number } | null;
+  disk: { total: number; free: number; usedPercent: number } | null;
+  backendCpu: number | null;
+  backendMemory: number | null;
+}
+
+export interface ServerHealth {
+  /** What the machine's figures are of: a server, a Kubernetes node, or Docker's virtual machine. */
+  machine: 'server' | 'node' | 'vm';
+  cpus: number;
+  backendMemoryLimit: number | null;
+  samples: ServerSample[];
 }
 
 export interface CertInfo {

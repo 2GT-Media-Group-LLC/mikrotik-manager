@@ -59,6 +59,7 @@ import { runPollJob, pollJobAborted } from '../utils/pollJobContext';
 import { readMissingReleaseNotes, refreshCveFeed } from './cveFeed';
 import { checkCveAlerts } from './cveAlerts';
 import { checkDiskSpace } from './diskAlert';
+import { maintainSessions, sessionTablesToPrune } from './netflow/sessionPartitions';
 import { POLLER_ROLE, PROCESS_ID, EMIT_CHANNEL, HEARTBEAT_PREFIX } from './pollerRole';
 
 // ─── Tuning ───────────────────────────────────────────────────────────────────
@@ -821,6 +822,7 @@ export class PollerService {
             console.error('[Poller] Proxy usage reconcile error:', e)
           );
         }
+        void maintainSessions();
         // A long one (a retention just lowered, on a big table) may still be going.
         if (!this.pruningHistory) {
           this.pruningHistory = true;
@@ -1147,7 +1149,8 @@ export class PollerService {
       // A busy router can write a session every few milliseconds, so these go
       // by time instead of a number of batches (#415): at a fixed number, a
       // lowered retention took weeks to catch up on a big table (#771).
-      { table: 'netflow_sessions', where: 'ended_at < $1', setting: 'retention_sessions_days', fallback: 3, minutes: 10 },
+      // Sessions kept by day are dropped by day instead (maintainSessions).
+      ...(await sessionTablesToPrune()).map((table) => ({ table, where: 'ended_at < $1', setting: 'retention_sessions_days', fallback: 3, minutes: 10 })),
       // Traffic destinations (#366): a row per client, application and remote address each hour.
       { table: 'client_destinations', where: 'hour < $1', setting: 'retention_destinations_days', fallback: 7, minutes: 10 },
       // DNS lookups from AdGuard Home (#366 step 3).
