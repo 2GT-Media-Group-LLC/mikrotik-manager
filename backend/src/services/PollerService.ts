@@ -265,6 +265,7 @@ export class PollerService {
   private sweepingRemoteSites = false;
   /** A run of runAllSources is in progress. */
   private readingIpSources = false;
+  private pruningHistory = false;
   /** A run of refreshUpstreams is in progress. */
   private refreshingUpstreams = false;
   /** The minute (ms since epoch / 60 000) this process last started scheduled backups. */
@@ -819,9 +820,13 @@ export class PollerService {
             console.error('[Poller] Proxy usage reconcile error:', e)
           );
         }
-        this.pruneHistoryTables(appSettings).catch((e) =>
-          console.error('[Poller] History prune error:', e)
-        );
+        // A long one (a retention just lowered, on a big table) may still be going.
+        if (!this.pruningHistory) {
+          this.pruningHistory = true;
+          this.pruneHistoryTables(appSettings)
+            .catch((e) => console.error('[Poller] History prune error:', e))
+            .finally(() => { this.pruningHistory = false; });
+        }
       }
 
       // Platform backups of MikroMan itself — checked every minute; the
@@ -1124,22 +1129,23 @@ export class PollerService {
    * progress is never deleted.
    */
   private async pruneHistoryTables(settings: Record<string, unknown>): Promise<void> {
-    const tables: Array<{ table: string; where: string; setting: string; fallback: number; batches?: number }> = [
+    const tables: Array<{ table: string; where: string; setting: string; fallback: number; minutes?: number }> = [
       { table: 'spectral_scan_data', where: 'scanned_at < $1', setting: 'retention_scan_days', fallback: 30 },
       { table: 'ap_scan_data', where: 'scanned_at < $1', setting: 'retention_scan_days', fallback: 30 },
       { table: 'lte_cell_history', where: 'at < $1', setting: 'retention_lte_history_days', fallback: 90 },
       { table: 'alert_history', where: 'sent_at < $1', setting: 'retention_alert_history_days', fallback: 180 },
       { table: 'audit_log', where: 'created_at < $1', setting: 'retention_audit_days', fallback: 365 },
       { table: 'device_availability', where: 'came_back_online_at IS NOT NULL AND came_back_online_at < $1', setting: 'retention_availability_days', fallback: 400 },
-      // A busy router can write a session every few milliseconds, so this one
-      // gets more room per run (#415).
-      { table: 'netflow_sessions', where: 'ended_at < $1', setting: 'retention_sessions_days', fallback: 3, batches: 200 },
+      // A busy router can write a session every few milliseconds, so these go
+      // by time instead of a number of batches (#415): at a fixed number, a
+      // lowered retention took weeks to catch up on a big table (#771).
+      { table: 'netflow_sessions', where: 'ended_at < $1', setting: 'retention_sessions_days', fallback: 3, minutes: 10 },
       // Traffic destinations (#366): a row per client, application and remote address each hour.
-      { table: 'client_destinations', where: 'hour < $1', setting: 'retention_destinations_days', fallback: 7, batches: 200 },
+      { table: 'client_destinations', where: 'hour < $1', setting: 'retention_destinations_days', fallback: 7, minutes: 10 },
       // DNS lookups from AdGuard Home (#366 step 3).
-      { table: 'dns_name_counts', where: 'hour < $1', setting: 'retention_dns_days', fallback: 7, batches: 200 },
-      { table: 'dns_answers', where: 'last_seen < $1', setting: 'retention_dns_days', fallback: 7, batches: 200 },
-      { table: 'dns_cache_names', where: 'last_seen < $1', setting: 'retention_dns_days', fallback: 7, batches: 200 },
+      { table: 'dns_name_counts', where: 'hour < $1', setting: 'retention_dns_days', fallback: 7, minutes: 10 },
+      { table: 'dns_answers', where: 'last_seen < $1', setting: 'retention_dns_days', fallback: 7, minutes: 10 },
+      { table: 'dns_cache_names', where: 'last_seen < $1', setting: 'retention_dns_days', fallback: 7, minutes: 10 },
     ];
     const BATCH = 20_000;
     const settingMap = new Map(Object.entries(settings));
@@ -1148,7 +1154,8 @@ export class PollerService {
       if (!Number.isFinite(days) || days <= 0) continue;
       const cutoff = new Date(Date.now() - days * 86_400_000);
       let total = 0;
-      for (let i = 0; i < (t.batches ?? 50); i++) {
+      const until = Date.now() + (t.minutes ?? 0) * 60_000;
+      for (let i = 0; i < 50 || Date.now() < until; i++) {
         // Table names and conditions come from the fixed list above.
         const deleted = await query<{ n: number }>(
           `WITH gone AS (
