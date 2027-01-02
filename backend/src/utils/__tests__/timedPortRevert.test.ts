@@ -151,7 +151,10 @@ describe('device clock', () => {
 describe('describePortState', () => {
   it('names the port type', () => {
     expect(describePortState({ pvid: '20', frameTypes: 'admit-only-untagged-and-priority-tagged' })).toBe('PVID 20, access');
-    expect(describePortState({ pvid: '1', frameTypes: 'admit-all' })).toBe('PVID 1, trunk');
+    const tagged = { '*1': { vlanIds: '20', role: 'tagged' as const } };
+    expect(describePortState({ pvid: '1', frameTypes: 'admit-all', rows: tagged })).toBe('PVID 1, hybrid');
+    expect(describePortState({ pvid: '1', frameTypes: 'admit-only-vlan-tagged', rows: tagged })).toBe('PVID 1, trunk');
+    expect(describePortState({ pvid: '1', frameTypes: 'admit-all', rows: {} })).toBe('PVID 1, access');
     expect(describePortState({ pvid: null, frameTypes: null })).toBe('PVID 1');
   });
 });

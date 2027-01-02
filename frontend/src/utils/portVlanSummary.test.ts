@@ -19,16 +19,16 @@ describe('portVlanSummary', () => {
     expect(value(s, 'Tagged')).toBeUndefined();
   });
 
-  it('shows a trunk with its native VLAN and tagged VLANs', () => {
+  it('shows a hybrid port with its native VLAN and tagged VLANs', () => {
     const s = portVlanSummary(bp({ pvid: 1, tagged: true, tagged_vlan_ids: ['20', '30'], untagged_vlan_ids: ['1'] }), true, names);
-    expect(value(s, 'Mode')?.value).toBe('Trunk');
+    expect(value(s, 'Mode')?.value).toBe('Hybrid');
     expect(value(s, 'Native VLAN')?.value).toBe('1');
     expect(value(s, 'Tagged')?.value).toBe('20 Staff, 30 Guests');
   });
 
-  it('leaves the native VLAN out of a tagged-only trunk', () => {
+  it('leaves the native VLAN out of a trunk', () => {
     const s = portVlanSummary(bp({ pvid: 1, tagged: true, tagged_vlan_ids: ['20'], config_json: { 'frame-types': 'admit-only-vlan-tagged' } }), true);
-    expect(value(s, 'Mode')?.value).toBe('Trunk, tagged only');
+    expect(value(s, 'Mode')?.value).toBe('Trunk');
     expect(value(s, 'Native VLAN')).toBeUndefined();
   });
 

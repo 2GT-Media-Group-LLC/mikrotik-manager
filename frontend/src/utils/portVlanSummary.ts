@@ -1,6 +1,8 @@
 import type { BridgeVlanEntry } from '../types';
-import { portVlanMode } from './portVlanMode';
+import { portKind, type PortKind } from './portVlanMode';
 import { formatVlanList } from './vlanList';
+
+const KIND_LABEL: Record<PortKind, string> = { access: 'Access', hybrid: 'Hybrid', trunk: 'Trunk' };
 
 /** One line of the Port Info card's VLAN section. */
 export interface VlanInfoRow { label: string; value: string; title?: string }
@@ -44,14 +46,10 @@ export function portVlanSummary(
 
   const pvid = info.pvid ?? 1;
   const tagged = ids(info.tagged_vlan_ids);
-  const taggedOnly = info.config_json?.['frame-types'] === 'admit-only-vlan-tagged';
-  const mode = portVlanMode(info);
-  rows.push({
-    label: 'Mode',
-    value: mode === 'access' ? 'Access' : mode === 'trunk' ? (taggedOnly ? 'Trunk, tagged only' : 'Trunk') : 'Untagged',
-  });
-  // A tagged-only trunk drops untagged frames, so its PVID carries nothing.
-  if (!taggedOnly) rows.push({ label: mode === 'trunk' ? 'Native VLAN' : 'VLAN (PVID)', value: named(pvid, names) });
+  const kind = portKind(info, vlanFiltering) ?? 'access';
+  rows.push({ label: 'Mode', value: KIND_LABEL[kind] });
+  // A trunk drops untagged frames, so its PVID carries nothing.
+  if (kind !== 'trunk') rows.push({ label: kind === 'hybrid' ? 'Native VLAN' : 'VLAN (PVID)', value: named(pvid, names) });
   // Untagged egress on VLANs other than the PVID is unusual, so it's worth seeing.
   const otherUntagged = ids(info.untagged_vlan_ids).filter((n) => n !== pvid);
   if (otherUntagged.length) rows.push({ label: 'Also untagged', ...vlanList(otherUntagged, names) });

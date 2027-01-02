@@ -1005,11 +1005,24 @@ aren't flattened by gigabit traffic. Drops are counted from 1.1.0-beta.26 on.
 
 The **Port Info** card beside the graphs shows the port's name, its factory name if it was
 renamed, and its comment (or the bridge port's comment when the port has none), then the link
-(status, rate, duplex, auto-negotiation, flow control) and, for a port in a bridge, its **VLANs** (#582): access or trunk, the VLAN
-untagged traffic goes into (PVID, or the native VLAN on a trunk), and the VLANs it carries
+(status, rate, duplex, auto-negotiation, flow control) and, for a port in a bridge, its **VLANs** (#582): access, hybrid or
+trunk, the VLAN untagged traffic goes into (PVID, or the native VLAN on a hybrid port), and the VLANs it carries
 tagged, with their names. A long tagged list is shortened to ranges; hover it for the names. When
 the bridge has VLAN filtering off, it says so instead, as the port then passes every VLAN as it
 comes.
+
+### Access, hybrid and trunk ports
+
+Each port in a VLAN-filtering bridge has a small letter on the faceplate
+([#735](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/735)), with the count of each
+above it:
+
+- **A**, access: one VLAN, untagged. A port left as RouterOS adds it is an access port in VLAN 1.
+- **H**, hybrid: tagged VLANs, plus one untagged VLAN for devices that don't use VLANs.
+- **T**, trunk: tagged VLANs only. Untagged frames are dropped (`frame-types=admit-only-vlan-tagged`).
+
+A bond's members show the bond's letter. A port outside a bridge, or in one that doesn't filter
+VLANs, has none.
 
 ### Port colors
 
@@ -1018,7 +1031,7 @@ comes.
 and starts **Off**.
 
 - **VLANs**: the strip is the port's native (untagged) VLAN, with a small tick under it for each
-  VLAN it carries tagged: up to four, then **+N**. An access port is a plain strip. A tagged-only
+  VLAN it carries tagged: up to four, then **+N**. An access port is a plain strip. A
   trunk has a dark strip with its ticks, and a port outside a VLAN-filtering bridge a dark strip
   alone. A bond's members show the bond's VLANs. Each VLAN keeps its color on every device; VLAN 1
   is grey. Hover a strip for its VLANs by name; the VLANs on the device are listed beside the
@@ -1093,23 +1106,23 @@ powered may be carrying the manager's connection.
 
 ### Changing a port's VLAN
 
-Selecting a port and setting it to **access** or **trunk** writes three things: the PVID, the
+Selecting a port and setting it to **access**, **hybrid** or **trunk** writes three things: the PVID, the
 bridge VLAN membership, and frame admission (`frame-types` and `ingress-filtering`).
 
-For a trunk, pick the native VLAN and tick the tagged VLANs. A trunk accepts both kinds of
+For a hybrid port, pick the native VLAN and tick the tagged VLANs. It accepts both kinds of
 frame: tagged frames for its tagged VLANs, and untagged frames, which join the native VLAN
 (the PVID). So a device that doesn't use VLANs, such as a laptop or an unmanaged switch, works
-on a trunk port and lands in the native VLAN. The native VLAN is greyed out in the tagged list
+on a hybrid port and lands in the native VLAN. The native VLAN is greyed out in the tagged list
 because it is carried untagged. The text box below the checkboxes holds the same list, for
 copying between switches, and accepts ranges such as `10,20,100-110`. A VLAN typed there that
 the switch does not have yet is created on the bridge when you save.
 
-Tick **Tagged only** for a trunk that should drop untagged frames instead (`frame-types=admit-only-vlan-tagged`).
-It then has no native VLAN. Before 1.0.11 every trunk was set this way, so a trunk saved by an
-older version opens with **Tagged only** ticked. Untick it and save to let untagged devices use
-the native VLAN.
+For a trunk, tick the tagged VLANs. It drops untagged frames (`frame-types=admit-only-vlan-tagged`),
+so it has no native VLAN. Before 1.3 both kinds were called a trunk: what's now hybrid was
+**Trunk**, and what's now a trunk was **Trunk** with **Tagged only** ticked. Nothing changes on
+the switch; only the names did.
 
-Saving a trunk also takes the port out of any untagged VLAN other than its native one, so a
+Saving either one also takes the port out of any untagged VLAN other than its native one, so a
 former access port stops sending its old VLAN untagged.
 
 Unticking a VLAN removes the port from it. One exception: if the switch holds several VLANs
@@ -1120,7 +1133,8 @@ entry on the VLANs tab to remove them.
 An access port carries one VLAN, its PVID, untagged. Setting a port to access takes it out of
 every other VLAN it was in, tagged or untagged, so a former trunk stops sending its VLANs. The
 editor opens a port in the mode its frame admission says: a port that only admits untagged
-frames shows as access, one that only admits tagged frames as a tagged-only trunk.
+frames shows as access, one that only admits tagged frames as a trunk, and one that admits both
+and has tagged VLANs as hybrid.
 
 !!! warning "This is a guarded change"
     Moving the port that carries management traffic is the most common way to lock a MikroTik
@@ -1180,8 +1194,8 @@ in a bridge (select it and use **Move to bridge** if it isn't). Only a change is
 
 Creating a bond from ports that are in a bridge puts the bond in their place: it joins the same
 bridge with the first member's port settings and takes over every VLAN its members were on. Leave
-the VLAN mode at **No change** to keep that, or set access or trunk to change it as the bond is
-created.
+the VLAN mode at **No change** to keep that, or set access, hybrid or trunk to change it as the
+bond is created.
 
 The VLANs tab and the server refuse a bond member in a VLAN's port list, naming the bond to use
 instead.

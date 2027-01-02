@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type CSSProperties } from 'react';
+import { PORT_KIND_LETTER, type PortKind } from '../../utils/portVlanMode';
 import { speedBand, speedTitle, type PortSpeed } from '../../utils/portSpeedColors';
 import { vlanColor, type PortVlans, type VlanColors } from '../../utils/portVlanColors';
 
@@ -44,6 +45,8 @@ export interface PortColorContextValue {
   tagsByPort: Record<string, StripTag[]>;
   /** Null for a port not in a VLAN-filtering bridge. */
   vlansByPort: Record<string, PortVlans | null>;
+  /** Access, hybrid or trunk (#735), shown whatever the mode. Null for a port not in a VLAN-filtering bridge. */
+  kindsByPort?: Record<string, PortKind | null>;
   vlanNames: Map<number, string>;
   /** Colors picked for VLAN IDs, shared by every device. */
   vlanColors?: VlanColors;
@@ -56,6 +59,23 @@ export interface PortColorContextValue {
 }
 
 export const PortColorContext = createContext<PortColorContextValue>({ mode: 'off', tagsByPort: {}, vlansByPort: {}, vlanNames: new Map() });
+
+export const PORT_KINDS: PortKind[] = ['access', 'hybrid', 'trunk'];
+export const PORT_KIND_TITLE: Record<PortKind, string> = {
+  access: 'Access: one VLAN, untagged',
+  hybrid: 'Hybrid: tagged VLANs, plus one untagged',
+  trunk: 'Trunk: tagged VLANs only',
+};
+
+/** The small A, H or T on a port (#735). */
+export function PortKindLetter({ kind, style }: { kind: PortKind | null; style?: CSSProperties }) {
+  if (!kind) return null;
+  return (
+    <span aria-label={`${kind} port`} style={{
+      fontFamily: 'Geist Mono, monospace', fontSize: 9, fontWeight: 700, lineHeight: 1, ...style, color: style?.color ?? 'var(--ink-3)',
+    }}>{PORT_KIND_LETTER[kind]}</span>
+  );
+}
 
 const UNTAGGED = 'var(--surface-3)';
 const MORE = '#64748b';

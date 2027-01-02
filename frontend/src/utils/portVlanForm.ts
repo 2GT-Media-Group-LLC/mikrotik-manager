@@ -8,8 +8,6 @@ export interface VlanRoleForm {
   pvid: number;
   /** Comma-separated, ranges allowed. */
   tagged_vlans: string;
-  /** Trunk only: drop untagged frames instead of putting them in the native VLAN. */
-  tagged_only: boolean;
 }
 
 /** What PUT /ports/:name/vlan takes. */
@@ -35,8 +33,6 @@ export function vlanRoleFormFrom(info: BridgeVlanEntry | null | undefined): Vlan
     pvid: info?.pvid ?? 1,
     // Prefilled from the actual tagged membership so saving doesn't strip a trunk's VLANs.
     tagged_vlans: formatVlanList(taggedIds(info)),
-    // Trunks MTM set before 1.0.11 were all tagged-only.
-    tagged_only: info?.config_json?.['frame-types'] === 'admit-only-vlan-tagged',
   };
 }
 
@@ -58,20 +54,26 @@ export function inheritedVlanRole(members: (BridgeVlanEntry | null | undefined)[
   };
 }
 
+const validVlanId = (n: number) => Number.isInteger(n) && n >= 1 && n <= 4094;
+
 /** The request for a form, or null when the VLAN role is left alone. */
 export function vlanRoleData(form: VlanRoleForm): PortVlanData | null {
   if (form.vlan_mode === 'none') return null;
   if (form.vlan_mode === 'access') {
     return { pvid: form.pvid, untagged_vlans: [form.pvid], tagged_vlans: [], mode: 'access' };
   }
-  // The native VLAN is untagged by definition, so it isn't also sent as tagged,
-  // unless the trunk is tagged-only and has no native VLAN.
-  const tagged = parseVlanList(form.tagged_vlans).filter((n) => form.tagged_only || n !== form.pvid);
+  // To the server both are a trunk; one that takes tagged frames only has no
+  // native VLAN. A hybrid port's native VLAN is untagged by definition, so it
+  // isn't also sent as tagged.
+  const taggedOnly = form.vlan_mode === 'trunk';
+  const tagged = parseVlanList(form.tagged_vlans).filter((n) => taggedOnly || n !== form.pvid);
   // replace_tagged: the list is the port's whole tagged set, so an unticked
   // VLAN is removed rather than quietly left in place (#165).
   return {
-    pvid: form.pvid, tagged_vlans: tagged, untagged_vlans: form.tagged_only ? [] : [form.pvid],
-    mode: 'trunk', replace_tagged: true, tagged_only: form.tagged_only,
+    // A trunk's form doesn't show the PVID, so an emptied one isn't an error there.
+    pvid: taggedOnly && !validVlanId(form.pvid) ? 1 : form.pvid,
+    tagged_vlans: tagged, untagged_vlans: taggedOnly ? [] : [form.pvid],
+    mode: 'trunk', replace_tagged: true, tagged_only: taggedOnly,
   };
 }
 
@@ -81,9 +83,8 @@ export function vlanRoleData(form: VlanRoleForm): PortVlanData | null {
  * so only the range is checked.
  */
 export function vlanRoleError(form: VlanRoleForm): string | null {
-  if (form.vlan_mode === 'none') return null;
-  const ok = Number.isInteger(form.pvid) && form.pvid >= 1 && form.pvid <= 4094;
-  return ok ? null : 'Enter a VLAN ID from 1 to 4094.';
+  if (form.vlan_mode === 'none' || form.vlan_mode === 'trunk') return null;
+  return validVlanId(form.pvid) ? null : 'Enter a VLAN ID from 1 to 4094.';
 }
 
 /** True when a form asks for something other than what it was opened with. */

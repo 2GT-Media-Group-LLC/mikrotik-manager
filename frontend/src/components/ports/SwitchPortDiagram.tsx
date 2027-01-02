@@ -3,7 +3,7 @@ import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { vlanRoleData, vlanRoleFormFrom, inheritedVlanRole, vlanRoleChanged, vlanRoleError, type VlanRoleForm, type PortVlanData } from '../../utils/portVlanForm';
 import { portVlanSummary } from '../../utils/portVlanSummary';
 import { bondMembers, bondColors, BOND_COLORS } from '../../utils/bondColors';
-import { useState, useEffect, useMemo } from 'react';
+import { useContext, useState, useEffect, useMemo } from 'react';
 import { useRememberedRange } from '../../hooks/useRememberedRange';
 import ReviewChangesButton from '../common/ReviewChangesButton';
 import { Link } from 'react-router-dom';
@@ -12,7 +12,8 @@ import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Use
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, bridgeColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
 import { speedLegend } from '../../utils/portSpeedColors';
-import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, DOT1X_COLOR, dot1xMoved, type StripTag, type PortColorMode } from './portColorStrip';
+import { portKind, type PortKind, type PortVlanMode } from '../../utils/portVlanMode';
+import { PortColorContext, PortColorStrip, PortKindLetter, PORT_COLOR_MODES, PORT_KINDS, PORT_KIND_TITLE, DOT1X_COLOR, dot1xMoved, type StripTag, type PortColorMode } from './portColorStrip';
 import { portVlans, portHorizon, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
 import { VlanColorSwatch, BridgeColorSwatch } from './LegendColorSwatch';
 import PortTagsModal from './PortTagsModal';
@@ -72,11 +73,9 @@ interface PortEditForm {
   rx_flow_control: 'on' | 'off' | 'auto' | '';
   auto_negotiation: boolean | null; // null = no change
   speed: string;
-  vlan_mode: 'access' | 'trunk' | 'none';
+  vlan_mode: PortVlanMode;
   pvid: number;
   tagged_vlans: string; // comma-separated string
-  /** Trunk only: drop untagged frames instead of putting them in the native VLAN. */
-  tagged_only: boolean;
 }
 
 interface CreateTrunkForm {
@@ -131,6 +130,7 @@ function PortTile({
   onMouseEnter: () => void; onMouseLeave: () => void; onDoubleClick: () => void;
 }) {
   const state = portState(port);
+  const vlanKind = useContext(PortColorContext).kindsByPort?.[port.name] ?? null;
   // Errors outrank the up/down colors: a port can be up and failing (#249).
   // Optics losing light count the same way (red past the threshold, yellow halfway).
   const errTone = errors?.state === 'alert' || optic?.state === 'alert' ? 'var(--bad)'
@@ -144,7 +144,7 @@ function PortTile({
   const portStyle = useThemeStore((s) => s.portStyle);
   const moduleNote = port.sfp_present
     ? ` · module: ${[port.sfp_vendor, port.sfp_connector].filter(Boolean).join(', ') || port.sfp_type || 'present'}` : '';
-  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${moduleNote}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
+  const title = `${port.name}${port.comment || port.bridgeInfo?.config_json?.comment ? ` — ${port.comment || port.bridgeInfo?.config_json?.comment}` : ''}${port.link_rate || port.speed ? ` · ${port.link_rate || port.speed}` : ''}${watts && watts > 0 ? ` · ${watts.toFixed(1)}W PoE` : poe ? ' · PoE, not powering anything' : ''}${moduleNote}${vlanKind ? ` · ${vlanKind} port` : ''}${problems ? ` · ${problems}` : ''}${bond?.member ? ` · in bond ${bond.name}` : ''}`;
   // A bond's ports sit in a box shaded in the bond's color, so they read as one link.
   const bondShade = bond && !selected ? `color-mix(in srgb, ${bond.color} 18%, transparent)` : undefined;
   if (portStyle === 'ports') {
@@ -168,7 +168,7 @@ function PortTile({
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
           color: selected || state === 'up' ? 'var(--ink)' : 'var(--ink-4)',
-        }}>{label ?? classifyPort(port).label}</span>
+        }}>{label ?? classifyPort(port).label}<PortKindLetter kind={vlanKind} style={{ marginLeft: 2 }} /></span>
       </div>
     );
   }
@@ -202,6 +202,7 @@ function PortTile({
         }}>!</div>
       )}
       <span>{label ?? classifyPort(port).label}</span>
+      <PortKindLetter kind={vlanKind} style={{ position: 'absolute', bottom: 3, right: 4, color: selected ? '#ffffff' : undefined }} />
       {watts && watts > 0 ? (
         <span style={{
           position: 'absolute', bottom: 2, left: 0, right: 0, textAlign: 'center',
@@ -371,7 +372,7 @@ function ChangeBackFields({ value, set, error }: {
   );
 }
 
-/** A bridge port's VLAN role: access, trunk or left alone. Shared by ports and bonds. */
+/** A bridge port's VLAN role: access, hybrid, trunk or left alone. Shared by ports and bonds. */
 function VlanRoleFields({ form, set, vlans, what = 'port' }: {
   form: VlanRoleForm;
   set: (fn: (f: VlanRoleForm) => VlanRoleForm) => void;
@@ -395,7 +396,8 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
           >
             <option value="none">— No change —</option>
             <option value="access">Access (single untagged VLAN)</option>
-            <option value="trunk">Trunk (tagged VLANs, plus a native VLAN)</option>
+            <option value="hybrid">Hybrid (tagged VLANs, plus an untagged native VLAN)</option>
+            <option value="trunk">Trunk (tagged VLANs only)</option>
           </select>
         </div>
 
@@ -415,32 +417,26 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
         )}
 
         {form.vlan_mode === 'trunk' && (
+          <p className="text-xs text-gray-400">
+            {`Untagged devices on this ${what} are dropped. Choose Hybrid to put them in a native VLAN.`}
+          </p>
+        )}
+
+        {(form.vlan_mode === 'hybrid' || form.vlan_mode === 'trunk') && (
           <>
-            <div>
+            {form.vlan_mode === 'hybrid' && <div>
               <label className="label">Native VLAN (PVID — untagged)</label>
               <VlanIdPicker
                 label="Native VLAN"
                 withDefault
-                disabled={form.tagged_only}
                 value={form.pvid}
                 vlans={vlans}
                 onChange={(pvid) => set((f) => ({ ...f, pvid }))}
               />
               <p className="text-xs text-gray-400 mt-1">
-                {form.tagged_only
-                  ? `Untagged devices on this ${what} are dropped. Untick "Tagged only" to put them in the native VLAN.`
-                  : `Untagged devices on this ${what} (anything that doesn't use VLANs) join this VLAN.`}
+                {`Untagged devices on this ${what} (anything that doesn't use VLANs) join this VLAN.`}
               </p>
-              <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="w-3.5 h-3.5"
-                  checked={form.tagged_only}
-                  onChange={(e) => set((f) => ({ ...f, tagged_only: e.target.checked }))}
-                />
-                Tagged only (drop untagged frames)
-              </label>
-            </div>
+            </div>}
             <div>
               <label className="label">Tagged VLANs</label>
               {/* Checkboxes for the VLANs this device knows (#165). The
@@ -448,8 +444,8 @@ function VlanRoleFields({ form, set, vlans, what = 'port' }: {
                   tagging it too would be a misconfiguration. */}
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {[...vlans].sort((a, b) => a.vlan_id - b.vlan_id).map((v) => {
-                  // A tagged-only trunk has no native VLAN, so any VLAN can be tagged.
-                  const native = !form.tagged_only && v.vlan_id === form.pvid;
+                  // A trunk has no native VLAN, so any VLAN can be tagged.
+                  const native = form.vlan_mode === 'hybrid' && v.vlan_id === form.pvid;
                   // RouterOS-generated names ("VLAN 100") only repeat the number.
                   const label = v.name && v.name.trim() !== `VLAN ${v.vlan_id}` ? v.name : '';
                   const on = !native && parseVlanList(form.tagged_vlans).includes(v.vlan_id);
@@ -1265,7 +1261,6 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     vlan_mode: 'none',
     pvid: 1,
     tagged_vlans: '',
-    tagged_only: false,
   });
   const [saveError, setSaveError] = useState('');
   const [saveNotice, setSaveNotice] = useState('');
@@ -1290,7 +1285,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
   });
   // A bond's VLAN role (it's the bridge port, not its members), and what it was
   // when the dialog opened: only a change is sent.
-  const NO_VLAN_ROLE: VlanRoleForm = { vlan_mode: 'none', pvid: 1, tagged_vlans: '', tagged_only: false };
+  const NO_VLAN_ROLE: VlanRoleForm = { vlan_mode: 'none', pvid: 1, tagged_vlans: '' };
   const [bondVlanForm, setBondVlanForm] = useState<VlanRoleForm>(NO_VLAN_ROLE);
   const [bondVlanBefore, setBondVlanBefore] = useState<VlanRoleForm>(NO_VLAN_ROLE);
   // Creating: the bridge the bond will join (read when the dialog opens, since
@@ -1672,10 +1667,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     return f == null ? null : f === 'true' || f === 'yes';
   };
   const vlansByPort: Record<string, PortVlans | null> = {};
+  // Access, hybrid or trunk, as the letter on each port (#735).
+  const kindsByPort: Record<string, PortKind | null> = {};
   for (const p of ports) {
     const owner = bondMemberMap.has(p.name) ? ports.find((b) => b.name === bondMemberMap.get(p.name)) : p;
     const info = owner?.bridgeInfo;
     vlansByPort[p.name] = info?.bridge ? portVlans(info, vlanFilteringOf(info.bridge)) : null;
+    kindsByPort[p.name] = info?.bridge ? portKind(info, vlanFilteringOf(info.bridge)) : null;
   }
   const vlanNames = new Map(vlans.filter((v) => v.name && !/^vlan[\s_-]*\d+$/i.test(v.name.trim())).map((v) => [v.vlan_id, v.name as string]));
   // The VLANs on this device's ports, for the legend.
@@ -1689,7 +1687,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
     bridgesByPort[p.name] = owner?.bridgeInfo?.bridge || null;
   }
   const deviceBridges = [...new Set(Object.values(bridgesByPort).filter((b): b is string => !!b))].sort();
-  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, vlanNames, vlanColors, bridgesByPort, bridgeColors, dot1xPorts };
+  const portColorCtx = { mode: colorMode, tagsByPort, vlansByPort, kindsByPort, vlanNames, vlanColors, bridgesByPort, bridgeColors, dot1xPorts };
   const bondColorMap = bondColors(bondPorts);
   const bondColor = (bond: string): string => bondColorMap.get(bond) ?? BOND_COLORS[0];
   // The port list's bond tag, in the bond's color, readable in both themes.
@@ -2179,6 +2177,13 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                     <span style={{ width: 9, height: 9, borderRadius: 2, background: c, opacity: l === 'disabled' ? 0.4 : 1, flexShrink: 0 }} />
                   )}
                   {l} <span className="num-tab" style={{ color: 'var(--ink-2)' }}>{n}</span>
+                </span>
+              ))}
+              {/* What the letter on each port means (#735), with how many of the device's own ports have it. */}
+              {PORT_KINDS.map((k) => ({ k, n: physicalPorts.filter((p) => kindsByPort[p.name] === k).length })).filter((x) => x.n > 0).map(({ k, n }) => (
+                <span key={k} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }} title={PORT_KIND_TITLE[k]}>
+                  <PortKindLetter kind={k} />
+                  {k} <span className="num-tab" style={{ color: 'var(--ink-2)' }}>{n}</span>
                 </span>
               ))}
               {/* Each bond's color, as its member ports are shaded on the faceplate. */}

@@ -6,27 +6,32 @@ import type { BridgeVlanEntry } from '../types';
 const bp = (over: Partial<BridgeVlanEntry>): BridgeVlanEntry => ({ device_id: 7, bridge: 'bridge', port: 'sfp28-11', tagged: false, ...over });
 
 describe('vlanRoleFormFrom', () => {
-  it('opens a trunk with its tagged VLANs and native VLAN', () => {
+  it('opens a hybrid port with its tagged VLANs and native VLAN', () => {
     const f = vlanRoleFormFrom(bp({ pvid: 10, tagged: true, tagged_vlan_ids: ['20', '30', '31', '32'] }));
-    expect(f).toEqual({ vlan_mode: 'trunk', pvid: 10, tagged_vlans: '20,30-32', tagged_only: false });
+    expect(f).toEqual({ vlan_mode: 'hybrid', pvid: 10, tagged_vlans: '20,30-32' });
+  });
+  it('opens a port that only takes tagged frames as a trunk', () => {
+    expect(vlanRoleFormFrom(bp({ tagged: true, tagged_vlan_ids: ['20'], config_json: { 'frame-types': 'admit-only-vlan-tagged' } })).vlan_mode).toBe('trunk');
   });
   it('opens a port in no bridge as no change', () => {
-    expect(vlanRoleFormFrom(null)).toEqual({ vlan_mode: 'none', pvid: 1, tagged_vlans: '', tagged_only: false });
+    expect(vlanRoleFormFrom(null)).toEqual({ vlan_mode: 'none', pvid: 1, tagged_vlans: '' });
   });
 });
 
 describe('vlanRoleData', () => {
   it('sends nothing for no change', () => {
-    expect(vlanRoleData({ vlan_mode: 'none', pvid: 5, tagged_vlans: '7', tagged_only: false })).toBeNull();
+    expect(vlanRoleData({ vlan_mode: 'none', pvid: 5, tagged_vlans: '7' })).toBeNull();
   });
   it('an access port leaves every VLAN but its own', () => {
-    expect(vlanRoleData({ vlan_mode: 'access', pvid: 20, tagged_vlans: '30', tagged_only: false }))
+    expect(vlanRoleData({ vlan_mode: 'access', pvid: 20, tagged_vlans: '30' }))
       .toEqual({ pvid: 20, untagged_vlans: [20], tagged_vlans: [], mode: 'access' });
   });
-  it('a trunk never tags its native VLAN, unless it is tagged-only', () => {
-    expect(vlanRoleData({ vlan_mode: 'trunk', pvid: 10, tagged_vlans: '10-12', tagged_only: false }))
+  it('a hybrid port never tags its native VLAN; a trunk has none', () => {
+    expect(vlanRoleData({ vlan_mode: 'hybrid', pvid: 10, tagged_vlans: '10-12' }))
       .toEqual({ pvid: 10, tagged_vlans: [11, 12], untagged_vlans: [10], mode: 'trunk', replace_tagged: true, tagged_only: false });
-    expect(vlanRoleData({ vlan_mode: 'trunk', pvid: 10, tagged_vlans: '10-12', tagged_only: true })?.tagged_vlans).toEqual([10, 11, 12]);
+    expect(vlanRoleData({ vlan_mode: 'trunk', pvid: 10, tagged_vlans: '10-12' }))
+      .toEqual({ pvid: 10, tagged_vlans: [10, 11, 12], untagged_vlans: [], mode: 'trunk', replace_tagged: true, tagged_only: true });
+    expect(vlanRoleData({ vlan_mode: 'trunk', pvid: NaN, tagged_vlans: '10' })?.pvid).toBe(1);
   });
 });
 
@@ -50,7 +55,7 @@ describe('inheritedVlanRole', () => {
       bp({ port: 'sfp28-12', pvid: 1, tagged: true, tagged_vlan_ids: ['30', '40'] }),
     ]);
     expect(r.bridge).toBe('bridge');
-    expect(r.form).toEqual({ vlan_mode: 'none', pvid: 99, tagged_vlans: '20,30,40', tagged_only: false });
+    expect(r.form).toEqual({ vlan_mode: 'none', pvid: 99, tagged_vlans: '20,30,40' });
   });
   it('says so when no member is bridged', () => {
     expect(inheritedVlanRole([null, undefined]).bridge).toBeNull();
@@ -74,7 +79,7 @@ describe('bond colors', () => {
 });
 
 describe('vlanRoleError (#579)', () => {
-  const form = { vlan_mode: 'access' as const, pvid: 30, tagged_vlans: '', tagged_only: false };
+  const form = { vlan_mode: 'access' as const, pvid: 30, tagged_vlans: '' };
 
   it('takes any VLAN ID from 1 to 4094, known to the switch or not', () => {
     expect(vlanRoleError(form)).toBeNull();
@@ -85,7 +90,8 @@ describe('vlanRoleError (#579)', () => {
   it('refuses an empty or out-of-range ID, and ignores the form when the role is left alone', () => {
     expect(vlanRoleError({ ...form, pvid: NaN })).toMatch(/1 to 4094/);
     expect(vlanRoleError({ ...form, pvid: 0 })).toMatch(/1 to 4094/);
-    expect(vlanRoleError({ ...form, vlan_mode: 'trunk', pvid: 4095 })).toMatch(/1 to 4094/);
+    expect(vlanRoleError({ ...form, vlan_mode: 'hybrid', pvid: 4095 })).toMatch(/1 to 4094/);
+    expect(vlanRoleError({ ...form, vlan_mode: 'trunk', pvid: NaN })).toBeNull();
     expect(vlanRoleError({ ...form, vlan_mode: 'none', pvid: NaN })).toBeNull();
   });
 });

@@ -1277,7 +1277,8 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
   // port always leaves every VLAN but its PVID's.
   const replaceTagged = role === 'trunk' && replace_tagged === true;
   // A trunk admits untagged frames into its native VLAN (the PVID) unless this
-  // says otherwise. Before 1.0.11 every trunk was tagged-only.
+  // says otherwise; the page calls that one hybrid (#735). Before 1.0.11 every
+  // trunk was tagged-only.
   const taggedOnly = role === 'trunk' && tagged_only === true;
 
   await withGuardedChange(
@@ -1286,7 +1287,7 @@ router.put('/:id/ports/:name/vlan', requireWrite, async (req, res) => {
     res,
     {
       kind: 'port.vlan',
-      summary: `VLAN config on port ${req.params.name} (pvid ${pvid ?? 1}${role ? `, ${role}${taggedOnly ? ', tagged only' : ''}` : ''})`,
+      summary: `VLAN config on port ${req.params.name} (pvid ${pvid ?? 1}${role ? `, ${role === 'trunk' && !taggedOnly ? 'hybrid' : role}` : ''})`,
       change: {
         kind: 'port.vlan',
         port: req.params.name,

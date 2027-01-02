@@ -233,11 +233,14 @@ export function deviceStartFor(
 }
 
 /** A port's settings in words, for the list: "PVID 20, access". */
-export function describePortState(s: Pick<PortVlanState, 'pvid' | 'frameTypes'>): string {
+export function describePortState(s: Pick<PortVlanState, 'pvid' | 'frameTypes'> & Partial<Pick<PortVlanState, 'rows'>>): string {
   const ft = s.frameTypes ?? '';
+  // The same names as the port editor (#735): every frame admitted is hybrid
+  // once the port is tagged anywhere, and plain access until then.
+  const tagged = Object.values(s.rows ?? {}).some((r) => r.role === 'tagged');
   const kind = ft === 'admit-only-untagged-and-priority-tagged' ? 'access'
-    : ft === 'admit-only-vlan-tagged' ? 'tagged only'
-    : ft === 'admit-all' ? 'trunk' : '';
+    : ft === 'admit-only-vlan-tagged' ? 'trunk'
+    : ft === 'admit-all' ? (tagged ? 'hybrid' : 'access') : '';
   return `PVID ${s.pvid ?? '1'}${kind ? `, ${kind}` : ''}`;
 }
 
