@@ -522,6 +522,12 @@ describe('neighbours that are end hosts', () => {
       '00:E0:4C:00:00:01': true, '00:E0:4C:00:00:02': true,
       'AA:00:00:00:00:03': false, 'AA:00:00:00:00:04': false,
     });
+    // The links table goes by the same rule (#750).
+    const nodeOf = Object.fromEntries(g.externalNodes.map((n) => [n.mac, n.id]));
+    expect(Object.fromEntries(g.links.map((l) => [l.neighbor_mac, l.host_id]))).toEqual({
+      '00:E0:4C:00:00:01': nodeOf['00:E0:4C:00:00:01'], '00:E0:4C:00:00:02': nodeOf['00:E0:4C:00:00:02'],
+      'AA:00:00:00:00:03': undefined, 'AA:00:00:00:00:04': undefined,
+    });
   });
 
   it('is not a host if any sighting gave a name', () => {
@@ -532,6 +538,7 @@ describe('neighbours that are end hosts', () => {
     ], []);
     expect(g.externalNodes).toHaveLength(1);
     expect(g.externalNodes[0].host).toBe(false);
+    expect(g.links.some((l) => l.host_id)).toBe(false);
   });
 
   it('carries the LLDP system description, from whichever sighting had one', () => {

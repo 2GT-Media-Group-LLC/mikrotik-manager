@@ -435,6 +435,8 @@ export interface TopologyLink {
   external_id?: string | null;
   /** OSPF or IS-IS adjacency state (#373, #564). */
   link_state?: 'up' | 'down' | null;
+  /** The neighbor sent no name or capabilities, so it's a computer (#750): what is known about it, or null when nothing is. */
+  host?: { name: string | null; address: string | null; computer: boolean } | null;
   discovered_at: string;
 }
 

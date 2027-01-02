@@ -385,6 +385,12 @@ ignored. One heard by more than one device keeps its own card. So does one
 you've named, typed or linked by hand: name a host to keep it on the map. Clients learned behind
 a grouped host hang from its switch.
 
+In the **Discovered Links** table under the map, such a computer is named from the
+[client](clients.md) with the same MAC address in the same site: the name you gave it, its hostname
+or its maker, with **Computer** beside it (#750). One with only an address is listed as
+**Computer**, and one nothing is known about is left out of the table. A name given on the map
+comes first.
+
 A neighbour that RouterOS reports as **station-only** is labelled a computer, whatever else it
 claims: some PCs and UPS network cards announce bridge, access point and router as well. So is
 one whose platform is a desktop operating system (macOS reports **Darwin**), though a Mac sharing

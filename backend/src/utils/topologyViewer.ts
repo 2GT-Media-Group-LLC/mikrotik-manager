@@ -14,7 +14,7 @@ const pick = (row: Row, keys: readonly string[]): Row =>
   Object.fromEntries(keys.filter((k) => k in row).map((k) => [k, row[k]]));
 
 /** Link fields that name a neighbour's address or hardware. */
-const LINK_DETAIL = ['neighbor_address', 'neighbor_mac', 'neighbor_platform', 'neighbor_caps', 'neighbor_description'];
+const LINK_DETAIL = ['neighbor_address', 'neighbor_mac', 'neighbor_platform', 'neighbor_caps', 'neighbor_description', 'host'];
 
 export function topologyForViewer<T extends Row>(body: T): T {
   const out: Row = { ...body };

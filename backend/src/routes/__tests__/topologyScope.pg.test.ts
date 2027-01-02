@@ -177,6 +177,45 @@ suite('the map and discovered neighbours stay in their sites', () => {
     expect(res.body.clients.map((c: { name: string }) => c.name)).toEqual(['laptop-in-A']);
   });
 
+  it('topology links: a computer on LLDP is named from the client with its MAC, in its own site (#750)', async () => {
+    const pc = (from: number, port: string, mac: string) => one(
+      `INSERT INTO topology_links (from_device_id, from_interface, neighbor_identity, neighbor_platform, neighbor_mac, link_type)
+       VALUES ($1, $2, '', '', $3, 'lldp') RETURNING id`, [from, port, mac]);
+    const sight = (dev: number, mac: string, host: string | null, custom: string | null, ip: string | null, active = true) => db.query(
+      `INSERT INTO clients (device_id, mac_address, hostname, custom_name, ip_address, interface_name, client_type, active, last_seen)
+       VALUES ($1, $2, $3, $4, $5, 'ether20', 'wired', $6, NOW())`, [dev, mac, host, custom, ip, active]);
+    const known = await pc(id.devA, 'ether20', 'AA:00:00:00:00:20');
+    const unknown = await pc(id.devA, 'ether21', 'AA:00:00:00:00:21');
+    const elsewhere = await pc(id.devA, 'ether22', 'AA:00:00:00:00:22');
+    const offline = await pc(id.devA, 'ether23', 'AA:00:00:00:00:23');
+    await sight(id.devA, 'aa:00:00:00:00:20', null, null, null);
+    await sight(id.devA2, 'aa:00:00:00:00:20', 'desktop-20', null, '192.0.2.20');
+    await sight(id.devB, 'aa:00:00:00:00:22', 'pc-of-B', null, '198.51.100.22');
+    await sight(id.devA, 'aa:00:00:00:00:23', 'desktop-23', 'Front desk', null, false);
+    type Row = { id: number; host?: unknown };
+    const hosts = async () => {
+      const links = (await request(app).get('/api/topology')).body.links as Row[];
+      return Object.fromEntries(links.filter((l) => [known, unknown, elsewhere, offline].includes(l.id)).map((l) => [l.id, l.host]));
+    };
+    const expected = {
+      [known]: { name: 'desktop-20', address: '192.0.2.20', computer: true },
+      [unknown]: null,
+      [elsewhere]: null,
+      [offline]: { name: 'Front desk', address: null, computer: true },
+    };
+    expect(await hosts()).toEqual(expected);
+    // The whole fleet in view: still not a name another site's devices learned.
+    currentUser = fleetAdmin();
+    expect(await hosts()).toEqual(expected);
+    // A topology viewer gets no clients, by this door either (D85).
+    currentUser = { ...fleetAdmin(), role: 'viewer', topologyOnly: true };
+    const body = JSON.stringify((await request(app).get('/api/topology')).body);
+    expect(body).not.toContain('desktop-20');
+    expect(body).not.toContain('Front desk');
+    await db.query(`DELETE FROM topology_links WHERE id = ANY($1::int[])`, [[known, unknown, elsewhere, offline]]);
+    await db.query(`DELETE FROM clients WHERE interface_name = 'ether20'`);
+  });
+
   it('topology: a fleet account sees all of it', async () => {
     currentUser = fleetAdmin();
     const res = await request(app).get('/api/topology');
