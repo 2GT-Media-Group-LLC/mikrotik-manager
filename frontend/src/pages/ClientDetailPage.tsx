@@ -34,6 +34,7 @@ import { roleLabel } from '../utils/snmpDevices';
 import { formatRatePair } from '../utils/wifiRate';
 import ClientAddressLists from '../components/clients/ClientAddressLists';
 import ClientLeaseStatus from '../components/clients/ClientLeaseStatus';
+import ClientMonitorCard from '../components/monitoring/ClientMonitorCard';
 import ClientBlockCard from '../components/clients/ClientBlockCard';
 import { useClientBlock } from '../hooks/useClientBlock';
 import { unreadableText } from '../utils/roamText';
@@ -1303,6 +1304,8 @@ export default function ClientDetailPage() {
 
       {/* Connectivity timeline */}
       <ConnectivityTimeline mac={mac!} />
+
+      {client.client_type !== 'vpn' && <ClientMonitorCard mac={client.mac_address} canWrite={canWrite} />}
 
       {/* Connection diagram */}
       <ConnectionDiagram client={client} />

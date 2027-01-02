@@ -446,6 +446,8 @@ export interface TopologyNode {
   kind: string;
   address: string | null;
   notes: string | null;
+  /** Ping monitoring (#708); null when it's off. */
+  monitor?: import('../services/api').NodeMonitor | null;
 }
 
 /** One end of a hand-drawn link: a managed device, your own node, or a discovered neighbour. */

@@ -14,6 +14,7 @@ import { metricsApi, eventsApi, devicesApi, clientsApi, trafficApi, operationsAp
 import type { OpsAttentionItem, OpsCapacityRow, OpsActivityItem } from '../services/api';
 import TerminalModal from '../components/TerminalModal';
 import ProxyUsageCard from '../components/ProxyUsageCard';
+import MonitorsCard from '../components/monitoring/MonitorsCard';
 import DashboardCardLink from '../components/dashboard/DashboardCardLink';
 import { QuickMaintenanceControl } from '../components/layout/QuickMaintenance';
 import { useSocket } from '../hooks/useSocket';
@@ -512,6 +513,9 @@ function SummaryView(props: Record<string, any>) {
           )}
         </div>
       </div>
+
+      {/* Ping monitoring (#708): nothing until a node or client is monitored. */}
+      <MonitorsCard />
 
       {/* Proxy usage — renders nothing unless a container proxy has logged connections. */}
       <ProxyUsageCard />

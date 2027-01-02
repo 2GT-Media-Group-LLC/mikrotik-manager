@@ -1,3 +1,4 @@
+import { reasonText, shortStatus } from '../../utils/pingMonitor';
 import { createContext, useContext } from 'react';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { Handle, Position } from '@xyflow/react';
@@ -296,18 +297,22 @@ function ManualNode({ data }: { data: Record<string, unknown> }) {
   const { Icon, label } = kindInfo(node.kind);
   const viewOnly = useContext(ViewOnlyContext);
   const hint = viewOnly ? null : 'Added by hand. Click to edit';
+  // Ping monitoring (#708): a dot like a device's, and how fast it answers.
+  const ping = node.monitor ?? null;
+  const pingTitle = ping ? [`Ping: ${shortStatus(ping)}`, reasonText(ping.reason ?? null)].filter(Boolean).join('\n') : null;
   if (node.compact) {
-    const title = [node.name, node.address, label, hint, node.orphan ? 'Not connected yet' : null].filter(Boolean).join('\n');
+    const title = [node.name, node.address, label, pingTitle, hint, node.orphan ? 'Not connected yet' : null].filter(Boolean).join('\n');
     return (
       <div className={clsx(!viewOnly && 'cursor-pointer', node.orphan && 'opacity-70')}>
         <Handles connectable={!!node.connectMode} />
-        <Tile Icon={Icon} name={node.name} sub={node.address || null} title={title} look="manual" />
+        <Tile Icon={Icon} name={node.name} sub={node.address || null} title={title} look="manual"
+          dot={ping ? statusColor[ping.state] : undefined} />
       </div>
     );
   }
   return (
     <div className={clsx('px-3 py-2 w-[200px] text-xs rounded-lg bg-white dark:bg-slate-800 shadow-sm select-none', !viewOnly && 'cursor-pointer', node.orphan && 'opacity-70')}
-      style={{ border: '1.5px dashed #8b5cf6' }} title={hint ?? undefined}>
+      style={{ border: '1.5px dashed #8b5cf6' }} title={[pingTitle, hint].filter(Boolean).join('\n') || undefined}>
       <Handles connectable={!!node.connectMode} />
       <div className="flex items-start gap-1.5 mb-1">
         <Icon className="w-3.5 h-3.5 mt-px text-violet-500 flex-shrink-0" />
@@ -315,6 +320,12 @@ function ManualNode({ data }: { data: Record<string, unknown> }) {
       </div>
       {node.address && <div className="font-mono text-gray-400 dark:text-slate-500 truncate" title={node.address}>{shortAddress(node.address, CARD_CHARS)}</div>}
       <div className="text-violet-500/80 dark:text-violet-400/80">{label}</div>
+      {ping && (
+        <div className="flex items-center gap-1.5 text-gray-500 dark:text-slate-400">
+          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: statusColor[ping.state] }} />
+          {shortStatus(ping)}
+        </div>
+      )}
       {node.orphan && <div className="mt-1 text-orange-400 text-[10px]">Not connected yet</div>}
     </div>
   );
