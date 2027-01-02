@@ -1402,7 +1402,7 @@ export const devicesApi = {
   moveFirewallRule: (id: number, ruleId: string, destination?: string, confirmLockout = false, family?: FirewallFamily) =>
     api.post(`/devices/${id}/firewall/move`, { id: ruleId, destination, ...(confirmLockout ? { confirm_lockout: true } : {}) }, famParams(family)),
   /** Port tags on this device's ports and what its faceplate colors ports by (#590); kept in the manager only. */
-  getPortTags: (id: number) => api.get<{ mode: 'off' | 'tags' | 'vlans' | 'bridges' | 'dot1x'; ports: Record<string, number[]> }>(`/devices/${id}/port-tags`),
+  getPortTags: (id: number) => api.get<{ mode: 'off' | 'tags' | 'vlans' | 'bridges' | 'dot1x' | 'speed'; ports: Record<string, number[]> }>(`/devices/${id}/port-tags`),
   setPortTags: (id: number, body: { ports: string[]; add?: number[]; remove?: number[] }) =>
     api.put<{ message: string }>(`/devices/${id}/port-tags`, body),
   setPortColors: (id: number, mode: 'off' | 'tags' | 'vlans' | 'bridges' | 'dot1x' | 'speed') => api.put<{ mode: string }>(`/devices/${id}/port-colors`, { mode }),
