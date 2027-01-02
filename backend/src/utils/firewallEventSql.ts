@@ -109,3 +109,6 @@ export function firewallBaseChainSql(alias = ''): string {
     WHEN ${p}message ~ ': in:[(]unknown [0-9]+[)]' THEN 'output'
     ELSE 'forward' END)`;
 }
+
+/** An address in a log line, as a regular expression without capturing: bracketed IPv6, IPv4, or bare IPv6 (two colons at least). */
+export const ADDRESS_RE = '(?:[[][^]]+[]]|[0-9.]+|[0-9A-Fa-f]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)';

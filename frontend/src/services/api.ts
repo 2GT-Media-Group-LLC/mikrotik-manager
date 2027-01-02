@@ -1952,6 +1952,10 @@ export interface RoutingRuleInput {
   confirm_lockout?: boolean;
 }
 
+/** What the grouped view sorts by, on the server: over every group, not the page's. */
+export const FIREWALL_GROUP_SORTS = ['last', 'action', 'count', 'device', 'source', 'destination', 'protocol', 'application', 'rule', 'from', 'to', 'first'] as const;
+export type FirewallGroupSort = (typeof FIREWALL_GROUP_SORTS)[number];
+
 export const eventsApi = {
   topics: (params?: { firewall?: 1 }) =>
     api.get<{ topic: string; count: number }[]>('/events/topics', { params }),
@@ -2014,6 +2018,8 @@ export const eventsApi = {
     limit?: number;
     offset?: number;
     names?: 1;
+    sort?: FirewallGroupSort;
+    dir?: 'asc' | 'desc';
   }) =>
     api.get<{ groups: FirewallGroup[]; total: number; scanLimit: number }>('/events/firewall', { params: { ...params, view: 'grouped' }, paramsSerializer: REPEAT_PARAMS }),
   /**

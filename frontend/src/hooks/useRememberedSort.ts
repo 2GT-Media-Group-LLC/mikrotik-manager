@@ -9,14 +9,18 @@ export function savedSort<C extends string>(raw: string | null, columns: readonl
   } catch { return null; }
 }
 
-/** A table's sort, remembered in this browser. Null until a header is clicked: the table's own order. */
-export function useRememberedSort<C extends string>(table: string, columns: readonly C[]) {
+/**
+ * A table's sort, remembered in this browser. Null until a header is clicked:
+ * the table's own order, or `start` when that is a column's. `descFirst`
+ * columns sort the other way on the first click.
+ */
+export function useRememberedSort<C extends string>(table: string, columns: readonly C[], { start = null, descFirst }: { start?: Sort<C> | null; descFirst?: readonly C[] } = {}) {
   const key = `sort:${table}`;
   const [sort, setSort] = useState<Sort<C> | null>(() => {
-    try { return savedSort(localStorage.getItem(key), columns); } catch { return null; }
+    try { return savedSort(localStorage.getItem(key), columns) ?? start; } catch { return start; }
   });
   const sortBy = (by: C) => {
-    const next = nextSort(sort, by);
+    const next = nextSort(sort, by, descFirst);
     setSort(next);
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ }
   };

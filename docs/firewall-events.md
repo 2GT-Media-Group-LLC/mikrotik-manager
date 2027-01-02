@@ -30,6 +30,14 @@ is left out, so retries from new ports stay on one line. Click a count to see it
 **Raw**, which shows every line as the device logged it. The page remembers which view you
 used last.
 
+Click a column's header to sort the groups by it, and again to turn the order around. The sort
+covers every group, not just the page shown. Addresses sort in number order, so .9 comes before
+.10, also while a name shows in their place, and empty cells come last either way. **Last Seen**,
+**Count** and **First Seen** start with the latest or the most. This browser remembers the choice.
+**Raw** stays newest first. The API takes it as `?view=grouped&sort=source&dir=asc`, where `sort`
+is `last`, `action`, `count`, `device`, `source`, `destination`, `protocol`, `application`,
+`rule`, `from`, `to` or `first`.
+
 Grouping reads the newest 100,000 lines that match the filters; narrow by device or search to
 look further back.
 
@@ -39,7 +47,7 @@ see [Sessions](sessions.md), built from NetFlow.
 ## Zones
 
 On a device whose firewall is managed with [zones](devices.md#zones), the In and Out columns
-become **From zone** and **To zone** and show zone names instead of interfaces. Traffic to or
+become **From Zone** and **To Zone** and show zone names instead of interfaces. Traffic to or
 from the router itself shows **Router** as its zone. The chain is left out on those lines,
 since the zones already say where the traffic went.
 
