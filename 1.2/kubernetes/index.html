@@ -2244,9 +2244,9 @@ addresses and <code>CORS_ORIGIN</code>. Then set the image tags in
 <code>k8s/kustomization.yaml</code> to the release you want:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">images</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/2gt-media-group-llc/mikrotik-manager-frontend</span>
-<span class="w">    </span><span class="nt">newTag</span><span class="p">:</span><span class="w"> </span><span class="s">"1.1.0"</span>
+<span class="w">    </span><span class="nt">newTag</span><span class="p">:</span><span class="w"> </span><span class="s">"1.2.0"</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/2gt-media-group-llc/mikrotik-manager-backend</span>
-<span class="w">    </span><span class="nt">newTag</span><span class="p">:</span><span class="w"> </span><span class="s">"1.1.0"</span>
+<span class="w">    </span><span class="nt">newTag</span><span class="p">:</span><span class="w"> </span><span class="s">"1.2.0"</span>
 </code></pre></div>
 <p>Finally set the Gateway parent and hostname in <code>k8s/httproute.yaml</code>, then apply:</p>
 <div class="highlight"><pre><span></span><code>kubectl<span class="w"> </span>apply<span class="w"> </span>-k<span class="w"> </span>k8s
