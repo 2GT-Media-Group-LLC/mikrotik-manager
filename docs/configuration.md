@@ -703,8 +703,11 @@ how full the disk is and which tables are the biggest.
   disk free: 2 GB at least, and 10 GB at most. Everything else carries on, and recording starts
   again by itself once there's room.
 
-Lowering a retention deletes old rows, but the database keeps their space for new ones, so the disk
-stays as full as it was. **Clear**, next to **Session log** and **Traffic destinations**, deletes
+The session log is kept in one table per day, and a day past its retention is dropped whole. So keeping
+fewer days of sessions gives the space back within the hour ([Sessions](sessions.md#how-much-disk-it-takes)).
+
+For everything else, lowering a retention deletes old rows, but the database keeps their space for new
+ones, so the disk stays as full as it was. **Clear**, next to **Session log** and **Traffic destinations**, deletes
 everything in that table for all sites and gives the space back right away. Devices, settings,
 events, and traffic charts aren't touched. Only fleet admins see it.
 

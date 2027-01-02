@@ -23,6 +23,7 @@ import { runMigrations } from './db/migrate';
 import { checkOidcEnvAtStart } from './services/oidc/oidcConfig';
 import { buildEventIndexes } from './db/eventIndexes';
 import { startServerHealth } from './services/serverHealth';
+import { maintainSessions, stopConversion } from './services/netflow/sessionPartitions';
 import { startProxyBackfillsInBackground } from './services/ProxyBackfillService';
 import { errorHandler } from './middleware/errorHandler';
 import { PollerService } from './services/PollerService';
@@ -821,6 +822,8 @@ async function start(): Promise<void> {
     // Events pages stay on their previous plans until the indexes are ready.
     void buildEventIndexes().catch((e) =>
       console.error('[events] index build failed:', e));
+    // The session log by day (#771): an old table is checked in the background first.
+    void maintainSessions();
   });
 
   // Scan-heavy proxy backfills (instance list, hourly rollup) run now that the server is
@@ -835,6 +838,7 @@ async function start(): Promise<void> {
     await stopBulkAddWorker();
     await stopSshKeyFleetWorker();
     await netflowCollector.stop();
+    await stopConversion();
     dnsLogService.stop();
     await pollerService.stop();
     await redis.quit().catch(() => {});

@@ -31,10 +31,33 @@ A session takes about 450 bytes, so a network that makes 100 connections a secon
 for each day you keep, and one that makes 900 needs about 35 GB. **Settings → Data Retention →
 Storage** shows how full the disk is and how big the session log has become.
 
-Turning Sessions off, or keeping fewer days, stops the log growing but doesn't make it smaller on
-disk: the database keeps the space for new rows. To get the space back, an admin can press **Clear**
-next to **Session log**. That deletes every recorded session, for all sites.
+The log is kept in one table per day, and a day is dropped whole once all of it is older than the
+retention. So keeping fewer days gives the space back within the hour, and a session can stay up to a
+day longer than the retention says. Days are UTC days. When sessions are kept for more than 31 days a
+table holds a week, and for more than 180 days it holds 30 days.
+
+To get all of the space back at once, an admin can press **Clear** next to **Session log**. That
+deletes every recorded session, for all sites.
 See [When the disk fills up](configuration.md#when-the-disk-fills-up).
+
+### Updating from 1.2
+
+Before 1.3 the whole log was one table. MikroMan changes it over by itself after the update, in the
+background, while sessions are recorded and searched as usual. No session is copied or lost. It reads the
+old table through once, which can take some minutes on a big one.
+
+The old table stays whole until everything in it is past the retention, so with 3 days that's about 5
+days after the update. Until then new sessions are added next to it, which can take as much space again.
+MikroMan only starts when that fits:
+
+- **On a disk without that much room**, and on a log over 1 GB when the database isn't on MikroMan's own
+  disk (your own PostgreSQL server, or Kubernetes), the log stays one table and works as it did in 1.2.
+  Press **Clear** once to change it over.
+- **Settings → Data Retention → Storage** says how far it is, and when the old table goes.
+
+To go back to 1.2, [restore a backup](platform-backup.md#going-back-after-an-update) into an empty
+database. Don't start 1.2 on the database 1.3 has used: its cleanup would delete newer sessions along
+with the old ones.
 
 ## How a session is put together
 

@@ -78,6 +78,8 @@ export interface SessionRecord {
   key: string;
   /** Set when this adds to a row already stored. */
   rowId?: number;
+  /** When that row's session ended so far: the row is no older than this. */
+  rowEnd?: number;
   exporter: ExporterInfo | null;
   exporterLabel: string | null;
   protocol: number;
@@ -320,7 +322,7 @@ export class SessionTracker {
     const serverNat = aIsClient ? s.bNat : s.aNat;
     if (clientNat) rec.clientNat = clientNat;
     if (serverNat) rec.serverNat = serverNat;
-    if (prev) rec.rowId = prev.rowId;
+    if (prev) { rec.rowId = prev.rowId; rec.rowEnd = prev.end; }
     return rec;
   }
 }

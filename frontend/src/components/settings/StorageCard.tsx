@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { HardDrive, Loader2 } from 'lucide-react';
-import { settingsApi } from '../../services/api';
+import { settingsApi, type StorageInfo } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiError';
 import { formatBytes } from '../../utils/formatBytes';
+import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 
 type What = 'sessions' | 'destinations';
 
@@ -12,13 +13,26 @@ const CONFIRM: Record<What, string> = {
   destinations: 'Delete the record of where traffic went, for all sites? This can’t be undone. The traffic charts and totals stay.',
 };
 
+/** Whether the session log gives its space back by itself, and if not, why. */
+export function sessionNote(s: StorageInfo['sessions'], formatDate: (iso: string) => string): string {
+  if (s.waiting === 'working') return 'MikroMan is changing the session log to one table per day, in the background. Until that’s done, fewer days don’t give space back.';
+  if (!s.byDay) {
+    return 'The session log is still one big table from before MikroMan 1.3, so keeping fewer days doesn’t give space back. '
+      + (s.waiting === 'no-room' ? 'MikroMan can’t see enough free space to change it over. Clear it once, and from then on it does.' : 'MikroMan looks within the hour whether it can change it over.');
+  }
+  return 'The session log is kept in one table per day, so keeping fewer days gives its space back within the hour.'
+    + (s.oldUntil ? ` Sessions from before the update are still in one table, which goes on ${formatDate(s.oldUntil)}.` : '');
+}
+
 /**
  * How full the disk is and what takes the room, with a way to empty the two
  * tables that can fill it (#771). A lower retention deletes rows, but the
- * database keeps their space; emptying the table gives it back.
+ * database keeps their space; emptying the table gives it back. The session
+ * log is kept by day, and does give it back.
  */
 export default function StorageCard({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
+  const { formatDateTime } = useDateTimeFormat();
   const { data, isLoading, error } = useQuery({
     queryKey: ['storage'], queryFn: () => settingsApi.storage().then((r) => r.data), refetchInterval: 60_000,
   });
@@ -60,6 +74,7 @@ export default function StorageCard({ isAdmin }: { isAdmin: boolean }) {
             The database takes {formatBytes(data.databaseBytes)}. Lowering a retention below deletes old rows, but the
             database keeps their space for new ones. Clear gives it back to the disk right away.
           </p>
+          <p className="text-xs text-ink-3 mb-3">{sessionNote(data.sessions, (d) => formatDateTime(d, { hour: undefined, minute: undefined }))}</p>
           <ul className="divide-y divide-gray-100 dark:divide-slate-700">
             {data.tables.map((t) => (
               <li key={t.table} className="flex items-center justify-between gap-4 py-2">

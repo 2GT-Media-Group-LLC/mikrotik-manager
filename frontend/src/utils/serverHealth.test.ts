@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerHealth, ServerSample } from '../services/api';
 import { backendFigures, machineFigures } from './serverHealth';
+import { sessionNote } from '../components/settings/StorageCard';
 
 const GB = 1024 ** 3;
 const sample = (over: Partial<ServerSample> = {}): ServerSample => ({
@@ -27,5 +28,15 @@ describe('MikroMan Health figures (#771)', () => {
   it('tells no swap from unknown swap', () => {
     const f = machineFigures(health([sample({ swap: { used: 0, total: 0 } })]))[2];
     expect([f.now, f.detail, f.points[0].value]).toEqual(['None set up', null, null]);
+  });
+});
+
+describe('what the Storage card says about the session log', () => {
+  const note = (s: Parameters<typeof sessionNote>[0]) => sessionNote(s, () => 'Jan 7');
+  it('fits how it is stored', () => {
+    expect(note({ byDay: true, waiting: null, oldUntil: null })).not.toContain('before the update');
+    expect(note({ byDay: true, waiting: null, oldUntil: 'x' })).toContain('goes on Jan 7');
+    expect(note({ byDay: false, waiting: 'no-room', oldUntil: null })).toContain('Clear it once');
+    expect(note({ byDay: false, waiting: 'working', oldUntil: null })).toContain('in the background');
   });
 });

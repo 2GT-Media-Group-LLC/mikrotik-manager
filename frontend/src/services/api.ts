@@ -2871,6 +2871,8 @@ export interface StorageInfo {
   /** Sessions and traffic destinations aren't recorded: the disk is nearly full. */
   paused: boolean;
   databaseBytes: number;
+  /** The session log in a table per day, which gives its space back as days pass; `waiting`: why not yet. */
+  sessions: { byDay: boolean; waiting: 'no-room' | 'working' | null; oldUntil: string | null };
   tables: Array<{ table: string; name: string; bytes: number; rows: number; clear: 'sessions' | 'destinations' | null }>;
 }
 

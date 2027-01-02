@@ -73,7 +73,9 @@ Its passphrase is the first of these that applies:
 ### Going back after an update
 
 The database only moves forwards, so going back to the version before means starting that
-version with an empty database and restoring the backup. **What was added or changed since the
+version with an empty database and restoring the backup. Starting 1.2 on a database 1.3 has used can
+look fine, but its cleanup then deletes recent [sessions](sessions.md#updating-from-12) too, and its
+backups can't restore them. **What was added or changed since the
 update is lost, and so is history**, unless you made a **Configuration + database** backup
 beforehand and restore that instead.
 

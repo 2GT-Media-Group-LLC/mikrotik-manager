@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { backfillProxyConnections } from '../services/ProxyLogService';
 import { validatePassword } from '../utils/passwordPolicy';
 import { fillClientOverrides } from '../utils/clientOverrides';
+import { prepareSessions } from '../services/netflow/sessionPartitions';
 
 const MIGRATION_SQL = `
 -- Users
@@ -2091,6 +2092,10 @@ CREATE TABLE IF NOT EXISTS proxy_certs (
 
 -- Session log from NetFlow (#415 step 2): one row per connection, both
 -- directions paired, client to server. Off until turned on per device.
+-- Made as a plain table, then put in partitions by day (#771) by
+-- services/netflow/sessionPartitions.ts, which copies the columns and indexes
+-- from here. A new index here would be built on every partition at the start:
+-- add it in the background instead.
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS netflow_sessions BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS force_add_pending BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS netflow_sessions (
@@ -3120,6 +3125,10 @@ export async function runMigrations(): Promise<void> {
         [setting.key, JSON.stringify(setting.value)]
       );
     }
+
+    // The session log by day (#771): at once for a new install. An older one's
+    // log is changed over in the background once the server is up.
+    await prepareSessions(client);
 
     // Multi-site backfill. Existing single-network installs must come out of
     // this indistinguishable from how they went in: one site, every device in
