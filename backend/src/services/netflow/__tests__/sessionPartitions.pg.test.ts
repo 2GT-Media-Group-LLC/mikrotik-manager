@@ -160,6 +160,23 @@ suite('session log by day (#771)', () => {
     expect(await count()).toBe(11);
   });
 
+  it('is changed over by one process when two are up at once, with no check left on it', async () => {
+    await plain();
+    await fill(today - DAY, Date.now() - 1000, 20_000);
+    // A second server process, as in a rolling update: its own modules and connections.
+    let other!: typeof import('../sessionPartitions');
+    let otherDb!: typeof import('../../../config/database');
+    jest.isolateModules(() => { other = require('../sessionPartitions'); otherDb = require('../../../config/database'); });
+    try {
+      await Promise.all([parts.maintainSessions(), other.maintainSessions()]);
+      await parts.maintainSessions();
+      expect(await names()).toEqual(expect.arrayContaining([parts.OLD, parts.STRAY]));
+      expect(await count()).toBe(20_000);
+      const checks = await db.query(`SELECT 1 FROM pg_constraint WHERE contype = 'c' AND conrelid::regclass::text LIKE 'netflow_sessions%'`);
+      expect(checks).toEqual([]);
+    } finally { await otherDb.pool.end(); }
+  });
+
   it('changes a plain table over when it is cleared, or changes nothing while it is busy', async () => {
     await plain();
     await fill(today - DAY, Date.now(), 1000);

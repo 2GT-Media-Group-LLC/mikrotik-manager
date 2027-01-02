@@ -35,6 +35,8 @@ const DAY = 86_400_000;
 const GB = 1024 ** 3;
 /** Partitions are made this far ahead, so a day without upkeep loses nothing. */
 const DAYS_AHEAD = 7;
+/** One process at a time does the upkeep: a rolling update runs two for a moment. */
+const UPKEEP_LOCK = `hashtext('mtm_session_partitions')`;
 /** A lock not given in this time is given up, as everything behind it waits too. */
 const LOCK_MS = 5_000;
 
@@ -207,6 +209,21 @@ export async function firstKeptDay(client: PoolClient): Promise<number> {
   return Date.now() - ((await retentionDays(client) ?? 30) + 1) * DAY;
 }
 
+/**
+ * Do the upkeep unless another process is at it. Two change-overs at once
+ * would end with the second's CHECK on the table the first had finished, which
+ * then refuses every session after that date.
+ */
+async function alone(client: PoolClient, fn: () => Promise<void>): Promise<boolean> {
+  const got = (await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_lock(${UPKEEP_LOCK}) AS ok`)).rows[0].ok;
+  if (!got) return false;
+  try { await fn(); } finally {
+    // A connection that's gone has let go of it already.
+    await client.query(`SELECT pg_advisory_unlock(${UPKEEP_LOCK})`).catch(() => undefined);
+  }
+  return true;
+}
+
 /** Partitions for the days to come, one transaction each. */
 async function addMissing(client: PoolClient): Promise<void> {
   for (const r of await missing(client, Date.now() - DAY)) {
@@ -221,21 +238,25 @@ async function addMissing(client: PoolClient): Promise<void> {
  */
 export async function prepareSessions(client: PoolClient): Promise<void> {
   try {
-    if (!await byDay(client)) {
-      // Left by a change-over that was cut off: sessions past its date would be refused.
-      await briefly(client, () => client.query(`ALTER TABLE ${TABLE} DROP CONSTRAINT IF EXISTS ${CHECK}`));
-      await briefly(client, async () => {
-        // Finding no row in a big table of deleted ones takes long: then it isn't empty enough.
-        await client.query(`SET LOCAL statement_timeout = 3000`);
-        const any = async () => (await client.query(`SELECT 1 FROM ${TABLE} LIMIT 1`)).rows.length > 0;
-        if (await any()) return;
-        await lockSessions(client);
-        if (!await any()) await changeOver(client, null);
-      });
-    } else await addMissing(client);
+    await alone(client, () => prepare(client));
   } catch (e) {
     console.warn('[Sessions] Preparing the session log:', (e as Error).message);
   }
+}
+
+async function prepare(client: PoolClient): Promise<void> {
+  if (!await byDay(client)) {
+    // Left by a change-over that was cut off: sessions past its date would be refused.
+    await briefly(client, () => client.query(`ALTER TABLE ${TABLE} DROP CONSTRAINT IF EXISTS ${CHECK}`));
+    await briefly(client, async () => {
+      // Finding no row in a big table of deleted ones takes long: then it isn't empty enough.
+      await client.query(`SET LOCAL statement_timeout = 3000`);
+      const any = async () => (await client.query(`SELECT 1 FROM ${TABLE} LIMIT 1`)).rows.length > 0;
+      if (await any()) return;
+      await lockSessions(client);
+      if (!await any()) await changeOver(client, null);
+    });
+  } else await addMissing(client);
 }
 
 // ─── Upkeep, in the background ───────────────────────────────────────────────
@@ -335,26 +356,7 @@ async function upkeep(): Promise<void> {
   const client = await pool.connect();
   let broken = false;
   try {
-    if (!await byDay(client)) {
-      const [t] = (await client.query<{ bytes: string; rows: string }>(
-        `SELECT pg_total_relation_size(oid) AS bytes, GREATEST(reltuples, 0)::bigint AS rows FROM pg_class WHERE oid = '${TABLE}'::regclass`)).rows;
-      if (!roomToChangeOver({ bytes: Number(t.bytes), rows: Number(t.rows) }, await diskSpace(), databaseOnOurDisk())) {
-        if (waiting !== 'no-room') console.log("[Sessions] Can't see enough free disk space to keep the session log by day; it stays one table until it is cleared or there is more room");
-        waiting = 'no-room';
-        return;
-      }
-      waiting = 'working';
-      const state: Conversion = { stop: false, pid: null, done: Promise.resolve() };
-      converting = state;
-      const work = convert(client, state);
-      state.done = work.catch(() => undefined);
-      try { await work; } catch (e) { if (!state.stop) throw e; } finally { converting = null; }
-      if (!await byDay(client)) return;
-    }
-    waiting = null;
-    await addMissing(client);
-    const days = await retentionDays(client);
-    if (days !== null) await dropExpired(client, days);
+    await alone(client, () => upkeepOn(client));
   } catch (e) {
     // Tried again within the hour; there are days of partitions ahead.
     broken = !isLockTimeout(e);
@@ -362,6 +364,29 @@ async function upkeep(): Promise<void> {
   } finally {
     client.release(broken);
   }
+}
+
+async function upkeepOn(client: PoolClient): Promise<void> {
+  if (!await byDay(client)) {
+    const [t] = (await client.query<{ bytes: string; rows: string }>(
+      `SELECT pg_total_relation_size(oid) AS bytes, GREATEST(reltuples, 0)::bigint AS rows FROM pg_class WHERE oid = '${TABLE}'::regclass`)).rows;
+    if (!roomToChangeOver({ bytes: Number(t.bytes), rows: Number(t.rows) }, await diskSpace(), databaseOnOurDisk())) {
+      if (waiting !== 'no-room') console.log("[Sessions] Can't see enough free disk space to keep the session log by day; it stays one table until it is cleared or there is more room");
+      waiting = 'no-room';
+      return;
+    }
+    waiting = 'working';
+    const state: Conversion = { stop: false, pid: null, done: Promise.resolve() };
+    converting = state;
+    const work = convert(client, state);
+    state.done = work.catch(() => undefined);
+    try { await work; } catch (e) { if (!state.stop) throw e; } finally { converting = null; }
+    if (!await byDay(client)) return;
+  }
+  waiting = null;
+  await addMissing(client);
+  const days = await retentionDays(client);
+  if (days !== null) await dropExpired(client, days);
 }
 
 /** Hourly, and after a start: change an old table over, add the days to come, drop the days past. */
