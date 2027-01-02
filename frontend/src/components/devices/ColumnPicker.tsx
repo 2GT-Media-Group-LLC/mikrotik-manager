@@ -5,11 +5,13 @@ import type { ColumnDef, ColumnPrefs } from '../../utils/columnPrefs';
 
 /**
  * Show or hide a table's columns, and put them back: the Devices list (#283)
- * and the Clients list (#336). Widths are changed by dragging a header's right
+ * and the Clients list (#336), and the DHCP leases, which don't resize. Widths are changed by dragging a header's right
  * edge; "Reset columns" clears those too.
  */
-export default function ColumnPicker<Id extends string>({ prefs, onChange, columns = DEVICE_COLUMNS as unknown as ColumnDef<Id>[] }: {
+export default function ColumnPicker<Id extends string>({ prefs, onChange, columns = DEVICE_COLUMNS as unknown as ColumnDef<Id>[], resizable = true }: {
   prefs: ColumnPrefs<Id>; onChange: (p: ColumnPrefs<Id>) => void; columns?: ColumnDef<Id>[];
+  /** False for a table whose headers can't be dragged, so the menu doesn't say they can. */
+  resizable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -51,9 +53,11 @@ export default function ColumnPicker<Id extends string>({ prefs, onChange, colum
               {c.pickerLabel ?? c.label}
             </label>
           ))}
-          <div className="mt-1 pt-1.5 px-2 text-[10.5px]" style={{ borderTop: '1px solid var(--line-soft)', color: 'var(--ink-4)' }}>
-            Drag a header&apos;s right edge to resize; double-click it to reset that column.
-          </div>
+          {resizable && (
+            <div className="mt-1 pt-1.5 px-2 text-[10.5px]" style={{ borderTop: '1px solid var(--line-soft)', color: 'var(--ink-4)' }}>
+              Drag a header&apos;s right edge to resize; double-click it to reset that column.
+            </div>
+          )}
           <button
             onClick={() => onChange({ hidden: [], widths: {} })}
             disabled={!changed}

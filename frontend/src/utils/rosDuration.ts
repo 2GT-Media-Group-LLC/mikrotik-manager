@@ -17,3 +17,12 @@ export function rosDurationSeconds(v: string | undefined | null): number | null 
   }
   return rest.trim() === '' ? total : null;
 }
+
+/** Seconds as their two biggest units: "6d 4h", "23h 14m", "9m 40s". */
+export function shortDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const parts: [number, string][] = [[Math.floor(s / 86400), 'd'], [Math.floor((s % 86400) / 3600), 'h'], [Math.floor((s % 3600) / 60), 'm'], [s % 60, 's']];
+  const first = parts.findIndex(([n]) => n > 0);
+  if (first < 0) return '0s';
+  return parts.slice(first, first + 2).filter(([n]) => n > 0).map(([n, u]) => `${n}${u}`).join(' ');
+}
