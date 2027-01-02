@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Globe, Network, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Globe, Network, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { RemoteSite, RemoteSiteStatusEntry } from '../../services/api';
 import RemoveRemoteSiteModal from './RemoveRemoteSiteModal';
+import RenameRemoteSiteModal from './RenameRemoteSiteModal';
 import SiteSubnetsModal from './SiteSubnetsModal';
 import { EXPIRY_FAILING_CHIP, expiryFailingReason, siteAction, siteExpired } from '../../utils/remoteSiteWizard';
 import { StatusChip } from './WaitStep';
@@ -22,7 +23,7 @@ function useOnScreen(el: Element | null): boolean {
 }
 
 /** One site, with its state as its hub was last read. */
-function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume, onRemove, onSubnets }: {
+function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume, onRename, onRemove, onSubnets }: {
   site: RemoteSite;
   entry: RemoteSiteStatusEntry | undefined;
   statusError: unknown;
@@ -30,6 +31,7 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
   first: boolean;
   canWrite: boolean;
   onResume: () => void;
+  onRename: () => void;
   onRemove: (expired: boolean) => void;
   /** `suggested`: what its peer on the hub was given by hand, to start from. */
   onSubnets: (suggested: string[] | null) => void;
@@ -90,6 +92,10 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
               </button>
             )}
             <button type="button" className="p-1.5 rounded transition-colors" style={{ color: 'var(--ink-3)' }}
+              onClick={onRename} title="Rename the site" aria-label={`Rename ${site.name}`}>
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+            <button type="button" className="p-1.5 rounded transition-colors" style={{ color: 'var(--ink-3)' }}
               onClick={() => onRemove(expired)} title={expired ? 'Remove the expired site' : 'Remove the site: its peer comes off the hub'}
               aria-label={`Remove ${site.name}`}>
               <Trash2 className="w-3.5 h-3.5" />
@@ -111,6 +117,7 @@ function SiteRow({ site, entry, statusError, loading, first, canWrite, onResume,
  */
 export default function RemoteSitesCard({ canWrite, onResume }: { canWrite: boolean; onResume: (site: RemoteSite) => void }) {
   const [removing, setRemoving] = useState<{ site: RemoteSite; expired: boolean } | null>(null);
+  const [renaming, setRenaming] = useState<RemoteSite | null>(null);
   const [subnets, setSubnets] = useState<{ site: RemoteSite; suggested: string[] | null } | null>(null);
   const [card, setCard] = useState<HTMLDivElement | null>(null);
   const onScreen = useOnScreen(card);
@@ -144,13 +151,14 @@ export default function RemoteSitesCard({ canWrite, onResume }: { canWrite: bool
           <tbody>
             {sites.map((s, i) => (
               <SiteRow key={s.id} site={s} entry={byId.get(s.id)} statusError={statuses.error} loading={statuses.isLoading}
-                first={i === 0} canWrite={canWrite} onResume={() => onResume(s)} onRemove={(expired) => setRemoving({ site: s, expired })}
+                first={i === 0} canWrite={canWrite} onResume={() => onResume(s)} onRename={() => setRenaming(s)} onRemove={(expired) => setRemoving({ site: s, expired })}
                 onSubnets={(suggested) => setSubnets({ site: s, suggested })} />
             ))}
           </tbody>
         </table>
       </div>
       {subnets && <SiteSubnetsModal site={subnets.site} suggested={subnets.suggested} onClose={() => setSubnets(null)} />}
+      {renaming && <RenameRemoteSiteModal site={renaming} onClose={() => setRenaming(null)} />}
       {removing && (
         <RemoveRemoteSiteModal site={removing.site} expired={removing.expired} onClose={() => setRemoving(null)} onRemoved={() => setRemoving(null)} />
       )}

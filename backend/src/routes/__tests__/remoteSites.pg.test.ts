@@ -1290,6 +1290,7 @@ suite('remote sites against Postgres (#567)', () => {
       const all = () => [
         request(app).get('/api/remote-sites'), request(app).get('/api/remote-sites/status'), request(app).get('/api/remote-sites/hubs'),
         request(app).get(`/api/remote-sites/${n}/status`), request(app).put(`/api/remote-sites/${n}/subnets`).send({ subnets: [] }),
+        request(app).put(`/api/remote-sites/${n}`).send({ name: 'other' }),
         request(app).delete(`/api/remote-sites/${n}`), create({ public_key: key() }),
       ];
       const siteAdmin = { userId: 4, username: 'sub', role: 'admin', siteRoles: { [id.A]: 'admin' } };
@@ -1312,6 +1313,31 @@ suite('remote sites against Postgres (#567)', () => {
       await share(true);
       currentUser = siteAdmin;
       expect((await request(app).get('/api/remote-sites')).body).toHaveLength(1);
+    });
+  });
+
+  describe('renaming a site (#756)', () => {
+    it('changes only the name, by the rules for a new site, and writes nothing to the hub', async () => {
+      const made = (await create({ public_key: key() })).body.remote_site;
+      const url = `/api/remote-sites/${made.id}`;
+      const before = await one(`SELECT * FROM remote_sites WHERE id = $1`, [made.id]);
+      const connects = mockConnects;
+      mockWrites.length = 0;
+      currentUser = operator();
+      const res = await request(app).put(url).send({ name: '  Lyon shop  ', hub_endpoint: 'other.example.net' });
+      expect([res.status, res.body.remote_site.name]).toEqual([200, 'Lyon shop']);
+      expect(await one(`SELECT * FROM remote_sites WHERE id = $1`, [made.id])).toEqual({ ...(before as object), name: 'Lyon shop' });
+      // The hub knows the site by its id, so its peer is still the site's.
+      expect([mockWrites, mockConnects]).toEqual([[], connects]);
+      expect((await request(app).get(`${url}/status`)).body.state).toBe('waiting');
+      for (const name of ['', '   ', 'x'.repeat(101), 'a\nb', 7, undefined]) expect((await request(app).put(url).send({ name })).status).toBe(400);
+      currentUser = viewer();
+      expect((await request(app).put(url).send({ name: 'no' })).status).toBe(403);
+      currentUser = { userId: 5, username: 'b', role: 'admin', siteRoles: { [id.B]: 'admin' } };
+      expect((await request(app).put(url).send({ name: 'no' })).status).toBe(404);
+      currentUser = admin();
+      expect((await request(app).put('/api/remote-sites/999999').send({ name: 'no' })).status).toBe(404);
+      expect((await sites())[0].name).toBe('Lyon shop');
     });
   });
 

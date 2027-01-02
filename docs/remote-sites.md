@@ -267,6 +267,13 @@ If you add the site's router with **Add Device** at its own address, such as `19
 of from the wizard, the site takes it as its router once it has been read: it holds the site's
 tunnel address and is reached through the hub. Removing the site then removes that device too.
 
+## Renaming a site
+
+Use the pencil under **Remote Sites**. It follows the same rules as the name of a new site, and needs
+the same access. Only MikroMan keeps the name: the peer and routes on the hub are marked with the
+site's number (`mtm-remote-site:<id>`), so nothing is written to the hub or the site's router, and
+the tunnel stays up. The site's device keeps its own name, and **Events** from before keep the old one.
+
 ## Several routers at one site
 
 Each router enrolls on its own: run **Connect Remote Site** once per router. Each gets its own

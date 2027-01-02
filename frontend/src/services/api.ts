@@ -4725,6 +4725,8 @@ export const remoteSitesApi = {
   setNetflow: (id: number, enabled: boolean) => api.put<RemoteSiteNetflow>(`/remote-sites/${id}/netflow`, { enabled }),
   subnets: (id: number, subnets: string[], confirmLockout = false) =>
     api.put<RemoteSiteSubnetsResponse>(`/remote-sites/${id}/subnets`, { subnets, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  /** Rename the site: only MikroMan keeps the name, so nothing is written to a device (#756). */
+  rename: (id: number, name: string) => api.put<{ remote_site: RemoteSiteRecord }>(`/remote-sites/${id}`, { name }),
   /** Take the site's peer off the hub (Change Guard), then its device and record. */
   remove: (id: number, confirmLockout = false) =>
     api.delete<RemoteSiteRemoveResponse>(`/remote-sites/${id}`,
