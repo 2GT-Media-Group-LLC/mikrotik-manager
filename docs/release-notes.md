@@ -7,6 +7,14 @@ on `main` and the `:latest` images ([release channels](configuration.md#release-
 1.1 ended with 1.1.54: it gets no more updates, security fixes included, so update to 1.2
 ([Upgrading from 1.1](#upgrading-from-11)).
 
+## Next release
+
+- **Firewall Logs shows packets of connections that NAT has changed.** RouterOS adds the NAT addresses to
+  those log lines, and MikroMan couldn't read them, so it left them out.
+- **Going back from a 1.3 beta to 1.2** no longer deletes recent sessions. Restoring a backup into an
+  empty database is still the safe way back
+  ([Going back after an update](platform-backup.md#going-back-after-an-update)).
+
 ## 1.2.1
 
 - **Keeps a busy network from filling the disk.** On a network with a lot of connections, the NetFlow
