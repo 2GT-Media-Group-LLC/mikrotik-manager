@@ -22,6 +22,7 @@ import { readyLimiterRedis, redis, waitForRedis } from './config/redis';
 import { runMigrations } from './db/migrate';
 import { checkOidcEnvAtStart } from './services/oidc/oidcConfig';
 import { buildEventIndexes } from './db/eventIndexes';
+import { startServerHealth } from './services/serverHealth';
 import { startProxyBackfillsInBackground } from './services/ProxyBackfillService';
 import { errorHandler } from './middleware/errorHandler';
 import { PollerService } from './services/PollerService';
@@ -750,6 +751,9 @@ async function start(): Promise<void> {
   // Shared address lists (#709): routers that were unreachable are written
   // once they're back, and each is looked at hourly for changes made there.
   setInterval(() => { void sweepSharedLists().catch(() => {}); }, 5 * 60_000).unref();
+
+  // This server's CPU, memory, swap and disk, for Settings → MikroMan Health (#771).
+  startServerHealth();
 
   // Wait for Redis: queues made before it answers never recover (D507)
   await waitForRedis();

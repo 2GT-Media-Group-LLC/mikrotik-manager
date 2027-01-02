@@ -721,6 +721,27 @@ MikroMan looks at the disk its own data volume is on. In the standard install th
 disk too. If you moved the database to another disk or server, or run on Kubernetes, watch that one
 separately.
 
+## MikroMan Health
+
+**Settings → MikroMan Health** shows CPU, memory, swap and disk over the last hour, read every 30
+seconds. The readings are kept in memory, so they start again when MikroMan restarts. Fleet admins
+and operators see it.
+
+What the figures are of matters, because MikroMan runs in containers:
+
+| Shown | Is |
+|---|---|
+| **Server**: CPU, memory, swap | The whole server, with everything on it. Linux shows these the same inside a container as outside. CPU is a percentage of all cores. Memory leaves out file cache that can be dropped |
+| **Server**: disk | The disk MikroMan's data volume is on, as under **Storage** |
+| **MikroMan's Backend** | Only the backend's own container, which polls devices and serves the pages. Memory is counted as `docker stats` does |
+
+With Docker Desktop, OrbStack or WSL, Docker runs in a virtual machine, and the first group is that
+machine's figures, not your computer's. On Kubernetes it's the node the backend runs on. In an LXC
+container it's usually that container's share. The heading says which it is where MikroMan can tell.
+
+The databases and the web server have containers of their own, which MikroMan can't see into. `docker
+stats` lists them all. **Not available** means the system doesn't give that figure.
+
 ## Local-Only Mode
 
 **Settings → Local-Only Mode** lists every feature that makes a request to the

@@ -284,6 +284,17 @@ suite('session log (#415)', () => {
       expect(clearable).toEqual(['client_destinations', 'netflow_sessions']);
     });
 
+    it('shows the server health to whoever reads the settings, nobody else', async () => {
+      const r = await request(app).get('/api/settings/health');
+      expect([r.status, Array.isArray(r.body.samples)]).toEqual([200, true]);
+      currentUser = { ...fleetAdmin(), role: 'operator' };
+      expect((await request(app).get('/api/settings/health')).status).toBe(200);
+      for (const user of [{ ...fleetAdmin(), role: 'viewer' }, { ...fleetAdmin(), siteRoles: { [id.A]: 'admin' } }]) {
+        currentUser = user;
+        expect((await request(app).get('/api/settings/health')).status).toBe(403);
+      }
+    });
+
     it('refuses other tables, and anyone but a fleet admin', async () => {
       for (const what of ['devices', 'netflow_sessions', 'constructor', undefined, ['sessions']]) {
         expect((await request(app).post('/api/settings/storage/clear').send({ what })).status).toBe(400);

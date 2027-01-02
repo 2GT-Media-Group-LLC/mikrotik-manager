@@ -89,6 +89,7 @@ describe('settings navigation', () => {
     ['dns', 'DNS Logs'],
     ['tags', 'Tags'],
     ['maintenance', 'Maintenance'],
+    ['health', 'MikroMan Health'],
     ['platformbackup', 'Server Backup'],
     ['darksite', 'Local-Only Mode'],
     ['ai', 'AI Connections'],
