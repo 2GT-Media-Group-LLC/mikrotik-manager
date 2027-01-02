@@ -72,25 +72,26 @@ export function zoneNames(maps: Map<number, Record<string, string>>): string[] {
 }
 
 /**
- * SQL for "this line came from (or went to) zone `zone`" (#415), the way
+ * SQL for "this line came from (or went to) zone `zone`", or one of several (#415), the way
  * zonesOf() reads a line: by the in (or out) interface on a zone-managed
  * device, and Router for traffic from (or to) the router itself. `p` adds a
  * parameter and returns its placeholder.
  */
-export function zoneFilterSql(side: 'from' | 'to', zone: string, maps: Map<number, Record<string, string>>,
+export function zoneFilterSql(side: 'from' | 'to', zone: string | string[], maps: Map<number, Record<string, string>>,
   p: (v: unknown) => string, alias = 'e'): string {
   const own = side === 'from' ? 'output' : 'input';
   const chain = firewallBaseChainSql(alias);
   const iface = `substring(${alias}.message from '[[:space:]]${side === 'from' ? 'in' : 'out'}:([^[:space:],]+)')`;
+  const wanted = new Set(typeof zone === 'string' ? [zone] : zone);
   const pairs: string[] = [];
   for (const [deviceId, map] of maps) {
-    for (const [name, z] of Object.entries(map)) if (z === zone) pairs.push(`${deviceId}|${name}`);
+    for (const [name, z] of Object.entries(map)) if (wanted.has(z)) pairs.push(`${deviceId}|${name}`);
   }
   const parts: string[] = [];
   if (pairs.length) {
     parts.push(`(${chain} IS DISTINCT FROM '${own}' AND (${alias}.device_id::text || '|' || ${iface}) = ANY(${p(pairs)}::text[]))`);
   }
-  if (zone === ROUTER_ZONE && maps.size) {
+  if (wanted.has(ROUTER_ZONE) && maps.size) {
     parts.push(`(${chain} = '${own}' AND ${alias}.device_id = ANY(${p([...maps.keys()])}::int[]))`);
   }
   return parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
@@ -140,12 +141,12 @@ export function clearNameCache() { ptrCache.clear(); pending.clear(); }
 interface Endpoints { deviceId: number | null; srcIp: string; dstIp: string }
 
 /** How far back a DNS name still counts for an address (#366): the DNS retention default. */
-const DNS_NAME_WINDOW_MS = 7 * 86_400_000;
+export const DNS_NAME_WINDOW_MS = 7 * 86_400_000;
 
 /** For each site, the name a lookup answered with for each address (AdGuard Home, routers' DNS caches). */
 type ForwardNames = (bySite: Map<number, string[]>) => Promise<Map<string, string>>;
 
-async function dnsNamesBySite(bySite: Map<number, string[]>): Promise<Map<string, string>> {
+export async function dnsNamesBySite(bySite: Map<number, string[]>): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const since = new Date(Date.now() - DNS_NAME_WINDOW_MS);
   for (const [site, ips] of bySite) {

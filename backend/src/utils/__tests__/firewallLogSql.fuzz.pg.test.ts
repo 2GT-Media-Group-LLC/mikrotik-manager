@@ -9,7 +9,7 @@
 import fc from 'fast-check';
 import { Client } from 'pg';
 import { parseFirewallLog } from '../firewallLogParser';
-import { firewallPacketLogSql, firewallPrefixSql, firewallBaseChainSql } from '../firewallEventSql';
+import { firewallPacketLogSql, firewallPrefixSql, firewallBaseChainSql, firewallEndpointSql } from '../firewallEventSql';
 import { fuzz, FUZZ_TIMEOUT_MS } from '../../test/fuzz';
 import { firewallLine } from './firewallLineArbitrary';
 
@@ -33,6 +33,18 @@ suite('firewall log SQL agrees with the parser (fuzz)', () => {
         expect(e).not.toBeNull();
         expect({ message: row.message, packet: row.packet, prefix: row.prefix, chain: row.chain })
           .toEqual({ message: row.message, packet: true, prefix: e!.prefix, chain: e!.chain });
+      }
+    }), fuzz({ numRuns: Math.max(20, Math.floor(fuzz().numRuns! / 10)) }));
+  });
+
+  it('reads both ends of every line the way the parser does, arrows in the prefix included', async () => {
+    const [src, dst] = [firewallEndpointSql('src', 'l'), firewallEndpointSql('dst', 'l')];
+    const line = fc.tuple(firewallLine, fc.constantFrom('', '', 'LAN->WAN ', '-> ')).map(([l, p]) => p + l.message);
+    await fc.assert(fc.asyncProperty(fc.array(line, { minLength: 1, maxLength: 25 }), async (messages) => {
+      const { rows } = await db.query(`SELECT message, ${src.address} AS src, ${src.port} AS sport, ${dst.address} AS dst, ${dst.port} AS dport FROM unnest($1::text[]) AS l(message)`, [messages]);
+      for (const r of rows) {
+        const e = parseFirewallLog(r.message)!;
+        expect(r).toEqual({ message: r.message, src: e.srcIp, sport: String(e.srcPort ?? ''), dst: e.dstIp, dport: String(e.dstPort ?? '') });
       }
     }), fuzz({ numRuns: Math.max(20, Math.floor(fuzz().numRuns! / 10)) }));
   });

@@ -11,6 +11,7 @@ import { ADDRESS_RE, firewallHideSql, firewallPacketLogSql, firewallPrefixSql, p
 import { FIREWALL_ACTION_REGEX, GROUP_SORTS, groupOrderSql, parseGroupOrder, type GroupOrder, type SortContext } from '../utils/firewallGroupSort';
 import { serviceNames } from '../utils/firewallServices';
 import { FIREWALL_LOG_SERVICES_KEY } from '../utils/firewallLogSettings';
+import { nameSearchSql } from '../services/firewallLogSearch';
 import { withNames, withZones, zoneFilterSql, zoneMapsInScope, zoneNames } from '../services/firewallLogEnrich';
 
 /** Most events the list's total counts; past it the page shows "N+". */
@@ -352,11 +353,15 @@ router.get('/firewall', async (req, res) => {
   const searchTerm = searchRaw?.trim();
 
   if (searchTerm) {
-    filters.push(
-      `(e.message ILIKE $${idx} OR COALESCE(d.name, '') ILIKE $${idx})`
-    );
+    const text = idx++;
     params.push(`%${searchTerm}%`);
-    idx++;
+    // What the page shows besides the line itself: applications, zones, and
+    // with Resolve names, the names behind the addresses.
+    const byName = await nameSearchSql(searchTerm, {
+      scope: activeSite(req), names, grouped, services: await services(), zones: await zones(),
+      p: (v) => { params.push(v); return `$${idx++}`; },
+    });
+    filters.push(`(${[`e.message ILIKE $${text}`, `COALESCE(d.name, '') ILIKE $${text}`, ...byName].join(' OR ')})`);
   }
 
   // RouterOS packet logs place the configured log-prefix before the chain.

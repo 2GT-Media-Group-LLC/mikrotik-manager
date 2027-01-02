@@ -189,4 +189,42 @@ suite('Firewall Logs search and sort', () => {
     const res = await request(app).get('/api/events/firewall').query({ view: 'grouped', protocol: 'icmpv6' });
     expect(res.body.groups.map((g: { srcIp: string; count: number }) => [g.srcIp, g.count])).toEqual([['2001:db8::9', 2], ['2001:db8::10', 1]]);
   });
+
+  describe('search', () => {
+    const grouped = (search: string, more = {}) => get({ view: 'grouped', search, ...more });
+    const raw = async (search: string, more = {}) => [...new Set(await get({ search, ...more }))];
+
+    it('finds applications, built in and saved', async () => {
+      expect(await grouped('winbox')).toEqual(['web6']);
+      expect(await grouped('camera')).toEqual(['cams']);
+      expect(await grouped('dns')).toEqual(['dns']);
+      // Raw names a reply by its source port; grouped doesn't keep that.
+      expect(await raw('dns')).toEqual(['dns', 'dnsReply']);
+    });
+    it('finds zones on a device that has them', async () => {
+      expect(await grouped('office')).toEqual(['web']);
+      expect(await grouped('router')).toEqual(['dns', 'dnsReply']);
+      expect(await grouped('router', { deviceId: String(id.edge10) })).toEqual([]);
+    });
+    it("finds a client by the name shown, at its own site, only with names on", async () => {
+      expect(await grouped('nvr')).toEqual([]);
+      expect(await grouped('nvr', { names: '1' })).toEqual(['web', 'other']);
+      expect(await raw('nvr', { names: '1' })).toEqual(['web', 'other']);
+      expect(await grouped('laptop', { names: '1' })).toEqual(['dns', 'dnsReply']);
+      expect(await grouped('six', { names: '1' })).toEqual(['ping6b', 'web6']);
+      currentUser = { userId: 3, username: 'v', role: 'viewer', siteRoles: { [id.A]: 'viewer' } };
+      expect(await grouped('nvr', { names: '1' })).toEqual(['web']);
+    });
+    it('finds a name a lookup answered with, when that is the one shown', async () => {
+      expect(await grouped('media', { names: '1' })).toEqual(['web', 'cams']);
+      expect(await grouped('cdn.example', { names: '1' })).toEqual([]);
+      // Its hostname shows, not what DNS calls it.
+      expect(await grouped('media-store', { names: '1' })).toEqual([]);
+    });
+    it('still finds what is in the line, and takes % and quotes in a name as they are', async () => {
+      expect(await grouped('192.0.2.100')).toEqual(['web']);
+      expect(await grouped("o'nvr", { names: '1' })).toEqual([]);
+      expect(await grouped('ld_nvr', { names: '1' })).toEqual([]);
+    });
+  });
 });

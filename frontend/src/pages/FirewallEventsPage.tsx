@@ -432,7 +432,7 @@ export default function FirewallEventsPage() {
           <input
             type="text"
             className="input pl-9"
-            placeholder="Search source, destination, port, interface or prefix…"
+            placeholder={`Search ${names ? 'name, ' : ''}address, port, application, zone, interface or prefix…`}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
