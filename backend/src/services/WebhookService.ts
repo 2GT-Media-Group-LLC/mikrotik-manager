@@ -53,6 +53,7 @@ export const WEBHOOK_EVENTS = [
   'routing_peer_down',
   'tunnel_down',
   'wan_failover', 'wan_recovered',
+  'monitor_unreachable', 'monitor_recovered',
   'mlag_degraded',
   'platform_backup_failed',
   'scheduled_command_failed',

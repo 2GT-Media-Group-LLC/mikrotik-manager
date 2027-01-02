@@ -38,6 +38,8 @@ export type AlertEventType =
   | 'tunnel_down'
   | 'wan_failover'
   | 'wan_recovered'
+  | 'monitor_unreachable'
+  | 'monitor_recovered'
   | 'mlag_degraded'
   | 'platform_backup_failed'
   | 'scheduled_command_failed'
@@ -108,6 +110,8 @@ const EVENT_LABELS: Record<string, string> = {
   tunnel_down:              'Tunnel Down (IPsec/EoIP/GRE/IPIP/PPPoE)',
   wan_failover:             'Switched to Backup Uplink',
   wan_recovered:            'Back on Main Uplink',
+  monitor_unreachable:      'Ping Monitoring: No Answer',
+  monitor_recovered:        'Ping Monitoring: Answers Again',
   mlag_degraded:            'MLAG Degraded',
   platform_backup_failed:   'Platform Backup Failed',
   scheduled_command_failed: 'Scheduled Command Failed',
@@ -141,6 +145,8 @@ const EVENT_EMOJI: Record<string, string> = {
   tunnel_down:              '🚇',
   wan_failover:             '📶',
   wan_recovered:            '🟢',
+  monitor_unreachable:      '🔴',
+  monitor_recovered:        '🟢',
   mlag_degraded:            '🔗',
   platform_backup_failed:   '💾',
   scheduled_command_failed: '⏰',
@@ -520,8 +526,8 @@ export class AlertService {
    * channel stays worth being woken by.
    */
   private ntfyPriority(eventType: string): number {
-    if (['device_offline', 'device_degraded', 'device_identity_changed', 'log_error', 'high_cpu', 'high_memory', 'wan_failover'].includes(eventType)) return 4;
-    if (['device_online', 'device_health_restored', 'device_discovered', 'wan_recovered'].includes(eventType)) return 2;
+    if (['device_offline', 'device_degraded', 'device_identity_changed', 'log_error', 'high_cpu', 'high_memory', 'wan_failover', 'monitor_unreachable'].includes(eventType)) return 4;
+    if (['device_online', 'device_health_restored', 'device_discovered', 'wan_recovered', 'monitor_recovered'].includes(eventType)) return 2;
     return 3;
   }
 
@@ -572,13 +578,13 @@ export class AlertService {
   }
 
   private slackColor(eventType: string): string {
-    if (eventType === 'device_online' || eventType === 'wan_recovered') return 'good';
-    if (['device_offline', 'log_error', 'high_cpu', 'high_memory'].includes(eventType)) return 'danger';
+    if (['device_online', 'wan_recovered', 'monitor_recovered'].includes(eventType)) return 'good';
+    if (['device_offline', 'log_error', 'high_cpu', 'high_memory', 'monitor_unreachable'].includes(eventType)) return 'danger';
     return 'warning';
   }
 
   private discordColor(eventType: string): number {
-    if (eventType === 'device_online' || eventType === 'wan_recovered') return 0x22c55e; // green
+    if (['device_online', 'wan_recovered', 'monitor_recovered'].includes(eventType)) return 0x22c55e; // green
     if (eventType === 'log_warning' || eventType === 'cert_expiry') return 0xf59e0b; // amber
     return 0xef4444; // red
   }

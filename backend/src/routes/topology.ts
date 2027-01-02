@@ -1,5 +1,6 @@
 import { loadBondMembers } from '../services/topology/bondMembers';
 import { topologyForViewer } from '../utils/topologyViewer';
+import { monitorAddressRefusal } from '../utils/monitorAccess';
 import { siblingLinkIds } from '../utils/topologySiblings';
 import { hostMacs, nameHosts, type KnownClient, type KnownNeighbor } from '../utils/topologyHosts';
 import { Router, Request, Response } from 'express';
@@ -254,9 +255,16 @@ router.get('/', async (req, res) => {
 
   // Your own nodes and their links (#147), in the sites in view.
   const nodeFilter = siteScopeDevices(siteId);
-  const nodes = await query<TopoNodeRow>(
+  const nodeRows = await query<TopoNodeRow>(
     `SELECT id, site_id, name, kind, address, notes FROM topology_nodes ${nodeFilter ? `WHERE ${nodeFilter}` : ''} ORDER BY name`
   );
+  // Whether the monitored ones answer ping (#708).
+  const monitors = new Map((nodeRows.length === 0 ? [] : await query<NodeMonitorRow>(
+    `SELECT t.node_id, COALESCE(s.state, 'unknown') AS state, s.reason, s.last_ok_at, s.latency_ms
+       FROM monitor_targets t LEFT JOIN monitor_state s ON s.target_id = t.id
+      WHERE t.enabled AND t.check_type = 'icmp' AND t.node_id = ANY($1::int[])`, [nodeRows.map((n) => n.id)]))
+    .map(({ node_id, ...m }) => [node_id, m]));
+  const nodes = nodeRows.map((n) => ({ ...n, monitor: monitors.get(n.id) ?? null }));
   const handRows = await query<HandLinkRow>(
     `SELECT * FROM topology_hand_links ${nodeFilter ? `WHERE ${nodeFilter}` : ''} ORDER BY id`
   );
@@ -489,6 +497,8 @@ router.get('/', async (req, res) => {
 
 interface TopoNodeRow { id: number; site_id: number | null; name: string; kind: string; address: string | null; notes: string | null }
 
+interface NodeMonitorRow { node_id: number; state: string; reason: string | null; last_ok_at: string | null; latency_ms: number | null }
+
 const NODE_KINDS = ['modem', 'router', 'firewall', 'switch', 'ap', 'server', 'nas', 'printer', 'camera', 'phone', 'computer', 'cloud', 'other'];
 
 /**
@@ -604,6 +614,12 @@ router.put('/nodes/:id', requireWrite, async (req, res) => {
   if (!node || !canWriteNode(req, node)) return res.status(404).json({ error: 'Node not found' });
   const f = nodeFields(req.body ?? {});
   if (f.error) return res.status(400).json({ error: f.error });
+  // A monitored node's address is what MikroMan pings (#708), so a new one has to be one this account may have pinged.
+  if (isSiteScoped(req.user) && 'address' in f && f.address !== node.address
+    && await queryOne(`SELECT 1 FROM monitor_targets WHERE node_id = $1 AND enabled`, [node.id])) {
+    const refusal = await monitorAddressRefusal(f.address ?? null, node.site_id);
+    if (refusal) return res.status(400).json({ error: refusal });
+  }
   const row = await queryOne<TopoNodeRow>(
     `UPDATE topology_nodes SET name = COALESCE($2, name), kind = COALESCE($3, kind),
             address = CASE WHEN $6 THEN $4 ELSE address END, notes = CASE WHEN $7 THEN $5 ELSE notes END

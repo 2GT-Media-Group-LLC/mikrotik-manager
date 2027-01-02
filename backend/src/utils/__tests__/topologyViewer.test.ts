@@ -27,7 +27,7 @@ describe('topologyForViewer', () => {
     links: [{ id: 5, from_device_id: 1, to_device_id: null, from_interface: 'ether1', neighbor_identity: 'isp-modem',
       neighbor_address: '192.0.2.1', neighbor_mac: 'AA:BB:CC:00:11:22', neighbor_platform: 'Linux' }],
     externalNodes: [{ id: 'ext:aa', name: 'isp-modem', address: '192.0.2.1', platform: 'Linux', mac: 'AA:BB', caps: 'router', description: 'v1.2' }],
-    nodes: [{ id: 3, name: 'NAS', kind: 'nas', address: '10.0.0.9', notes: 'admin/admin' }],
+    nodes: [{ id: 3, name: 'NAS', kind: 'nas', address: '10.0.0.9', notes: 'admin/admin', monitor: { state: 'online', reason: null, last_ok_at: '2026-06-01T12:00:00Z', latency_ms: 3 } }],
     hiddenLinks: [{ key: 'x', label: 'y', hiddenAt: 't', hiddenBy: 'rich' }],
     clients: [{ mac: 'aa' }],
     layout: { positions: { 'dev:1': { x: 1, y: 2 } }, anchors: {}, colors: {} },
@@ -38,7 +38,8 @@ describe('topologyForViewer', () => {
     expect(out.devices).toEqual([{ id: 1, name: 'core', status: 'online', device_type: 'router', wifi_role: 'none', site_id: 2 }]);
     expect(out.links[0]).toMatchObject({ id: 5, from_interface: 'ether1', neighbor_identity: 'isp-modem', neighbor_address: null, neighbor_mac: null, neighbor_platform: null });
     expect(out.externalNodes[0]).toEqual({ id: 'ext:aa', name: 'isp-modem', caps: 'router', address: '', platform: '', mac: '' });
-    expect(out.nodes[0]).toEqual({ id: 3, name: 'NAS', kind: 'nas', address: null, notes: null });
+    // Online or offline as for devices, not since when or how fast (#708).
+    expect(out.nodes[0]).toEqual({ id: 3, name: 'NAS', kind: 'nas', address: null, notes: null, monitor: { state: 'online' } });
     expect(out.hiddenLinks).toEqual([]);
     expect('clients' in out).toBe(false);
     expect(out.layout).toEqual(body.layout);

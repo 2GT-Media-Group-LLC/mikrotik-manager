@@ -42,7 +42,11 @@ export function topologyForViewer<T extends Row>(body: T): T {
     }));
   }
   if (Array.isArray(body.nodes)) {
-    out.nodes = (body.nodes as Row[]).map((n) => ({ ...n, address: null, notes: null }));
+    out.nodes = (body.nodes as Row[]).map((n) => ({
+      ...n, address: null, notes: null,
+      // Whether it answers ping (#708), not since when or how fast.
+      monitor: n.monitor ? { state: (n.monitor as Row).state } : null,
+    }));
   }
   if (Array.isArray(body.handLinks)) out.handLinks = body.handLinks;
   // Who hid which link, and the clients on the map, aren't for them.

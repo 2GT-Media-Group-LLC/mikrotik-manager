@@ -2487,6 +2487,39 @@ export const metricsApi = {
     api.get<{ ports: { port: string; watts: number; current_ma: number; voltage_v: number }[]; totalWatts: number; history: { time: string; port: string; watts: number }[] }>(`/metrics/device/${deviceId}/poe`),
 };
 
+// ─── Ping monitoring (#708) ──────────────────────────────────────────────────
+export type MonitorState = 'online' | 'offline' | 'unknown';
+export type MonitorReason = 'no_address' | 'not_resolved' | 'address_moved' | 'cannot_ping' | 'no_permission'
+  | 'behind' | 'site_down' | 'own_network' | 'not_running' | 'never_answered';
+/** What the map says about a monitored node. A topology viewer gets the state only. */
+export interface NodeMonitor { state: MonitorState; reason?: MonitorReason | null; last_ok_at?: string | null; latency_ms?: number | null }
+export interface MonitorInfo {
+  id: number; check_type: 'icmp'; enabled: boolean; interval_sec: number; fail_threshold: number;
+  node_id: number | null; client_mac: string | null; site_id: number | null; site_name: string | null; name: string;
+  state: MonitorState; reason: MonitorReason | null;
+  /** The device it is behind that is down, when this account may see it. */
+  behind: { id: number; name: string | null } | null;
+  address: string | null; last_checked_at: string | null; last_ok_at: string | null; latency_ms: number | null;
+  failures: number; failing_since: string | null;
+  uptime: { day: number | null; week: number | null; month: number | null } | null;
+}
+export interface MonitorPeriod { state: MonitorState; reason: MonitorReason | null; started_at: string; ended_at: string | null }
+export type MonitorRange = '24h' | '7d' | '30d';
+export interface MonitorDetail {
+  monitor: MonitorInfo | null;
+  history?: { range: MonitorRange; since: string | null; periods: MonitorPeriod[]; samples: { time: string; avg_ms: number | null; max_ms: number | null }[] };
+}
+export interface MonitorSettings { enabled: boolean; interval_sec?: number; fail_threshold?: number }
+/** A node on the map by its id, or a client by its MAC. */
+export type MonitorSubject = { node: number } | { client: string };
+const monitorPath = (s: MonitorSubject) => ('node' in s ? `/monitors/node/${s.node}` : `/monitors/client/${encodeURIComponent(s.client)}`);
+
+export const monitorsApi = {
+  list: () => api.get<{ monitors: MonitorInfo[] }>('/monitors'),
+  get: (s: MonitorSubject, range: MonitorRange = '24h') => api.get<MonitorDetail>(monitorPath(s), { params: { range } }),
+  save: (s: MonitorSubject, body: MonitorSettings) => api.put<MonitorDetail>(monitorPath(s), body),
+};
+
 // ─── Topology ────────────────────────────────────────────────────────────────
 export const topologyApi = {
   /** `siteId`: draw that site whatever the site switcher says (the device view, #305). */

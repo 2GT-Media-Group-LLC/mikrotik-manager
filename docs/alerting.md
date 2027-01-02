@@ -28,6 +28,7 @@ cooldown that prevents a flapping device from flooding your channels.
 | `routing_peer_down` | A BGP session, OSPF neighbour or IS-IS adjacency that has been up is down for longer than the threshold, in minutes (default 2; off by default) (#279). BGP connections that are disabled, and peers that have never come up, are left out. Peers are read with the slow poll and checked every minute; the cooldown applies to each peer separately |
 | `tunnel_down` | An IPsec peer, EoIP, GRE or IPIP tunnel, or PPPoE client that has been up is down for longer than the threshold, in minutes (default 5; off by default) (#310). Ones that have never come up, disabled ones, passive IPsec peers and PPPoE servers waiting for someone, and PPP sessions (which end rather than go down) are left out. Tunnels are read with the slow poll and checked every minute; the cooldown applies to each tunnel separately. See [Tunnels and PPP](network-services.md#tunnels-and-ppp) |
 | `wan_failover` / `wan_recovered` | A router with [WAN failover](wan-failover.md) moved to its backup uplink, or back to its main one (#654). On by default, with no cooldown, so every switch is reported; it says nothing on routers without failover. Read with the fast poll |
+| `monitor_unreachable` / `monitor_recovered` | A map node or client with [ping monitoring](ping-monitoring.md) turned on stopped answering ping, or answers again (#708). On by default; nothing happens until something is monitored. Not sent for something behind a device that's down |
 | `mlag_degraded` | A critical MLAG problem (#376): a peer not connected, both peers primary, the peer link down, an `mlag-id` cabled to two devices, or more than 30 heartbeat timeouts in an hour (on by default; nothing happens without MLAG). Checked every minute; the cooldown applies to each pair and problem separately. See [MLAG](network-services.md#mlag) |
 | `interface_errors` | Bad frames on a port: FCS, alignment, overflow and other receive errors, per minute, averaged over 5 minutes (default 10; off by default). Usually a failing optic or cable while the link stays up. See [Interface errors and flapping](#interface-errors-and-flapping); the cooldown applies to each port separately |
 | `interface_flapping` | A port's link went down at least the threshold number of times in the last hour (default 3; off by default). The cooldown applies to each port separately |
@@ -373,8 +374,10 @@ The token is sent in the `X-Gotify-Key` header, not the URL, so it doesn't end u
 Subscribe any URL to any of these events: device up/down, log errors and warnings, high CPU,
 high memory, certificate expiry, device discovered, firmware update available, config drift,
 firmware rollout completed/failed, hardware degraded/healthy again, a changed device
-certificate or host key, a serious CVE affecting the fleet, a stale WireGuard peer, and a
-router switching to its backup uplink or back (`wan_failover`, `wan_recovered`).
+certificate or host key, a serious CVE affecting the fleet, a stale WireGuard peer, a
+router switching to its backup uplink or back (`wan_failover`, `wan_recovered`), and a
+[monitored](ping-monitoring.md) node or client that stops answering ping or answers again
+(`monitor_unreachable`, `monitor_recovered`).
 
 Deliveries are JSON `POST`s, **HMAC-SHA256 signed** in `X-MTM-Signature` when a secret is
 set. The secret is stored encrypted. Last-delivery status is tracked per webhook and there is a Send-test button.

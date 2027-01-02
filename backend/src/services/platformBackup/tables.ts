@@ -41,6 +41,7 @@ export const CONFIG_TABLES = [
   'security_check_suppressions',
   'insight_dismissals',
   'topology_nodes',
+  'monitor_targets',
   'topology_positions',
   'topology_hand_links',
   'topology_hidden_links',
@@ -102,6 +103,7 @@ export const STATE_TABLES = new Set([
   'alert_history', 'audit_log', 'events', 'backups', 'command_runs', 'command_run_devices', 'device_change_guards',
   'device_reboots', 'device_ros_changes', 'device_availability', 'device_poll_stats', 'interface_error_events', 'lte_cell_history',
   'lte_data_cap_sends', 'wan_failover_events', 'firmware_rollouts', 'firmware_rollout_devices', 'firmware_mirror_files',
+  'monitor_state', 'monitor_periods', 'monitor_samples',
   'optic_readings', 'discovered_alerted', 'dhcp_pool_usage', 'client_traffic_daily', 'netflow_sessions',
   'proxy_connections', 'proxy_usage_hourly',
   // A timed change's way back belongs to the device it was armed on, and a

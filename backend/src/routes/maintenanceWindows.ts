@@ -40,6 +40,17 @@ export async function isDeviceInMaintenance(deviceId: number): Promise<boolean> 
   return windows.some((w) => windowCovers(w, { id: deviceId, site_id: dev[0]?.site_id ?? null }, now, timeZone));
 }
 
+/** Whether a window covers everything in a site right now: what isn't a managed device (#708) has only its site. */
+export async function isSiteInMaintenance(siteId: number | null): Promise<boolean> {
+  const [windows, tz] = await Promise.all([
+    query<MaintenanceWindow>(`SELECT * FROM maintenance_windows WHERE active = true`).catch(() => []),
+    query<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = 'app_timezone'`).catch(() => []),
+  ]);
+  const timeZone = typeof tz[0]?.value === 'string' ? tz[0].value : 'UTC';
+  // Id 0 is no device, so a window for chosen devices doesn't match.
+  return windows.some((w) => windowCovers(w, { id: 0, site_id: siteId }, new Date(), timeZone));
+}
+
 /** Quick maintenance lengths the top bar offers, in minutes; null = until turned off. */
 const QUICK_MINUTES = new Set([30, 60, 120]);
 

@@ -59,7 +59,7 @@ const TABLE_LABEL: Record<string, string> = {
   maintenance_windows: 'Maintenance windows', command_templates: 'Command templates', command_secrets: 'Command secrets',
   config_templates: 'Config templates', firmware_mirrors: 'Firmware mirrors', firmware_mirror_clients: 'Firmware mirror assignments',
   lte_data_cap_rules: 'LTE data cap rules', security_check_suppressions: 'Muted security checks',
-  insight_dismissals: 'Dismissed insights', topology_nodes: 'Topology nodes', topology_positions: 'Topology layout',
+  insight_dismissals: 'Dismissed insights', topology_nodes: 'Topology nodes', monitor_targets: 'Ping monitoring', topology_positions: 'Topology layout',
   topology_hand_links: 'Hand-drawn links', topology_hidden_links: 'Hidden links',
   topology_neighbour_overrides: 'Renamed neighbours', topology_edge_anchors: 'Link anchors',
   floor_plans: 'Floor plans', floor_plan_pins: 'Floor plan pins', remote_sites: 'Remote sites',

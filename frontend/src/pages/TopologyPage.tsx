@@ -45,6 +45,7 @@ import { useAuthStore } from '../store/authStore';
 import TopoEdge, { CurveEndsContext, type TopoEdgeData } from '../components/topology/TopoEdge';
 import EdgeMenu from '../components/topology/EdgeMenu';
 import NodeEditor from '../components/topology/NodeEditor';
+import NodeMonitorDialog from '../components/monitoring/NodeMonitorDialog';
 import HandLinksTable from '../components/topology/HandLinksTable';
 import HiddenLinksTable from '../components/topology/HiddenLinksTable';
 import SpanningTreeCard from '../components/topology/SpanningTreeCard';
@@ -224,6 +225,7 @@ export default function TopologyPage() {
   };
   const [hover, setHover] = useState<string | null>(null);
   const [editing, setEditing] = useState<TopologyNode | 'new' | null>(null);
+  const [watching, setWatching] = useState<TopologyNode | null>(null);
   const [linkError, setLinkError] = useState('');
   const [menu, setMenu] = useState<{ x: number; y: number; edgeId: string } | null>(null);
   const [anchorEdits, setAnchorEdits] = useState<Anchors>({});
@@ -304,7 +306,8 @@ export default function TopologyPage() {
     queryFn: () => topologyApi.get(showClients, siteOverride).then((r) => r.data),
     enabled: sitesFetched && !pickSite && (!focus || !!focusDevice || focusMissing),
     // A wall screen has no live updates (D85): refresh status on a timer.
-    refetchInterval: viewOnly ? 30_000 : false,
+    // So does a map with monitored nodes on it (#708): their pings aren't among the live updates.
+    refetchInterval: (q) => (viewOnly || q.state.data?.nodes?.some((n) => n.monitor) ? 30_000 : false),
   });
   const invalidate = useCallback(() => { void queryClient.invalidateQueries({ queryKey: ['topology'] }); }, [queryClient]);
 
@@ -643,9 +646,11 @@ export default function TopologyPage() {
       navigate(`/clients/${encodeURIComponent((n.data as { mac: string }).mac)}`);
     } else if (n.type === 'external' && canWrite) {
       setEditingNeighbour(n.data as unknown as { id: string; name: string; discoveredName?: string; caps?: string; overrideKind?: string | null } & { id: string });
-    } else if (n.type === 'manual' && canWrite) {
+    } else if (n.type === 'manual') {
       const node = (data?.nodes || []).find((x) => `node-${x.id}` === n.id);
-      if (node) setEditing(node);
+      if (node && canWrite) setEditing(node);
+      // Nothing to edit for a viewer, but a monitored node has its history (#708).
+      else if (node?.monitor) setWatching(node);
     }
   }, [connectMode, viewOnly, navigate, canWrite, data, setEditingNeighbour]);
 
@@ -1127,6 +1132,7 @@ export default function TopologyPage() {
       {editing && (
         <NodeEditor node={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={invalidate} />
       )}
+      {watching && <NodeMonitorDialog node={watching} onClose={() => setWatching(null)} />}
     </div>
   );
 }

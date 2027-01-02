@@ -433,6 +433,10 @@ Connect it with **Connect Mode**. An internet, modem, firewall or other-vendor r
 the top of its part of the map, with everything else below it (see [Layout](#layout)). Nodes
 belong to the site they were added in.
 
+Tick **Monitor with ping** in a node's form to have MikroMan ping its address: the node then shows
+whether it answers and how fast, with its uptime in the same form, and you're alerted when it
+stops. See [Ping monitoring](ping-monitoring.md) (#708).
+
 ## Links drawn by hand
 
 Discovery can't see everything: an unmanaged switch in the middle of a run, or a cable to
@@ -473,7 +477,7 @@ topology map and nothing else: no sidebar or search, only the site to map, the t
 **Log out**. Any other address it opens shows the map.
 
 - It's read-only: nothing on the map can be moved, drawn, hidden or edited.
-- Cards show each device's name and status only. Clicking or double-clicking opens nothing,
+- Cards show each device's name and status only, and whether a monitored node answers ping. Clicking or double-clicking opens nothing,
   and links have no menu. Clients can't be shown.
 - The server enforces it, not just the interface: the account can read the map, the names of
   its sites, and its own account, and every other request is refused. The map it receives
@@ -487,7 +491,7 @@ topology map and nothing else: no sidebar or search, only the site to map, the t
 |---|---|---|
 | `GET` | `/api/topology` | The map: devices, links, spanning tree, your nodes, hand-drawn links (`handLinks`), the saved arrangement (`layout`), hidden links (`hiddenLinks`) and the internet above each SNMP gateway on the map (`internet`: the gateway's neighbour id `extId`, and its WAN interfaces with public addresses). Add `?clients=1` for client devices |
 | `POST` | `/api/topology/nodes` | Add a node: `name`, `kind`, optional `address` and `notes` |
-| `PUT` / `DELETE` | `/api/topology/nodes/:id` | Edit or delete a node (its links go with it) |
+| `PUT` / `DELETE` | `/api/topology/nodes/:id` | Edit or delete a node (its links go with it). A node's `monitor` in the map is whether it answers [ping](ping-monitoring.md#api), or null |
 | `POST` | `/api/topology/hand-links` | Draw a link: `{"a": {"kind": "device", "ref": 1}, "b": {"kind": "node", "ref": 4}, "label": "WAN"}`. `kind` is `device`, `node` or `external` (a neighbour's map id, `ext-…`, with an optional `name`) |
 | `PUT` | `/api/topology/hand-links/:id` | Ports at each end and the label of a hand-drawn link: `a_port`, `b_port`, `label` (null clears) |
 | `DELETE` | `/api/topology/hand-links/:id` | Remove a hand-drawn link |
