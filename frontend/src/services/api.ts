@@ -3427,14 +3427,21 @@ export interface SessionFilters {
   app?: string;
   limit?: number;
   offset?: number;
+  /** A search already done, to page through its matches as they were found (#751). */
+  search?: string;
+  /** 1 runs that search again in its place. */
+  rerun?: 1;
 }
 
-export interface SessionList { sessions: NetflowSession[]; total: number; totalCapped: boolean; /** The disk is nearly full, so nothing new is recorded (#771). */ paused?: boolean }
+export interface SessionList { sessions: NetflowSession[]; total: number; totalCapped: boolean; /** Names the search, for its other pages; null when its matches couldn't be kept (#751). */ search: string | null; /** The disk is nearly full, so nothing new is recorded (#771). */ paused?: boolean }
 
 export const sessionsApi = {
   /** The server stops a search after the time set in Settings, 120 seconds at most: wait for its answer (#684). */
   list: (params: SessionFilters, signal?: AbortSignal) =>
     api.get<SessionList>('/sessions', { params, signal, timeout: 130_000 }),
+  /** Every match, up to 10,000, as CSV (#751). */
+  exportCsv: (params: SessionFilters) =>
+    api.get<Blob>('/sessions/export', { params, responseType: 'blob', timeout: 300_000 }),
   setDevice: (deviceId: number, enabled: boolean) =>
     api.put<{ id: number; sessions: boolean }>(`/sessions/devices/${deviceId}`, { enabled }),
 };

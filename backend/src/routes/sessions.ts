@@ -3,25 +3,25 @@ import { decodedPath } from '../utils/requestPath';
 // to server, both directions paired. Written by the NetFlow collector; see
 // services/netflow/sessions.ts.
 
+import { once } from 'events';
 import { isIP } from 'net';
-import { Router, type Request } from 'express';
-import { query, queryOne, queryWithTimeout, isQueryTimeout } from '../config/database';
+import { Router, type Request, type Response } from 'express';
+import { queryOne, isQueryTimeout } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { activeSite } from '../middleware/site';
 import { deviceSiteAccess } from '../utils/siteAccess';
 import { siteScopeByNullableDevice } from '../utils/siteScope';
-import { namesForAddresses } from '../utils/addressNames';
 import { END_REASONS } from '../services/netflow/sessions';
 import { SESSION_SEARCH_LIMIT_KEY, sessionSearchLimit } from '../utils/sessionSearchLimit';
 import { recordingPaused } from '../services/diskSpace';
+import { findSessions, findSessionsPage, isSearchId, keepMatches, keptMatches, loadSessions, newSearchId, searchSignature, type Matches } from '../services/sessionSearch';
+import { sessionCsvHeader, sessionCsvRows } from '../utils/sessionCsv';
 import { netflowCollector } from '../services/netflow/NetflowCollector';
 
 const router = Router();
 router.use(requireAuth);
 
 export const SESSIONS_MAX_LIMIT = 500;
-/** Counting stops here; past it the page says "more than". */
-export const SESSIONS_COUNT_CAP = 10_000;
 const DEFAULT_WINDOW_MS = 24 * 60 * 60_000;
 
 const PROTOCOLS: Record<string, number> = { tcp: 6, udp: 17, icmp: 1, icmpv6: 58, gre: 47, esp: 50 };
@@ -57,7 +57,7 @@ export function parseAddressOrSubnet(v: string): Addr | null {
 
 type Parsed = { where: string[]; params: unknown[] } | { error: string };
 
-/** Filters from the query string, as SQL over `s` (netflow_sessions) and `d` (devices). */
+/** Filters from the query string, as SQL over `s` (netflow_sessions). */
 export function sessionFilters(req: Request): Parsed {
   const q = req.query;
   const raw = {
@@ -138,14 +138,74 @@ export function sessionFilters(req: Request): Parsed {
   return { where, params };
 }
 
-type SessionRow = Record<string, unknown> & { total_count?: never; device_id: number | null; server_addr: string };
-
 /** Searches running now, by account. */
 const searching = new Map<number, number>();
 const SEARCHES_PER_USER = 3;
 const SEARCHES_AT_ONCE = 6;
+/** Sessions read at a time for an export. */
+const EXPORT_BATCH = 1_000;
+
+/**
+ * Run `work` as one of the account's searches: a slot among those allowed at
+ * once, the time limit from Settings, and a signal for when the browser has
+ * gone. Answers 429 or 503 itself when there's no slot or the time is up.
+ * A page of a search already done (`kept`) is quick and takes no slot.
+ */
+async function asSearch(req: Request, res: Response, kept: boolean, work: (ms: number, signal: AbortSignal) => Promise<void>): Promise<void> {
+  // Stopped by Postgres after the time set in Settings, so a long search over
+  // a wide range can't run on, and the page can say why instead of showing
+  // nothing (#684). Stopped too when the browser goes away: a page left, or
+  // a search changed, while this one was running.
+  const limitSec = sessionSearchLimit(
+    (await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [SESSION_SEARCH_LIMIT_KEY]))?.value);
+  const gone = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) gone.abort(); });
+  // Each search holds one of the pool's connections for as long as it runs, so
+  // a handful at once left few for signing in and polling.
+  const who = req.user!.userId;
+  const mine = searching.get(who) ?? 0;
+  if (!kept && (mine >= SEARCHES_PER_USER || [...searching.values()].reduce((a, b) => a + b, 0) >= SEARCHES_AT_ONCE)) {
+    res.status(429).json({
+      error: mine >= SEARCHES_PER_USER ? 'Your earlier searches are still running. Wait for one to finish, then try again.'
+        : 'Several searches are running already. Try again in a moment.',
+      code: 'too_many_searches',
+    });
+    return;
+  }
+  if (!kept) searching.set(who, mine + 1);
+  try {
+    await work(limitSec * 1000, gone.signal);
+  } catch (err) {
+    if (gone.signal.aborted) return;
+    // Part of an export has gone out already: break it off, so the browser says it failed.
+    if (res.headersSent) { console.error('[Sessions] export failed:', err); res.destroy(); return; }
+    if (!isQueryTimeout(err)) throw err;
+    res.status(503).json({
+      error: `The search took longer than ${limitSec} seconds and was stopped. Try a shorter time range, or add an address, port or device. An admin can allow more time under Settings → General.`,
+      code: 'query_timeout',
+    });
+  } finally {
+    if (!kept) {
+      const left = (searching.get(who) ?? 1) - 1;
+      if (left > 0) searching.set(who, left); else searching.delete(who);
+    }
+  }
+}
+
+/** The search a request names with `?search=`: undefined for none, null when it isn't an id. */
+function askedSearch(req: Request): string | undefined | null {
+  const id = one(req.query.search);
+  return id ? (isSearchId(id) ? id : null) : id === undefined ? undefined : null;
+}
+
+const FILTERS = ['deviceId', 'since', 'until', 'address', 'peer', 'port', 'protocol', 'reason', 'app'] as const;
+const signatureOf = (req: Request) =>
+  searchSignature(Object.fromEntries(FILTERS.map((k) => [k, one(req.query[k]) ?? undefined])), activeSite(req));
 
 // GET /api/sessions — newest first
+// The answer's `search` names the search. Sent back with the same filters and
+// another offset, it pages through the matches as they were found (#751);
+// with `rerun=1` the search runs again in its place.
 router.get('/', async (req, res) => {
   const f = sessionFilters(req);
   if ('error' in f) return res.status(400).json({ error: f.error });
@@ -155,124 +215,60 @@ router.get('/', async (req, res) => {
   const offset = offsetRaw === undefined ? 0 : offsetRaw === null ? null : int(offsetRaw, 0, 1_000_000);
   if (limit === null) return res.status(400).json({ error: `Invalid limit; expected 1 to ${SESSIONS_MAX_LIMIT}` });
   if (offset === null) return res.status(400).json({ error: 'Invalid offset' });
+  const asked = askedSearch(req);
+  if (asked === null) return res.status(400).json({ error: 'Invalid search' });
 
-  const where = f.where.length ? `WHERE ${f.where.join(' AND ')}` : '';
-  const n = f.params.length;
-  // Stopped by Postgres after the time set in Settings, so a long search over
-  // a wide range can't run on, and the page can say why instead of showing
-  // nothing (#684). Stopped too when the browser goes away: a page left, or
-  // a search changed, while this one was running.
-  const limitSec = sessionSearchLimit(
-    (await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [SESSION_SEARCH_LIMIT_KEY]))?.value);
-  const gone = new AbortController();
-  res.on('close', () => { if (!res.writableEnded) gone.abort(); });
-  // Each search holds two of the pool's connections for as long as it runs, so
-  // a handful at once left none for signing in and polling.
+  const where = `WHERE ${f.where.join(' AND ')}`;
+  const site = siteScopeByNullableDevice(activeSite(req), 's.device_id');
   const who = req.user!.userId;
-  const mine = searching.get(who) ?? 0;
-  if (mine >= SEARCHES_PER_USER || [...searching.values()].reduce((a, b) => a + b, 0) >= SEARCHES_AT_ONCE) {
-    return res.status(429).json({
-      error: mine >= SEARCHES_PER_USER ? 'Your earlier searches are still running. Wait for one to finish, then try again.'
-        : 'Several searches are running already. Try again in a moment.',
-      code: 'too_many_searches',
+  const signature = signatureOf(req);
+  const kept = asked && req.query.rerun !== '1' ? await keptMatches(who, asked, signature) : null;
+  // Past the ids kept, a page is read from the table as it is now.
+  const past = (m: Matches) => m.capped && offset + limit > m.ids.length;
+  await asSearch(req, res, !!kept && !past(kept), async (ms, signal) => {
+    let search: string | null = asked ?? newSearchId();
+    let found = kept;
+    if (!found) {
+      found = await findSessions(where, f.params, ms, signal);
+      if (!await keepMatches(who, search, signature, found)) search = null;
+    }
+    const ids = past(found)
+      ? await findSessionsPage(where, f.params, limit, offset, ms, signal)
+      : found.ids.slice(offset, offset + limit);
+    res.json({
+      sessions: await loadSessions(ids, site, ms, signal),
+      total: found.ids.length,
+      totalCapped: found.capped,
+      search,
+      // Nothing new is recorded while the disk is nearly full (#771).
+      paused: await recordingPaused(),
     });
-  }
-  searching.set(who, mine + 1);
-  let rows: SessionRow[];
-  let count: { n: number } | null;
-  try {
-    [rows, count] = await Promise.all([
-      queryWithTimeout<SessionRow>(
-        `SELECT s.id, s.device_id, d.name AS device_name, s.exporter, s.protocol,
-                s.client_addr, s.client_port, s.server_addr, s.server_port,
-                s.client_nat_addr, s.client_nat_port, s.server_nat_addr, s.server_nat_port,
-                s.client_mac, c.hostname AS client_name, s.app,
-                s.started_at, s.ended_at, s.bytes_out, s.bytes_in, s.packets_out, s.packets_in,
-                s.flags_out, s.flags_in, s.end_reason
-           FROM netflow_sessions s
-           LEFT JOIN devices d ON d.id = s.device_id
-           LEFT JOIN LATERAL (
-             SELECT hostname FROM clients c
-               -- As it is known in this session's own site: a laptop that is in two has a name in each.
-               JOIN devices cd ON cd.id = c.device_id AND cd.site_id IS NOT DISTINCT FROM d.site_id
-              WHERE s.client_mac IS NOT NULL AND c.mac_address = s.client_mac AND c.hostname IS NOT NULL AND c.hostname <> ''
-              ORDER BY c.last_seen DESC NULLS LAST LIMIT 1
-           ) c ON TRUE
-           ${where}
-          ORDER BY s.ended_at DESC, s.id DESC
-          LIMIT $${n + 1} OFFSET $${n + 2}`,
-        [...f.params, limit, offset], limitSec * 1000, gone.signal,
-      ),
-      queryWithTimeout<{ n: number }>(
-        `SELECT COUNT(*)::int AS n FROM (SELECT 1 FROM netflow_sessions s ${where} LIMIT ${SESSIONS_COUNT_CAP + 1}) x`,
-        f.params, limitSec * 1000, gone.signal,
-      ).then((r) => r[0] ?? null),
-    ]);
-  } catch (err) {
-    if (gone.signal.aborted) return;
-    if (!isQueryTimeout(err)) throw err;
-    return res.status(503).json({
-      error: `The search took longer than ${limitSec} seconds and was stopped. Try a shorter time range, or add an address, port or device. An admin can allow more time under Settings → General.`,
-      code: 'query_timeout',
-    });
-  } finally {
-    const left = (searching.get(who) ?? 1) - 1;
-    if (left > 0) searching.set(who, left); else searching.delete(who);
-  }
-  const total = count?.n ?? 0;
-  // The server's name, from what a lookup in the device's site answered with
-  // (AdGuard Home, or a resolving router's DNS cache, #366). No reverse DNS
-  // here: it would hold the list up.
-  const serverNames = new Map<string, string>();
-  const serverClients = new Map<string, { name: string; mac: string }>();
-  const siteOf = new Map<number, number>();
-  if (rows.length) {
-    const ids = [...new Set(rows.map((r) => r.device_id).filter((d): d is number => d != null))];
-    if (ids.length) {
-      for (const d of await query<{ id: number; site_id: number | null }>(`SELECT id, site_id FROM devices WHERE id = ANY($1::int[])`, [ids])) {
-        siteOf.set(d.id, d.site_id ?? 0);
-      }
+  });
+});
+
+// GET /api/sessions/export — every match, up to SESSIONS_KEPT, as CSV (#751)
+router.get('/export', async (req, res) => {
+  const f = sessionFilters(req);
+  if ('error' in f) return res.status(400).json({ error: f.error });
+  const asked = askedSearch(req);
+  if (asked === null) return res.status(400).json({ error: 'Invalid search' });
+
+  const site = siteScopeByNullableDevice(activeSite(req), 's.device_id');
+  await asSearch(req, res, false, async (ms, signal) => {
+    const found = (asked ? await keptMatches(req.user!.userId, asked, signatureOf(req)) : null)
+      ?? await findSessions(`WHERE ${f.where.join(' AND ')}`, f.params, ms, signal);
+    // Read before the headers go out, so a failure can still be answered.
+    let rows = await loadSessions(found.ids.slice(0, EXPORT_BATCH), site, ms, signal);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="sessions-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv"`);
+    res.write(sessionCsvHeader());
+    for (let at = EXPORT_BATCH; ; at += EXPORT_BATCH) {
+      // A slow browser is waited for, rather than holding every row in memory.
+      if (!res.write(sessionCsvRows(rows))) await once(res, 'drain', { signal });
+      if (at >= found.ids.length) break;
+      rows = await loadSessions(found.ids.slice(at, at + EXPORT_BATCH), site, ms, signal);
     }
-    const bySite = new Map<number, string[]>();
-    for (const r of rows) {
-      const site = r.device_id != null ? siteOf.get(r.device_id) ?? 0 : 0;
-      bySite.set(site, [...(bySite.get(site) ?? []), r.server_addr]);
-    }
-    const since = new Date(Date.now() - 7 * 86_400_000);
-    for (const [site, ips] of bySite) {
-      const names = await namesForAddresses(ips, { sites: [site], since, perAddress: 1 });
-      for (const [ip, list] of names) if (list[0]) serverNames.set(`${site}|${ip}`, list[0]);
-    }
-    // A server on the LAN (a NAS, a printer) is a client MikroTik knows by
-    // name, as the Client column shows it, but only DNS answers were looked at
-    // here, so it showed as a bare address. Same site only: another site can
-    // use the same private range.
-    const found = await query<{ site_id: number; ip_address: string; hostname: string; mac_address: string }>(
-      `SELECT DISTINCT ON (COALESCE(d.site_id, 0), c.ip_address) COALESCE(d.site_id, 0) AS site_id,
-              c.ip_address, c.hostname, c.mac_address
-         FROM clients c JOIN devices d ON d.id = c.device_id
-        WHERE c.ip_address = ANY($1::text[]) AND COALESCE(c.hostname, '') <> ''
-          AND COALESCE(d.site_id, 0) = ANY($2::int[])
-        ORDER BY COALESCE(d.site_id, 0), c.ip_address, c.last_seen DESC NULLS LAST`,
-      [[...new Set(rows.map((r) => r.server_addr))], [...bySite.keys()]]);
-    for (const f of found) serverClients.set(`${f.site_id}|${f.ip_address}`, { name: f.hostname, mac: f.mac_address });
-  }
-  const serverKey = (r: SessionRow) => `${r.device_id != null ? siteOf.get(r.device_id) ?? 0 : 0}|${r.server_addr}`;
-  res.json({
-    sessions: rows.map((r) => ({
-      ...r,
-      server_name: serverNames.get(serverKey(r)) ?? null,
-      server_client_name: serverClients.get(serverKey(r))?.name ?? null,
-      server_client_mac: serverClients.get(serverKey(r))?.mac ?? null,
-      // bigint columns come back as strings
-      id: Number(r.id),
-      bytes_out: Number(r.bytes_out), bytes_in: Number(r.bytes_in),
-      packets_out: Number(r.packets_out), packets_in: Number(r.packets_in),
-    })),
-    total: Math.min(total, SESSIONS_COUNT_CAP),
-    totalCapped: total > SESSIONS_COUNT_CAP,
-    // Nothing new is recorded while the disk is nearly full (#771).
-    paused: await recordingPaused(),
+    res.end();
   });
 });
 

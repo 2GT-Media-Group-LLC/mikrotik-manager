@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { ArrowRightLeft, RefreshCw, Search } from 'lucide-react';
+import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
+import { ArrowRightLeft, Download, RefreshCw, Search } from 'lucide-react';
 import clsx from 'clsx';
 
 import { devicesApi, sessionsApi } from '../services/api';
-import type { NetflowSession, SessionEndReason, SessionList } from '../services/api';
+import type { NetflowSession, SessionEndReason, SessionFilters, SessionList } from '../services/api';
 import DevicePicker from '../components/common/DevicePicker';
 import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { formatBytes } from '../utils/firewallSummary';
 import { sessionsUrlFilters } from '../utils/destinationLinks';
 import { customWindow } from '../utils/sessionRange';
+import { blobErrorMessage, saveBlob } from '../utils/saveBlob';
 
 const PAGE_SIZE = 100;
 
@@ -86,7 +87,7 @@ export default function SessionsPage() {
   const [applied, setApplied] = useState<SearchFilters>(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
   // Unchanged filters: Search runs the same search again.
-  const search = () => { if (!dirty) { void refetch(); return; } setApplied(draft); setPage(0); };
+  const search = () => { if (!dirty) { void refetch(); return; } setApplied(draft); setPage(0); exporting.reset(); };
   const linkWindow = applied.range === 'window' ? fromUrl.window : null;
   const appliedCustom = applied.range === 'custom' ? customWindow(applied.customFrom, applied.customTo) : null;
   // Off for looking back through history; remembered between visits.
@@ -101,25 +102,61 @@ export default function SessionsPage() {
     queryFn: () => devicesApi.list().then((r) => r.data),
   });
 
-  const { data, isLoading, isFetching, error, refetch } = useQuery<SessionList>({
-    queryKey: ['sessions', { applied, page }],
+  // The filters as last searched with, and the name the server gave that
+  // search (#751): later pages and the export read its matches, so they start
+  // at once and nothing moves between them until the search runs again.
+  const searched = useRef<{ filters: SearchFilters; search: string | null } | null>(null);
+  const paramsFor = (f: SearchFilters): SessionFilters => ({
+    since: linkWindow ? linkWindow.since : appliedCustom ? appliedCustom.since : new Date(Date.now() - (RANGES[f.range] ?? RANGES['24h']).ms).toISOString(),
+    until: (linkWindow ? linkWindow.until : appliedCustom?.until) ?? undefined,
+    address: f.address || undefined,
+    peer: f.peer || undefined,
+    port: f.port || undefined,
+    deviceId: f.deviceId ? Number(f.deviceId) : undefined,
+    protocol: f.protocol || undefined,
+    reason: f.reason || undefined,
+  });
+
+  // The search: its first page, and what the other pages need to ask for.
+  const first = useQuery<SessionList & { params: SessionFilters }>({
+    queryKey: ['sessions', applied],
     enabled: applied.range !== 'custom' || appliedCustom !== null,
     // The signal stops a search on the server when it's changed or the page is left.
+    queryFn: async ({ signal }) => {
+      const params = paramsFor(applied);
+      const again = searched.current?.filters === applied ? searched.current.search : null;
+      const r = (await sessionsApi.list({ ...params, limit: PAGE_SIZE, offset: 0, ...(again ? { search: again, rerun: 1 } : {}) }, signal)).data;
+      searched.current = { filters: applied, search: r.search };
+      return { ...r, params };
+    },
+    placeholderData: keepPreviousData,
+    // React Query doesn't start a refresh while one is still running. Further
+    // pages stay as they are: a new search would move the rows being read.
+    refetchInterval: autoRefresh && page === 0 ? 30_000 : false,
+  });
+  const ready = first.data && !first.isPlaceholderData ? first.data : null;
+  const later = useQuery<SessionList>({
+    queryKey: ['sessions-page', applied, page, first.dataUpdatedAt],
+    enabled: page > 0 && ready !== null,
     queryFn: ({ signal }) => sessionsApi.list({
-      since: linkWindow ? linkWindow.since : appliedCustom ? appliedCustom.since : new Date(Date.now() - (RANGES[applied.range] ?? RANGES['24h']).ms).toISOString(),
-      until: (linkWindow ? linkWindow.until : appliedCustom?.until) ?? undefined,
-      address: applied.address || undefined,
-      peer: applied.peer || undefined,
-      port: applied.port || undefined,
-      deviceId: applied.deviceId ? Number(applied.deviceId) : undefined,
-      protocol: applied.protocol || undefined,
-      reason: applied.reason || undefined,
-      limit: PAGE_SIZE,
-      offset: page * PAGE_SIZE,
+      ...ready!.params, limit: PAGE_SIZE, offset: page * PAGE_SIZE, search: ready!.search ?? undefined,
     }, signal).then((r) => r.data),
     placeholderData: keepPreviousData,
-    // React Query doesn't start a refresh while one is still running.
-    refetchInterval: autoRefresh ? 30_000 : false,
+    staleTime: Infinity,
+  });
+  const data = page > 0 ? later.data ?? first.data : first.data;
+  const isLoading = first.isLoading;
+  const isFetching = first.isFetching || later.isFetching;
+  const error = first.error ?? (page > 0 ? later.error : null);
+  const refetch = first.refetch;
+
+  const exporting = useMutation({
+    meta: { inlineError: true },
+    mutationFn: async () => {
+      const res = await sessionsApi.exportCsv({ ...ready!.params, search: ready!.search ?? undefined })
+        .catch(async (e: unknown) => { throw new Error(await blobErrorMessage(e, 'The export failed')); });
+      saveBlob(res.data, `sessions-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`);
+    },
   });
 
   // A custom range without a start lists nothing, not the last range's rows.
@@ -149,12 +186,17 @@ export default function SessionsPage() {
             <Link to="/network-services/netflow" className="text-blue-600 dark:text-blue-400 hover:underline">NetFlow</Link> page.
           </p>
         </div>
-        <div className="flex items-center gap-3 self-start sm:self-auto">
+        <div className="flex items-center gap-3 flex-wrap self-start sm:self-auto">
           <label className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-300 cursor-pointer"
-            title="Run the search again every 30 seconds. Turn it off to look back through history.">
+            title="Run the search again every 30 seconds while the first page shows. Turn it off to look back through history.">
             <input type="checkbox" checked={autoRefresh} onChange={(e) => toggleAutoRefresh(e.target.checked)} />
             Auto-refresh
           </label>
+          <button onClick={() => exporting.mutate()} disabled={exporting.isPending || waiting || !ready || total === 0}
+            title={`Download ${data?.totalCapped ? 'the newest 10,000 sessions' : 'every session'} this search found, all pages of them`}
+            className="btn-secondary flex items-center gap-2 whitespace-nowrap">
+            <Download className={clsx('w-4 h-4', exporting.isPending && 'animate-pulse')} />{exporting.isPending ? 'Exporting…' : 'Export CSV'}
+          </button>
           <button onClick={() => void refetch()} disabled={isFetching} className="btn-secondary flex items-center gap-2">
             <RefreshCw className={clsx('w-4 h-4', isFetching && 'animate-spin')} />Refresh
           </button>
@@ -232,6 +274,10 @@ export default function SessionsPage() {
         <div className="text-sm text-gray-500 dark:text-slate-400">Pick a start time to list sessions.</div>
       )}
       {customError && <div className="text-sm text-red-600 dark:text-red-400">{customError}</div>}
+      {exporting.error && <div role="alert" className="text-sm text-red-600 dark:text-red-400">{exporting.error.message}</div>}
+      {exporting.isSuccess && data?.totalCapped && (
+        <div className="text-sm text-gray-500 dark:text-slate-400">The file has the newest 10,000 sessions. To get older ones, narrow the search or end its time range earlier.</div>
+      )}
       {errorText && <div className="text-sm text-red-600 dark:text-red-400">{errorText}</div>}
 
       {isLoading ? (
@@ -265,7 +311,7 @@ export default function SessionsPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">
                 {sessions.map((s) => <SessionRow key={s.id} s={s} formatDateTime={formatDateTime}
-                  onAddress={(a) => { setAddress(a); setApplied({ ...applied, address: a }); setPage(0); }} />)}
+                  onAddress={(a) => { setAddress(a); setApplied({ ...applied, address: a }); setPage(0); exporting.reset(); }} />)}
               </tbody>
             </table>
           </div>
