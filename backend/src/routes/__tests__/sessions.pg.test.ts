@@ -282,6 +282,9 @@ suite('session log (#415)', () => {
       expect(r.body.databaseBytes).toBeGreaterThan(0);
       const clearable = r.body.tables.filter((t: { clear: string | null }) => t.clear).map((t: { table: string }) => t.table).sort();
       expect(clearable).toEqual(['client_destinations', 'netflow_sessions']);
+      // The query it shows is one that runs, and gives what's listed.
+      const shown = await db.query<{ table: string; bytes: string }>(r.body.sql);
+      expect(shown.map((t) => t.table)).toEqual(expect.arrayContaining(r.body.tables.map((t: { table: string }) => t.table)));
     });
 
     it('shows the server health to whoever reads the settings, nobody else', async () => {

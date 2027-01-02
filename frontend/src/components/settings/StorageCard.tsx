@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { HardDrive, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, HardDrive, Loader2 } from 'lucide-react';
 import { settingsApi, type StorageInfo } from '../../services/api';
 import { apiErrorMessage } from '../../utils/apiError';
 import { formatBytes } from '../../utils/formatBytes';
@@ -22,6 +23,29 @@ export function sessionNote(s: StorageInfo['sessions'], formatDate: (iso: string
   }
   return 'The session log is kept in one table per day, so keeping fewer days gives its space back within the hour.'
     + (s.oldUntil ? ` Sessions from before the update are still in one table, which goes on ${formatDate(s.oldUntil)}.` : '');
+}
+
+/** The query the list comes from, to run by hand. */
+function SqlBlock({ sql }: { sql: string }) {
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-3">
+      <button type="button" className="text-xs text-blue-600 dark:text-blue-400 hover:underline" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        {shown ? 'Hide SQL' : 'Show SQL'}
+      </button>
+      {shown && (
+        <div className="mt-2 space-y-2">
+          <p className="text-xs text-ink-3">This is the query behind the list. It only reads, so you can run it in <code className="font-mono">psql</code> yourself.</p>
+          <pre className="p-3 rounded bg-gray-50 dark:bg-slate-800 font-mono text-xs text-ink-2 overflow-x-auto" tabIndex={0}>{sql}</pre>
+          <button type="button" className="btn-secondary flex items-center gap-1.5 text-xs"
+            onClick={() => { void navigator.clipboard?.writeText(sql).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -97,6 +121,7 @@ export default function StorageCard({ isAdmin }: { isAdmin: boolean }) {
               </li>
             ))}
           </ul>
+          <SqlBlock sql={data.sql} />
           {clear.isSuccess && <p className="text-sm text-ink-2 mt-2" role="status">Cleared: {formatBytes(clear.data.freed)} freed.</p>}
           {clear.isError && <p className="text-sm text-bad mt-2" role="alert">{apiErrorMessage(clear.error, 'Couldn’t clear it')}</p>}
         </>

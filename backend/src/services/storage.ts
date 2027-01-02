@@ -17,11 +17,11 @@ const NAMES: Record<string, string> = {
 };
 
 /**
- * What the Storage card reads. A table kept in
+ * What the Storage card reads, and shows when asked. A table kept in
  * partitions (the session log, by day) counts as one. Rows are the planner's
  * estimate: counting 200 million takes minutes.
  */
-const TABLE_SIZES_SQL = `SELECT COALESCE(p.relname, c.relname) AS "table",
+export const TABLE_SIZES_SQL = `SELECT COALESCE(p.relname, c.relname) AS "table",
        SUM(pg_total_relation_size(c.oid)) AS bytes,
        SUM(GREATEST(c.reltuples, 0))::bigint AS rows
   FROM pg_class c
@@ -38,6 +38,7 @@ export interface StorageInfo {
   databaseBytes: number;
   /** Whether the session log gives its space back by itself as days pass (sessionPartitions). */
   sessions: { byDay: boolean; waiting: Waiting; oldUntil: string | null };
+  sql: string;
   tables: Array<{ table: string; name: string; bytes: number; rows: number; clear: Clearable | null }>;
 }
 
@@ -55,6 +56,7 @@ export async function storageInfo(): Promise<StorageInfo> {
     paused,
     databaseBytes: Number(db[0]?.bytes ?? 0),
     sessions,
+    sql: TABLE_SIZES_SQL,
     tables: tables
       .filter((t, i) => i < 5 || clearOf(t.table))
       .map((t) => ({ table: t.table, name: NAMES[t.table] ?? t.table, bytes: Number(t.bytes), rows: Number(t.rows), clear: clearOf(t.table) })),

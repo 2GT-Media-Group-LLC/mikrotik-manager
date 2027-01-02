@@ -717,6 +717,12 @@ If the disk is so full that MikroMan won't start, do the same from the server. F
 docker exec -i mikrotik-manager-postgres-1 psql -U mikrotik -d mikrotik_manager -c "truncate netflow_sessions"
 ```
 
+**Show SQL** under the list shows the query MikroMan reads the table sizes with, to copy and run yourself:
+
+```bash
+docker exec -it mikrotik-manager-postgres-1 psql -U mikrotik -d mikrotik_manager
+```
+
 Old Docker images take space too. `docker image prune` removes the ones updates left behind. Never
 prune volumes: that's where your data is.
 
