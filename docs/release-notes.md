@@ -7,7 +7,7 @@ on `main` and the `:latest` images ([release channels](configuration.md#release-
 1.1 ended with 1.1.54: it gets no more updates, security fixes included, so update to 1.2
 ([Upgrading from 1.1](#upgrading-from-11)).
 
-## Next release
+## 1.2.2
 
 - **Firewall Logs shows packets of connections that NAT has changed.** RouterOS adds the NAT addresses to
   those log lines, and MikroMan couldn't read them, so it left them out.
