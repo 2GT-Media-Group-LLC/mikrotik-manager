@@ -25,7 +25,7 @@ router.use(requireAuth);
 guardIdParams(router, ['id'], 'Not found');
 
 import { assessCommand, COMMAND_TOO_LONG, MAX_COMMAND_LENGTH } from '../utils/commandRisk';
-import { spreadsheetSafe } from '../utils/csvSafe';
+import { csvCell } from '../utils/csvSafe';
 import { refuseSecrets } from '../utils/secretAccess';
 import { parseScheduleInput, nextRunAt, describeSchedule, type ScheduleInput } from '../utils/commandSchedule';
 import { commandScheduler, resolveTargets, appTimeZone, type ScheduleRow } from '../services/CommandScheduler';
@@ -299,18 +299,13 @@ router.get('/runs/:id/export', async (req, res) => {
   // The same rule as the run's page: no device output for viewers.
   const showOutput = await canSeeRunOutput(req, req.params.id);
 
+  // Always quoted: output routinely contains commas, quotes and newlines, and
+  // a record that cannot be reopened is not an archive. Text is made
+  // formula-safe (U9).
+  //
   // Timestamps arrive from the driver as Date objects, whose default string form
   // ("Thu Sep 03 2026 15:45:29 GMT+0000 (Coordinated Universal Time)") no
   // spreadsheet will parse. ISO is both sortable and machine-readable.
-  const esc = (v: unknown) => {
-    // Text is made formula-safe; numbers and dates are left as they are (U9).
-    const t = v == null ? '' : v instanceof Date ? v.toISOString()
-      : typeof v === 'string' ? spreadsheetSafe(v) : String(v);
-    // Always quote: output routinely contains commas, quotes and newlines, and
-    // a record that cannot be reopened is not an archive.
-    return `"${t.replace(/"/g, '""')}"`;
-  };
-
   const shownRun = showOutput ? run : runForViewer(run);
   const lines = [
     ['run_id', 'run_name', 'command', 'run_status', 'device', 'ip_address', 'wave',
@@ -319,7 +314,7 @@ router.get('/runs/:id/export', async (req, res) => {
       run.id, shownRun.name, showOutput ? run.command : '(hidden)', run.status, r.device_name.trim(), r.ip_address, r.wave,
       r.status, r.guarded, r.started_at ?? '', r.finished_at ?? '', showOutput ? r.output ?? '' : '(hidden)',
       (showOutput ? r.error : errorForViewer(r.error)) ?? '',
-    ].map(esc).join(',')),
+    ].map(csvCell).join(',')),
   ];
 
   const stamp = new Date(run.created_at).toISOString().slice(0, 19).replace(/[:T]/g, '-');

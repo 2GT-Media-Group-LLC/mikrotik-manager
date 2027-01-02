@@ -60,6 +60,8 @@ describe('the subnets', () => {
 describe('the headers', () => {
   it('turn a sort round on a second click, and start usage with the fullest', () => {
     expect(nextSort(null, 'name')).toEqual({ by: 'name', dir: 'asc' });
+    expect(nextSort(null, 'count', ['count'])).toEqual({ by: 'count', dir: 'desc' });
+    expect(nextSort({ by: 'count', dir: 'desc' }, 'count', ['count'])).toEqual({ by: 'count', dir: 'asc' });
     expect(nextSort({ by: 'name', dir: 'asc' }, 'name')).toEqual({ by: 'name', dir: 'desc' });
     expect(nextSort<string>({ by: 'name', dir: 'desc' }, 'usage')).toEqual({ by: 'usage', dir: 'desc' });
   });

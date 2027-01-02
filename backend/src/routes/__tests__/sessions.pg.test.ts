@@ -24,12 +24,26 @@ jest.mock('../../middleware/auth', () => {
     },
   };
 });
+/** What the kept searches use of Redis (#751), and a way to take it down. */
+const mockRedis = { down: false, keys: new Map<string, string>(), lists: new Map<string, string[]>() };
 jest.mock('../../config/redis', () => {
+  const up = <A extends unknown[], T>(f: (...a: A) => T) => async (...a: A) => { if (mockRedis.down) throw new Error('down'); return f(...a); };
+  const list = (k: string) => mockRedis.lists.get(k) ?? [];
+  const limiter = {
+    get: up((k: string) => mockRedis.keys.get(k) ?? null),
+    set: up((k: string, v: string) => { mockRedis.keys.set(k, v); return 'OK'; }),
+    expire: up(() => 1),
+    del: up((...k: string[]) => k.forEach((x) => mockRedis.keys.delete(x))),
+    lrem: up((k: string, _n: number, v: string) => { mockRedis.lists.set(k, list(k).filter((x) => x !== v)); }),
+    lpush: up((k: string, v: string) => { mockRedis.lists.set(k, [v, ...list(k)]); }),
+    lrange: up((k: string, from: number, to: number) => list(k).slice(from, to === -1 ? undefined : to + 1)),
+    ltrim: up((k: string, from: number, to: number) => { mockRedis.lists.set(k, list(k).slice(from, to + 1)); }),
+  };
   const stub = (): unknown => new Proxy({}, {
     get: (_t, prop) => (prop === 'then' ? undefined : prop === 'status' ? 'ready'
       : () => Promise.resolve(prop === 'set' ? 'OK' : null)),
   });
-  return { redis: stub(), limiterRedis: () => stub(), createRedisConnection: () => stub() };
+  return { redis: stub(), limiterRedis: () => limiter, createRedisConnection: () => stub() };
 });
 jest.mock('../../config/influxdb', () => ({ getQueryApi: jest.fn(), getWriteApi: jest.fn(), bucket: 'test' }));
 
@@ -217,7 +231,7 @@ suite('session log (#415)', () => {
       let running: Promise<{ status: number }>[] = [];
       await locked(async () => {
         running = Array.from({ length: 3 }, () => request(app).get('/api/sessions').then((r) => r));
-        expect(await until(6)).toBe(6);
+        expect(await until(3)).toBe(3);
         const res = await request(app).get('/api/sessions');
         expect([res.status, res.body.code]).toEqual([429, 'too_many_searches']);
         expect((await db.query('SELECT 1 AS ok'))).toEqual([{ ok: 1 }]);
@@ -234,7 +248,7 @@ suite('session log (#415)', () => {
           const stop = new AbortController();
           const port = (server.address() as { port: number }).port;
           const call = fetch(`http://127.0.0.1:${port}/api/sessions`, { signal: stop.signal }).catch(() => 'aborted');
-          expect(await until(2)).toBe(2);
+          expect(await until(1)).toBe(1);
           stop.abort();
           expect(await call).toBe('aborted');
           expect(await until(0)).toBe(0);
@@ -272,6 +286,123 @@ suite('session log (#415)', () => {
     expect((await request(app).put(`/api/sessions/devices/${id.devA}`).send({ enabled: false })).status).toBe(403);
     const flags = await db.query<{ id: number; netflow_sessions: boolean }>(`SELECT id, netflow_sessions FROM devices ORDER BY id`);
     expect(flags).toEqual([{ id: id.devA, netflow_sessions: true }, { id: id.devB, netflow_sessions: false }]);
+  });
+
+  describe('pages of a search, and the CSV export (#751)', () => {
+    const row = (site: string, n: number, over = '') => `INSERT INTO netflow_sessions
+      (device_id, protocol, client_addr, client_port, server_addr, server_port, started_at, ended_at, end_reason, app)
+      SELECT ${id[site]}, 6, '198.51.100.7', 1000 + g, '203.0.113.80', 8443, NOW() - INTERVAL '2 hours', NOW() - g * INTERVAL '1 second', 'fin', ${over || 'NULL'}
+        FROM generate_series(1, ${n}) g`;
+    const list = (q: Record<string, string>) => request(app).get('/api/sessions').query({ port: '8443', ...q });
+    const ports = (r: { body: { sessions: { client_port: number }[] } }) => r.body.sessions.map((s) => s.client_port - 1000);
+    /** Searches of the table: what a page mustn't do again. */
+    const searches = async (run: () => Promise<unknown>) => {
+      const spy = jest.spyOn((require('pg') as typeof import('pg')).Client.prototype, 'query');
+      try {
+        await run();
+        return spy.mock.calls.filter(([t]) => /SELECT s\.id FROM netflow_sessions/.test(String(t))).length;
+      } finally { spy.mockRestore(); }
+    };
+
+    beforeAll(async () => { await db.query(row('devA', 250)); await db.query(row('devB', 3)); });
+    beforeEach(() => { mockRedis.down = false; mockRedis.keys.clear(); mockRedis.lists.clear(); });
+    afterAll(() => db.query(`DELETE FROM netflow_sessions WHERE server_port = 8443`));
+
+    it('pages through the matches as they were found, without searching again', async () => {
+      const first = await list({ deviceId: String(id.devA), limit: '100' });
+      expect([first.body.total, first.body.totalCapped, first.body.search]).toEqual([250, false, expect.stringMatching(/^[0-9a-f]{32}$/)]);
+      // A new session, and one of the old ones still going: the pages stay put.
+      await db.query(`INSERT INTO netflow_sessions (device_id, protocol, client_addr, client_port, server_addr, server_port, started_at, ended_at, end_reason)
+        VALUES ($1, 6, '198.51.100.7', 9999, '203.0.113.80', 8443, NOW(), NOW(), 'fin')`, [id.devA]);
+      await db.query(`UPDATE netflow_sessions SET ended_at = NOW(), bytes_in = 77 WHERE server_port = 8443 AND client_port = 1150 AND device_id = $1`, [id.devA]);
+      let second = first, third = first;
+      const page = { deviceId: String(id.devA), limit: '100', search: first.body.search as string };
+      expect(await searches(async () => { second = await list({ ...page, offset: '100' }); third = await list({ ...page, offset: '200' }); })).toBe(0);
+      expect(ports(first)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
+      expect(ports(second)).toEqual(Array.from({ length: 100 }, (_, i) => i + 101));
+      expect(ports(third)).toEqual(Array.from({ length: 50 }, (_, i) => i + 201));
+      expect(second.body.sessions[49].bytes_in).toBe(77);
+      expect([second.body.total, second.body.search]).toEqual([250, first.body.search]);
+      // Running it again finds the new one, under the same name.
+      const again = await list({ ...page, rerun: '1' });
+      expect([again.body.total, again.body.search, again.body.sessions.some((s: { client_port: number }) => s.client_port === 9999)]).toEqual([251, first.body.search, true]);
+      await db.query(`DELETE FROM netflow_sessions WHERE client_port = 9999`);
+      await db.query(`UPDATE netflow_sessions SET ended_at = (SELECT ended_at - INTERVAL '1 second' FROM netflow_sessions WHERE server_port = 8443 AND client_port = 1149)
+        WHERE server_port = 8443 AND client_port = 1150`);
+    });
+
+    it("searches again for other filters, another site, or another account's search", async () => {
+      const { search } = (await list({})).body;
+      expect(await searches(() => list({ search, offset: '100' }))).toBe(0);
+      expect(await searches(async () => {
+        const r = await list({ search, reason: 'aged-out' });
+        expect(r.body.total).toBe(0);
+      })).toBe(1);
+      const all = (await list({})).body.search;
+      currentUser = { userId: 2, username: 'op', role: 'operator', siteRoles: { [id.B]: 'operator' } };
+      const scoped = await list({ search: all });
+      expect([scoped.body.total, new Set(scoped.body.sessions.map((s: { device_id: number }) => s.device_id))]).toEqual([3, new Set([id.devB])]);
+      const fleet = (await (async () => { currentUser = fleetAdmin(); return list({}); })()).body.search;
+      currentUser = { ...fleetAdmin(), userId: 3 };
+      expect(await searches(() => list({ search: fleet }))).toBe(1);
+      expect((await list({ search: 'x' })).status).toBe(400);
+      expect((await list({ search: '../../etc' })).status).toBe(400);
+    });
+
+    it("leaves out a device that has moved to another site since the search", async () => {
+      currentUser = { userId: 4, username: 'op', role: 'operator', siteRoles: { [id.B]: 'operator' } };
+      const { search } = (await list({})).body;
+      await db.query(`UPDATE devices SET site_id = $2 WHERE id = $1`, [id.devB, id.A]);
+      try { expect((await list({ search })).body.sessions).toEqual([]); }
+      finally { await db.query(`UPDATE devices SET site_id = $2 WHERE id = $1`, [id.devB, id.B]); }
+    });
+
+    it('works without Redis, one search a page', async () => {
+      mockRedis.down = true;
+      const first = await list({ deviceId: String(id.devA) });
+      expect([first.status, first.body.total, first.body.search]).toEqual([200, 250, null]);
+      const second = await list({ deviceId: String(id.devA), offset: '100' });
+      expect([second.status, ports(second)[0]]).toEqual([200, 101]);
+      expect((await request(app).get('/api/sessions/export').query({ port: '8443' })).status).toBe(200);
+    });
+
+    it('keeps the last ten searches of an account', async () => {
+      for (let i = 0; i < 12; i++) await list({ limit: '1' });
+      expect(mockRedis.keys.size).toBe(10);
+    });
+
+    it('counts and keeps 10,000, and still reads pages past them', async () => {
+      await db.query(row('devB', 10_050).replaceAll('8443', '9443'));
+      try {
+        const first = await list({ port: '9443' });
+        expect([first.body.total, first.body.totalCapped]).toEqual([10_000, true]);
+        const q = { port: '9443', search: first.body.search as string };
+        expect(ports(await list({ ...q, offset: '9900' })).at(-1)).toBe(10_000);
+        expect(ports(await list({ ...q, offset: '10000' }))).toEqual(Array.from({ length: 50 }, (_, i) => 10_001 + i));
+        const csv = await request(app).get('/api/sessions/export').query(q);
+        expect(csv.text.trimEnd().split('\r\n')).toHaveLength(10_001);
+      } finally { await db.query(`DELETE FROM netflow_sessions WHERE server_port = 9443`); }
+    });
+
+    it('exports every match in order, with text that a spreadsheet would run made safe', async () => {
+      await db.query(`UPDATE netflow_sessions SET app = '=1+1,"x"' WHERE server_port = 8443 AND client_port = 1001 AND device_id = $1`, [id.devA]);
+      const q = { port: '8443', deviceId: String(id.devA) };
+      const { search } = (await list(q)).body;
+      let res = {} as request.Response;
+      expect(await searches(async () => { res = await request(app).get('/api/sessions/export').query({ ...q, search }); })).toBe(0);
+      expect(res.headers['content-type']).toMatch(/^text\/csv/);
+      expect(res.headers['content-disposition']).toMatch(/^attachment; filename="sessions-[\d-]+\.csv"$/);
+      const lines = res.text.trimEnd().split('\r\n');
+      expect(lines).toHaveLength(251);
+      expect(lines[0]).toContain('"ended_utc","started_utc","duration_seconds","device","client_address","client_port"');
+      expect(lines[1]).toContain(`"'=1+1,""x"""`);
+      expect(lines.slice(1).map((l) => Number(l.split('","')[5]) - 1000)).toEqual(Array.from({ length: 250 }, (_, i) => i + 1));
+      // The same rows as the page: a viewer of one site gets that site's.
+      currentUser = { userId: 5, username: 'v', role: 'viewer', siteRoles: { [id.B]: 'viewer' } };
+      const own = await request(app).get('/api/sessions/export').query({ port: '8443', search });
+      expect(own.text.trimEnd().split('\r\n')).toHaveLength(4);
+      expect((await request(app).get('/api/sessions/export').query({ port: 'x' })).status).toBe(400);
+    });
   });
 
   // Last: it empties the table the tests above read (#771).

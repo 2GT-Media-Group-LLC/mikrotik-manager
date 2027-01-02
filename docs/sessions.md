@@ -71,8 +71,8 @@ client behind masquerade), port, protocol, ending, device and time range. Set th
 want, then press **Search** or Enter: changing a filter doesn't run a search by itself, so a
 long range with several filters runs once. Click any address in the table to search for it.
 
-**Auto-refresh** runs the search again every 30 seconds. Turn it off to look back through
-history without the list moving; the choice is remembered. A search that takes longer than 25
+**Auto-refresh** runs the search again every 30 seconds while the first page shows. Turn it off
+to look back through history without the list moving; the choice is remembered. A search that takes longer than 25
 seconds is stopped and says so: narrow the time range, or add an address, port or device. On a
 slow server, an admin can allow up to 120 seconds with **Settings → General → Session Search
 Limit**. A proxy in front of MikroMan may have a shorter limit of its own. Leaving the page, or
@@ -90,6 +90,34 @@ are listed, whichever of them started the connection. A destination clicked unde
 goes** on a client's page opens Sessions this way, with the list's hours as the time range
 (see [Traffic analytics](traffic.md#from-a-destination-to-its-sessions)). Clear either box, or
 pick another range, to widen the list again.
+
+## Pages
+
+A search runs once. Its matches, up to 10,000, are kept for 15 minutes after you last used them,
+so the next pages open at once, however long the search took
+([#751](https://github.com/2GT-Media-Group-LLC/mikrotik-manager/issues/751)). When more match,
+the total reads **10,000+**; pages past the 10,000th session still open, each with a search of
+its own, so they take longer.
+
+The pages show what the search found. A connection that came later isn't added, and nothing moves
+from one page to the next, until the search runs again: press **Refresh** or **Search**. A
+connection that was still open shows its latest times and byte counts. After 15 minutes unused,
+the next page you open runs the search again by itself.
+
+## Export to CSV
+
+**Export CSV** downloads every session the search found, not just the page shown, with the same
+filters and newest first. It stops at 10,000: to get older ones, narrow the search or end its time
+range earlier. Anyone who can see the sessions can export them, for the same sites.
+
+The file opens in Excel and other spreadsheets. Times are in UTC. Addresses, ports, NAT addresses,
+names, bytes, packets, TCP flags and the ending each have a column. A name that starts with `=`,
+`+`, `-` or `@` gets an apostrophe in front, so a spreadsheet shows it instead of running it as a
+formula.
+
+Scripts can get the same file from `GET /api/sessions/export`, with the filters of
+`GET /api/sessions`. To page through a search there, send the `search` value from its first answer
+back with the same filters and another `offset`; add `rerun=1` to run it again.
 
 ## Routers behind NAT
 

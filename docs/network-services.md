@@ -25,7 +25,11 @@ lists the rest.
 - **IPv4 Leases** lists a device's leases. Click a column's header to sort by it;
   this browser remembers it. **All**, **Static** and **Dynamic** at the top of
   the list (with how many of each) pick which ones it shows, and this browser remembers the
-  choice; the IPv6 bindings follow it too. Add a reservation with **Static**, remove one with
+  choice; the IPv6 bindings follow it too. **Expires After** is the time left on a lease when the
+  list was read: hover over it for the time of day. A lease no client holds, as with a static one
+  that isn't in use, has none. **Status** is the router's own word: *bound* is in use, *waiting* is
+  a static lease no client has asked for. **Columns** picks which columns show, in both lists, and
+  this browser remembers it. Add a reservation with **Static**, remove one with
   its delete button (it asks first). Each dynamic lease has **Make static**, which turns it
   into a reservation for the address it has now, as WinBox's Make Static does (#555).
   A static lease's edit button changes its address, MAC address (DUID for IPv6), server and

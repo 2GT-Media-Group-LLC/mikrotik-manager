@@ -30,6 +30,14 @@ is left out, so retries from new ports stay on one line. Click a count to see it
 **Raw**, which shows every line as the device logged it. The page remembers which view you
 used last.
 
+Click a column's header to sort the groups by it, and again to turn the order around. The sort
+covers every group, not just the page shown. Addresses sort in number order, so .9 comes before
+.10, also while a name shows in their place, and empty cells come last either way. **Last Seen**,
+**Count** and **First Seen** start with the latest or the most. This browser remembers the choice.
+**Raw** stays newest first. The API takes it as `?view=grouped&sort=source&dir=asc`, where `sort`
+is `last`, `action`, `count`, `device`, `source`, `destination`, `protocol`, `application`,
+`rule`, `from`, `to` or `first`.
+
 Grouping reads the newest 100,000 lines that match the filters; narrow by device or search to
 look further back.
 
@@ -39,7 +47,7 @@ see [Sessions](sessions.md), built from NetFlow.
 ## Zones
 
 On a device whose firewall is managed with [zones](devices.md#zones), the In and Out columns
-become **From zone** and **To zone** and show zone names instead of interfaces. Traffic to or
+become **From Zone** and **To Zone** and show zone names instead of interfaces. Traffic to or
 from the router itself shows **Router** as its zone. The chain is left out on those lines,
 since the zones already say where the traffic went.
 
@@ -68,15 +76,24 @@ without zones don't match a zone filter.
 ## Resolve names
 
 **Resolve names** shows names in place of addresses. Hover a name to see its address. A name
-comes from one of two places:
+comes from the first of these that has one:
 
 - the hostname of a [client](clients.md) the manager knows at the same site;
+- otherwise, the name a DNS lookup at that site answered with, when MikroMan reads your DNS
+  server or the router's DNS cache;
 - otherwise, a reverse DNS (PTR) lookup from the manager's own resolver.
 
 Reverse DNS answers are kept for an hour and misses for ten minutes. A page waits at most
 1.5 seconds for them, and slower answers show on the next refresh. The setting is off by
 default, because reverse DNS sends the addresses on the page to the manager's DNS server.
-Search still matches addresses, not names.
+
+With **Resolve names** on, search finds these names too: `nvr` brings in the lines of every address
+that shows a name with *nvr* in it. The name has to be the one shown, so an address that belonged
+to that client before, or a client with that address at another site, isn't brought in. That
+covers clients' hostnames, and names your own DNS answered with (from AdGuard Home, Pi-hole,
+NextDNS or a router's DNS cache). Names from reverse DNS can't be searched: MikroMan only knows the
+ones looked up for a page in the last hour, so the same search would find different lines each
+time. Hover the name to see its address, and search for that.
 
 ## Application and row colors
 
@@ -84,8 +101,9 @@ The **Application** column names the service behind a line's port (#415): 443 is
 SUBMISSION, 8291 is WINBOX. It goes by the destination port, or by the source port for a reply
 (a DNS answer from port 53 back to a client shows as DNS). The grouped view has only the
 destination port, so it names that. Names come from a built-in list based on `/etc/services`,
-plus the MikroTik ports it doesn't know (WinBox, the API, MNDP, bandwidth test). Search still
-matches ports, not names.
+plus the MikroTik ports it doesn't know (WinBox, the API, MNDP, bandwidth test). Search finds
+these names, and the ones you add: `winbox` brings in port 8291. In the grouped view it goes by the
+destination port, as the column does.
 
 Names you add under **Settings → Firewall Logs** also name applications in
 [Traffic](traffic.md#what-it-shows), for ports it would otherwise count as Other TCP or Other UDP.
@@ -118,7 +136,8 @@ still within the firewall log retention are there to find), and a link can
 open it with `?range=1h|24h|7d|30d`. **Custom…** sets a window of your own: a start date and
 time, and an end, or no end for up to now. The API takes it as `?since=` and `?until=`.
 Results can be filtered by device, action, protocol, [zone](#zones), or text such as an
-address, port, interface, or log prefix.
+address, port, interface, log prefix, [application](#application-and-row-colors), zone name or,
+with [Resolve names](#resolve-names) on, a client's name.
 
 The filters and period are remembered in your browser, so the page opens the way you left it.
 A link that brings its own filters, such as a rule's log lines, starts from the defaults plus

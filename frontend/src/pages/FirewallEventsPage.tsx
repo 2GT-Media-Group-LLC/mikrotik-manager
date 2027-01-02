@@ -10,11 +10,13 @@ import { useFleetRefresh } from '../hooks/useFleetRefresh';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import clsx from 'clsx';
 
-import { devicesApi, eventsApi, settingsApi } from '../services/api';
+import { devicesApi, eventsApi, settingsApi, FIREWALL_GROUP_SORTS } from '../services/api';
 import type { FirewallEvent, FirewallGroup, FirewallRuleOption } from '../services/api';
 import HideRulesPicker, { HIDE_MAX, ruleKey } from '../components/firewall/HideRulesPicker';
 import DevicePicker from '../components/common/DevicePicker';
+import SortHeaderCell from '../components/common/SortHeaderCell';
 import { useCanWrite } from '../hooks/useCanWrite';
+import { useRememberedSort } from '../hooks/useRememberedSort';
 import FirewallMonitoringModal from '../components/firewall/FirewallMonitoringModal';
 import { DEFAULT_LOG_FILTERS, FILTERS_KEY, customWindow, isDefaultLogFilters, readLogFilters, toLocalInput, type LogFilters } from '../utils/firewallLogFilters';
 
@@ -183,6 +185,10 @@ export default function FirewallEventsPage() {
   // Grouped by default (#415): one line per rule, source, destination and port.
   const [view, setViewState] = useState<LogView>(() => (readPref(VIEW_KEY) === 'raw' ? 'raw' : 'grouped'));
   const setView = (v: LogView) => { setViewState(v); setPage(0); writePref(VIEW_KEY, v); };
+  // The grouped view's column sort, by the server: over every group, not the page's.
+  const { sort, sortBy: rememberSort } = useRememberedSort('firewall-logs', FIREWALL_GROUP_SORTS,
+    { start: { by: 'last', dir: 'desc' }, descFirst: ['last', 'count', 'first'] });
+  const sortBy = (by: (typeof FIREWALL_GROUP_SORTS)[number]) => { rememberSort(by); setPage(0); };
   // Hostnames and reverse DNS instead of addresses (#415). Off by default:
   // reverse DNS sends the addresses to the manager's resolver.
   const [names, setNamesState] = useState(() => readPref(NAMES_KEY) === '1');
@@ -209,7 +215,7 @@ export default function FirewallEventsPage() {
   const { data, isLoading, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: [
       'firewall-events',
-      { search: debouncedSearch, deviceId, action, protocol, rule, hidden, fromZone, toZone, range, from, to, page, view, names },
+      { search: debouncedSearch, deviceId, action, protocol, rule, hidden, fromZone, toZone, range, from, to, page, view, names, sort: view === 'grouped' ? sort : null },
     ],
     queryFn: async (): Promise<{ events: FirewallEvent[]; groups: FirewallGroup[]; total: number; scanLimit?: number }> => {
       const params = {
@@ -229,7 +235,7 @@ export default function FirewallEventsPage() {
         names: names ? (1 as const) : undefined,
       };
       if (view === 'grouped') {
-        const r = (await eventsApi.firewallGrouped(params)).data;
+        const r = (await eventsApi.firewallGrouped({ ...params, sort: sort?.by, dir: sort?.dir })).data;
         return { events: [], groups: r.groups, total: r.total, scanLimit: r.scanLimit };
       }
       const r = (await eventsApi.firewall(params)).data;
@@ -316,13 +322,13 @@ export default function FirewallEventsPage() {
   const totalLabel = total.toLocaleString();
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const groupedLines = groups.reduce((a, g) => a + g.count, 0);
-  // Zone columns (#415): "From zone / To zone" when every line on the page is
+  // Zone columns (#415): "From Zone / To Zone" when every line on the page is
   // from a zone-managed device, "From / To" when some are, else In / Out.
   const lines: { zoned?: boolean }[] = view === 'grouped' ? groups : events;
   const allZoned = lines.length > 0 && lines.every((l) => l.zoned);
   const anyZoned = lines.some((l) => l.zoned);
-  const fromLabel = allZoned ? 'From zone' : anyZoned ? 'From' : 'In';
-  const toLabel = allZoned ? 'To zone' : anyZoned ? 'To' : 'Out';
+  const fromLabel = allZoned ? 'From Zone' : anyZoned ? 'From' : 'In';
+  const toLabel = allZoned ? 'To Zone' : anyZoned ? 'To' : 'Out';
 
   // A group's own lines: the raw view, narrowed to its source on its device.
   const openLines = (g: FirewallGroup) => {
@@ -426,7 +432,7 @@ export default function FirewallEventsPage() {
           <input
             type="text"
             className="input pl-9"
-            placeholder="Search source, destination, port, interface or prefix…"
+            placeholder={`Search ${names ? 'name, ' : ''}address, port, application, zone, interface or prefix…`}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -610,18 +616,18 @@ export default function FirewallEventsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-slate-700">
-                  <th className="table-header px-4 py-2.5 text-left">Last seen</th>
-                  <th className="table-header px-4 py-2.5 text-left">Action</th>
-                  <th className="table-header px-4 py-2.5 text-right">Count</th>
-                  <th className="table-header px-4 py-2.5 text-left">Device</th>
-                  <th className="table-header px-4 py-2.5 text-left">Source</th>
-                  <th className="table-header px-4 py-2.5 text-left">Destination</th>
-                  <th className="table-header px-4 py-2.5 text-left">Proto</th>
-                  <th className="table-header px-4 py-2.5 text-left">Application</th>
-                  <th className="table-header px-4 py-2.5 text-left">Rule</th>
-                  <th className="table-header px-4 py-2.5 text-left">{fromLabel}</th>
-                  <th className="table-header px-4 py-2.5 text-left">{toLabel}</th>
-                  <th className="table-header px-4 py-2.5 text-left">First seen</th>
+                  <SortHeaderCell label="Last Seen" column="last" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Action" column="action" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Count" column="count" sort={sort} onSort={sortBy} align="right" />
+                  <SortHeaderCell label="Device" column="device" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Source" column="source" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Destination" column="destination" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Proto" column="protocol" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Application" column="application" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="Rule" column="rule" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label={fromLabel} column="from" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label={toLabel} column="to" sort={sort} onSort={sortBy} />
+                  <SortHeaderCell label="First Seen" column="first" sort={sort} onSort={sortBy} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700 table-zebra">

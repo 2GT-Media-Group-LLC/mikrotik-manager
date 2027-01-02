@@ -16,7 +16,11 @@ import DevicePicker from '../components/common/DevicePicker';
 import { shortList } from '../utils/deviceCards';
 import { FilterSegment } from '../components/common/FilterBar';
 import { leaseConflict } from '../utils/dhcpLeaseEdit';
-import { LEASE_COLUMNS, sortLeases } from '../utils/leaseSort';
+import { LEASE_COLUMNS, sortLeases, type LeaseColumn } from '../utils/leaseSort';
+import { LEASE_TABLE_COLUMNS, loadLeaseColumnPrefs, saveLeaseColumnPrefs, visibleLeaseColumns, type LeaseColumnPrefs } from '../utils/leaseColumns';
+import { rosDurationSeconds, shortDuration } from '../utils/rosDuration';
+import ColumnPicker from '../components/devices/ColumnPicker';
+import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
 import { useRememberedSort } from '../hooks/useRememberedSort';
 import SortHeaderCell from '../components/common/SortHeaderCell';
 
@@ -379,16 +383,17 @@ function LeaseViewSwitch({ leases, value, onChange }: { leases: NS[]; value: Lea
 // clicks (#211).
 function Section({ color, title, count, action, children }: SectionProps) {
   return (
-    <div className="card overflow-hidden">
-      <div className="flex items-center border-b border-gray-200 dark:border-slate-700">
+    <div className="card">
+      <div className="flex flex-wrap items-center border-b border-gray-200 dark:border-slate-700">
         <div className="flex items-center gap-2 flex-1 px-5 py-3">
           <Server className={clsx('w-4 h-4', color)} />
           <h2 className="text-sm font-semibold text-gray-700 dark:text-slate-200">{title}</h2>
           <span className="ml-2 text-xs text-gray-400 dark:text-slate-500">{count}</span>
         </div>
-        {action && <div className="px-3">{action}</div>}
+        {action && <div className="px-3 py-1.5">{action}</div>}
       </div>
-      {children}
+      {/* Only the rows are cut to the card's corners: a menu in the header opens past it. */}
+      <div className="overflow-hidden rounded-b-[inherit]">{children}</div>
     </div>
   );
 }
@@ -516,6 +521,10 @@ interface LeaseTableProps {
   /** The table's name, for the sort remembered in this browser. */
   table: string;
   leases: NS[];
+  /** Which columns show, in this browser. */
+  columns: LeaseColumnPrefs;
+  /** When the list was read: a lease's time left counts from then. */
+  readAt: number;
   canWrite: boolean;
   onDelete: (id: string) => void;
   /** Edit a static lease's address, MAC/DUID, server or comment (#665). */
@@ -528,10 +537,23 @@ interface LeaseTableProps {
 
 const LEASE_PREVIEW = 100;
 
-function LeaseTable({ table, leases, canWrite, onDelete, onEdit, onMakeStatic, makingStatic }: LeaseTableProps) {
+/** RouterOS's own word for a lease: bound, waiting, offered... */
+function LeaseStatus({ status }: { status?: string }) {
+  if (!status) return <>—</>;
+  return (
+    <span className={clsx('text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap', status === 'bound' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+      : status === 'waiting' ? 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-300' : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400')}>
+      {status}
+    </span>
+  );
+}
+
+function LeaseTable({ table, leases, columns, readAt, canWrite, onDelete, onEdit, onMakeStatic, makingStatic }: LeaseTableProps) {
   // A busy server can hold thousands of leases: the first 100 show, the rest on
   // request, now that the card is always open (#211).
   const [showAll, setShowAll] = useState(false);
+  const { formatDateTime } = useDateTimeFormat();
+  const shownColumns = visibleLeaseColumns(columns);
   const { sort, sortBy } = useRememberedSort(table, LEASE_COLUMNS);
   // Before the cut, so the first 100 are the first of all of them.
   const sorted = useMemo(() => (sort ? sortLeases(leases, sort) : leases), [leases, sort]);
@@ -542,10 +564,7 @@ function LeaseTable({ table, leases, canWrite, onDelete, onEdit, onMakeStatic, m
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/40">
-            <SortHeaderCell label="MAC / DUID" column="client" sort={sort} onSort={sortBy} />
-            <SortHeaderCell label="Address" column="address" sort={sort} onSort={sortBy} />
-            <SortHeaderCell label="Hostname" column="hostname" sort={sort} onSort={sortBy} />
-            <SortHeaderCell label="Type" column="type" sort={sort} onSort={sortBy} />
+            {shownColumns.map((c) => <SortHeaderCell key={c.id} label={c.label} column={c.id} sort={sort} onSort={sortBy} />)}
             {canWrite && <th className="px-4 py-2.5 text-right text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">Actions</th>}
           </tr>
         </thead>
@@ -554,16 +573,29 @@ function LeaseTable({ table, leases, canWrite, onDelete, onEdit, onMakeStatic, m
             const isStatic = l['dynamic'] !== 'true';
             const clientId = l['mac-address'] || l['duid'] || '—';
             const address = l['address'] || '—';
-            return (
-              <tr key={l['.id'] || i} className={clsx('border-b border-gray-100 dark:border-slate-800 transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/40', i % 2 === 0 ? 'bg-white dark:bg-transparent' : 'bg-gray-50 dark:bg-slate-800/40')}>
-                <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{clientId}</td>
-                <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{address}</td>
-                <td className="px-4 py-3 text-gray-600 dark:text-slate-300">{l['host-name'] || l['comment'] || '—'}</td>
-                <td className="px-4 py-3">
+            const left = rosDurationSeconds(l['expires-after']);
+            const cells: Record<LeaseColumn, React.ReactNode> = {
+              client: <td key="client" className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{clientId}</td>,
+              address: <td key="address" className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-slate-300">{address}</td>,
+              hostname: <td key="hostname" className="px-4 py-3 text-gray-600 dark:text-slate-300">{l['host-name'] || l['comment'] || '—'}</td>,
+              type: (
+                <td key="type" className="px-4 py-3">
                   <span className={clsx('text-xs px-2 py-0.5 rounded-full font-medium', isStatic ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-500')}>
                     {isStatic ? 'Static' : 'Dynamic'}
                   </span>
                 </td>
+              ),
+              expires: (
+                <td key="expires" className="px-4 py-3 text-xs text-gray-600 dark:text-slate-300 whitespace-nowrap"
+                  title={left != null ? `Time left when the list was read. Expires ${formatDateTime(readAt + left * 1000)} unless it's renewed.` : undefined}>
+                  {left != null ? shortDuration(left) : l['expires-after'] || '—'}
+                </td>
+              ),
+              status: <td key="status" className="px-4 py-3 text-xs text-gray-600 dark:text-slate-300"><LeaseStatus status={l['status']} /></td>,
+            };
+            return (
+              <tr key={l['.id'] || i} className={clsx('border-b border-gray-100 dark:border-slate-800 transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/40', i % 2 === 0 ? 'bg-white dark:bg-transparent' : 'bg-gray-50 dark:bg-slate-800/40')}>
+                {shownColumns.map((c) => cells[c.id])}
                 {canWrite && (
                   <td className="px-4 py-3 text-right">
                     {!isStatic && onMakeStatic && (
@@ -636,6 +668,9 @@ export default function NetworkServicesDHCPPage() {
     try { localStorage.setItem('dhcp:lease-view', v); } catch { /* private mode */ }
   };
 
+  const [leaseColumns, setLeaseColumnsState] = useState(loadLeaseColumnPrefs);
+  const setLeaseColumns = (p: LeaseColumnPrefs) => { setLeaseColumnsState(p); saveLeaseColumnPrefs(p); };
+
   const { data: devices = [] } = useQuery({
     queryKey: ['devices'],
     queryFn: () => devicesApi.list().then(r => r.data),
@@ -651,13 +686,13 @@ export default function NetworkServicesDHCPPage() {
     enabled: deviceId > 0,
   });
 
-  const { data: leasesV4 = [] } = useQuery({
+  const { data: leasesV4 = [], dataUpdatedAt: readAtV4 } = useQuery({
     queryKey: ['ns-leases', deviceId, 'ipv4'],
     queryFn: () => networkServicesApi.getLeases(deviceId, 'ipv4').then(r => r.data),
     enabled: deviceId > 0,
   });
 
-  const { data: leasesV6 = [] } = useQuery({
+  const { data: leasesV6 = [], dataUpdatedAt: readAtV6 } = useQuery({
     queryKey: ['ns-leases', deviceId, 'ipv6'],
     queryFn: () => networkServicesApi.getLeases(deviceId, 'ipv6').then(r => r.data),
     enabled: deviceId > 0,
@@ -819,11 +854,12 @@ export default function NetworkServicesDHCPPage() {
           {/* IPv4 leases, all or one kind (#555). Dynamic ones are also on
               Clients, with far more about each client (#229). */}
           <Section color="text-sky-500" title="IPv4 Leases" count={pickLeases(leasesV4, leaseView).length}
-            action={<div className="flex items-center gap-2">
+            action={<div className="flex flex-wrap items-center justify-end gap-2">
               <LeaseViewSwitch leases={leasesV4} value={leaseView} onChange={setLeaseView} />
+              <ColumnPicker prefs={leaseColumns} onChange={setLeaseColumns} columns={LEASE_TABLE_COLUMNS} resizable={false} />
               {canWrite && <button onClick={() => setLeaseForm({ protocol: 'ipv4' })} className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
             </div>}>
-            <LeaseTable table="dhcp-leases-v4" leases={pickLeases(leasesV4, leaseView)} canWrite={canWrite}
+            <LeaseTable table="dhcp-leases-v4" leases={pickLeases(leasesV4, leaseView)} columns={leaseColumns} readAt={readAtV4} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv4' })}
               onEdit={(lease) => setLeaseForm({ protocol: 'ipv4', existing: lease })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv4' })} makingStatic={makingStatic} />
@@ -854,11 +890,12 @@ export default function NetworkServicesDHCPPage() {
 
           {/* IPv6 Leases */}
           <Section color="text-purple-500" title="IPv6 Bindings" count={pickLeases(leasesV6, leaseView).length}
-            action={<div className="flex items-center gap-2">
+            action={<div className="flex flex-wrap items-center justify-end gap-2">
               <LeaseViewSwitch leases={leasesV6} value={leaseView} onChange={setLeaseView} />
+              <ColumnPicker prefs={leaseColumns} onChange={setLeaseColumns} columns={LEASE_TABLE_COLUMNS} resizable={false} />
               {canWrite && <button onClick={() => setLeaseForm({ protocol: 'ipv6' })} className="flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg transition-colors"><Plus className="w-3 h-3" />Static</button>}
             </div>}>
-            <LeaseTable table="dhcp-leases-v6" leases={pickLeases(leasesV6, leaseView)} canWrite={canWrite}
+            <LeaseTable table="dhcp-leases-v6" leases={pickLeases(leasesV6, leaseView)} columns={leaseColumns} readAt={readAtV6} canWrite={canWrite}
               onDelete={(id) => deleteLease.mutate({ id, protocol: 'ipv6' })}
               onEdit={(lease) => setLeaseForm({ protocol: 'ipv6', existing: lease })}
               onMakeStatic={(id) => makeStatic.mutate({ id, protocol: 'ipv6' })} makingStatic={makingStatic} />

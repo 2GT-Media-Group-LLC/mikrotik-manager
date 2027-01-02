@@ -7,3 +7,13 @@
 export function spreadsheetSafe(text: string): string {
   return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 }
+
+/** One CSV cell: always quoted, text made formula-safe, dates as ISO, numbers as they are. */
+export function csvCell(v: unknown): string {
+  const t = v == null ? '' : v instanceof Date ? v.toISOString()
+    : typeof v === 'string' ? spreadsheetSafe(v) : String(v);
+  return `"${t.replace(/"/g, '""')}"`;
+}
+
+/** One CSV line, with its line end. */
+export const csvLine = (cells: unknown[]): string => `${cells.map(csvCell).join(',')}\r\n`;

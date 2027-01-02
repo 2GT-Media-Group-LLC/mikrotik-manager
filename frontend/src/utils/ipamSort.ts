@@ -90,6 +90,6 @@ const ADDRESS_VALUE: Record<AddressColumn, (a: IpamAddress) => Value> = {
 export const sortAddresses = (rows: IpamAddress[], { by, dir }: Sort<AddressColumn>): IpamAddress[] =>
   sortRows(rows, ADDRESS_VALUE[by], (a) => a.ip, dir);
 
-/** Clicking a header: that column, or the other way round when it was already sorted by it. Usage starts with the fullest. */
-export const nextSort = <C extends string>(now: Sort<C> | null, by: C): Sort<C> =>
-  (now?.by === by ? { by, dir: now.dir === 'asc' ? 'desc' : 'asc' } : { by, dir: by === 'usage' || by === 'dhcp' ? 'desc' : 'asc' });
+/** Clicking a header: that column, or the other way round when it was already sorted by it. Usage starts with the fullest, and `descFirst` columns with the most or latest. */
+export const nextSort = <C extends string>(now: Sort<C> | null, by: C, descFirst: readonly C[] = []): Sort<C> =>
+  (now?.by === by ? { by, dir: now.dir === 'asc' ? 'desc' : 'asc' } : { by, dir: by === 'usage' || by === 'dhcp' || descFirst.includes(by) ? 'desc' : 'asc' });

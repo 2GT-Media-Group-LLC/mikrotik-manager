@@ -109,3 +109,27 @@ export function firewallBaseChainSql(alias = ''): string {
     WHEN ${p}message ~ ': in:[(]unknown [0-9]+[)]' THEN 'output'
     ELSE 'forward' END)`;
 }
+
+/** An address in a log line, as a regular expression without capturing: bracketed IPv6, IPv4, or bare IPv6 (two colons at least). */
+export const ADDRESS_RE = '(?:[[][^]]+[]]|[0-9.]+|[0-9A-Fa-f]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)';
+
+/**
+ * SQL for the address and port at one end of a firewall log line. Cut out with
+ * plain text functions: a regular expression took several times as long, and a
+ * search reads it off every line in the period. Only a line with a second
+ * "->", as in a log prefix "LAN->WAN", is read with one.
+ */
+export function firewallEndpointSql(end: 'src' | 'dst', alias = 'e'): { address: string; port: string; v4: string } {
+  const m = `${alias}.message`;
+  const cut = end === 'src' ? `reverse(split_part(reverse(split_part(${m}, '->', 1)), ' ', 1))` : `split_part(split_part(${m}, '->', 2), ',', 1)`;
+  const read = end === 'src' ? `substring(${m} from ', (${ADDRESS_RE}(?::[0-9]+)?)->')` : `substring(${m} from ', ${ADDRESS_RE}(?::[0-9]+)?->(${ADDRESS_RE}(?::[0-9]+)?)')`;
+  const text = `(CASE WHEN split_part(${m}, '->', 3) = '' THEN ${cut} ELSE ${read} END)`;
+  // "[2001:db8::1]:443", "192.0.2.1:443", or an address alone; IPv6 without brackets has no port.
+  const bare = `(strpos(${text}, '::') > 0 OR split_part(${text}, ':', 3) <> '')`;
+  return {
+    // For comparing with IPv4 addresses only: an IPv6 one comes out as its first group.
+    v4: `split_part(${text}, ':', 1)`,
+    address: `(CASE WHEN left(${text}, 1) = '[' THEN split_part(substr(${text}, 2), ']', 1) WHEN ${bare} THEN ${text} ELSE split_part(${text}, ':', 1) END)`,
+    port: `(CASE WHEN left(${text}, 1) = '[' THEN split_part(${text}, ']:', 2) WHEN ${bare} THEN '' ELSE split_part(${text}, ':', 2) END)`,
+  };
+}

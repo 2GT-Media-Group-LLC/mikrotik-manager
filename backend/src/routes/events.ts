@@ -1,13 +1,17 @@
 import { Router } from 'express';
 import { roleAtLeast, roleOnDevice } from '../utils/siteAccess';
-import { query } from '../config/database';
+import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite } from '../middleware/auth';
 import { siteScopeByNullableDevice } from '../utils/siteScope';
 import { activeSite, writableScope } from '../middleware/site';
 import { CLOCK_CHANGE_SQL } from '../utils/clockLogLines';
 import { parseFirewallLog } from '../utils/firewallLogParser';
 import { tagOf } from '../utils/ruleTags';
-import { firewallHideSql, firewallPacketLogSql, firewallPrefixSql, parseHiddenRules } from '../utils/firewallEventSql';
+import { ADDRESS_RE, firewallHideSql, firewallPacketLogSql, firewallPrefixSql, parseHiddenRules } from '../utils/firewallEventSql';
+import { FIREWALL_ACTION_REGEX, GROUP_SORTS, groupOrderSql, parseGroupOrder, type GroupOrder, type SortContext } from '../utils/firewallGroupSort';
+import { serviceNames } from '../utils/firewallServices';
+import { FIREWALL_LOG_SERVICES_KEY } from '../utils/firewallLogSettings';
+import { nameSearchSql } from '../services/firewallLogSearch';
 import { withNames, withZones, zoneFilterSql, zoneMapsInScope, zoneNames } from '../services/firewallLogEnrich';
 
 /** Most events the list's total counts; past it the page shows "N+". */
@@ -64,13 +68,6 @@ const FIREWALL_PREFIX_MAX = 128;
 /** Longest zone name the zone filters take (#415). */
 const FIREWALL_ZONE_MAX = 64;
 
-const FIREWALL_ACTION_REGEX = {
-  fasttrack: String.raw`\m(fasttrack|fast-track)\M`,
-  drop: String.raw`\m(drop|deny|denied|block|blocked)\M`,
-  reject: String.raw`\mreject(ed)?\M`,
-  accept: String.raw`\m(accept|accepted|allow|allowed|permit|permitted)\M`,
-} as const;
-
 const FIREWALL_ACTIONS = new Set([
   'accept',
   'drop',
@@ -122,6 +119,7 @@ type FirewallGroupRow = {
  */
 async function groupedFirewall(
   where: string, baseParams: unknown[], firstIdx: number, joinDevices: boolean, limit: number, offset: number, names: boolean,
+  order: GroupOrder, context: Omit<SortContext, 'p'>,
 ) {
   const params = [...baseParams];
   let idx = firstIdx;
@@ -132,8 +130,9 @@ async function groupedFirewall(
   const inRe = p(' in:([^ ,]+)');
   const outRe = p(' out:([(]unknown 0[)]|[^ ,]+)');
   const protoRe = p('proto ([A-Za-z0-9-]+)');
-  const epRe = p(', ([[][^]]+[]]|[0-9.]+)(?::[0-9]+)?->([[][^]]+[]]|[0-9.]+)(?::([0-9]+))?');
+  const epRe = p(`, (${ADDRESS_RE})(?::[0-9]+)?->(${ADDRESS_RE})(?::([0-9]+))?`);
   const scan = p(FIREWALL_GROUP_SCAN);
+  const sorted = await groupOrderSql(order, { ...context, p });
   const lim = p(limit);
   const off = p(offset);
   const rows = await query<FirewallGroupRow>(
@@ -160,7 +159,8 @@ async function groupedFirewall(
      SELECT g.device_id, d.name AS device_name, g.dst_port, g.n::text AS n, g.first_seen, g.last_seen, g.sample,
             (COUNT(*) OVER ())::text AS total_groups
        FROM g LEFT JOIN devices d ON d.id = g.device_id
-      ORDER BY g.last_seen DESC, g.n DESC
+       ${sorted.joins}
+      ORDER BY ${sorted.order}
       LIMIT ${lim} OFFSET ${off}`,
     params,
   );
@@ -310,6 +310,21 @@ router.get('/firewall', async (req, res) => {
     return res.status(400).json({ error: 'Invalid protocol' });
   }
 
+  // The grouped view sorts by a column (Discussion #85). Every line can be a
+  // great many, so the raw view stays newest first.
+  const grouped = req.query.view === 'grouped';
+  const order = parseGroupOrder(req.query.sort, req.query.dir);
+  if (!order || (!grouped && req.query.sort !== undefined)) {
+    return res.status(400).json({ error: `Invalid sort; with view=grouped, expected sort=${GROUP_SORTS.join('|')} and dir=asc|desc` });
+  }
+  // ?names=1 (#415): hostnames and reverse DNS in place of addresses.
+  const names = singleQueryValue(req.query.names) === '1';
+  // Read once, and only by a search, filter or sort that needs them.
+  let zoneMaps: ReturnType<typeof zoneMapsInScope> | undefined;
+  const zones = () => (zoneMaps ??= zoneMapsInScope(deviceId ?? undefined, siteScopeByNullableDevice(activeSite(req), 'z.device_id')));
+  const services = async () => serviceNames(
+    (await queryOne<{ value: unknown }>(`SELECT value FROM app_settings WHERE key = $1`, [FIREWALL_LOG_SERVICES_KEY]))?.value);
+
   const filters: string[] = [
     firewallPacketLogSql('e'),
   ];
@@ -338,11 +353,15 @@ router.get('/firewall', async (req, res) => {
   const searchTerm = searchRaw?.trim();
 
   if (searchTerm) {
-    filters.push(
-      `(e.message ILIKE $${idx} OR COALESCE(d.name, '') ILIKE $${idx})`
-    );
+    const text = idx++;
     params.push(`%${searchTerm}%`);
-    idx++;
+    // What the page shows besides the line itself: applications, zones, and
+    // with Resolve names, the names behind the addresses.
+    const byName = await nameSearchSql(searchTerm, {
+      scope: activeSite(req), names, grouped, services: await services(), zones: await zones(),
+      p: (v) => { params.push(v); return `$${idx++}`; },
+    });
+    filters.push(`(${[`e.message ILIKE $${text}`, `COALESCE(d.name, '') ILIKE $${text}`, ...byName].join(' OR ')})`);
   }
 
   // RouterOS packet logs place the configured log-prefix before the chain.
@@ -409,18 +428,16 @@ router.get('/firewall', async (req, res) => {
   const fromZone = fromZoneRaw?.trim();
   const toZone = toZoneRaw?.trim();
   if (fromZone || toZone) {
-    const maps = await zoneMapsInScope(deviceId ?? undefined, siteScopeByNullableDevice(activeSite(req), 'z.device_id'));
+    const maps = await zones();
     const p = (v: unknown) => { params.push(v); return `$${idx++}`; };
     if (fromZone) filters.push(zoneFilterSql('from', fromZone, maps, p));
     if (toZone) filters.push(zoneFilterSql('to', toZone, maps, p));
   }
 
   const where = filters.join(' AND ');
-  // ?names=1 (#415): hostnames and reverse DNS in place of addresses.
-  const names = singleQueryValue(req.query.names) === '1';
 
-  if (req.query.view === 'grouped') {
-    return res.json(await groupedFirewall(where, params, idx, !!searchTerm, requestedLimit, requestedOffset, names));
+  if (grouped) {
+    return res.json(await groupedFirewall(where, params, idx, !!searchTerm, requestedLimit, requestedOffset, names, order, { services, zones }));
   }
 
   const rowsQuery = query<FirewallEventRow>(
