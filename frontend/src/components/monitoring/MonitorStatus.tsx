@@ -40,7 +40,8 @@ export default function MonitorStatus({ subject }: { subject: MonitorSubject }) 
 
   const from = now - RANGE_MS[range];
   const segments = stripSegments(h.periods, from, now);
-  const reason = m.last_checked_at ? reasonText(m.reason, m.behind) : 'The first ping is on its way.';
+  const reason = !m.last_checked_at ? 'The first ping is on its way.'
+    : reasonText(m.reason, m.behind) ?? (m.state === 'unknown' ? 'It hasn’t answered so far. MikroMan is still trying.' : null);
   const points = h.samples.filter((s) => s.avg_ms !== null).map((s) => ({ t: Date.parse(s.time), avg: s.avg_ms, max: s.max_ms }));
   const tick = (t: number) => (range === '24h' ? formatTime(new Date(t)) : format(new Date(t), 'MMM d'));
   const shown = showAll ? h.periods : h.periods.slice(0, 5);

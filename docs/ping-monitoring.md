@@ -111,10 +111,16 @@ From MikroMan itself, whenever it can. Two kinds of site are different:
 - **Two sites with the same network**, say 192.168.88.0/24 in both: MikroMan can reach one of them
   at most.
 
-There, MikroMan asks the site's own router to send the ping, over the same API connection it
-polls with. It also asks the router when something never answered MikroMan itself, in case a
-firewall is in between. One ping is all the router does; nothing in its configuration changes.
-MikroMan's account on the router needs the `test` policy for it, and the router needs its API on.
+There, MikroMan asks a device of the site's own to send the ping, over the same API connection it
+polls with: one with an address on that network, a router before a switch or access point. It also
+asks that device when something never answered MikroMan itself, in case a firewall is in between. One
+ping is all the device does; nothing in its configuration changes. MikroMan's account on it needs the
+`test` policy for it, and the device needs its API on.
+
+If something answers ping from your computer and MikroMan shows it as never having answered, check
+that no Docker network on MikroMan's server uses the same range
+(`docker network inspect $(docker network ls -q) | grep Subnet`). Docker often takes 172.17.0.0/16 to
+172.31.0.0/16, and then the ping never leaves the server.
 
 [Remote sites](remote-sites.md) are reached through their tunnel. To ping what is behind a remote
 site's router, add its networks to the site; otherwise the router is asked.
