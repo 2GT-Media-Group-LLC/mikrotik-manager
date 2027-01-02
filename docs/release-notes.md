@@ -1,3 +1,77 @@
+# MikroMan 1.3 (beta)
+
+1.3 is in beta on the `dev` branch and the `:beta` images
+([release channels](configuration.md#release-channels)). For stable, stay on 1.2 below.
+
+!!! warning "Make a backup before you update from 1.2"
+
+    Going back to 1.2 means restoring a backup into an empty database
+    ([Going back after an update](platform-backup.md#going-back-after-an-update)). Don't start 1.2 on a
+    database 1.3 has used: it would delete recent sessions. Under **Settings → Server Backup**, make a
+    **Configuration + database** backup and download it first.
+
+## Next release
+
+**Monitoring**
+
+- **Ping monitoring.** MikroMan can ping things it doesn't manage: your own nodes on the topology map,
+  and clients such as printers, servers and cameras. Tick **Monitor with ping** on the node or the
+  client's page. You get online, offline or unknown, the latency, and uptime over a day, a week and a
+  month, on the map, the client's page and the dashboard. It's off until you turn it on
+  ([Ping monitoring](ping-monitoring.md), #708).
+- **Alerts when something you monitor stops answering, and when it's back.** They follow your alert
+  rules, channels and maintenance windows. When the switch in front of it is down, only the switch is
+  alerted. Offline here means "doesn't answer ping", which Windows and many firewalls drop by default.
+- **MikroMan Health.** **Settings → MikroMan Health** shows the CPU, memory, swap and disk of the server
+  MikroMan runs on over the last hour, and what MikroMan's own backend uses
+  ([MikroMan Health](configuration.md#mikroman-health), #771).
+
+**Sessions and disk space**
+
+- **Keeping fewer days of sessions gives disk space back.** The session log is now kept in one table per
+  day, and old days are dropped whole. An existing log is changed over in the background after the
+  update, without copying it. The old table goes once everything in it is past your retention, and until
+  then the log can take up to twice the space. If there isn't room, it stays as it was until you press
+  **Clear** once under **Settings → Data Retention → Storage**
+  ([Updating from 1.2](sessions.md#updating-from-12), #771).
+- **Fast pages.** A search runs once, and its next pages open at once, however long the search took. The
+  list stays still until you press **Refresh** or **Search** (#751).
+- **Export CSV** downloads every session a search found, up to 10,000, for Excel or a script (#751).
+- **Show SQL** on the Storage card shows the query behind the table sizes, to run yourself (#771).
+
+**Switch ports**
+
+- **Access, hybrid and trunk.** Each port in a VLAN-filtering bridge has an A, H or T on the faceplate. A
+  trunk that also takes untagged traffic is now called hybrid, and **Trunk** means tagged only. Only the
+  names changed: nothing is written to your switches
+  ([Access, hybrid and trunk ports](devices.md#access-hybrid-and-trunk-ports), #735).
+- **Color ports by link speed**, so a 10G port that linked at 1G stands out. From
+  [@nedetm](https://github.com/nedetm) (#757).
+- **SFP modules are drawn in their cages**, fiber apart from RJ45. From
+  [@nedetm](https://github.com/nedetm) (#759).
+
+**Firewall**
+
+- **Sort the grouped Firewall Logs by any column**, over all the groups (Stanley, Discussion #85).
+- **Search finds names**: applications, zones and, with **Resolve names** on, clients (Stanley,
+  Discussion #85).
+- **Choosing a zone's interfaces is a list you can search**, and you can pick several at once. PPPoE
+  sessions are left out and counted, and the "in no zone" warning is short, with the full list on demand.
+  The device's Tools tab has the same search (#748).
+- Fixed: Firewall Logs left out packets of connections that NAT had already changed.
+- Fixed: IPv6 pings in the grouped view all fell into one group. They're now grouped by address.
+
+**Everything else**
+
+- **DHCP leases** show **Expires After** and **Status**, for IPv4 and IPv6, and a **Columns** menu picks
+  which columns show (Stanley, Discussion #85).
+- **Firmware** shows when the latest RouterOS version was released, and when each device was last
+  upgraded and by whom, including upgrades made outside MikroMan (#755).
+- **Rename a remote site** under **Devices → Remote Sites**. Only the name in MikroMan changes (#756).
+- **Discovered Links** names computers that send LLDP without a name, such as Windows laptops, from your
+  client list, and leaves out the ones nothing is known about (#750).
+- Dependency updates, with new major versions of the SSH and email libraries.
+
 # MikroMan 1.2
 
 Released on Saturday 2 January 2027, after 85 betas and 15 release candidates, and now the stable line
