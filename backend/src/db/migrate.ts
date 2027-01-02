@@ -2984,6 +2984,70 @@ DELETE FROM app_settings WHERE key = 'remote_site_enrol_minutes';
 -- passwords included, for everyone who may see backups. Now it names the run.
 UPDATE backups SET notes = 'Before change: Bulk command' WHERE notes LIKE 'Before change: Bulk command: %';
 UPDATE device_change_guards SET change_summary = 'Bulk command' WHERE change_summary LIKE 'Bulk command: %';
+
+-- Monitoring (#708): what MikroMan checks by itself, outside its managed
+-- devices: a node on the map, or a client, followed by its MAC address within
+-- a site. check_type is 'icmp' now; a TCP or web check adds a value, with its
+-- port or path in settings, and no column. One ping per node or client; other
+-- checks may be several. Turned off keeps the row, so its history stays.
+CREATE TABLE IF NOT EXISTS monitor_targets (
+  id              SERIAL PRIMARY KEY,
+  check_type      VARCHAR(16) NOT NULL DEFAULT 'icmp',
+  node_id         INTEGER REFERENCES topology_nodes(id) ON DELETE CASCADE,
+  client_mac      VARCHAR(17),
+  site_id         INTEGER REFERENCES sites(id) ON DELETE CASCADE,
+  settings        JSONB NOT NULL DEFAULT '{}',
+  enabled         BOOLEAN NOT NULL DEFAULT TRUE,
+  interval_sec    INTEGER NOT NULL DEFAULT 60,
+  fail_threshold  INTEGER NOT NULL DEFAULT 3,
+  created_by      VARCHAR(150),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (num_nonnulls(node_id, client_mac) = 1)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_monitor_targets_node ON monitor_targets (node_id) WHERE check_type = 'icmp' AND node_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_monitor_targets_client ON monitor_targets (client_mac, COALESCE(site_id, 0)) WHERE check_type = 'icmp' AND client_mac IS NOT NULL;
+-- Where each target stands now. No row: not checked yet. via says what the
+-- last answer came through: 'self' (MikroMan) or 'router' (via_device_id).
+-- alert_state: null (nothing to say), 'deferred' (down during maintenance,
+-- alerted after it if still down) or 'sent' (alerted, so recovery is too).
+CREATE TABLE IF NOT EXISTS monitor_state (
+  target_id         INTEGER PRIMARY KEY REFERENCES monitor_targets(id) ON DELETE CASCADE,
+  state             VARCHAR(10) NOT NULL DEFAULT 'unknown',
+  reason            VARCHAR(32),
+  behind_device_id  INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  address           VARCHAR(64),
+  last_checked_at   TIMESTAMPTZ,
+  last_ok_at        TIMESTAMPTZ,
+  latency_ms        REAL,
+  failures          INTEGER NOT NULL DEFAULT 0,
+  failing_since     TIMESTAMPTZ,
+  via               VARCHAR(10),
+  via_device_id     INTEGER REFERENCES devices(id) ON DELETE SET NULL,
+  alert_state       VARCHAR(10)
+);
+-- History, kept small: a row per change of state, not per ping, and latency in
+-- 15-minute buckets.
+CREATE TABLE IF NOT EXISTS monitor_periods (
+  id          BIGSERIAL PRIMARY KEY,
+  target_id   INTEGER NOT NULL REFERENCES monitor_targets(id) ON DELETE CASCADE,
+  state       VARCHAR(10) NOT NULL,
+  reason      VARCHAR(32),
+  started_at  TIMESTAMPTZ NOT NULL,
+  ended_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_monitor_periods_target ON monitor_periods (target_id, started_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_monitor_periods_open ON monitor_periods (target_id) WHERE ended_at IS NULL;
+CREATE TABLE IF NOT EXISTS monitor_samples (
+  target_id   INTEGER NOT NULL REFERENCES monitor_targets(id) ON DELETE CASCADE,
+  bucket      TIMESTAMPTZ NOT NULL,
+  sent        INTEGER NOT NULL DEFAULT 0,
+  answered    INTEGER NOT NULL DEFAULT 0,
+  latency_sum REAL NOT NULL DEFAULT 0,
+  latency_min REAL,
+  latency_max REAL,
+  PRIMARY KEY (target_id, bucket)
+);
 `;
 
 const DEFAULT_SETTINGS = [

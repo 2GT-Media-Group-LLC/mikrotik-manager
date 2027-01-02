@@ -36,6 +36,7 @@ import { checkRoutingPeers } from './routingPeerAlerts';
 import { checkTunnels } from './tunnelAlerts';
 import { checkMlag } from './mlag';
 import { isRestoring, scheduleTick as platformBackupTick } from './platformBackup/service';
+import { MONITOR_SAMPLE_DAYS, MONITORED_CLIENT } from '../utils/monitorTargets';
 import { renewalTick as deviceCertRenewalTick } from './deviceCa';
 import { proxyRenewalTick } from './proxyCerts';
 import { resolveModules, describeDisabled } from '../utils/pollModules';
@@ -1137,13 +1138,16 @@ export class PollerService {
    * progress is never deleted.
    */
   private async pruneHistoryTables(settings: Record<string, unknown>): Promise<void> {
-    const tables: Array<{ table: string; where: string; setting: string; fallback: number; minutes?: number }> = [
+    const tables: Array<{ table: string; where: string; setting: string; fallback: number; minutes?: number; maxDays?: number }> = [
       { table: 'spectral_scan_data', where: 'scanned_at < $1', setting: 'retention_scan_days', fallback: 30 },
       { table: 'ap_scan_data', where: 'scanned_at < $1', setting: 'retention_scan_days', fallback: 30 },
       { table: 'lte_cell_history', where: 'at < $1', setting: 'retention_lte_history_days', fallback: 90 },
       { table: 'alert_history', where: 'sent_at < $1', setting: 'retention_alert_history_days', fallback: 180 },
       { table: 'audit_log', where: 'created_at < $1', setting: 'retention_audit_days', fallback: 365 },
       { table: 'device_availability', where: 'came_back_online_at IS NOT NULL AND came_back_online_at < $1', setting: 'retention_availability_days', fallback: 400 },
+      // Ping monitoring (#708): changes of state as long as outages; latency for the longest range shown.
+      { table: 'monitor_periods', where: 'ended_at < $1', setting: 'retention_availability_days', fallback: 400 },
+      { table: 'monitor_samples', where: 'bucket < $1', setting: 'retention_availability_days', fallback: 400, maxDays: MONITOR_SAMPLE_DAYS },
       // A busy router can write a session every few milliseconds, so these go
       // by time instead of a number of batches (#415): at a fixed number, a
       // lowered retention took weeks to catch up on a big table (#771).
@@ -1158,7 +1162,9 @@ export class PollerService {
     const BATCH = 20_000;
     const settingMap = new Map(Object.entries(settings));
     for (const t of tables) {
-      const days = Number(settingMap.get(t.setting) ?? t.fallback);
+      let days = Number(settingMap.get(t.setting) ?? t.fallback);
+      // 0 keeps history for good, which the coarse samples never are.
+      if (t.maxDays && !(days > 0 && days < t.maxDays)) days = t.maxDays;
       if (!Number.isFinite(days) || days <= 0) continue;
       const cutoff = new Date(Date.now() - days * 86_400_000);
       let total = 0;
@@ -1203,6 +1209,7 @@ export class PollerService {
          DELETE FROM clients
          WHERE active = FALSE
            AND last_seen < NOW() - ($1 || ' days')::interval
+           AND NOT EXISTS (${MONITORED_CLIENT})
          RETURNING 1
        )
        SELECT COUNT(*) AS count FROM deleted`,
@@ -1225,6 +1232,7 @@ export class PollerService {
          DELETE FROM clients
          WHERE active = FALSE
            AND last_seen < NOW() - ($1 || ' days')::interval
+           AND NOT EXISTS (${MONITORED_CLIENT})
          RETURNING 1
        )
        SELECT COUNT(*) AS count FROM deleted`,
