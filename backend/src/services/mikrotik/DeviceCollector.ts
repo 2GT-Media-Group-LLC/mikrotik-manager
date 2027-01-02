@@ -171,6 +171,7 @@ import { alertNewClients } from '../newClientAlerts';
 import { IPSEC_WRITE_PATHS, tunnelBase, tunnelComment, type IpsecLive } from '../../utils/ipsecSetup';
 import { WG_WRITE_PATHS, wgComment, type WgLive } from '../../utils/wireguardSetup';
 import { ZT_WRITE_COMMANDS, type ZtLive } from '../../utils/zerotierSetup';
+import { noteRosVersion } from '../rosChanges';
 import { WF_WRITE_COMMANDS, WF_COMMENT, type WfLive } from '../../utils/wanFailover';
 import { SITE_WIFI_WRITE_COMMANDS, type SiteWifiLive } from '../../utils/siteWifi';
 import { SITE_VLAN_WRITE_COMMANDS, type SiteVlanLive } from '../../utils/siteVlans';
@@ -1283,7 +1284,9 @@ export class DeviceCollector {
       const rbUpgrade = (rb['upgrade-firmware'] || '').trim();
       const routerbootCurrent = rbCurrent && rbUpgrade ? compareRosVersions(rbUpgrade, rbCurrent) <= 0 : false;
 
-      await query(
+      // What was stored comes back with the write, so a change of version is
+      // seen once, by whichever poll stores it (#755).
+      const [was] = await query<{ was_version: string | null; was_serial: string | null }>(
         `UPDATE devices SET
           name = COALESCE($1, name),
           model = COALESCE($2, model),
@@ -1315,7 +1318,9 @@ export class DeviceCollector {
           routerboard_upgrade_available = CASE WHEN $12::boolean THEN FALSE ELSE routerboard_upgrade_available END,
           upgrade_firmware_version = CASE WHEN $12::boolean THEN NULLIF($13, '') ELSE upgrade_firmware_version END,
           updated_at = NOW()
-        WHERE id = $6`,
+        FROM (SELECT id AS was_id, ros_version AS was_version, serial_number AS was_serial FROM devices WHERE id = $6 FOR UPDATE) was
+        WHERE id = was.was_id
+        RETURNING was.was_version, was.was_serial`,
         // Cut to the columns (P2-20): an identity over 100 characters failed
         // this whole update, and the time zone was then never stored.
         [fit(identityName, 100), fit(model, 100), fit(serial, 50), fit(firmware, 50), fit(rosVersion, 20), this.device.id,
@@ -1323,6 +1328,7 @@ export class DeviceCollector {
          fit(info['architecture-name'] || null, 32), installedPackages && installedPackages.length ? installedPackages : null,
          fit(identity[0]?.['name'] || null, 255), routerbootCurrent, fit(rbUpgrade, 50), disabledPackages ?? []]
       );
+      if (was) await noteRosVersion(this.device.id, { version: was.was_version, serial: was.was_serial }, { version: rosVersion, serial });
     } catch (err) {
       console.error(`[${this.device.name}] Failed to collect system info:`, err);
     }

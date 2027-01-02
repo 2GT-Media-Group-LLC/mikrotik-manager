@@ -1575,6 +1575,30 @@ CREATE TABLE IF NOT EXISTS ros_release_notes (
   fetched_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- The day MikroTik released a version, from the first line of its changelog
+-- (#755). NULL: looked for, but not there.
+CREATE TABLE IF NOT EXISTS ros_release_dates (
+  version     VARCHAR(20) PRIMARY KEY,
+  released    DATE,
+  checked_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- A device's last change of RouterOS version, as a poll saw it, and who asked
+-- for it when MikroMan did it (#755). requested_*: an install started from the
+-- device's page, not seen to land yet. Rollouts keep their own history.
+CREATE TABLE IF NOT EXISTS device_ros_changes (
+  device_id          INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  change             VARCHAR(10),
+  from_version       VARCHAR(30),
+  to_version         VARCHAR(30),
+  changed_at         TIMESTAMPTZ,
+  source             VARCHAR(10),
+  changed_by         VARCHAR(150),
+  requested_version  VARCHAR(30),
+  requested_by       VARCHAR(150),
+  requested_at       TIMESTAMPTZ
+);
+
 -- Your own topology nodes (#147): an ISP modem, a server, a NAS, an unmanaged
 -- switch... anything the manager doesn't manage but belongs on the map. Linked
 -- to a managed device or to another node; deleting either removes the link.

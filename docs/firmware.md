@@ -8,7 +8,7 @@ a stopping point before a bad build reaches everything.
 ## The Firmware page
 
 Open **Operations → Firmware**. **Fleet Versions** lists each device's RouterOS,
-the latest on its channel, and RouterBOOT.
+the latest on its channel with the day MikroTik released it, RouterBOOT, and the last upgrade.
 Devices with nothing to install are hidden by default; **Show up-to-date (N)** brings them
 back, and the choice is remembered.
 
@@ -16,6 +16,21 @@ back, and the choice is remembered.
 version (#586), so it may well be out of date. It usually means the device can't reach
 MikroTik's update server: an x86 or CHR without internet access, a DNS problem, or an update
 channel it can't reach. These devices aren't counted as up to date and aren't hidden.
+
+**Last Upgrade** says when a device's RouterOS last changed, and who did it (#755):
+
+- An upgrade by a rollout, or by **Install** on the device's own page, shows the time and who
+  started it. Rollouts from before this was added are included.
+- Any other, such as one made in WinBox, shows the day MikroMan saw the new version, and **outside
+  MikroMan**. A command you run yourself, as a bulk command or in the terminal, counts as outside too.
+- Going back to an older version is shown as **Downgraded**.
+
+Hover over it for the two versions. A device that hasn't changed version since it was added, or
+since this was added to MikroMan, shows a dash.
+
+The release day is the one in MikroTik's changelog for that version. It's read in the background the
+first time a version is offered, so it can take a minute to show. In
+[Local-Only Mode](configuration.md#local-only-mode), with **RouterOS changelogs** off, it isn't read or shown.
 
 The filter narrows the table by name, address, site, model, identity, type, version or tag
 (#523); every word typed has to match, in any order. **Select all updatable** replaces the

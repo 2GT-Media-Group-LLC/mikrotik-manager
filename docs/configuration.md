@@ -733,7 +733,7 @@ is off unless a fleet admin turns it on (**Enable all** leaves it alone).
 | Maps and address lookup | `*.tile.openstreetmap.org`, `nominatim.openstreetmap.org`, and `api.mapbox.com` or `api.maptiler.com` when [satellite imagery](sites.md#satellite-imagery) is set up | No location maps or satellite floor plans; addresses are kept as text, uploaded floor plans still work |
 | Platform update check | `raw.githubusercontent.com` | The dashboard does not report newer releases |
 | Daily RouterOS update check | MikroTik's update servers, contacted **by each device** | Devices are not asked daily; the on-demand button still works |
-| RouterOS changelogs | `download.mikrotik.com` | Release notes are not shown |
+| RouterOS changelogs | `download.mikrotik.com` | Release notes and release dates are not shown |
 | MAC vendor database download | `standards-oui.ieee.org` | The vendor list is not refreshed; an existing copy is still used |
 | IP owner database download | `iptoasn.com` | Traffic destinations are named from the copy built into the release, which ages until the next update |
 | RouterOS vulnerability list | `services.nvd.nist.gov`, `www.cisa.gov` | The Security page doesn't list known CVEs for the fleet's versions |

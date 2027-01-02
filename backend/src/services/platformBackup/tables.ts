@@ -100,7 +100,7 @@ export const CONFIG_SKIPPED_COLUMNS: Record<string, readonly string[]> = {
 export const STATE_TABLES = new Set([
   // History and records of what happened.
   'alert_history', 'audit_log', 'events', 'backups', 'command_runs', 'command_run_devices', 'device_change_guards',
-  'device_reboots', 'device_availability', 'device_poll_stats', 'interface_error_events', 'lte_cell_history',
+  'device_reboots', 'device_ros_changes', 'device_availability', 'device_poll_stats', 'interface_error_events', 'lte_cell_history',
   'lte_data_cap_sends', 'wan_failover_events', 'firmware_rollouts', 'firmware_rollout_devices', 'firmware_mirror_files',
   'optic_readings', 'discovered_alerted', 'dhcp_pool_usage', 'client_traffic_daily', 'netflow_sessions',
   'proxy_connections', 'proxy_usage_hourly',
@@ -115,7 +115,7 @@ export const STATE_TABLES = new Set([
   'device_configs', 'device_live_cache', 'device_tunnels', 'dns_answers', 'dns_cache_names', 'dns_name_counts',
   'firewall_bans', 'gateway_networks', 'gateway_status', 'interfaces', 'ipv6_neighbors', 'lte_interfaces',
   'lte_observed_bands', 'mlag_bonds', 'proxy_certs', 'proxy_sources', 'reverse_proxy_rules', 'reverse_proxy_service',
-  'ros_cve_details', 'ros_cves', 'ros_release_notes', 'routing_peers', 'spectral_scan_data', 'topology_links',
+  'ros_cve_details', 'ros_cves', 'ros_release_dates', 'ros_release_notes', 'routing_peers', 'spectral_scan_data', 'topology_links',
   'unifi_clients', 'unifi_devices', 'vlans', 'wireguard_peers', 'wireless_interfaces', 'wireless_security_profiles',
 ]);
 

@@ -19,6 +19,7 @@ import { enableApiSsl, type ApiSslDevice } from '../services/apiSsl';
 import { enableWwwSsl } from '../services/wwwSsl';
 import { plainSignIns } from '../utils/plainWeb';
 import { deviceWriteLock, deviceIdFromPath, detachHeldLock } from '../services/changeGuard/deviceLock';
+import { rosInstallStarted } from '../services/rosChanges';
 import { answerWithTask, answerTaskStatus } from '../services/deviceTasks';
 import { permissionProblem } from '../utils/devicePermission';
 import { randomUUID } from 'crypto';
@@ -3992,6 +3993,7 @@ router.post('/:id/install-update', requireWrite, async (req, res) => {
     }
 
     await collector.installUpdate();
+    await rosInstallStarted(deviceRow.id, latest, req.user?.username ?? null);
     await query(
       `UPDATE devices SET latest_ros_version = NULLIF($2,''), updated_at = NOW() WHERE id = $1`,
       [deviceRow.id, latest]

@@ -5,10 +5,12 @@ import {
   ArrowUpCircle, RefreshCw, CheckCircle, AlertTriangle, Clock, ShieldAlert, Rocket, Zap, HardDrive, Search,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { firmwareApi, commandTemplatesApi, sitesApi } from '../services/api';
+import { firmwareApi, commandTemplatesApi, sitesApi, type RosChange } from '../services/api';
 import { hasVariables } from '../utils/commandVariables';
 import UpdateChannelCard from '../components/firmware/UpdateChannelCard';
 import { useCanWrite, useIsAdminIn } from '../hooks/useCanWrite';
+import { useDateTimeFormat } from '../hooks/useDateTimeFormat';
+import { formatReleaseDate, rosChangeText } from '../utils/rosChange';
 import { formatDistanceToNow } from 'date-fns';
 import ChangelogModal from '../components/ChangelogModal';
 import DeviceTypePill from '../components/devices/DeviceTypePill';
@@ -26,6 +28,7 @@ import {
 export default function FirmwarePage() {
   const qc = useQueryClient();
   const canWrite = useCanWrite();
+  const { formatDateTime } = useDateTimeFormat();
   // Post-upgrade commands run as each router's admin login: admins only, checked per device by the server (GHSA-fv5m-vfmw-8h9v).
   const canRunCommands = useIsAdminIn(null);
   const [selected, setSelected] = useState<Map<number, number>>(new Map()); // deviceId → wave
@@ -123,7 +126,7 @@ export default function FirmwarePage() {
   const groupedTableDevices = tableGroups.flatMap((group) =>
     group.devices.map((device, index) => ({ device, group, firstInGroup: index === 0 })),
   );
-  const columnCount = canWrite ? 9 : 7;
+  const columnCount = canWrite ? 10 : 8;
   const visibleUpdatable = visibleUpdatableDevices(tableDevices, updatable);
   const activeRolloutId = viewRolloutId ?? overview?.runningRolloutId ?? overview?.latestRolloutId ?? null;
   const invalidate = () => {
@@ -217,6 +220,17 @@ export default function FirmwarePage() {
     for (const w of selected.values()) byWave.set(w, (byWave.get(w) ?? 0) + 1);
     return [...byWave.entries()].sort((a, b) => a[0] - b[0]).map(([w, n]) => `wave ${w}: ${n}`).join(' · ');
   }, [selected]);
+
+  /** The day MikroTik released a version, under it (#755). */
+  const released = (version?: string | null) => {
+    const day = version ? overview?.releaseDates?.[version] : undefined;
+    return day ? <div className="font-sans text-[11px] whitespace-nowrap text-gray-500 dark:text-slate-400">Released {formatReleaseDate(day)}</div> : null;
+  };
+  const lastUpgrade = (c?: RosChange | null) => {
+    if (!c) return <span className="text-gray-400 dark:text-slate-500">—</span>;
+    const t = rosChangeText(c, formatDateTime);
+    return <div title={t.title}>{t.when}<div className="text-[11px] text-gray-500 dark:text-slate-400">{t.who}</div></div>;
+  };
 
   return (
     <div className="space-y-5">
@@ -343,6 +357,7 @@ export default function FirmwarePage() {
                   <th className="table-header px-4 py-[10px]">RouterOS</th>
                   <th className="table-header px-4 py-[10px]">Latest</th>
                   <th className="table-header px-4 py-[10px]">RouterBOOT</th>
+                  <th className="table-header px-4 py-[10px]">Last Upgrade</th>
                   <th className="table-header px-4 py-[10px]">Status</th>
                   {canWrite && <th className="table-header px-4 py-[10px]">Wave</th>}
                 </tr>
@@ -397,12 +412,14 @@ export default function FirmwarePage() {
                         ) : (
                           <span className="text-gray-500 dark:text-slate-400">—</span>
                         )}
+                        {released(d.latest_ros_version ?? d.mirror_version)}
                       </td>
                       <td className="px-4 py-2.5 text-xs">
                         {d.routerboard_upgrade_available
                           ? <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 font-mono">{d.firmware_version} → {d.upgrade_firmware_version}</span>
                           : <span className="font-mono text-gray-400 dark:text-slate-500">{d.firmware_version || '—'}</span>}
                       </td>
+                      <td className="px-4 py-2.5 text-xs text-gray-700 dark:text-slate-300 whitespace-nowrap">{lastUpgrade(d.last_ros_change)}</td>
                       <td className="px-4 py-2.5">
                         {hasUpdate(d)
                           ? <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">Update available</span>

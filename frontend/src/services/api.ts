@@ -2135,6 +2135,19 @@ export interface FirmwareDeviceRow {
   /** Newest version the mirror holds every one of this device's packages for. */
   mirror_version?: string | null;
   mirror_update_available?: boolean;
+  /** Its last change of RouterOS version, where known (#755). */
+  last_ros_change?: RosChange | null;
+}
+
+export interface RosChange {
+  change: 'upgrade' | 'downgrade';
+  from_version: string | null;
+  to_version: string | null;
+  at: string;
+  /** 'outside': not by MikroMan; `at` is then when a poll saw the new version. */
+  source: 'rollout' | 'device' | 'outside';
+  by: string | null;
+  rollout_id: number | null;
 }
 
 // ─── Local firmware mirror (#193) ─────────────────────────────────────────────
@@ -2231,7 +2244,7 @@ export const firmwareApi = {
   setChannel: (deviceIds: number[], channel: string | null) =>
     api.put<{ updated: number }>('/firmware/channel', { deviceIds, channel }),
   overview: () =>
-    api.get<{ devices: FirmwareDeviceRow[]; latestRolloutId: number | null; runningRolloutId: number | null }>('/firmware/overview'),
+    api.get<{ devices: FirmwareDeviceRow[]; releaseDates?: Record<string, string>; latestRolloutId: number | null; runningRolloutId: number | null }>('/firmware/overview'),
   checkAll: () =>
     api.post<{ results: { name: string; ok: boolean; installed?: string; latest?: string; available?: boolean; routerboot_available?: boolean; error?: string }[] }>(
       '/firmware/check-all', undefined, { timeout: 180_000 }),
