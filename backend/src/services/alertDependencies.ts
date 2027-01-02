@@ -89,6 +89,15 @@ export async function upstreamChain(deviceId: number): Promise<UpstreamLink[]> {
   return chainIn(await loadGraph(), deviceId);
 }
 
+/** Each of these devices with what is above it, itself first (depth 0): for what hangs off it, a client say (#708). */
+export async function withUpstreams(deviceIds: number[]): Promise<Map<number, UpstreamLink[]>> {
+  const graph = await loadGraph();
+  return new Map(deviceIds.flatMap((id): [number, UpstreamLink[]][] => {
+    const n = graph.get(id);
+    return n ? [[id, [{ id: n.id, name: n.name, depth: 0, status: n.status, failing: n.failing }, ...chainIn(graph, id)]]] : [];
+  }));
+}
+
 export type DependencyVerdict =
   | { kind: 'behind'; via: UpstreamLink }
   | { kind: 'check'; nearest: UpstreamLink }

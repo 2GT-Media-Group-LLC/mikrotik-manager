@@ -13,7 +13,7 @@ import { expandIpv6, embeddedIpv4, isUnspecifiedOrLoopback6 } from './ipv6';
  * multicast addresses, and the other containers of this stack by name.
  */
 
-const STACK_SERVICE_NAMES = new Set(['localhost', 'postgres', 'redis', 'influxdb', 'backend', 'nginx']);
+export const STACK_SERVICE_NAMES = new Set(['localhost', 'postgres', 'redis', 'influxdb', 'backend', 'nginx']);
 
 export function isInternalOnlyAddress(ip: string): boolean {
   if (isIPv4(ip)) {

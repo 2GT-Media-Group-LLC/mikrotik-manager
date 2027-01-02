@@ -67,6 +67,9 @@ const DEFAULT_RULES = [
   // by default: it only fires where failover is set up, and only on a switch.
   { event_type: 'wan_failover', enabled: true, threshold: null, cooldown_min: 0 },
   { event_type: 'wan_recovered', enabled: true, threshold: null, cooldown_min: 0 },
+  // Ping monitoring (#708): nothing is monitored until someone says so, so on by default.
+  { event_type: 'monitor_unreachable', enabled: true, threshold: null, cooldown_min: 5 },
+  { event_type: 'monitor_recovered', enabled: true, threshold: null, cooldown_min: 5 },
   // A critical MLAG finding (#376): not connected, split brain, peer link down,
   // miswired bond, heartbeat storm. On by default: it says nothing without MLAG.
   { event_type: 'mlag_degraded', enabled: true, threshold: null, cooldown_min: 60 },
