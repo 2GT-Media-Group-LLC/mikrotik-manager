@@ -72,7 +72,7 @@ export function PortKindLetter({ kind, style }: { kind: PortKind | null; style?:
   if (!kind) return null;
   return (
     <span aria-label={`${kind} port`} style={{
-      fontFamily: 'Geist Mono, monospace', fontSize: 9, fontWeight: 700, lineHeight: 1, ...style, color: style?.color ?? 'var(--ink-3)',
+      fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 700, lineHeight: 1, ...style, color: style?.color ?? 'var(--accent)',
     }}>{PORT_KIND_LETTER[kind]}</span>
   );
 }

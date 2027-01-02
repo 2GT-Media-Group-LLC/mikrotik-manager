@@ -168,7 +168,7 @@ function PortTile({
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
           color: selected || state === 'up' ? 'var(--ink)' : 'var(--ink-4)',
-        }}>{label ?? classifyPort(port).label}<PortKindLetter kind={vlanKind} style={{ marginLeft: 2 }} /></span>
+        }}>{label ?? classifyPort(port).label}<PortKindLetter kind={vlanKind} style={{ marginLeft: 3 }} /></span>
       </div>
     );
   }
@@ -202,7 +202,7 @@ function PortTile({
         }}>!</div>
       )}
       <span>{label ?? classifyPort(port).label}</span>
-      <PortKindLetter kind={vlanKind} style={{ position: 'absolute', bottom: 3, right: 4, color: selected ? '#ffffff' : undefined }} />
+      <PortKindLetter kind={vlanKind} style={{ position: 'absolute', bottom: 3, right: 4, fontSize: 9, color: selected ? '#ffffff' : undefined }} />
       {watts && watts > 0 ? (
         <span style={{
           position: 'absolute', bottom: 2, left: 0, right: 0, textAlign: 'center',
