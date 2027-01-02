@@ -68,6 +68,23 @@
     --port-jack:         #2a2d33;
     --port-module:       #c2c8d0;
     --port-frame-off:    #b9b6ad;
+    /* The panels drawn to scale (FrontPanel): MikroTik's light gray case. */
+    --panel-face-hi:      #f3f3f1;
+    --panel-face-lo:      #dcdcd9;
+    --panel-edge:         #b4b3ae;
+    --panel-shine:        0.8;
+    --panel-metal-hi:     #c9cdd3;
+    --panel-metal-lo:     #a4a9b1;
+    --panel-cage:         #d6dade;
+    --panel-rim:          #6f747c;
+    --panel-hole:         #1c1e22;
+    --panel-lamp:         #7d828a;
+    --panel-module-hi:    #dfe3e8;
+    --panel-module-lo:    #a9b0b9;
+    --panel-plug:         #d9e2ec;
+    --panel-print:        #6b6d70;
+    --panel-print-strong: #1f2124;
+    --panel-print-red:    #c0342b;
 
     /* ── status ── */
     /* The "everything's healthy" dot on the dashboard: a vibrant green, as
@@ -134,6 +151,23 @@
     --port-jack:         #0b0c0e;
     --port-module:       #a3abb6;
     --port-frame-off:    #4a4f57;
+    /* The same panels in the dark: a graphite case, lighter than the card it's on. */
+    --panel-face-hi:      #343941;
+    --panel-face-lo:      #262a31;
+    --panel-edge:         #4b515b;
+    --panel-shine:        0.1;
+    --panel-metal-hi:     #59606b;
+    --panel-metal-lo:     #434953;
+    --panel-cage:         #8b939f;
+    --panel-rim:          #12141799;
+    --panel-hole:         #0a0b0d;
+    --panel-lamp:         #23262c;
+    --panel-module-hi:    #a9b1bc;
+    --panel-module-lo:    #6f7782;
+    --panel-plug:         #b9c4d1;
+    --panel-print:        #9aa1ac;
+    --panel-print-strong: #f1f3f6;
+    --panel-print-red:    #ff7a75;
 
     /* ── status ── */
     --healthy-rgb: 52 230 120;
@@ -178,6 +212,10 @@
     --surface-3:   #19191c;
     --line:        #26262a;
     --line-soft:   #18181b;
+    --panel-face-hi:  #2b2b2f;
+    --panel-face-lo:  #1e1e21;
+    --panel-metal-hi: #55555c;
+    --panel-metal-lo: #3e3e44;
     --faceplate-from: #050506;
     --faceplate-to:   #0c0c0e;
   }
@@ -528,3 +566,8 @@
   .card { box-shadow: none !important; }
   .print-hide, .react-flow__minimap, .react-flow__controls { display: none !important; }
 }
+
+/* A drawn panel's activity light: uneven, as traffic is. */
+@keyframes panel-lamp-activity { 0%, 38%, 52%, 100% { opacity: 1; } 42%, 48%, 74%, 82% { opacity: 0.15; } 78% { opacity: 0.8; } }
+.panel-lamp-activity { animation: panel-lamp-activity 1.6s steps(1, end) infinite; }
+@media (prefers-reduced-motion: reduce) { .panel-lamp-activity { animation: none; } }
