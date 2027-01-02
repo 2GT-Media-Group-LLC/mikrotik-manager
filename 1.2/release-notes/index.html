@@ -347,6 +347,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3080,6 +3091,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#121" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#120" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4277,6 +4299,22 @@ on <code>main</code> and the <code>:latest</code> images (<a href="../configurat
 1.2.x only fix things.</p>
 <p>1.1 ended with 1.1.54: it gets no more updates, security fixes included, so update to 1.2
 (<a href="#upgrading-from-11">Upgrading from 1.1</a>).</p>
+<h2 id="121">1.2.1<a class="headerlink" href="#121" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Keeps a busy network from filling the disk.</strong> On a network with a lot of connections, the NetFlow
+  session log can grow by tens of gigabytes a day. Three things help now
+  (<a href="../configuration/#when-the-disk-fills-up">When the disk fills up</a>, #771):<ul>
+<li><strong>Settings → Data Retention → Storage</strong> shows how full the disk is and which tables are the
+  biggest. <strong>Clear</strong> empties the session log or the traffic destinations and gives the space back
+  right away.</li>
+<li>The new <strong>Disk nearly full</strong> alert tells you at 90%. It's on by default.</li>
+<li>When the disk is nearly full, MikroMan stops recording sessions and traffic destinations until
+  there's room again, so the database keeps running.</li>
+</ul>
+</li>
+<li><strong>A lower retention takes effect within hours on a big table.</strong> Cleanup stopped after 4 million rows
+  an hour, so going from 3 days of sessions to 1 could take weeks on a busy network.</li>
+</ul>
 <h2 id="120">1.2.0<a class="headerlink" href="#120" title="Permanent link">&para;</a></h2>
 <p><strong>MikroTik Manager is now MikroMan.</strong> It's the same project, still free, with a new name and logo. The
 image names, the database, your settings and what's on your devices all stay as they were. The

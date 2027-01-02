@@ -756,6 +756,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-the-disk-fills-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When the disk fills up
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#local-only-mode" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2521,6 +2532,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-the-disk-fills-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When the disk fills up
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#local-only-mode" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3294,6 +3316,29 @@ running it:</p>
 </code></pre></div>
 <p>Base images and the database images are pinned by digest, so a tag moved upstream can't change
 what's built or run until an update is reviewed.</p>
+<h2 id="when-the-disk-fills-up">When the disk fills up<a class="headerlink" href="#when-the-disk-fills-up" title="Permanent link">&para;</a></h2>
+<p>A full disk stops the database, and MikroMan with it. <strong>Settings → Data Retention → Storage</strong> shows
+how full the disk is and which tables are the biggest.</p>
+<ul>
+<li><strong>At 90% full</strong> MikroMan sends the <code>disk_space_low</code> <a href="../alerting/">alert</a>. It's on by default, and
+  you can change the percentage under <strong>Settings → Alerting</strong>.</li>
+<li><strong>When it's nearly full</strong>, MikroMan stops recording <a href="../sessions/">sessions</a> and
+  <a href="../traffic/">where traffic goes</a>, the two that can fill a disk. That's with less than 5% of the
+  disk free: 2 GB at least, and 10 GB at most. Everything else carries on, and recording starts
+  again by itself once there's room.</li>
+</ul>
+<p>Lowering a retention deletes old rows, but the database keeps their space for new ones, so the disk
+stays as full as it was. <strong>Clear</strong>, next to <strong>Session log</strong> and <strong>Traffic destinations</strong>, deletes
+everything in that table for all sites and gives the space back right away. Devices, settings,
+events, and traffic charts aren't touched. Only fleet admins see it.</p>
+<p>If the disk is so full that MikroMan won't start, do the same from the server. For the session log:</p>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>-i<span class="w"> </span>mikrotik-manager-postgres-1<span class="w"> </span>psql<span class="w"> </span>-U<span class="w"> </span>mikrotik<span class="w"> </span>-d<span class="w"> </span>mikrotik_manager<span class="w"> </span>-c<span class="w"> </span><span class="s2">"truncate netflow_sessions"</span>
+</code></pre></div>
+<p>Old Docker images take space too. <code>docker image prune</code> removes the ones updates left behind. Never
+prune volumes: that's where your data is.</p>
+<p>MikroMan looks at the disk its own data volume is on. In the standard install that's the database's
+disk too. If you moved the database to another disk or server, or run on Kubernetes, watch that one
+separately.</p>
 <h2 id="local-only-mode">Local-Only Mode<a class="headerlink" href="#local-only-mode" title="Permanent link">&para;</a></h2>
 <p><strong>Settings → Local-Only Mode</strong> lists every feature that makes a request to the
 internet on its own, with where each one goes and what stops working without it. Each can be

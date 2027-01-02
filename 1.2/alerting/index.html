@@ -2521,6 +2521,10 @@ cooldown that prevents a flapping device from flooding your channels.</p>
 <td><code>timed_change_failed</code></td>
 <td>A <a href="../devices/#timed-changes">timed port change</a> didn't change back: the switch was off at the time, the port isn't back as it was, or the scheduler entry was removed from the switch early (#580). On by default</td>
 </tr>
+<tr>
+<td><code>disk_space_low</code></td>
+<td>The disk MikroMan is on is at least the threshold full, in percent (default 90; on by default). Checked every 5 minutes. A second alert says when sessions and traffic destinations stop being recorded because it's nearly full. See <a href="../configuration/#when-the-disk-fills-up">When the disk fills up</a></td>
+</tr>
 </tbody>
 </table>
 <h3 id="when-a-device-counts-as-offline">When a device counts as offline<a class="headerlink" href="#when-a-device-counts-as-offline" title="Permanent link">&para;</a></h3>

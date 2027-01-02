@@ -915,6 +915,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Turning it on">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-much-disk-it-takes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How much disk it takes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1984,6 +2001,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Turning it on">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-much-disk-it-takes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How much disk it takes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2083,6 +2117,14 @@ turn on <strong>Sessions</strong> for each router you want recorded. MikroMan ke
 what the router already sends. Operators and admins can turn it on in their sites.</p>
 <p>A busy router can make many sessions a second, so it starts off. Sessions are kept for <strong>3
 days</strong> (<code>retention_sessions_days</code>, under <strong>Settings → Data Retention</strong>).</p>
+<h3 id="how-much-disk-it-takes">How much disk it takes<a class="headerlink" href="#how-much-disk-it-takes" title="Permanent link">&para;</a></h3>
+<p>A session takes about 450 bytes, so a network that makes 100 connections a second needs about 4 GB
+for each day you keep, and one that makes 900 needs about 35 GB. <strong>Settings → Data Retention →
+Storage</strong> shows how full the disk is and how big the session log has become.</p>
+<p>Turning Sessions off, or keeping fewer days, stops the log growing but doesn't make it smaller on
+disk: the database keeps the space for new rows. To get the space back, an admin can press <strong>Clear</strong>
+next to <strong>Session log</strong>. That deletes every recorded session, for all sites.
+See <a href="../configuration/#when-the-disk-fills-up">When the disk fills up</a>.</p>
 <h2 id="how-a-session-is-put-together">How a session is put together<a class="headerlink" href="#how-a-session-is-put-together" title="Permanent link">&para;</a></h2>
 <p>RouterOS sends each direction of a connection as its own flow record. A long connection also
 gets a new pair every active timeout, which MikroMan sets to one minute. Sessions pairs

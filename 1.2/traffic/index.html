@@ -2361,6 +2361,9 @@ its default (#331). That goes for the charts on device, client and port pages to
 </table>
 <p>Flow records are the bulky ones; the daily rollups are small and are what the longer ranges are
 drawn from. Raising the first is the expensive change.</p>
+<p>Where traffic goes can also get big on a busy network, and it's recorded whenever NetFlow is, with
+Sessions on or off. Its size is under <strong>Settings → Data Retention → Storage</strong>, where an admin can
+clear it (<a href="../configuration/#when-the-disk-fills-up">When the disk fills up</a>).</p>
 <h2 id="proxy-usage">Proxy usage<a class="headerlink" href="#proxy-usage" title="Permanent link">&para;</a></h2>
 <p>If a router runs a proxy in a RouterOS container (3proxy, for example) that writes its access
 log as JSON to the device log, the dashboard shows a <strong>Proxy Usage</strong> card. It ranks the busiest
