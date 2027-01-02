@@ -212,6 +212,7 @@ Selecting a client opens its own page:
 |---|---|
 | **Connectivity** | Where it is attached now: the **Device** it is connected to (linked to that device's page) and the **Interface**, the port or radio on it |
 | **Presence** | When it has been seen, as a timeline |
+| **Ping Monitoring** | Whether it answers ping, how fast, and its uptime, once you tick **Monitor with ping** (#708). See [Ping monitoring](ping-monitoring.md) |
 | **Traffic** | Per-client throughput history |
 | **Signal** | For wireless clients, the signal over time on the access point it was on. [Impossible readings](#where-it-comes-from) are gaps |
 | **Roaming** | Each move between access points and bands, on a timeline and in words. See [Roaming](#roaming) |

@@ -72,6 +72,7 @@ nav:
       - Adopting devices: adoption.md
       - Sites: sites.md
       - Topology: topology.md
+      - Ping monitoring: ping-monitoring.md
       - Traffic analytics: traffic.md
       - Change Guard and Config Health: change-guard.md
       - Security page: security.md
