@@ -1025,6 +1025,9 @@ and starts **Off**.
   in MikroMan; nothing is sent to the router.
 - **Tags**: the strip is the port's tags' colors (below). A port with two or three tags gets a
   piece for each; with more, the first two and a grey piece.
+- **Speed**: the strip is the speed the port is linked at: amber for 10M and 100M, green for 1G,
+  cyan for 2.5G and 5G, blue for 10G, purple for 25G and pink for 40G and faster. It's dark with
+  no link. The speeds in use are listed beside the switch, so a 10G port that linked at 1G stands out.
 - **Bridges** (#631): the strip is the color of the bridge the port is in, dark when it's in
   none. A bond's members show the bond's bridge. A bridge's color comes from its name, so
   `bridge` is the same color on every switch. The bridges are listed beside the switch. Click a

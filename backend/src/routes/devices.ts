@@ -2060,8 +2060,8 @@ router.put('/:id/port-tags', requireWrite, async (req, res) => {
   return res.json({ message: 'Tags saved' });
 });
 
-// PUT /api/devices/:id/port-colors { mode: off | tags | vlans | bridges | dot1x } — what this device's faceplate colors ports by.
-const PORT_COLOR_MODES = ['off', 'tags', 'vlans', 'bridges', 'dot1x'];
+// PUT /api/devices/:id/port-colors { mode: off | tags | vlans | bridges | dot1x | speed } — what this device's faceplate colors ports by.
+const PORT_COLOR_MODES = ['off', 'tags', 'vlans', 'bridges', 'dot1x', 'speed'];
 router.put('/:id/port-colors', requireWrite, async (req, res) => {
   const mode = req.body?.mode;
   if (!PORT_COLOR_MODES.includes(mode)) return res.status(400).json({ error: `mode must be one of ${PORT_COLOR_MODES.join(', ')}` });

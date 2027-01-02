@@ -11,6 +11,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, X, Check, AlertCircle, Activity, Link2, Trash2, Network, Users, Wifi, ShieldCheck, AlertTriangle, LayoutGrid, ExternalLink, Zap, CalendarClock, Tag } from 'lucide-react';
 import { defaultRevertAt, revertAtError, revertAtIso } from '../../utils/timedChange';
 import { devicesApi, metricsApi, portTagsApi, vlanColorsApi, bridgeColorsApi, type PortErrorSummary, type OpticStatus } from '../../services/api';
+import { speedLegend } from '../../utils/portSpeedColors';
 import { PortColorContext, PortColorStrip, PORT_COLOR_MODES, DOT1X_COLOR, dot1xMoved, type StripTag, type PortColorMode } from './portColorStrip';
 import { portVlans, portHorizon, vlanColorMap, type PortVlans } from '../../utils/portVlanColors';
 import { VlanColorSwatch, BridgeColorSwatch } from './LegendColorSwatch';
@@ -161,7 +162,7 @@ function PortTile({
         }}
       >
         <PortGlyph kind={kind} state={state} tone={errTone} watts={watts} poe={poe} />
-        <PortColorStrip port={port.name} width={Math.round(GLYPH_WIDTH[kind] * GLYPH_SCALE) - 8} />
+        <PortColorStrip port={port.name} link={port} width={Math.round(GLYPH_WIDTH[kind] * GLYPH_SCALE) - 8} />
         <span style={{
           fontFamily: 'Geist Mono, monospace', fontSize: 11, fontWeight: 600, lineHeight: 1,
           color: selected || state === 'up' ? 'var(--ink)' : 'var(--ink-4)',
@@ -209,7 +210,7 @@ function PortTile({
         </span>
       ) : null}
     </div>
-    <PortColorStrip port={port.name} width={42} />
+    <PortColorStrip port={port.name} link={port} width={42} />
     </div>
   );
 }
@@ -2186,7 +2187,7 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                   {b.name}
                 </span>
               ))}
-              {/* Port colors (#590, #631): off, or this device's ports lit by their tags, VLANs, bridge or 802.1X. Stacked, the page chooses. */}
+              {/* Port colors (#590, #631): off, or this device's ports lit by their tags, VLANs, speed, bridge or 802.1X. Stacked, the page chooses. */}
               {/* Every switch's faceplate on one page (#631): the Devices page's Faceplates view. */}
               {!stacked && (
                 <Link to="/devices?type=SW&view=faceplates" className="mono text-[11px] hover:underline print:hidden" style={{ color: 'var(--accent)' }}
@@ -2222,6 +2223,12 @@ export default function SwitchPortDiagram({ deviceId, deviceName, deviceModel, a
                 <span key={t.id} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }} title={`${t.here} port${t.here === 1 ? '' : 's'} here`}>
                   <span style={{ width: 12, height: 4, borderRadius: 2, background: t.color, boxShadow: `0 0 5px ${t.color}`, flexShrink: 0 }} />
                   {t.name}
+                </span>
+              ))}
+              {colorMode === 'speed' && speedLegend(physicalPorts).map((b) => (
+                <span key={b.label} className="mono text-[11px]" style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--ink-3)' }} title={`${b.count} port${b.count === 1 ? '' : 's'} here`}>
+                  <span style={{ width: 12, height: 4, borderRadius: 2, background: b.color, boxShadow: `0 0 5px ${b.color}`, flexShrink: 0 }} />
+                  {b.label}
                 </span>
               ))}
               {colorMode === 'vlans' && deviceVlans.map((id) => (
