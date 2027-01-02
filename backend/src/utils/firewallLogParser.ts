@@ -99,12 +99,14 @@ export function parseFirewallLog(message: string): FirewallLogEvent | null {
   );
   if (!protocolMatch) return null;
 
-  // Packet endpoints are the token immediately before "len".
-  // This covers both:
-  //   192.0.2.10:1234->198.51.100.20:443
-  //   [2001:db8::10]:1234->[2001:db8::20]:443
+  // Packet endpoints are the first "a->b" that is a field of its own:
+  //   192.0.2.10:1234->198.51.100.20:443, len 60
+  //   [2001:db8::10]:1234->[2001:db8::20]:443, len 60
+  // A connection that NAT changes has a field after it with both pairs, which
+  // isn't where the packet is from or to:
+  //   192.0.2.10:1234->198.51.100.20:443, NAT (192.0.2.10:1234->203.0.113.1:1234)->198.51.100.20:443, len 60
   const endpointsMatch = body.match(
-    /,\s*([^\s,]+)->([^\s,]+)(?=,\s*len\b|$)/i
+    /,\s*([^\s,]+)->([^\s,]+)(?=,|$)/
   );
   if (!endpointsMatch) return null;
 

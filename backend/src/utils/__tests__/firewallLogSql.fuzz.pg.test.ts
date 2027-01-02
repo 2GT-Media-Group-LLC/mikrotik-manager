@@ -41,7 +41,7 @@ suite('firewall log SQL agrees with the parser (fuzz)', () => {
     const noise = fc.oneof(
       fc.string({ maxLength: 200, unit: 'grapheme-ascii' }),
       firewallLine.map((l) => l.message.replace(/ proto [^,]+,/, ',')),
-      firewallLine.map((l) => l.message.replace('->', ' to ')),
+      firewallLine.map((l) => l.message.replaceAll('->', ' to ')),
     );
     await fc.assert(fc.asyncProperty(fc.array(noise, { minLength: 1, maxLength: 25 }), async (messages) => {
       for (const row of await read(messages)) {
