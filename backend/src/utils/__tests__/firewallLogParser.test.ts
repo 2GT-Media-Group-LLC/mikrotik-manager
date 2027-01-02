@@ -128,4 +128,11 @@ describe('parseFirewallLog', () => {
     expect(e?.protocol).toBe('tcp');
     expect(e?.inInterface).toBe('a.proto');
   });
+
+  it('reads a line with a NAT part, as RouterOS 7.25 prints it once a connection is translated', () => {
+    const tcp = parseFirewallLog('out log output: in:(unknown 0) out:ether1, connection-state:established,snat proto TCP (ACK), 192.0.2.10:51778->198.51.100.2:3001, NAT (192.0.2.10:51778->203.0.113.77:51778)->198.51.100.2:3001, len 40');
+    expect(tcp).toEqual(expect.objectContaining({ srcIp: '192.0.2.10', srcPort: 51778, dstIp: '198.51.100.2', dstPort: 3001, connectionState: 'established', length: 40 }));
+    const icmp = parseFirewallLog('output: in:(unknown 0) out:ether1, connection-state:established,snat proto ICMP (type 8, code 0), 192.0.2.10->198.51.100.2, NAT (192.0.2.10->203.0.113.77)->198.51.100.2, len 56');
+    expect(icmp).toEqual(expect.objectContaining({ protocol: 'icmp', srcIp: '192.0.2.10', dstIp: '198.51.100.2' }));
+  });
 });
