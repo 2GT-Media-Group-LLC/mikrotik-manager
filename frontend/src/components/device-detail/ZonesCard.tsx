@@ -8,6 +8,8 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useDateTimeFormat } from '../../hooks/useDateTimeFormat';
 import { useGuardedWrite, GuardedWriteUi } from '../ChangeGuardDialog';
 import ReviewChangesButton from '../common/ReviewChangesButton';
+import InterfacePicker from '../common/InterfacePicker';
+import { sessionCount, splitSessions } from '../../utils/interfacePicker';
 import {
   ROUTER, pairKey, draftErrors, policySummary, initialDraft, addZone, removeZone, setPolicy, zoneNameError, customError, protocolName,
   logsDrops, setLogsDrops, ZONE_PRESETS, applyPreset,
@@ -231,7 +233,7 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
             {errors.zones && <p className="text-xs text-red-600 dark:text-red-400">{errors.zones}</p>}
             {errors.members && <p className="text-xs text-red-600 dark:text-red-400">{errors.members}</p>}
             {clean && plan.data?.warnings.map((w) => (
-              <p key={w} className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />{w}</p>
+              <PlanWarning key={w} text={w} interfaces={plan.data?.unzoned?.find((u) => u.warning === w)?.interfaces} />
             ))}
             {clean && plan.data?.changes && <PlanSummary plan={plan.data} fetching={plan.isFetching} />}
           </div>
@@ -263,6 +265,25 @@ export default function ZonesCard({ deviceId, deviceName, onApplied }: { deviceI
   );
 }
 
+/** A warning of the plan; one about more interfaces than it names lists them all when asked (#748). */
+function PlanWarning({ text, interfaces = [] }: { text: string; interfaces?: string[] }) {
+  const [all, setAll] = useState(false);
+  return (
+    <div className="text-xs text-amber-700 dark:text-amber-400 flex items-start gap-1.5">
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+      <div className="min-w-0">
+        {text}
+        {interfaces.length > 0 && (
+          <button type="button" className="ml-1 underline" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Hide the list' : `Show all ${interfaces.length.toLocaleString()}`}
+          </button>
+        )}
+        {all && <div className="mt-1 max-h-40 overflow-y-auto break-words mono text-[11px]">{interfaces.join(', ')}</div>}
+      </div>
+    </div>
+  );
+}
+
 function ZoneList({ data, draft, errors, editable, onChange }: {
   data: ZonesData; draft: ZoneRequest; errors: Record<string, string>; editable: boolean; onChange: (d: ZoneRequest) => void;
 }) {
@@ -281,7 +302,14 @@ function ZoneList({ data, draft, errors, editable, onChange }: {
       <div className="text-xs font-medium text-gray-700 dark:text-slate-300">Zones and Their Interfaces</div>
       {draft.config.zones.map((z) => {
         const dynamic = data.lists.find((l) => l.name === z)?.members.filter((m) => m.dynamic).map((m) => m.interface) ?? [];
-        const free = ifaces.filter((i) => !owner.has(i.name) && !dynamic.includes(i.name));
+        const fromRouter = new Set(dynamic);
+        const split = splitSessions(dynamic.map((n) => ({ name: n })));
+        // This zone's own stay in the list, marked, to take out again.
+        const pickable = ifaces.filter((i) => (owner.get(i.name) ?? z) === z && !fromRouter.has(i.name));
+        const toggle = (i: string) => {
+          const now = draft.members[z] ?? [];
+          onChange({ ...draft, members: { ...draft.members, [z]: now.includes(i) ? now.filter((x) => x !== i) : [...now, i] } });
+        };
         // Bridge ports in a zone match nothing: switched traffic skips the
         // firewall, and routed traffic shows up on the bridge.
         const ports = (draft.members[z] ?? []).filter((i) => data.interfaces.some((x) => x.name === i && x.bridge_port));
@@ -292,22 +320,15 @@ function ZoneList({ data, draft, errors, editable, onChange }: {
               {(draft.members[z] ?? []).map((i) => (
                 <span key={i} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-[11px] text-blue-700 dark:text-blue-300">
                   {i}
-                  {editable && <button title={`Take ${i} out of ${z}`} onClick={() => onChange({ ...draft, members: { ...draft.members, [z]: draft.members[z].filter((x) => x !== i) } })}><X className="w-3 h-3" /></button>}
+                  {editable && <button title={`Take ${i} out of ${z}`} onClick={() => toggle(i)}><X className="w-3 h-3" /></button>}
                 </span>
               ))}
-              {dynamic.map((i) => (
+              {[...split.listed.map((i) => i.name), ...(split.sessions.length ? [sessionCount(split.sessions.length)] : [])].map((i) => (
                 <span key={i} title="Added by RouterOS (dynamic)" className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-[11px] text-gray-500 dark:text-slate-400">{i}</span>
               ))}
-              {editable && free.length > 0 && (
-                <select className="text-[11px] bg-transparent border border-dashed border-gray-300 dark:border-slate-600 rounded px-1 py-0.5 text-gray-500"
-                  value="" onChange={(e) => e.target.value && onChange({ ...draft, members: { ...draft.members, [z]: [...(draft.members[z] ?? []), e.target.value] } })}>
-                  <option value="">+ interface</option>
-                  {free.map((i) => (
-                    <option key={i.name} value={i.name}>
-                      {i.name}{i.addresses.length ? ` (${i.addresses.join(', ')})` : ''}{i.bridge_port ? ' (bridge port)' : ''}
-                    </option>
-                  ))}
-                </select>
+              {editable && pickable.length > 0 && (
+                <InterfacePicker interfaces={pickable} values={draft.members[z] ?? []} onToggle={toggle} addLabel="interface"
+                  aria-label={`Add interfaces to ${z}`} sessionHint={`To put sessions in ${z}, set it as the Interface List of their PPP profile on the router.`} />
               )}
               {errors[`zone:${z}`] && <span className="text-[11px] text-red-600 dark:text-red-400">{errors[`zone:${z}`]}</span>}
               {ports.length > 0 && (

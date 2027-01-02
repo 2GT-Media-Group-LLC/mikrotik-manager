@@ -2628,7 +2628,7 @@ export interface ZonesData {
   eligible: boolean;
   foreign_rules: number;
   lists: { name: string; members: { interface: string; dynamic: boolean }[] }[];
-  interfaces: { name: string; type: string; running: boolean; disabled: boolean; bridge_port: boolean; addresses: string[] }[];
+  interfaces: { name: string; type: string; running: boolean; disabled: boolean; bridge_port: boolean; addresses: string[]; comment?: string }[];
   manager_ip: string | null;
   drift: { missing: string[]; extra: string[] } | null;
   /** MTM writes these rules differently now; Apply updates them (#369 log limit). */
@@ -2643,6 +2643,8 @@ export interface ZonesData {
 export interface ZonePlan {
   errors: Record<string, string>;
   warnings: string[];
+  /** The warnings about interfaces in no zone, each with every interface it is about unless it names them all (#748). */
+  unzoned?: { warning: string; interfaces: string[] }[];
   rules: (Record<string, string> & { hidden: boolean; description: string })[];
   /** The IPv6 table, when the zones cover it (#565). */
   rules_v6?: (Record<string, string> & { hidden: boolean; description: string })[] | null;

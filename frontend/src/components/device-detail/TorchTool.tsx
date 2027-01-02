@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { Play, Square, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
+import InterfacePicker from '../common/InterfacePicker';
+import { firstInterface, type PickerInterface } from '../../utils/interfacePicker';
 
 /** One flow in a Torch frame, as the server sends it (#416). */
 export interface TorchFlow {
@@ -40,7 +42,7 @@ type State = 'idle' | 'connecting' | 'live' | 'stopped' | 'error';
  * second by the router. It stops by itself after the server's time limit, and
  * when this panel closes.
  */
-export default function TorchTool({ deviceId, interfaces }: { deviceId: number; interfaces: string[] }) {
+export default function TorchTool({ deviceId, interfaces }: { deviceId: number; interfaces: PickerInterface[] }) {
   const token = useAuthStore((s) => s.token);
   const [iface, setIface] = useState('');
   const [src, setSrc] = useState('');
@@ -56,7 +58,7 @@ export default function TorchTool({ deviceId, interfaces }: { deviceId: number; 
   const [now, setNow] = useState(0);
   const socketRef = useRef<Socket | null>(null);
 
-  const chosen = iface || interfaces[0] || '';
+  const chosen = iface || firstInterface(interfaces);
 
   useEffect(() => () => { socketRef.current?.disconnect(); }, []);
   useEffect(() => {
@@ -102,12 +104,10 @@ export default function TorchTool({ deviceId, interfaces }: { deviceId: number; 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs text-gray-500 dark:text-slate-400">
+        <div className="text-xs text-gray-500 dark:text-slate-400">
           Interface
-          <select className={`${input} block mt-1`} value={chosen} disabled={running} onChange={(e) => setIface(e.target.value)}>
-            {interfaces.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
+          <InterfacePicker className="mt-1 w-44" interfaces={interfaces} value={chosen} disabled={running} onChange={setIface} aria-label="Interface" />
+        </div>
         <label className="text-xs text-gray-500 dark:text-slate-400">
           Source
           <input className={`${input} block mt-1 w-40`} placeholder="any" value={src} disabled={running} onChange={(e) => setSrc(e.target.value)} />
