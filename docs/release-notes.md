@@ -7,7 +7,7 @@ on `main` and the `:latest` images ([release channels](configuration.md#release-
 1.1 ended with 1.1.54: it gets no more updates, security fixes included, so update to 1.2
 ([Upgrading from 1.1](#upgrading-from-11)).
 
-## Next release
+## 1.2.1
 
 - **Keeps a busy network from filling the disk.** On a network with a lot of connections, the NetFlow
   session log can grow by tens of gigabytes a day. Three things help now
