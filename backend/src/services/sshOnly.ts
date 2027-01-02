@@ -11,6 +11,7 @@ import { fit } from '../utils/fit';
 import { logSafe } from '../utils/logSafe';
 import { runSshCommand, type SshExecDevice } from './sshExec';
 import { pinIdentity } from './identityPins';
+import { noteRosVersion } from './rosChanges';
 import type { ApiCheck } from './apiCheck';
 import {
   SSH_INFO_COMMAND, parseSshInfo, looksLikeRouterOs, type SshInfo,
@@ -64,7 +65,7 @@ export async function promoteToApi(device: SshOnlyDevice, check: Extract<ApiChec
 export async function refreshOverSsh(device: SshOnlyDevice, checkedInfo?: SshInfo): Promise<SshInfo> {
   const info = checkedInfo ?? await readSshInfo(device);
   const name = !device.name_locked && info.identity ? info.identity : null;
-  await query(
+  const [was] = await query<{ was_version: string | null; was_serial: string | null }>(
     `UPDATE devices SET
        status = 'online', last_seen = NOW(), force_add_pending = FALSE,
        name = COALESCE($2, name),
@@ -77,9 +78,12 @@ export async function refreshOverSsh(device: SshOnlyDevice, checkedInfo?: SshInf
        architecture = COALESCE($7, architecture),
        ros_identity = COALESCE($8, ros_identity),
        updated_at = NOW()
-     WHERE id = $1`,
+     FROM (SELECT id AS was_id, ros_version AS was_version, serial_number AS was_serial FROM devices WHERE id = $1 FOR UPDATE) was
+     WHERE id = was.was_id
+     RETURNING was.was_version, was.was_serial`,
     [device.id, fit(name, 100), fit(info.model, 100), fit(info.serial, 50), fit(info.firmware, 50),
      fit(info.rosVersion, 20), fit(info.architecture, 32), fit(info.identity, 255)],
   );
+  if (was) await noteRosVersion(device.id, { version: was.was_version, serial: was.was_serial }, { version: info.rosVersion, serial: info.serial });
   return info;
 }

@@ -826,8 +826,16 @@ defaults: LAN reaches everything, WAN only gets ping to the router.
 
 Add interfaces to a zone, or a new zone (which creates an interface list on the device). Put routed
 interfaces in zones: a bridge, a VLAN interface, the WAN port. The firewall sees routed traffic on
-the bridge, not on its ports, so a zone made of bridge ports gets a warning. So does an interface
-with an address that's in no zone, since nothing reaches the router or another zone through it.
+the bridge, not on its ports, so a zone made of bridge ports gets a warning. So do interfaces
+with an address that are in no zone, since nothing reaches the router or another zone through them:
+the warning counts them and names a few, and **Show all** lists the rest.
+
+**+ interface** opens a list you can type into, by name, address or comment. Pick as many as you
+like; the zone's own are ticked, and picking one again takes it out. PPPoE clients' sessions
+(`<pppoe-user>`) aren't in the list, only counted, as they come and go by the thousand. To put them
+in a zone, set the zone's name as the **Interface List** of their PPP profile on the router
+(PPP → Profiles). RouterOS then adds each session to the list as it connects, and the zone shows how
+many it has.
 
 **Start from a preset** (#330) lays out the zones and matrix for a common network, and replaces
 whatever the form held:
@@ -1622,6 +1630,10 @@ patterns such as `^65001_` don't carry over. On RouterOS 6 the tab keeps the sim
 
 All of these run **on the device**, not from the manager, so they see the network from where
 the device sits.
+
+Where a tool takes an interface, type to find it by name or comment. PPPoE clients'
+sessions (`<pppoe-user>`) aren't listed, only counted; type a name to find one, to watch a
+subscriber with Torch, say.
 
 | Tool | Notes |
 |---|---|

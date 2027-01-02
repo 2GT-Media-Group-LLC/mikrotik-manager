@@ -18,6 +18,9 @@ import type { StpBridge } from '../utils/stpUpstream';
 import { refuseSecrets } from '../utils/secretAccess';
 import { hasVariables } from '../utils/commandVariables';
 import { rolloutRefusal } from '../utils/rolloutAccess';
+import { CHANGELOG_URL, changelogAllowed, releaseDates, saveReleaseDate } from '../services/releaseDates';
+import { isReleaseVersion } from '../utils/releaseDate';
+import { lastRosChanges, noteRosVersion } from '../services/rosChanges';
 
 /** What Cancel does to a running rollout (#586), shown until it has stopped. */
 const CANCEL_NOTE = 'Cancelling. No more devices will start, and a download in progress is stopped on the device. '
@@ -98,7 +101,9 @@ router.get('/overview', async (req, res) => {
     mirrorFiles.set(id, await query<{ version: string; filename: string }>(
       `SELECT version, filename FROM firmware_mirror_files WHERE mirror_id = $1`, [id]).catch(() => []));
   }
-  type OverviewDevice = { id: number; site_id: number | null; ros_version: string | null; architecture: string | null; installed_packages: string[] | null };
+  type OverviewDevice = { id: number; site_id: number | null; ros_version: string | null; latest_ros_version: string | null; architecture: string | null; installed_packages: string[] | null };
+  // When each was last upgraded, and by whom (#755).
+  const changes = await lastRosChanges((devices as OverviewDevice[]).map((d) => d.id)).catch(() => new Map<number, never>());
   const rows = (devices as OverviewDevice[]).map((d) => {
     const c = clientById.get(d.id);
     const mirrorVersion = c && c.status === 'ok'
@@ -112,11 +117,14 @@ router.get('/overview', async (req, res) => {
       mirror: c ? { mirror_id: c.mirror_id, status: c.status } : null,
       mirror_version: mirrorVersion,
       mirror_update_available: !!mirrorVersion && isNewerRosVersion(mirrorVersion, d.ros_version),
+      last_ros_change: changes.get(d.id) ?? null,
     };
   });
 
   res.json({
     devices: rows,
+    // The day MikroTik released each version on offer, where known; none in Local-Only Mode.
+    releaseDates: await releaseDates(rows.flatMap((d) => [d.latest_ros_version, d.mirror_version])),
     latestRolloutId: latestRollout?.id ?? null,
     runningRolloutId: firmwareOrchestrator.running,
   });
@@ -144,10 +152,13 @@ router.post('/check-all', requireWrite, async (req, res) => {
       }, mirrored.get(d.id));
       const available = merged.available;
       const latest = merged.latest ?? '';
-      await query(
+      const [was] = await query<{ was_version: string | null }>(
         `UPDATE devices SET ros_version=COALESCE(NULLIF($2,''), ros_version),
-                latest_ros_version=NULLIF($3,''), firmware_update_available=$4 WHERE id=$1`,
+                latest_ros_version=NULLIF($3,''), firmware_update_available=$4
+           FROM (SELECT id AS was_id, ros_version AS was_version FROM devices WHERE id=$1 FOR UPDATE) was
+          WHERE id=was.was_id RETURNING was.was_version`,
         [d.id, installed, latest, available]);
+      if (was) await noteRosVersion(d.id, { version: was.was_version, serial: null }, { version: installed, serial: null });
       // RouterBOOT too: after a RouterOS upgrade it has a new one to offer,
       // which only the daily check or the device's own button used to find.
       // A device without one (CHR, x86) reads blank and is left as it was.
@@ -434,18 +445,14 @@ router.put('/channel', requireWrite, async (req, res) => {
 
 router.get('/changelog/:version', async (req, res) => {
   const version = String(req.params.version).trim();
-  // RouterOS versions: 7.23.1, 7.16, 6.49.10, plus rc/beta suffixes (7.20rc3)
-  if (!/^\d+\.\d+(\.\d+)?(rc\d+|beta\d+)?$/i.test(version)) {
+  if (!isReleaseVersion(version)) {
     return res.status(400).json({ error: 'Invalid RouterOS version' });
   }
-  const url = `https://download.mikrotik.com/routeros/${version}/CHANGELOG`;
+  const url = CHANGELOG_URL(version);
 
   // Local-Only Mode. Checked before the cache too, so turning it off takes
   // effect immediately rather than after the cached copies expire.
-  const flag = await query<{ value: unknown }>(
-    `SELECT value FROM app_settings WHERE key = 'firmware_changelog_enabled'`
-  ).catch(() => []);
-  if (flag[0]?.value === false) {
+  if (!(await changelogAllowed())) {
     return res.status(409).json({ version, url, disabled: true, error: 'RouterOS changelogs are disabled in Local-Only Mode' });
   }
 
@@ -460,6 +467,7 @@ router.get('/changelog/:version', async (req, res) => {
     const text = await resp.text();
     if (changelogCache.size >= CHANGELOG_CACHE_MAX) changelogCache.clear();
     changelogCache.set(version, text);
+    void saveReleaseDate(version, text);
     res.json({ version, url, text });
   } catch {
     res.status(502).json({ error: 'Could not reach the MikroTik changelog server', url });

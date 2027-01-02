@@ -2135,6 +2135,19 @@ export interface FirmwareDeviceRow {
   /** Newest version the mirror holds every one of this device's packages for. */
   mirror_version?: string | null;
   mirror_update_available?: boolean;
+  /** Its last change of RouterOS version, where known (#755). */
+  last_ros_change?: RosChange | null;
+}
+
+export interface RosChange {
+  change: 'upgrade' | 'downgrade';
+  from_version: string | null;
+  to_version: string | null;
+  at: string;
+  /** 'outside': not by MikroMan; `at` is then when a poll saw the new version. */
+  source: 'rollout' | 'device' | 'outside';
+  by: string | null;
+  rollout_id: number | null;
 }
 
 // ─── Local firmware mirror (#193) ─────────────────────────────────────────────
@@ -2231,7 +2244,7 @@ export const firmwareApi = {
   setChannel: (deviceIds: number[], channel: string | null) =>
     api.put<{ updated: number }>('/firmware/channel', { deviceIds, channel }),
   overview: () =>
-    api.get<{ devices: FirmwareDeviceRow[]; latestRolloutId: number | null; runningRolloutId: number | null }>('/firmware/overview'),
+    api.get<{ devices: FirmwareDeviceRow[]; releaseDates?: Record<string, string>; latestRolloutId: number | null; runningRolloutId: number | null }>('/firmware/overview'),
   checkAll: () =>
     api.post<{ results: { name: string; ok: boolean; installed?: string; latest?: string; available?: boolean; routerboot_available?: boolean; error?: string }[] }>(
       '/firmware/check-all', undefined, { timeout: 180_000 }),
@@ -2628,7 +2641,7 @@ export interface ZonesData {
   eligible: boolean;
   foreign_rules: number;
   lists: { name: string; members: { interface: string; dynamic: boolean }[] }[];
-  interfaces: { name: string; type: string; running: boolean; disabled: boolean; bridge_port: boolean; addresses: string[] }[];
+  interfaces: { name: string; type: string; running: boolean; disabled: boolean; bridge_port: boolean; addresses: string[]; comment?: string }[];
   manager_ip: string | null;
   drift: { missing: string[]; extra: string[] } | null;
   /** MTM writes these rules differently now; Apply updates them (#369 log limit). */
@@ -2643,6 +2656,8 @@ export interface ZonesData {
 export interface ZonePlan {
   errors: Record<string, string>;
   warnings: string[];
+  /** The warnings about interfaces in no zone, each with every interface it is about unless it names them all (#748). */
+  unzoned?: { warning: string; interfaces: string[] }[];
   rules: (Record<string, string> & { hidden: boolean; description: string })[];
   /** The IPv6 table, when the zones cover it (#565). */
   rules_v6?: (Record<string, string> & { hidden: boolean; description: string })[] | null;
@@ -4725,6 +4740,8 @@ export const remoteSitesApi = {
   setNetflow: (id: number, enabled: boolean) => api.put<RemoteSiteNetflow>(`/remote-sites/${id}/netflow`, { enabled }),
   subnets: (id: number, subnets: string[], confirmLockout = false) =>
     api.put<RemoteSiteSubnetsResponse>(`/remote-sites/${id}/subnets`, { subnets, ...(confirmLockout ? { confirm_lockout: true } : {}) }, GUARDED),
+  /** Rename the site: only MikroMan keeps the name, so nothing is written to a device (#756). */
+  rename: (id: number, name: string) => api.put<{ remote_site: RemoteSiteRecord }>(`/remote-sites/${id}`, { name }),
   /** Take the site's peer off the hub (Change Guard), then its device and record. */
   remove: (id: number, confirmLockout = false) =>
     api.delete<RemoteSiteRemoveResponse>(`/remote-sites/${id}`,

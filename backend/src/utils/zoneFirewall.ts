@@ -766,11 +766,55 @@ export function interfaceZones(zones: string[], members: { list?: string; interf
   return Object.fromEntries(out);
 }
 
-/** Interfaces with an address that no zone has: nothing reaches the router or another zone through them. */
-export function unzoned(addresses: Ros[], members: Record<string, string[]>): string[] {
-  const zoned = new Set(Object.values(members).flat());
+/** One client's PPPoE session: RouterOS adds an interface `<pppoe-user>` for as long as it is connected. */
+export const isPppoeSession = (name: string): boolean => name.startsWith('<pppoe-') && name.endsWith('>');
+
+/**
+ * Interfaces with an address that no zone has: nothing reaches the router or
+ * another zone through them. `live`: the lists' members on the device, whose
+ * dynamic ones in a zone's list (a PPP profile's, say) are in the zone too.
+ */
+export function unzoned(addresses: Ros[], members: Record<string, string[]>, live: Ros[] = []): string[] {
+  const zones = new Set(Object.keys(members));
+  const zoned = new Set([...Object.values(members).flat(),
+    ...live.filter((m) => yes(m.dynamic) && !yes(m.disabled) && zones.has(m.list)).map((m) => m.interface)]);
   const withAddr = addresses.filter((a) => !yes(a.disabled) && !yes(a.invalid)).map((a) => a['actual-interface'] || a.interface).filter(Boolean);
   return [...new Set(withAddr)].filter((i) => !zoned.has(i)).sort();
+}
+
+/** How many interfaces the warning below names; the form lists the rest when asked. */
+const NAMED = 3;
+
+/**
+ * The warnings about interfaces in no zone (#748), each with the whole list
+ * when it doesn't name them all.
+ * A concentrator has thousands of PPPoE sessions, which can't be picked one by
+ * one: they join a zone through their PPP profile, so they get their own.
+ */
+export function unzonedWarnings(loose: string[]): { warning: string; interfaces: string[] }[] {
+  const sessions = loose.filter(isPppoeSession);
+  const others = loose.filter((i) => !isPppoeSession(i));
+  const out: { warning: string; interfaces: string[] }[] = [];
+  const count = (n: number) => n.toLocaleString('en-US');
+  if (others.length) {
+    const one = others.length === 1;
+    const more = others.length - NAMED;
+    const names = `${others.slice(0, NAMED).join(', ')}${more > 0 ? ` and ${count(more)} more` : ''}`;
+    out.push({
+      warning: one ? `${names} has an address but is in no zone, so nothing reaches the router or another zone through it.`
+        : `${count(others.length)} interfaces have addresses but are in no zone (${names}), so nothing reaches the router or another zone through them.`,
+      interfaces: more > 0 ? others : [],
+    });
+  }
+  if (sessions.length) {
+    const one = sessions.length === 1;
+    out.push({
+      warning: `${count(sessions.length)} PPPoE session${one ? ' is' : 's are'} in no zone, so nothing reaches the router or another zone through ${one ? 'it' : 'them'}. `
+        + "To put them in one, set the zone's name as the Interface List of their PPP profile on the router.",
+      interfaces: sessions,
+    });
+  }
+  return out;
 }
 
 // ─── Drift ───────────────────────────────────────────────────────────────────

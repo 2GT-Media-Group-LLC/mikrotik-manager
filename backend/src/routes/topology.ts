@@ -1,6 +1,7 @@
 import { loadBondMembers } from '../services/topology/bondMembers';
 import { topologyForViewer } from '../utils/topologyViewer';
 import { siblingLinkIds } from '../utils/topologySiblings';
+import { hostMacs, nameHosts, type KnownClient, type KnownNeighbor } from '../utils/topologyHosts';
 import { Router, Request, Response } from 'express';
 import { query, queryOne } from '../config/database';
 import { CLIENT_NAMES_CTE, CLIENT_NAMES_JOIN, CLIENT_SIGHTINGS, CLIENT_SIGHTING_ORDER, INFRA_MAC, INFRA_PORTS_CTE, currentIpOrder } from '../utils/clientPorts';
@@ -451,13 +452,23 @@ router.get('/', async (req, res) => {
     overrides = Object.fromEntries(Object.entries(neighbourOverrides).filter(([k]) => ext.has(k)));
   }
 
+  // Names for the computers in the links table (#750): what the map calls
+  // them, then the client with that MAC. Not for a topology viewer (D85).
+  const known = new Map<string, KnownNeighbor>(snmp.map((e) => [e.extId, { name: e.name, computer: false }]));
+  for (const [extId, o] of Object.entries(overrides)) {
+    known.set(extId, { name: o.name || known.get(extId)?.name || null, computer: o.kind ? o.kind === 'computer' : known.get(extId)?.computer ?? true });
+  }
+  const deviceSite = new Map(devices.map((d) => [d.id, d.site_id as number | null]));
+  const hostClients = req.user?.topologyOnly ? [] : await clientsByMac(hostMacs(graph.links), siteId);
+  const discoveredLinks = nameHosts(graph.links, hostClients, (id) => deviceSite.get(id), known);
+
   const body = {
     devices,
     bridges,
     upstreams,
     waysUp,
     stpDomains: stpDomains(bridges, allLinks),
-    links: [...graph.links, ...stpLinks, ...switchLinks, ...ospf.links, ...tunnelLinks],
+    links: [...discoveredLinks, ...stpLinks, ...switchLinks, ...ospf.links, ...tunnelLinks],
     externalNodes,
     internet,
     snmp,
@@ -479,6 +490,26 @@ router.get('/', async (req, res) => {
 interface TopoNodeRow { id: number; site_id: number | null; name: string; kind: string; address: string | null; notes: string | null }
 
 const NODE_KINDS = ['modem', 'router', 'firewall', 'switch', 'ap', 'server', 'nas', 'printer', 'camera', 'phone', 'computer', 'cloud', 'other'];
+
+/**
+ * The clients with these MACs, one per site, named as the map names clients:
+ * the name you gave it, its hostname, its maker. Offline ones too: the name is
+ * still the computer's.
+ */
+async function clientsByMac(macs: string[], siteId: SiteScope): Promise<KnownClient[]> {
+  if (macs.length === 0) return [];
+  const scope = siteScopeByDevice(siteId, 'c.device_id');
+  return query<KnownClient>(
+    `SELECT LOWER(c.mac_address) AS mac, d.site_id,
+            COALESCE(
+              (array_agg(c.custom_name ORDER BY c.active DESC, c.last_seen DESC NULLS LAST) FILTER (WHERE COALESCE(c.custom_name, '') <> ''))[1],
+              (array_agg(c.hostname ORDER BY c.active DESC, c.last_seen DESC NULLS LAST) FILTER (WHERE COALESCE(c.hostname, '') <> ''))[1],
+              (array_agg(c.vendor ORDER BY c.active DESC, c.last_seen DESC NULLS LAST) FILTER (WHERE COALESCE(c.vendor, '') <> ''))[1]) AS name,
+            (array_agg(c.ip_address ORDER BY ${currentIpOrder('c', 'd')}) FILTER (WHERE COALESCE(c.ip_address, '') <> ''))[1] AS address
+       FROM clients c JOIN devices d ON d.id = c.device_id
+      WHERE LOWER(c.mac_address) = ANY($1::text[]) ${scope ? `AND ${scope}` : ''}
+      GROUP BY LOWER(c.mac_address), d.site_id`, [macs]).catch(() => []);
+}
 
 async function topologyClients(siteId: ReturnType<typeof activeSite>) {
   const scope = siteScopeByDevice(siteId, 'c.device_id');

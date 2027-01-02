@@ -1,5 +1,5 @@
 import {
-  parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, unzoned, signature, pairChain,
+  parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, unzoned, unzonedWarnings, signature, pairChain,
   addressError, ROUTER, type ZoneConfig, type ZonePolicy,
   endpointError, isHostname, zoneHosts, planHostLists, hostList, ZONE_HOST_COMMENT, listNameError,
   DROP_LOG_LIMIT, ACCEPT_LOG_LIMIT, zoneRulesOutdated,
@@ -483,6 +483,33 @@ describe('applying zones to the device', () => {
     const want = { chain: 'input', action: 'drop', log: 'yes', 'log-prefix': 'zone drop in', comment: 'x' };
     expect(signature({ '.id': '*1', ...want, 'log-prefix': 'zone drop in mtm#ab12', disabled: 'false', invalid: 'false', bytes: '5' })).toBe(signature(want));
     expect(signature({ ...want, 'src-address-list': 'bad' })).not.toBe(signature(want));
+  });
+
+  it('counts dynamic members of a zone\'s list as in the zone', () => {
+    const addrs = [{ interface: '<pppoe-a>' }, { interface: '<pppoe-b>' }, { interface: '<pppoe-c>' }, { interface: 'ether5' }];
+    const live: RosRow[] = [
+      { list: 'PPP', interface: '<pppoe-a>', dynamic: 'true' },
+      { list: 'other', interface: '<pppoe-b>', dynamic: 'true' },
+      { list: 'PPP', interface: '<pppoe-c>', dynamic: 'true', disabled: 'true' },
+      // Static members are the request's to give, not what the device has now.
+      { list: 'PPP', interface: 'ether5', dynamic: 'false' },
+    ];
+    expect(unzoned(addrs, { PPP: [] }, live)).toEqual(['<pppoe-b>', '<pppoe-c>', 'ether5']);
+  });
+
+  it('warns about interfaces in no zone with a count and a few names, PPPoE sessions apart (#748)', () => {
+    expect(unzonedWarnings([])).toEqual([]);
+    expect(unzonedWarnings(['ether5'])).toEqual([{
+      warning: 'ether5 has an address but is in no zone, so nothing reaches the router or another zone through it.', interfaces: [],
+    }]);
+    const ports = Array.from({ length: 1240 }, (_, i) => `vlan${i}`);
+    const sessions = Array.from({ length: 3000 }, (_, i) => `<pppoe-user${i}>`);
+    const [a, b] = unzonedWarnings([...sessions, ...ports]);
+    expect(a.warning).toBe('1,240 interfaces have addresses but are in no zone (vlan0, vlan1, vlan2 and 1,237 more), so nothing reaches the router or another zone through them.');
+    expect(a.interfaces).toEqual(ports);
+    expect(b.warning).toMatch(/^3,000 PPPoE sessions are in no zone, .*PPP profile/);
+    expect(b.interfaces).toEqual(sessions);
+    expect(unzonedWarnings(['ether2', 'ether3'])[0].warning).toContain('(ether2, ether3), so');
   });
 
   it('plans list members and spots addressed interfaces in no zone', () => {

@@ -11,8 +11,8 @@ import { logSafe } from '../utils/logSafe';
 import { compareRosVersions, parseRosVersion } from '../utils/rosVersion';
 import { parseReleaseNoteCves, releasePlan, releaseName, type NoteCve, type ReleaseNote } from '../utils/releaseNoteCves';
 import { parseNvdCveDetail } from '../utils/cveMatch';
+import { CHANGELOG_URL, changelogAllowed, saveReleaseDate } from './releaseDates';
 
-const NOTES_URL = (version: string) => `https://download.mikrotik.com/routeros/${version}/CHANGELOG`;
 const NVD_CVE_URL = (id: string) => `https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(id)}`;
 /** Per refresh: release notes are tiny, but a long gap shouldn't mean hundreds of requests. */
 const MAX_NOTE_FETCHES = 100;
@@ -23,17 +23,9 @@ const USER_AGENT = 'mikrotik-manager (+https://github.com/2GT-Media-Group-LLC/mi
 /** The stable form of a version as devices report it: "6.49.22 (long-term)" -> "6.49.22". */
 const plain = (v: string | null | undefined) => (v ?? '').trim().replace(/\s*\(.*\)\s*$/, '');
 
-/** Is reading release notes allowed? Local-Only Mode turns it off with the changelog switch. */
-async function notesAllowed(): Promise<boolean> {
-  const row = await query<{ value: unknown }>(
-    `SELECT value FROM app_settings WHERE key = 'firmware_changelog_enabled'`
-  ).catch(() => []);
-  return row[0]?.value !== false;
-}
-
 /** Read the release notes the fleet's versions need. Returns how many were fetched. */
 export async function refreshReleaseNotes(): Promise<{ fetched: number; withCves: number }> {
-  if (!(await notesAllowed())) return { fetched: 0, withCves: 0 };
+  if (!(await changelogAllowed())) return { fetched: 0, withCves: 0 };
 
   const devices = await query<{ ros_version: string | null; latest_ros_version: string | null }>(
     `SELECT ros_version, latest_ros_version FROM devices WHERE ros_version IS NOT NULL AND ros_version <> ''`
@@ -63,14 +55,16 @@ export async function refreshReleaseNotes(): Promise<{ fetched: number; withCves
     if (fetched >= MAX_NOTE_FETCHES) return null;
     fetched++;
     try {
-      const res = await fetch(NOTES_URL(version), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(CHANGELOG_URL(version), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(10_000) });
       if (res.status === 404) {
         await upsertNote(version, false, []);
         seen.set(version, 'missing');
         return 'missing';
       }
       if (!res.ok) return null;
-      await upsertNote(version, true, parseReleaseNoteCves(await res.text()));
+      const text = await res.text();
+      await upsertNote(version, true, parseReleaseNoteCves(text));
+      await saveReleaseDate(version, text);
       seen.set(version, 'found');
       return 'found';
     } catch {

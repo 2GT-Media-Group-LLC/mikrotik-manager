@@ -37,6 +37,7 @@ import type { BridgeInfo } from '../utils/stpRoot';
 import { spreadCurveEnds, type Rect, type Side } from '../utils/topologyGeometry';
 import { downloadTopology, exportFileName, type ExportFormat } from '../utils/topologyExport';
 import { portLabel, PORT_LABELS, type PortLabels } from '../utils/portLabel';
+import { inLinksTable, neighborLabel } from '../utils/topologyLinks';
 import { isTunnelLink } from '../utils/topologyPorts';
 import { placeNew, makeRoom, estimatedSize } from '../utils/topologyPlace';
 import { nodeTypes, statusColor, ViewOnlyContext } from '../components/topology/nodes';
@@ -739,7 +740,7 @@ export default function TopologyPage() {
   const hasStp = links.some((l) => l.stp_role);
   // In a device's view, only the links on its part of the map.
   const inView = focus && view ? new Set(view.nodes.map((n) => n.id)) : null;
-  const discovered = links.filter((l) => l.link_type !== 'manual'
+  const discovered = links.filter((l) => inLinksTable(l)
     && (!inView || inView.has(String(l.from_device_id)) || (l.to_device_id != null && inView.has(String(l.to_device_id)))));
 
   return (
@@ -1054,8 +1055,11 @@ export default function TopologyPage() {
                     <td className="px-4 py-2.5 font-medium text-gray-900 dark:text-white">{link.from_device_name || '—'}</td>
                     <td className="px-4 py-2.5 font-mono text-xs text-gray-500 dark:text-slate-400">{link.from_interface || '—'}</td>
                     <td className="px-4 py-2.5 font-mono text-xs text-gray-500 dark:text-slate-400">{link.to_interface || '—'}</td>
-                    <td className="px-4 py-2.5 text-gray-700 dark:text-slate-300">{link.to_device_name || link.neighbor_identity || '—'}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-gray-500 dark:text-slate-400">{link.neighbor_address || '—'}</td>
+                    <td className="px-4 py-2.5 text-gray-700 dark:text-slate-300">
+                      {neighborLabel(link)}
+                      {link.host?.computer && link.host.name && <span className="ml-1.5 text-xs text-gray-500 dark:text-slate-400">Computer</span>}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-gray-500 dark:text-slate-400">{link.neighbor_address || link.host?.address || '—'}</td>
                     <td className="px-4 py-2.5 text-xs">
                       {link.link_type ? (
                         <span className={clsx('px-1.5 py-0.5 rounded font-medium uppercase',

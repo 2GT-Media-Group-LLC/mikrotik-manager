@@ -8,7 +8,7 @@
  * services/remoteSites.ts, and docs/api.md for the contract.
  */
 import { Router, type Request, type Response } from 'express';
-import { query } from '../config/database';
+import { query, queryOne } from '../config/database';
 import { requireAuth, requireWrite, isSiteScoped, type AuthPayload } from '../middleware/auth';
 import { activeSite, targetSite } from '../middleware/site';
 import { deviceSiteAccess, devicesDenied, roleInSite, roleOnDevice, strictId, writableSiteIds } from '../utils/siteAccess';
@@ -823,6 +823,18 @@ router.put('/:id/netflow', requireWrite, async (req, res) => {
   if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
   await query(`UPDATE remote_sites SET netflow_via_hub = $2 WHERE id = $1`, [siteOf.get(req)!.id, enabled]);
   return res.json({ enabled, collector: await netflowCollector() });
+});
+
+// PUT /api/remote-sites/:id { name } — rename the site (#756). The name is only
+// kept here: the peer and routes on the hub are marked with the site's id, and
+// the site's router never had it, so nothing is written to either. Its device
+// keeps its own name.
+router.put('/:id', requireWrite, async (req, res) => {
+  const name = parseSiteName((req.body as Record<string, unknown> | undefined)?.name);
+  if (!name) return res.status(400).json({ error: 'Name the site with 1 to 100 characters.' });
+  const row = await queryOne<RemoteSiteRow>(`UPDATE remote_sites SET name = $2 WHERE id = $1 RETURNING *`, [siteOf.get(req)?.id ?? null, name]);
+  if (!row) return res.status(404).json({ error: NOT_FOUND });
+  return res.json({ remote_site: publicRow(row) });
 });
 
 // DELETE /api/remote-sites/:id — take the site's peer off the hub, under

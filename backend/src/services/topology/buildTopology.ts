@@ -76,6 +76,8 @@ export interface LinkRow {
   external_id?: string | null;
   /** OSPF adjacency state (#373): a lost one stays on the map, marked down. */
   link_state?: 'up' | 'down' | null;
+  /** Set when the neighbor is a host (ExternalNode.host): its node's id, for the links table (#750). */
+  host_id?: string;
 }
 
 export interface ManualLinkRow {
@@ -524,8 +526,14 @@ export function buildTopology(
     to_device_name: ml.to_name,
   }));
 
+  // The links table goes by the same rule as the map for what is a host (#750).
+  const markHost = (l: LinkRow): LinkRow => {
+    const node = l.to_device_id ? undefined : externalMap.get(neighborKey(l) ?? '');
+    return node?.host ? { ...l, host_id: node.id } : l;
+  };
+
   return {
-    links: [...directLldp, ...directNonLldp, ...manualAsLinks],
+    links: [...[...directLldp, ...directNonLldp].map(markHost), ...manualAsLinks],
     externalNodes: [...externalMap.entries()].filter(([k]) => reached.has(k)).map(([, n]) => n),
     segConns,
     ambiguous: { addresses: [...amb.addresses], identities: [...amb.identities] },

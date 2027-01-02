@@ -53,6 +53,11 @@ describe('remoteSitesApi', () => {
     expect(bodyOf(sent[1])).toEqual({ hub_device_id: 3, wg_interface: 'wg-sites', name: 'Shop', public_key: KEY, confirm_lockout: true });
   });
 
+  it('renames a site with only its name', async () => {
+    await remoteSitesApi.rename(7, 'Lyon shop');
+    expect([sent[0].method, sent[0].url, bodyOf(sent[0])]).toEqual(['put', '/remote-sites/7', { name: 'Lyon shop' }]);
+  });
+
   it('turns on forwarding, reads status, adds and removes at the contract paths', async () => {
     await remoteSitesApi.forwarding(3);
     await remoteSitesApi.status(7);

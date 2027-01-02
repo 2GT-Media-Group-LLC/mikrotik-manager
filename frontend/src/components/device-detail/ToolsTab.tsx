@@ -6,6 +6,8 @@ import clsx from 'clsx';
 import { useCanWrite } from '../../hooks/useCanWrite';
 import DevicePicker from '../common/DevicePicker';
 import TorchTool from './TorchTool';
+import InterfacePicker from '../common/InterfacePicker';
+import { firstInterface, type PickerInterface } from '../../utils/interfacePicker';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -59,7 +61,7 @@ function ResultTable({ headers, rows }: { headers: string[]; rows: (string | nul
 
 // ─── Ping ─────────────────────────────────────────────────────────────────────
 
-function PingTool({ deviceId, interfaces }: { deviceId: number; interfaces: string[] }) {
+function PingTool({ deviceId, interfaces }: { deviceId: number; interfaces: PickerInterface[] }) {
   const [address, setAddress] = useState('');
   const [count, setCount] = useState('4');
   const [iface, setIface] = useState('');
@@ -112,10 +114,7 @@ function PingTool({ deviceId, interfaces }: { deviceId: number; interfaces: stri
           title="Packet count"
         />
         {interfaces.length > 0 && (
-          <select className="input w-44" value={iface} onChange={(e) => setIface(e.target.value)}>
-            <option value="">Any interface</option>
-            {interfaces.map((i) => <option key={i} value={i}>{i}</option>)}
-          </select>
+          <InterfacePicker className="w-44" interfaces={interfaces} value={iface} onChange={setIface} emptyLabel="Any interface" aria-label="Interface" />
         )}
         <RunButton loading={loading} onClick={run} />
       </div>
@@ -213,9 +212,9 @@ function TracerouteTool({ deviceId }: { deviceId: number }) {
 
 // ─── IP Scan ──────────────────────────────────────────────────────────────────
 
-function IpScanTool({ deviceId, interfaces }: { deviceId: number; interfaces: string[] }) {
+function IpScanTool({ deviceId, interfaces }: { deviceId: number; interfaces: PickerInterface[] }) {
   const [addressRange, setAddressRange] = useState('');
-  const [iface, setIface] = useState(interfaces[0] || '');
+  const [iface, setIface] = useState(firstInterface(interfaces));
   const [rdns, setRdns] = useState(false);
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<Record<string, string>[] | null>(null);
@@ -244,10 +243,7 @@ function IpScanTool({ deviceId, interfaces }: { deviceId: number; interfaces: st
           value={addressRange}
           onChange={(e) => setAddressRange(e.target.value)}
         />
-        <select className="input w-44" value={iface} onChange={(e) => setIface(e.target.value)}>
-          <option value="">Select interface…</option>
-          {interfaces.map((i) => <option key={i} value={i}>{i}</option>)}
-        </select>
+        <InterfacePicker className="w-44" interfaces={interfaces} value={iface} onChange={setIface} aria-label="Interface" />
         <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-slate-300 cursor-pointer select-none">
           <input
             type="checkbox"
@@ -284,9 +280,9 @@ function IpScanTool({ deviceId, interfaces }: { deviceId: number; interfaces: st
 
 // ─── Wake-on-LAN ──────────────────────────────────────────────────────────────
 
-function WolTool({ deviceId, interfaces }: { deviceId: number; interfaces: string[] }) {
+function WolTool({ deviceId, interfaces }: { deviceId: number; interfaces: PickerInterface[] }) {
   const [mac, setMac] = useState('');
-  const [iface, setIface] = useState(interfaces[0] || '');
+  const [iface, setIface] = useState(firstInterface(interfaces));
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
@@ -314,10 +310,7 @@ function WolTool({ deviceId, interfaces }: { deviceId: number; interfaces: strin
           value={mac}
           onChange={(e) => setMac(e.target.value)}
         />
-        <select className="input w-44" value={iface} onChange={(e) => setIface(e.target.value)}>
-          <option value="">Select interface…</option>
-          {interfaces.map((i) => <option key={i} value={i}>{i}</option>)}
-        </select>
+        <InterfacePicker className="w-44" interfaces={interfaces} value={iface} onChange={setIface} aria-label="Interface" />
         <RunButton loading={loading} onClick={run} label="Send Packet" />
       </div>
       {error && <ErrorBox message={error} />}
@@ -386,8 +379,8 @@ function RebootSection({ deviceId }: { deviceId: number }) {
 
 // ─── Packet Capture ───────────────────────────────────────────────────────────
 
-function PacketCaptureTool({ deviceId, interfaces }: { deviceId: number; interfaces: string[] }) {
-  const [iface, setIface] = useState(interfaces[0] || '');
+function PacketCaptureTool({ deviceId, interfaces }: { deviceId: number; interfaces: PickerInterface[] }) {
+  const [iface, setIface] = useState(firstInterface(interfaces));
   const [filterIp, setFilterIp] = useState('');
   const [duration, setDuration] = useState('10');
   const [loading, setLoading] = useState(false);
@@ -440,10 +433,7 @@ function PacketCaptureTool({ deviceId, interfaces }: { deviceId: number; interfa
       </p>
       <div className="flex flex-wrap gap-3">
         {interfaces.length > 0 && (
-          <select className="input w-44" value={iface} onChange={(e) => setIface(e.target.value)}>
-            <option value="">All interfaces</option>
-            {interfaces.map((i) => <option key={i} value={i}>{i}</option>)}
-          </select>
+          <InterfacePicker className="w-44" interfaces={interfaces} value={iface} onChange={setIface} emptyLabel="All interfaces" aria-label="Interface" />
         )}
         <input
           className="input flex-1 min-w-36"
@@ -638,7 +628,7 @@ export default function ToolsTab({ deviceId }: { deviceId: number }) {
     queryFn: () => devicesApi.getInterfaces(deviceId).then((r) => r.data),
   });
 
-  const interfaceNames = ifaceData.map((i: { name: string }) => i.name).filter(Boolean);
+  const interfaces = ifaceData.filter((i) => i.name);
 
   return (
     <div className="space-y-4">
@@ -652,7 +642,7 @@ export default function ToolsTab({ deviceId }: { deviceId: number }) {
           <path d="M5.636 5.636l2.122 2.122M16.243 16.243l2.121 2.121M5.636 18.364l2.122-2.122M16.243 7.757l2.121-2.121" />
         </svg>
       )}>
-        <PingTool deviceId={deviceId} interfaces={interfaceNames} />
+        <PingTool deviceId={deviceId} interfaces={interfaces} />
       </ToolCard>
 
       <ToolCard title="Traceroute" icon={({ className }) => (
@@ -669,14 +659,14 @@ export default function ToolsTab({ deviceId }: { deviceId: number }) {
           <circle cx="12" cy="10" r="3" /><path d="M6 10h.01M18 10h.01" />
         </svg>
       )}>
-        <IpScanTool deviceId={deviceId} interfaces={interfaceNames} />
+        <IpScanTool deviceId={deviceId} interfaces={interfaces} />
       </ToolCard>
 
       </>)}
 
       {canWrite && (
         <ToolCard title="Torch" icon={Flame}>
-          <TorchTool deviceId={deviceId} interfaces={interfaceNames} />
+          <TorchTool deviceId={deviceId} interfaces={interfaces} />
         </ToolCard>
       )}
 
@@ -685,13 +675,13 @@ export default function ToolsTab({ deviceId }: { deviceId: number }) {
           <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">
             Sends a WoL magic packet from this MikroTik device to wake a sleeping host on the network.
           </p>
-          <WolTool deviceId={deviceId} interfaces={interfaceNames} />
+          <WolTool deviceId={deviceId} interfaces={interfaces} />
         </ToolCard>
       )}
 
       {canWrite && (
         <ToolCard title="Packet Capture" icon={Download}>
-          <PacketCaptureTool deviceId={deviceId} interfaces={interfaceNames} />
+          <PacketCaptureTool deviceId={deviceId} interfaces={interfaces} />
         </ToolCard>
       )}
 

@@ -17,6 +17,7 @@ jest.mock('../../../utils/oui');
 jest.mock('../../../utils/serverArp');
 
 import { DeviceCollector, parseLegacyMonitorChannel, DeviceRow, upsertClients } from '../DeviceCollector';
+import { buildServerArpMap } from '../../../utils/serverArp';
 import { query } from '../../../config/database';
 import { isPartialApply } from '../../changeGuard/partialApply';
 
@@ -842,6 +843,23 @@ describe('collectStp with a bonded root port (#363)', () => {
 });
 
 describe('collectNeighbors keeps the spanning-tree roles', () => {
+  it('stores the physical port of a computer RouterOS lists on "ether4,bridge" (#750)', async () => {
+    const c = new DeviceCollector({ ...testDevice, id: 9203 });
+    const execute = jest.fn(async (cmd: string) => cmd === '/ip/neighbor/print'
+      ? [{ interface: 'ether4,bridge', identity: '', platform: '', 'system-caps': '', 'system-caps-enabled': '', 'mac-address': 'AA:00:00:00:00:04', 'discovered-by': 'lldp' }]
+      : []);
+    (c as unknown as { client: { execute: typeof execute } }).client = { execute };
+    const q = query as jest.Mock;
+    q.mockReset();
+    q.mockResolvedValue([]);
+    (buildServerArpMap as jest.Mock).mockResolvedValueOnce({});
+    await c.collectNeighbors();
+    const insert = q.mock.calls.find(([sql]) => /INSERT INTO topology_links/.test(sql))![1] as unknown[];
+    expect(insert[1]).toBe('ether4');
+    expect(insert[14]).toBeNull();
+    q.mockReset();
+  });
+
   it('writes each port\'s role back onto the rebuilt links', async () => {
     const c = new DeviceCollector({ ...testDevice, id: 9202 });
     const execute = jest.fn(async (cmd: string) => cmd === '/ip/neighbor/print'

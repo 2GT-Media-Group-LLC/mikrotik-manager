@@ -19,6 +19,7 @@ import { enableApiSsl, type ApiSslDevice } from '../services/apiSsl';
 import { enableWwwSsl } from '../services/wwwSsl';
 import { plainSignIns } from '../utils/plainWeb';
 import { deviceWriteLock, deviceIdFromPath, detachHeldLock } from '../services/changeGuard/deviceLock';
+import { rosInstallStarted } from '../services/rosChanges';
 import { answerWithTask, answerTaskStatus } from '../services/deviceTasks';
 import { permissionProblem } from '../utils/devicePermission';
 import { randomUUID } from 'crypto';
@@ -53,7 +54,7 @@ import {
 } from '../utils/queueTree';
 import { tagOf, withTag, tagsIn, tagParams, planTags, freshTagParams } from '../utils/ruleTags';
 import {
-  parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, zoneRulesOutdated, unzoned, pairKey, zoneHosts, planHostLists, interfaceZones,
+  parseZoneInput, compileZones, planApply, planMembers, zoneEligibility, zoneDrift, zoneRulesOutdated, unzoned, unzonedWarnings, pairKey, zoneHosts, planHostLists, interfaceZones,
   ROUTER, BUILTIN_LISTS, FORWARD_SERVICES, ROUTER_SERVICES, type ZoneConfig, type CompiledRule,
 } from '../utils/zoneFirewall';
 import { previewContext } from '../utils/previewContext';
@@ -1628,12 +1629,10 @@ function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null
       }
     }
   }
-  if (!input || errors.eligibility || errors.ipv6) return { input: null, errors, warnings: [] as string[] };
+  if (!input || errors.eligibility || errors.ipv6) return { input: null, errors, warnings: [] as string[], loose: [] };
   const warnings: string[] = [];
-  const loose = unzoned(live.addresses, input.members);
-  if (loose.length) {
-    warnings.push(`${loose.join(', ')} ${loose.length === 1 ? 'has an address but is' : 'have addresses but are'} in no zone, so nothing reaches the router or another zone through ${loose.length === 1 ? 'it' : 'them'}.`);
-  }
+  const loose = unzonedWarnings(unzoned(live.addresses, input.members, live.members));
+  warnings.push(...loose.map((l) => l.warning));
   const ports = new Set(live.interfaces.filter((i) => isYes(i.slave)).map((i) => i.name));
   for (const z of input.config.zones) {
     const inZone = (input.members[z] ?? []).filter((i) => ports.has(i));
@@ -1660,7 +1659,7 @@ function zonePlan(body: unknown, live: ZoneLiveContext, managerIp: string | null
   const desired = compileZones(input.config, zctx);
   const desired6 = input.config.ipv6 ? compileZones(input.config, { ...zctx, family: 'ipv6' }) : null;
   if (desired6 && enabled && !zonesCoverV6(row)) warnings.push('The IPv6 filter table will be replaced by the zones\' rules, as the IPv4 one was.');
-  return { input, errors, warnings, desired, desired6 };
+  return { input, errors, warnings, loose, desired, desired6 };
 }
 
 /** The zones this device had when it was last removed from the manager (#713), while it has no setup of its own that is on. */
@@ -1687,6 +1686,14 @@ router.get('/:id/firewall/zones', async (req, res) => {
     const managerIp = await managerAddressOf(c, deviceRow);
     const elig = zoneEligibility(live.filter);
     const kept = await keptZones(deviceRow, row, !isSiteScoped(req.user));
+    // By interface: a router with thousands of sessions has as many addresses (#748).
+    const addressesOf = new Map<string, string[]>();
+    for (const a of live.addresses) {
+      if (isYes(a.disabled)) continue;
+      const name = a['actual-interface'] || a.interface;
+      const list = addressesOf.get(name);
+      if (list) list.push(a.address); else addressesOf.set(name, [a.address]);
+    }
     // Firewall Logs' zone columns (#415) follow what the device has now.
     if (row?.enabled && row.config?.zones) {
       await query(`UPDATE firewall_zone_configs SET interface_zones = $2 WHERE device_id = $1`,
@@ -1710,7 +1717,7 @@ router.get('/:id/firewall/zones', async (req, res) => {
       })),
       interfaces: live.interfaces.filter((i) => i.name).map((i) => ({
         name: i.name, type: i.type ?? '', running: isYes(i.running), disabled: isYes(i.disabled), bridge_port: isYes(i.slave),
-        addresses: live.addresses.filter((a) => (a['actual-interface'] || a.interface) === i.name && !isYes(a.disabled)).map((a) => a.address),
+        addresses: addressesOf.get(i.name) ?? [], comment: i.comment ?? '',
       })),
       manager_ip: managerIp,
       drift: row?.enabled ? zoneDrift(live.filter, row.desired) : null,
@@ -1746,6 +1753,8 @@ router.post('/:id/firewall/zones/plan', requireWrite, async (req, res) => {
     const hostLists = planHostLists(live.hostEntries, zoneHosts(p.input.config));
     return res.json({
       errors: p.errors, warnings: p.warnings,
+      // The warnings about interfaces in no zone, with the names they leave out (#748): the form shows them when asked.
+      unzoned: p.loose,
       rules: p.desired.map((r) => ({ ...r.params, hidden: r.hidden, description: r.description })),
       rules_v6: p.desired6 ? p.desired6.map((r) => ({ ...r.params, hidden: r.hidden, description: r.description })) : null,
       changes: {
@@ -3985,6 +3994,7 @@ router.post('/:id/install-update', requireWrite, async (req, res) => {
     }
 
     await collector.installUpdate();
+    await rosInstallStarted(deviceRow.id, latest, req.user?.username ?? null);
     await query(
       `UPDATE devices SET latest_ros_version = NULLIF($2,''), updated_at = NOW() WHERE id = $1`,
       [deviceRow.id, latest]
