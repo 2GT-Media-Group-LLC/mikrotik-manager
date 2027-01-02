@@ -78,6 +78,8 @@ import { firmwareOrchestrator } from './services/FirmwareOrchestrator';
 import { commandRunner } from './services/CommandRunner';
 import operationsRoutes from './routes/operations';
 import metricsRoutes from './routes/metrics';
+import monitorRoutes from './routes/monitors';
+import { pingMonitor } from './services/PingMonitor';
 import topologyRoutes, { setPollerService as setTopologyPoller } from './routes/topology';
 import settingsRoutes from './routes/settings';
 import certRoutes from './routes/cert';
@@ -584,6 +586,7 @@ app.use('/api/firmware', firmwareRoutes);
 app.use('/api/automation', automationRoutes);
 app.use('/api/metrics', metricsRoutes);
 app.use('/api/topology', topologyRoutes);
+app.use('/api/monitors', monitorRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/cert', certRoutes);
 app.use('/api/search', searchRoutes);
@@ -803,6 +806,8 @@ async function start(): Promise<void> {
   // Scheduled bulk commands (#359), after interrupted runs are reconciled above.
   commandScheduler.start();
   timedChangeService.start();
+  // Ping monitoring of map nodes and clients (#708).
+  pingMonitor.start();
 
   // Start HTTP server. No host given, Node listens on :: (IPv4 and IPv6) where
   // the kernel has IPv6 and falls back to 0.0.0.0 where it doesn't (#231).
@@ -832,6 +837,7 @@ async function start(): Promise<void> {
     await stopSshKeyFleetWorker();
     await netflowCollector.stop();
     dnsLogService.stop();
+    await pingMonitor.stop();
     await pollerService.stop();
     await redis.quit().catch(() => {});
     await pool.end();
