@@ -39,6 +39,7 @@ import { isRestoring, scheduleTick as platformBackupTick } from './platformBacku
 import { renewalTick as deviceCertRenewalTick } from './deviceCa';
 import { proxyRenewalTick } from './proxyCerts';
 import { resolveModules, describeDisabled } from '../utils/pollModules';
+import { pruneBatchSql } from '../utils/pruneSql';
 import { updateAvailable } from '../utils/rosVersion';
 import { withMirrorUpdate } from '../utils/firmwareMirror';
 import { mirrorVersions, flagMirrorUpdates } from './firmwareMirror';
@@ -1165,11 +1166,7 @@ export class PollerService {
       const until = Date.now() + (t.minutes ?? 0) * 60_000;
       for (let i = 0; i < 50 || Date.now() < until; i++) {
         // Table names and conditions come from the fixed list above.
-        const deleted = await query<{ n: number }>(
-          `WITH gone AS (
-             DELETE FROM ${t.table} WHERE ctid IN (SELECT ctid FROM ${t.table} WHERE ${t.where} LIMIT ${BATCH})
-             RETURNING 1
-           ) SELECT COUNT(*)::int AS n FROM gone`, [cutoff]);
+        const deleted = await query<{ n: number }>(pruneBatchSql(t.table, t.where, BATCH), [cutoff]);
         const n = deleted[0]?.n ?? 0;
         total += n;
         if (n < BATCH) break;
